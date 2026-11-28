@@ -1116,7 +1116,7 @@ C1 out 0 100n $ dollar comment
         let quarter = circuit.voltage_sources[0].wave.at(250e-6);
         assert!((quarter - 6.0).abs() < 1e-9, "got {quarter}");
 
-        let pulse = circuit.voltage_sources[1].wave;
+        let pulse = &circuit.voltage_sources[1].wave;
         assert_eq!(circuit.voltage_sources[1].dc, 0.0, "PULSE starts at v1");
         assert_eq!(pulse.at(0.0), 0.0);
         assert_eq!(pulse.at(1e-6), 0.0, "the delay ends at the first edge");
@@ -1137,6 +1137,109 @@ C1 out 0 100n $ dollar comment
         assert_eq!(circuit.voltage_sources[3].wave, Waveform::Dc(7.0));
         assert!(circuit.has_waveforms());
         assert!(!parse_netlist("V1 a 0 dc 5\n").unwrap().has_waveforms());
+    }
+
+    /// `PWL` holds its first value before the first point and its last value
+    /// after the last, and runs straight lines between, as ngspice does.
+    #[test]
+    fn a_pwl_source_interpolates_between_its_points() {
+        let circuit = parse_netlist(
+            "Vramp a 0 PWL(100u 1 200u 5, 400u 5 500u -1)\n\
+             Iload b 0 pwl (0 0 1m 2m)\n\
+             Rb b 0 1k\n",
+        )
+        .expect("PWL parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(
+            *wave,
+            Waveform::Pwl(vec![
+                (100e-6, 1.0),
+                (200e-6, 5.0),
+                (400e-6, 5.0),
+                (500e-6, -1.0)
+            ])
+        );
+        assert!(!wave.is_constant());
+        assert_eq!(
+            circuit.voltage_sources[0].dc, 1.0,
+            "the operating point uses the first value when the table starts late"
+        );
+        assert_eq!(wave.at(50e-6), 1.0);
+        assert_eq!(wave.at(100e-6), 1.0);
+        assert!((wave.at(150e-6) - 3.0).abs() < 1e-12, "{}", wave.at(150e-6));
+        assert_eq!(wave.at(200e-6), 5.0);
+        assert_eq!(wave.at(300e-6), 5.0);
+        assert!((wave.at(450e-6) - 2.0).abs() < 1e-12, "{}", wave.at(450e-6));
+        assert_eq!(wave.at(500e-6), -1.0);
+        assert_eq!(wave.at(1.0), -1.0, "the last value holds");
+
+        let load = &circuit.current_sources[0].wave;
+        assert!((load.at(250e-6) - 0.5e-3).abs() < 1e-15);
+
+        // A corner is a table point inside the half-open step.
+        assert!(!wave.has_corner_between(0.0, 90e-6));
+        assert!(wave.has_corner_between(90e-6, 100e-6));
+        assert!(!wave.has_corner_between(100e-6, 190e-6));
+        assert!(wave.has_corner_between(390e-6, 510e-6));
+        assert!(!wave.has_corner_between(500e-6, 1.0));
+        let flat = Waveform::Pwl(vec![(0.0, 2.0), (1e-3, 2.0)]);
+        assert!(!flat.has_corner_between(0.0, 2e-3), "one level, no corner");
+    }
+
+    /// A table the engine cannot run as written is refused with the reason,
+    /// not run as a different waveform.
+    #[test]
+    fn a_malformed_pwl_source_is_rejected() {
+        for (deck, needle) in [
+            ("V1 a 0 PWL(0 0 1m)\n", "PWL(t1 v1"),
+            ("V1 a 0 PWL()\n", "PWL(t1 v1"),
+            ("V1 a 0 PWL(0 0 1m 5 1m 0)\n", "must increase"),
+            ("V1 a 0 PWL(0 0 2m 5 1m 0)\n", "must increase"),
+            ("V1 a 0 PWL(-1m 0 1m 5)\n", "negative"),
+            ("V1 a 0 PWL(0 0 1m 5 r=0)\n", "`r=`"),
+            ("V1 a 0 PWL(0 0 1m 5 td=1m)\n", "`td=`"),
+        ] {
+            let err = parse_netlist(deck).expect_err(deck);
+            assert!(err.to_string().contains(needle), "{deck}: {err}");
+        }
+    }
+
+    /// `EXP` follows the SPICE formula: a rise from `td1` and a second
+    /// exponential from `td2` that pulls back toward `v1`.
+    #[test]
+    fn an_exp_source_follows_the_spice_formula() {
+        let circuit = parse_netlist("Vexp a 0 EXP(1 5 100u 50u 400u 100u)\n").expect("EXP parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(circuit.voltage_sources[0].dc, 1.0, "EXP starts at v1");
+        assert_eq!(wave.at(100e-6), 1.0);
+        let rising = 1.0 + 4.0 * (1.0 - (-1.0_f64).exp());
+        assert!(
+            (wave.at(150e-6) - rising).abs() < 1e-12,
+            "{}",
+            wave.at(150e-6)
+        );
+        let falling = 1.0 + 4.0 * (1.0 - (-8.0_f64).exp()) - 4.0 * (1.0 - (-1.0_f64).exp());
+        assert!(
+            (wave.at(500e-6) - falling).abs() < 1e-12,
+            "{}",
+            wave.at(500e-6)
+        );
+
+        assert!(!wave.has_corner_between(0.0, 90e-6));
+        assert!(wave.has_corner_between(90e-6, 100e-6));
+        assert!(!wave.has_corner_between(100e-6, 390e-6));
+        assert!(wave.has_corner_between(390e-6, 400e-6));
+        assert!(!wave.has_corner_between(400e-6, 1.0));
+
+        for (deck, needle) in [
+            ("V1 a 0 EXP(0 5)\n", "all six values"),
+            ("V1 a 0 EXP(0 5 1m 1m 0 1m)\n", "td1 <= td2"),
+            ("V1 a 0 EXP(0 5 0 0 1m 1m)\n", "positive"),
+            ("V1 a 0 EXP(0 5 0 1m 1m -1m)\n", "positive"),
+        ] {
+            let err = parse_netlist(deck).expect_err(deck);
+            assert!(err.to_string().contains(needle), "{deck}: {err}");
+        }
     }
 
     /// A pulse whose edges and top do not fit inside its period is a typo that
