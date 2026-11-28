@@ -454,6 +454,100 @@ fn ch32v203_tim2_update_stays_unhandled_without_irq_44_wired() {
     );
 }
 
+/// Runs the CH32V203 TIM3 PWM / TIM2 PWM-input fixture. With `wire` set, PA6
+/// (TIM3_CH1) is joined to PA0 (TIM2_CH1) as on the bench. Returns the USART1
+/// TX stream and the engine cycle of each PA6 pad level change with its new
+/// level; the first entry is the level the pad takes when it is first driven.
+fn run_ch32v203_tim_pwm_capture(chip: &ChipDescriptor, wire: bool) -> (String, Vec<(u64, bool)>) {
+    let mut bus = SystemBus::from_config(chip, &SystemManifest::default())
+        .expect("CH32V203 peripherals and clock gates");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+    let gpioa = bus.find_peripheral_index_by_name("gpioa").expect("GPIOA");
+
+    let image = labwired_loader::load_elf(
+        &root().join("examples/ch32v203c8t6/ch32fun/tim_pwm_capture.elf"),
+    )
+    .expect("CH32V203 TIM PWM capture ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine.load_firmware(&image).expect("load TIM PWM ELF");
+
+    let mut edges = Vec::new();
+    let mut previous = None;
+    // After the report the firmware spins and TIM3 keeps running; 400 000
+    // more instructions cover two more periods of the PA6 wave.
+    let mut after_report = 400_000;
+    for _ in 0..12_000_000 {
+        machine.step().expect("CH32V203 TIM PWM instruction");
+        let level = machine.bus.peripherals[gpioa].dev.read_gpio_pad(6);
+        if level != previous {
+            if let Some(level) = level {
+                edges.push((machine.total_cycles, level));
+                if wire {
+                    machine.bus.set_peripheral_gpio_input(gpioa, 0, level);
+                }
+            }
+            previous = level;
+        }
+        if sink.lock().unwrap().ends_with(b"\r\n") {
+            after_report -= 1;
+            if after_report == 0 {
+                break;
+            }
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, edges)
+}
+
+#[test]
+fn ch32v203_tim3_ch1_pwm_reaches_pa6_and_tim2_captures_it_on_pa0() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let (out, edges) = run_ch32v203_tim_pwm_capture(&descriptor(row), true);
+    // TIM2 at 1 MHz measures the TIM3 wave: 1000 us period, 250 us high.
+    assert_eq!(out, "PWM_IC period_10us=100 high_10us=25\r\n");
+
+    // The pad itself, in engine cycles at 144 MHz: 144 000 per period and
+    // 36 000 high. The probe reads the pad once per instruction, so each
+    // edge is seen up to a few cycles late. The first rise is skipped: PA6
+    // goes high at the SWEVGR.UG write, a few instructions before CEN
+    // starts the count, so the first period is longer by that gap.
+    let rises: Vec<u64> = edges.iter().filter(|e| e.1).map(|e| e.0).collect();
+    assert!(rises.len() >= 3, "three PA6 rising edges: {edges:?}");
+    let fall = edges
+        .iter()
+        .find(|e| !e.1 && e.0 > rises[1])
+        .expect("PA6 falls after its second rise")
+        .0;
+    let period = rises[2] - rises[1];
+    let high = fall - rises[1];
+    assert!(period.abs_diff(144_000) <= 16, "PA6 period {period} cycles");
+    assert!(high.abs_diff(36_000) <= 16, "PA6 high time {high} cycles");
+}
+
+#[test]
+fn ch32v203_tim2_captures_nothing_without_the_pa6_to_pa0_wire() {
+    // Negative control: the capture result comes from the PA0 pad. With the
+    // wire removed TIM3 still drives PA6, and TIM2 sees no edge.
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let (out, edges) = run_ch32v203_tim_pwm_capture(&descriptor(row), false);
+    assert_eq!(out, "PWM_IC_TIMEOUT rises=0 fall=0\r\n");
+    // The firmware waits 50 ms before it reports the timeout.
+    assert!(
+        edges.len() >= 90,
+        "PA6 keeps its 1 kHz wave: {}",
+        edges.len()
+    );
+}
+
 /// The CH32V203 descriptor as YAML with PA0 (ADC1 IN0) held at 1650 mV and
 /// PA1 (ADC2 IN1) at 825 mV, the pad voltages of `adc-system.yaml`.
 fn ch32v203_adc_yaml() -> serde_yaml::Value {
@@ -536,6 +630,82 @@ fn ch32v203_adc1_eoc_stays_unhandled_without_irq_34_wired() {
     // No handler runs, so ADC1 reports a timeout; ADC2 is polled and still
     // converts.
     assert_eq!(out, "ADC_TIMEOUT in0=0 VREF=0 ADC2_IN1=1023 irqs=0\r\n");
+}
+
+/// Runs the CH32V203 I2C fixture against the two BME280s of
+/// `examples/ch32v203c8t6/i2c-system.yaml`, returning the USART1 TX stream
+/// and the last QingKe trap cause.
+fn run_ch32v203_i2c_bme280(chip: &ChipDescriptor) -> (String, u32) {
+    let manifest = SystemManifest::from_file(root().join("examples/ch32v203c8t6/i2c-system.yaml"))
+        .expect("CH32V203 I2C system manifest");
+    let mut bus =
+        SystemBus::from_config(chip, &manifest).expect("CH32V203 peripherals and BME280s");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+
+    let image =
+        labwired_loader::load_elf(&root().join("examples/ch32v203c8t6/ch32fun/i2c_bme280.elf"))
+            .expect("CH32V203 I2C ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine.load_firmware(&image).expect("load I2C ELF");
+
+    for _ in 0..8_000_000 {
+        machine.step().expect("CH32V203 I2C instruction");
+        if sink.lock().unwrap().ends_with(b"\r\n") {
+            break;
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, machine.cpu.mcause)
+}
+
+#[test]
+fn ch32v203_i2c1_polled_and_i2c2_event_irq_49_read_the_bme280s() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let chip = descriptor(row);
+    let (out, mcause) = run_ch32v203_i2c_bme280(&chip);
+    // BME280 chip id 0x60 on both buses; dig_T1 = 28528 and the dig_T2 low
+    // byte (26435 = 0x6743) from the model's calibration set. The I2C2 read
+    // takes eight entries of the event handler.
+    assert_eq!(
+        out,
+        "I2C1 id=60 dig_T1=28528 T2l=43 I2C2 id=60 ev_irqs=8\r\n"
+    );
+    assert_eq!(mcause, 0x8000_0031, "last trap was I2C2_EV_IRQn 49");
+}
+
+#[test]
+fn ch32v203_i2c2_read_times_out_without_irq_49_wired() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let text = std::fs::read_to_string(descriptor_path(row)).expect("read CH32V203 descriptor");
+    let mut yaml: serde_yaml::Value = serde_yaml::from_str(&text).expect("parse chip descriptor");
+    let i2c2 = yaml["peripherals"]
+        .as_sequence_mut()
+        .expect("peripherals list")
+        .iter_mut()
+        .find(|p| p["id"].as_str() == Some("i2c2"))
+        .expect("i2c2 block");
+    assert_eq!(i2c2["irq"].as_u64(), Some(49), "I2C2_EV_IRQn is wired");
+    i2c2.as_mapping_mut()
+        .unwrap()
+        .remove(serde_yaml::Value::String("irq".to_owned()));
+    let chip: ChipDescriptor = serde_yaml::from_value(yaml).expect("descriptor without I2C2 IRQ");
+
+    let (out, _) = run_ch32v203_i2c_bme280(&chip);
+    // No handler runs, so the I2C2 read never leaves its START; the polled
+    // I2C1 reads are not affected.
+    assert_eq!(
+        out,
+        "I2C1 id=60 dig_T1=28528 T2l=43 I2C2_TIMEOUT id=00 ev_irqs=0\r\n"
+    );
 }
 
 /// Runs the CH32V203 SPI2 TX DMA fixture, returning the USART1 TX stream and

@@ -30,13 +30,20 @@
 #     STM32F1 models; only SPI2 TX on DMA1 channel 5 is smoke-tested. The
 #     SPI high-speed bit (HSCR) has no timing effect.
 #     TIM1 (advanced, split BRK/UP/TRG_COM/CC lines 40..43) and TIM2..TIM4
-#     (44..46) run the STM32F1 timer model for counting and interrupts only:
-#     channel outputs and capture inputs reach no GPIO pad. Only the TIM2
-#     update and TIM1 CH1 compare interrupts are smoke-tested.
+#     (44..46) run the STM32F1 timer model. Channel outputs and capture
+#     inputs use the default (no-remap) pad map, equal to the STM32F1 map
+#     (openwch arduino_core_ch32 variants/CH32V20x/CH32V203C8/PeripheralPins.c):
+#     TIM1 PA8..PA11, TIM2 PA0..PA3, TIM3 PA6/PA7/PB0/PB1, TIM4 PB6..PB9.
+#     The TIM2 update and TIM1 CH1 compare interrupts, TIM3 CH1 PWM on PA6
+#     and TIM2 CH1/CH2 capture on PA0 are smoke-tested. No AFIO timer
+#     remap (PCFR1); TIM1 CH1N..CH3N reach no pad.
 #     ADC1/ADC2 run the STM32F1 ADC model (12-bit, shared PFIC line 34);
 #     software-started single conversions, calibration and the ADC1 EOC
 #     interrupt are smoke-tested. No PGA gain, TKey or dual-ADC modes.
-#     No I2C, CAN or USB.
+#     I2C1/I2C2 run the STM32F1 I2C model as masters on the default pads
+#     (PB6/PB7, PB10/PB11); polled I2C1 and interrupt-driven I2C2 reads are
+#     smoke-tested. No AFIO I2C1 remap (PB8/PB9), no slave-mode test.
+#     No CAN or USB.
 #   - The debug printf block assumes a WCH-LinkE probe is attached and
 #     polling (its sentinel reads 0). Firmware that waits for a probe
 #     therefore never times out here.
@@ -89,12 +96,12 @@ pins:
   PB3: { gpio: "gpiob", bit: 3 }
   PB4: { gpio: "gpiob", bit: 4 }
   PB5: { gpio: "gpiob", bit: 5 }
-  PB6: { gpio: "gpiob", bit: 6 }
-  PB7: { gpio: "gpiob", bit: 7 }
+  PB6: { gpio: "gpiob", bit: 6, functions: [{ type: i2c, peripheral: "i2c1", role: scl }] }
+  PB7: { gpio: "gpiob", bit: 7, functions: [{ type: i2c, peripheral: "i2c1", role: sda }] }
   PB8: { gpio: "gpiob", bit: 8 }
   PB9: { gpio: "gpiob", bit: 9 }
-  PB10: { gpio: "gpiob", bit: 10 }
-  PB11: { gpio: "gpiob", bit: 11 }
+  PB10: { gpio: "gpiob", bit: 10, functions: [{ type: i2c, peripheral: "i2c2", role: scl }] }
+  PB11: { gpio: "gpiob", bit: 11, functions: [{ type: i2c, peripheral: "i2c2", role: sda }] }
   PB12: { gpio: "gpiob", bit: 12 }
   PB13: { gpio: "gpiob", bit: 13 }
   PB14: { gpio: "gpiob", bit: 14 }
@@ -253,8 +260,11 @@ peripherals:
   # (TIM1EN = APB2PCENR bit 11); TIM2..TIM4 are general-purpose (APB1PCENR
   # bits 0..2). PFIC lines from ch32v20xhw.h IRQn: TIM1_BRK 40, TIM1_UP 41,
   # TIM1_TRG_COM 42, TIM1_CC 43, TIM2 44, TIM3 45, TIM4 46 (F1 vectors
-  # 24..30 + 16). No pad_map: channel outputs and capture inputs are not
-  # routed to GPIO pads on this part.
+  # 24..30 + 16). No `pad_map` key: the F1-layout GPIO ports take the
+  # built-in STM32F1 default map. The openwch Arduino core's PinMap_TIM for
+  # the CH32V203C8 lists the same pads with every AFIO remap disabled (TIM1
+  # PA8..PA11, TIM2 PA0..PA3, TIM3 PA6/PA7/PB0/PB1, TIM4 PB6..PB9). The
+  # AFIO PCFR1 timer remaps are not decoded.
   - id: "tim1"
     type: "timer"
     base_address: 0x40012C00
@@ -312,3 +322,29 @@ peripherals:
     clock: { reg: "apb2enr", bit: 10 }
     config:
       profile: "stm32f1"
+
+  # I2C1/I2C2 (ch32v20xhw.h): I2C1_BASE = APB1PERIPH_BASE + 0x5400, I2C2_BASE
+  # = + 0x5800, RCC_APB1Periph_I2C1/I2C2 = APB1PCENR bits 21/22. I2C_TypeDef
+  # (CTLR1, CTLR2, OADDR1, OADDR2, DATAR, STAR1, STAR2, CKCFGR, RTR) is the
+  # STM32F1 register file, so the `i2c` model's default `stm32f1` layout
+  # serves it. PFIC lines: I2C1_EV 47, I2C1_ER 48, I2C2_EV 49, I2C2_ER 50
+  # (F1 vectors 31..34 + 16). Default pads (DS0 Table 3-1-1): I2C1 SCL PB6,
+  # SDA PB7; I2C2 SCL PB10, SDA PB11. The AFIO PCFR1 I2C1 remap to PB8/PB9
+  # is not modelled.
+  - id: "i2c1"
+    type: "i2c"
+    base_address: 0x40005400
+    size: "1KB"
+    irq: 47
+    clock: { reg: "apb1enr", bit: 21 }
+    config:
+      irq_error: 48
+
+  - id: "i2c2"
+    type: "i2c"
+    base_address: 0x40005800
+    size: "1KB"
+    irq: 49
+    clock: { reg: "apb1enr", bit: 22 }
+    config:
+      irq_error: 50
