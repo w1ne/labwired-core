@@ -258,6 +258,15 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
         "no UART bring-up for the WCH V20x family in this harness yet; USART1 \
          bytes are proven by ch32_compiled_firmware",
     ),
+    // CH32V307VCT6: the bring-up has no UART drive for the WCH V30x family.
+    // USART1 bytes are proven by
+    // ch32v307_fpu_firmware::ch32v307_fpu_firmware_matches_the_host_reference_on_usart1.
+    (
+        "ch32v307vct6",
+        BusKind::Uart,
+        "no UART bring-up for the WCH V30x family in this harness yet; USART1 \
+         bytes are proven by ch32v307_fpu_firmware",
+    ),
     // CH32V203C8T6 SPI1/SPI2: F1-layout SPI with no WCH V20x drive in this
     // harness. SPI2 TX frames paced by DMA1 channel 5 are proven by
     // ch32_compiled_firmware::ch32v203_spi2_tx_dma_reaches_qingke_pfic_irq_31.

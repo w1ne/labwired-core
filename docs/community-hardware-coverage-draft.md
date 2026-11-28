@@ -1031,3 +1031,24 @@ simulator evidence; it is not hardware confirmation.
 - [Board scope, copy-paste example, and smoke command](../examples/weact-bluepill-plus-ch32v203/README.md)
 - [Live WeAct listing receipt](../examples/weact-bluepill-plus-ch32v203/vendor-status.md)
 - [Committed smoke, checker and negative-control evidence](../examples/weact-bluepill-plus-ch32v203/evidence/template-smoke/)
+
+### WCH CH32V307VCT6 — hardware floating point (QingKe V4F)
+
+LCSC listed the exact CH32V307VCT6 with 1,745 in stock on 2026-11-28; WCH's
+live product page describes the part as a QingKe V4F with an FPU, 256 KB
+flash and 64 KB SRAM. This is the first slice of the part. The model now runs
+the RV32F extension: ch32fun builds every CH32V30x image with
+`-march=rv32imafc`, so no default image ran before. A ch32fun-based fixture
+does single-precision arithmetic in `main` and in the SysTick handler and
+prints 23 results on USART1. The stream is byte-identical to the output of
+the same C file built for the host. On the V4B core (no FPU) the same image
+stops at its first F instruction. The arithmetic also matches 7,271,629
+results and exception flags produced by x86-64 hardware in four rounding
+modes. Unmodified ch32fun `blink` and `debugprintfdemo` for the V30x pass.
+Only RCC, GPIO A to E, USART1 TX, SysTick and the debug printf channel are in
+the descriptor; every other V307 peripheral is absent. This is local
+simulator evidence; it is not hardware confirmation.
+
+- [Copy-paste C example, smoke commands, and stated model scope](../examples/ch32v307vct6/README.md)
+- [Live WCH product and LCSC availability receipt](../examples/ch32v307vct6/evidence/vendor-status.md)
+- [Committed smoke evidence](../examples/ch32v307vct6/evidence/)

@@ -1,0 +1,249 @@
+# WCH CH32V307VCT6 in LQFP100 (QingKe V4F, RV32IMAFC).
+#
+# Geometry: WCH CH32V307DS0 V3.9 (https://www.wch-ic.com/download/file?id=356),
+# Table 2-1-1 (CH32V307, 100 pins: 256K flash, 64K SRAM, 80 GPIO ports) and
+# the package table (LQFP100 14x14 mm: CH32V307VCT6). Core and clock: WCH
+# product page https://www.wch-ic.com/products/CH32V307.html, read live
+# 2026-11-28 ("QingKe V4F processor, up to 144MHz system frequency",
+# "hardware floating point operation (FPU)", "64KB SRAM, 256KB Flash").
+# Register layouts: WCH "CH32FV2x_V3xRM" reference manual (V20x/V30x/V31x)
+# and ch32fun ch32v30xhw.h. The bases and register files used below are the
+# ones the CH32V203 descriptor uses: RCC at 0x40021000, ports A..E at
+# 0x40010800..0x40011800 with CFGLR/CFGHR (the `stm32f1` GPIO profile),
+# USART1 at 0x40013800 (USART1_IRQn 53), the QingKe V4 SysTick at 0xE000F000
+# (SysTick_IRQn 12).
+#
+# This descriptor lists only what a committed smoke exercises. It is the
+# first slice of the part, not the whole chip.
+#
+# KNOWN LIMITATIONS, STATED PLAINLY:
+#   - Core: QingKe V4F (`core: qingke-v4f`): RV32IMAC, CORECFGR (CSR 0xBC0,
+#     stored), the core-decoded PFIC at 0xE000E000 with the 16-register
+#     hardware prologue, and RV32F: f0..f31, fcsr (fflags, frm), mstatus.FS,
+#     all five rounding modes and the five exception flags, checked against
+#     x86-64 hardware results (crates/core/tests/fixtures/rv32f). NaN results
+#     are the canonical NaN. The hardware prologue saves integer registers
+#     only; an interrupt handler saves the f registers it uses in software,
+#     as GCC's `interrupt` attribute does. PFIC interrupt nesting and the V4
+#     priority grouping are not modelled: a pending interrupt waits for
+#     `mret`. mstatus has no SD bit.
+#   - Memory: the 256 KB flash + 64 KB SRAM split. The user option word that
+#     moves the split (DS0 Table 2-1-1 note 1: 192+128, 224+96, 288+32 KB) is
+#     not modelled. ch32fun's default link (288 KB + 32 KB) fits in it for
+#     any image under 256 KB.
+#   - RCC is the STM32F1 model. It stores CFGR2 (the V30x PLL2/PREDIV word)
+#     without decoding it, and decodes PLLMUL with the STM32F1 table; the
+#     V307 table differs, so the model's derived clock is not 144 MHz after
+#     ch32fun's SystemInit. Nothing listed here is paced by that derived
+#     clock: `cpu_hz` sets the instruction rate and SysTick counts it.
+#   - USART1 TX is smoke-tested; USART1 RX and its interrupt are wired but
+#     not smoke-tested on this part.
+#   - Not listed, so absent: USART2..UART8, SPI, I2C, timers, ADC, DAC, DMA,
+#     EXTI, AFIO remaps, CAN, USB FS/HS, Ethernet, SDIO, FSMC, DVP, RNG, RTC,
+#     BKP, IWDG/WWDG, CRC. Firmware that touches one of them faults on the
+#     unmapped address.
+#   - The debug printf block assumes a WCH-LinkE probe is attached and
+#     polling (its sentinel reads 0).
+#
+# Buyability screen (2026-11-28): LCSC C2943979 lists CH32V307VCT6 "1,745 In
+# stock, ships now". WCH's product page has no lifecycle field; this
+# descriptor is not a lifecycle claim. See
+# examples/ch32v307vct6/evidence/vendor-status.md.
+
+name: "ch32v307vct6"
+arch: "riscv"
+core: "qingke-v4f"
+cpu_hz: 144_000_000
+
+# Code flash at 0x08000000 is aliased at address 0 for reset fetch (BOOT0=0).
+flash:
+  base: 0x08000000
+  size: "256KB"
+ram:
+  base: 0x20000000
+  size: "64KB"
+flash_boot_alias: true
+
+package: "LQFP100"
+pin_count: 100
+gpio_pin_count: 80
+pins:
+  PA0: { gpio: "gpioa", bit: 0 }
+  PA1: { gpio: "gpioa", bit: 1 }
+  PA2: { gpio: "gpioa", bit: 2 }
+  PA3: { gpio: "gpioa", bit: 3 }
+  PA4: { gpio: "gpioa", bit: 4 }
+  PA5: { gpio: "gpioa", bit: 5 }
+  PA6: { gpio: "gpioa", bit: 6 }
+  PA7: { gpio: "gpioa", bit: 7 }
+  PA8: { gpio: "gpioa", bit: 8 }
+  PA9: { gpio: "gpioa", bit: 9 }
+  PA10: { gpio: "gpioa", bit: 10 }
+  PA11: { gpio: "gpioa", bit: 11 }
+  PA12: { gpio: "gpioa", bit: 12 }
+  PA13: { gpio: "gpioa", bit: 13 }
+  PA14: { gpio: "gpioa", bit: 14 }
+  PA15: { gpio: "gpioa", bit: 15 }
+  PB0: { gpio: "gpiob", bit: 0 }
+  PB1: { gpio: "gpiob", bit: 1 }
+  PB2: { gpio: "gpiob", bit: 2 }
+  PB3: { gpio: "gpiob", bit: 3 }
+  PB4: { gpio: "gpiob", bit: 4 }
+  PB5: { gpio: "gpiob", bit: 5 }
+  PB6: { gpio: "gpiob", bit: 6 }
+  PB7: { gpio: "gpiob", bit: 7 }
+  PB8: { gpio: "gpiob", bit: 8 }
+  PB9: { gpio: "gpiob", bit: 9 }
+  PB10: { gpio: "gpiob", bit: 10 }
+  PB11: { gpio: "gpiob", bit: 11 }
+  PB12: { gpio: "gpiob", bit: 12 }
+  PB13: { gpio: "gpiob", bit: 13 }
+  PB14: { gpio: "gpiob", bit: 14 }
+  PB15: { gpio: "gpiob", bit: 15 }
+  PC0: { gpio: "gpioc", bit: 0 }
+  PC1: { gpio: "gpioc", bit: 1 }
+  PC2: { gpio: "gpioc", bit: 2 }
+  PC3: { gpio: "gpioc", bit: 3 }
+  PC4: { gpio: "gpioc", bit: 4 }
+  PC5: { gpio: "gpioc", bit: 5 }
+  PC6: { gpio: "gpioc", bit: 6 }
+  PC7: { gpio: "gpioc", bit: 7 }
+  PC8: { gpio: "gpioc", bit: 8 }
+  PC9: { gpio: "gpioc", bit: 9 }
+  PC10: { gpio: "gpioc", bit: 10 }
+  PC11: { gpio: "gpioc", bit: 11 }
+  PC12: { gpio: "gpioc", bit: 12 }
+  PC13: { gpio: "gpioc", bit: 13 }
+  PC14: { gpio: "gpioc", bit: 14 }
+  PC15: { gpio: "gpioc", bit: 15 }
+  PD0: { gpio: "gpiod", bit: 0 }
+  PD1: { gpio: "gpiod", bit: 1 }
+  PD2: { gpio: "gpiod", bit: 2 }
+  PD3: { gpio: "gpiod", bit: 3 }
+  PD4: { gpio: "gpiod", bit: 4 }
+  PD5: { gpio: "gpiod", bit: 5 }
+  PD6: { gpio: "gpiod", bit: 6 }
+  PD7: { gpio: "gpiod", bit: 7 }
+  PD8: { gpio: "gpiod", bit: 8 }
+  PD9: { gpio: "gpiod", bit: 9 }
+  PD10: { gpio: "gpiod", bit: 10 }
+  PD11: { gpio: "gpiod", bit: 11 }
+  PD12: { gpio: "gpiod", bit: 12 }
+  PD13: { gpio: "gpiod", bit: 13 }
+  PD14: { gpio: "gpiod", bit: 14 }
+  PD15: { gpio: "gpiod", bit: 15 }
+  PE0: { gpio: "gpioe", bit: 0 }
+  PE1: { gpio: "gpioe", bit: 1 }
+  PE2: { gpio: "gpioe", bit: 2 }
+  PE3: { gpio: "gpioe", bit: 3 }
+  PE4: { gpio: "gpioe", bit: 4 }
+  PE5: { gpio: "gpioe", bit: 5 }
+  PE6: { gpio: "gpioe", bit: 6 }
+  PE7: { gpio: "gpioe", bit: 7 }
+  PE8: { gpio: "gpioe", bit: 8 }
+  PE9: { gpio: "gpioe", bit: 9 }
+  PE10: { gpio: "gpioe", bit: 10 }
+  PE11: { gpio: "gpioe", bit: 11 }
+  PE12: { gpio: "gpioe", bit: 12 }
+  PE13: { gpio: "gpioe", bit: 13 }
+  PE14: { gpio: "gpioe", bit: 14 }
+  PE15: { gpio: "gpioe", bit: 15 }
+
+peripherals:
+  - id: "rcc"
+    type: "rcc"
+    base_address: 0x40021000
+    size: "1KB"
+    config:
+      profile: "stm32f1"
+
+  # EXTEND at 0x40023800 (EXTEN_CTR): storage only. ch32fun's SystemInit
+  # sets PLL_HSI_PRE before it selects the PLL.
+  - id: "exten"
+    type: "declarative"
+    base_address: 0x40023800
+    size: "4B"
+    config:
+      path: "../peripherals/ch32v20x/exten.yaml"
+
+  # QingKe V4 system timer STK (ch32v30xhw.h SysTick_Type: CTLR, SR, 64-bit
+  # CNT, 64-bit CMP). A core block, no RCC gate. With CTLR.STIE set a compare
+  # match pends SysTick_IRQn (12) in the core-decoded PFIC at 0xE000E000.
+  - id: "stk"
+    type: "qingke_stk"
+    base_address: 0xE000F000
+    size: "32B"
+    irq: 12
+    config:
+      profile: "v4"
+
+  # WCH-LinkE debug printf channel (ch32v30xhw.h DMDATA0/DMDATA1 and the
+  # attach sentinel at 0xE0000380): ch32fun's default console.
+  - id: "debug_printf"
+    type: "wch_debug_printf"
+    base_address: 0xE0000380
+    size: "12B"
+
+  # FLASH interface (ch32v30xhw.h FLASH_TypeDef: ACTLR, KEYR, OBKEYR, STATR,
+  # CTLR, ADDR, OBR at 0x1C, WPR, MODEKEYR), the STM32F1 FLASH block layout.
+  # ch32fun's SystemInit writes OBR with the flash/SRAM split it was linked
+  # for; the write is accepted and moves nothing here. No V307 flash
+  # programming is smoke-tested.
+  - id: "flash_ctrl"
+    type: "flash"
+    base_address: 0x40022000
+    size: "1KB"
+    config:
+      profile: "stm32f1"
+
+  # RCC_APB2PCENR IOPAEN..IOPEEN = bits 2..6 (ch32v30xhw.h
+  # RCC_APB2Periph_GPIOA..GPIOE).
+  - id: "gpioa"
+    type: "gpio"
+    base_address: 0x40010800
+    size: "1KB"
+    clock: { reg: "apb2enr", bit: 2 }
+    config:
+      profile: "stm32f1"
+
+  - id: "gpiob"
+    type: "gpio"
+    base_address: 0x40010C00
+    size: "1KB"
+    clock: { reg: "apb2enr", bit: 3 }
+    config:
+      profile: "stm32f1"
+
+  - id: "gpioc"
+    type: "gpio"
+    base_address: 0x40011000
+    size: "1KB"
+    clock: { reg: "apb2enr", bit: 4 }
+    config:
+      profile: "stm32f1"
+
+  - id: "gpiod"
+    type: "gpio"
+    base_address: 0x40011400
+    size: "1KB"
+    clock: { reg: "apb2enr", bit: 5 }
+    config:
+      profile: "stm32f1"
+
+  - id: "gpioe"
+    type: "gpio"
+    base_address: 0x40011800
+    size: "1KB"
+    clock: { reg: "apb2enr", bit: 6 }
+    config:
+      profile: "stm32f1"
+
+  # USART_TypeDef (STATR, DATAR, BRR, CTLR1..3, GPR) is the STM32F1 USART
+  # layout, so the default UART model serves it. USART1EN = APB2PCENR bit 14.
+  # Default pads: TX PA9, RX PA10.
+  - id: "usart1"
+    type: "uart"
+    base_address: 0x40013800
+    size: "1KB"
+    irq: 53 # USART1_IRQn (ch32v30xhw.h)
+    clock: { reg: "apb2enr", bit: 14 }

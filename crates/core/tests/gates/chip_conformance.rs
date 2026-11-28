@@ -1294,6 +1294,17 @@ const CHIPS: &[ChipConf] = &[
             "ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin",
         ),
     },
+    // CH32V307VCT6 (QingKe V4F, RV32IMAFC). SIM-DERIVED: no silicon capture,
+    // so no reset_oracle. The gate boots a committed ELF whose RV32F results
+    // on USART1 must equal the output of the same C file built for the host.
+    ChipConf {
+        name: "ch32v307vct6",
+        yaml: "configs/chips/ch32v307vct6.yaml",
+        reset_oracle: None,
+        behavior_gate: Some(
+            "ch32v307_fpu_firmware::ch32v307_fpu_firmware_matches_the_host_reference_on_usart1",
+        ),
+    },
     // CH32V003 package variants (QFN20 F4U6, SOP16 A4M6, SOP8 J4M6). Same
     // die and SIM-DERIVED status as the F4P6 above; each descriptor differs
     // only in package and bonded pins (CH32V003DS0 V1.8 Table 2-1), which

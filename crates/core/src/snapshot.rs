@@ -440,6 +440,18 @@ pub struct RiscVCpuSnapshot {
     /// trigger module at reset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triggers: Option<crate::cpu::riscv::trigger::TriggerSnapshot>,
+
+    /// RV32F state of a core with an FPU. Absent on every other core, and in
+    /// snapshots written before it was captured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fp: Option<RiscVFpSnapshot>,
+}
+
+/// RV32F register file (`f0..f31` as binary32 bit patterns) and `fcsr`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct RiscVFpSnapshot {
+    pub registers: Vec<u32>,
+    pub fcsr: u32,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

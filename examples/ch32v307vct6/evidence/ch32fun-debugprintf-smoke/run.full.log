@@ -1,0 +1,9 @@
+[2m2026-11-28T22:17:29.835284Z[0m [32m INFO[0m [2mlabwired_core::system::builder[0m[2m:[0m Loading chip descriptor: ../../configs/chips/ch32v307vct6.yaml
+[2m2026-11-28T22:17:29.839264Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x0
+labwired-cli test: idle_ff=on (event_scheduler=on)
+PASS  7/7 checks · ch32fun-debugprintf-smoke · 100000000 steps · 52.49s
+
+real	0m52.809s
+user	0m52.642s
+sys	0m0.145s
+exit 0
