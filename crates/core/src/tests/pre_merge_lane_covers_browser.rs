@@ -225,18 +225,23 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
     let ngspice_steps = ngspice["steps"]
         .as_sequence()
         .ok_or("ngspice differential has no steps")?;
-    if !ngspice_steps.iter().any(|step| {
+    let install_step = ngspice_steps.iter().find(|step| {
         step["run"].as_str().is_some_and(|run| {
             run.contains("apt-get install -y --no-install-recommends ngspice libngspice0")
         })
-    }) || !ngspice_steps.iter().any(|step| {
+    });
+    let comparison_step = ngspice_steps.iter().find(|step| {
         step["env"]["LABWIRED_REQUIRE_NGSPICE"].as_str() == Some("1")
             && step["run"]
                 .as_str()
                 .is_some_and(|run| run.contains("--test analog_vs_ngspice_differential"))
-    }) {
+    });
+    let required_steps_are_unconditional = [install_step, comparison_step]
+        .into_iter()
+        .all(|step| step.is_some_and(|step| step["if"].is_null() && !advisory(step)));
+    if !required_steps_are_unconditional {
         return Err(
-            "ngspice differential must install both backends and run in strict mode".into(),
+            "ngspice differential must unconditionally install both backends and run in strict mode without allowing step failures".into(),
         );
     }
     let performance = &jobs[PERFORMANCE_WORKER.0];
@@ -387,7 +392,7 @@ fn library_worker_coverage_rejects_broken_dependency_proofs() {
     assert!(bodies[0].contains("cargo test --lib"));
     assert!(bodies[1].contains("cargo test -p nrf-softdevice-hle --features capi"));
 
-    for mutation in 0..17 {
+    for mutation in 0..23 {
         let mut changed = original.clone();
         let aggregate = &mut changed["jobs"][LIBRARY_AGGREGATE];
         match mutation {
@@ -439,6 +444,47 @@ fn library_worker_coverage_rejects_broken_dependency_proofs() {
                     .unwrap()
                     .replace(" || [ \"$NGSPICE_RESULT\" != success ]", "")
                     .into();
+            }
+            17 => changed["jobs"][NGSPICE_WORKER.0]["continue-on-error"] = true.into(),
+            18 => changed["jobs"][NGSPICE_WORKER.0]["if"] = "false".into(),
+            19 | 21 => {
+                let steps = changed["jobs"][NGSPICE_WORKER.0]["steps"]
+                    .as_sequence_mut()
+                    .unwrap();
+                let install_step = steps
+                    .iter_mut()
+                    .find(|step| {
+                        step["run"].as_str().is_some_and(|run| {
+                            run.contains(
+                                "apt-get install -y --no-install-recommends ngspice libngspice0",
+                            )
+                        })
+                    })
+                    .unwrap();
+                if mutation == 19 {
+                    install_step["if"] = "false".into();
+                } else {
+                    install_step["continue-on-error"] = true.into();
+                }
+            }
+            20 | 22 => {
+                let steps = changed["jobs"][NGSPICE_WORKER.0]["steps"]
+                    .as_sequence_mut()
+                    .unwrap();
+                let comparison_step = steps
+                    .iter_mut()
+                    .find(|step| {
+                        step["env"]["LABWIRED_REQUIRE_NGSPICE"].as_str() == Some("1")
+                            && step["run"].as_str().is_some_and(|run| {
+                                run.contains("--test analog_vs_ngspice_differential")
+                            })
+                    })
+                    .unwrap();
+                if mutation == 20 {
+                    comparison_step["if"] = "false".into();
+                } else {
+                    comparison_step["continue-on-error"] = true.into();
+                }
             }
             _ => unreachable!(),
         }
