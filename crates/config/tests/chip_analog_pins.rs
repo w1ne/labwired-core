@@ -795,12 +795,10 @@ fn stm32l031k6_descriptor_carries_the_lqfp32_assignment() {
 /// from this map.
 #[test]
 fn families_with_a_different_assignment_declare_nothing_yet() {
-    for chip in ["stm32h563"] {
-        assert!(
-            load(chip).analog_pins.is_empty(),
-            "{chip} gained analog_pins; check them against its own datasheet and update this test"
-        );
-    }
+    assert!(
+        load("stm32h563").analog_pins.is_empty(),
+        "stm32h563 gained analog_pins; check it against its own datasheet and update this test"
+    );
 }
 
 #[test]
