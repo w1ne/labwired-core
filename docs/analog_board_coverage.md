@@ -14,8 +14,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **442**
-- Covered end to end: **147**
-- Not covered: **295**
+- Covered end to end: **151**
+- Not covered: **291**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -77,11 +77,8 @@ None.
 | `nucleo-h533re-bme280` | `stm32h533re` | 0 |
 | `nucleo-h533re` | `stm32h533re` | 0 |
 | `nucleo-h563zi-demo` | `stm32h563` | 0 |
-| `nucleo-h723zg` | `stm32h723zg` | 0 |
-| `nucleo-h753zi` | `stm32h753zi` | 0 |
 | `nucleo-l073rz` | `stm32l073` | 0 |
 | `nucleo-l552ze-q` | `stm32l552` | 0 |
-| `nucleo-u545re` | `stm32u545` | 0 |
 | `nucleo_wba52cg` | `stm32wba52` | 0 |
 | `A2_CV32E40P` | `A2_CV32E40P` | 0 |
 | `a20` | `a20` | 0 |
@@ -326,7 +323,6 @@ None.
 | `stm32f072b-disco` | `stm32f072` | 0 |
 | `stm32f103-integrated-test` | `-` | 0 |
 | `stm32f7-discovery` | `stm32f746` | 0 |
-| `stm32h735-smoke` | `stm32h735` | 0 |
 | `teensy-41` | `imxrt1064` | 0 |
 | `vegaboard-ri5cy` | `vegaboard-ri5cy` | 0 |
 | `weact-bluepill-plus-ch32v203` | `ch32v203c8t6` | 0 |
@@ -410,9 +406,12 @@ None.
 | `nucleo-g071rb` | `stm32g071` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `nucleo-g0b1re` | `stm32g0b1re` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `nucleo-g431rb` | `stm32g431rb` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `nucleo-h723zg` | `stm32h723zg` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
+| `nucleo-h753zi` | `stm32h753zi` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-l031k6` | `stm32l031k6` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `nucleo-l432kc` | `stm32l432kc` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo-l476rg` | `stm32l476` | `crates/core/tests/analog/cosim_stm32l476_analog.rs` |
+| `nucleo-u545re` | `stm32u545` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-u575zi` | `stm32u575` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo-u5a5zj` | `stm32u5a5zj` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo_g474re` | `stm32g474re` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
@@ -479,6 +478,7 @@ None.
 | `stm32f401cdu6-blackpill` | `stm32f401cdu6` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f401cdu6` | `stm32f401cdu6` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f411ceu6-blackpill` | `stm32f411ceu6` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
+| `stm32h735-smoke` | `stm32h735` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `wch-ch32v003evt-bme280` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 | `wch-ch32v003evt-max31855` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 | `wch-ch32v003evt` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |

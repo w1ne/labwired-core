@@ -108,6 +108,11 @@ const PROFILES: &[Profile] = &[
     },
 ];
 
+/// H7 boards whose descriptor carries the full package ADC map. They are
+/// driven on PA0 and PA1 by `cosim_stm32h7_u5_boards_analog.rs`, not here:
+/// this sweep pins the one-pad part profiles.
+const PACKAGE_MAP_BOARDS: &[&str] = &["nucleo-h723zg", "nucleo-h753zi", "stm32h735-smoke"];
+
 /// Beta-parameter NTC resistance, the model card in the shared deck.
 fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
     10_000.0 * (3950.0 * (1.0 / (temperature_c + 273.15) - 1.0 / 298.15)).exp()
@@ -424,7 +429,10 @@ fn sweep_covers_every_stm32h7_profile_with_an_adc_pad() {
         if !chip.name.starts_with("stm32h7") {
             continue;
         }
-        if chip.analog_pins.contains_key(PAD) && !PROFILES.iter().any(|p| p.name == manifest.name) {
+        if chip.analog_pins.contains_key(PAD)
+            && !PROFILES.iter().any(|p| p.name == manifest.name)
+            && !PACKAGE_MAP_BOARDS.contains(&manifest.name.as_str())
+        {
             found.push(manifest.name);
         }
     }
@@ -432,4 +440,12 @@ fn sweep_covers_every_stm32h7_profile_with_an_adc_pad() {
         found.is_empty(),
         "these STM32H7 profiles declare {PAD} as an analog pad but no analog test loads them: {found:?}"
     );
+    // An exclusion is only honest while the sibling test still loads the board.
+    let sibling = include_str!("cosim_stm32h7_u5_boards_analog.rs");
+    for name in PACKAGE_MAP_BOARDS {
+        assert!(
+            sibling.contains(&format!("\"configs/systems/{name}.yaml\"")),
+            "{name} is excluded from this sweep but cosim_stm32h7_u5_boards_analog.rs does not load it"
+        );
+    }
 }
