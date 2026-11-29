@@ -131,6 +131,50 @@ fn a_part_the_engine_has_never_seen_attaches_and_answers() {
     );
 }
 
+/// A manifest-carried I²C pack exposes its declared SimInput through the same
+/// attachment path as a built-in device.  The register read is the observable
+/// contract: changing the host input must change what firmware reads.
+#[test]
+fn a_private_i2c_pack_stimulus_changes_its_register_value() {
+    const INPUT_PACK: &str = r#"
+schema: labwired.part/v1
+type: "acme:temperature-proxy"
+source: acme-private
+behavior:
+  primitive: i2c_device
+  i2c:
+    default_address: 0x48
+    registers:
+      - { name: TEMP, addr: 0x00, width: 2, endian: be, access: r, source: temperature, encode: { scale: 1024 } }
+metadata:
+  inputs:
+    - { key: temperature, label: Temperature, unit: "°C", min: -55, max: 125, default: 25 }
+"#;
+    let src = manifest_yaml(&[INPUT_PACK], "acme:temperature-proxy");
+    let mut bus = build_bus(&src).expect("a private I²C pack with an input must attach");
+
+    assert!(
+        bus.list_inputs()
+            .iter()
+            .any(|(owner, channel)| owner == "t1" && channel.key == "temperature"),
+        "the attached pack must expose its input under the external-device id"
+    );
+    let default = slave_bytes_at(&mut bus, 0x48, 0x00, 2)
+        .expect("the pack's default register must be readable");
+    assert_eq!(default, vec![0x64, 0x00], "25 °C × 1024 in big-endian form");
+
+    bus.set_input(Some("t1"), "temperature", 40.0)
+        .expect("the declared temperature input must be drivable");
+
+    let bytes = slave_bytes_at(&mut bus, 0x48, 0x00, 2)
+        .expect("the stimulated pack remains attached at its declared address");
+    assert_eq!(bytes, vec![0xA0, 0x00], "40 °C × 1024 in big-endian form");
+    assert_ne!(
+        bytes, default,
+        "the stimulus must change the register value"
+    );
+}
+
 /// The negative control for the test above: without `parts:`, the very same
 /// manifest must NOT quietly produce a working device. Unknown types fail loud
 /// (a green run with a silently missing device proves nothing — see
