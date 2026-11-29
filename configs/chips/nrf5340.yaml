@@ -203,8 +203,10 @@ peripherals:
   # The bus maps one peripheral per window, so the DCNF entry above owns that
   # page; do not invent a second FPU mapping at reserved 0x50002000. The exact
   # Zephyr cpuapp survival run passes with that reserved window unmapped.
-  # CACHE is at 0x50001000 (SVD); it is mapped at its actual address even though
-  # the behavioral model is not implemented.
+  # CACHE_S is at 0x50001000 (SVD). Zephyr cpuapp writes ENABLE at +0x500, so
+  # this zero stub's address window is required for the banner boot; the write
+  # is dropped and cache behavior remains unmodeled. See
+  # docs/coverage/renode-onboarding/attempt-history/nrf5340/2026-11-29-cache-window-omission/.
   - id: "cache"
     type: "nrf5340_cache_stub"
     base_address: 0x50001000

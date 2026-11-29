@@ -24,6 +24,7 @@ on:
       - '.github/actionlint.yaml'
       - '**/*.sh'
       - '*.sh'
+      - 'scripts/ci/test_onboarding_shared_cli.py'
   push:
     branches: [main]
     paths:
@@ -32,6 +33,7 @@ on:
       - '.github/actionlint.yaml'
       - '**/*.sh'
       - '*.sh'
+      - 'scripts/ci/test_onboarding_shared_cli.py'
   workflow_dispatch:
 
 permissions:
@@ -106,3 +108,7 @@ jobs:
           # shellcheck disable=SC2086  # $files is a newline-separated list that
           # must word-split into separate arguments.
           /tmp/shellcheck --severity=warning -f gcc $files
+
+
+      - name: Shared onboarding CLI positive and negative controls
+        run: python3 scripts/ci/test_onboarding_shared_cli.py
