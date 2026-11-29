@@ -133,6 +133,12 @@ boards:
     kind: sim-validate
     path: examples/adafruit-feather-esp32-v2
     gate: true
+  # Demand-rank 1 ESP32 family: Adafruit Feather ESP32-S3, 4 MB flash / 2 MB
+  # PSRAM SKU. The smoke decodes GPIO33 after firmware raises GPIO21 power enable.
+  - id: adafruit-feather-esp32s3-rgb
+    kind: sim-validate
+    path: examples/adafruit-feather-esp32s3
+    gate: true
   # Rank-1 ESP32 family depth: DevKitM-1 reads the BME280 chip ID on I2C0.
   - id: esp32-devkitm-1-bme280
     kind: sim-validate
