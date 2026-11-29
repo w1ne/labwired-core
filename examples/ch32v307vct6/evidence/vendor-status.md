@@ -1,37 +1,29 @@
-# CH32V307VCT6 vendor status
+# CH32V307VCT6 vendor and buyability status
 
-- Checked: 2026-11-28 21:28 UTC, live, in a new Chrome tab (LCSC pages
-  render in JS). LCSC's page clock showed "Sun, Nov 29, 05:28:08 GMT+8".
-- URL: https://www.lcsc.com/product-detail/C2943979.html
-- Page text: "WCH CH32V307VCT6", "In-Stock: 1,745", "1,745 In stock, ships
-  now", price break "1+ $ 3.4469". No "Not Recommended for New Designs" or
-  "Discontinued" marker on the page.
-- Evaluation board, same check: https://www.lcsc.com/product-detail/C2943980.html
-  lists "WCH CH32V307V-EVT-R1", "In-Stock: 1", "1+ $ 12.4816".
-- WCH product page: https://www.wch-ic.com/products/CH32V307.html, read live
-  the same day: "QingKe V4F processor, up to 144MHz system frequency",
-  "hardware floating point operation (FPU)", "64KB SRAM, 256KB Flash",
-  "Package: LQFP64M, LQFP100", "Datasheet: CH32V307DS0.PDF,
-  CH32FV2x_V3xRM.PDF". The page has no lifecycle field. The distributor
-  listing is the buyability evidence; this is not a WCH lifecycle claim.
-- Refreshed: 2026-11-29. WCH's live product page still lists CH32V307VCT6
-  and its QingKe V4F/FPU features:
-  https://www.wch-ic.com/products/CH32V307.html. It still has no lifecycle
-  field, so this is not an explicit WCH "In Production" classification.
-- Buyability checked 2026-11-29: LCSC's WCH MCU catalog
-  (https://www.lcsc.com/brand/941-271.html) lists CH32V307VCT6 / C2943979
-  at "1,745 In Stock" and 1+ $3.4469 (catalog result crawled today).
-- Secondary lifecycle corroboration: https://tryriscv.org/en/mcu/wch-ch32v307vct6/
-  lists the part as "In production" (checked 2026-11-29). This is an
-  independent directory, not a WCH lifecycle statement.
-- Documents read for the model:
-  - CH32V307DS0 V3.9 (https://www.wch-ic.com/download/file?id=356):
-    Table 2-1-1 (100 pins: 256K flash, 64K SRAM, 80 GPIO ports, note 1 on
-    the configurable flash/SRAM split).
-  - QingKeV4 Microprocessor Manual V1.5
-    (https://www.wch-ic.com/download/file?id=367): Table 8-5 (mstatus: FS at
-    bits 14:13, bits 31:15 reserved; FS = 0 makes a floating-point
-    instruction raise an exception, FS = 1 or 2 becomes 3 when one runs),
-    the CSR list (fflags 0x001, frm 0x002, fcsr 0x003) and section 3.4 note
-    3 (with the hardware stack, the compiler still saves and restores the
-    floating-point registers in software).
+- Checked live on 2026-11-29 04:52 UTC in Chrome (LCSC page clock: Sun, Nov 29,
+  12:52 GMT+8).
+- Exact part: [WCH CH32V307VCT6, LCSC C2943979](https://www.lcsc.com/product-detail/C2943979.html).
+  The rendered page showed `In-Stock: 1,745`, “1,745 In stock, ships now,” and
+  `1+ $3.4469`. It displayed no NRND or discontinued marker. This is current
+  distributor buyability evidence; LCSC does not state the manufacturer's
+  lifecycle status.
+- WCH's [live CH32V307 product page](https://www.wch-ic.com/products/CH32V307.html)
+  lists QingKe V4F up to 144 MHz, hardware floating point, 64 KB SRAM, 256 KB
+  flash, LQFP64/LQFP100 packages, and the CH32V307 datasheet and
+  CH32FV2x_V3xRM reference manual. The page has no lifecycle field.
+- Evaluation board: [WCH CH32V307V-EVT-R1, LCSC C2943980](https://www.lcsc.com/product-detail/C2943980.html).
+  Checked live in Chrome at 2026-11-29 04:53 UTC. The rendered page showed
+  `In-Stock: 1`, “1 In stock, ships now,” and `1+ $12.4816`; it displayed no
+  NRND or discontinued marker.
+- Secondary lifecycle corroboration: [tryriscv.org's CH32V307VCT6 entry](https://tryriscv.org/en/mcu/wch-ch32v307vct6/)
+  labels it “In production.” Its page says the data was last verified
+  2026-11-04 and is extracted by AI from public sources; treat it as a
+  secondary snapshot, not a live WCH lifecycle statement.
+- Model references: CH32V307DS0 V3.9
+  (https://www.wch-ic.com/download/file?id=356), Table 2-1-1 (100 pins:
+  256 KB flash, 64 KB SRAM, 80 GPIO; configurable flash/SRAM split note);
+  QingKeV4 Microprocessor Manual V1.5
+  (https://www.wch-ic.com/download/file?id=367), Table 8-5 (FS at bits
+  14:13; F instructions trap with FS=0), CSR list (`fflags` 0x001, `frm`
+  0x002, `fcsr` 0x003), and section 3.4 note 3 (software saves floating-
+  point registers across the hardware interrupt stack).
