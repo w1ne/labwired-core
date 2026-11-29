@@ -5315,6 +5315,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#wch-ch32v307vct6-hardware-floating-point-qingke-v4f" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        WCH CH32V307VCT6 — hardware floating point (QingKe V4F)
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -6278,6 +6289,26 @@ simulator evidence; it is not hardware confirmation.</p>
 <li><a href="../examples/weact-bluepill-plus-ch32v203/README.md">Board scope, copy-paste example, and smoke command</a></li>
 <li><a href="../examples/weact-bluepill-plus-ch32v203/vendor-status.md">Live WeAct listing receipt</a></li>
 <li><a href="../examples/weact-bluepill-plus-ch32v203/evidence/template-smoke/">Committed smoke, checker and negative-control evidence</a></li>
+</ul>
+<h3 id="wch-ch32v307vct6-hardware-floating-point-qingke-v4f">WCH CH32V307VCT6 — hardware floating point (QingKe V4F)</h3>
+<p>LCSC listed the exact CH32V307VCT6 with 1,745 in stock on 2026-11-28; WCH's
+live product page describes the part as a QingKe V4F with an FPU, 256 KB
+flash and 64 KB SRAM. This is the first slice of the part. The model now runs
+the RV32F extension: ch32fun builds every CH32V30x image with
+<code>-march=rv32imafc</code>, so no default image ran before. A ch32fun-based fixture
+does single-precision arithmetic in <code>main</code> and in the SysTick handler and
+prints 23 results on USART1. The stream is byte-identical to the output of
+the same C file built for the host. On the V4B core (no FPU) the same image
+stops at its first F instruction. The arithmetic also matches 7,271,629
+results and exception flags produced by x86-64 hardware in four rounding
+modes. Unmodified ch32fun <code>blink</code> and <code>debugprintfdemo</code> for the V30x pass.
+Only RCC, GPIO A to E, USART1 TX, SysTick and the debug printf channel are in
+the descriptor; every other V307 peripheral is absent. This is local
+simulator evidence; it is not hardware confirmation.</p>
+<ul>
+<li><a href="../examples/ch32v307vct6/README.md">Copy-paste C example, smoke commands, and stated model scope</a></li>
+<li><a href="../examples/ch32v307vct6/evidence/vendor-status.md">Live WCH product and LCSC availability receipt</a></li>
+<li><a href="../examples/ch32v307vct6/evidence/">Committed smoke evidence</a></li>
 </ul>
 
 
