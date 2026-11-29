@@ -490,6 +490,7 @@ impl SystemBus {
             ram: LinearMemory::new(ram_size as usize, chip.ram.base),
             extra_mem,
             peripherals: Vec::new(),
+            lab_nrf_air: None,
             debug_schemas: Self::load_debug_schemas(chip, manifest),
             // Filled by `record_external_devices` below — the one home for it.
             external_device_decls: Vec::new(),
