@@ -6,8 +6,8 @@
 //! Multi-node implementation of `labwired test` environment scripts.
 
 use crate::artifacts::{
-    AssertionResult, EnvironmentConfig, EnvironmentNodeProvenance, EnvironmentNodeSnapshot,
-    EnvironmentTestResult, Snapshot,
+    AssertionEvidence, AssertionResult, EnvironmentConfig, EnvironmentNodeProvenance,
+    EnvironmentNodeSnapshot, EnvironmentTestResult, Snapshot,
 };
 use crate::report::build_stop_reason_details;
 use crate::{TestArgs, EXIT_CONFIG_ERROR};
@@ -669,14 +669,18 @@ fn evaluate_assertions(
     assertions
         .iter()
         .map(|assertion| {
+            let mut evidence = None;
             let passed = match assertion {
                 TestAssertion::MemoryValue(memory) => {
                     let node = memory.memory_value.node.as_deref().unwrap_or_default();
-                    world
+                    let observed = world
                         .machines
                         .get(node)
-                        .map(|machine| memory_assertion_passes(machine.as_ref(), memory))
-                        .unwrap_or(false)
+                        .and_then(|machine| read_memory_assertion_value(machine.as_ref(), memory));
+                    evidence = Some(AssertionEvidence::MemoryValue {
+                        observed: observed.map(u64::from),
+                    });
+                    observed.is_some_and(|value| memory_value_matches(value, memory))
                 }
                 // A UART assertion names no node, so it is satisfied by ANY
                 // node printing it. Evaluated per node rather than against the
@@ -689,31 +693,36 @@ fn evaluate_assertions(
             AssertionResult {
                 assertion: assertion.clone(),
                 passed,
-                evidence: None,
+                evidence,
             }
         })
         .collect()
 }
 
-fn memory_assertion_passes(
+/// The little-endian value a `memory_value` assertion reads from its node,
+/// before the mask; `None` for an unsupported size or an unreadable byte.
+fn read_memory_assertion_value(
     machine: &dyn MachineTrait,
     assertion: &labwired_config::MemoryValueAssertion,
-) -> bool {
+) -> Option<u32> {
     let size = assertion.memory_value.size.unwrap_or(32);
     let width = match size {
         1 | 8 => 1,
         2 | 16 => 2,
         4 | 32 => 4,
-        _ => return false,
+        _ => return None,
     };
     let mut value = 0_u32;
     for offset in 0..width {
-        let byte = match machine.read_u8(assertion.memory_value.address + offset) {
-            Ok(byte) => byte,
-            Err(_) => return false,
-        };
+        let byte = machine
+            .read_u8(assertion.memory_value.address + offset)
+            .ok()?;
         value |= u32::from(byte) << (offset * 8);
     }
+    Some(value)
+}
+
+fn memory_value_matches(value: u32, assertion: &labwired_config::MemoryValueAssertion) -> bool {
     let mask = assertion.memory_value.mask.unwrap_or(0xffff_ffff) as u32;
     let expected = assertion.memory_value.expected_value as u32;
     (value & mask) == (expected & mask)
