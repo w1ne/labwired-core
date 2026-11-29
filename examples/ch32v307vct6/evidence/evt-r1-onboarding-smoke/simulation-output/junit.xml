@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="2" failures="0" errors="0" time="21.027699">
+<testsuite name="labwired" tests="2" failures="0" errors="0" time="21.747062">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
     <property name="firmware_hash" value="fd009113a4f4015dbaf06cbf1c4f74c22619d66a270c8685c02cab884d3876bf"/>
   </properties>
-  <testcase classname="labwired" name="run" time="21.027699">
+  <testcase classname="labwired" name="run" time="21.747062">
   </testcase>
   <testcase classname="labwired" name="assertion 1: gpio_edges: gpiod:0 &gt;= 2 edges" time="0.000000">
   </testcase>
