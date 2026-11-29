@@ -1,0 +1,138 @@
+# LabWired - Firmware Simulation Platform
+# Copyright (C) 2026 Andrii Shylenko
+# SPDX-License-Identifier: MIT
+#
+# Adafruit ESP32-S3 Feather 4 MB flash profile. The board has 2 MB PSRAM, omitted here.
+#
+# This YAML is documentation of the memory map; the simulator's
+# crate::system::xtensa::configure_xtensa_esp32s3 function is the
+# authoritative wiring code. The YAML is loaded by the CLI to validate
+# that --chip references a known chip.
+
+name: "esp32s3-feather-4m"
+arch: "xtensa-lx7"
+# Simulated core clock, Hz — see ChipDescriptor::cpu_hz. Self-timed devices
+# scale their datasheet microseconds by it; a slower board overrides it.
+# Same die as esp32.yaml's S3 sibling — see esp32s3.yaml.
+cpu_hz: 240_000_000
+# ESP32-S3 Series Datasheet v2.2, Table 5-4 (3.3 V, 25 C):
+# VIL(max) = 0.25 * VDD; VIH(min) = 0.75 * VDD.
+# https://www.espressif.com/sites/default/files/documentation/esp32-s3_datasheet_en.pdf
+io_voltage_v: 3.3
+gpio_input_thresholds: { vil: 0.25, vih: 0.75 }
+
+flash:
+  base: 0x42000000
+  size: "4MiB"
+ram:
+  base: 0x3FC88000
+  size: "480KiB"
+peripherals:
+  - id: "iram"
+    type: "ram"
+    base_address: 0x40370000
+    size: "512KiB"
+  - id: "rom_thunks"
+    type: "rom_thunk_bank"
+    base_address: 0x40000000
+    size: "384KiB"
+  - id: "flash_icache"
+    type: "flash_xip"
+    base_address: 0x42000000
+    size: "4MiB"
+  - id: "flash_dcache"
+    type: "flash_xip"
+    base_address: 0x3C000000
+    size: "4MiB"
+  # --- Debugger register schemas. Matched by BASE ADDRESS against
+  # --- tests/fixtures/svd/esp32s3.svd (the vendored Espressif S3 SVD), NEVER by
+  # --- peripheral name and never borrowed from another part: at RTC_CNTL+0xB4
+  # --- the S3 has SWD_CONF where the classic ESP32 has STORE5 and the C3 has
+  # --- SW_CPU_STALL. `debug_schema` names registers only; it changes nothing
+  # --- the bus does, and a peripheral that describes itself still wins.
+  - id: "usb_serial_jtag"
+    type: "usb_serial_jtag"
+    base_address: 0x60038000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/usb_device.yaml"
+  - id: "systimer"
+    type: "systimer"
+    base_address: 0x60023000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/systimer.yaml"
+  - id: "system"
+    type: "system_stub"
+    base_address: 0x600C0000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/system.yaml"
+  - id: "rtc_cntl"
+    type: "rtc_cntl_stub"
+    base_address: 0x60008000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/rtc_cntl.yaml"
+  - id: "efuse"
+    type: "efuse_stub"
+    base_address: 0x60007000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/efuse.yaml"
+  - id: "i2c0"
+    type: "i2c"
+    base_address: 0x60013000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/i2c0.yaml"
+  # Address-map declarations matching configure_xtensa_esp32s3's
+  # programmatic registrations (model sources in
+  # crates/core/src/peripherals/esp32s3/).
+  - id: "uart0"
+    type: "uart"
+    base_address: 0x60000000
+    size: "512B"
+    config:
+      debug_schema: "../peripherals/esp32s3/uart0.yaml"
+  - id: "gpio"
+    type: "gpio"
+    base_address: 0x60004000
+    size: "2KiB"
+    # Placeholder layout: the ESP32-S3 GPIO matrix has no dedicated GpioPort
+    # model yet, and this chip boots via the Xtensa system builder (not the
+    # from_config GPIO path). Pinned explicitly to the classic STM32F1 map it
+    # historically resolved to, so the profile is a visible choice rather than
+    # an omission-driven silent default (see SystemBus::gpio_layout_for).
+    config:
+      profile: "stm32f1"
+  - id: "timg0"
+    type: "timer_group"
+    base_address: 0x6001F000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/timg0.yaml"
+  - id: "interrupt_core0"
+    type: "intmatrix"
+    base_address: 0x600C2000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/interrupt_core0.yaml"
+  - id: "gdma"
+    type: "gdma"
+    base_address: 0x6003F000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/dma.yaml"
+  - id: "mcpwm0"
+    type: "mcpwm"
+    base_address: 0x6001E000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/mcpwm0.yaml"
+  - id: "rmt"
+    type: "rmt"
+    base_address: 0x60016000
+    size: "4KiB"
+    config:
+      debug_schema: "../peripherals/esp32s3/rmt.yaml"
