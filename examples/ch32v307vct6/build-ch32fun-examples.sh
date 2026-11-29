@@ -10,6 +10,8 @@
 #   fpu_math.elf         local fixture on the ch32fun startup (fpu_math.c):
 #                        RV32F arithmetic in main and in the SysTick handler,
 #                        results printed as bit patterns on USART1.
+#   evt_r1_blink.elf     local board fixture (evt_r1_blink.c): toggles the
+#                        CH32V307V-EVT-R1 LED1 connection on PD0.
 #
 # It also builds fpu_math.c for the host and writes its output to
 # fpu_math.expected: the reference the smoke compares USART1 against.
@@ -74,6 +76,7 @@ for name in blink debugprintfdemo; do
   build "${name}" "${src}/examples_v30x/${name}/${name}.c" "${src}/examples_v30x/${name}"
 done
 build fpu_math "${here}/fpu_math.c" "${src}/examples_v30x/blink" -ffp-contract=off -fno-math-errno
+build evt_r1_blink "${here}/evt_r1_blink.c" "${src}/examples_v30x/blink"
 
 "${HOSTCC:-cc}" -O2 -ffp-contract=off -fno-math-errno -o "${host}" "${here}/fpu_math.c" -lm
 "${host}" > "${here}/fpu_math.expected"

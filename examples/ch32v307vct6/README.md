@@ -154,6 +154,40 @@ Not modelled, stated plainly:
   integer registers only; a handler saves the f registers it uses in
   software, which is also what the QingKe V4 manual (section 3.4, note 3)
   states for silicon.
-- No catalog board. The CH32V307V-EVT-R1 evaluation board is in stock (see
-  [`evidence/vendor-status.md`](./evidence/vendor-status.md)) and is the
-  candidate for a board profile once more peripherals are in.
+- The CH32V307V-EVT-R1 now has a narrow system profile for its jumper-connected
+  user LEDs. Its model scope is in
+  [docs/boards/ch32v307v-evt-r1.md](../../docs/boards/ch32v307v-evt-r1.md).
+
+## CH32V307V-EVT-R1 board profile
+
+The board profile is
+[configs/systems/ch32v307v-evt-r1.yaml](../../configs/systems/ch32v307v-evt-r1.yaml).
+It maps LED1 to PD0 and LED2 to PD1. Both are active low. WCH's board manual
+identifies the LED header J3. Zephyr's board page says the LEDs are not wired
+to the MCU on the board and maps LED1/LED2 from J3 to PD0/PD1 on J4. The
+LCSC stock receipt proves buyability, not a formal lifecycle designation.
+The smoke uses LED1 on PD0.
+The profile adds those LEDs to the existing chip descriptor, which models the
+QingKe V4F core, F1-layout RCC and GPIO, USART1 TX, the QingKe SysTick, and a
+narrow WCH debug-printf channel. The smoke asserts only PD0 GPIO edges; the
+scoreboard counts 11 declared chip windows and 0 known zero-answering stubs.
+
+The board's WCH-LinkE MCU, Ethernet, USB and button behavior are not modelled.
+The chip's debug-printf channel is a narrow interface and does not model the
+WCH-LinkE MCU.
+
+Run the simulator smoke:
+
+```sh
+./scripts/onboarding_smoke.sh \
+  --target-id ch32v307v-evt-r1 \
+  --system configs/systems/ch32v307v-evt-r1.yaml \
+  --out-dir examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke \
+  --prebuilt-firmware examples/ch32v307vct6/ch32fun/evt_r1_blink.elf \
+  --script examples/ch32v307vct6/evt-r1-blink-smoke.yaml
+```
+
+The committed output is under
+[evidence/evt-r1-onboarding-smoke/](./evidence/evt-r1-onboarding-smoke/).
+The run log is
+[logs/run_smoke.log](./evidence/evt-r1-onboarding-smoke/logs/run_smoke.log).
