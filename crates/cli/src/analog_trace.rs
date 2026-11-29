@@ -4,8 +4,9 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 
-//! Export the in-core analog engine's waveform trace
-//! (`Machine::analog_trace_snapshot`) to a file:
+//! Export a co-simulation analog waveform (`Machine::analog_trace_snapshot`)
+//! to a file. This includes trace channels attached by external adapters such
+//! as ngspice as well as the in-core analog engine:
 //!
 //! - `.csv` — `time_ns,<channel>...`, one row per co-simulation step. Plots
 //!   anywhere, diffs in CI, and is what the validation matrix compares.
