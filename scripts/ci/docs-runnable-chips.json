@@ -57,6 +57,10 @@
       "how": "needs-build",
       "why": "New CH32V203 descriptor on this branch; the installed LabWired CLI v0.25.0 does not ship it yet. Committed ELFs under tests/fixtures run with a source build."
     },
+    "ch32v307vct6": {
+      "how": "needs-build",
+      "why": "New CH32V307 descriptor and RV32F core support on this branch; the installed LabWired CLI does not ship them yet. Committed ELFs under examples/ch32v307vct6/ch32fun run with a source build."
+    },
     "dspic33fj32mc204": {
       "how": "committed",
       "firmware": "examples/dspic33fj32mc204/firmware/dspic33fj32mc204-uart-smoke.elf",

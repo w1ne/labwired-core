@@ -232,6 +232,14 @@ chips:
     advanced_dead: []
     shim: []
 
+  - id: ch32v307vct6
+    arch: riscv32imafc
+    headline: "No tier-1 fixture or hosted model-verification gate. First slice of the part: QingKe V4F core with RV32F, F1-layout RCC, GPIO A..E, USART1, the V4 SysTick and the WCH-LinkE debug printf channel. The PR-gated vendor test runs a committed ch32fun ELF (fpu_math.c) that does single-precision arithmetic in main and in the SysTick handler (PFIC interrupt 12) and prints 23 lines of IEEE 754 bit patterns on USART1 (PA9); the test requires the stream to equal the output of the same C file built for the host, and a negative control on the V4B core requires the first F instruction to fail. A DS0 Table 2-1-1 test pins memory sizes and the 80-GPIO LQFP100 pin set. Unmodified ch32fun examples_v30x blink and debugprintfdemo pass as CLI smokes with committed logs. Every other V307 peripheral is absent from the descriptor."
+    functional: []
+    advanced_unit_only: []
+    advanced_dead: []
+    shim: []
+
   - id: ch32v003f4u6
     arch: riscv32ec
     headline: "QFN20 package of the ch32v003f4p6 die. No tier-1 fixture or hosted model-verification gate. The PR-gated vendor test runs the committed F4P6 RV32EC USART1, blink, openwch `analogWrite` and openwch `Wire` I2C1 fixtures unchanged and asserts the exact PD5 TX string, GPIOC PC0 edges, the TIM2_CH1 PWM on PD4, and the BME280 CHIP_ID read on PC1/PC2. A DS0 bonding test asserts the descriptor matches F4P6 except for package, pin count and bonded pins. This local simulator evidence does not cover WCH-Link, PFIC, ADC, SPI, the AFIO I2C1 remaps, complementary timer outputs, or USB, and is not hosted model_verified or hardware confirmation."

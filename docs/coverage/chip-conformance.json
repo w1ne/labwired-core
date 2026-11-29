@@ -962,6 +962,13 @@
     "behavior": true,
     "excluded": 0,
     "level": 1,
+    "name": "ch32v307vct6",
+    "reg_match": 0
+  },
+  {
+    "behavior": true,
+    "excluded": 0,
+    "level": 1,
     "name": "ch32v003f4u6",
     "reg_match": 0
   },
