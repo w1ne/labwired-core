@@ -18,8 +18,9 @@
 //! integration, so agreement is evidence about the physics, not about shared
 //! code. There is none — the in-core parser and solver share nothing with it.
 //!
-//! Requires `libngspice0`. Without it the ngspice half cannot run and the test
-//! skips with a message naming what is missing, rather than passing quietly.
+//! Requires `libngspice0` and the `ngspice` executable for the reference runs.
+//! Local runs skip the missing half with an explicit message; set
+//! `LABWIRED_REQUIRE_NGSPICE=1` to make either missing backend fail the test.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -39,6 +40,34 @@ fn cli_binary() -> PathBuf {
     PathBuf::from(env!("CARGO_BIN_EXE_labwired"))
 }
 
+/// Make optional local coverage mandatory in the CI job that provisions
+/// ngspice. A missing reference engine must not look like a differential pass.
+fn backend_availability(available: bool, backend: &str, required: bool) -> Result<bool, String> {
+    if available || !required {
+        Ok(available)
+    } else {
+        Err(format!(
+            "LABWIRED_REQUIRE_NGSPICE is set, but {backend} is unavailable"
+        ))
+    }
+}
+
+fn require_backend_if_configured(available: bool, backend: &str) -> bool {
+    backend_availability(
+        available,
+        backend,
+        std::env::var_os("LABWIRED_REQUIRE_NGSPICE").is_some(),
+    )
+    .unwrap_or_else(|message| panic!("{message}"))
+}
+
+fn assert_finite_samples(label: &str, samples: &[f64]) {
+    assert!(
+        samples.iter().all(|sample| sample.is_finite()),
+        "{label} contains a non-finite sample: {samples:?}"
+    );
+}
+
 /// True when libngspice can actually be loaded by the wrapper.
 fn ngspice_available() -> bool {
     let probe = Command::new("python3")
@@ -49,7 +78,10 @@ fn ngspice_available() -> bool {
              ctypes.CDLL(name)",
         )
         .output();
-    matches!(probe, Ok(output) if output.status.success())
+    require_backend_if_configured(
+        matches!(probe, Ok(output) if output.status.success()),
+        "libngspice",
+    )
 }
 
 /// Run `labwired cosim-step <manifest> --steps N --set board.gpio.pa5=true
@@ -74,7 +106,7 @@ fn v_out_series(manifest: &Path, steps: u64) -> Vec<f64> {
     );
     let parsed: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("cosim-step --json emits JSON");
-    parsed
+    let series = parsed
         .as_array()
         .expect("a JSON array of steps")
         .iter()
@@ -83,7 +115,12 @@ fn v_out_series(manifest: &Path, steps: u64) -> Vec<f64> {
                 .as_f64()
                 .expect("v_out is routed to board.analog.pa0_volts")
         })
-        .collect()
+        .collect::<Vec<_>>();
+    assert_finite_samples(
+        &format!("{} board.analog.pa0_volts", manifest.display()),
+        &series,
+    );
+    series
 }
 
 #[test]
@@ -158,7 +195,7 @@ fn cosim_series(manifest: &Path, steps: u64, sets: &[&str], model: &str, signal:
     );
     let parsed: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("cosim-step --json emits JSON");
-    parsed
+    let series = parsed
         .as_array()
         .expect("a JSON array of steps")
         .iter()
@@ -168,7 +205,9 @@ fn cosim_series(manifest: &Path, steps: u64, sets: &[&str], model: &str, signal:
                 .as_f64()
                 .unwrap_or_else(|| panic!("{model} does not publish {signal}"))
         })
-        .collect()
+        .collect::<Vec<_>>();
+    assert_finite_samples(&format!("{} {model}.{signal}", manifest.display()), &series);
+    series
 }
 
 /// The generic Beta NTC divider and Shockley diode load line that 16 board
@@ -787,6 +826,129 @@ const DIFFERENTIALS: &[Differential] = &[
         minimum_swing: 0.5,
         nonlinear: true,
     },
+    Differential {
+        name: "hysteretic voltage switch",
+        // The control swings through both edges of the `VT ± VH` band, and
+        // its negative half must keep the switch open: a magnitude-sensing
+        // switch would close there and fail. The in-core engine switches at
+        // a substep boundary and ngspice cuts its step at the crossing, so
+        // they may disagree by one substep. The 10 ms charging time constant
+        // keeps that offset well under the tolerance; at 1 ms it was 0.14 %.
+        deck: "* voltage switch: S(SW) + R + C + VDC + VSIN\n\
+               Vdd vdd 0 dc 5\n\
+               Vc c 0 SIN(0 2 1k)\n\
+               S1 vdd out c 0 SMOD\n\
+               Rl out 0 10k\n\
+               C1 out 0 10u\n\
+               .model SMOD SW(VT=0.5 VH=0.3 RON=1k ROFF=1e9)\n",
+        node: "out",
+        sample: 20e-6,
+        substeps: 20,
+        samples: 500,
+        full_scale: 5.0,
+        minimum_swing: 0.5,
+        nonlinear: false,
+    },
+    Differential {
+        name: "hysteretic current switch",
+        // The `W` twin of the row above: the switch senses the branch
+        // current of `Vsense`, 2 mA peak through `Rs`, against the
+        // `IT ± IH` band. Its negative half must keep the switch open, so a
+        // flipped branch-current sign or a magnitude rule fails this row.
+        deck: "* current switch: W(CSW) + R + C + VDC + VSIN\n\
+               Vdd vdd 0 dc 5\n\
+               Vc c 0 SIN(0 2 1k)\n\
+               Rs c s 1k\n\
+               Vsense s 0 dc 0\n\
+               W1 vdd out Vsense WMOD\n\
+               Rl out 0 10k\n\
+               C1 out 0 10u\n\
+               .model WMOD CSW(IT=0.5m IH=0.3m RON=1k ROFF=1e9)\n",
+        node: "out",
+        sample: 20e-6,
+        substeps: 20,
+        samples: 500,
+        full_scale: 5.0,
+        minimum_swing: 0.5,
+        nonlinear: false,
+    },
+    Differential {
+        name: "voltage switch initial state ON",
+        // The control starts inside the `VT ± VH` band, so only the `ON`
+        // keyword closes the switch at the operating point; without it the
+        // output stays near 0 V. At 2 ms the control leaves the band below
+        // and the switch opens; its return to the band at 5 ms keeps it open.
+        deck: "* voltage switch ON: S(SW) ON + R + C + VDC + VPULSE\n\
+               Vdd vdd 0 dc 5\n\
+               Vc c 0 PULSE(0.5 -1 2m 10u 10u 3m 8m)\n\
+               S1 vdd out c 0 SMOD ON\n\
+               Rl out 0 10k\n\
+               C1 out 0 1u\n\
+               .model SMOD SW(VT=0.5 VH=0.3 RON=1k ROFF=1e9)\n",
+        node: "out",
+        sample: 20e-6,
+        substeps: 20,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 0.5,
+        nonlinear: false,
+    },
+    Differential {
+        name: "voltage switch ON exactly at lower hysteresis edge",
+        // ngspice preserves an ON seed at exactly VT − VH. The pulse then
+        // falls below the lower edge to open the switch, and returns to that
+        // edge while open. This pins the inclusive initial and transient
+        // boundary behavior against the real ngspice transient.
+        deck: "* voltage switch ON at lower edge: S(SW) + R + C + VPULSE\n\
+               Vdd vdd 0 dc 5\n\
+               Vc c 0 PULSE(0.5 -1 2m 10u 10u 3m 8m)\n\
+               S1 vdd out c 0 SMOD ON\n\
+               Rl out 0 10k\n\
+               C1 out 0 1u\n\
+               .model SMOD SW(VT=1 VH=0.5 RON=1 ROFF=1e9)\n",
+        node: "out",
+        sample: 20e-6,
+        substeps: 20,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 0.5,
+        nonlinear: false,
+    },
+    Differential {
+        name: "piecewise-linear drive into an RC",
+        // Ramps, two flats and a late start: `out` lags every segment by the
+        // 100 us RC, so a table that held the wrong end value, stepped
+        // instead of interpolating, or started its first ramp at t = 0 moves
+        // the trace. Every point is on the 0.5 us solver grid.
+        deck: "* PWL into a 100 us RC: PWL + R + C\n\
+               Vin in 0 PWL(100u 0 300u 5 700u 5 900u 1 1.3m 1 1.7m 3.3)\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 4.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "double-exponential drive into an RC",
+        // The rise and the fall overlap from 1 ms on, so dropping the second
+        // exponential, or subtracting it from the wrong delay, leaves `out`
+        // high. Both delays are on the solver grid.
+        deck: "* EXP into a 100 us RC: EXP + R + C\n\
+               Vin in 0 EXP(0 5 200u 150u 1m 250u)\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 4.0,
+        nonlinear: false,
+    },
 ];
 
 /// Solve `deck` with the in-core engine, sampling `node` at every boundary.
@@ -819,6 +981,7 @@ fn in_core_series(case: &Differential) -> Vec<f64> {
         }
         series.push(solver.node_voltage(node));
     }
+    assert_finite_samples(case.name, &series);
     series
 }
 
@@ -879,23 +1042,36 @@ fn ngspice_series(case: &Differential) -> Vec<f64> {
     // `wrdata` writes one `<time> <value>` pair per line. The first row is the
     // operating point at t = 0, which the in-core series does not include
     // because it reports the END of each step.
-    text.lines()
+    let series = text
+        .lines()
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
             let _time = fields.next()?;
             fields.next()?.parse::<f64>().ok()
         })
         .skip(1)
-        .collect()
+        .collect::<Vec<_>>();
+    assert_finite_samples(&format!("{} ngspice", case.name), &series);
+    series
 }
 
 /// True when the `ngspice` binary is on PATH.
 fn ngspice_binary_available() -> bool {
-    Command::new("ngspice")
-        .arg("-v")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
+    require_backend_if_configured(
+        Command::new("ngspice")
+            .arg("-v")
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false),
+        "the ngspice executable",
+    )
+}
+
+#[test]
+fn required_ngspice_reference_cannot_be_skipped() {
+    assert_eq!(backend_availability(false, "libngspice", false), Ok(false));
+    assert_eq!(backend_availability(true, "libngspice", true), Ok(true));
+    assert!(backend_availability(false, "libngspice", true).is_err());
 }
 
 #[test]

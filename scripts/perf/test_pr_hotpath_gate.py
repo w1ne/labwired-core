@@ -16,7 +16,9 @@ class PolicyControls(unittest.TestCase):
         paths = ["crates/core/src/bus/samd51_storage.rs", "crates/core/src/cpu/avr.rs",
                  "crates/core/src/machine/boundary.rs", "crates/core/src/lib.rs",
                  "crates/core/src/peripherals/sam/spi.rs", "crates/cli/src/main.rs",
-                 "crates/config/src/lib.rs", "configs/chips/atmega328p.yaml",
+                 "crates/config/src/lib.rs", "crates/wasm/src/stepping.rs",
+                 "crates/wasm/Cargo.toml", "crates/wasm/build.rs", "crates/wasm/.cargo/config.toml",
+                 "configs/chips/atmega328p.yaml",
                  "configs/systems/pybadge.yaml",
                  "Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo/config.toml",
                  "crates/core/Cargo.toml", "crates/cli/build.rs",
@@ -44,8 +46,17 @@ class PolicyControls(unittest.TestCase):
 
     def test_docs_and_separately_compiled_tests_skip(self):
         paths = ["README.md", "docs/engineering/target-next-lanes.md", "crates/core/tests/example.rs",
-                 "crates/core/src/tests/scb_reset.rs", "scripts/unrelated.py"]
+                 "crates/core/src/tests/scb_reset.rs", "crates/wasm/tests/resume.rs",
+                 "scripts/perf/test_pr_hotpath_gate.py"]
         self.assertFalse(gate.select("pull_request", gate.OWNED_REPOSITORY, "docs/x", paths)[0])
+
+    def test_unclassified_source_and_build_inputs_require_measurement(self):
+        for path in ["crates/new-engine/src/lib.rs", "scripts/build-browser.sh",
+                     "unknown/input", "crates/wasm/assets/rom.bin", "CMakeLists.txt",
+                     "docs/coverage/lab-perf-budget.json",
+                     "tests/fixtures/rtf/c3_i2c_uart/c3_i2c_uart.ino"]:
+            with self.subTest(path=path):
+                self.assertTrue(gate.hotpath(path))
 
     def test_existing_event_and_upstream_sync_admission(self):
         for event in ["push", "schedule", "workflow_dispatch"]:
@@ -123,6 +134,56 @@ class HistoryControls(unittest.TestCase):
             gate.changed_paths(self.initial, self.initial, head)
         with self.assertRaises(ValueError):
             gate.changed_paths(tested, "bad", head)
+
+    def make_refreshed_merge(self, runtime_change=False):
+        self.run_git("checkout", "-b", "feature")
+        name = "crates/core/src/new_route.rs" if runtime_change else "README.md"
+        self.write(name, "feature change\n")
+        self.run_git("add", ".")
+        self.run_git("commit", "-m", "feature")
+        head = self.sha()
+        self.run_git("checkout", "main")
+        self.write("crates/core/src/lib.rs", "new main runtime\n")
+        self.run_git("commit", "-am", "main advanced after event")
+        actual_base = self.sha()
+        self.run_git("merge", "--no-ff", "feature", "-m", "refreshed tested merge")
+        return self.sha(), actual_base, head, name
+
+    def test_refreshed_base_uses_actual_first_parent_not_stale_event_base(self):
+        tested, _, head, name = self.make_refreshed_merge()
+        paths = gate.changed_paths(tested, self.initial, head)
+        self.assertEqual(paths, [name])
+        self.assertFalse(any(map(gate.hotpath, paths)))
+
+    def test_refreshed_base_still_requires_runtime_performance(self):
+        tested, _, head, name = self.make_refreshed_merge(runtime_change=True)
+        paths = gate.changed_paths(tested, self.initial, head)
+        self.assertEqual(paths, [name])
+        self.assertTrue(gate.select("pull_request", gate.OWNED_REPOSITORY, "fix/x", paths)[0])
+
+    def test_refreshed_base_rejects_wrong_head_and_unrelated_base(self):
+        tested, actual_base, head, _ = self.make_refreshed_merge()
+        with self.assertRaises(ValueError):
+            gate.changed_paths(tested, self.initial, actual_base)
+        self.run_git("checkout", "-b", "unrelated", self.initial)
+        self.write("other.txt", "unrelated history\n")
+        self.run_git("add", ".")
+        self.run_git("commit", "-m", "different branch, not an ancestor")
+        unrelated = self.sha()
+        self.run_git("checkout", tested)
+        with self.assertRaises(ValueError):
+            gate.changed_paths(tested, unrelated, head)
+
+    def test_refreshed_base_requires_complete_ancestry_proof(self):
+        tested, _, head, _ = self.make_refreshed_merge()
+        real_git = gate.git
+        def missing_ancestry(*args):
+            if args[:2] == ("merge-base", "--is-ancestor"):
+                raise subprocess.CalledProcessError(128, "git", stderr=b"missing history")
+            return real_git(*args)
+        with patch.object(gate, "git", side_effect=missing_ancestry):
+            with self.assertRaises(subprocess.CalledProcessError):
+                gate.changed_paths(tested, self.initial, head)
 
     def test_git_failure_is_not_a_false_skip(self):
         self.run_git("checkout", "-b", "pr")

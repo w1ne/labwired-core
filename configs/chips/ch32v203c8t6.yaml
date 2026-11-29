@@ -24,14 +24,31 @@
 #     nesting and the V4 priority grouping are not modelled: a pending
 #     interrupt waits for `mret`.
 #   - SysTick is the 64-bit QingKe V4 STK (SysTick_IRQn 12). EXTI GPIO
-#     lines reach the PFIC; the event mask (EVENR) is stored only.
-#     No timers, ADC, I2C, SPI, CAN or USB. USART TX is polled only; no USART
-#     `irq` is wired because no interrupt-driven USART run proves it yet.
+#     lines reach the PFIC; the event mask (EVENR) is stored only. USART1/2
+#     RXNE interrupts are wired to PFIC IRQs 53/54; only USART1 is smoke-tested.
+#     DMA1 (7 channels, per-channel PFIC lines 27..33) and SPI1/SPI2 run the
+#     STM32F1 models; only SPI2 TX on DMA1 channel 5 is smoke-tested. The
+#     SPI high-speed bit (HSCR) has no timing effect.
+#     TIM1 (advanced, split BRK/UP/TRG_COM/CC lines 40..43) and TIM2..TIM4
+#     (44..46) run the STM32F1 timer model. Channel outputs and capture
+#     inputs use the default (no-remap) pad map, equal to the STM32F1 map
+#     (openwch arduino_core_ch32 variants/CH32V20x/CH32V203C8/PeripheralPins.c):
+#     TIM1 PA8..PA11, TIM2 PA0..PA3, TIM3 PA6/PA7/PB0/PB1, TIM4 PB6..PB9.
+#     The TIM2 update and TIM1 CH1 compare interrupts, TIM3 CH1 PWM on PA6
+#     and TIM2 CH1/CH2 capture on PA0 are smoke-tested. No AFIO timer
+#     remap (PCFR1); TIM1 CH1N..CH3N reach no pad.
+#     ADC1/ADC2 run the STM32F1 ADC model (12-bit, shared PFIC line 34);
+#     software-started single conversions, calibration and the ADC1 EOC
+#     interrupt are smoke-tested. No PGA gain, TKey or dual-ADC modes.
+#     I2C1/I2C2 run the STM32F1 I2C model as masters on the default pads
+#     (PB6/PB7, PB10/PB11); polled I2C1 and interrupt-driven I2C2 reads are
+#     smoke-tested. No AFIO I2C1 remap (PB8/PB9), no slave-mode test.
+#     No CAN or USB.
 #   - The debug printf block assumes a WCH-LinkE probe is attached and
 #     polling (its sentinel reads 0). Firmware that waits for a probe
 #     therefore never times out here.
 #
-# Buyability screen (2026-11-15): LCSC C3001172 lists CH32V203C8T6 "In Stock". WCH's
+# Buyability screen (2026-11-27): LCSC C3001172 lists CH32V203C8T6 "In Stock". WCH's
 # product page has no lifecycle field; this descriptor is not a lifecycle
 # claim and is not included in the Proteus parity gate.
 # Sources:
@@ -79,12 +96,12 @@ pins:
   PB3: { gpio: "gpiob", bit: 3 }
   PB4: { gpio: "gpiob", bit: 4 }
   PB5: { gpio: "gpiob", bit: 5 }
-  PB6: { gpio: "gpiob", bit: 6 }
-  PB7: { gpio: "gpiob", bit: 7 }
+  PB6: { gpio: "gpiob", bit: 6, functions: [{ type: i2c, peripheral: "i2c1", role: scl }] }
+  PB7: { gpio: "gpiob", bit: 7, functions: [{ type: i2c, peripheral: "i2c1", role: sda }] }
   PB8: { gpio: "gpiob", bit: 8 }
   PB9: { gpio: "gpiob", bit: 9 }
-  PB10: { gpio: "gpiob", bit: 10 }
-  PB11: { gpio: "gpiob", bit: 11 }
+  PB10: { gpio: "gpiob", bit: 10, functions: [{ type: i2c, peripheral: "i2c2", role: scl }] }
+  PB11: { gpio: "gpiob", bit: 11, functions: [{ type: i2c, peripheral: "i2c2", role: sda }] }
   PB12: { gpio: "gpiob", bit: 12 }
   PB13: { gpio: "gpiob", bit: 13 }
   PB14: { gpio: "gpiob", bit: 14 }
@@ -190,10 +207,144 @@ peripherals:
     type: "uart"
     base_address: 0x40013800
     size: "1KB"
+    irq: 53 # USART1_IRQn (WCH ch32v20xhw.h; F1 vector 37 + 16 QingKe core slots)
     clock: { reg: "apb2enr", bit: 14 }
 
   - id: "usart2"
     type: "uart"
     base_address: 0x40004400
     size: "1KB"
+    irq: 54 # USART2_IRQn (WCH ch32v20xhw.h; F1 vector 38 + 16 QingKe core slots)
     clock: { reg: "apb1enr", bit: 17 }
+
+  # SPI_TypeDef (CTLR1, CTLR2, STATR, DATAR, CRCR, RCRCR, TCRCR, I2SCFGR,
+  # I2SPR, HSCR) is the STM32F1 SPI file plus the WCH high-speed control
+  # word HSCR at 0x24, which the model accepts and ignores. SPI1EN =
+  # APB2PCENR bit 12; SPI2EN = APB1PCENR bit 14.
+  - id: "spi1"
+    type: "spi"
+    base_address: 0x40013000
+    size: "1KB"
+    irq: 51 # SPI1_IRQn (WCH ch32v20xhw.h; F1 vector 35 + 16)
+    clock: { reg: "apb2enr", bit: 12 }
+
+  - id: "spi2"
+    type: "spi"
+    base_address: 0x40003800
+    size: "1KB"
+    irq: 52 # SPI2_IRQn (WCH ch32v20xhw.h; F1 vector 36 + 16)
+    clock: { reg: "apb1enr", bit: 14 }
+
+  # DMA1 (ch32v20xhw.h DMA_TypeDef INTFR/INTFCR + DMA_Channel_TypeDef CFGR,
+  # CNTR, PADDR, MADDR) is the STM32F1 7-channel controller. DMA1EN =
+  # AHBPCENR bit 0. Each channel has its own PFIC line, DMA1_Channel1..7_IRQn
+  # = 27..33 (F1 vectors 11..17 + 16). Hard-wired requests follow the RM
+  # DMA1 request table, which matches the F1: SPI1_RX ch2, SPI1_TX ch3,
+  # SPI2_RX ch4, SPI2_TX ch5.
+  - id: "dma1"
+    type: "dma"
+    base_address: 0x40020000
+    size: "1KB"
+    clock: { reg: "ahbenr", bit: 0 }
+    config:
+      channel_irqs: [27, 28, 29, 30, 31, 32, 33]
+      requests:
+        spi1_rx: 2
+        spi1_tx: 3
+        spi2_rx: 4
+        spi2_tx: 5
+
+  # TIM_TypeDef (CTLR1, CTLR2, SMCFGR, DMAINTENR, INTFR, SWEVGR, CHCTLR1/2,
+  # CCER, CNT, PSC, ATRLR, RPTCR, CH1CVR..CH4CVR, BDTR, DMACFGR, DMAADR) is the
+  # STM32F1 timer file at the F1 bases. TIM1 is the advanced-control timer
+  # (TIM1EN = APB2PCENR bit 11); TIM2..TIM4 are general-purpose (APB1PCENR
+  # bits 0..2). PFIC lines from ch32v20xhw.h IRQn: TIM1_BRK 40, TIM1_UP 41,
+  # TIM1_TRG_COM 42, TIM1_CC 43, TIM2 44, TIM3 45, TIM4 46 (F1 vectors
+  # 24..30 + 16). No `pad_map` key: the F1-layout GPIO ports take the
+  # built-in STM32F1 default map. The openwch Arduino core's PinMap_TIM for
+  # the CH32V203C8 lists the same pads with every AFIO remap disabled (TIM1
+  # PA8..PA11, TIM2 PA0..PA3, TIM3 PA6/PA7/PB0/PB1, TIM4 PB6..PB9). The
+  # AFIO PCFR1 timer remaps are not decoded.
+  - id: "tim1"
+    type: "timer"
+    base_address: 0x40012C00
+    size: "1KB"
+    irq: 41
+    clock: { reg: "apb2enr", bit: 11 }
+    config:
+      advanced: true
+      capture_compare_irq: 43
+      trigger_com_irq: 42
+      break_irq: 40
+
+  - id: "tim2"
+    type: "timer"
+    base_address: 0x40000000
+    size: "1KB"
+    irq: 44
+    clock: { reg: "apb1enr", bit: 0 }
+
+  - id: "tim3"
+    type: "timer"
+    base_address: 0x40000400
+    size: "1KB"
+    irq: 45
+    clock: { reg: "apb1enr", bit: 1 }
+
+  - id: "tim4"
+    type: "timer"
+    base_address: 0x40000800
+    size: "1KB"
+    irq: 46
+    clock: { reg: "apb1enr", bit: 2 }
+
+  # ADC1/ADC2 (ch32v20xhw.h): ADC1_BASE = APB2PERIPH_BASE + 0x2400, ADC2_BASE
+  # = + 0x2800, RCC_ADC1EN/ADC2EN = APB2PCENR bits 9/10. ADC_TypeDef is the
+  # STM32F1 register file (STATR..RDATAR at the F1 offsets, CTLR2.SWSTART bit
+  # 22, RSTCAL/CAL) with a 12-bit SAR, IN16 temperature sensor and IN17
+  # VREFINT, so the `stm32f1` profile applies unchanged. Both ADCs share
+  # ADC_IRQn 34. Not modelled: the V20x CTLR1 PGA/BUFEN bits (stored, no gain
+  # applied), the TKey touch-key mode and dual-ADC modes.
+  - id: "adc1"
+    type: "adc"
+    base_address: 0x40012400
+    size: "1KB"
+    irq: 34
+    clock: { reg: "apb2enr", bit: 9 }
+    config:
+      profile: "stm32f1"
+
+  - id: "adc2"
+    type: "adc"
+    base_address: 0x40012800
+    size: "1KB"
+    irq: 34
+    clock: { reg: "apb2enr", bit: 10 }
+    config:
+      profile: "stm32f1"
+
+  # I2C1/I2C2 (ch32v20xhw.h): I2C1_BASE = APB1PERIPH_BASE + 0x5400, I2C2_BASE
+  # = + 0x5800, RCC_APB1Periph_I2C1/I2C2 = APB1PCENR bits 21/22. I2C_TypeDef
+  # (CTLR1, CTLR2, OADDR1, OADDR2, DATAR, STAR1, STAR2, CKCFGR, RTR) is the
+  # STM32F1 register file, so the `i2c` model's default `stm32f1` layout
+  # serves it. PFIC lines: I2C1_EV 47, I2C1_ER 48, I2C2_EV 49, I2C2_ER 50
+  # (F1 vectors 31..34 + 16). Default pads (DS0 Table 3-1-1): I2C1 SCL PB6,
+  # SDA PB7; I2C2 SCL PB10, SDA PB11. The AFIO PCFR1 I2C1 remap to PB8/PB9
+  # is not modelled.
+  - id: "i2c1"
+    type: "i2c"
+    base_address: 0x40005400
+    size: "1KB"
+    irq: 47
+    clock: { reg: "apb1enr", bit: 21 }
+    config:
+      irq_error: 48
+
+  - id: "i2c2"
+    type: "i2c"
+    base_address: 0x40005800
+    size: "1KB"
+    irq: 49
+    clock: { reg: "apb1enr", bit: 22 }
+    config:
+      irq_error: 50

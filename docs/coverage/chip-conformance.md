@@ -29,7 +29,7 @@ This page covers the public models. For every chip we model — public and priva
 | mimxrt595s | **L1** | ✓ | 19 | — | — | firmware_survival::test_mimxrt595_evk_smoke_survival |
 | sam4s16c | **L1** | ✓ | 20 | — | — | firmware_survival::test_sam4s_xplained_smoke_survival |
 | stm32f072 | **L1** | ✓ | 39 | — | — | firmware_survival::test_stm32f072b_disco_smoke_survival |
-| nrf54l15 | **L1** | ✓ | 32 | — | — | firmware_survival::test_nrf54l15_zephyr_survival |
+| nrf54l15 | **L1** | ✓ | 33 | — | — | firmware_survival::test_nrf54l15_zephyr_survival |
 | atsamd21g18a | **L1** | ✓ | 21 | — | — | atsamd21_peripheral_estate::the_estate_answers_at_its_own_addresses |
 | atsamd21e15a | **L0** | ✓ | 13 | — | — | — |
 | atsamd21e16a | **L0** | ✓ | 13 | — | — | — |
@@ -57,7 +57,7 @@ This page covers the public models. For every chip we model — public and priva
 | nrf52832 | **L1** | ✓ | 19 | — | — | firmware_survival::test_nrf52832_demo_survival |
 | nrf52833 | **L1** | ✓ | 48 | — | — | firmware_survival::test_nrf52833_microbit_v2_smoke_survival |
 | nrf52840 | **L1** | ✓ | 53 | — | — | firmware_survival::test_nrf52840_demo_survival |
-| nrf5340 | **L1** | ✓ | 22 | — | — | firmware_survival::test_nrf5340_zephyr_survival |
+| nrf5340 | **L1** | ✓ | 21 | — | — | firmware_survival::test_nrf5340_zephyr_survival |
 | rp2040 | **L1** | ✓ | 27 | — | — | firmware_survival::test_rp2040_demo_survival |
 | stm32f103 | **L1** | ✓ | 31 | — | — | stm32f1_exec_oracle |
 | stm32f103rb | **L0** | ✓ | 32 | — | — | — |
@@ -144,14 +144,15 @@ This page covers the public models. For every chip we model — public and priva
 | ch32v005f6p6 | **L1** | ✓ | 6 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
 | ch32x035c8t6 | **L1** | ✓ | 5 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
 | ch32v006k8u6 | **L1** | ✓ | 6 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
-| ch32v203c8t6 | **L1** | ✓ | 12 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
+| ch32v203c8t6 | **L1** | ✓ | 23 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
+| ch32v307vct6 | **L1** | ✓ | 11 | — | — | ch32v307_fpu_firmware::ch32v307_fpu_firmware_matches_the_host_reference_on_usart1 |
 | ch32v003f4u6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
 | ch32v003a4m6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
 | at32f421g8u7 | **L1** | ✓ | 22 | — | — | at32f421_contract::vendor_sdk_smoke_runs_flash_dma_and_timer_irq_paths |
 | ch32v003j4m6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
 | esp32h2 | **L0** | ✓ | 3 | — | — | — |
-| esp32c5 | **L0** | ✓ | 4 | — | — | — |
-| esp32c61 | **L0** | ✓ | 5 | — | — | — |
+| esp32c5 | **L0** | ✓ | 5 | — | — | — |
+| esp32c61 | **L0** | ✓ | 6 | — | — | — |
 | nrf54l05 | **L0** | ✓ | 6 | — | — | — |
 | nrf54l10 | **L0** | ✓ | 6 | — | — | — |
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |

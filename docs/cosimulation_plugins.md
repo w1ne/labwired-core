@@ -595,6 +595,8 @@ so a typo cannot quietly drop an element line.
 | `[dc] <value>` | a constant |
 | `SIN(vo va freq [td [theta]])` | `vo + va·exp(−(t−td)·theta)·sin(2π·freq·(t−td))` after `td`, `vo` before |
 | `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])` | a trapezoidal pulse train |
+| `EXP(v1 v2 td1 tau1 td2 tau2)` | `v1` until `td1`, then `v1 + (v2−v1)·(1−exp(−(t−td1)/tau1))`; from `td2` add `(v1−v2)·(1−exp(−(t−td2)/tau2))`. All six values are required: the SPICE defaults depend on the `.tran` step, which this engine does not read |
+| `PWL(t1 v1 [t2 v2 ...])` | straight lines between the points; `v1` before `t1`, the last value after the last point. Times must increase. The ngspice `r=` and `td=` options are rejected |
 
 Sources are evaluated at the END of each internal step, which is the point the
 companion models are written about, and is what SPICE does. The operating point

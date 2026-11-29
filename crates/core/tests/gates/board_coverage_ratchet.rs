@@ -969,11 +969,23 @@ fn every_shipped_descriptor_is_ratcheted() {
         // SPI or DMA). Booted by committed ELFs. No catalog board, no silicon
         // oracle, no differential.
         "ch32v006k8u6",
-        // CH32V203C8T6: RV32IMAC descriptor with F1-layout RCC, GPIO A..D and
-        // polled USART1/USART2 TX (no PFIC, timers, ADC, I2C, SPI, CAN or
-        // USB). Booted by committed ELFs. No catalog board, no silicon oracle,
-        // no differential.
+        // CH32V203C8T6: RV32IMAC descriptor with F1-layout RCC, GPIO A..D,
+        // polled USART1/USART2 TX, USART1/2 RXNE vectors to PFIC IRQs 53/54,
+        // EXTI vectors to the PFIC, SPI1/SPI2 with F1-layout DMA1
+        // (per-channel PFIC IRQs 27..33), TIM1..TIM4 counting and
+        // interrupts (PFIC IRQs 40..46, no pads), F1-layout ADC1/ADC2
+        // (shared PFIC IRQ 34), and F1-layout I2C1/I2C2 masters (PFIC IRQs
+        // 47..50). No CAN or USB.
+        // Booted by committed ELFs. No catalog board, no silicon oracle, no
+        // differential.
         "ch32v203c8t6",
+        // CH32V307VCT6: QingKe V4F (RV32IMAFC) descriptor, first slice:
+        // F1-layout RCC, GPIO A..E, USART1, the V4 SysTick and the debug
+        // printf channel. Booted by committed ch32fun ELFs; the RV32F
+        // results are compared with a host-built reference. The
+        // CH32V307V-EVT-R1 system profile exposes its jumper-connected LEDs.
+        // No silicon oracle or differential.
+        "ch32v307vct6",
         // CH32V003 package variants (F4U6 QFN20, A4M6 SOP16, J4M6 SOP8): the
         // F4P6 descriptor with its own package bonding, booted by the same
         // fixtures (J4M6 blinks PC4). No catalog board, no silicon oracle,

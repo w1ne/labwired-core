@@ -315,6 +315,468 @@ fn every_ch32_compiled_uart_hello_prints_on_usart1() {
     }
 }
 
+/// Runs the CH32V203 USART1 RXNE fixture with bytes already waiting on USART1
+/// RX, returning the USART1 TX stream and the last QingKe trap cause.
+fn run_ch32v203_usart1_rx_irq(chip: &ChipDescriptor, bytes: &[u8]) -> (String, u32) {
+    let mut bus = SystemBus::from_config(chip, &SystemManifest::default())
+        .expect("CH32V203 peripherals and clock gates");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+    bus.attach_uart_rx_source_named("usart1")
+        .expect("USART1 RX source")
+        .lock()
+        .unwrap()
+        .extend(bytes.iter().copied());
+
+    let image =
+        labwired_loader::load_elf(&root().join("examples/ch32v203c8t6/ch32fun/usart_rx_irq.elf"))
+            .expect("CH32V203 USART RX IRQ ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine
+        .load_firmware(&image)
+        .expect("load USART RX IRQ ELF");
+
+    for _ in 0..2_000_000 {
+        machine.step().expect("CH32V203 USART RX IRQ instruction");
+        let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+        if out.contains("USART1_IRQ_RX=wch!\r\n") || out.contains("USART1_IRQ_TIMEOUT\r\n") {
+            break;
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, machine.cpu.mcause)
+}
+
+#[test]
+fn ch32v203_usart1_rxne_reaches_qingke_pfic_irq_53() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let chip = descriptor(row);
+    let (out, mcause) = run_ch32v203_usart1_rx_irq(&chip, b"wch!");
+    assert_eq!(out, "USART1_IRQ_RX=wch!\r\n");
+    assert_eq!(mcause, 0x8000_0035, "last trap was USART1_IRQn 53");
+}
+
+#[test]
+fn ch32v203_usart1_rxne_stays_unhandled_without_irq_53_wired() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let text = std::fs::read_to_string(descriptor_path(row)).expect("read CH32V203 descriptor");
+    let mut yaml: serde_yaml::Value = serde_yaml::from_str(&text).expect("parse chip descriptor");
+    let peripherals = yaml["peripherals"]
+        .as_sequence_mut()
+        .expect("peripherals list");
+    let usart1 = peripherals
+        .iter_mut()
+        .find(|p| p["id"].as_str() == Some("usart1"))
+        .expect("usart1 block");
+    assert_eq!(usart1["irq"].as_u64(), Some(53), "USART1_IRQn is wired");
+    usart1
+        .as_mapping_mut()
+        .unwrap()
+        .remove(serde_yaml::Value::String("irq".to_owned()));
+    let chip: ChipDescriptor = serde_yaml::from_value(yaml).expect("descriptor without USART1 IRQ");
+
+    let (out, mcause) = run_ch32v203_usart1_rx_irq(&chip, b"wch!");
+    assert_eq!(out, "USART1_IRQ_TIMEOUT\r\n");
+    assert_eq!(mcause, 0, "unwired USART1 must not enter the PFIC");
+}
+
+/// Runs the CH32V203 TIM2 update / TIM1 CC1 interrupt fixture, returning the
+/// USART1 TX stream and the last QingKe trap cause.
+fn run_ch32v203_tim_irq(chip: &ChipDescriptor) -> (String, u32) {
+    let mut bus = SystemBus::from_config(chip, &SystemManifest::default())
+        .expect("CH32V203 peripherals and clock gates");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+
+    let image =
+        labwired_loader::load_elf(&root().join("examples/ch32v203c8t6/ch32fun/tim_irq.elf"))
+            .expect("CH32V203 TIM IRQ ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine.load_firmware(&image).expect("load TIM IRQ ELF");
+
+    for _ in 0..8_000_000 {
+        machine.step().expect("CH32V203 TIM IRQ instruction");
+        if sink.lock().unwrap().ends_with(b"\r\n") {
+            break;
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, machine.cpu.mcause)
+}
+
+#[test]
+fn ch32v203_tim2_update_and_tim1_cc1_reach_qingke_pfic_irqs_44_and_43() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let (out, mcause) = run_ch32v203_tim_irq(&descriptor(row));
+    // 10 TIM2 update periods at PSC 143 / ATRLR 999 measure 10 ms of
+    // SysTick; TIM1 CH1 compares at 0.25 ms past each TIM1 update.
+    assert_eq!(out, "TIM2_UP=11 ms=10 TIM1_CC1=11\r\n");
+    assert_eq!(mcause, 0x8000_002C, "last trap was TIM2_IRQn 44");
+}
+
+#[test]
+fn ch32v203_tim2_update_stays_unhandled_without_irq_44_wired() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let text = std::fs::read_to_string(descriptor_path(row)).expect("read CH32V203 descriptor");
+    let mut yaml: serde_yaml::Value = serde_yaml::from_str(&text).expect("parse chip descriptor");
+    let tim2 = yaml["peripherals"]
+        .as_sequence_mut()
+        .expect("peripherals list")
+        .iter_mut()
+        .find(|p| p["id"].as_str() == Some("tim2"))
+        .expect("tim2 block");
+    assert_eq!(tim2["irq"].as_u64(), Some(44), "TIM2_IRQn is wired");
+    tim2.as_mapping_mut()
+        .unwrap()
+        .remove(serde_yaml::Value::String("irq".to_owned()));
+    let chip: ChipDescriptor = serde_yaml::from_value(yaml).expect("descriptor without TIM2 IRQ");
+
+    let (out, _) = run_ch32v203_tim_irq(&chip);
+    assert!(
+        out.starts_with("TIM_TIMEOUT up=0 cc1="),
+        "no TIM2 handler ran: {out:?}"
+    );
+}
+
+/// Runs the CH32V203 TIM3 PWM / TIM2 PWM-input fixture. With `wire` set, PA6
+/// (TIM3_CH1) is joined to PA0 (TIM2_CH1) as on the bench. Returns the USART1
+/// TX stream and the engine cycle of each PA6 pad level change with its new
+/// level; the first entry is the level the pad takes when it is first driven.
+fn run_ch32v203_tim_pwm_capture(chip: &ChipDescriptor, wire: bool) -> (String, Vec<(u64, bool)>) {
+    let mut bus = SystemBus::from_config(chip, &SystemManifest::default())
+        .expect("CH32V203 peripherals and clock gates");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+    let gpioa = bus.find_peripheral_index_by_name("gpioa").expect("GPIOA");
+
+    let image = labwired_loader::load_elf(
+        &root().join("examples/ch32v203c8t6/ch32fun/tim_pwm_capture.elf"),
+    )
+    .expect("CH32V203 TIM PWM capture ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine.load_firmware(&image).expect("load TIM PWM ELF");
+
+    let mut edges = Vec::new();
+    let mut previous = None;
+    // After the report the firmware spins and TIM3 keeps running; 400 000
+    // more instructions cover two more periods of the PA6 wave.
+    let mut after_report = 400_000;
+    for _ in 0..12_000_000 {
+        machine.step().expect("CH32V203 TIM PWM instruction");
+        let level = machine.bus.peripherals[gpioa].dev.read_gpio_pad(6);
+        if level != previous {
+            if let Some(level) = level {
+                edges.push((machine.total_cycles, level));
+                if wire {
+                    machine.bus.set_peripheral_gpio_input(gpioa, 0, level);
+                }
+            }
+            previous = level;
+        }
+        if sink.lock().unwrap().ends_with(b"\r\n") {
+            after_report -= 1;
+            if after_report == 0 {
+                break;
+            }
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, edges)
+}
+
+#[test]
+fn ch32v203_tim3_ch1_pwm_reaches_pa6_and_tim2_captures_it_on_pa0() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let (out, edges) = run_ch32v203_tim_pwm_capture(&descriptor(row), true);
+    // TIM2 at 1 MHz measures the TIM3 wave: 1000 us period, 250 us high.
+    assert_eq!(out, "PWM_IC period_10us=100 high_10us=25\r\n");
+
+    // The pad itself, in engine cycles at 144 MHz: 144 000 per period and
+    // 36 000 high. The probe reads the pad once per instruction, so each
+    // edge is seen up to a few cycles late. The first rise is skipped: PA6
+    // goes high at the SWEVGR.UG write, a few instructions before CEN
+    // starts the count, so the first period is longer by that gap.
+    let rises: Vec<u64> = edges.iter().filter(|e| e.1).map(|e| e.0).collect();
+    assert!(rises.len() >= 3, "three PA6 rising edges: {edges:?}");
+    let fall = edges
+        .iter()
+        .find(|e| !e.1 && e.0 > rises[1])
+        .expect("PA6 falls after its second rise")
+        .0;
+    let period = rises[2] - rises[1];
+    let high = fall - rises[1];
+    assert!(period.abs_diff(144_000) <= 16, "PA6 period {period} cycles");
+    assert!(high.abs_diff(36_000) <= 16, "PA6 high time {high} cycles");
+}
+
+#[test]
+fn ch32v203_tim2_captures_nothing_without_the_pa6_to_pa0_wire() {
+    // Negative control: the capture result comes from the PA0 pad. With the
+    // wire removed TIM3 still drives PA6, and TIM2 sees no edge.
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let (out, edges) = run_ch32v203_tim_pwm_capture(&descriptor(row), false);
+    assert_eq!(out, "PWM_IC_TIMEOUT rises=0 fall=0\r\n");
+    // The firmware waits 50 ms before it reports the timeout.
+    assert!(
+        edges.len() >= 90,
+        "PA6 keeps its 1 kHz wave: {}",
+        edges.len()
+    );
+}
+
+/// The CH32V203 descriptor as YAML with PA0 (ADC1 IN0) held at 1650 mV and
+/// PA1 (ADC2 IN1) at 825 mV, the pad voltages of `adc-system.yaml`.
+fn ch32v203_adc_yaml() -> serde_yaml::Value {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let text = std::fs::read_to_string(descriptor_path(row)).expect("read CH32V203 descriptor");
+    let mut yaml: serde_yaml::Value = serde_yaml::from_str(&text).expect("parse chip descriptor");
+    for (id, channel, mv) in [("adc1", 0u64, 1650u64), ("adc2", 1, 825)] {
+        let adc = yaml["peripherals"]
+            .as_sequence_mut()
+            .expect("peripherals list")
+            .iter_mut()
+            .find(|p| p["id"].as_str() == Some(id))
+            .expect("adc block");
+        let mut input_mv = serde_yaml::Mapping::new();
+        input_mv.insert(channel.into(), mv.into());
+        adc["config"]
+            .as_mapping_mut()
+            .expect("adc config")
+            .insert("input_mv".into(), input_mv.into());
+    }
+    yaml
+}
+
+/// Runs the CH32V203 ADC1 EOC interrupt / ADC2 polled fixture, returning the
+/// USART1 TX stream and the last QingKe trap cause.
+fn run_ch32v203_adc_irq(chip: &ChipDescriptor) -> (String, u32) {
+    let mut bus = SystemBus::from_config(chip, &SystemManifest::default())
+        .expect("CH32V203 peripherals and clock gates");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+
+    let image =
+        labwired_loader::load_elf(&root().join("examples/ch32v203c8t6/ch32fun/adc_irq.elf"))
+            .expect("CH32V203 ADC IRQ ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine.load_firmware(&image).expect("load ADC IRQ ELF");
+
+    for _ in 0..8_000_000 {
+        machine.step().expect("CH32V203 ADC IRQ instruction");
+        if sink.lock().unwrap().ends_with(b"\r\n") {
+            break;
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, machine.cpu.mcause)
+}
+
+#[test]
+fn ch32v203_adc1_eoc_reaches_qingke_pfic_irq_34_and_adc2_converts() {
+    let chip: ChipDescriptor =
+        serde_yaml::from_value(ch32v203_adc_yaml()).expect("descriptor with pad voltages");
+    let (out, mcause) = run_ch32v203_adc_irq(&chip);
+    // 12-bit codes against 3.3 V: 1650 mV -> 2047, VREFINT 1.2 V -> 1489,
+    // 825 mV -> 1023. Two ADC1 conversions, two interrupts.
+    assert_eq!(out, "ADC1_IN0=2047 VREF=1489 ADC2_IN1=1023 irqs=2\r\n");
+    assert_eq!(mcause, 0x8000_0022, "last trap was ADC_IRQn 34");
+}
+
+#[test]
+fn ch32v203_adc1_eoc_stays_unhandled_without_irq_34_wired() {
+    let mut yaml = ch32v203_adc_yaml();
+    let adc1 = yaml["peripherals"]
+        .as_sequence_mut()
+        .expect("peripherals list")
+        .iter_mut()
+        .find(|p| p["id"].as_str() == Some("adc1"))
+        .expect("adc1 block");
+    assert_eq!(adc1["irq"].as_u64(), Some(34), "ADC_IRQn is wired");
+    adc1.as_mapping_mut()
+        .unwrap()
+        .remove(serde_yaml::Value::String("irq".to_owned()));
+    let chip: ChipDescriptor = serde_yaml::from_value(yaml).expect("descriptor without ADC1 IRQ");
+
+    let (out, _) = run_ch32v203_adc_irq(&chip);
+    // No handler runs, so ADC1 reports a timeout; ADC2 is polled and still
+    // converts.
+    assert_eq!(out, "ADC_TIMEOUT in0=0 VREF=0 ADC2_IN1=1023 irqs=0\r\n");
+}
+
+/// Runs the CH32V203 I2C fixture against the two BME280s of
+/// `examples/ch32v203c8t6/i2c-system.yaml`, returning the USART1 TX stream
+/// and the last QingKe trap cause.
+fn run_ch32v203_i2c_bme280(chip: &ChipDescriptor) -> (String, u32) {
+    let manifest = SystemManifest::from_file(root().join("examples/ch32v203c8t6/i2c-system.yaml"))
+        .expect("CH32V203 I2C system manifest");
+    let mut bus =
+        SystemBus::from_config(chip, &manifest).expect("CH32V203 peripherals and BME280s");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+
+    let image =
+        labwired_loader::load_elf(&root().join("examples/ch32v203c8t6/ch32fun/i2c_bme280.elf"))
+            .expect("CH32V203 I2C ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine.load_firmware(&image).expect("load I2C ELF");
+
+    for _ in 0..8_000_000 {
+        machine.step().expect("CH32V203 I2C instruction");
+        if sink.lock().unwrap().ends_with(b"\r\n") {
+            break;
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, machine.cpu.mcause)
+}
+
+#[test]
+fn ch32v203_i2c1_polled_and_i2c2_event_irq_49_read_the_bme280s() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let chip = descriptor(row);
+    let (out, mcause) = run_ch32v203_i2c_bme280(&chip);
+    // BME280 chip id 0x60 on both buses; dig_T1 = 28528 and the dig_T2 low
+    // byte (26435 = 0x6743) from the model's calibration set. The I2C2 read
+    // takes eight entries of the event handler.
+    assert_eq!(
+        out,
+        "I2C1 id=60 dig_T1=28528 T2l=43 I2C2 id=60 ev_irqs=8\r\n"
+    );
+    assert_eq!(mcause, 0x8000_0031, "last trap was I2C2_EV_IRQn 49");
+}
+
+#[test]
+fn ch32v203_i2c2_read_times_out_without_irq_49_wired() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let text = std::fs::read_to_string(descriptor_path(row)).expect("read CH32V203 descriptor");
+    let mut yaml: serde_yaml::Value = serde_yaml::from_str(&text).expect("parse chip descriptor");
+    let i2c2 = yaml["peripherals"]
+        .as_sequence_mut()
+        .expect("peripherals list")
+        .iter_mut()
+        .find(|p| p["id"].as_str() == Some("i2c2"))
+        .expect("i2c2 block");
+    assert_eq!(i2c2["irq"].as_u64(), Some(49), "I2C2_EV_IRQn is wired");
+    i2c2.as_mapping_mut()
+        .unwrap()
+        .remove(serde_yaml::Value::String("irq".to_owned()));
+    let chip: ChipDescriptor = serde_yaml::from_value(yaml).expect("descriptor without I2C2 IRQ");
+
+    let (out, _) = run_ch32v203_i2c_bme280(&chip);
+    // No handler runs, so the I2C2 read never leaves its START; the polled
+    // I2C1 reads are not affected.
+    assert_eq!(
+        out,
+        "I2C1 id=60 dig_T1=28528 T2l=43 I2C2_TIMEOUT id=00 ev_irqs=0\r\n"
+    );
+}
+
+/// Runs the CH32V203 SPI2 TX DMA fixture, returning the USART1 TX stream and
+/// the last QingKe trap cause.
+fn run_ch32v203_spi2_dma(chip: &ChipDescriptor) -> (String, u32) {
+    let mut bus = SystemBus::from_config(chip, &SystemManifest::default())
+        .expect("CH32V203 peripherals and clock gates");
+    let sink = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    bus.attach_uart_tx_sink(sink.clone(), false);
+
+    let image =
+        labwired_loader::load_elf(&root().join("examples/ch32v203c8t6/ch32fun/spi_dma_tx.elf"))
+            .expect("CH32V203 SPI DMA ELF");
+    let cpu = configure_riscv(&mut bus);
+    let mut machine = Machine::new(cpu, bus);
+    machine.load_firmware(&image).expect("load SPI DMA ELF");
+
+    for _ in 0..4_000_000 {
+        machine.step().expect("CH32V203 SPI DMA instruction");
+        if sink.lock().unwrap().ends_with(b"\r\n") {
+            break;
+        }
+    }
+
+    let out = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+    (out, machine.cpu.mcause)
+}
+
+#[test]
+fn ch32v203_spi2_tx_dma_reaches_qingke_pfic_irq_31() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let chip = descriptor(row);
+    let (out, mcause) = run_ch32v203_spi2_dma(&chip);
+    assert_eq!(out, "SPI2_DMA events=HTHTHT laps=3 cntr=8\r\n");
+    assert_eq!(mcause, 0x8000_001F, "last trap was DMA1_Channel5_IRQn 31");
+}
+
+#[test]
+fn ch32v203_spi2_tx_dma_stays_unhandled_without_channel_irqs() {
+    let row = CHIPS
+        .iter()
+        .find(|r| r.name == "CH32V203")
+        .expect("CH32V203 row");
+    let text = std::fs::read_to_string(descriptor_path(row)).expect("read CH32V203 descriptor");
+    let mut yaml: serde_yaml::Value = serde_yaml::from_str(&text).expect("parse chip descriptor");
+    let dma1 = yaml["peripherals"]
+        .as_sequence_mut()
+        .expect("peripherals list")
+        .iter_mut()
+        .find(|p| p["id"].as_str() == Some("dma1"))
+        .expect("dma1 block");
+    let config = dma1["config"].as_mapping_mut().expect("dma1 config");
+    assert!(
+        config
+            .remove(serde_yaml::Value::String("channel_irqs".to_owned()))
+            .is_some(),
+        "DMA1 channel lines are wired"
+    );
+    let chip: ChipDescriptor = serde_yaml::from_value(yaml).expect("descriptor without DMA IRQs");
+
+    let (out, mcause) = run_ch32v203_spi2_dma(&chip);
+    assert!(
+        out.starts_with("SPI2_DMA events= laps=0 cntr="),
+        "no handler ran: {out:?}"
+    );
+    assert_eq!(mcause, 0, "unwired DMA1 must not enter the PFIC");
+}
+
 #[test]
 fn every_ch32_usart1_stays_silent_without_its_apb2_clock() {
     // Negative control: move the USART1 gate to a clock-enable bit the

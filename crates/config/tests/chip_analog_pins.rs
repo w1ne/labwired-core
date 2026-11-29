@@ -137,19 +137,33 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 None => problems.push(format!("{chip}: {pad} is not a GPIO<n> ESP32-S3 pad label")),
             }
         } else if esp32c3_sar {
-            // ESP32-C3 datasheet analog-function table: ADC1_CH0..CH4 are
-            // GPIO0..GPIO4, so the channel number IS the GPIO number. ADC2_CH0
-            // (GPIO5) is excluded: the model's SAR2 one-shot shares the SAR1
-            // channel slots, so a GPIO5 entry on channel 0 would alias GPIO0.
+            // The C3 APB_SARADC one-shot engine also serves the C5, C6 and C61.
+            // Each chip's ADC1 pads come from its datasheet analog-function
+            // table (see `esp32c3_family_adc1_gpio`). ADC2 pads are excluded:
+            // the model's SAR2 one-shot shares the SAR1 channel slots, so an
+            // ADC2 entry would alias an ADC1 pad.
+            let Some(pads) = esp32c3_family_adc1_gpio(&desc.name) else {
+                problems.push(format!(
+                    "{chip}: {} runs esp32c3_apb_saradc but has no ADC1 pad table \
+                     in esp32c3_family_adc1_gpio",
+                    desc.name
+                ));
+                continue;
+            };
             match esp_gpio_number(pad) {
-                Some(_) if *channel >= 5 => problems.push(format!(
-                    "{chip}: {pad} names channel {channel}; C3 SAR ADC1 has 5 inputs"
-                )),
-                Some(gpio) if gpio != *channel => problems.push(format!(
-                    "{chip}: {pad} must be GPIO{channel} for C3 SAR ADC1 channel {channel}"
-                )),
-                Some(_) => {}
-                None => problems.push(format!("{chip}: {pad} is not a GPIO<n> ESP32-C3 pad label")),
+                Some(gpio) => match pads.get(usize::from(*channel)) {
+                    Some(&expected) if expected != gpio => problems.push(format!(
+                        "{chip}: {pad} must be GPIO{expected} for {} SAR ADC1 channel {channel}",
+                        desc.name
+                    )),
+                    Some(_) => {}
+                    None => problems.push(format!(
+                        "{chip}: {pad} names channel {channel}; {} SAR ADC1 has {} model inputs",
+                        desc.name,
+                        pads.len()
+                    )),
+                },
+                None => problems.push(format!("{chip}: {pad} is not a GPIO<n> ESP32 pad label")),
             }
         } else if esp32_sar {
             // Classic ESP32 datasheet Table 2-2 (ESP32 Series Datasheet,
@@ -356,6 +370,24 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
         }
     }
     problems
+}
+
+/// ADC1 pads, in channel order, for the chips that run the C3 APB_SARADC
+/// model. ESP32-C3/C6: ADC1_CH0..CH4 are GPIO0..GPIO4 (C3/C6 datasheets,
+/// analog functions; the C6's CH5/CH6 on GPIO5/GPIO6 wait for a per-chip
+/// model channel count). ESP32-C61: ADC1_CH0..CH3 are GPIO1, GPIO3, GPIO4 and
+/// GPIO5 (ESP-IDF components/soc/esp32c61/include/soc/adc_channel.h).
+/// ESP32-C5: ADC1_CH0..CH5 are GPIO1..GPIO6 (ESP-IDF
+/// components/soc/esp32c5/include/soc/adc_channel.h); CH5 waits for the same
+/// per-chip model channel count as the C6. An unlisted chip returns `None`,
+/// so a new chip on this model must add its own table.
+fn esp32c3_family_adc1_gpio(chip_name: &str) -> Option<&'static [u8]> {
+    match chip_name {
+        "esp32c3" | "esp32c6" | "esp32c6fh4" => Some(&[0, 1, 2, 3, 4]),
+        "esp32c5" => Some(&[1, 2, 3, 4, 5]),
+        "esp32c61" => Some(&[1, 3, 4, 5]),
+        _ => None,
+    }
 }
 
 /// Classic ESP32 SAR ADC1 CH0..CH7 pads, in channel order.
@@ -649,17 +681,199 @@ fn stm32l476_descriptor_carries_the_ds10198_assignment() {
     assert_eq!(load("stm32l476").analog_pins, expected);
 }
 
-/// Families whose assignment differs from the F1/F4 map were deliberately NOT
-/// transcribed. On a G474 PA0 is ADC1_IN1; an entry there must come from that
-/// part's datasheet, not from this map.
+fn adc1_map(pads: &[(&str, u8)]) -> BTreeMap<String, AdcPinFn> {
+    pads.iter()
+        .map(|(pad, channel)| {
+            (
+                (*pad).to_string(),
+                AdcPinFn {
+                    peripheral: "adc1".to_string(),
+                    channel: *channel,
+                },
+            )
+        })
+        .collect()
+}
+
+/// STM32G071RB LQFP64 (ST STM32_open_pin_data `STM32G071R(6-8-B)Tx.xml`):
+/// PA0..PA7 = IN0..IN7, PB0..PB2 = IN8..IN10, PB10 = IN11, PB11 = IN15,
+/// PB12 = IN16, PC4 = IN17, PC5 = IN18.
 #[test]
-fn families_with_a_different_assignment_declare_nothing_yet() {
-    for chip in ["stm32g474re", "stm32h563", "stm32wb55"] {
+fn stm32g071_descriptor_carries_the_lqfp64_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..8).map(|i| (format!("PA{i}"), i)).collect();
+    pads.extend(
+        [
+            ("PB0", 8),
+            ("PB1", 9),
+            ("PB2", 10),
+            ("PB10", 11),
+            ("PB11", 15),
+            ("PB12", 16),
+            ("PC4", 17),
+            ("PC5", 18),
+        ]
+        .map(|(pad, channel)| (pad.to_string(), channel)),
+    );
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    assert_eq!(load("stm32g071").analog_pins, adc1_map(&pads));
+}
+
+/// STM32C031C6 LQFP48 (ST STM32_open_pin_data `STM32C031C(4-6)Tx.xml`):
+/// PA0..PA8 = IN0..IN8, PA11..PA14 = IN11..IN14, PB0 = IN17, PB1 = IN18. PB2
+/// and PB10..PB12 (IN19..IN22) are absent on purpose: the `stm32g0` model
+/// converts CHSEL0..18 only.
+#[test]
+fn stm32c031c6_descriptor_carries_the_lqfp48_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..9).map(|i| (format!("PA{i}"), i)).collect();
+    pads.extend((11..15).map(|i| (format!("PA{i}"), i)));
+    pads.extend([("PB0".to_string(), 17), ("PB1".to_string(), 18)]);
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    let map = load("stm32c031c6").analog_pins;
+    assert_eq!(map, adc1_map(&pads));
+    for pad in ["PB2", "PB10", "PB11", "PB12"] {
         assert!(
-            load(chip).analog_pins.is_empty(),
-            "{chip} gained analog_pins; check them against its own datasheet and update this test"
+            !map.contains_key(pad),
+            "{pad} is past the model's CHSEL0..18"
         );
     }
+}
+
+/// STM32G431RB and STM32G474RE LQFP64 (ST STM32_open_pin_data
+/// `STM32G431R(6-8-B)Tx.xml`, `STM32G474R(B-C-E)Tx.xml`): the ADC1 inputs are
+/// PA0..PA3 = IN1..IN4, PB14 = IN5, PC0..PC3 = IN6..IN9, PB12 = IN11,
+/// PB1 = IN12, PB11 = IN14, PB0 = IN15. PF0 (IN10) is absent: no GPIOF is
+/// declared. Pads that reach only ADC2/ADC3/ADC5 are absent: only ADC1 is
+/// instantiated.
+#[test]
+fn stm32g4_descriptors_carry_the_lqfp64_adc1_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..4).map(|i| (format!("PA{i}"), 1 + i)).collect();
+    pads.push(("PB14".to_string(), 5));
+    pads.extend((0..4).map(|i| (format!("PC{i}"), 6 + i)));
+    pads.extend(
+        [("PB12", 11), ("PB1", 12), ("PB11", 14), ("PB0", 15)]
+            .map(|(pad, channel)| (pad.to_string(), channel)),
+    );
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    for chip in ["stm32g431rb", "stm32g474re"] {
+        let map = load(chip).analog_pins;
+        assert_eq!(map, adc1_map(&pads), "{chip}");
+        for pad in ["PA4", "PA5", "PA6", "PA7", "PC4", "PC5", "PB2", "PB15"] {
+            assert!(!map.contains_key(pad), "{chip}: {pad} has no ADC1 input");
+        }
+    }
+}
+
+/// STM32WB55RG VFQFPN68 (ST STM32_open_pin_data `STM32WB55RGVx.xml`):
+/// PC0..PC3 = IN1..IN4, PA0..PA7 = IN5..IN12, PC4/PC5 = IN13/IN14,
+/// PA8/PA9 = IN15/IN16. Unlike the L476, PB0/PB1 carry no ADC input.
+#[test]
+fn stm32wb55_descriptor_carries_the_vfqfpn68_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..4).map(|i| (format!("PC{i}"), 1 + i)).collect();
+    pads.extend((0..8).map(|i| (format!("PA{i}"), 5 + i)));
+    pads.extend(
+        [("PC4", 13), ("PC5", 14), ("PA8", 15), ("PA9", 16)]
+            .map(|(pad, channel)| (pad.to_string(), channel)),
+    );
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    let map = load("stm32wb55").analog_pins;
+    assert_eq!(map, adc1_map(&pads));
+    assert!(map.keys().all(|pad| !pad.starts_with("PB")));
+}
+
+/// STM32L031K6 LQFP32 (ST STM32_open_pin_data `STM32L031K(4-6)Tx.xml`):
+/// PA0..PA7 = IN0..IN7, PB0 = IN8, PB1 = IN9.
+#[test]
+fn stm32l031k6_descriptor_carries_the_lqfp32_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..8).map(|i| (format!("PA{i}"), i)).collect();
+    pads.extend([("PB0".to_string(), 8), ("PB1".to_string(), 9)]);
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    assert_eq!(load("stm32l031k6").analog_pins, adc1_map(&pads));
+}
+
+/// STM32H7 single-ended ADC1 inputs every package in this tree bonds (ST
+/// STM32_open_pin_data `STM32H723ZGTx.xml`, `STM32H753ZITx.xml`,
+/// `STM32H735VGTx.xml`): PA6 = INP3, PC4 = INP4, PB1 = INP5, PA7 = INP7,
+/// PC5 = INP8, PB0 = INP9, PC0 = INP10, PC1 = INP11, PA2 = INP14, PA3 = INP15,
+/// PA0 = INP16, PA1 = INP17, PA4 = INP18, PA5 = INP19.
+const H7_ADC1_PADS: [(&str, u8); 14] = [
+    ("PA6", 3),
+    ("PC4", 4),
+    ("PB1", 5),
+    ("PA7", 7),
+    ("PC5", 8),
+    ("PB0", 9),
+    ("PC0", 10),
+    ("PC1", 11),
+    ("PA2", 14),
+    ("PA3", 15),
+    ("PA0", 16),
+    ("PA1", 17),
+    ("PA4", 18),
+    ("PA5", 19),
+];
+
+/// STM32H723ZG and STM32H753ZI LQFP144: the common set plus port F, where
+/// PF11 = ADC1_INP2, PF12 = ADC1_INP6 and PF13/PF14 reach ADC2 only
+/// (INP2/INP6). ADC3-only pads (PF3..PF10) are absent: no ADC3 is declared.
+#[test]
+fn stm32h7_lqfp144_descriptors_carry_the_adc1_and_adc2_assignment() {
+    let mut expected = adc1_map(&H7_ADC1_PADS);
+    expected.extend(adc1_map(&[("PF11", 2), ("PF12", 6)]));
+    for (pad, channel) in [("PF13", 2), ("PF14", 6)] {
+        expected.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: "adc2".to_string(),
+                channel,
+            },
+        );
+    }
+    for chip in ["stm32h723zg", "stm32h753zi"] {
+        let map = load(chip).analog_pins;
+        assert_eq!(map, expected, "{chip}");
+        for pad in ["PF3", "PF4", "PF5", "PF6", "PF7", "PF8", "PF9", "PF10"] {
+            assert!(!map.contains_key(pad), "{chip}: {pad} reaches ADC3 only");
+        }
+    }
+}
+
+/// STM32H735VG LQFP100: the common ADC1 set only. The 100-pin package bonds
+/// no port F pad, so the LQFP144 PF11..PF14 entries must not be copied here.
+#[test]
+fn stm32h735_descriptor_carries_the_lqfp100_adc1_assignment() {
+    let map = load("stm32h735").analog_pins;
+    assert_eq!(map, adc1_map(&H7_ADC1_PADS));
+    assert!(map.keys().all(|pad| !pad.starts_with("PF")));
+}
+
+/// STM32U545RE LQFP64 SMPS package (ST STM32_open_pin_data
+/// `STM32U545RETxQ.xml`): PC0..PC3 = IN1..IN4, PA0..PA7 = IN5..IN12,
+/// PB0..PB2 = IN15..IN17. PC4/PC5 (IN13/IN14) exist on the non-Q package only.
+#[test]
+fn stm32u545_descriptor_carries_the_lqfp64_smps_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..4).map(|i| (format!("PC{i}"), 1 + i)).collect();
+    pads.extend((0..8).map(|i| (format!("PA{i}"), 5 + i)));
+    pads.extend((0..3).map(|i| (format!("PB{i}"), 15 + i)));
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    let map = load("stm32u545").analog_pins;
+    assert_eq!(map, adc1_map(&pads));
+    for pad in ["PC4", "PC5"] {
+        assert!(
+            !map.contains_key(pad),
+            "{pad} is not bonded on the Q package"
+        );
+    }
+}
+
+/// Families whose assignment differs from the F1/F4 map were deliberately NOT
+/// transcribed. An entry there must come from that part's own pin data, not
+/// from this map.
+#[test]
+fn families_with_a_different_assignment_declare_nothing_yet() {
+    assert!(
+        load("stm32h563").analog_pins.is_empty(),
+        "stm32h563 gained analog_pins; check it against its own datasheet and update this test"
+    );
 }
 
 #[test]
@@ -921,6 +1135,86 @@ fn esp32c6_validation_rejects_bad_pads_channels_and_types() {
 }
 
 #[test]
+fn esp32c5_validation_rejects_bad_pads_channels_and_types() {
+    // ESP-IDF esp32c5 adc_channel.h: ADC1_CH0..CH5 are GPIO1..GPIO6. The
+    // model publishes CH0..CH4.
+    let original = load("esp32c5");
+    assert!(analog_pin_problems("esp32c5", &original).is_empty());
+    let expected: BTreeMap<String, AdcPinFn> = (0u8..5)
+        .map(|channel| {
+            (
+                format!("GPIO{}", channel + 1),
+                AdcPinFn {
+                    peripheral: "apb_saradc".into(),
+                    channel,
+                },
+            )
+        })
+        .collect();
+    assert_eq!(original.analog_pins, expected);
+    // The C3/C6 rule (channel == GPIO) is wrong for the C5.
+    let mut desc = original.clone();
+    desc.analog_pins.get_mut("GPIO3").unwrap().channel = 3;
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+    // GPIO0 has no ADC input on the C5, whatever channel it claims.
+    let mut desc = original.clone();
+    let mapping = desc.analog_pins.remove("GPIO1").unwrap();
+    desc.analog_pins.insert("GPIO0".into(), mapping);
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+    // The model has five C5 ADC1 inputs; GPIO7 has none at all.
+    let mut desc = original.clone();
+    desc.analog_pins.insert(
+        "GPIO7".into(),
+        AdcPinFn {
+            peripheral: "apb_saradc".into(),
+            channel: 5,
+        },
+    );
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
+fn esp32c61_validation_rejects_bad_pads_channels_and_types() {
+    // ESP-IDF esp32c61 adc_channel.h: ADC1_CH0..CH3 are GPIO1, 3, 4, 5.
+    let original = load("esp32c61");
+    assert!(analog_pin_problems("esp32c61", &original).is_empty());
+    let expected: BTreeMap<String, AdcPinFn> = [1u8, 3, 4, 5]
+        .into_iter()
+        .enumerate()
+        .map(|(channel, gpio)| {
+            (
+                format!("GPIO{gpio}"),
+                AdcPinFn {
+                    peripheral: "apb_saradc".into(),
+                    channel: channel as u8,
+                },
+            )
+        })
+        .collect();
+    assert_eq!(original.analog_pins, expected);
+    // The C3/C6 rule (channel == GPIO) is wrong for the C61.
+    let mut desc = original.clone();
+    desc.analog_pins.get_mut("GPIO3").unwrap().channel = 3;
+    desc.analog_pins.get_mut("GPIO5").unwrap().channel = 1;
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+    // GPIO2 has no ADC input on the C61, whatever channel it claims.
+    let mut desc = original.clone();
+    let mapping = desc.analog_pins.remove("GPIO1").unwrap();
+    desc.analog_pins.insert("GPIO2".into(), mapping);
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+    // The C61 SAR ADC1 has four inputs.
+    let mut desc = original.clone();
+    desc.analog_pins.insert(
+        "GPIO6".into(),
+        AdcPinFn {
+            peripheral: "apb_saradc".into(),
+            channel: 4,
+        },
+    );
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
 fn esp32c3_validation_rejects_bad_pads_channels_and_types() {
     let original = load("esp32c3");
     assert!(analog_pin_problems("esp32c3", &original).is_empty());
@@ -998,4 +1292,15 @@ fn esp32s3_validation_rejects_bad_pads_channels_and_types() {
         .unwrap()
         .r#type = "uart".into();
     assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
+fn esp32c3_family_pad_table_rejects_an_unlisted_chip() {
+    // A new chip on the C3 APB_SARADC model must add its own pad table; a
+    // silent channel == GPIO fallback would accept a wrong map.
+    assert_eq!(esp32c3_family_adc1_gpio("esp32h2"), None);
+    assert_eq!(
+        esp32c3_family_adc1_gpio("esp32c6fh4"),
+        Some(&[0u8, 1, 2, 3, 4][..])
+    );
 }

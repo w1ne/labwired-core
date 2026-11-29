@@ -13,6 +13,9 @@ use std::sync::Arc;
 #[path = "riscv_trigger.rs"]
 pub mod trigger;
 
+#[path = "riscv_fpu.rs"]
+pub mod fpu;
+
 /// Chunk H: land on a basic-block entry PC this many times before compiling
 /// it to wasm. Matches the framework default; keeps one-shot init/boot code
 /// on the interpreter and only pays translation cost for genuinely hot loops.
@@ -42,6 +45,10 @@ pub enum RiscVCoreProfile {
     /// pipeline and has no architectural effect here), and a PFIC whose
     /// hardware prologue saves the 16-register V4 set.
     QingkeV4,
+    /// WCH QingKe V4F (CH32V303/305/307, `core: qingke-v4f`): [`Self::QingkeV4`]
+    /// plus the RV32F single-precision FPU (`f0..f31`, `fcsr`, `mstatus.FS`);
+    /// see [`fpu`]. The hardware prologue saves the integer set only.
+    QingkeV4F,
 }
 
 impl RiscVCoreProfile {
@@ -65,6 +72,9 @@ impl RiscVCoreProfile {
         if matches!(core.as_str(), "rv32e" | "rv32ec" | "rv32emc" | "rv32em") {
             return Self::Rv32e;
         }
+        if core.starts_with("qingke-v4f") {
+            return Self::QingkeV4F;
+        }
         if core.starts_with("qingke-v4") {
             return Self::QingkeV4;
         }
@@ -80,9 +90,20 @@ impl RiscVCoreProfile {
 }
 
 impl RiscVCoreProfile {
+    /// A QingKe V4 core (V4B/V4C, or V4F with the FPU): CORECFGR and the
+    /// V4 PFIC.
+    pub fn is_qingke_v4(self) -> bool {
+        matches!(self, Self::QingkeV4 | Self::QingkeV4F)
+    }
+
+    /// The core implements the RV32F extension.
+    pub fn has_fpu(self) -> bool {
+        self == Self::QingkeV4F
+    }
+
     /// The registers a QingKe PFIC's hardware prologue saves on this core.
     fn hpe_regs(self) -> &'static [usize] {
-        if self == Self::QingkeV4 {
+        if self.is_qingke_v4() {
             &HPE_REGS_V4
         } else {
             &HPE_REGS
@@ -336,6 +357,12 @@ pub struct RiscV {
     /// QingKe V4 CORECFGR (CSR 0xBC0), stored only.
     pub corecfgr: u32,
 
+    /// RV32F register file `f0..f31` as IEEE 754 binary32 bit patterns.
+    /// Used only on a core profile with an FPU.
+    pub f: [u32; 32],
+    /// `fcsr`: `frm` in bits 7:5, `fflags` (NV DZ OF UF NX) in bits 4:0.
+    pub fcsr: u32,
+
     /// Active LR/SC reservation address. `None` means no outstanding
     /// reservation; the next SC.W to any address will fail. On a single
     /// hart any intervening store (including any AMO*) invalidates the
@@ -431,6 +458,8 @@ impl RiscV {
             pfic: None,
             intsyscr: 0,
             corecfgr: 0,
+            f: [0; 32],
+            fcsr: 0,
             reservation: None,
             triggers: trigger::TriggerModule::default(),
             waiting_for_interrupt: false,
@@ -1247,7 +1276,11 @@ impl RiscV {
             // on C6 writes these during early init; side effects are not modelled.
             0xBC0..=0xBDF if self.core_profile == RiscVCoreProfile::Esp32C3 => 0,
             // QingKe V4 CORECFGR: see `RiscVCoreProfile::QingkeV4`.
-            0xBC0 if self.core_profile == RiscVCoreProfile::QingkeV4 => self.corecfgr,
+            0xBC0 if self.core_profile.is_qingke_v4() => self.corecfgr,
+            // RV32F fflags / frm / fcsr; illegal while mstatus.FS is Off.
+            0x001 if self.core_profile.has_fpu() && self.fp_enabled() => self.fcsr & 0x1F,
+            0x002 if self.core_profile.has_fpu() && self.fp_enabled() => (self.fcsr >> 5) & 0x7,
+            0x003 if self.core_profile.has_fpu() && self.fp_enabled() => self.fcsr & 0xFF,
             // Timer CSR stubs (Standard RISC-V shadow non-privileged? No, these are machine mode)
             0xB00 => (self.mtime & 0xFFFFFFFF) as u32,
             0xB80 => (self.mtime >> 32) as u32,
@@ -1271,6 +1304,7 @@ impl RiscV {
                     RiscVCoreProfile::StandardRv32
                         | RiscVCoreProfile::Rv32e
                         | RiscVCoreProfile::QingkeV4
+                        | RiscVCoreProfile::QingkeV4F
                 ) =>
             {
                 (self.mtime & 0xFFFFFFFF) as u32
@@ -1281,6 +1315,7 @@ impl RiscV {
                     RiscVCoreProfile::StandardRv32
                         | RiscVCoreProfile::Rv32e
                         | RiscVCoreProfile::QingkeV4
+                        | RiscVCoreProfile::QingkeV4F
                 ) =>
             {
                 (self.mtime >> 32) as u32
@@ -1301,6 +1336,11 @@ impl RiscV {
             0x7A0..=0x7A5 if self.core_profile == RiscVCoreProfile::Esp32C3 => {
                 return self.triggers.write_csr(csr, val)
             }
+            // With an FPU, mstatus also holds FS (QingKe V4 manual: FS at
+            // bits 14:13, no SD bit).
+            0x300 if self.core_profile.has_fpu() => {
+                self.mstatus = val & (0x0000_1888 | fpu::MSTATUS_FS)
+            }
             0x300 => self.mstatus = val & 0x0000_1888, // Minimal mstatus (MIE, MPP)
             // See read_csr: medeleg/mideleg RAZ/WI on Esp32C3 profile.
             0x302 | 0x303 if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
@@ -1319,7 +1359,15 @@ impl RiscV {
             0x3A0..=0x3A3 | 0x3B0..=0x3BF => {}
             // See read_csr: accept PMA cfg/addr writes as no-ops.
             0xBC0..=0xBDF if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
-            0xBC0 if self.core_profile == RiscVCoreProfile::QingkeV4 => self.corecfgr = val,
+            0xBC0 if self.core_profile.is_qingke_v4() => self.corecfgr = val,
+            0x001..=0x003 if self.core_profile.has_fpu() && self.fp_enabled() => {
+                self.fcsr = match csr {
+                    0x001 => (self.fcsr & !0x1F) | (val & 0x1F),
+                    0x002 => (self.fcsr & !0xE0) | ((val & 0x7) << 5),
+                    _ => val & 0xFF,
+                };
+                self.fp_mark_dirty();
+            }
             0x7E0..=0x7E2 | 0x802 if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
             _ => return false,
         }
@@ -2906,8 +2954,21 @@ impl Cpu for RiscV {
             }
 
             Instruction::Unknown(inst) => {
-                tracing::error!("Unknown instruction {:#x} at {:#x}", inst, self.pc);
-                return Err(crate::SimulationError::DecodeError(self.pc as u64));
+                // The integer decoder leaves RV32F / RV32FC encodings
+                // Unknown; a core with an FPU executes them here.
+                let outcome = if self.core_profile.has_fpu() {
+                    self.execute_fp(bus, opcode, inst_len)?
+                } else {
+                    fpu::FpOutcome::NotFp
+                };
+                match outcome {
+                    fpu::FpOutcome::Retired => {}
+                    fpu::FpOutcome::Trapped => return Ok(()),
+                    fpu::FpOutcome::NotFp => {
+                        tracing::error!("Unknown instruction {:#x} at {:#x}", inst, self.pc);
+                        return Err(crate::SimulationError::DecodeError(self.pc as u64));
+                    }
+                }
             }
         }
 
@@ -3250,6 +3311,13 @@ impl Cpu for RiscV {
             mtime: self.mtime,
             mtimecmp: self.mtimecmp,
             triggers: Some(self.triggers.snapshot()),
+            fp: self
+                .core_profile
+                .has_fpu()
+                .then(|| crate::snapshot::RiscVFpSnapshot {
+                    registers: self.f.to_vec(),
+                    fcsr: self.fcsr,
+                }),
         })
     }
 
@@ -3277,11 +3345,21 @@ impl Cpu for RiscV {
                 Some(t) => self.triggers.restore(t),
                 None => self.triggers = trigger::TriggerModule::default(),
             }
+            self.f = [0; 32];
+            self.fcsr = 0;
+            if let Some(fp) = &s.fp {
+                for (slot, &val) in self.f.iter_mut().zip(&fp.registers) {
+                    *slot = val;
+                }
+                self.fcsr = fp.fcsr;
+            }
         }
     }
 
     fn runtime_snapshot(&self) -> Option<(crate::runtime_snapshot::CpuKind, Vec<u8>)> {
-        use crate::runtime_snapshot::{RiscVRuntimeSnapshot, RiscVRuntimeSnapshotV2};
+        use crate::runtime_snapshot::{
+            RiscVRuntimeSnapshot, RiscVRuntimeSnapshotV2, RiscVRuntimeSnapshotV3,
+        };
         let base = RiscVRuntimeSnapshot {
             x: self.x,
             pc: self.pc,
@@ -3301,7 +3379,16 @@ impl Cpu for RiscV {
             base,
             triggers: self.triggers.snapshot(),
         };
-        let bytes = bincode::serialize(&snap).expect("bincode serialize RiscVRuntimeSnapshot");
+        let bytes = if self.core_profile.has_fpu() {
+            bincode::serialize(&RiscVRuntimeSnapshotV3 {
+                v2: snap,
+                f: self.f,
+                fcsr: self.fcsr,
+            })
+        } else {
+            bincode::serialize(&snap)
+        }
+        .expect("bincode serialize RiscVRuntimeSnapshot");
         Some((crate::runtime_snapshot::CpuKind::RiscV, bytes))
     }
 
@@ -3310,7 +3397,9 @@ impl Cpu for RiscV {
         kind: crate::runtime_snapshot::CpuKind,
         bytes: &[u8],
     ) -> SimResult<()> {
-        use crate::runtime_snapshot::{CpuKind, RiscVRuntimeSnapshot, RiscVRuntimeSnapshotV2};
+        use crate::runtime_snapshot::{
+            CpuKind, RiscVRuntimeSnapshot, RiscVRuntimeSnapshotV2, RiscVRuntimeSnapshotV3,
+        };
         if kind != CpuKind::RiscV {
             return Err(crate::SimulationError::NotImplemented(format!(
                 "apply_runtime_snapshot: kind {kind:?} given to RiscV"
@@ -3320,7 +3409,14 @@ impl Cpu for RiscV {
         // it decodes exactly as the bare V1 layout. A V1 blob carries no
         // trigger state, so the module comes back at reset — what a machine
         // that never programmed a trigger has.
-        let (snap, triggers) = match bincode::deserialize::<RiscVRuntimeSnapshotV2>(bytes) {
+        // The V3 layout (FPU cores) is the longest, so it is tried first.
+        let v3 = bincode::deserialize::<RiscVRuntimeSnapshotV3>(bytes).ok();
+        (self.f, self.fcsr) = v3.as_ref().map_or(([0; 32], 0), |v3| (v3.f, v3.fcsr));
+        let v2 = match v3 {
+            Some(v3) => Ok(v3.v2),
+            None => bincode::deserialize::<RiscVRuntimeSnapshotV2>(bytes),
+        };
+        let (snap, triggers) = match v2 {
             Ok(v2) => (v2.base, Some(v2.triggers)),
             Err(_) => {
                 let v1: RiscVRuntimeSnapshot = bincode::deserialize(bytes).map_err(|e| {
@@ -3382,3 +3478,7 @@ mod rv32e_tests;
 #[cfg(test)]
 #[path = "riscv_ch32v003_tests.rs"]
 mod ch32v003_tests;
+
+#[cfg(test)]
+#[path = "riscv_fpu_tests.rs"]
+mod fpu_tests;

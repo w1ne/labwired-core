@@ -30,7 +30,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | mimxrt595s | open | L1 | 19 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/mimxrt595s.md) |
 | sam4s16c | open | L1 | 20 | — | — | ≥1× (CI) | [doc](docs/boards/sam4s16c.md) |
 | stm32f072 | open | L1 | 39 | 836.2 | 1.6 | ≥1× (CI) | [doc](docs/boards/stm32f072.md) |
-| nrf54l15 | open | L1 | 32 | 1008.5 | 1.9 | ≥1× (CI) | [doc](docs/boards/nrf54l15.md) |
+| nrf54l15 | open | L1 | 33 | 1008.5 | 1.9 | ≥1× (CI) | [doc](docs/boards/nrf54l15.md) |
 | atsamd21g18a | open | L1 | 21 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/atsamd21g18a.md) |
 | atsamd21e15a | open | L0 | 13 | 893.0 | 1.4 | ≥1× (CI) | — |
 | atsamd21e16a | open | L0 | 13 | 893.0 | 1.4 | ≥1× (CI) | — |
@@ -58,7 +58,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | nrf52832 | open | L1 | 19 | 835.5 | 1.4 | ≥1× (CI) | [doc](docs/boards/nrf52832.md) |
 | nrf52833 | open | L1 | 48 | 995.9 | 2.1 | ≥1× (CI) | — |
 | nrf52840 | open | L1 | 53 | 995.9 | 2.1 | ≥1× (CI) | [doc](docs/boards/nrf52840.md) |
-| nrf5340 | open | L1 | 22 | 819.6 | 1.4 | ≥1× (CI) | [doc](docs/boards/nrf5340.md) |
+| nrf5340 | open | L1 | 21 | 819.6 | 1.4 | ≥1× (CI) | [doc](docs/boards/nrf5340.md) |
 | rp2040 | open | L1 | 27 | 905.9 | 1.6 | ≥1× (CI) | [doc](docs/boards/rp2040.md) |
 | stm32f103 | open | L1 | 31 | 835.3 | 1.6 | ≥1× (CI) | [doc](docs/boards/stm32f103.md) |
 | stm32f103rb | open | L0 | 32 | 835.3 | 1.6 | ≥1× (CI) | — |
@@ -145,14 +145,15 @@ same fields but never their source, chip YAML, binary or build paths.
 | ch32v005f6p6 | open | L1 | 6 | — | — | ≥1× (CI) | — |
 | ch32x035c8t6 | open | L1 | 5 | — | — | ≥1× (CI) | — |
 | ch32v006k8u6 | open | L1 | 6 | — | — | ≥1× (CI) | — |
-| ch32v203c8t6 | open | L1 | 12 | — | — | ≥1× (CI) | — |
+| ch32v203c8t6 | open | L1 | 23 | — | — | ≥1× (CI) | — |
+| ch32v307vct6 | open | L1 | 11 | — | — | ≥1× (CI) | — |
 | ch32v003f4u6 | open | L1 | 15 | — | — | ≥1× (CI) | — |
 | ch32v003a4m6 | open | L1 | 15 | — | — | ≥1× (CI) | — |
 | at32f421g8u7 | open | L1 | 22 | 863.5 | 1.5 | ≥1× (CI) | [doc](docs/boards/at32f421g8u7.md) |
 | ch32v003j4m6 | open | L1 | 15 | — | — | ≥1× (CI) | — |
 | esp32h2 | open | L0 | 3 | — | 2.4 | ≥1× (CI) | — |
-| esp32c5 | open | L0 | 4 | — | 2.2 | ≥1× (CI) | — |
-| esp32c61 | open | L0 | 5 | — | 2.2 | ≥1× (CI) | — |
+| esp32c5 | open | L0 | 5 | — | 2.2 | ≥1× (CI) | — |
+| esp32c61 | open | L0 | 6 | — | 2.2 | ≥1× (CI) | — |
 | nrf54l05 | open | L0 | 6 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l05.md) |
 | nrf54l10 | open | L0 | 6 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l10.md) |
 | esp32p4 | open | L0 | 4 | — | — | ≥1× (CI) | — |

@@ -164,14 +164,6 @@ pub const KNOWN_STUBBED_PERIPHERAL_TYPES: &[(&str, &str)] = &[
         "nRF5340 DCNF window, authored placeholder. Used by: nrf5340.",
     ),
     (
-        "nrf5340_ficr_stub",
-        "nRF5340 FICR window, authored placeholder. Used by: nrf5340.",
-    ),
-    (
-        "nrf5340_fpu_stub",
-        "nRF5340 FPU window, authored placeholder. Used by: nrf5340.",
-    ),
-    (
         "nrf5340_osc_reg_stub",
         "nRF5340 OSCILLATORS/REGULATORS window, authored placeholder. Used by: nrf5340.",
     ),
@@ -184,10 +176,6 @@ pub const KNOWN_STUBBED_PERIPHERAL_TYPES: &[(&str, &str)] = &[
         "nRF5340 analog-trim window, authored placeholder. Used by: nrf5340.",
     ),
     (
-        "nrf5340_uicr_stub",
-        "nRF5340 UICR window, authored placeholder. Used by: nrf5340.",
-    ),
-    (
         "nrf54l_dppic_stub",
         "nRF54L DPPIC window, authored placeholder. Used by: nrf54l15.",
     ),
@@ -197,15 +185,11 @@ pub const KNOWN_STUBBED_PERIPHERAL_TYPES: &[(&str, &str)] = &[
     ),
     (
         "nrf54l_rramc_stub",
-        "nRF54L RRAMC window, authored placeholder. Used by: nrf54l15.",
+        "nRF54L RRAMC window, authored placeholder. Used by: nrf54lm20a.",
     ),
     (
         "nrf54l_tampc_stub",
         "nRF54L TAMPC window, authored placeholder. Used by: nrf54l15.",
-    ),
-    (
-        "nrf54l_uicr_stub",
-        "nRF54L UICR window, authored placeholder. Used by: nrf54l15.",
     ),
     (
         "nvic",

@@ -1834,7 +1834,8 @@ fn resolve_pad_owner_odr(
             path: path.to_string(),
             pad: pad.to_string(),
         })?;
-    Ok((idx, bit))
+    let owner = &bus.peripherals[idx];
+    Ok((idx, pad_number(owner.dev.as_ref(), addr - owner.base, bit)))
 }
 
 /// Register offset of the ESP32 family's second output bank (`GPIO_OUT1`),
@@ -1842,17 +1843,23 @@ fn resolve_pad_owner_odr(
 /// bits.
 const ESP32_GPIO_OUT1_OFFSET: u64 = 0x10;
 
-/// The pad NUMBER an `(ODR address, bit)` resolution names.
+/// The pad NUMBER an `(ODR or IDR address, bit)` resolution names.
 ///
 /// A GPIO port's bit is its pad (`Peripheral::gpio_port_offsets` says so). The
 /// ESP32 family's single `gpio` block is the exception: its resolver splits
 /// pads 32.. into `GPIO_OUT1` as bank-relative bits, while
 /// `read_gpio_is_output` numbers pads absolutely. Handing it the bank bit
-/// would report GPIO1's direction for GPIO33.
+/// would report GPIO1's direction for GPIO33. S3 IN1 at +0x40 uses
+/// the same bank-relative encoding and must be expanded for input probes too.
 fn pad_number(owner: &dyn Peripheral, register_offset: u64, bit: u8) -> u8 {
     let is_port = owner.gpio_port_offsets().is_some();
-    if !is_port && register_offset == ESP32_GPIO_OUT1_OFFSET {
-        bit.saturating_add(32)
+    if let Some(bank) = owner.gpio_register_banks().iter().find(|bank| {
+        (register_offset == bank.input || register_offset == bank.output) && bit < bank.pad_count
+    }) {
+        return bank.first_pad + bit;
+    }
+    if !is_port && bit < 32 && register_offset == ESP32_GPIO_OUT1_OFFSET {
+        bit + 32
     } else {
         bit
     }
@@ -1901,7 +1908,8 @@ fn resolve_pad_owner_idr(
             path: path.to_string(),
             pad: pad.to_string(),
         })?;
-    Ok((idx, bit))
+    let owner = &bus.peripherals[idx];
+    Ok((idx, pad_number(owner.dev.as_ref(), addr - owner.base, bit)))
 }
 
 /// A co-simulation bound to one machine: the runner, the pin routing, the
@@ -2410,6 +2418,18 @@ impl CosimSession {
         machine: &mut Machine<C>,
         request: AdvanceRequest,
     ) -> Result<CosimAdvance, CosimAdvanceError> {
+        // Co-simulation adapters may perform work for every elapsed cycle.
+        // Until they expose their own work accounting, conservatively spend
+        // at most the work allowance as ordinary fuel across ALL chunks.
+        let work_is_binding = request
+            .limits()
+            .work
+            .is_some_and(|work| request.limits().fuel.is_none_or(|fuel| work < fuel));
+        let request = if work_is_binding {
+            request.with_fuel_limit(request.limits().work)
+        } else {
+            request
+        };
         let limits = request.limits();
         let mut total: Option<CosimAdvance> = None;
         loop {
@@ -2450,7 +2470,7 @@ impl CosimSession {
 
             let budget_spent = match chunk_report.stop {
                 // The chunk's fuel was everything that was left.
-                AdvanceStop::FuelLimit => true,
+                AdvanceStop::FuelLimit | AdvanceStop::WorkLimit => true,
                 // Either the request's own cycle budget, or just a boundary.
                 AdvanceStop::CycleLimit => {
                     cycles_left.is_some_and(|left| chunk_report.elapsed_cycles >= left)
@@ -2463,7 +2483,11 @@ impl CosimSession {
             };
             let made_no_progress = chunk_report.primary_steps == 0 && chunk_report.idle_cycles == 0;
             if budget_spent || made_no_progress {
-                return Ok(total.expect("at least one chunk ran"));
+                let mut total = total.expect("at least one chunk ran");
+                if work_is_binding && total.report.stop == AdvanceStop::FuelLimit {
+                    total.report.stop = AdvanceStop::WorkLimit;
+                }
+                return Ok(total);
             }
         }
     }

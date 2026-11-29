@@ -458,9 +458,9 @@ impl Solver {
     /// The operating point uses the netlist's own DC values with capacitors
     /// open and inductors shorted, then applies `.ic` / `ic=` overrides —
     /// exactly what the ngspice wrapper gets from a transient that pauses just
-    /// after t = 0 before any routed input is applied. Switches start open
-    /// (`roff`), because their control is a routed input and no input has
-    /// arrived yet.
+    /// after t = 0 before any routed input is applied. Digitally routed
+    /// switches start open (`roff`) until their input arrives; ngspice `SW`
+    /// voltage switches seed from their `ON` / `OFF` initial-state keyword.
     pub fn new(circuit: Circuit, integration: Integration) -> Result<Self, AnalogError> {
         for resistor in &circuit.resistors {
             let resistance = resistor.resistance_ohms();
@@ -488,7 +488,18 @@ impl Solver {
         let branches = circuit.branch_count();
         let voltage_source_values = circuit.voltage_sources.iter().map(|s| s.dc).collect();
         let current_source_values = circuit.current_sources.iter().map(|s| s.dc).collect();
-        let switch_closed = vec![false; circuit.switches.len()];
+        // A voltage switch's `ON` keyword seeds the operating point, where
+        // ngspice's inclusive hysteresis hold rule rechecks that seed.
+        let switch_closed = circuit
+            .switches
+            .iter()
+            .map(|switch| {
+                switch
+                    .voltage
+                    .as_ref()
+                    .is_some_and(|control| control.initially_closed)
+            })
+            .collect();
         let capacitors = circuit.capacitors.len();
         let inductors = circuit.inductors.len();
         let nonlinear = circuit.is_nonlinear();
@@ -822,13 +833,26 @@ impl Solver {
     fn update_voltage_switches(&mut self) -> bool {
         let mut changed = false;
         for index in 0..self.circuit.switches.len() {
-            let Some(control) = self.circuit.switches[index].voltage.clone() else {
+            let Some(control) = self.circuit.switches[index].voltage.as_ref() else {
                 continue;
             };
-            let sensed = node_diff(&self.node_v, control.pos, control.neg);
+            // ngspice `W` senses its control source's branch current.
+            let sensed = if control.control.is_some() {
+                self.branch_i[control.control_branch]
+            } else {
+                node_diff(&self.node_v, control.pos, control.neg)
+            };
             let v = if control.signed { sensed } else { sensed.abs() };
             let on = control.vt;
-            let off = (control.vt - control.vh).max(0.0);
+            // A magnitude cannot fall below 0, so its dropout is clamped
+            // there. A signed control (ngspice `SW`) may open below 0 V.
+            let off = if let Some(dropout) = control.dropout {
+                dropout
+            } else if control.signed {
+                control.vt - control.vh
+            } else {
+                (control.vt - control.vh).max(0.0)
+            };
             let closed_now = self.switch_closed[index];
             let desired = if control.invert {
                 // NC: stays closed while |V| < vt; re-closes from open only at
@@ -837,6 +861,14 @@ impl Solver {
                     v < on
                 } else {
                     v <= off
+                }
+            } else if control.strict {
+                // ngspice `SW`: hold the last state anywhere in the closed
+                // band `[vt − vh, vt]`, including exactly on its edges.
+                if closed_now {
+                    v >= off
+                } else {
+                    v > on
                 }
             } else if closed_now {
                 // NO: stay closed until |V| falls through dropout.
@@ -1469,7 +1501,7 @@ impl Solver {
         }
         let from = self.time;
         for index in 0..self.circuit.voltage_sources.len() {
-            let wave = self.circuit.voltage_sources[index].wave;
+            let wave = &self.circuit.voltage_sources[index].wave;
             if wave.is_constant() {
                 continue;
             }
@@ -1483,7 +1515,7 @@ impl Solver {
             }
         }
         for index in 0..self.circuit.current_sources.len() {
-            let wave = self.circuit.current_sources[index].wave;
+            let wave = &self.circuit.current_sources[index].wave;
             if wave.is_constant() {
                 continue;
             }

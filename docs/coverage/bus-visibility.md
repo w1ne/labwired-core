@@ -71,6 +71,10 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
   * UART: pad-gated F1-style USART1 (TX=PD5) produces no analyzer edges in this harness yet; bytes are proven by ch32_compiled_firmware
 * **ch32v203c8t6**
   * UART: no UART bring-up for the WCH V20x family in this harness yet; USART1 bytes are proven by ch32_compiled_firmware
+  * SPI: no SPI bring-up for the WCH V20x family in this harness yet; SPI2 TX DMA is proven by ch32_compiled_firmware
+  * I2C: no I2C bring-up for the WCH V20x family in this harness yet; I2C1 and I2C2 master reads are proven by ch32_compiled_firmware
+* **ch32v307vct6**
+  * UART: no UART bring-up for the WCH V30x family in this harness yet; USART1 bytes are proven by ch32v307_fpu_firmware
 * **ch32x035c8t6**
   * UART: no UART bring-up for the WCH X035 family in this harness yet; USART1 bytes are proven by ch32_compiled_firmware
 * **efr32mg26**
@@ -209,6 +213,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | ch32v005f6p6 | — | — | — |
 | ch32v006k8u6 | — | — | — |
 | ch32v203c8t6 | — | — | — |
+| ch32v307vct6 | — | — | — |
 | ch32x035c8t6 | — | — | — |
 | dspic33fj32mc202 | — | — | — |
 | dspic33fj32mc204 | — | — | — |

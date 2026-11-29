@@ -22,9 +22,13 @@ models:
   - crates/core/src/peripherals/nrf52/wdt.rs
   - crates/core/src/peripherals/nrf54l/clock.rs
   - crates/core/src/peripherals/nrf54l/grtc.rs
+  - crates/core/src/peripherals/nrf54l/rramc.rs
   - crates/core/src/peripherals/nrf54l/twim.rs
   - crates/core/src/peripherals/nrf54l/uarte.rs
+  - crates/core/src/peripherals/spi.rs
   - crates/core/src/peripherals/stub.rs
   - crates/core/src/peripherals/systick.rs
   # FICR register file (declarative): INFO.PART/RAM/RRAM from the SVD enums.
   - configs/peripherals/nrf54l15/ficr.yaml
+  # Blank UICR register file (declarative): SVD reset words read erased.
+  - configs/peripherals/nrf54l15/global_uicr_s.yaml

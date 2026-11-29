@@ -14,6 +14,25 @@
 #                        TARGET_MCU=CH32V203): SysTick_Handler through PFIC
 #                        interrupt 12 once per millisecond, advancing the
 #                        64-bit CMP; main prints the millisecond count.
+#   spi_dma_tx.elf       local smoke fixture using ch32fun startup: SPI2
+#                        16-bit master TX fed by DMA1 channel 5 (circular,
+#                        half-word); the channel 5 handler (PFIC interrupt
+#                        31) logs HT/TC for three laps, then USART1 prints it.
+#   adc_irq.elf          local smoke fixture using ch32fun startup: ADC1
+#                        IN0 and IN17 (VREFINT) through the end-of-conversion
+#                        interrupt (PFIC interrupt 34), ADC2 IN1 polled;
+#                        USART1 prints the three 12-bit codes.
+#   i2c_bme280.elf       local smoke fixture using ch32fun startup: I2C1
+#                        polled 1-byte and 3-byte reads of a BME280, and an
+#                        I2C2 read stepped by the event interrupt (PFIC
+#                        interrupt 49); USART1 prints the bytes.
+#   tim_irq.elf          local smoke fixture using ch32fun startup: TIM2
+#                        1 kHz update on PFIC interrupt 44 and TIM1 CH1
+#                        compare on PFIC interrupt 43; USART1 prints the
+#                        counts and the SysTick-measured 10 update periods.
+#   usart_rx_irq.elf     local smoke fixture using ch32fun startup: USART1
+#                        RXNE interrupt 53 captures injected "wch!", then
+#                        USART1 TX prints the received bytes.
 #
 # The compile and link lines are the ones ch32fun.mk emits for
 # TARGET_MCU=CH32V203 with TARGET_MCU_PACKAGE=CH32V203C8T6 (rv32imac/ilp32,
@@ -62,6 +81,21 @@ for example in examples_v20x/blink examples_v20x/debugprintfdemo examples_v20x/e
     -I"${newlib}" -I"${src}/extralibs" -I"${src}/ch32fun" -nostdlib \
     -I"${example_dir}" -Wall \
     -lgcc -T "${ld}" -Wl,--gc-sections -lgcc \
+    -ffile-prefix-map="${src}"=ch32fun
+  "${prefix}strip" --strip-debug "${out_dir}/${name}.elf"
+  chmod 0644 "${out_dir}/${name}.elf"
+  "${prefix}size" "${out_dir}/${name}.elf"
+done
+
+for name in usart_rx_irq spi_dma_tx tim_irq tim_pwm_capture adc_irq i2c_bme280; do
+  "${prefix}gcc" -o "${out_dir}/${name}.elf" \
+    "${src}/ch32fun/ch32fun.c" "${repo_root}/examples/ch32v203c8t6/${name}.c" \
+    -g -Os -flto -ffunction-sections -fdata-sections -fmessage-length=0 \
+    -msmall-data-limit=8 -fno-tree-loop-distribute-patterns \
+    -march=rv32imac -mabi=ilp32 -DCH32V20x=1 -static-libgcc \
+    -I"${newlib}" -I"${src}/extralibs" -I"${src}/ch32fun" \
+    -I"${src}/examples_v20x/exti_blink" -nostdlib \
+    -Wall -lgcc -T "${ld}" -Wl,--gc-sections -lgcc \
     -ffile-prefix-map="${src}"=ch32fun
   "${prefix}strip" --strip-debug "${out_dir}/${name}.elf"
   chmod 0644 "${out_dir}/${name}.elf"

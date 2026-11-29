@@ -16,8 +16,8 @@
 #   aliases and is not this profile.
 # - Peripheral bases cross-checked against tests/fixtures/real_world/nrf5340.svd
 #   (NordicSemiconductor/nrfx v3.12.0, mdk/nrf5340_application.svd).
-# - IRQ numbers are the DT `interrupts` cell (UARTE0=8, CLOCK=5, TIMER0..2=15..17,
-#   RTC0=20, RTC1=21).
+# - IRQ numbers are the DT `interrupts` cell (UARTE0=8, CLOCK=5, GPIOTE0=13,
+#   TIMER0..2=15..17, RTC0=20, RTC1=21).
 #
 # Boot path this profile is built to satisfy (unmodified Zephyr v3.7 hello_world):
 #   reset -> SystemInit/soc trims -> clock_control (HFCLK/LFCLK start+poll) ->
@@ -27,8 +27,11 @@
 # nRF52 (crates/core/src/peripherals/nrf52/); their register offsets match the
 # nRF5340 application core, so they are reused verbatim — only the base address
 # differs. Pure trim/config blocks the boot ROM/soc-init poke but never poll for
-# a settled value (DCNF, SPU, OSCILLATORS/REGULATORS, CTRL-AP, GPIOTE) are mapped
-# as benign stub windows so a write/readback never faults the bus.
+# a settled value (DCNF, SPU, OSCILLATORS/REGULATORS) are mapped as bounded
+# zero-answering windows. CTRL-AP is also still a zero stub: Zephyr's startup
+# writes APPROTECT.DISABLE at 0x50006544, but key/protection behavior is not
+# modeled. GPIOTE0 uses the shared Nordic task/event model and latches its
+# selected task output in GPIOx.IN.
 name: "nrf5340"
 arch: "arm"
 core: "cortex-m33"
@@ -196,19 +199,12 @@ peripherals:
     size: "4KB"
     config:
       debug_schema: "../peripherals/nrf5340/dcnf_s.yaml"
-  # FPU's event registers live INSIDE the DCNF page on silicon (both are based
-  # at 0x50000000), and the bus maps one peripheral per address range, so this
-  # inert stub gets a private window. 0x50002000 is reserved on silicon, which
-  # makes it the honest place to park an artifact — see ALLOWED in
-  # crates/core/tests/svd_conformance.rs.
-  # No `debug_schema`: by construction there is no SVD peripheral at 0x50002000
-  # (the SVD puts FPU_S at 0x50000000, overlaid on DCNF_S).
-  - id: "fpu"
-    type: "nrf5340_fpu_stub"
-    base_address: 0x50002000
-    size: "4KB"
-  # CACHE is at 0x50001000 (SVD). It previously sat at 0x50002000 because the
-  # fpu stub had taken this address, so neither stub was where its silicon is.
+  # FPU_S is an alternatePeripheral view of DCNF_S at 0x50000000 in the SVD.
+  # The bus maps one peripheral per window, so the DCNF entry above owns that
+  # page; do not invent a second FPU mapping at reserved 0x50002000. The exact
+  # Zephyr cpuapp survival run passes with that reserved window unmapped.
+  # CACHE is at 0x50001000 (SVD); it is mapped at its actual address even though
+  # the behavioral model is not implemented.
   - id: "cache"
     type: "nrf5340_cache_stub"
     base_address: 0x50001000
@@ -234,9 +230,10 @@ peripherals:
     config:
       debug_schema: "../peripherals/nrf5340/ctrlap_s.yaml"
   - id: "gpiote0"
-    type: "nrf5340_gpiote_stub"
+    type: "nrf52_gpiote"
     base_address: 0x5000d000
     size: "4KB"
+    irq: 13
     config:
       debug_schema: "../peripherals/nrf5340/gpiote0_s.yaml"
   # DPPIC channel-enable subset. UARTE implements its own configured
@@ -248,25 +245,32 @@ peripherals:
     config:
       debug_schema: "../peripherals/nrf5340/dppic_s.yaml"
   # FICR — factory info / analog trims at 0x00FF0000 (NOT in the 0x5000_0000
-  # block). Zephyr's soc-init copies a trim block out of here; the values are
-  # oscillator/radio calibration that the UART console path does not depend on,
-  # so a zero-returning window is faithful to the boot path while keeping the bus
-  # violation-free. Promote to real FICR reset values if a future firmware needs
-  # the device ID or a specific trim.
+  # block). Serve the vendor SVD register file. INFO.PART, CODEPAGESIZE,
+  # CODESIZE, and DEVICETYPE use the SVD reset values; per-device identity and
+  # unspecified package/RAM/FLASH variants remain erased rather than invented.
+  # The TRIMCNF table also reads erased, so no oscillator/radio trim is claimed.
   - id: "ficr"
-    type: "nrf5340_ficr_stub"
+    type: "declarative"
     base_address: 0x00FF0000
     size: "4KB"
     config:
-      debug_schema: "../peripherals/nrf5340/ficr_s.yaml"
-  # UICR — user info config at 0x00FF8000. Read during soc-init (e.g. approtect /
-  # reg-out config); unprovisioned reads as 0 here, which the boot path accepts.
+      path: "../peripherals/nrf5340/ficr_s.yaml"
+  # UICR — user info config at 0x00FF8000. Serve the vendor SVD register file
+  # in the unprogrammed (erased) state: every SVD register reads 0xFFFFFFFF. The SVD
+  # gives APPROTECT, SECUREAPPROTECT and ERASEPROTECT a reset value of 0, which
+  # its own enums decode as "Protected"; erased NVM reads 0xFFFFFFFF, so those
+  # three are overridden. Writes store directly: NVMC write-enable gating and
+  # 1 -> 0 flash semantics are not modelled.
   - id: "uicr"
-    type: "nrf5340_uicr_stub"
+    type: "declarative"
     base_address: 0x00FF8000
     size: "4KB"
     config:
-      debug_schema: "../peripherals/nrf5340/uicr_s.yaml"
+      path: "../peripherals/nrf5340/uicr_s.yaml"
+      reset_overrides:
+        APPROTECT: 0xFFFFFFFF
+        SECUREAPPROTECT: 0xFFFFFFFF
+        ERASEPROTECT: 0xFFFFFFFF
   # Analog trim target block (0x5002A000): soc-init writes FICR-sourced
   # oscillator/analog trim values here. Write-only on the boot path (never read
   # back) and irrelevant to the digital UART console, so a stub is faithful.

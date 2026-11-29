@@ -23,6 +23,7 @@
 //! | Current source | `I<name> n+ n- <source>` |
 //! | Switch | `S<name> n1 n2 <ctrl> ron=<r> roff=<r>` or `S<name> n1 n2 nc+ nc- vt=<v> [vh=<v>] [invert=0\|1] ron=<r> roff=<r>` |
 //! | Voltage switch | `S<name> n1 n2 nc+ nc- vt=<v> [vh=<v>] [invert=0|1] [signed=0|1] ron=<r> roff=<r>` |
+//! | ngspice switch | `S<name> n1 n2 nc+ nc- <model>` with `.model <model> SW(VT= VH= RON= ROFF=)` |
 //! | Diode | `D<name> n+ n- <model>` |
 //! | BJT | `Q<name> nc nb ne <model>` |
 //! | MOSFET | `M<name> nd ng ns nb <model> [w=<m>] [l=<m>] [ad=<m²>] [as=<m²>] [pd=<m>] [ps=<m>] [nrd=<squares>] [nrs=<squares>]` |
@@ -52,8 +53,9 @@
 //! element is lowered, at parse time, into the primitives above; see
 //! [`OpAmpModel`] and [`ComparatorModel`] for exactly what it becomes.
 //!
-//! `<source>` is `[dc] <value>`, `SIN(vo va freq [td [theta]])` or
-//! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, spelled as in SPICE. A source that
+//! `<source>` is `[dc] <value>`, `SIN(vo va freq [td [theta]])`,
+//! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, `EXP(v1 v2 td1 tau1 td2 tau2)` or
+//! `PWL(t1 v1 [t2 v2 ...])`, spelled as in SPICE. A source that
 //! carries a function is driven by the clock, so it cannot also be a routed
 //! input — [`super::adapter`] rejects a manifest that wires one.
 //!
@@ -424,7 +426,7 @@ pub struct MutualInductor {
 /// The operating point is solved at `t = 0` with [`Waveform::at`] evaluated
 /// there, which is what SPICE's `.tran` does when it is not given `uic`, so a
 /// deck starts from the same state in both engines.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Waveform {
     /// A constant. This is the only kind a routed input may drive.
     Dc(f64),
@@ -460,6 +462,28 @@ pub enum Waveform {
         /// Period, seconds.
         period: f64,
     },
+    /// `EXP(v1 v2 td1 tau1 td2 tau2)`: `v1` until `td1`, then an exponential
+    /// approach to `v2` with time constant `tau1`; from `td2` a second
+    /// exponential with time constant `tau2` is added that pulls back toward
+    /// `v1`.
+    Exp {
+        /// Initial value.
+        v1: f64,
+        /// Value the rise approaches.
+        v2: f64,
+        /// Delay before the rise starts, seconds.
+        rise_delay: f64,
+        /// Rise time constant, seconds.
+        rise_tau: f64,
+        /// Delay before the fall starts, seconds.
+        fall_delay: f64,
+        /// Fall time constant, seconds.
+        fall_tau: f64,
+    },
+    /// `PWL(t1 v1 [t2 v2 ...])`: straight lines between `(time, value)`
+    /// points, `v1` before the first point and the last value after the last
+    /// point. Times are strictly increasing.
+    Pwl(Vec<(f64, f64)>),
 }
 
 impl Waveform {
@@ -469,6 +493,48 @@ impl Waveform {
     /// from the platform's libm, for the reason [`super::device`] gives.
     pub fn at(&self, t: f64) -> f64 {
         match *self {
+            Self::Exp {
+                v1,
+                v2,
+                rise_delay,
+                rise_tau,
+                fall_delay,
+                fall_tau,
+            } => {
+                let mut value = v1;
+                if t > rise_delay {
+                    value += (v2 - v1) * (1.0 - libm::exp(-(t - rise_delay) / rise_tau));
+                }
+                if t > fall_delay {
+                    value += (v1 - v2) * (1.0 - libm::exp(-(t - fall_delay) / fall_tau));
+                }
+                value
+            }
+            Self::Pwl(ref points) => {
+                let Some(&(first_time, first_value)) = points.first() else {
+                    return 0.0;
+                };
+                if t <= first_time {
+                    return first_value;
+                }
+                // First point at or after `t`; every earlier point is before it.
+                let next = points.partition_point(|&(time, _)| time < t);
+                let Some(&(t1, v1)) = points.get(next) else {
+                    return points[points.len() - 1].1;
+                };
+                let (t0, v0) = points[next - 1];
+                let fraction = (t - t0) / (t1 - t0);
+                let delta = v1 - v0;
+                if delta.is_finite() {
+                    v0 + delta * fraction
+                } else {
+                    // Finite endpoints with opposite signs can have an
+                    // infinite difference (for example, -1e308 to 1e308),
+                    // even though every interpolated value is representable.
+                    // Use the equivalent weighted form for that case.
+                    v0 * (1.0 - fraction) + v1 * fraction
+                }
+            }
             Self::Dc(value) => value,
             Self::Sin {
                 offset,
@@ -541,14 +607,33 @@ impl Waveform {
     /// resumes trapezoidal from the consistent state backward Euler leaves.
     /// That is the breakpoint rule SPICE uses.
     ///
-    /// A pulse whose two levels are equal, and a sine of zero amplitude, are
-    /// constant and have no corners.
+    /// A pulse or exponential whose two levels are equal, a sine of zero
+    /// amplitude and a table of one level are constant and have no corners.
     pub fn has_corner_between(&self, from: f64, to: f64) -> bool {
         if !matches!(from.partial_cmp(&to), Some(std::cmp::Ordering::Less)) {
             return false;
         }
         match *self {
             Self::Dc(_) => false,
+            Self::Exp {
+                v1,
+                v2,
+                rise_delay,
+                fall_delay,
+                ..
+            } => {
+                v1 != v2
+                    && [rise_delay, fall_delay]
+                        .iter()
+                        .any(|&corner| from < corner && corner <= to)
+            }
+            // Every point counts, including one the slope happens to run
+            // straight through: that over-reports one backward-Euler step and
+            // changes no value. A table of one level is constant.
+            Self::Pwl(ref points) => {
+                points.iter().any(|&(_, value)| value != points[0].1)
+                    && points.iter().any(|&(time, _)| from < time && time <= to)
+            }
             Self::Sin {
                 amplitude, delay, ..
             } => amplitude != 0.0 && from < delay && to >= delay,
@@ -1446,6 +1531,35 @@ impl MosModel {
     }
 }
 
+/// Resolved parameters of a `.model <name> SW(...)` card.
+///
+/// Defaults are ngspice's. ngspice closes the switch when the signed control
+/// voltage rises above `VT + VH` and opens it when the voltage falls below
+/// `VT − VH`, so `VH` is half the hysteresis band, not the dropout.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SwitchModel {
+    /// Threshold voltage, `VT`.
+    pub vt: f64,
+    /// Half-width of the hysteresis band, `VH`.
+    pub vh: f64,
+    /// Closed resistance, `RON`.
+    pub ron: f64,
+    /// Open resistance, `ROFF`.
+    pub roff: f64,
+}
+
+impl Default for SwitchModel {
+    fn default() -> Self {
+        Self {
+            vt: 0.0,
+            vh: 0.0,
+            ron: 1.0,
+            // ngspice's default is `1 / GMIN` with its default GMIN of 1e-12.
+            roff: 1e12,
+        }
+    }
+}
+
 /// One `.model` card, before it is attached to an element.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ModelCard {
@@ -1463,6 +1577,11 @@ pub enum ModelCard {
     Comparator(ComparatorModel),
     /// An `LDO`, `LDOADJ` or `BUCK` card (this engine's types).
     Regulator(RegulatorModel),
+    /// An `SW` card, ngspice's voltage-controlled switch.
+    Switch(SwitchModel),
+    /// A `CSW` card, ngspice's current-controlled switch. `vt`/`vh` hold
+    /// `IT`/`IH`, in amps.
+    CurrentSwitch(SwitchModel),
 }
 
 impl ModelCard {
@@ -1477,6 +1596,8 @@ impl ModelCard {
                 RegulatorKind::Buck => "BUCK",
             },
             Self::Diode(_) => "D",
+            Self::Switch(_) => "SW",
+            Self::CurrentSwitch(_) => "CSW",
             Self::Bjt(model) => match model.polarity {
                 Polarity::N => "NPN",
                 Polarity::P => "PNP",
@@ -2032,18 +2153,39 @@ pub struct Jfet {
 /// solver update (no break-before-make delay).
 #[derive(Debug, Clone, PartialEq)]
 pub struct VoltageSwitchControl {
-    /// Positive sense node.
+    /// Positive sense node. Ground for a current-sensed (`W`) switch.
     pub pos: NodeRef,
-    /// Negative sense node.
+    /// Negative sense node. Ground for a current-sensed (`W`) switch.
     pub neg: NodeRef,
     /// Closing threshold in volts (`|V|` rising through `vt`).
     pub vt: f64,
-    /// Hysteresis in volts; the opening threshold is `vt − vh` (clamped at 0).
+    /// Hysteresis in volts; the opening threshold is `vt − vh` (clamped at 0 unless `signed`).
     pub vh: f64,
     /// When true, the contact is the complement (NC) of the NO threshold rule.
     pub invert: bool,
     /// Sense V(pos)-V(neg) instead of its magnitude (logic/UVLO). Default false.
     pub signed: bool,
+    /// ngspice `SW` comparisons: close only above `vt`, open only below
+    /// `vt − vh`, and hold the last state on either edge. The inline form
+    /// closes at `vt` itself and opens at the dropout itself. Only the
+    /// normally-open rule reads it; an `SW` card never sets `invert`.
+    pub strict: bool,
+    /// Contact state the operating point starts from: ngspice's `ON`
+    /// keyword. Inside the hysteresis band the switch keeps it; outside the
+    /// band the control decides, as in ngspice. Default false (open).
+    pub initially_closed: bool,
+    /// Opening threshold taken straight from an `SW` card as `VT − VH`.
+    /// `vt − vh` rebuilt from the stored `VT + VH` and `2·VH` can miss that
+    /// value by an ulp, which moves ngspice's inclusive lower edge. `None`
+    /// for the inline form, which derives its dropout from `vt − vh`.
+    pub dropout: Option<f64>,
+    /// ngspice `W`: the element whose branch current is sensed instead of
+    /// `V(pos) − V(neg)`. The thresholds are then in amps. `None` for a
+    /// voltage-sensed switch.
+    pub control: Option<String>,
+    /// Branch-current index of [`Self::control`] (see
+    /// [`Circuit::branch_index`]). Unused when `control` is `None`.
+    pub control_branch: usize,
 }
 
 /// `S<name> n1 n2 <ctrl> ron=<r> roff=<r>` — an ideal switch whose control is a
@@ -2375,6 +2517,10 @@ struct PendingDevice {
     as_: Option<f64>,
     pd: Option<f64>,
     ps: Option<f64>,
+    /// ngspice `S ... ON` / `W ... ON`: the switch starts closed.
+    switch_on: bool,
+    /// ngspice `W`: the element whose branch current controls the switch.
+    control: Option<String>,
 }
 
 /// A K line held until all its L elements have been parsed.
@@ -2458,6 +2604,7 @@ pub fn parse_netlist(text: &str) -> Result<Circuit, AnalogError> {
                 | 'V'
                 | 'I'
                 | 'S'
+                | 'W'
                 | 'D'
                 | 'Q'
                 | 'M'
@@ -2773,6 +2920,8 @@ pub fn parse_netlist(text: &str) -> Result<Circuit, AnalogError> {
                     as_,
                     pd,
                     ps,
+                    switch_on: false,
+                    control: None,
                 });
             }
             'E' | 'G' => {
@@ -2878,12 +3027,91 @@ pub fn parse_netlist(text: &str) -> Result<Circuit, AnalogError> {
                     as_: None,
                     pd: None,
                     ps: None,
+                    switch_on: false,
+                    control: None,
+                });
+            }
+            'W' => {
+                let shape = "W<name> n1 n2 <vsource> <model> [ON|OFF]";
+                let rest = &tokens[1..];
+                if !(rest.len() == 4 || rest.len() == 5) || rest.iter().any(|t| t.contains('=')) {
+                    return Err(ctx.parse_err(format!("expected `{shape}`")));
+                }
+                let switch_on = match rest.get(4).map(|token| token.to_ascii_uppercase()) {
+                    None => false,
+                    Some(keyword) if keyword == "OFF" => false,
+                    Some(keyword) if keyword == "ON" => true,
+                    Some(_) => {
+                        return Err(ctx.parse_err(format!(
+                            "switch initial state `{}` must be ON or OFF",
+                            rest[4]
+                        )))
+                    }
+                };
+                let nodes = rest[..2].iter().map(|name| circuit.intern(name)).collect();
+                // The controlling source's branch is bound after the last
+                // line, with the `F` and `H` controls.
+                pending.push(PendingDevice {
+                    line: ctx.number,
+                    text: line.to_string(),
+                    letter,
+                    name: head.to_string(),
+                    nodes,
+                    model_name: rest[3].to_string(),
+                    width: None,
+                    length: None,
+                    nrd: None,
+                    nrs: None,
+                    ad: None,
+                    as_: None,
+                    pd: None,
+                    ps: None,
+                    switch_on,
+                    control: Some(rest[2].to_string()),
                 });
             }
             'S' => {
                 let digital = "S<name> n1 n2 <ctrl> ron=<r> roff=<r>";
                 let voltage = "S<name> n1 n2 nc+ nc- vt=<v> [vh=<v>] [invert=0|1] [signed=0|1] ron=<r> roff=<r>";
                 let rest = &tokens[1..];
+                // ngspice's own form, `S<name> n1 n2 nc+ nc- <model> [ON|OFF]`,
+                // carries its thresholds on a `.model SW` card that may come
+                // later. `OFF` is ngspice's default initial state.
+                let initial_state = match rest.get(5).map(|token| token.to_ascii_uppercase()) {
+                    None => Some(false),
+                    Some(keyword) if keyword == "OFF" => Some(false),
+                    Some(keyword) if keyword == "ON" => Some(true),
+                    Some(_) => None,
+                };
+                let positional = rest.iter().all(|token| !token.contains('='));
+                if rest.len() == 6 && positional && initial_state.is_none() {
+                    return Err(ctx.parse_err(format!(
+                        "switch initial state `{}` must be ON or OFF",
+                        rest[5]
+                    )));
+                }
+                if let (5 | 6, true, Some(switch_on)) = (rest.len(), positional, initial_state) {
+                    let nodes = rest[..4].iter().map(|name| circuit.intern(name)).collect();
+                    pending.push(PendingDevice {
+                        line: ctx.number,
+                        text: line.to_string(),
+                        letter,
+                        name: head.to_string(),
+                        nodes,
+                        model_name: rest[4].to_string(),
+                        width: None,
+                        length: None,
+                        nrd: None,
+                        nrs: None,
+                        ad: None,
+                        as_: None,
+                        pd: None,
+                        ps: None,
+                        switch_on,
+                        control: None,
+                    });
+                    continue;
+                }
                 let voltage_form = rest.iter().any(|token| {
                     token
                         .split_once('=')
@@ -2960,6 +3188,11 @@ pub fn parse_netlist(text: &str) -> Result<Circuit, AnalogError> {
                             vh,
                             invert,
                             signed,
+                            strict: false,
+                            initially_closed: false,
+                            dropout: None,
+                            control: None,
+                            control_branch: usize::MAX,
                         }),
                     });
                 } else {
@@ -3063,6 +3296,25 @@ fn bind_controls(
     for index in 0..circuit.ccvs.len() {
         let branch = resolve(circuit, 'H', index, &circuit.ccvs[index].control)?;
         circuit.ccvs[index].control_branch = branch;
+    }
+    for index in 0..circuit.switches.len() {
+        let Some(control) = circuit.switches[index]
+            .voltage
+            .as_ref()
+            .and_then(|control| control.control.clone())
+        else {
+            continue;
+        };
+        let branch = circuit.branch_index(&control).ok_or_else(|| {
+            AnalogError::Config(format!(
+                "`{}`: `{control}` carries no branch current; a W element must name a \
+                 V, L, E or H element",
+                circuit.switches[index].name
+            ))
+        })?;
+        if let Some(sense) = circuit.switches[index].voltage.as_mut() {
+            sense.control_branch = branch;
+        }
     }
     for index in 0..circuit.power_sinks.len() {
         let name = circuit.power_sinks[index].control.clone();
@@ -3610,14 +3862,97 @@ fn bind_models(
                     model,
                 });
             }
+            'S' => {
+                let ModelCard::Switch(model) = card else {
+                    return Err(wrong_kind("S"));
+                };
+                if !(model.ron.is_finite()
+                    && model.ron > 0.0
+                    && model.roff.is_finite()
+                    && model.roff > 0.0)
+                {
+                    return Err(ctx.parse_err("a switch model needs RON > 0 and ROFF > 0"));
+                }
+                if !model.vt.is_finite() || !model.vh.is_finite() {
+                    return Err(ctx.parse_err("a switch model needs finite VT and VH"));
+                }
+                if model.vh < 0.0 {
+                    return Err(ctx.unsupported());
+                }
+                // ngspice's band `VT ± VH` on the signed voltage is this
+                // engine's signed switch closing at `VT + VH` with a dropout
+                // of `2·VH` below it.
+                circuit.switches.push(Switch {
+                    name: device.name,
+                    a: device.nodes[0],
+                    b: device.nodes[1],
+                    ctrl: String::new(),
+                    ron: model.ron,
+                    roff: model.roff,
+                    voltage: Some(VoltageSwitchControl {
+                        pos: device.nodes[2],
+                        neg: device.nodes[3],
+                        vt: model.vt + model.vh,
+                        vh: 2.0 * model.vh,
+                        invert: false,
+                        signed: true,
+                        strict: true,
+                        initially_closed: device.switch_on,
+                        dropout: Some(model.vt - model.vh),
+                        control: None,
+                        control_branch: usize::MAX,
+                    }),
+                });
+            }
+            'W' => {
+                let ModelCard::CurrentSwitch(model) = card else {
+                    return Err(wrong_kind("W"));
+                };
+                if !(model.ron.is_finite()
+                    && model.ron > 0.0
+                    && model.roff.is_finite()
+                    && model.roff > 0.0)
+                {
+                    return Err(ctx.parse_err("a switch model needs RON > 0 and ROFF > 0"));
+                }
+                if !model.vt.is_finite() || !model.vh.is_finite() {
+                    return Err(ctx.parse_err("a current switch model needs finite IT and IH"));
+                }
+                if model.vh < 0.0 {
+                    return Err(ctx.unsupported());
+                }
+                // The `SW` band rule on the signed branch current: close
+                // above `IT + IH`, open below `IT − IH`.
+                circuit.switches.push(Switch {
+                    name: device.name,
+                    a: device.nodes[0],
+                    b: device.nodes[1],
+                    ctrl: String::new(),
+                    ron: model.ron,
+                    roff: model.roff,
+                    voltage: Some(VoltageSwitchControl {
+                        pos: None,
+                        neg: None,
+                        vt: model.vt + model.vh,
+                        vh: 2.0 * model.vh,
+                        invert: false,
+                        signed: true,
+                        strict: true,
+                        initially_closed: device.switch_on,
+                        dropout: Some(model.vt - model.vh),
+                        control: device.control,
+                        control_branch: usize::MAX,
+                    }),
+                });
+            }
             _ => unreachable!("device letter filtered above"),
         }
     }
     Ok(())
 }
 
-/// Parse the value part of a `V`/`I` line: `[dc] <value>`, `SIN(...)` or
-/// `PULSE(...)`.
+/// Parse the value part of a `V`/`I` line: `[dc] <value>`, `SIN(...)`,
+/// `PULSE(...)`, `EXP(...)` or `PWL(...)`.
 ///
 /// SPICE allows the argument list to be written with or without commas and
 /// with the parenthesis detached from the keyword (`SIN (0 5 1k)`), so the
@@ -3627,7 +3962,7 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
     let joined = tokens.join(" ");
     let upper = joined.trim().to_ascii_uppercase();
 
-    for keyword in ["SIN", "PULSE"] {
+    for keyword in ["SIN", "PULSE", "EXP", "PWL"] {
         let Some(rest) = upper.strip_prefix(keyword) else {
             continue;
         };
@@ -3640,12 +3975,66 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             .strip_prefix('(')
             .and_then(|inner| inner.strip_suffix(')'))
             .ok_or_else(|| ctx.parse_err(format!("`{keyword}(` is missing its closing `)`")))?;
+        // ngspice takes `r=` (repeat) and `td=` (delay) after a PWL table.
+        // This engine has neither, and reading them as numbers would fail
+        // with a message about a bad value instead of naming the option.
+        if keyword == "PWL" && body.contains('=') {
+            return Err(ctx.parse_err(
+                "PWL options `r=` and `td=` are not supported in-core; write the \
+                 points out, or run the deck on ngspice",
+            ));
+        }
         let args: Vec<f64> = body
             .split([',', ' ', '\t'])
             .filter(|token| !token.is_empty())
             .map(|token| ctx.value(token, "source parameter"))
             .collect::<Result<_, _>>()?;
+        if args.iter().any(|value| !value.is_finite()) {
+            return Err(ctx.parse_err(format!("{keyword} parameters must be finite")));
+        }
         let arg = |index: usize, fallback: f64| args.get(index).copied().unwrap_or(fallback);
+
+        if keyword == "PWL" {
+            if args.is_empty() || args.len() % 2 != 0 {
+                return Err(ctx.parse_err("expected `PWL(t1 v1 [t2 v2 ...])`"));
+            }
+            let points: Vec<(f64, f64)> = args.chunks(2).map(|pair| (pair[0], pair[1])).collect();
+            if points[0].0 < 0.0 {
+                return Err(ctx.parse_err("PWL times must not be negative"));
+            }
+            if points.windows(2).any(|pair| pair[1].0 <= pair[0].0) {
+                return Err(ctx.parse_err(
+                    "PWL times must increase from point to point; draw a step as a short ramp",
+                ));
+            }
+            return Ok(Waveform::Pwl(points));
+        }
+        if keyword == "EXP" {
+            // SPICE defaults `tau1`, `td2` and `tau2` to the `.tran` print
+            // step. This engine takes its step from the manifest and ignores
+            // `.tran`, so a default here would not be the one ngspice uses.
+            if args.len() != 6 {
+                return Err(ctx.parse_err(
+                    "expected `EXP(v1 v2 td1 tau1 td2 tau2)` with all six values; the SPICE \
+                     defaults depend on the `.tran` step, which this engine does not read",
+                ));
+            }
+            let (rise_delay, rise_tau, fall_delay, fall_tau) = (args[2], args[3], args[4], args[5]);
+            if rise_delay < 0.0 || fall_delay < rise_delay {
+                return Err(ctx.parse_err("EXP needs 0 <= td1 <= td2"));
+            }
+            if rise_tau <= 0.0 || fall_tau <= 0.0 {
+                return Err(ctx.parse_err("EXP time constants must be positive"));
+            }
+            return Ok(Waveform::Exp {
+                v1: args[0],
+                v2: args[1],
+                rise_delay,
+                rise_tau,
+                fall_delay,
+                fall_tau,
+            });
+        }
 
         if keyword == "SIN" {
             if args.len() < 3 || args.len() > 5 {
@@ -3692,11 +4081,16 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
         _ => {
             return Err(ctx.parse_err(format!(
                 "expected `{shape}`, where `<source>` is `[dc] <value>`, \
-                 `SIN(vo va freq [td [theta]])` or `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`"
+                 `SIN(vo va freq [td [theta]])`, `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, \
+                 `EXP(v1 v2 td1 tau1 td2 tau2)` or `PWL(t1 v1 [t2 v2 ...])`"
             )))
         }
     };
-    Ok(Waveform::Dc(ctx.value(raw, "source value")?))
+    let value = ctx.value(raw, "source value")?;
+    if !value.is_finite() {
+        return Err(ctx.parse_err("source value must be finite"));
+    }
+    Ok(Waveform::Dc(value))
 }
 
 /// Parse `.model <name> <type>(<param>=<value> ...)`.
@@ -3753,10 +4147,12 @@ fn parse_model(
         "LDO" => ModelCard::Regulator(RegulatorModel::defaults(RegulatorKind::Linear)),
         "LDOADJ" => ModelCard::Regulator(RegulatorModel::defaults(RegulatorKind::LinearAdjustable)),
         "BUCK" => ModelCard::Regulator(RegulatorModel::defaults(RegulatorKind::Buck)),
+        "SW" => ModelCard::Switch(SwitchModel::default()),
+        "CSW" => ModelCard::CurrentSwitch(SwitchModel::default()),
         other => {
             return Err(ctx.parse_err(format!(
                 "`.model` type `{other}` is not one of `D`, `NPN`, `PNP`, `NMOS`, `PMOS`, `NJF`, `PJF`, \
-                 `OPAMP`, `COMP`, `LDO`, `LDOADJ`, `BUCK`"
+                 `SW`, `CSW`, `OPAMP`, `COMP`, `LDO`, `LDOADJ`, `BUCK`"
             )))
         }
     };
@@ -3798,6 +4194,26 @@ fn parse_model(
         let value = ctx.value(raw, param)?;
         let param = param.to_ascii_uppercase();
         match (&mut card, param.as_str()) {
+            (ModelCard::Switch(model), "VT") => model.vt = value,
+            (ModelCard::Switch(model), "VH") => model.vh = value,
+            (ModelCard::Switch(model), "RON") => model.ron = value,
+            (ModelCard::Switch(model), "ROFF") => model.roff = value,
+            // ngspice rejects an unknown `SW` parameter, and a misspelt
+            // threshold silently left at 0 V would close the switch at 0 V.
+            (ModelCard::Switch(_), other) => {
+                return Err(ctx.parse_err(format!(
+                    "switch model parameter `{other}` is not one of `VT`, `VH`, `RON`, `ROFF`"
+                )))
+            }
+            (ModelCard::CurrentSwitch(model), "IT") => model.vt = value,
+            (ModelCard::CurrentSwitch(model), "IH") => model.vh = value,
+            (ModelCard::CurrentSwitch(model), "RON") => model.ron = value,
+            (ModelCard::CurrentSwitch(model), "ROFF") => model.roff = value,
+            (ModelCard::CurrentSwitch(_), other) => {
+                return Err(ctx.parse_err(format!(
+                    "current switch model parameter `{other}` is not one of `IT`, `IH`, `RON`, `ROFF`"
+                )))
+            }
             (ModelCard::Diode(model), "IS") => model.is = value,
             (ModelCard::Diode(model), "N") => model.n = value,
             (ModelCard::Diode(model), "IK" | "IKF") => model.ik = value,
