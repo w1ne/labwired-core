@@ -1,0 +1,38 @@
+{
+  "target_id": "esp32s3-devkitc-1-v11",
+  "status": "pass",
+  "measurement_mode": "smoke",
+  "run_attempted": true,
+  "booted": true,
+  "boot_evidence": {
+    "result_path": "simulation-output/result.json",
+    "instructions": 8000000,
+    "stop_reason": "max_steps"
+  },
+  "smoke_passed": true,
+  "crate": null,
+  "target_triple": null,
+  "script": "examples/esp32s3-devkitc-1/io-smoke.yaml",
+  "system": "configs/systems/esp32s3-devkitc-1-v11.yaml",
+  "profile": "release",
+  "started_at_utc": "2026-11-29T16:52:18Z",
+  "finished_at_utc": "2026-11-29T16:57:40Z",
+  "elapsed_seconds": 322,
+  "elapsed_ms": 321539,
+  "failure_stage": "",
+  "first_error_signature": "",
+  "failure_hint": "",
+  "threshold_seconds": 3600,
+  "threshold_met": true,
+  "stages_seconds": {
+    "build_cli": 320.121,
+    "build_firmware": null,
+    "run_smoke": 1.382
+  },
+  "stages_ms": {
+    "build_cli": 320121,
+    "build_firmware": null,
+    "run_smoke": 1382
+  },
+  "prebuilt_firmware": "tests/fixtures/tier1/esp32s3.elf"
+}
