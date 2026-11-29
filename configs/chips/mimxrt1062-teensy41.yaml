@@ -18,7 +18,8 @@
 # GPT1/2, LPUART1-8, LPI2C1, FlexSPI (NOR at 0x6000_0000), FlexSPI2 (no
 # PSRAM fitted), USB1 + USBPHY1 (device mode, scripted host that opens the
 # CDC port; GP timers), GPIO1-9, SysTick on the 100 kHz reference and the
-# Cortex-M7 L1 cache maintenance window.
+# Cortex-M7 L1 cache maintenance window. Also modelled: eDMA + DMAMUX and
+# SAI1-3 (entries below).
 #
 # Declared stubs (reads 0, writes dropped): IOMUXC_GPR, IOMUXC_SNVS(_GPR),
 # FlexRAM, SNVS, PIT, OCOTP, SRC, GPC, QuadTimer1-4, eFlexPWM1-4 and the
@@ -121,6 +122,40 @@ peripherals:
     base_address: 0x401F0000
     size: "16KB"
     irq: 101
+  # eDMA (32 channels, NVIC lines 0..15 = DMA0_DMA16..DMA15_DMA31) and its
+  # request multiplexer. The DMAMUX is register storage the eDMA model reads
+  # by the id `dmamux` (`edma::DMAMUX_ID`) to route LPUART / LPI2C / SAI /
+  # ADC requests; MCUXpresso source numbers, `edma::DMAMUX_SOURCES`.
+  - id: "edma"
+    type: "imxrt_edma"
+    base_address: 0x400E8000
+    size: "16KB"
+  - id: "dmamux"
+    type: "declarative"
+    base_address: 0x400EC000
+    size: "16KB"
+    config:
+      path: "../peripherals/mimxrt1062/dmamux.yaml"
+  # SAI1-3 (IMXRT1060RM §38; IRQs: Teensy imxrt.h IRQ_SAI1 56, IRQ_SAI2 57,
+  # IRQ_SAI3_RX 58, IRQ_SAI3_TX 59). Teensyduino's Audio library runs
+  # AudioInputI2S / AudioOutputI2S on SAI1 through eDMA.
+  - id: "sai1"
+    type: "imxrt_sai"
+    base_address: 0x40384000
+    size: "16KB"
+    irq: 56
+  - id: "sai2"
+    type: "imxrt_sai"
+    base_address: 0x40388000
+    size: "16KB"
+    irq: 57
+  - id: "sai3"
+    type: "imxrt_sai"
+    base_address: 0x4038C000
+    size: "16KB"
+    irq: 58
+    config:
+      tx_irq: 59
   - id: "lpuart1"
     type: "imxrt_lpuart"
     base_address: 0x40184000
