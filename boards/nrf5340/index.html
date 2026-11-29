@@ -5203,10 +5203,16 @@ ERASEALL unprotected. Writes store directly; NVMC write-enable gating and
 <td>SVD register file, erased state; NVMC write gating not modelled</td>
 </tr>
 <tr>
-<td>DCNF, FPU, CACHE, SPU, OSC/REG, CTRL-AP, trim target</td>
+<td>DCNF, FPU, CACHE, SPU, OSC/REG, trim target</td>
 <td>various</td>
-<td>⚪ benign stub</td>
-<td>Boot-path windows remain bounded zero-answering placeholders</td>
+<td>⚪ zero stub</td>
+<td>Six bounded placeholders; writes are dropped and reads return zero</td>
+</tr>
+<tr>
+<td>CTRL-AP</td>
+<td>0x5000_6000</td>
+<td>⚪ zero stub</td>
+<td>Zephyr writes <code>0xFF</code> to <code>APPROTECT.DISABLE</code> at +0x544; protection/key and debugger-mailbox behavior are not modeled</td>
 </tr>
 </tbody>
 </table>
@@ -5216,6 +5222,12 @@ ERASEALL unprotected. Writes store directly; NVMC write-enable gating and
 <li><strong>TrustZone / SPU</strong> access enforcement (the SPU window is a benign stub; the
   secure/non-secure split is not policed). A secure <code>cpuapp</code> ELF can run, but
   this is not evidence that an isolation policy or TF-M partition is correct.</li>
+<li><strong>CTRL-AP</strong> — Nordic documents a CPU-side window with debugger mailboxes and
+  access-protection controls. The unmodified Zephyr boot writes one byte to
+  <code>APPROTECT.DISABLE</code>; the current zero stub drops it. Omitting the window
+  faults the boot, while leaving it mapped does not model access protection or
+  debugger communication. The external debug-host/AP path is also absent. See
+  the <a href="../../coverage/renode-onboarding/attempt-history/nrf5340/2026-11-29-ctrlap-omission-negative-control/">CTRL-AP omission negative control</a>.</li>
 <li><strong>Analog trims</strong> — the FICR trim table and UICR remain erased, and
   OSCILLATORS/REGULATORS and the trim target remain stubs, so oscillator/radio
   calibration is absent. This is irrelevant to the digital console path but
