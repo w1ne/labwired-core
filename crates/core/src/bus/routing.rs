@@ -322,9 +322,9 @@ impl SystemBus {
         if let Some((idx, bit, offsets)) = Self::resolve_avr_port_pin(bus, pin) {
             return Some((bus.peripherals[idx].base + offsets.input, bit));
         }
-        // ESP32-S3 has two input banks, matching the existing output
-        // resolver: IN at +0x3C, IN1 at +0x40. Preserve the register-local
-        // bit for MMIO clients; pin-port clients recover the absolute pad.
+        // Banked GPIO blocks publish the input register and pad range.
+        // Preserve the register-local bit for MMIO clients; pin-port
+        // clients recover the absolute pad.
         if let Some(idx) = bus.find_peripheral_index_by_name("gpio") {
             let owner = &bus.peripherals[idx];
             let banks = owner.dev.gpio_register_banks();
