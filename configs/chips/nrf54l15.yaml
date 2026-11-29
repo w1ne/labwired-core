@@ -484,8 +484,9 @@ peripherals:
       debug_schema: "../peripherals/nrf54l15/global_dppic30_s.yaml"
 
   # FICR / UICR — factory and user info. NOT inside the 0x5000_0000 window;
-  # these are absolute (DT: ficr@ffc000, uicr@ffd000). Unprovisioned UICR reads
-  # as zero, which the boot path accepts.
+  # these are absolute (DT: ficr@ffc000, uicr@ffd000). Blank UICR words read
+  # as erased (0xFFFFFFFF), per GLOBAL_UICR_S in the vendor SVD. The register
+  # file does not model RRAM programming or write-once behavior.
   # FICR serves the SVD register file: INFO.PART/RAM/RRAM carry the N54L15,
   # K256 and K1524 enum values; every other word reads erased (0xFFFFFFFF), so
   # the nrfx TRIMCNF copy loop stops at entry 0. No device ID or trim is
@@ -497,11 +498,11 @@ peripherals:
     config:
       path: "../peripherals/nrf54l15/ficr.yaml"
   - id: "uicr"
-    type: "nrf54l_uicr_stub"
+    type: "declarative"
     base_address: 0x00FFD000
     size: "4KB"
     config:
-      debug_schema: "../peripherals/nrf54l15/global_uicr_s.yaml"
+      path: "../peripherals/nrf54l15/global_uicr_s.yaml"
 
   # ICACHE — the CPU-local instruction cache controller. Unlike every other
   # nRF54L peripheral this does NOT live in the 0x5000_0000 window: it sits in
