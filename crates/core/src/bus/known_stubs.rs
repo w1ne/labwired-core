@@ -147,11 +147,6 @@ pub const KNOWN_STUBBED_PERIPHERAL_TYPES: &[(&str, &str)] = &[
          imported descriptors.",
     ),
     (
-        "mcpwm",
-        "ESP32-S3 MCPWM window. Carries a debug_schema only; no PWM behaviour is modelled on \
-         the from_config path. Used by: esp32s3, esp32s3-zero.",
-    ),
-    (
         "nrf5340_cache_stub",
         "nRF5340 CACHE window, authored placeholder (`_stub` suffix). Used by: nrf5340.",
     ),
