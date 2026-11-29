@@ -6027,6 +6027,14 @@ so a typo cannot quietly drop an element line.</p>
 <td><code>PULSE(v1 v2 [td [tr [tf [pw [per]]]]])</code></td>
 <td>a trapezoidal pulse train</td>
 </tr>
+<tr>
+<td><code>EXP(v1 v2 td1 tau1 td2 tau2)</code></td>
+<td><code>v1</code> until <code>td1</code>, then <code>v1 + (v2−v1)·(1−exp(−(t−td1)/tau1))</code>; from <code>td2</code> add <code>(v1−v2)·(1−exp(−(t−td2)/tau2))</code>. All six values are required: the SPICE defaults depend on the <code>.tran</code> step, which this engine does not read</td>
+</tr>
+<tr>
+<td><code>PWL(t1 v1 [t2 v2 ...])</code></td>
+<td>straight lines between the points; <code>v1</code> before <code>t1</code>, the last value after the last point. Times must increase. The ngspice <code>r=</code> and <code>td=</code> options are rejected</td>
+</tr>
 </tbody>
 </table>
 <p>Sources are evaluated at the END of each internal step, which is the point the
