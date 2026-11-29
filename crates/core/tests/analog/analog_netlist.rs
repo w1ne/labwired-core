@@ -1196,6 +1196,8 @@ C1 out 0 100n $ dollar comment
             ("V1 a 0 PWL(0 0 1m 5 1m 0)\n", "must increase"),
             ("V1 a 0 PWL(0 0 2m 5 1m 0)\n", "must increase"),
             ("V1 a 0 PWL(-1m 0 1m 5)\n", "negative"),
+            ("V1 a 0 PWL(0 0 1e999 5)\n", "must be finite"),
+            ("V1 a 0 PWL(0 0 1m 1e999)\n", "must be finite"),
             ("V1 a 0 PWL(0 0 1m 5 r=0)\n", "`r=`"),
             ("V1 a 0 PWL(0 0 1m 5 td=1m)\n", "`td=`"),
         ] {
@@ -1236,6 +1238,7 @@ C1 out 0 100n $ dollar comment
             ("V1 a 0 EXP(0 5 1m 1m 0 1m)\n", "td1 <= td2"),
             ("V1 a 0 EXP(0 5 0 0 1m 1m)\n", "positive"),
             ("V1 a 0 EXP(0 5 0 1m 1m -1m)\n", "positive"),
+            ("V1 a 0 EXP(0 5 0 1m 1m 1e999)\n", "must be finite"),
         ] {
             let err = parse_netlist(deck).expect_err(deck);
             assert!(err.to_string().contains(needle), "{deck}: {err}");

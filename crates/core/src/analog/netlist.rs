@@ -3979,6 +3979,9 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             .filter(|token| !token.is_empty())
             .map(|token| ctx.value(token, "source parameter"))
             .collect::<Result<_, _>>()?;
+        if matches!(keyword, "EXP" | "PWL") && args.iter().any(|value| !value.is_finite()) {
+            return Err(ctx.parse_err(format!("{keyword} parameters must be finite")));
+        }
         let arg = |index: usize, fallback: f64| args.get(index).copied().unwrap_or(fallback);
 
         if keyword == "PWL" {
