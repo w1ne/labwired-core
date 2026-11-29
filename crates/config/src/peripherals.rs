@@ -3235,6 +3235,8 @@ pub struct TimerStartOnWrite {
 ///
 /// ```yaml
 /// analog_mux:
+///   common: Z                   # physical common pad routed to `connection:`
+///   inputs: [Y0, Y1, ...]       # physical input pads in channel order
 ///   select: [S0, S1, S2]        # least significant first
 ///   channels: 8                 # = 2 ^ select count
 ///   enable: { pin: E, active: low }
@@ -3242,6 +3244,15 @@ pub struct TimerStartOnWrite {
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct AnalogMuxSpec {
+    /// Physical common pad; the canvas emitter maps it to the ADC endpoint.
+    /// Defaults to `Z` for descriptors written before generic pin names were
+    /// part of this contract.
+    #[serde(default = "analog_mux_default_common")]
+    pub common: String,
+    /// Physical analog input pads in channel order. Empty keeps compatibility
+    /// with legacy descriptors that use the conventional Y0..Yn names.
+    #[serde(default)]
+    pub inputs: Vec<String>,
     /// Select pin roles, least significant bit first.
     pub select: Vec<String>,
     /// Number of analog inputs. Must be 2 to the power of `select.len()`.
@@ -3250,6 +3261,10 @@ pub struct AnalogMuxSpec {
     /// means the pin is tied to its active level (always enabled).
     #[serde(default)]
     pub enable: Option<AnalogMuxEnable>,
+}
+
+fn analog_mux_default_common() -> String {
+    "Z".to_owned()
 }
 
 /// The enable pad of an [`AnalogMuxSpec`].
