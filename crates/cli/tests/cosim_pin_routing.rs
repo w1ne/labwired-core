@@ -879,42 +879,93 @@ fn labwired_test_runs_the_heypcb_ldr_network_deck_on_ngspice() {
         return;
     }
     let fixture = workspace_root().join("crates/wasm/tests/fixtures/flex-heypcb-ldr-network");
-    let run_script = |script: &std::path::Path| -> (Option<i32>, serde_json::Value, String) {
-        let dir = labwired_cli::test_support::unique_temp_dir(&format!(
-            "labwired-heypcb-ldr-{}",
-            script.file_stem().unwrap().to_string_lossy()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let output = Command::new(env!("CARGO_BIN_EXE_labwired"))
-            .current_dir(&dir)
-            .arg("test")
-            .arg("--script")
-            .arg(script)
-            .arg("--output-dir")
-            .arg(&dir)
-            .arg("--no-uart-stdout")
-            .output()
-            .expect("failed to run labwired");
-        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
-        let result: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(dir.join("result.json"))
-                .unwrap_or_else(|error| panic!("{script:?}: no result.json ({error})\n{stderr}")),
-        )
-        .unwrap();
-        let _ = std::fs::remove_dir_all(&dir);
-        (output.status.code(), result, stderr)
+    let run_script =
+        |script: &std::path::Path| -> (Option<i32>, serde_json::Value, String, Option<String>) {
+            let dir = labwired_cli::test_support::unique_temp_dir(&format!(
+                "labwired-heypcb-ldr-{}",
+                script.file_stem().unwrap().to_string_lossy()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut command = Command::new(env!("CARGO_BIN_EXE_labwired"));
+            command
+                .current_dir(&dir)
+                .arg("test")
+                .arg("--script")
+                .arg(script)
+                .arg("--output-dir")
+                .arg(&dir)
+                .arg("--no-uart-stdout");
+            let captures_ngspice = script
+                .file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .is_some_and(|name| name.starts_with("ngspice-"));
+            let analog_trace_path = dir.join("analog.csv");
+            if captures_ngspice {
+                command.arg("--analog-trace").arg(&analog_trace_path);
+            }
+            let output = command.output().expect("failed to run labwired");
+            let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+            let result: serde_json::Value = serde_json::from_str(
+                &std::fs::read_to_string(dir.join("result.json")).unwrap_or_else(|error| {
+                    panic!("{script:?}: no result.json ({error})\n{stderr}")
+                }),
+            )
+            .unwrap();
+            let analog_trace = captures_ngspice.then(|| {
+                std::fs::read_to_string(&analog_trace_path).unwrap_or_else(|error| {
+                    panic!("{script:?}: no analog-trace export ({error})\n{stderr}")
+                })
+            });
+            let _ = std::fs::remove_dir_all(&dir);
+            (output.status.code(), result, stderr, analog_trace)
+        };
+
+    let assert_ngspice_trace = |script: &str, csv: &str| {
+        let mut lines = csv.lines();
+        assert_eq!(
+            lines.next(),
+            Some("time_ns,source-sns-an1.voltage"),
+            "{script}"
+        );
+        let samples: Vec<_> = lines
+            .map(|line| {
+                let (time, value) = line.split_once(',').expect("CSV row");
+                (
+                    time.parse::<u64>().expect("sample time"),
+                    value.parse::<f32>().expect("sample value"),
+                )
+            })
+            .collect();
+        assert_eq!(samples.len(), 81, "{script}");
+        assert_eq!(samples.first().map(|sample| sample.0), Some(0), "{script}");
+        assert_eq!(
+            samples.last().map(|sample| sample.0),
+            Some(4_000_000),
+            "{script}"
+        );
+        let final_voltage = samples.last().expect("final scope sample").1;
+        let range = if script.contains("bright") {
+            2.396..=2.398
+        } else {
+            0.481..=0.483
+        };
+        assert!(
+            range.contains(&final_voltage),
+            "{script}: {final_voltage} V"
+        );
     };
 
     for (deck_script, in_core_script) in [
         ("ngspice-bright.yaml", "test-bright.yaml"),
         ("ngspice-dim.yaml", "test-dim.yaml"),
     ] {
-        let (code, deck, stderr) = run_script(&fixture.join(deck_script));
+        let (code, deck, stderr, analog_trace) = run_script(&fixture.join(deck_script));
         assert_eq!(code, Some(0), "{deck_script}: {stderr}\n{deck:#}");
         assert_eq!(deck["status"], "pass", "{deck_script}: {deck:#}");
         assert_eq!(deck["stop_reason"], "completed", "{deck_script}");
+        assert_ngspice_trace(deck_script, analog_trace.as_deref().expect("ngspice CSV"));
 
-        let (code, in_core, stderr) = run_script(&fixture.join(in_core_script));
+        let (code, in_core, stderr, _) = run_script(&fixture.join(in_core_script));
         assert_eq!(code, Some(0), "{in_core_script}: {stderr}\n{in_core:#}");
         // The firmware observable and the instrument capture, not just "both
         // passed": the same scripts assert the same numbers on both engines.
@@ -929,8 +980,12 @@ fn labwired_test_runs_the_heypcb_ldr_network_deck_on_ngspice() {
     }
 
     // Reproducibility: the report pins the deck, not just the manifest.
-    let (code, deck, stderr) = run_script(&fixture.join("ngspice-bright.yaml"));
+    let (code, deck, stderr, analog_trace) = run_script(&fixture.join("ngspice-bright.yaml"));
     assert_eq!(code, Some(0), "{stderr}\n{deck:#}");
+    assert_ngspice_trace(
+        "ngspice-bright.yaml",
+        analog_trace.as_deref().expect("ngspice CSV"),
+    );
     let netlist = std::fs::read(fixture.join("ldr.cir")).expect("read ldr.cir");
     let mut hasher = sha2::Sha256::new();
     hasher.update(&netlist);

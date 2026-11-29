@@ -693,9 +693,10 @@ struct TestArgs {
     #[arg(long = "bus-trace-out", value_name = "PATH")]
     bus_trace_out: Option<PathBuf>,
 
-    /// Optional path for the in-core analog engine's waveform trace (`.csv`
+    /// Optional path for the run's co-simulation analog waveform (`.csv`
     /// writes `time_ns,<channel>...`, any other extension writes VCD `real`
-    /// vars). Empty unless a co-simulation runner is attached to the run.
+    /// vars), including ngspice adapter outputs. Empty unless a co-simulation
+    /// runner records an analog channel.
     #[arg(long = "analog-trace", value_name = "PATH")]
     analog_trace: Option<PathBuf>,
 
