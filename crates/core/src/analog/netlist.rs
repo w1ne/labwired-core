@@ -3979,7 +3979,7 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             .filter(|token| !token.is_empty())
             .map(|token| ctx.value(token, "source parameter"))
             .collect::<Result<_, _>>()?;
-        if matches!(keyword, "EXP" | "PWL") && args.iter().any(|value| !value.is_finite()) {
+        if args.iter().any(|value| !value.is_finite()) {
             return Err(ctx.parse_err(format!("{keyword} parameters must be finite")));
         }
         let arg = |index: usize, fallback: f64| args.get(index).copied().unwrap_or(fallback);
@@ -4076,7 +4076,11 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             )))
         }
     };
-    Ok(Waveform::Dc(ctx.value(raw, "source value")?))
+    let value = ctx.value(raw, "source value")?;
+    if !value.is_finite() {
+        return Err(ctx.parse_err("source value must be finite"));
+    }
+    Ok(Waveform::Dc(value))
 }
 
 /// Parse `.model <name> <type>(<param>=<value> ...)`.
