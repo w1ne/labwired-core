@@ -281,10 +281,10 @@ fn ns_alias_translation_does_not_leak_to_a_chip_without_the_field() {
 fn ficr_and_uicr_are_outside_the_peripheral_window() {
     let bus = nrf54l15_bus();
 
-    // These are absolute addresses, NOT 0x5000_0000-relative. A read must not
-    // fault — unprovisioned UICR reading as zero is what the boot path expects.
+    // These are absolute addresses, NOT 0x5000_0000-relative. Blank UICR
+    // words read as erased; FICR/UICR are outside the peripheral window.
     let _ = bus.read_u32(FICR);
-    let _ = bus.read_u32(UICR);
+    assert_eq!(bus.read_u32(UICR).unwrap(), u32::MAX);
 
     // And the RRAM controller is in the peripheral window, unlike FICR/UICR.
     let _ = bus.read_u32(RRAMC);

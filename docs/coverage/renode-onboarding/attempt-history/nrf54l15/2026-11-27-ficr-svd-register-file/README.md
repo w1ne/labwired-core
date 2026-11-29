@@ -51,4 +51,7 @@ Results on `lane/renode-round772-20261127`:
   value of a specific production lot.
 - No per-device DEVICEID or BLE DEVICEADDR. Zephyr `hwinfo` returns the
   erased ID.
-- UICR, TAMPC, RRAMC, REGULATORS and DPPIC20/30 remain zero-filled stubs.
+- UICR now serves its SVD register file with erased reset values. Its RRAM
+  programming and write-once behavior are not modeled. TAMPC, REGULATORS and
+  DPPIC20/30 remain zero-filled stubs. RRAMC was modeled in the 2026-11-28
+  follow-up.
