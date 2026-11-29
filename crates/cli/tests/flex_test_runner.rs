@@ -1950,7 +1950,16 @@ fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
     );
     assert_eq!(mcp_import["imports"]["schematic"]["ok"], true);
     assert_eq!(mcp_import["imports"]["schematic"]["mode"], "twin_ready");
+    assert_eq!(mcp_import["imports"]["schematic"]["twin_buildable"], true);
     assert_eq!(mcp_import["imports"]["schematic"]["mapping_count"], 54);
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["status"],
+        "mapped"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["value"],
+        "CH32V003F4P6"
+    );
     assert_eq!(
         mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["catalog_type"],
         "ch32v003f4p6"
@@ -1963,7 +1972,13 @@ fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
         mcp_import["imports"]["schematic"]["selected_mapping"]["D1"]["catalog_type"],
         "neopixel"
     );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["D1"]["value"],
+        "XL-2020RGBC-2812B"
+    );
     assert_eq!(mcp_import["imports"]["pcb"]["ok"], true);
+    assert_eq!(mcp_import["imports"]["pcb"]["mode"], "twin_ready");
+    assert_eq!(mcp_import["imports"]["pcb"]["twin_buildable"], true);
     assert_eq!(mcp_import["imports"]["pcb"]["mapping_count"], 54);
     assert_eq!(mcp_import["imports"]["pcb"]["board_file"]["components"], 54);
     assert_eq!(

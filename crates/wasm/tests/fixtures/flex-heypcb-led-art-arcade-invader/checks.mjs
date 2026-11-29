@@ -32,7 +32,13 @@ export async function runLedArtChecks(_WasmFlexRuntime, manifest, firmwareBytes,
   check(importReceipt.source.repository === source.repository && importReceipt.source.revision === source.revision, 'generic import receipt source differs from native reference');
   check(importReceipt.source.license_spdx === source.license_spdx, 'generic import receipt license differs from native reference');
   check(importReceiptSha256 === source.import_receipt_sha256, 'generic import receipt differs from native reference');
+  check(importReceipt.imports.schematic.mode === 'twin_ready' && importReceipt.imports.schematic.twin_buildable === true, 'generic schematic import is not twin-ready');
+  check(importReceipt.imports.pcb.mode === 'twin_ready' && importReceipt.imports.pcb.twin_buildable === true, 'generic PCB import is not twin-ready');
+  check(importReceipt.imports.schematic.mapping_count === 54 && importReceipt.imports.pcb.mapping_count === 54, 'generic import mapping count changed');
   check(importReceipt.discovery.describe.runnable === false && importReceipt.discovery.describe.toolchains.length === 0, 'import receipt overstates original MCU execution support');
+  check(importReceipt.part_knowledge.outcome === 'NOT_FOUND' && importReceipt.part_knowledge.catalogPart === null, 'generic LED model mapping is presented as exact part knowledge');
+  check(importReceipt.imports.schematic.selected_mapping.U1.catalog_type === 'ch32v003f4p6', 'generic schematic import changed the MCU mapping');
+  check(importReceipt.imports.schematic.selected_mapping.D1.value === 'XL-2020RGBC-2812B' && importReceipt.imports.schematic.selected_mapping.D1.catalog_type === 'neopixel', 'generic schematic import changed the LED mapping');
   const dataPath = importReceipt.imports.schematic.data_path;
   check(JSON.stringify(dataPath) === JSON.stringify(['U1.PC6', 'R3.1', 'R3.2', 'D1.DIN']), 'generic importer route changed');
   check(JSON.stringify(sourceMap.import_handoff.imported_data_path) === JSON.stringify(dataPath), 'Flex source map differs from generic import route');
