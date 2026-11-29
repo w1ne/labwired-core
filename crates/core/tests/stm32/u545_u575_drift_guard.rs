@@ -42,7 +42,12 @@ const ALLOWED_TOP_LEVEL_DIFFS: &[&str] = &[
 /// 7d1f1514ed5583ec5007ad91236b4e1d377295b1). Package pin maps flatten to a
 /// field per pad, so accept the sourced delta by prefix instead of maintaining
 /// 111 individual leaf paths.
-const ALLOWED_TOP_LEVEL_DIFF_PREFIXES: &[&str] = &["pins."];
+///
+/// The same package delta applies to the ADC pads. The U575 publishes them as
+/// `pins:` functions; the U545 carries no `pins:` table and names its LQFP64
+/// ADC1 inputs in `analog_pins:` (`STM32U545RETxQ.xml`: PC0..PC3 = IN1..IN4,
+/// PA0..PA7 = IN5..IN12, PB0..PB2 = IN15..IN17).
+const ALLOWED_TOP_LEVEL_DIFF_PREFIXES: &[&str] = &["pins.", "analog_pins."];
 
 fn load(name: &str) -> Value {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -167,6 +172,27 @@ fn u545_top_level_matches_u575_except_allow_list() {
         .map(|f| format!("top-level field `{f}` differs between stm32u575.yaml and stm32u545.yaml"))
         .collect();
     assert!(bad.is_empty(), "U545/U575 drift:\n  {}", bad.join("\n  "));
+}
+
+/// The `analog_pins.` prefix above takes the ADC pads out of the field diff,
+/// so compare them directly: the LQFP64 U545 bonds every pad the U575 routes
+/// to ADC1, on the same channel. A U575 ADC fix that is not mirrored fails here.
+#[test]
+fn u545_analog_pins_equal_the_u575_adc1_pin_functions() {
+    let descriptor = |name: &str| {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../configs/chips")
+            .join(format!("{name}.yaml"));
+        ChipDescriptor::from_file(&path).unwrap_or_else(|e| panic!("{name}: {e:#}"))
+    };
+    let u575 = descriptor("stm32u575").analog_pin_table();
+    let u545 = descriptor("stm32u545");
+    assert!(
+        u545.pins.is_empty(),
+        "stm32u545 gained `pins:`; move its ADC pads there"
+    );
+    assert!(!u545.analog_pins.is_empty());
+    assert_eq!(u545.analog_pins, u575);
 }
 
 #[test]
