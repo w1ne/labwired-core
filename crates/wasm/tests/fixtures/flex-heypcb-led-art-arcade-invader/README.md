@@ -65,8 +65,9 @@ output in this workload.
 
 Run the browser Flex harness against the same fixture with
 scripts/test_browser_flex.mjs when its Playwright module is available. The
-fixture's `native.json` records the native CLI reference; `checks.mjs` runs
-both scripts through the compiled `WasmFlexTestRun` API and compares the
+fixture's `native.json` and `browser.json` retain the native CLI reference and
+the exact Chromium result at `browser.json`'s `core_commit`. `checks.mjs` runs
+both scripts through the compiled `WasmFlexTestRun` API and checks the
 report, pixel state, named port, and digital trace in Node or Chromium:
 
     node scripts/test_browser_flex.mjs \

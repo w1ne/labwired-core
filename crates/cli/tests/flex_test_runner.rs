@@ -1892,6 +1892,7 @@ fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
     let source_map = json(&fixture.join("source-map.json"));
     let mcp_import = json(&fixture.join("mcp-import.json"));
     let native = json(&fixture.join("native.json"));
+    let browser = json(&fixture.join("browser.json"));
     assert_eq!(source_map["source"]["repository"], "HeyPCB/led-art");
     assert_eq!(
         source_map["source"]["revision"],
@@ -1985,10 +1986,68 @@ fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
         source_map["flex_binding"]["path_abstraction"],
         "ideal_boolean; source resistor R3 is transparent to digital edges"
     );
+    assert_eq!(browser["status"], "passed");
+    assert_eq!(browser["runtime"], "WasmFlexTestRun");
+    assert_eq!(browser["cpu_emulation"], false);
+    assert_eq!(
+        browser["source"]["repository"],
+        source_map["source"]["repository"]
+    );
+    assert_eq!(
+        browser["source"]["revision"],
+        source_map["source"]["revision"]
+    );
+    assert_eq!(
+        browser["source"]["license_spdx"],
+        source_map["source"]["license_spdx"]
+    );
+    assert_eq!(
+        browser["source"]["files"]["license_git_blob"],
+        source_map["source"]["files"]["license_git_blob"]
+    );
+    assert_eq!(
+        browser["source"]["import_receipt_sha256"],
+        native["source"]["import_receipt_sha256"]
+    );
+    assert_eq!(
+        browser["source"]["imported_data_path"],
+        source_map["import_handoff"]["imported_data_path"]
+    );
+    assert_eq!(
+        browser["system_sha256"],
+        native["source"]["manifest_sha256"]
+    );
+    assert_eq!(
+        browser["source_map_sha256"],
+        sha256(&fixture.join("source-map.json"))
+    );
     for (case, script_name, expected_result, expected_pixels, expected_lit_pixels) in [
         ("positive", "test-positive.yaml", 21, 21, 2),
         ("negative", "test-negative.yaml", 0, 21, 0),
     ] {
+        assert_eq!(browser["cases"][case]["status"], "pass");
+        assert_eq!(
+            browser["cases"][case]["entry_result"],
+            native[case]["entry_result"]
+        );
+        assert_eq!(browser["cases"][case]["time_ns"], native[case]["time_ns"]);
+        assert_eq!(
+            browser["cases"][case]["digital_edges"],
+            native[case]["digital_edges"]
+        );
+        assert_eq!(browser["cases"][case]["trace_channel"], "source.U1.PC6");
+        assert_eq!(
+            browser["cases"][case]["trace_port_names"],
+            serde_json::json!(["led_data"])
+        );
+        assert_eq!(
+            browser["cases"][case]["pixels_decoded"],
+            native[case]["pixels_decoded"]
+        );
+        assert_eq!(
+            browser["cases"][case]["lit_pixels"],
+            native[case]["lit_pixels"]
+        );
         let dir = unique_dir(&format!("heypcb-invader-{case}"));
         let vcd = dir.join("led-data.vcd");
         let output = run(
