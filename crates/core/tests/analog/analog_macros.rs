@@ -13,7 +13,7 @@
 
 mod analog {
     use labwired_core::analog::{
-        device, parse_netlist, AnalogError, Integration, Solver, MACRO_GAIN_RESISTANCE,
+        device, parse_netlist, AnalogError, Integration, Solver, Waveform, MACRO_GAIN_RESISTANCE,
     };
 
     fn build(netlist: &str) -> Solver {
@@ -27,6 +27,15 @@ mod analog {
 
     fn relative(actual: f64, expected: f64) -> f64 {
         ((actual - expected) / expected).abs()
+    }
+
+    #[test]
+    fn finite_pwl_endpoints_do_not_overflow_interpolation() {
+        let source = Waveform::Pwl(vec![(0.0, -1.0e308), (1.0, 1.0e308)]);
+
+        assert!(relative(source.at(0.25), -5.0e307) < 1e-15);
+        assert_eq!(source.at(0.5), 0.0);
+        assert!(relative(source.at(0.75), 5.0e307) < 1e-15);
     }
 
     fn macro_input_after_one_tau(x_line: &str, model_line: &str) -> f64 {

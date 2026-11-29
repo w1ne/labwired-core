@@ -523,7 +523,17 @@ impl Waveform {
                     return points[points.len() - 1].1;
                 };
                 let (t0, v0) = points[next - 1];
-                v0 + (v1 - v0) * ((t - t0) / (t1 - t0))
+                let fraction = (t - t0) / (t1 - t0);
+                let delta = v1 - v0;
+                if delta.is_finite() {
+                    v0 + delta * fraction
+                } else {
+                    // Finite endpoints with opposite signs can have an
+                    // infinite difference (for example, -1e308 to 1e308),
+                    // even though every interpolated value is representable.
+                    // Use the equivalent weighted form for that case.
+                    v0 * (1.0 - fraction) + v1 * fraction
+                }
             }
             Self::Dc(value) => value,
             Self::Sin {
