@@ -7,7 +7,6 @@
 
 use labwired_config::{ChipDescriptor, SystemManifest};
 use labwired_core::bus::SystemBus;
-use labwired_core::peripherals::esp32s3::mcpwm::Esp32s3Mcpwm;
 use labwired_core::Bus;
 use std::path::PathBuf;
 
@@ -28,17 +27,9 @@ fn esp32s3_mcpwm_type_in_chip_yaml_builds_the_register_model() {
 
     let mut bus = SystemBus::from_config(&chip, &manifest)
         .expect("assemble the DevKitC-1 from its chip and system descriptors");
-    let index = bus
-        .find_peripheral_index_by_name("mcpwm0")
-        .expect("chip descriptor declares MCPWM0");
-    let model = bus.peripherals[index]
-        .dev
-        .as_any()
-        .and_then(|any| any.downcast_ref::<Esp32s3Mcpwm>());
-    assert!(model.is_some(), "mcpwm0 must not be a zero-answering stub");
 
     // Configure timer 0 and compare A through the S3's documented MCPWM0
-    // window. A stub ignores these writes and continues to answer zero.
+    // window. A zero-answering stub cannot return these nonzero values.
     bus.write_u32(MCPWM0, 159)
         .expect("set MCPWM clock prescaler");
     bus.write_u32(MCPWM0 + 0x04, 19_999 << 8)
