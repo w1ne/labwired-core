@@ -1,0 +1,43 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/h735-telematics-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/rc-oscilloscope-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52832/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52840/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/rp2040/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+    Finished `test` profile [optimized] target(s) in 49.54s
+     Running tests/nrf/main.rs (/data/cargo-pool/labwired-core/lanes/renode/debug/deps/nrf-c5a11bb656de55fd)
+
+running 22 tests
+test nrf54l15_boot::core_is_cortex_m33 ... ok
+test nrf54l15_boot::nrf5340_gpio_out_lands_on_the_devicetree_address ... ok
+test nrf54l15_boot::memory_map_is_rram_at_zero_with_256k_sram ... ok
+test nrf54l15_boot::ns_alias_translation_does_not_leak_to_a_chip_without_the_field ... ok
+test nrf54l15_boot::non_secure_alias_reaches_the_same_peripheral_as_the_secure_base ... ok
+test nrf54l15_ficr::ficr_unspecified_words_read_erased_and_stop_the_trim_copy ... ok
+test nrf54l15_boot::timer_and_temp_and_grtc_windows_are_reachable ... ok
+test nrf54l15_boot::peripherals_mapped_at_secure_alias ... ok
+test nrf54l15_boot::uarte_zero_length_tx_still_raises_txstopped ... ok
+test nrf54l15_boot::lfclk_start_raises_started_event ... ok
+test nrf54l15_ficr::ficr_info_part_is_read_only ... ok
+test nrf54l15_boot::ficr_and_uicr_are_outside_the_peripheral_window ... ok
+test nrf54l15_boot::all_three_gpio_ports_are_mapped_and_independent ... ok
+test nrf54l15_boot::clock_events_are_software_clearable ... ok
+test nrf54l15_boot::hfclk_start_raises_started_event ... ok
+test nrf54l15_rramc::wen_gates_rram_stores_and_overwrite_needs_no_erase ... ok
+test nrf54l15_rramc::buffered_store_reports_uncommitted_data_until_committed ... ok
+test nrf54l15_ficr::ficr_info_words_match_the_svd_and_the_memory_map ... ok
+test nrf54l15_uicr::every_uicr_register_reads_its_svd_erased_reset_value ... ok
+test nrf54l15_rramc::idle_rramc_reads_ready_not_busy ... ok
+test nrf54l15_smart_ring_probe::smart_ring_firmware_reads_all_four_sensor_ids_over_i2c ... ok
+test nrf54l15_rramc::zephyr_soc_flash_sample_writes_and_reads_back_rram ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 0.44s

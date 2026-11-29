@@ -106,8 +106,9 @@ final `WRITEBUFEMPTY == 1` check. The WEN gate is proven by the bus tests.
   The sources above do not state what silicon does.
 - `ERASE.ERASEALL` is not modelled: a write of `Erase` fails the access.
 - `REGION[n]` protection, POWER modes, ECC, DPPI and the IRQ line (75) are
-  not modelled. UICR remains a zero-filled window and is not written through
-  RRAMC.
+  not modelled. UICR now exposes the SVD register file at its erased reset
+  values, but UICR writes are not routed through RRAMC and do not model
+  write-once behavior.
 - nRF54LM20A keeps `nrf54l_rramc_stub`: its RRAMC adds `TASKS_CLRWRITEBUF`,
   which needs a staged buffer this model does not have.
 - No nRF54L15 silicon capture. nRF54L15 is not one of the 245 imported
