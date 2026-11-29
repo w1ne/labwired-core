@@ -364,8 +364,43 @@ fn world_accepts_an_imxrt_flexspi_ivt_image() {
         0xBF00_BF00,
         0xE7FE_BF00,
     ]);
-    let world = World::from_manifest(manifest, dir.path());
-    assert!(world.is_ok(), "{:#}", world.err().unwrap());
+    let world = match World::from_manifest(manifest, dir.path()) {
+        Ok(world) => world,
+        Err(error) => panic!("{error:#}"),
+    };
+    // The node starts at the IVT entry, as a single machine does.
+    assert_eq!(world.machines["node"].get_pc(), 0x6000_1020);
+}
+
+#[test]
+fn world_starts_an_rp2350_node_at_its_image_not_in_the_boot_rom() {
+    // The RP2350 descriptor maps the clean-room boot ROM at address 0, whose
+    // reset vector parks the core. A node must start where a single machine
+    // does: at the flash image's own reset handler.
+    let root = repo_root();
+    let manifest = EnvironmentManifest {
+        schema_version: "1.0".to_string(),
+        name: "rp2350-boot".to_string(),
+        nodes: vec![NodeConfig {
+            id: "pico2".to_string(),
+            system: "configs/systems/rp2350-zero.yaml".to_string(),
+            firmware: "tests/fixtures/rp2350-zero-arduino-serial.elf".to_string(),
+            config_overrides: HashMap::new(),
+            profile: None,
+        }],
+        interconnects: Vec::new(),
+        cosim_models: Vec::new(),
+        rf: None,
+    };
+    let world = match World::from_manifest(manifest, &root) {
+        Ok(world) => world,
+        Err(error) => panic!("{error:#}"),
+    };
+    let pc = world.machines["pico2"].get_pc();
+    assert!(
+        (0x1000_0000..0x1040_0000).contains(&pc),
+        "pc {pc:#x} is not in the flash image"
+    );
 }
 
 #[test]

@@ -490,12 +490,15 @@ fn build_cortex_m_node(
         .with_context(|| format!("node '{id}': build bus"))?;
     let (cpu, _nvic) = crate::system::cortex_m::configure_cortex_m(&mut bus);
     let mut machine = Machine::new(cpu, bus);
+    // `load_firmware` leaves the core at the image's boot entry, as the
+    // single-machine builder (`system/builder/arm.rs`) uses it: the vector
+    // table at the flash base or at `reset_vector_offset`, or an i.MX RT IVT
+    // entry. A `reset()` on top of that re-entered through the vectors at
+    // address 0 instead, which on the RP2350 is the boot-ROM window (the core
+    // parked in `rom_park`) and on the i.MX RT is empty ITCM.
     machine
         .load_firmware(&image)
         .map_err(|e| anyhow::anyhow!("node '{id}': load firmware: {e:?}"))?;
-    machine
-        .reset()
-        .map_err(|e| anyhow::anyhow!("node '{id}': reset: {e:?}"))?;
     Ok(Box::new(machine))
 }
 
