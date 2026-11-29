@@ -72,7 +72,11 @@ pub fn try_build(canonical_type: &str, p_cfg: &PeripheralConfig) -> Option<Box<d
             Box::new(gpspi::Esp32s3Spi::new(src(irq)))
         }
         "esp32s3_i2s" => Box::new(i2s::Esp32s3I2s::new(src(25))),
-        "esp32s3_mcpwm" => Box::new(mcpwm::Esp32s3Mcpwm::new(src(31))),
+        // `configs/chips/esp32s3*.yaml` uses the generic silicon type name
+        // `mcpwm`; the faithful Xtensa builder uses `esp32s3_mcpwm`. Both
+        // names must reach this model so `SystemBus::from_config` does not
+        // silently take the known-zero fallback for the same hardware.
+        "mcpwm" | "esp32s3_mcpwm" => Box::new(mcpwm::Esp32s3Mcpwm::new(src(31))),
         "esp32s3_rmt" => Box::new(rmt::Esp32s3Rmt::new(src(40))),
         "esp32s3_pcnt" => Box::new(pcnt::Esp32s3Pcnt::new(src(41))),
         "esp32s3_lcd_cam" => Box::new(lcd_cam::Esp32s3LcdCam::new(src(24))),
@@ -170,6 +174,7 @@ pub const SUPPORTED_TYPES: &[&str] = &[
     "esp32s3_gdma",
     "esp32s3_spi",
     "esp32s3_i2s",
+    "mcpwm",
     "esp32s3_mcpwm",
     "esp32s3_rmt",
     "esp32s3_pcnt",
