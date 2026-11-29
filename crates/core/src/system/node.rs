@@ -1133,7 +1133,18 @@ fn validate_cortex_m_firmware(
         && reset_target.is_some_and(|target| {
             target >= chip.flash.base && target < chip.flash.base.saturating_add(flash_size)
         });
-    if !valid_stack || !valid_reset {
+    // i.MX RT serial-NOR boot (FlexSPI): `flash.base + reset_vector_offset`
+    // holds an Image Vector Table, not a vector table (IMXRT1060RM §9.7.1:
+    // header tag 0xD1, version 0x40..=0x43, then the entry address). The
+    // machine reset already enters such an image at the IVT entry (see
+    // `Machine::reset`); accept the same image here, with the entry in flash.
+    let ivt_entry_in_flash = chip.reset_vector_offset != 0
+        && stack_pointer
+            .is_some_and(|header| header & 0xFF == 0xD1 && (0x40..=0x43).contains(&(header >> 24)))
+        && reset_target.is_some_and(|target| {
+            target >= chip.flash.base && target < chip.flash.base.saturating_add(flash_size)
+        });
+    if (!valid_stack || !valid_reset) && !ivt_entry_in_flash {
         anyhow::bail!(
             "node '{node_id}': firmware does not contain a valid Cortex-M Thumb reset vector for chip '{}'",
             chip.name

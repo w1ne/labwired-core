@@ -110,6 +110,77 @@ fn temporary_arm_world(
     )
 }
 
+/// Minimal ELF32/EM_ARM executable with one PT_LOAD segment of `words` at
+/// `load_address`.
+fn write_arm_elf_words(path: &Path, load_address: u32, words: &[u32]) {
+    let data_len = 4 * words.len();
+    let mut bytes = vec![0u8; 84 + data_len];
+    bytes[0..4].copy_from_slice(b"\x7fELF");
+    bytes[4] = 1; // ELFCLASS32
+    bytes[5] = 1; // little endian
+    bytes[6] = 1; // ELF version
+    bytes[16..18].copy_from_slice(&2u16.to_le_bytes()); // ET_EXEC
+    bytes[18..20].copy_from_slice(&40u16.to_le_bytes()); // EM_ARM
+    bytes[20..24].copy_from_slice(&1u32.to_le_bytes());
+    bytes[24..28].copy_from_slice(&load_address.to_le_bytes()); // e_entry
+    bytes[28..32].copy_from_slice(&52u32.to_le_bytes()); // e_phoff
+    bytes[36..40].copy_from_slice(&0x0500_0000u32.to_le_bytes()); // EABI v5
+    bytes[40..42].copy_from_slice(&52u16.to_le_bytes()); // e_ehsize
+    bytes[42..44].copy_from_slice(&32u16.to_le_bytes()); // e_phentsize
+    bytes[44..46].copy_from_slice(&1u16.to_le_bytes()); // e_phnum
+
+    let ph = 52;
+    bytes[ph..ph + 4].copy_from_slice(&1u32.to_le_bytes()); // PT_LOAD
+    bytes[ph + 4..ph + 8].copy_from_slice(&84u32.to_le_bytes());
+    bytes[ph + 8..ph + 12].copy_from_slice(&load_address.to_le_bytes());
+    bytes[ph + 12..ph + 16].copy_from_slice(&load_address.to_le_bytes());
+    bytes[ph + 16..ph + 20].copy_from_slice(&(data_len as u32).to_le_bytes());
+    bytes[ph + 20..ph + 24].copy_from_slice(&(data_len as u32).to_le_bytes());
+    bytes[ph + 24..ph + 28].copy_from_slice(&5u32.to_le_bytes());
+    bytes[ph + 28..ph + 32].copy_from_slice(&0x1000u32.to_le_bytes());
+
+    for (index, word) in words.iter().enumerate() {
+        let at = 84 + 4 * index;
+        bytes[at..at + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    std::fs::write(path, bytes).unwrap();
+}
+
+/// One Cortex-M7 node on an i.MX RT-style chip: FlexSPI NOR at 0x6000_0000
+/// with the boot image's Image Vector Table at +0x1000.
+fn temporary_imxrt_ivt_world(ivt_words: &[u32]) -> (TemporaryWorldDir, EnvironmentManifest) {
+    let dir = TemporaryWorldDir::new();
+    std::fs::write(
+        dir.path().join("chip.yaml"),
+        "name: temporary-imxrt\narch: arm\ncore: cortex-m7\nflash:\n  base: 0x60000000\n  size: 64KB\nram:\n  base: 0x20000000\n  size: 16KB\nreset_vector_offset: 0x1000\nflash_boot_alias: false\nperipherals: []\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.path().join("system.yaml"),
+        "name: temporary-imxrt\nchip: chip.yaml\n",
+    )
+    .unwrap();
+    write_arm_elf_words(&dir.path().join("firmware.elf"), 0x6000_1000, ivt_words);
+
+    (
+        dir,
+        EnvironmentManifest {
+            schema_version: "1.0".to_string(),
+            name: "temporary-imxrt-world".to_string(),
+            nodes: vec![NodeConfig {
+                id: "node".to_string(),
+                system: "system.yaml".to_string(),
+                firmware: "firmware.elf".to_string(),
+                config_overrides: HashMap::new(),
+                profile: None,
+            }],
+            interconnects: Vec::new(),
+            cosim_models: Vec::new(),
+            rf: None,
+        },
+    )
+}
+
 #[test]
 fn world_rejects_a_direct_manifest_that_bypasses_file_validation() {
     let manifest = EnvironmentManifest {
@@ -271,6 +342,39 @@ fn world_rejects_an_arm_elf_without_a_cortex_m_thumb_reset_vector() {
         Err(error) => format!("{error:#}"),
     };
 
+    assert!(
+        error.contains("does not contain a valid Cortex-M Thumb reset vector"),
+        "{error}"
+    );
+}
+
+#[test]
+fn world_accepts_an_imxrt_flexspi_ivt_image() {
+    // IVT header (tag 0xD1, version 0x40), entry 0x6000_1021 (Thumb), as a
+    // stock Teensyduino image carries at FlexSPI NOR +0x1000.
+    let (dir, manifest) = temporary_imxrt_ivt_world(&[
+        0x4020_00D1,
+        0x6000_1021,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0xBF00_BF00,
+        0xE7FE_BF00,
+    ]);
+    let world = World::from_manifest(manifest, dir.path());
+    assert!(world.is_ok(), "{:#}", world.err().unwrap());
+}
+
+#[test]
+fn world_rejects_an_imxrt_ivt_whose_entry_is_outside_flash() {
+    let (dir, manifest) = temporary_imxrt_ivt_world(&[0x4020_00D1, 0x0000_1021]);
+    let error = match World::from_manifest(manifest, dir.path()) {
+        Ok(_) => panic!("World::from_manifest accepted an IVT entry outside flash"),
+        Err(error) => format!("{error:#}"),
+    };
     assert!(
         error.contains("does not contain a valid Cortex-M Thumb reset vector"),
         "{error}"
