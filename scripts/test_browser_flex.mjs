@@ -110,6 +110,6 @@ result.system_sha256 = sha256('system.yaml');
 if (sourceMap) {
   result.source_map_sha256 = sha256('source-map.json');
   const { repository, revision, asset, license_spdx, files } = sourceMap.source;
-  result.source = { repository, revision, asset, license_spdx, files };
+  result.source = { ...result.source, repository, revision, asset, license_spdx, files };
 }
 console.log(JSON.stringify(result, null, 2));
