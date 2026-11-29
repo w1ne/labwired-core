@@ -5206,7 +5206,7 @@ ERASEALL unprotected. Writes store directly; NVMC write-enable gating and
 <td>DCNF, CACHE, SPU, OSC/REG, trim target</td>
 <td>various</td>
 <td>⚪ zero stub</td>
-<td>Five bounded placeholders; writes are dropped and reads return zero. FPU_S is an SVD alternate view of DCNF_S at 0x5000_0000, so no separate window is mapped; the fabricated 0x5000_2000 window was removed after Zephyr booted without it.</td>
+<td>Five bounded placeholders; writes are dropped and reads return zero. Zephyr writes CACHE_S.ENABLE at CACHE + 0x500; omitting the window faults before the banner, while the zero stub passes the survival smoke. Cache enable effects, counters, invalidation and erase are not modeled. FPU_S is an SVD alternate view of DCNF_S at 0x5000_0000, so no separate window is mapped; the fabricated 0x5000_2000 window was removed after Zephyr booted without it.</td>
 </tr>
 <tr>
 <td>CTRL-AP</td>

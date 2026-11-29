@@ -2287,6 +2287,9 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/attempt-history/nrf5340/2026-11-28-uicr-erased-register-file/</loc>
     </url>
     <url>
+         <loc>https://docs.labwired.com/coverage/renode-onboarding/attempt-history/nrf5340/2026-11-29-cache-window-omission/</loc>
+    </url>
+    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/attempt-history/nrf5340/2026-11-29-ctrlap-omission-negative-control/</loc>
     </url>
     <url>
