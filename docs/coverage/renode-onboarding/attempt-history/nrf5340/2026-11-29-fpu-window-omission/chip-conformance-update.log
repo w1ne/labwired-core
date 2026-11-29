@@ -1,0 +1,126 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/h735-telematics-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/rc-oscilloscope-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52832/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52840/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/rp2040/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+   Compiling labwired-config v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/config)
+   Compiling labwired-core v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/core)
+   Compiling svd-ingestor v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/svd-ingestor)
+   Compiling labwired-loader v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/loader)
+    Finished `test` profile [optimized] target(s) in 1m 44s
+     Running tests/gates/main.rs (/data/cargo-pool/labwired-core/lanes/renode/debug/deps/gates-25f2a0bbd4d72ef1)
+
+running 8 tests
+test chip_conformance::ignored_gate_detection_handles_multiline_and_quoted_text ... ok
+test chip_conformance::ignored_gate_detection_masks_comments_and_literals ... ok
+test chip_conformance::ignored_gate_detection_does_not_bleed_across_functions ... ok
+test chip_conformance::rv1103_declaration_is_visible_without_model_conformance ... ok
+test chip_conformance::declared_only_classification_rejects_other_chips_or_modeled_platforms ... ok
+test chip_conformance::behavior_gate_resolver_rejects_what_does_not_exist ... ok
+behavior gates resolved (90):
+  esp32c3        firmware_survival::test_esp32c3_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  esp32c2        esp32c2_compiled_firmware::esp32c2_compiled_rv32imc_firmware_prints_on_uart0_and_toggles_gpio10 -> crates/core/tests/vendor/esp32c2_compiled_firmware.rs
+  esp32c6        firmware_survival::test_esp32c6_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  litex-vexriscv firmware_survival::test_litex_vexriscv_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  arty-litex-vexriscv firmware_survival::test_arty_litex_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  vegaboard-ri5cy firmware_survival::test_vegaboard_ri5cy_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32l552      firmware_survival::test_nucleo_l552ze_q_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  cc2538sf53     firmware_survival::test_cc2538dk_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  mpfs095t       firmware_survival::test_mpfs_disco_kit_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  am6234         firmware_survival::test_sk_am62_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  r5f52618bgfp   firmware_survival::test_ek_rx261_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  pic32mz2048efm144 firmware_survival::test_curiosity_pic32mz_nuttx_survival -> crates/core/tests/gates/firmware_survival.rs
+  r7fa6m5bh      firmware_survival::test_ek_ra6m5_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  r7fa8m1ah      firmware_survival::test_ek_ra8m1_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  amap42kp       firmware_survival::test_apollo4p_evb_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  mk64f12        firmware_survival::test_frdm_k64f_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  same70q21b     firmware_survival::test_sam_e70_xplained_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  s32k388        firmware_survival::test_s32k388_evb_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  mimxrt595s     firmware_survival::test_mimxrt595_evk_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  sam4s16c       firmware_survival::test_sam4s_xplained_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f072      firmware_survival::test_stm32f072b_disco_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  nrf54l15       firmware_survival::test_nrf54l15_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  atsamd21g18a   atsamd21_peripheral_estate::the_estate_answers_at_its_own_addresses -> crates/core/tests/samd/atsamd21_peripheral_estate.rs
+  nrf54lm20a     nrf54lm20a_peripheral_estate::the_estate_answers_at_its_own_addresses -> crates/core/tests/nrf/nrf54lm20a_peripheral_estate.rs
+  esp32          firmware_survival::test_esp32_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  esp32s3        firmware_survival::test_esp32s3_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  esp32s3-zero   firmware_survival::test_esp32s3_zero_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  esp32-devkitc-32e-gpio-smoke firmware_survival::test_esp32_devkitc_32e_gpio_smoke_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f401cdu6  firmware_survival::test_stm32f401cdu6_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f411ceu6  firmware_survival::test_stm32f411_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  nrf51822       firmware_survival::test_nrf51822_microbit_v1_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  nrf52832       firmware_survival::test_nrf52832_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  nrf52833       firmware_survival::test_nrf52833_microbit_v2_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  nrf52840       firmware_survival::test_nrf52840_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  nrf5340        firmware_survival::test_nrf5340_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  rp2040         firmware_survival::test_rp2040_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f103      stm32f1_exec_oracle -> crates/hw-oracle/tests/stm32f1_exec_oracle.rs
+  stm32f401      firmware_survival::test_stm32f401_blinky_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f405      firmware_survival::test_stm32f405_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f767      firmware_survival::test_stm32f767_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  rp2350         firmware_survival::test_rp2350_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f407      firmware_survival::test_nucleo_f407_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32g474re    firmware_survival::test_stm32g474_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32h563      firmware_survival::test_stm32h563_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32h533re    stm32h563_walk_differential::stm32h533re_boot_walk_vs_scheduler_is_byte_identical -> crates/core/tests/stm32h563_walk_differential.rs
+  stm32u575      firmware_survival::test_stm32u575_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32u545      firmware_survival::test_stm32u545_blinky_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32u5a5zj    stm32u5_exec_oracle::u5a5_hash_saes_and_pka_execute_register_level_operations -> crates/core/tests/stm32/stm32u5_exec_oracle.rs
+  stm32h735      firmware_survival::test_stm32h735_tier1_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32l073      firmware_survival::test_nucleo_l073rz_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32l476      firmware_survival::test_nucleo_l476rg_demo_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32wb55      firmware_survival::test_stm32wb55_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32wba52     firmware_survival::test_stm32wba52_zephyr_survival -> crates/core/tests/gates/firmware_survival.rs
+  mkw41z4        firmware_survival::test_kw41z_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  efr32mg26      efr32_deck_behavior::the_deck_firmware_drives_every_part -> crates/core/tests/vendor/efr32_deck_behavior.rs
+  atmega328p     avr_nano_golden_survival::arduino_nano_golden_prints_and_blinks -> crates/core/tests/avr/avr_nano_golden_survival.rs
+  atmega328pb    avr_atmega328pb_usart1::atmega328pb_firmware_uses_usart1_and_drives_pb5 -> crates/core/tests/avr/avr_atmega328pb_usart1.rs
+  atmega2560     avr_mega2560_io::each_led_lands_on_its_mega_port_pin -> crates/core/tests/avr/avr_mega2560_io.rs
+  atmega2561     avr_atmega2561::atmega2561_boots_and_prints -> crates/core/tests/avr/avr_atmega2561.rs
+  atmega4809     avr_nano_every_bme280::nano_every_wire_reads_compensated_bme280_values -> crates/core/tests/avr/avr_nano_every_bme280.rs
+  atmega1281     avr_atmega1281_firmware::atmega1281_compiled_firmware_prints_and_drives_pb5 -> crates/core/tests/avr/avr_atmega1281_firmware.rs
+  atsamd21       firmware_survival::test_atsamd21_nano33_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  atsamd51       firmware_survival::test_atsamd51_metro_m4_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  ra4m1          firmware_survival::test_ra4m1_uno_r4_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  imxrt1064      firmware_survival::test_imxrt1064_teensy41_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32f746      firmware_survival::test_stm32f746_discovery_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  stm32g071      firmware_survival::test_nucleo_g071rb_smoke_survival -> crates/core/tests/gates/firmware_survival.rs
+  dspic33fj32mc204 pic24_m0_smoke::pic24_fixture_boots_and_writes_h_to_uart -> crates/core/tests/pic/pic24_m0_smoke.rs
+  dspic33fj32mc202 pic24_xc16_202_smoke::xc16_202_firmware_boots_and_writes_hi_to_uart -> crates/core/tests/pic/pic24_xc16_202_smoke.rs
+  pic18f4520     pic18f4520_smoke::sdcc_firmware_boots_and_prints_the_banner -> crates/core/tests/pic/pic18f4520_smoke.rs
+  pic16f877a     pic16f877a_smoke::sdcc_firmware_boots_and_prints_the_banner -> crates/core/tests/pic/pic16f877a_smoke.rs
+  pic16f1829     pic16f1829_smoke::sdcc_firmware_boots_and_prints_the_banner -> crates/core/tests/pic/pic16f1829_smoke.rs
+  pic24f04ka200  pic24_ka_smoke::pic24f04ka200_uart_smoke -> crates/core/tests/pic/pic24_ka_smoke.rs
+  pic24f04ka201  pic24_ka_smoke::pic24f04ka201_uart_smoke -> crates/core/tests/pic/pic24_ka_smoke.rs
+  pic24f08ka101  pic24_ka_smoke::pic24f08ka101_uart_smoke -> crates/core/tests/pic/pic24_ka_smoke.rs
+  pic24f08ka102  pic24_ka_smoke::pic24f08ka102_uart_smoke -> crates/core/tests/pic/pic24_ka_smoke.rs
+  pic24f16ka101  pic24_ka_smoke::pic24f16ka101_uart_smoke -> crates/core/tests/pic/pic24_ka_smoke.rs
+  pic24f16ka102  pic24_ka_smoke::pic24f16ka102_uart_smoke -> crates/core/tests/pic/pic24_ka_smoke.rs
+  ch32v003f4p6   ch32v003_compiled_firmware::ch32v003_compiled_rv32e_firmware_toggles_pc0 -> crates/core/tests/vendor/ch32v003_compiled_firmware.rs
+  ch32l103c8t6   ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin -> crates/core/tests/vendor/ch32_compiled_firmware.rs
+  ch32v005f6p6   ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin -> crates/core/tests/vendor/ch32_compiled_firmware.rs
+  ch32x035c8t6   ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin -> crates/core/tests/vendor/ch32_compiled_firmware.rs
+  ch32v006k8u6   ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin -> crates/core/tests/vendor/ch32_compiled_firmware.rs
+  ch32v203c8t6   ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin -> crates/core/tests/vendor/ch32_compiled_firmware.rs
+  ch32v307vct6   ch32v307_fpu_firmware::ch32v307_fpu_firmware_matches_the_host_reference_on_usart1 -> crates/core/tests/vendor/ch32v307_fpu_firmware.rs
+  ch32v003f4u6   ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin -> crates/core/tests/vendor/ch32v003_compiled_firmware.rs
+  ch32v003a4m6   ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin -> crates/core/tests/vendor/ch32v003_compiled_firmware.rs
+  at32f421g8u7   at32f421_contract::vendor_sdk_smoke_runs_flash_dma_and_timer_irq_paths -> crates/core/tests/vendor/at32f421_contract.rs
+  ch32v003j4m6   ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin -> crates/core/tests/vendor/ch32v003_compiled_firmware.rs
+  esp32s2-arduino esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0 -> crates/core/tests/esp/esp32s2_arduino_boot.rs
+test chip_conformance::behavior_gates_name_tests_that_exist ... ok
+updated conformance board: /data/worktrees/legacy-migrated/labwired-renode/crates/core/../../docs/coverage/chip-conformance.md
+updated conformance baseline: /data/worktrees/legacy-migrated/labwired-renode/crates/core/../../docs/coverage/chip-conformance.json
+test chip_conformance::chip_conformance_ratchet ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 156 filtered out; finished in 1.75s
