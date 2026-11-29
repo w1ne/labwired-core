@@ -1530,6 +1530,25 @@ impl PinPort for Esp32Gpio {
 }
 
 impl Peripheral for Esp32Gpio {
+    fn gpio_register_banks(&self) -> &[crate::peripherals::gpio::GpioRegisterBank] {
+        use crate::peripherals::gpio::GpioRegisterBank;
+        // GPIO_IN/IN1 and GPIO_OUT/OUT1 use bank-local bits.
+        &[
+            GpioRegisterBank {
+                first_pad: 0,
+                pad_count: 32,
+                input: 0x3c,
+                output: 0x04,
+            },
+            GpioRegisterBank {
+                first_pad: 32,
+                pad_count: PAD_COUNT - 32,
+                input: 0x40,
+                output: 0x10,
+            },
+        ]
+    }
+
     fn has_zero_tick_cycle_cost(&self) -> bool {
         true
     }
