@@ -1,0 +1,11 @@
+# CH32V307V-EVT-R1: drive the jumper-connected, active-low LED1 on PD0.
+schema_version: "1.0"
+inputs:
+  firmware: "ch32fun/evt_r1_blink.elf"
+  system: "../../configs/systems/ch32v307v-evt-r1.yaml"
+limits:
+  max_cycles: 40000000
+  max_steps: 40000000
+  wall_time_ms: 600000
+assertions:
+  - gpio_edges: { pin: "gpiod:0", min_edges: 2 }
