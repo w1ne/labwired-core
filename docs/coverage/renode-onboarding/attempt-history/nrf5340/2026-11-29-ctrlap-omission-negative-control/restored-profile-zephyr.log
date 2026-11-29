@@ -24,4 +24,3 @@ running 1 test
 test firmware_survival::test_nrf5340_zephyr_survival ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 163 filtered out; finished in 0.72s
-
