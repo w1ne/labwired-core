@@ -1245,6 +1245,30 @@ C1 out 0 100n $ dollar comment
         }
     }
 
+    #[test]
+    fn independent_sources_reject_non_finite_parameters() {
+        for (deck, needle) in [
+            ("V1 a 0 SIN(0 1 1e999)\n", "SIN parameters must be finite"),
+            (
+                "V1 a 0 PULSE(0 1 1e999)\n",
+                "PULSE parameters must be finite",
+            ),
+            (
+                "V1 a 0 EXP(0 1 0 1m 2m 1e999)\n",
+                "EXP parameters must be finite",
+            ),
+            (
+                "V1 a 0 PWL(0 0 1m 1e999)\n",
+                "PWL parameters must be finite",
+            ),
+            ("V1 a 0 dc 1e999\n", "source value must be finite"),
+            ("I1 a 0 1e999\n", "source value must be finite"),
+        ] {
+            let err = parse_netlist(deck).expect_err(deck);
+            assert!(err.to_string().contains(needle), "{deck}: {err}");
+        }
+    }
+
     /// A pulse whose edges and top do not fit inside its period is a typo that
     /// would otherwise run as a waveform the author did not draw.
     #[test]
