@@ -790,6 +790,81 @@ fn stm32l031k6_descriptor_carries_the_lqfp32_assignment() {
     assert_eq!(load("stm32l031k6").analog_pins, adc1_map(&pads));
 }
 
+/// STM32H7 single-ended ADC1 inputs every package in this tree bonds (ST
+/// STM32_open_pin_data `STM32H723ZGTx.xml`, `STM32H753ZITx.xml`,
+/// `STM32H735VGTx.xml`): PA6 = INP3, PC4 = INP4, PB1 = INP5, PA7 = INP7,
+/// PC5 = INP8, PB0 = INP9, PC0 = INP10, PC1 = INP11, PA2 = INP14, PA3 = INP15,
+/// PA0 = INP16, PA1 = INP17, PA4 = INP18, PA5 = INP19.
+const H7_ADC1_PADS: [(&str, u8); 14] = [
+    ("PA6", 3),
+    ("PC4", 4),
+    ("PB1", 5),
+    ("PA7", 7),
+    ("PC5", 8),
+    ("PB0", 9),
+    ("PC0", 10),
+    ("PC1", 11),
+    ("PA2", 14),
+    ("PA3", 15),
+    ("PA0", 16),
+    ("PA1", 17),
+    ("PA4", 18),
+    ("PA5", 19),
+];
+
+/// STM32H723ZG and STM32H753ZI LQFP144: the common set plus port F, where
+/// PF11 = ADC1_INP2, PF12 = ADC1_INP6 and PF13/PF14 reach ADC2 only
+/// (INP2/INP6). ADC3-only pads (PF3..PF10) are absent: no ADC3 is declared.
+#[test]
+fn stm32h7_lqfp144_descriptors_carry_the_adc1_and_adc2_assignment() {
+    let mut expected = adc1_map(&H7_ADC1_PADS);
+    expected.extend(adc1_map(&[("PF11", 2), ("PF12", 6)]));
+    for (pad, channel) in [("PF13", 2), ("PF14", 6)] {
+        expected.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: "adc2".to_string(),
+                channel,
+            },
+        );
+    }
+    for chip in ["stm32h723zg", "stm32h753zi"] {
+        let map = load(chip).analog_pins;
+        assert_eq!(map, expected, "{chip}");
+        for pad in ["PF3", "PF4", "PF5", "PF6", "PF7", "PF8", "PF9", "PF10"] {
+            assert!(!map.contains_key(pad), "{chip}: {pad} reaches ADC3 only");
+        }
+    }
+}
+
+/// STM32H735VG LQFP100: the common ADC1 set only. The 100-pin package bonds
+/// no port F pad, so the LQFP144 PF11..PF14 entries must not be copied here.
+#[test]
+fn stm32h735_descriptor_carries_the_lqfp100_adc1_assignment() {
+    let map = load("stm32h735").analog_pins;
+    assert_eq!(map, adc1_map(&H7_ADC1_PADS));
+    assert!(map.keys().all(|pad| !pad.starts_with("PF")));
+}
+
+/// STM32U545RE LQFP64 SMPS package (ST STM32_open_pin_data
+/// `STM32U545RETxQ.xml`): PC0..PC3 = IN1..IN4, PA0..PA7 = IN5..IN12,
+/// PB0..PB2 = IN15..IN17. PC4/PC5 (IN13/IN14) exist on the non-Q package only.
+#[test]
+fn stm32u545_descriptor_carries_the_lqfp64_smps_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..4).map(|i| (format!("PC{i}"), 1 + i)).collect();
+    pads.extend((0..8).map(|i| (format!("PA{i}"), 5 + i)));
+    pads.extend((0..3).map(|i| (format!("PB{i}"), 15 + i)));
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    let map = load("stm32u545").analog_pins;
+    assert_eq!(map, adc1_map(&pads));
+    for pad in ["PC4", "PC5"] {
+        assert!(
+            !map.contains_key(pad),
+            "{pad} is not bonded on the Q package"
+        );
+    }
+}
+
 /// Families whose assignment differs from the F1/F4 map were deliberately NOT
 /// transcribed. An entry there must come from that part's own pin data, not
 /// from this map.

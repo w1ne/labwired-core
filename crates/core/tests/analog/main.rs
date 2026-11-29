@@ -66,6 +66,7 @@ mod cosim_stm32f1f4_catalog_analog;
 mod cosim_stm32f4_family_analog;
 mod cosim_stm32g0b1_analog;
 mod cosim_stm32h7_analog;
+mod cosim_stm32h7_u5_boards_analog;
 mod cosim_stm32l476_analog;
 mod cosim_stm32l4u5_pin_functions_analog;
 mod cosim_stm32wb_g4_l0_analog;
