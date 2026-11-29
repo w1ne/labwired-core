@@ -6,6 +6,7 @@ CRATE=""
 CRATE_FEATURES=""
 CLI_FEATURES=""
 CLI_PROFILE=""
+SHARED_CLI_DIR=""
 TARGET=""
 TARGET_FEATURES=""
 SCRIPT=""
@@ -33,6 +34,7 @@ Smoke mode options:
   --features NAME[,NAME...]
   --cli-features NAME[,NAME...]
   --cli-profile PROFILE
+  --shared-cli-dir DIR   (optional exact-run default CLI bundle; source fallback)
   --profile release|debug
   --threshold-seconds N
 
@@ -82,6 +84,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --cli-profile)
       CLI_PROFILE="$2"
+      shift 2
+      ;;
+    --shared-cli-dir)
+      SHARED_CLI_DIR="$2"
       shift 2
       ;;
     --target)
@@ -191,6 +197,8 @@ failure_stage=""
 first_error_signature=""
 failure_hint=""
 run_attempted="false"
+cli_source="not-run"
+cli_artifact_sha256=""
 
 build_cli_ms=""
 build_firmware_ms=""
@@ -339,6 +347,41 @@ if [[ -n "${CLI_FEATURES}" ]]; then
   cli_build_args+=(--features "${CLI_FEATURES}")
   cli_run_args+=(--features "${CLI_FEATURES}")
 fi
+cli_run_args+=(--)
+
+# A binary is reusable only for the exact default CLI build in the current
+# workflow run, commit, and checkout path. The default CLI may embed its
+# build-time repository path. Verify all metadata before executing it.
+# Missing/corrupt/other-run bundles fall back to the existing Cargo path.
+prepare_cli() {
+  local bundle="$SHARED_CLI_DIR" actual expected commit workspace run
+  cli_source="source-build"
+  if [[ -n "$bundle" && -z "$CLI_FEATURES" && -z "$CLI_PROFILE" &&
+        -n "${GITHUB_RUN_ID:-}" && -n "${GITHUB_RUN_ATTEMPT:-}" &&
+        -x "$bundle/labwired" && -f "$bundle/sha256" && -f "$bundle/commit" &&
+        -f "$bundle/workspace" && -f "$bundle/run" ]]; then
+    run="${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}"
+    if expected="$(cat "$bundle/sha256")" &&
+        commit="$(git rev-parse HEAD)" &&
+        workspace="$(pwd -P)" &&
+        actual="$(sha256sum "$bundle/labwired" | cut -d ' ' -f 1)" &&
+        [[ "$expected" =~ ^[0-9a-f]{64}$ && "$actual" == "$expected" &&
+          "$commit" =~ ^[0-9a-f]{40}$ &&
+          "$commit" == "$(cat "$bundle/commit")" &&
+          "$commit" == "${GITHUB_SHA:-}" &&
+          "$workspace" == "$(cat "$bundle/workspace")" &&
+          "$run" == "$(cat "$bundle/run")" ]] &&
+        "$bundle/labwired" --version; then
+      cli_source="shared-default"
+      cli_artifact_sha256="$actual"
+      cli_run_args=("$bundle/labwired")
+      echo "Using exact-run default CLI sha256=$actual commit=$commit run=$run"
+      return 0
+    fi
+    echo "Shared CLI failed provenance or launch validation; building from source."
+  fi
+  "${cli_build_args[@]}"
+}
 
 run_firmware_build() {
   if [[ -n "${FIRMWARE_BUILD_SCRIPT}" ]]; then
@@ -389,11 +432,11 @@ if [[ "${INVENTORY_ONLY}" == "true" ]]; then
   failure_stage="not_configured"
   first_error_signature="${NOT_RUN_REASON}"
   failure_hint="${NOT_RUN_HINT:-Add a compatible firmware build and smoke script before claiming a boot result.}"
-elif ! run_stage build_cli "${cli_build_args[@]}"; then
+elif ! run_stage build_cli prepare_cli; then
   :
 elif [[ -n "${PREBUILT_FIRMWARE}" ]]; then
   run_attempted="true"
-  if ! run_stage run_smoke "${cli_run_args[@]}" -- test --script "${SCRIPT}" --output-dir "${run_smoke_output_dir}" --no-uart-stdout; then
+  if ! run_stage run_smoke "${cli_run_args[@]}" test --script "${SCRIPT}" --output-dir "${run_smoke_output_dir}" --no-uart-stdout; then
     :
   fi
 else
@@ -401,7 +444,7 @@ else
     :
   else
     run_attempted="true"
-    if ! run_stage run_smoke "${cli_run_args[@]}" -- test --script "${SCRIPT}" --output-dir "${run_smoke_output_dir}" --no-uart-stdout; then
+    if ! run_stage run_smoke "${cli_run_args[@]}" test --script "${SCRIPT}" --output-dir "${run_smoke_output_dir}" --no-uart-stdout; then
       :
     fi
   fi
@@ -447,6 +490,12 @@ PY
   fi
 fi
 
+# Artifact validation is not a local compilation duration. Keep the existing
+# metric null when this cell reused the shared executable.
+if [[ "$cli_source" == "shared-default" ]]; then
+  build_cli_ms=""
+fi
+
 run_finished_ms="$(date +%s%3N)"
 run_finished_iso="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 elapsed_ms=$((run_finished_ms - run_started_ms))
@@ -466,7 +515,7 @@ fi
 export TARGET_ID CRATE TARGET SCRIPT SYSTEM OUT_DIR PREBUILT_FIRMWARE FIRMWARE_BUILD_DIR FIRMWARE_BUILD_SCRIPT PROFILE INVENTORY_ONLY run_attempted
 export run_started_iso run_finished_iso elapsed_seconds elapsed_ms
 export status failure_stage first_error_signature threshold_met THRESHOLD_SECONDS
-export build_cli_ms build_firmware_ms run_smoke_ms
+export build_cli_ms build_firmware_ms run_smoke_ms cli_source cli_artifact_sha256
 export failure_hint
 
 python3 - <<'PY'
@@ -516,6 +565,8 @@ metrics = {
     "script": os.environ["SCRIPT"],
     "system": os.environ["SYSTEM"],
     "profile": os.environ["PROFILE"],
+    "cli_source": os.environ["cli_source"],
+    "cli_artifact_sha256": os.environ["cli_artifact_sha256"] or None,
     "started_at_utc": os.environ["run_started_iso"],
     "finished_at_utc": os.environ["run_finished_iso"],
     "elapsed_seconds": int(os.environ["elapsed_seconds"]),
@@ -550,6 +601,7 @@ summary_lines = [
     f"- run_attempted: `{metrics['run_attempted']}`",
     f"- booted: `{metrics['booted']}`",
     f"- smoke_passed: `{metrics['smoke_passed']}`",
+    f"- cli_source: `{metrics['cli_source']}`",
     f"- elapsed_seconds: `{metrics['elapsed_seconds']}`",
     f"- elapsed_ms: `{metrics['elapsed_ms']}`",
     f"- threshold_seconds: `{metrics['threshold_seconds']}`",
