@@ -121,8 +121,7 @@ impl QingKePfic {
     /// ch32-rs/ch32-data name).
     pub fn for_chip(chip: &labwired_config::ChipDescriptor) -> bool {
         chip.name.to_ascii_lowercase().starts_with("ch32v00")
-            || crate::cpu::RiscVCoreProfile::for_chip(chip)
-                == crate::cpu::RiscVCoreProfile::QingkeV4
+            || crate::cpu::RiscVCoreProfile::for_chip(chip).is_qingke_v4()
     }
 
     /// Offset of `addr` in the PFIC window, if it falls inside.
