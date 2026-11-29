@@ -199,19 +199,12 @@ peripherals:
     size: "4KB"
     config:
       debug_schema: "../peripherals/nrf5340/dcnf_s.yaml"
-  # FPU's event registers live INSIDE the DCNF page on silicon (both are based
-  # at 0x50000000), and the bus maps one peripheral per address range, so this
-  # inert stub gets a private window. 0x50002000 is reserved on silicon, which
-  # makes it the honest place to park an artifact — see ALLOWED in
-  # crates/core/tests/svd_conformance.rs.
-  # No `debug_schema`: by construction there is no SVD peripheral at 0x50002000
-  # (the SVD puts FPU_S at 0x50000000, overlaid on DCNF_S).
-  - id: "fpu"
-    type: "nrf5340_fpu_stub"
-    base_address: 0x50002000
-    size: "4KB"
-  # CACHE is at 0x50001000 (SVD). It previously sat at 0x50002000 because the
-  # fpu stub had taken this address, so neither stub was where its silicon is.
+  # FPU_S is an alternatePeripheral view of DCNF_S at 0x50000000 in the SVD.
+  # The bus maps one peripheral per window, so the DCNF entry above owns that
+  # page; do not invent a second FPU mapping at reserved 0x50002000. The exact
+  # Zephyr cpuapp survival run passes with that reserved window unmapped.
+  # CACHE is at 0x50001000 (SVD); it is mapped at its actual address even though
+  # the behavioral model is not implemented.
   - id: "cache"
     type: "nrf5340_cache_stub"
     base_address: 0x50001000
