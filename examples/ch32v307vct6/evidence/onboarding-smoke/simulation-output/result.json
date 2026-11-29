@@ -1,0 +1,679 @@
+{
+  "result_schema_version": "1.0",
+  "status": "pass",
+  "steps_executed": 2350000,
+  "cycles": 2350000,
+  "instructions": 2350000,
+  "stop_reason": "assertions_passed",
+  "stop_reason_details": {
+    "triggered_stop_condition": "assertions_passed",
+    "triggered_limit": null,
+    "observed": null
+  },
+  "limits": {
+    "max_steps": 20000000,
+    "max_cycles": null,
+    "max_uart_bytes": null,
+    "no_progress_steps": null,
+    "wall_time_ms": 300000,
+    "max_vcd_bytes": null,
+    "stop_when_assertions_pass": true,
+    "stop_when_assertions_pass_settle_steps": 500,
+    "stop_when_assertions_pass_min_steps": 0
+  },
+  "assertions": [
+    {
+      "assertion": {
+        "uart_contains": "pi=40490fdc\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "lowpass=bec70b91\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "sqrt2=3fb504f3\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "third=3eaaaaab\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "fma=b2000000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "fnmsub=32000000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "overflow=7f800000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "subnormal=000116c2\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "divzero=ff800000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "nan=7fc00000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "min=c0f80000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "max=40000000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "abs=40f80000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "copysign=c0400000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "trunc=fffff5e9\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "unsigned=b2d05e00\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "compare=0000000b\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "u2f=4f7ffffe\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "spin=3ff00000\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "ticks=00000010\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "tickacc=42839ec7\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "pi2=40490fdc\r\n"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "FPU_DONE\r\n"
+      },
+      "passed": true
+    }
+  ],
+  "cpu_state": {
+    "type": "risc_v",
+    "registers": [
+      0,
+      1762,
+      536903600,
+      536871932,
+      0,
+      0,
+      0,
+      0,
+      1078530012,
+      0,
+      0,
+      1078530012,
+      17999,
+      0,
+      1073821696,
+      64,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "pc": 1780,
+    "mstatus": 30856,
+    "mie": 0,
+    "mip": 128,
+    "mtvec": 3,
+    "mscratch": 0,
+    "mepc": 1794,
+    "mcause": 2147483660,
+    "mtval": 0,
+    "mtime": 2349983,
+    "mtimecmp": 0,
+    "triggers": {
+      "tselect": 0,
+      "tdata1": [
+        601882624,
+        601882624,
+        601882624,
+        601882624,
+        601882624,
+        601882624,
+        601882624,
+        601882624
+      ],
+      "tdata2": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "tcontrol": 0
+    },
+    "fp": {
+      "registers": [
+        1073741824,
+        1073741824,
+        1077936128,
+        1036831949,
+        0,
+        0,
+        0,
+        0,
+        1065353216,
+        1040187392,
+        3237478400,
+        1065353216,
+        1056964608,
+        1048576000,
+        1040187392,
+        1072693248,
+        0,
+        0,
+        1048576000,
+        3197737370,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "fcsr": 31
+    }
+  },
+  "firmware_hash": "909730b24b04d93aca492a33e143486168f5a09defad492f1220ef29ff1f3b43",
+  "config": {
+    "firmware": "examples/ch32v307vct6/ch32fun/fpu_math.elf",
+    "system": "examples/ch32v307vct6/./system.yaml",
+    "script": "examples/ch32v307vct6/fpu-math-smoke.yaml"
+  },
+  "inspect": {
+    "peripherals": [
+      {
+        "name": "rcc",
+        "kind": "native",
+        "base": 1073876992,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "exten",
+        "kind": "declarative",
+        "base": 1073887232,
+        "registers": [
+          {
+            "name": "EXTEN_CTR",
+            "offset": 0,
+            "size": 32,
+            "value": 16,
+            "fields": [
+              {
+                "name": "USBDLS",
+                "bits": [
+                  0,
+                  0
+                ],
+                "value": 0
+              },
+              {
+                "name": "USBDPU",
+                "bits": [
+                  1,
+                  1
+                ],
+                "value": 0
+              },
+              {
+                "name": "PLL_HSI_PRE",
+                "bits": [
+                  4,
+                  4
+                ],
+                "value": 1
+              },
+              {
+                "name": "LOCKUP_EN",
+                "bits": [
+                  6,
+                  6
+                ],
+                "value": 0
+              },
+              {
+                "name": "LOCKUP_RSTF",
+                "bits": [
+                  7,
+                  7
+                ],
+                "value": 0
+              },
+              {
+                "name": "ULLDO_TRIM",
+                "bits": [
+                  9,
+                  8
+                ],
+                "value": 0
+              },
+              {
+                "name": "LDO_TRIM",
+                "bits": [
+                  11,
+                  10
+                ],
+                "value": 0
+              },
+              {
+                "name": "HSE_KEEP_LP",
+                "bits": [
+                  12,
+                  12
+                ],
+                "value": 0
+              }
+            ],
+            "access": "rw"
+          }
+        ],
+        "artifacts": []
+      },
+      {
+        "name": "stk",
+        "kind": "native",
+        "base": 3758157824,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "debug_printf",
+        "kind": "native",
+        "base": 3758097280,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "flash_ctrl",
+        "kind": "native",
+        "base": 1073881088,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "gpioa",
+        "kind": "native",
+        "base": 1073809408,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "gpiob",
+        "kind": "native",
+        "base": 1073810432,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "gpioc",
+        "kind": "native",
+        "base": 1073811456,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "gpiod",
+        "kind": "native",
+        "base": 1073812480,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "gpioe",
+        "kind": "native",
+        "base": 1073813504,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "usart1",
+        "kind": "native",
+        "base": 1073821696,
+        "registers": [],
+        "artifacts": []
+      }
+    ],
+    "devices": []
+  },
+  "fidelity": [
+    {
+      "kind": "unpowered_rail_assumed",
+      "address": "0x0",
+      "first_pc": "0x0",
+      "count": 1,
+      "detail": "no power net drives the MCU (board.power.vdd_volts is not routed); VDD assumed an ideal rail, so power-on and brown-out reset are not simulated"
+    }
+  ],
+  "uart_lines": {
+    "lines": [
+      {
+        "text": "pi=40490fdc",
+        "cycle_lo": 20000,
+        "cycle": 30000,
+        "end_cycle": 30000
+      },
+      {
+        "text": "lowpass=bec70b91",
+        "cycle_lo": 20000,
+        "cycle": 30000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "sqrt2=3fb504f3",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "third=3eaaaaab",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "fma=b2000000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "fnmsub=32000000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "overflow=7f800000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "subnormal=000116c2",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "divzero=ff800000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "nan=7fc00000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "min=c0f80000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "max=40000000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "abs=40f80000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "copysign=c0400000",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "trunc=fffff5e9",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "unsigned=b2d05e00",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "compare=0000000b",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "u2f=4f7ffffe",
+        "cycle_lo": 30000,
+        "cycle": 40000,
+        "end_cycle": 40000
+      },
+      {
+        "text": "spin=3ff00000",
+        "cycle_lo": 2330000,
+        "cycle": 2340000,
+        "end_cycle": 2340000
+      },
+      {
+        "text": "ticks=00000010",
+        "cycle_lo": 2330000,
+        "cycle": 2340000,
+        "end_cycle": 2340000
+      },
+      {
+        "text": "tickacc=42839ec7",
+        "cycle_lo": 2330000,
+        "cycle": 2340000,
+        "end_cycle": 2340000
+      },
+      {
+        "text": "pi2=40490fdc",
+        "cycle_lo": 2330000,
+        "cycle": 2340000,
+        "end_cycle": 2340000
+      },
+      {
+        "text": "FPU_DONE",
+        "cycle_lo": 2330000,
+        "cycle": 2340000,
+        "end_cycle": 2340000
+      }
+    ],
+    "dropped_lines": 0
+  },
+  "footprint": {
+    "method": "elf_section_totals_v1",
+    "text_bytes": 2156,
+    "data_bytes": 72,
+    "bss_bytes": 4,
+    "flash_used_bytes": 2228,
+    "ram_static_bytes": 76,
+    "flash_total_bytes": 262144,
+    "ram_total_bytes": 65536,
+    "flash_used_pct": 0.85,
+    "ram_static_pct": 0.12,
+    "notes": [
+      "section_sum_not_bin_image",
+      "totals_from_chip_catalog"
+    ]
+  },
+  "memory": {
+    "main_stack_method": "unsupported",
+    "main_stack_unsupported_reason": "arch_not_implemented",
+    "heap_method": "unsupported"
+  },
+  "metrics": {
+    "cycles": 2350000,
+    "instructions": 2350000,
+    "steps_executed": 2350000,
+    "memory_reads": 3398413,
+    "memory_writes": 944,
+    "peripheral_accesses": 840,
+    "exceptions": 0,
+    "pc_samples": [
+      {
+        "pc": 1788,
+        "count": 860
+      },
+      {
+        "pc": 1806,
+        "count": 860
+      },
+      {
+        "pc": 1784,
+        "count": 859
+      },
+      {
+        "pc": 1782,
+        "count": 821
+      },
+      {
+        "pc": 1688,
+        "count": 820
+      },
+      {
+        "pc": 1692,
+        "count": 820
+      },
+      {
+        "pc": 1790,
+        "count": 820
+      },
+      {
+        "pc": 1802,
+        "count": 820
+      },
+      {
+        "pc": 1794,
+        "count": 781
+      },
+      {
+        "pc": 1800,
+        "count": 781
+      },
+      {
+        "pc": 1796,
+        "count": 742
+      },
+      {
+        "pc": 1780,
+        "count": 78
+      },
+      {
+        "pc": 504,
+        "count": 39
+      },
+      {
+        "pc": 1110,
+        "count": 39
+      },
+      {
+        "pc": 1142,
+        "count": 39
+      }
+    ]
+  }
+}

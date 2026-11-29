@@ -3456,6 +3456,12 @@ const CORES_COVERED_ELSEWHERE: &[(&str, &str)] = &[
          CH32V203 compiled blink/uart rows and \
          ch32v203_ch32fun_systick_irq_counts_milliseconds_through_the_pfic",
     ),
+    (
+        "qingke-v4f",
+        "QingKe V4F (CH32V307) covered by the `vendor` test binary \
+         (ch32v307_fpu_firmware: RV32F results against a host-built reference) \
+         and cpu::riscv::fpu_tests",
+    ),
 ];
 
 /// The expectation comes from the chip descriptors that actually ship, not
