@@ -1568,3 +1568,48 @@ fn esp32_gpio33_stby_low_keeps_the_generic_h_bridge_motor_coasted() {
     assert_eq!(motor.control_state, "coast", "{motor:?}");
     assert_eq!(motor.speed_rpm, 0.0, "{motor:?}");
 }
+
+#[test]
+fn banked_motor_inputs_and_outputs_use_physical_pads() {
+    // Exercise both banked models through the same resolver and motor pin
+    // methods. The low alias must stay unchanged when the high input is driven.
+    for (base, dev, highest) in [
+        (
+            ESP32_GPIO_BASE,
+            Box::new(crate::peripherals::esp32::gpio::Esp32Gpio::new())
+                as Box<dyn crate::Peripheral>,
+            39u8,
+        ),
+        (
+            0x6000_4000,
+            Box::new(crate::peripherals::esp32s3::gpio::Esp32s3Gpio::new())
+                as Box<dyn crate::Peripheral>,
+            48u8,
+        ),
+    ] {
+        let mut bus = SystemBus::empty();
+        bus.add_peripheral("gpio", base, 0x800, None, dev);
+        bus.refresh_peripheral_index();
+        for pad in [0u8, 1, 31, 32, 33, highest] {
+            let label = format!("GPIO{pad}");
+            let input = bus.resolve_motor_input("test", "encoder", &label).unwrap();
+            let output = bus.resolve_motor_pin("test", "enable", &label).unwrap();
+            assert_eq!(input.bit, pad, "{label} input at {base:#x}");
+            assert_eq!(output.bit, pad, "{label} output at {base:#x}");
+            let (addr, bit) = SystemBus::resolve_pin_idr_pub(&bus, &label).unwrap();
+            assert_eq!(addr, base + if pad >= 32 { 0x40 } else { 0x3c });
+            assert_eq!(bit, pad % 32);
+            bus.drive_input(input, true);
+            assert_ne!(bus.read_u32(addr).unwrap() & (1 << bit), 0);
+            if pad >= 32 {
+                assert_eq!(bus.read_u32(base + 0x3c).unwrap() & (1 << bit), 0);
+            }
+            bus.drive_input(input, false);
+            assert_eq!(bus.read_u32(addr).unwrap() & (1 << bit), 0);
+        }
+        let invalid = format!("GPIO{}", highest + 1);
+        assert!(bus
+            .resolve_motor_input("test", "encoder", &invalid)
+            .is_err());
+    }
+}
