@@ -13,8 +13,8 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
-- Profiles in `configs/systems/`: **442**
-- Covered end to end: **151**
+- Profiles in `configs/systems/`: **443**
+- Covered end to end: **152**
 - Not covered: **291**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
@@ -35,11 +35,11 @@ None.
 
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
-| `apollo4p-evb` | `amap42kp` | 0 |
 | `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
 | `brd2709a` | `efr32mg26` | 0 |
 | `calliope-mini-v1` | `nrf51822` | 0 |
 | `cc2538dk` | `cc2538sf53` | 0 |
+| `ch32v307v-evt-r1` | `ch32v307vct6` | 0 |
 | `ci-fixture-l476-readonly` | `ci-fixture-stm32l476-readonly` | 0 |
 | `ci-fixture-riscv-uart1` | `ci-fixture-riscv` | 0 |
 | `ci-fixture-uart1` | `ci-fixture-cortex-m3-uart1` | 0 |
@@ -337,6 +337,7 @@ None.
 | `adafruit-feather-rp2040` | `rp2040-feather` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `adafruit-feather-rp2350` | `rp2350-feather` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `adxl345-sensor-lab` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
+| `apollo4p-evb` | `amap42kp` | `crates/core/tests/analog/cosim_apollo4p_evb_analog.rs` |
 | `arduino-leonardo` | `atmega32u4` | `crates/core/tests/analog/cosim_avr_atmega32u4_analog.rs` |
 | `arduino-mega-2560` | `atmega2560` | `crates/core/tests/cosim/cosim_pin_routing.rs` |
 | `arduino-nano-33-ble-bme280` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |

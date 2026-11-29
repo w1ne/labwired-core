@@ -26,6 +26,8 @@ block's `DAXICTRL` with `DAXIREADY`).
 | Tristate (`EN`/`ENS`/`ENC`) and open-drain output modes | unit-tested | `tristate_drives_only_when_enabled_and_open_drain_only_low` |
 | Non-GPIO `FNCSEL` (UART0 on GPIO60/47) | **executed, not routed** | stored; the GPIO block does not drive such a pin, the console model does not depend on it |
 | GPIO interrupts | **not modelled** | `INTnSTAT` changes only by software `SET`/`CLR` |
+| GPADC external ADCSE0..7 inputs, 12/10/8-bit quantization, software-triggered slots and FIFO | co-simulation tested | `cosim_apollo4p_evb_analog::apollo4p_evb_ntc_and_diode_solve_and_reach_adc_fifo_end_to_end`; generic NTC and diode decks solve and their FIFO codes match the 1.19 V reference calculation |
+| GPADC conversion timing/calibration physics, averaging noise, interrupts, DMA, internal sources | **not modelled** | The model requires HAL startup delay values in CALCTRL but returns a result synchronously on software trigger; only the external single-ended path is covered |
 | Determinism (same inputs → same output) | smoke-tested | three runs: identical `uart.log`, final PC and cycle count |
 | Instruction support for this firmware | audited | `unsupported_instruction_audit.sh`: 200,000 instructions, 0 unsupported |
 | Stock Zephyr v3.7.0 `samples/hello_world` (`apollo4p_evb`, AmbiqSuite HAL via hal_ambiq) | smoke-tested | `zephyr-hello.yaml` 2/2 checks, 3,000,000 steps: `*** Booting Zephyr OS build v3.7.0 ***`, `Hello World! apollo4p_evb/apollo4p`; `firmware_survival::test_apollo4p_evb_zephyr_survival` |
@@ -39,9 +41,9 @@ block's `DAXICTRL` with `DAXIREADY`).
 | Instruction support for the Zephyr image | audited | `unsupported_instruction_audit.sh`: 3,000,000 steps, 0 unsupported |
 | Rest of the boot ROM, secure bootloader, OTP/INFO | **not modelled** | fast boot at `reset_vector_offset 0x18000` |
 | Cache / DAXI buffering | **not modelled** | memory is coherent; actions complete at once |
-| CLKGEN, MCUCTRL, RSTGEN, IOM0-7, MSPI0-2, ADC, timers, STIMER, RTC, WDT, security, crypto, GPU/display, SDIO, USB, audio | declared stubs | `configs/chips/amap42kp.yaml` |
+| CLKGEN, MCUCTRL, RSTGEN, IOM0-7, MSPI0-2, timers, STIMER, RTC, WDT, security, crypto, GPU/display, SDIO, USB, audio | declared stubs | `configs/chips/amap42kp.yaml` |
 
-## Commands and evidence (verified 2026-10-30)
+## Commands and evidence
 
 ```bash
 # from the repository root
@@ -87,6 +89,13 @@ cargo test -p labwired-core --lib apollo4
 #   12 passed (PADKEY lock, push-pull WTS/WTC + RD, INPEN/RDZERO, button
 #   press, tristate/open-drain, non-GPIO FNCSEL, byte strobe, interrupt
 #   STAT, node reset, snapshots, PWRCTRL mirror/ack, tick-walk opt-out)
+
+cargo test -p labwired-core --lib apollo4_adc
+#   3 passed (software scan/FIFO, invalid clock or tracking time, input range)
+
+cargo test -p labwired-core --test analog cosim_apollo4p_evb_analog::
+#   1 passed: NTC temperature sweep and Shockley diode load line solve through
+#   GPIO17/GPIO16 and return their calculated 12-bit FIFO codes
 ```
 
 ## Notes
