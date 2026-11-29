@@ -53,8 +53,9 @@
 //! element is lowered, at parse time, into the primitives above; see
 //! [`OpAmpModel`] and [`ComparatorModel`] for exactly what it becomes.
 //!
-//! `<source>` is `[dc] <value>`, `SIN(vo va freq [td [theta]])` or
-//! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, spelled as in SPICE. A source that
+//! `<source>` is `[dc] <value>`, `SIN(vo va freq [td [theta]])`,
+//! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, `EXP(v1 v2 td1 tau1 td2 tau2)` or
+//! `PWL(t1 v1 [t2 v2 ...])`, spelled as in SPICE. A source that
 //! carries a function is driven by the clock, so it cannot also be a routed
 //! input — [`super::adapter`] rejects a manifest that wires one.
 //!
@@ -425,7 +426,7 @@ pub struct MutualInductor {
 /// The operating point is solved at `t = 0` with [`Waveform::at`] evaluated
 /// there, which is what SPICE's `.tran` does when it is not given `uic`, so a
 /// deck starts from the same state in both engines.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Waveform {
     /// A constant. This is the only kind a routed input may drive.
     Dc(f64),
@@ -461,6 +462,28 @@ pub enum Waveform {
         /// Period, seconds.
         period: f64,
     },
+    /// `EXP(v1 v2 td1 tau1 td2 tau2)`: `v1` until `td1`, then an exponential
+    /// approach to `v2` with time constant `tau1`; from `td2` a second
+    /// exponential with time constant `tau2` is added that pulls back toward
+    /// `v1`.
+    Exp {
+        /// Initial value.
+        v1: f64,
+        /// Value the rise approaches.
+        v2: f64,
+        /// Delay before the rise starts, seconds.
+        rise_delay: f64,
+        /// Rise time constant, seconds.
+        rise_tau: f64,
+        /// Delay before the fall starts, seconds.
+        fall_delay: f64,
+        /// Fall time constant, seconds.
+        fall_tau: f64,
+    },
+    /// `PWL(t1 v1 [t2 v2 ...])`: straight lines between `(time, value)`
+    /// points, `v1` before the first point and the last value after the last
+    /// point. Times are strictly increasing.
+    Pwl(Vec<(f64, f64)>),
 }
 
 impl Waveform {
@@ -470,6 +493,38 @@ impl Waveform {
     /// from the platform's libm, for the reason [`super::device`] gives.
     pub fn at(&self, t: f64) -> f64 {
         match *self {
+            Self::Exp {
+                v1,
+                v2,
+                rise_delay,
+                rise_tau,
+                fall_delay,
+                fall_tau,
+            } => {
+                let mut value = v1;
+                if t > rise_delay {
+                    value += (v2 - v1) * (1.0 - libm::exp(-(t - rise_delay) / rise_tau));
+                }
+                if t > fall_delay {
+                    value += (v1 - v2) * (1.0 - libm::exp(-(t - fall_delay) / fall_tau));
+                }
+                value
+            }
+            Self::Pwl(ref points) => {
+                let Some(&(first_time, first_value)) = points.first() else {
+                    return 0.0;
+                };
+                if t <= first_time {
+                    return first_value;
+                }
+                // First point at or after `t`; every earlier point is before it.
+                let next = points.partition_point(|&(time, _)| time < t);
+                let Some(&(t1, v1)) = points.get(next) else {
+                    return points[points.len() - 1].1;
+                };
+                let (t0, v0) = points[next - 1];
+                v0 + (v1 - v0) * ((t - t0) / (t1 - t0))
+            }
             Self::Dc(value) => value,
             Self::Sin {
                 offset,
@@ -542,14 +597,33 @@ impl Waveform {
     /// resumes trapezoidal from the consistent state backward Euler leaves.
     /// That is the breakpoint rule SPICE uses.
     ///
-    /// A pulse whose two levels are equal, and a sine of zero amplitude, are
-    /// constant and have no corners.
+    /// A pulse or exponential whose two levels are equal, a sine of zero
+    /// amplitude and a table of one level are constant and have no corners.
     pub fn has_corner_between(&self, from: f64, to: f64) -> bool {
         if !matches!(from.partial_cmp(&to), Some(std::cmp::Ordering::Less)) {
             return false;
         }
         match *self {
             Self::Dc(_) => false,
+            Self::Exp {
+                v1,
+                v2,
+                rise_delay,
+                fall_delay,
+                ..
+            } => {
+                v1 != v2
+                    && [rise_delay, fall_delay]
+                        .iter()
+                        .any(|&corner| from < corner && corner <= to)
+            }
+            // Every point counts, including one the slope happens to run
+            // straight through: that over-reports one backward-Euler step and
+            // changes no value. A table of one level is constant.
+            Self::Pwl(ref points) => {
+                points.iter().any(|&(_, value)| value != points[0].1)
+                    && points.iter().any(|&(time, _)| from < time && time <= to)
+            }
             Self::Sin {
                 amplitude, delay, ..
             } => amplitude != 0.0 && from < delay && to >= delay,
@@ -3867,8 +3941,8 @@ fn bind_models(
     Ok(())
 }
 
-/// Parse the value part of a `V`/`I` line: `[dc] <value>`, `SIN(...)` or
-/// `PULSE(...)`.
+/// Parse the value part of a `V`/`I` line: `[dc] <value>`, `SIN(...)`,
+/// `PULSE(...)`, `EXP(...)` or `PWL(...)`.
 ///
 /// SPICE allows the argument list to be written with or without commas and
 /// with the parenthesis detached from the keyword (`SIN (0 5 1k)`), so the
@@ -3878,7 +3952,7 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
     let joined = tokens.join(" ");
     let upper = joined.trim().to_ascii_uppercase();
 
-    for keyword in ["SIN", "PULSE"] {
+    for keyword in ["SIN", "PULSE", "EXP", "PWL"] {
         let Some(rest) = upper.strip_prefix(keyword) else {
             continue;
         };
@@ -3891,12 +3965,66 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             .strip_prefix('(')
             .and_then(|inner| inner.strip_suffix(')'))
             .ok_or_else(|| ctx.parse_err(format!("`{keyword}(` is missing its closing `)`")))?;
+        // ngspice takes `r=` (repeat) and `td=` (delay) after a PWL table.
+        // This engine has neither, and reading them as numbers would fail
+        // with a message about a bad value instead of naming the option.
+        if keyword == "PWL" && body.contains('=') {
+            return Err(ctx.parse_err(
+                "PWL options `r=` and `td=` are not supported in-core; write the \
+                 points out, or run the deck on ngspice",
+            ));
+        }
         let args: Vec<f64> = body
             .split([',', ' ', '\t'])
             .filter(|token| !token.is_empty())
             .map(|token| ctx.value(token, "source parameter"))
             .collect::<Result<_, _>>()?;
+        if matches!(keyword, "EXP" | "PWL") && args.iter().any(|value| !value.is_finite()) {
+            return Err(ctx.parse_err(format!("{keyword} parameters must be finite")));
+        }
         let arg = |index: usize, fallback: f64| args.get(index).copied().unwrap_or(fallback);
+
+        if keyword == "PWL" {
+            if args.is_empty() || args.len() % 2 != 0 {
+                return Err(ctx.parse_err("expected `PWL(t1 v1 [t2 v2 ...])`"));
+            }
+            let points: Vec<(f64, f64)> = args.chunks(2).map(|pair| (pair[0], pair[1])).collect();
+            if points[0].0 < 0.0 {
+                return Err(ctx.parse_err("PWL times must not be negative"));
+            }
+            if points.windows(2).any(|pair| pair[1].0 <= pair[0].0) {
+                return Err(ctx.parse_err(
+                    "PWL times must increase from point to point; draw a step as a short ramp",
+                ));
+            }
+            return Ok(Waveform::Pwl(points));
+        }
+        if keyword == "EXP" {
+            // SPICE defaults `tau1`, `td2` and `tau2` to the `.tran` print
+            // step. This engine takes its step from the manifest and ignores
+            // `.tran`, so a default here would not be the one ngspice uses.
+            if args.len() != 6 {
+                return Err(ctx.parse_err(
+                    "expected `EXP(v1 v2 td1 tau1 td2 tau2)` with all six values; the SPICE \
+                     defaults depend on the `.tran` step, which this engine does not read",
+                ));
+            }
+            let (rise_delay, rise_tau, fall_delay, fall_tau) = (args[2], args[3], args[4], args[5]);
+            if rise_delay < 0.0 || fall_delay < rise_delay {
+                return Err(ctx.parse_err("EXP needs 0 <= td1 <= td2"));
+            }
+            if rise_tau <= 0.0 || fall_tau <= 0.0 {
+                return Err(ctx.parse_err("EXP time constants must be positive"));
+            }
+            return Ok(Waveform::Exp {
+                v1: args[0],
+                v2: args[1],
+                rise_delay,
+                rise_tau,
+                fall_delay,
+                fall_tau,
+            });
+        }
 
         if keyword == "SIN" {
             if args.len() < 3 || args.len() > 5 {
@@ -3943,7 +4071,8 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
         _ => {
             return Err(ctx.parse_err(format!(
                 "expected `{shape}`, where `<source>` is `[dc] <value>`, \
-                 `SIN(vo va freq [td [theta]])` or `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`"
+                 `SIN(vo va freq [td [theta]])`, `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, \
+                 `EXP(v1 v2 td1 tau1 td2 tau2)` or `PWL(t1 v1 [t2 v2 ...])`"
             )))
         }
     };

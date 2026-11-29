@@ -914,6 +914,41 @@ const DIFFERENTIALS: &[Differential] = &[
         minimum_swing: 0.5,
         nonlinear: false,
     },
+    Differential {
+        name: "piecewise-linear drive into an RC",
+        // Ramps, two flats and a late start: `out` lags every segment by the
+        // 100 us RC, so a table that held the wrong end value, stepped
+        // instead of interpolating, or started its first ramp at t = 0 moves
+        // the trace. Every point is on the 0.5 us solver grid.
+        deck: "* PWL into a 100 us RC: PWL + R + C\n\
+               Vin in 0 PWL(100u 0 300u 5 700u 5 900u 1 1.3m 1 1.7m 3.3)\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 4.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "double-exponential drive into an RC",
+        // The rise and the fall overlap from 1 ms on, so dropping the second
+        // exponential, or subtracting it from the wrong delay, leaves `out`
+        // high. Both delays are on the solver grid.
+        deck: "* EXP into a 100 us RC: EXP + R + C\n\
+               Vin in 0 EXP(0 5 200u 150u 1m 250u)\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 4.0,
+        nonlinear: false,
+    },
 ];
 
 /// Solve `deck` with the in-core engine, sampling `node` at every boundary.

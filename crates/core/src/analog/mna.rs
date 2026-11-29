@@ -1501,7 +1501,7 @@ impl Solver {
         }
         let from = self.time;
         for index in 0..self.circuit.voltage_sources.len() {
-            let wave = self.circuit.voltage_sources[index].wave;
+            let wave = &self.circuit.voltage_sources[index].wave;
             if wave.is_constant() {
                 continue;
             }
@@ -1515,7 +1515,7 @@ impl Solver {
             }
         }
         for index in 0..self.circuit.current_sources.len() {
-            let wave = self.circuit.current_sources[index].wave;
+            let wave = &self.circuit.current_sources[index].wave;
             if wave.is_constant() {
                 continue;
             }
