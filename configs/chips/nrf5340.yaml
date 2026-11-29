@@ -27,9 +27,11 @@
 # nRF52 (crates/core/src/peripherals/nrf52/); their register offsets match the
 # nRF5340 application core, so they are reused verbatim — only the base address
 # differs. Pure trim/config blocks the boot ROM/soc-init poke but never poll for
-# a settled value (DCNF, SPU, OSCILLATORS/REGULATORS, CTRL-AP) are mapped as
-# benign stub windows so a write/readback never faults the bus. GPIOTE0 uses the
-# shared Nordic task/event model and latches its selected task output in GPIOx.IN.
+# a settled value (DCNF, SPU, OSCILLATORS/REGULATORS) are mapped as bounded
+# zero-answering windows. CTRL-AP is also still a zero stub: Zephyr's startup
+# writes APPROTECT.DISABLE at 0x50006544, but key/protection behavior is not
+# modeled. GPIOTE0 uses the shared Nordic task/event model and latches its
+# selected task output in GPIOx.IN.
 name: "nrf5340"
 arch: "arm"
 core: "cortex-m33"
