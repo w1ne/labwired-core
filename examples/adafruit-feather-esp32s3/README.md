@@ -59,7 +59,7 @@ not claim that Arduino startup, PSRAM, or the bootloader was simulated.
 - The profile does not model the MAX17048 battery monitor, charger, battery
   path, STEMMA QT power/bus, USB CDC/JTAG connector, Wi-Fi, or BLE.
 - `system`, `rtc_cntl_stub`, and `efuse_stub` remain declared placeholders in
-  the inherited ESP32-S3 map. The verified smoke does not access them.
+  the inherited ESP32-S3 map. The passing smoke does not access them.
 - UART output is the simulator's UART0 console abstraction. No physical board
   has been tested.
 

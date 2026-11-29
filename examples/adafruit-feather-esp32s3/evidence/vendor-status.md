@@ -1,10 +1,11 @@
 # Adafruit ESP32-S3 Feather availability
 
-Checked 2026-11-29 UTC against Adafruit's live product listing:
+Checked 2026-11-29 22:26 UTC against Adafruit's live product listing:
 
 - [Adafruit ESP32-S3 Feather, product 5477](https://www.adafruit.com/product/5477)
-  was listed at **$17.50**, with the **4 MB flash / 2 MB PSRAM** version selected,
-  an **In stock** status, and an **Add to Cart** control.
+  showed the **4 MB flash / 2 MB PSRAM** version at **$17.50**, **99 in stock**,
+  and an **Add to Cart** control. This is the selected SKU modeled by this board
+  profile; the product page lists other variants separately.
 - The product page describes an ESP32-S3 dual-core 240 MHz module with 4 MB flash
   and 2 MB PSRAM, plus an onboard MAX17048 battery monitor and a NeoPixel.
 - The [Adafruit pinout guide](https://learn.adafruit.com/adafruit-esp32-s3-feather/pinouts)

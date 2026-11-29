@@ -17,7 +17,7 @@ workspace: /data/worktrees/legacy-migrated/labwired-hw-onboarding/Cargo.toml
    Compiling labwired-core v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/core)
    Compiling labwired-loader v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/loader)
    Compiling labwired-fuzz v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/labwired-fuzz)
-   Compiling svd-ingestor v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/svd-ingestor)
    Compiling labwired-gdbstub v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/gdbstub)
+   Compiling svd-ingestor v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/svd-ingestor)
    Compiling labwired-cli v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/cli)
-    Finished `dev` profile [optimized + debuginfo] target(s) in 7m 26s
+    Finished `dev` profile [optimized + debuginfo] target(s) in 6m 01s
