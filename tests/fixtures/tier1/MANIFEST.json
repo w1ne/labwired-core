@@ -161,6 +161,6 @@
   },
   "adafruit-feather-esp32s3-rgb.elf": {
     "sha256": "9d96ad10c51d546d69af556886ffac997ee7de82501f6ef4267c702bf1244ddd",
-    "source_rev": "150f40e8c6e0c54e54f62b48b35e9cec29454621"
+    "source_rev": "b9a83a648f9fa079144f348e23e3a29b16c8dd0e"
   }
 }
