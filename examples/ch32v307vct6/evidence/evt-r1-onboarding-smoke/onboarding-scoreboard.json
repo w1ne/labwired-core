@@ -1,0 +1,69 @@
+{
+  "summary": {
+    "targets_total": 1,
+    "run_attempted": 1,
+    "booted": 1,
+    "boot_and_smoke_passed": 1,
+    "not_run": 0,
+    "pass": 1,
+    "fail": 0,
+    "pass_loading_zero_answering_windows": 0,
+    "pass_observable_assertions": 1,
+    "pass_stop_reason_only": 0,
+    "pass_depth_unknown": 0,
+    "pass_claimed_peripherals_total": 11,
+    "pass_claimed_peripherals_median": 11,
+    "median_elapsed_ms": 231977,
+    "median_elapsed_seconds": 231.977,
+    "threshold_seconds": 3600,
+    "threshold_met": 1,
+    "descriptors_present": null
+  },
+  "targets": [
+    {
+      "target_id": "ch32v307v-evt-r1",
+      "status": "pass",
+      "measurement_mode": "smoke",
+      "run_attempted": true,
+      "booted": true,
+      "boot_evidence": {
+        "result_path": "simulation-output/result.json",
+        "instructions": 40000000,
+        "stop_reason": "max_steps"
+      },
+      "smoke_passed": true,
+      "crate": null,
+      "target_triple": null,
+      "script": "examples/ch32v307vct6/evt-r1-blink-smoke.yaml",
+      "system": "configs/systems/ch32v307v-evt-r1.yaml",
+      "profile": "release",
+      "started_at_utc": "2026-11-29T10:30:34Z",
+      "finished_at_utc": "2026-11-29T10:34:26Z",
+      "elapsed_seconds": 232,
+      "elapsed_ms": 231977,
+      "failure_stage": "",
+      "first_error_signature": "",
+      "failure_hint": "",
+      "threshold_seconds": 3600,
+      "threshold_met": true,
+      "stages_seconds": {
+        "build_cli": 210.462,
+        "build_firmware": null,
+        "run_smoke": 21.474
+      },
+      "stages_ms": {
+        "build_cli": 210462,
+        "build_firmware": null,
+        "run_smoke": 21474
+      },
+      "prebuilt_firmware": "examples/ch32v307vct6/ch32fun/evt_r1_blink.elf",
+      "_artifact_path": ".",
+      "zero_answering_windows": [],
+      "claimed_peripherals": 11,
+      "smoke_assertion_kinds": [
+        "gpio_edges"
+      ],
+      "smoke_depth": "observable"
+    }
+  ]
+}

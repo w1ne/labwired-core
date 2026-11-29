@@ -15,6 +15,16 @@
   Checked live in Chrome at 2026-11-29 04:53 UTC. The rendered page showed
   `In-Stock: 1`, “1 In stock, ships now,” and `1+ $12.4816`; it displayed no
   NRND or discontinued marker.
+- WCH's [CH32V30x Evaluation Board Reference](https://www.wch.cn/uploads/file/20220327/1648348521180114.pdf)
+  identifies the CH32V307VCT6 as the board MCU and documents its USB, GPIO,
+  USER key, LED header, and WCH-Link resources. WCH does not publish a
+  lifecycle field for this evaluation board on the product page; the LCSC
+  stock listing is buyability evidence, not a formal lifecycle status.
+- Pin and polarity reference: [Zephyr's maintained CH32V307V-EVT-R1 board page](https://docs.zephyrproject.org/latest/boards/wch/ch32v307v_evt_r1/doc/index.html)
+  maps LED1 to PD0 and LED2 to PD1 and states that both need jumper wires
+  between J3 and J4. Its [board DTS](https://raw.githubusercontent.com/zephyrproject-rtos/zephyr/main/boards/wch/ch32v307v_evt_r1/ch32v307v_evt_r1_common.dtsi)
+  marks both LEDs active low.
+- Board schematic: [OpenWCH CH32V307V-R1 schematic](https://github.com/openwch/ch32v307/blob/main/SCHPCB/CH32V307V-R1-1v0/SCH_PCB/CH32V307V-R1.pdf).
 - Secondary lifecycle corroboration: [tryriscv.org's CH32V307VCT6 entry](https://tryriscv.org/en/mcu/wch-ch32v307vct6/)
   labels it “In production.” Its page says the data was last verified
   2026-11-04 and is extracted by AI from public sources; treat it as a

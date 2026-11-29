@@ -1,0 +1,19 @@
+# WCH CH32V307V-EVT-R1 evaluation board.
+# The board's two user LEDs are on J3 and need jumper wires to the MCU header:
+# LED1 J3 -> PD0 J4; LED2 J3 -> PD1 J4. Both LEDs are active low.
+name: "ch32v307v-evt-r1"
+chip: "../chips/ch32v307vct6.yaml"
+cpu_hz: 144_000_000
+board_io:
+  - id: "user_led1"
+    kind: "led"
+    peripheral: "gpiod"
+    pin: 0
+    signal: "output"
+    active_high: false
+  - id: "user_led2"
+    kind: "led"
+    peripheral: "gpiod"
+    pin: 1
+    signal: "output"
+    active_high: false

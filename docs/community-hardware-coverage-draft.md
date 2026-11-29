@@ -1052,3 +1052,20 @@ simulator evidence; it is not hardware confirmation.
 - [Copy-paste C example, smoke commands, and stated model scope](../examples/ch32v307vct6/README.md)
 - [Live WCH product and LCSC availability receipt](../examples/ch32v307vct6/evidence/vendor-status.md)
 - [Committed smoke evidence](../examples/ch32v307vct6/evidence/)
+
+### WCH CH32V307V-EVT-R1 evaluation board
+
+WCH is the Tier C vendor bet; the demand survey gives CH32V307 no separate
+rank. LCSC listed the exact CH32V307V-EVT-R1 evaluation board in stock on
+2026-11-29. The local board profile maps the two active-low user LEDs to PD0
+and PD1. WCH's manual identifies LED header J3; Zephyr maps J3 LED1/LED2 to
+PD0/PD1 on J4 and states that jumper wires are required. The committed
+ch32fun smoke toggles LED1 on PD0 and requires two GPIO edges. The smoke
+checks only PD0 edges; its scoreboard
+counts 11 chip descriptor windows and 0 known zero-answering stubs. The board's
+WCH-LinkE MCU, Ethernet, USB, and user-button behavior remain unmodelled. The
+existing debug-printf channel does not model the WCH-LinkE MCU.
+
+- [Board scope, copy-paste C example, and smoke command](boards/ch32v307v-evt-r1.md)
+- [WCH and LCSC availability evidence](../examples/ch32v307vct6/evidence/vendor-status.md)
+- [Committed board smoke logs](../examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke/)
