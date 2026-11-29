@@ -19,12 +19,55 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Default-profile cells previously recompiled the same host CLI in each job.
+  # Build once per exact workflow revision, retain a one-day transfer artifact,
+  # and validate its provenance before execution. Native/feature-specific
+  # cells keep their own source build (their shared-library paths differ).
+  shared-cli:
+    name: Build default onboarding CLI once
+    if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+      - name: Cache default CLI build dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: core-onboarding-default-cli
+          workspaces: . -> target
+      - name: Build and bind the CLI to this checkout and run
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --locked -p labwired-cli --bin labwired
+          bundle="$RUNNER_TEMP/onboarding-shared-cli"
+          mkdir -p "$bundle"
+          cp target/debug/labwired "$bundle/labwired"
+          git rev-parse HEAD > "$bundle/commit"
+          pwd -P > "$bundle/workspace"
+          printf '%s:%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$bundle/run"
+          sha256sum "$bundle/labwired" | cut -d ' ' -f 1 > "$bundle/sha256"
+          "$bundle/labwired" --version
+      - name: Transfer the exact built CLI to the default cells
+        uses: actions/upload-artifact@v4
+        # Quota or transfer failure must not suppress a board test; the
+        # receiving cells fall back to their original source build.
+        continue-on-error: true
+        with:
+          name: onboarding-default-cli-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/onboarding-shared-cli/
+          retention-days: 1
+          if-no-files-found: error
+
   # GitHub refuses to create a matrix job with more than 256 entries (the whole
   # job silently vanishes and the run fails). The board list is therefore split
   # across onboarding-smoke and onboarding-smoke-b; keep each under 256, steps identical.
   onboarding-smoke:
     name: onboarding-${{ matrix.id }}
-    if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
+    needs: shared-cli
+    if: ${{ always() && !cancelled() && (github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -926,7 +969,18 @@ jobs:
           workspaces: |
             . -> target
 
+      - name: Receive the default CLI for this exact run
+        id: shared-cli-download
+        if: ${{ matrix.cli_features == '' && matrix.cli_profile == '' && needs.shared-cli.result == 'success' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: onboarding-default-cli-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/onboarding-shared-cli
       - name: Run onboarding smoke
+        env:
+          SHARED_CLI_DIR: ${{ runner.temp }}/onboarding-shared-cli
+          SHARED_CLI_OUTCOME: ${{ steps.shared-cli-download.outcome }}
         run: |
           chmod +x scripts/onboarding_smoke.sh
           args=(
@@ -951,6 +1005,10 @@ jobs:
             if [[ -n "${{ matrix.firmware_build_dir }}" ]]; then
               args+=(--firmware-build-dir "${{ matrix.firmware_build_dir }}")
             fi
+          fi
+          if [[ "$SHARED_CLI_OUTCOME" == "success" && -f "$SHARED_CLI_DIR/labwired" ]] &&
+              chmod +x "$SHARED_CLI_DIR/labwired"; then
+            args+=(--shared-cli-dir "$SHARED_CLI_DIR")
           fi
           scripts/onboarding_smoke.sh "${args[@]}"
 
@@ -993,7 +1051,8 @@ jobs:
 
   onboarding-smoke-b:
     name: onboarding-${{ matrix.id }}
-    if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
+    needs: shared-cli
+    if: ${{ always() && !cancelled() && (github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -1870,7 +1929,18 @@ jobs:
           workspaces: |
             . -> target
 
+      - name: Receive the default CLI for this exact run
+        id: shared-cli-download
+        if: ${{ matrix.cli_features == '' && matrix.cli_profile == '' && needs.shared-cli.result == 'success' }}
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: onboarding-default-cli-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/onboarding-shared-cli
       - name: Run onboarding smoke
+        env:
+          SHARED_CLI_DIR: ${{ runner.temp }}/onboarding-shared-cli
+          SHARED_CLI_OUTCOME: ${{ steps.shared-cli-download.outcome }}
         run: |
           chmod +x scripts/onboarding_smoke.sh
           args=(
@@ -1895,6 +1965,10 @@ jobs:
             if [[ -n "${{ matrix.firmware_build_dir }}" ]]; then
               args+=(--firmware-build-dir "${{ matrix.firmware_build_dir }}")
             fi
+          fi
+          if [[ "$SHARED_CLI_OUTCOME" == "success" && -f "$SHARED_CLI_DIR/labwired" ]] &&
+              chmod +x "$SHARED_CLI_DIR/labwired"; then
+            args+=(--shared-cli-dir "$SHARED_CLI_DIR")
           fi
           scripts/onboarding_smoke.sh "${args[@]}"
 
