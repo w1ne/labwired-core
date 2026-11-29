@@ -1,0 +1,21 @@
+Negative control only: the CTRL-AP peripheral window was removed from the
+working tree's nRF5340 chip descriptor for this run. That temporary descriptor
+change is not part of the committed profile.
+
+Command:
+LABWIRED_TRACE_VIOLATIONS=1 CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 cargo test -p labwired-core --test gates test_nrf5340_zephyr_survival -- --nocapture
+
+Observed result:
+running 1 test
+BUS_VIOLATION write_u8 addr=0x50006544 val=0xFF
+
+thread 'firmware_survival::test_nrf5340_zephyr_survival' panicked:
+Board 'nrf5340_zephyr': UART output did not contain expected bytes.
+Expected: "Hello World! nrf5340dk/nrf5340/cpuapp"
+Actual:   ""
+
+test firmware_survival::test_nrf5340_zephyr_survival ... FAILED
+test result: FAILED. 0 passed; 1 failed
+
+The test exited 101. The failing write is CTRL-AP.APPROTECT.DISABLE at
+0x50006000 + 0x544.
