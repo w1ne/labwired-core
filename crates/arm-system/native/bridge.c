@@ -28,6 +28,13 @@ extern void tlib_set_interrupt_begin_hook_present(uint32_t);
 extern void tlib_set_translation_cache_configuration(uint64_t, uint64_t);
 extern int32_t tlib_atomic_memory_state_init(uintptr_t, int32_t);
 extern void tlib_unwind(void), tlib_try_interrupt_translation_block(void);
+/* Match the pinned implementations in arch/{arm,arm64}/arch_exports.c.
+ * The arm64 vendor header still declares a stale single-argument prototype. */
+#ifdef TARGET_ARM64
+extern void tlib_set_mpu_regions_count(uint32_t, uint32_t);
+#else
+extern void tlib_set_number_of_mpu_regions(uint32_t);
+#endif
 typedef int (*callback)(void *, uint32_t, uint64_t, uint64_t, uint64_t,
                         uint64_t, uint64_t *);
 static void *context;

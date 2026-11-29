@@ -134,13 +134,6 @@ const ALLOWED: &[(&str, &str, Deviation, &str)] = &[
         "Same as nrf52840: ACL shares the NVMC page (0x4001E000) that `nvmc` \
          maps, so the stub sits at reserved 0x4002E000.",
     ),
-    (
-        "nrf5340",
-        "fpu",
-        Deviation::Base,
-        "FPU's event registers live in the DCNF page (0x50000000), which `dcnf` \
-         already maps; the stub sits at reserved 0x50002000 instead.",
-    ),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
