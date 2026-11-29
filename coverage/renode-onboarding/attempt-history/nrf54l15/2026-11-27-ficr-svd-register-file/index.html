@@ -4978,7 +4978,10 @@ descriptor:</p>
   value of a specific production lot.</li>
 <li>No per-device DEVICEID or BLE DEVICEADDR. Zephyr <code>hwinfo</code> returns the
   erased ID.</li>
-<li>UICR, TAMPC, RRAMC, REGULATORS and DPPIC20/30 remain zero-filled stubs.</li>
+<li>UICR now serves its SVD register file with erased reset values. Its RRAM
+  programming and write-once behavior are not modeled. TAMPC, REGULATORS and
+  DPPIC20/30 remain zero-filled stubs. RRAMC was modeled in the 2026-11-28
+  follow-up.</li>
 </ul>
 
 

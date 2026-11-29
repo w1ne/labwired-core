@@ -5315,10 +5315,16 @@ touch) enumerates and runs the Part-2 sensor manager end to end.</p>
 <td>Event fabric; poked but not polled on a UART boot</td>
 </tr>
 <tr>
-<td>FICR / UICR</td>
-<td>0x00FF_C000 / 0x00FF_D000</td>
-<td>⚪ benign stub</td>
-<td><strong>Outside</strong> the peripheral window; unprovisioned UICR reads 0</td>
+<td>FICR</td>
+<td>0x00FF_C000</td>
+<td>⚠️ partial</td>
+<td>SVD register file; INFO.PART/RAM/RRAM set, other words erased</td>
+</tr>
+<tr>
+<td>UICR</td>
+<td>0x00FF_D000</td>
+<td>⚠️ partial</td>
+<td>SVD register file; blank words read erased; writes are not RRAMC-gated</td>
 </tr>
 <tr>
 <td>RADIO (BLE / 802.15.4)</td>
