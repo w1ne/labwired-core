@@ -2142,6 +2142,12 @@ pub trait Peripheral: std::fmt::Debug + Send {
         false
     }
 
+    /// The actual nRF packet medium observed by this peripheral, if any.
+    /// No radio means no medium; never substitute a process-global trace.
+    fn nrf_air(&self) -> Option<&crate::peripherals::nrf52::radio::VirtualAirBus> {
+        None
+    }
+
     /// Put this peripheral's IEEE 802.15.4 radio on `air` (a world's shared
     /// 802.15.4 medium). Default no-op: a peripheral with no 802.15.4 radio
     /// has nothing to attach.
