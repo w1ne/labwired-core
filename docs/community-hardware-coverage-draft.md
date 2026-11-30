@@ -300,6 +300,38 @@ USB, RF, PSRAM, modeled power rails, and GPIO21 electrical gating remain outside
 this smoke. `system`, `rtc_cntl_stub`, and `efuse_stub` remain declaration
 placeholders; the test does not access them.
 
+### ESP32-S2-DevKitC-1-N8R2 onboard RGB LED
+
+This is board-depth maintenance for the **ESP32-family rank 1** target, not a
+new silicon pick. Espressif's live guide recommends the exact N8R2 SKU with
+8 MB flash and 2 MB PSRAM; Mouser's exact MPN page showed 133 in stock and
+ready to ship on 2026-11-30. The smoke uses the S2 RMT TX model and GPIO matrix
+to send one red WS2812 frame on the onboard GPIO18 LED, then checks both the
+UART completion marker and decoded pixel artifact. It does not claim ROM boot,
+PSRAM, or physical-board validation.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/esp32s2-devkitc-1-n8r2/README.md)
+- [Live exact-SKU availability receipt](../examples/esp32s2-devkitc-1-n8r2/evidence/vendor-status.md)
+- [Committed local RGB smoke evidence](../examples/esp32s2-devkitc-1-n8r2/evidence/rgb/)
+
+```cpp
+#include <Adafruit_NeoPixel.h>
+
+Adafruit_NeoPixel pixel(1, 18, NEO_GRB + NEO_KHZ800);
+
+void setup() {
+  pixel.begin();
+  pixel.setPixelColor(0, pixel.Color(255, 0, 0));
+  pixel.show();
+}
+
+void loop() {}
+```
+
+The mask ROM, flash-cache/MMU boot, UART baud timing and RX, general IO_MUX,
+USB OTG, Wi-Fi, PSRAM controller, ADC, buttons, and board power remain outside
+this profile. The USB-UART bridge is represented by the host-console endpoint.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280
