@@ -139,6 +139,13 @@ boards:
     kind: sim-validate
     path: examples/adafruit-feather-esp32s3
     gate: true
+  # Demand-rank 1 ESP32 family depth: Adafruit ESP32-S3 Reverse TFT Feather
+  # PID 5691. The smoke validates the onboard ST7789 SPI framebuffer and has
+  # a wrong-D/C negative control; glass crop and board power remain unclaimed.
+  - id: adafruit-feather-esp32s3-reverse-tft
+    kind: sim-validate
+    path: examples/adafruit-feather-esp32s3-reverse-tft
+    gate: true
   # Rank-1 ESP32 family depth: DevKitM-1 reads the BME280 chip ID on I2C0.
   - id: esp32-devkitm-1-bme280
     kind: sim-validate

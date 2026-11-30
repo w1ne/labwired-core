@@ -1,0 +1,40 @@
+{
+  "target_id": "adafruit-feather-esp32s3-reverse-tft",
+  "status": "pass",
+  "measurement_mode": "smoke",
+  "run_attempted": true,
+  "booted": true,
+  "boot_evidence": {
+    "result_path": "simulation-output/result.json",
+    "instructions": 1010000,
+    "stop_reason": "assertions_passed"
+  },
+  "smoke_passed": true,
+  "crate": null,
+  "target_triple": null,
+  "script": "examples/adafruit-feather-esp32s3-reverse-tft/smoke.yaml",
+  "system": "configs/systems/adafruit-feather-esp32s3-reverse-tft.yaml",
+  "profile": "release",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-11-30T11:03:21Z",
+  "finished_at_utc": "2026-11-30T11:10:51Z",
+  "elapsed_seconds": 451,
+  "elapsed_ms": 450641,
+  "failure_stage": "",
+  "first_error_signature": "",
+  "failure_hint": "",
+  "threshold_seconds": 3600,
+  "threshold_met": true,
+  "stages_seconds": {
+    "build_cli": 449.649,
+    "build_firmware": null,
+    "run_smoke": 0.947
+  },
+  "stages_ms": {
+    "build_cli": 449649,
+    "build_firmware": null,
+    "run_smoke": 947
+  },
+  "prebuilt_firmware": "tests/fixtures/tier1/adafruit-feather-esp32s3-reverse-tft.elf"
+}
