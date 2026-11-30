@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="93" failures="0" errors="0" time="0.610252">
+<testsuite name="labwired" tests="93" failures="0" errors="0" time="0.615566">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="8c290845b26f42bd6d37fbf9849868c29e9e5a7e887fea9e8013004f52234e9c"/>
+    <property name="firmware_hash" value="0b8d45706601b450cb38521526b70be56ff21744d5f2434aa4d79d09fec7f839"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.610252">
+  <testcase classname="labwired" name="run" time="0.615566">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: F103 I2C" time="0.000000">
   </testcase>

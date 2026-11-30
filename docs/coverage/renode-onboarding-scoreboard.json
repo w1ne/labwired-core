@@ -9532,24 +9532,26 @@
       "script": "examples/renode-onboarding/stm32f103-i2c-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f103.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-20T23:51:17Z",
-      "finished_at_utc": "2026-11-20T23:58:38Z",
-      "elapsed_seconds": 442,
-      "elapsed_ms": 441263,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-11-30T05:02:18Z",
+      "finished_at_utc": "2026-11-30T05:09:47Z",
+      "elapsed_seconds": 449,
+      "elapsed_ms": 448960,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 381.678,
-        "build_firmware": 29.615,
-        "run_smoke": 29.898
+        "build_cli": 445.82,
+        "build_firmware": 1.886,
+        "run_smoke": 1.167
       },
       "stages_ms": {
-        "build_cli": 381678,
-        "build_firmware": 29615,
-        "run_smoke": 29898
+        "build_cli": 445820,
+        "build_firmware": 1886,
+        "run_smoke": 1167
       },
       "_artifact_path": "stm32f103",
       "zero_answering_windows": [],
