@@ -18,6 +18,7 @@ use super::super::thumb_expand_imm;
 use super::super::CortexM;
 use super::super::PcAdvance;
 use crate::SimResult;
+use crate::SimulationError;
 
 impl CortexM {
     #[inline(always)]
@@ -367,16 +368,21 @@ impl CortexM {
             } // ORN / MVN
             0x4 => (op1 ^ op2, shifter_carry, self.get_overflow()), // EOR / TEQ
             0x6 => {
-                // PKH (PKHBT/PKHTB): pack halfwords. The tb bit lives in
-                // shift_type bit1 (0 => PKHBT keep op1 low / Rm high,
-                // 2 => PKHTB keep op1 high / Rm low). The optional barrel
-                // shift on Rm is not applied here (PKH is off the bignum
-                // path and only the imm5==0 form is exercised); operands
-                // come from the raw Rm. Not flag-setting.
+                // PKHBT / PKHTB (ARMv7E-M A7.7.*): h2[5] = tb, h2[4] must be 0
+                // and S must be 0; shift_type 1 (LSR) / 3 (ROR) and S = 1 are
+                // UNDEFINED, so fail loudly instead of guessing.
+                if set_flags || shift_type & 1 != 0 {
+                    self.pending_undef_instruction = true;
+                    return Err(SimulationError::DecodeError(self.pc as u64));
+                }
+                // `op2` is already the shifted Rm: LSL #imm5 for PKHBT, and
+                // ASR #imm5 (imm5 == 0 meaning ASR #32) for PKHTB.
                 let r = if shift_type == 2 {
-                    (op1 & 0xFFFF_0000) | (op2_raw & 0x0000_FFFF)
+                    // PKHTB: Rd[31:16] = Rn[31:16], Rd[15:0] = op2[15:0].
+                    (op1 & 0xFFFF_0000) | (op2 & 0x0000_FFFF)
                 } else {
-                    (op1 & 0x0000_FFFF) | (op2_raw & 0xFFFF_0000)
+                    // PKHBT: Rd[15:0] = Rn[15:0], Rd[31:16] = op2[31:16].
+                    (op1 & 0x0000_FFFF) | (op2 & 0xFFFF_0000)
                 };
                 (r, carry_in, self.get_overflow())
             } // PKH
@@ -619,6 +625,43 @@ impl CortexM {
     pub(in crate::cpu::cortex_m) fn exec_sxth(&mut self, rd: u8, rm: u8) -> SimResult<PcAdvance> {
         let val = self.read_reg(rm) as u16 as i16 as i32 as u32;
         self.write_reg(rd, val);
+        Ok(PcAdvance::Keep)
+    }
+
+    /// SXTB16 / UXTB16 / SXTAB16 / UXTAB16 (ARMv7E-M A7.7.*, Armv8-M DSP).
+    /// Pseudocode: `rotated = ROR(R[m], rotation)`;
+    /// `R[d]<15:0> = R[n]<15:0> + Extend(rotated<7:0>)`,
+    /// `R[d]<31:16> = R[n]<31:16> + Extend(rotated<23:16>)` (Rn term absent for
+    /// the plain forms, encoded Rn == 0xF).
+    #[inline(always)]
+    pub(in crate::cpu::cortex_m) fn exec_extend_b16(
+        &mut self,
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        rotate: u8,
+        signed: bool,
+    ) -> SimResult<PcAdvance> {
+        let v = self.read_reg(rm).rotate_right(rotate as u32);
+        let ext = |b: u32| -> u16 {
+            if signed {
+                b as u8 as i8 as i16 as u16
+            } else {
+                b as u8 as u16
+            }
+        };
+        let lo = ext(v);
+        let hi = ext(v >> 16);
+        let (lo, hi) = if rn == 0xF {
+            (lo, hi)
+        } else {
+            let n = self.read_reg(rn);
+            (
+                (n as u16).wrapping_add(lo),
+                ((n >> 16) as u16).wrapping_add(hi),
+            )
+        };
+        self.write_reg(rd, (u32::from(hi) << 16) | u32::from(lo));
         Ok(PcAdvance::Keep)
     }
 

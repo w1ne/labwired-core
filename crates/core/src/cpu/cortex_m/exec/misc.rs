@@ -743,9 +743,16 @@ impl CortexM {
                 } // SUB
                 _ => {}
             }
-        } else if (h1 & 0xF000) == 0xF000 && (h1 & 0xFF00) != 0xFB00 && (h2 & 0x8000) == 0x8000 {
-            // Legacy branch/hint fallback. FBxx is multiply space, where
-            // h2[15] is part of Ra (or RdLo), not a branch marker. Unsupported
+        } else if (h1 & 0xF000) == 0xF000
+            && (h1 & 0xFE00) != 0xFA00
+            && (h1 & 0xFF00) != 0xFB00
+            && (h2 & 0x8000) == 0x8000
+        {
+            // Legacy branch/hint fallback. FAxx is the register data-processing
+            // space (parallel add/sub, extends, SEL, saturating adds) and FBxx
+            // is multiply space; in both h2[15] is an operand field, not a
+            // branch marker, so an unmodelled encoding there used to be skipped
+            // silently (UXTB16 left Rd stale). Unsupported
             // or invalid DSP encodings must reach the decode fault below.
             __pc = PcAdvance::Add4;
         } else {

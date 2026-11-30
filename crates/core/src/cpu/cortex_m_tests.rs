@@ -1121,12 +1121,15 @@ fn test_dataproc32_pkh() {
     run_test_instr(&mut cpu, &mut bus, 0xEAC00201, true);
     assert_eq!(cpu.r2, 0xCCCC_BBBB);
 
-    // PKHTB R2, R0, R1 : high half from R0, low half from R1.
+    // PKHTB R2, R0, R1 (no shift written): the encoding's imm5 == 0 means
+    // ASR #32 (DecodeImmShift), so the low half is Rm's sign fill, not Rm's
+    // low half: 0xCCCC_DDDD is negative, giving 0xFFFF. (This test used to
+    // expect 0xDDDD, i.e. it encoded the simulator's missing shift.)
     // pc advances naturally (decode cache keys on pc, not on opcode bytes).
     cpu.r0 = 0xAAAA_BBBB;
     cpu.r1 = 0xCCCC_DDDD;
     run_test_instr(&mut cpu, &mut bus, 0xEAC00221, true);
-    assert_eq!(cpu.r2, 0xAAAA_DDDD);
+    assert_eq!(cpu.r2, 0xAAAA_FFFF);
 }
 
 #[test]
@@ -4804,4 +4807,237 @@ fn batch_runs_through_an_anchor_whose_last_iteration_touched_a_device() {
         second < 200,
         "a loop over plain memory still ends at its anchor ({second})"
     );
+}
+
+// ---------------------------------------------------------------------------
+// DSP extend / pack family: UXTB16, SXTB16, UXTAB16, SXTAB16, PKHBT, PKHTB, SEL.
+//
+// Expected values are computed from the Arm ARM pseudocode (ARMv7-M / Armv8-M
+// A7.7 "UXTB16", "UXTAB16", "SXTB16", "SXTAB16", "PKH", "SEL") by an
+// independent reference model, not by this implementation. The Arm ARM was not
+// available on disk when these were written; the pseudocode is from memory.
+//
+// UXTB16 was previously decoded to Unknown32 and then swallowed by a "legacy
+// branch/hint" fallback that advanced the PC without writing Rd.
+// ---------------------------------------------------------------------------
+
+/// `(mnemonic, opcode, Rm or Rn, Rn or Rm, expected Rd)`.
+/// Extend rows: Rd=r0, Rn=r1 (accumulate forms), Rm=r2, so columns 3/4 are
+/// (Rm, Rn). Rotations 0/8/16/24 are each covered for every instruction.
+const EXTEND16_VECTORS: &[(&str, u32, u32, u32, u32)] = &[
+    ("UXTB16", 0xFA3FF082, 0x12345678, 0x80030103, 0x00340078),
+    ("UXTB16", 0xFA3FF082, 0x8081F2E3, 0x7FFF8001, 0x008100E3),
+    ("UXTB16", 0xFA3FF082, 0xFF007F80, 0xFFFFFFFF, 0x00000080),
+    ("UXTB16", 0xFA3FF082, 0xA5C31E96, 0x0001FFFF, 0x00C30096),
+    ("UXTB16", 0xFA3FF092, 0x12345678, 0x80030103, 0x00120056),
+    ("UXTB16", 0xFA3FF092, 0x8081F2E3, 0x7FFF8001, 0x008000F2),
+    ("UXTB16", 0xFA3FF092, 0xFF007F80, 0xFFFFFFFF, 0x00FF007F),
+    ("UXTB16", 0xFA3FF092, 0xA5C31E96, 0x0001FFFF, 0x00A5001E),
+    ("UXTB16", 0xFA3FF0A2, 0x12345678, 0x80030103, 0x00780034),
+    ("UXTB16", 0xFA3FF0A2, 0x8081F2E3, 0x7FFF8001, 0x00E30081),
+    ("UXTB16", 0xFA3FF0A2, 0xFF007F80, 0xFFFFFFFF, 0x00800000),
+    ("UXTB16", 0xFA3FF0A2, 0xA5C31E96, 0x0001FFFF, 0x009600C3),
+    ("UXTB16", 0xFA3FF0B2, 0x12345678, 0x80030103, 0x00560012),
+    ("UXTB16", 0xFA3FF0B2, 0x8081F2E3, 0x7FFF8001, 0x00F20080),
+    ("UXTB16", 0xFA3FF0B2, 0xFF007F80, 0xFFFFFFFF, 0x007F00FF),
+    ("UXTB16", 0xFA3FF0B2, 0xA5C31E96, 0x0001FFFF, 0x001E00A5),
+    ("SXTB16", 0xFA2FF082, 0x12345678, 0x80030103, 0x00340078),
+    ("SXTB16", 0xFA2FF082, 0x8081F2E3, 0x7FFF8001, 0xFF81FFE3),
+    ("SXTB16", 0xFA2FF082, 0xFF007F80, 0xFFFFFFFF, 0x0000FF80),
+    ("SXTB16", 0xFA2FF082, 0xA5C31E96, 0x0001FFFF, 0xFFC3FF96),
+    ("SXTB16", 0xFA2FF092, 0x12345678, 0x80030103, 0x00120056),
+    ("SXTB16", 0xFA2FF092, 0x8081F2E3, 0x7FFF8001, 0xFF80FFF2),
+    ("SXTB16", 0xFA2FF092, 0xFF007F80, 0xFFFFFFFF, 0xFFFF007F),
+    ("SXTB16", 0xFA2FF092, 0xA5C31E96, 0x0001FFFF, 0xFFA5001E),
+    ("SXTB16", 0xFA2FF0A2, 0x12345678, 0x80030103, 0x00780034),
+    ("SXTB16", 0xFA2FF0A2, 0x8081F2E3, 0x7FFF8001, 0xFFE3FF81),
+    ("SXTB16", 0xFA2FF0A2, 0xFF007F80, 0xFFFFFFFF, 0xFF800000),
+    ("SXTB16", 0xFA2FF0A2, 0xA5C31E96, 0x0001FFFF, 0xFF96FFC3),
+    ("SXTB16", 0xFA2FF0B2, 0x12345678, 0x80030103, 0x00560012),
+    ("SXTB16", 0xFA2FF0B2, 0x8081F2E3, 0x7FFF8001, 0xFFF2FF80),
+    ("SXTB16", 0xFA2FF0B2, 0xFF007F80, 0xFFFFFFFF, 0x007FFFFF),
+    ("SXTB16", 0xFA2FF0B2, 0xA5C31E96, 0x0001FFFF, 0x001EFFA5),
+    ("UXTAB16", 0xFA31F082, 0x12345678, 0x80030103, 0x8037017B),
+    ("UXTAB16", 0xFA31F082, 0x8081F2E3, 0x7FFF8001, 0x808080E4),
+    ("UXTAB16", 0xFA31F082, 0xFF007F80, 0xFFFFFFFF, 0xFFFF007F),
+    ("UXTAB16", 0xFA31F082, 0xA5C31E96, 0x0001FFFF, 0x00C40095),
+    ("UXTAB16", 0xFA31F092, 0x12345678, 0x80030103, 0x80150159),
+    ("UXTAB16", 0xFA31F092, 0x8081F2E3, 0x7FFF8001, 0x807F80F3),
+    ("UXTAB16", 0xFA31F092, 0xFF007F80, 0xFFFFFFFF, 0x00FE007E),
+    ("UXTAB16", 0xFA31F092, 0xA5C31E96, 0x0001FFFF, 0x00A6001D),
+    ("UXTAB16", 0xFA31F0A2, 0x12345678, 0x80030103, 0x807B0137),
+    ("UXTAB16", 0xFA31F0A2, 0x8081F2E3, 0x7FFF8001, 0x80E28082),
+    ("UXTAB16", 0xFA31F0A2, 0xFF007F80, 0xFFFFFFFF, 0x007FFFFF),
+    ("UXTAB16", 0xFA31F0A2, 0xA5C31E96, 0x0001FFFF, 0x009700C2),
+    ("UXTAB16", 0xFA31F0B2, 0x12345678, 0x80030103, 0x80590115),
+    ("UXTAB16", 0xFA31F0B2, 0x8081F2E3, 0x7FFF8001, 0x80F18081),
+    ("UXTAB16", 0xFA31F0B2, 0xFF007F80, 0xFFFFFFFF, 0x007E00FE),
+    ("UXTAB16", 0xFA31F0B2, 0xA5C31E96, 0x0001FFFF, 0x001F00A4),
+    ("SXTAB16", 0xFA21F082, 0x12345678, 0x80030103, 0x8037017B),
+    ("SXTAB16", 0xFA21F082, 0x8081F2E3, 0x7FFF8001, 0x7F807FE4),
+    ("SXTAB16", 0xFA21F082, 0xFF007F80, 0xFFFFFFFF, 0xFFFFFF7F),
+    ("SXTAB16", 0xFA21F082, 0xA5C31E96, 0x0001FFFF, 0xFFC4FF95),
+    ("SXTAB16", 0xFA21F092, 0x12345678, 0x80030103, 0x80150159),
+    ("SXTAB16", 0xFA21F092, 0x8081F2E3, 0x7FFF8001, 0x7F7F7FF3),
+    ("SXTAB16", 0xFA21F092, 0xFF007F80, 0xFFFFFFFF, 0xFFFE007E),
+    ("SXTAB16", 0xFA21F092, 0xA5C31E96, 0x0001FFFF, 0xFFA6001D),
+    ("SXTAB16", 0xFA21F0A2, 0x12345678, 0x80030103, 0x807B0137),
+    ("SXTAB16", 0xFA21F0A2, 0x8081F2E3, 0x7FFF8001, 0x7FE27F82),
+    ("SXTAB16", 0xFA21F0A2, 0xFF007F80, 0xFFFFFFFF, 0xFF7FFFFF),
+    ("SXTAB16", 0xFA21F0A2, 0xA5C31E96, 0x0001FFFF, 0xFF97FFC2),
+    ("SXTAB16", 0xFA21F0B2, 0x12345678, 0x80030103, 0x80590115),
+    ("SXTAB16", 0xFA21F0B2, 0x8081F2E3, 0x7FFF8001, 0x7FF17F81),
+    ("SXTAB16", 0xFA21F0B2, 0xFF007F80, 0xFFFFFFFF, 0x007EFFFE),
+    ("SXTAB16", 0xFA21F0B2, 0xA5C31E96, 0x0001FFFF, 0x001FFFA4),
+];
+
+#[test]
+fn test_dsp_extend_byte16_family_all_rotations() {
+    for &(name, op, rm, rn, expected) in EXTEND16_VECTORS {
+        let mut cpu = CortexM::new();
+        let mut bus = MockBus::new();
+        cpu.pc = 0x1000;
+        cpu.r0 = 0x8003_0103; // stale value that must be overwritten
+        cpu.r1 = rn;
+        cpu.r2 = rm;
+        run_test_instr(&mut cpu, &mut bus, op, true);
+        assert_eq!(
+            cpu.r0, expected,
+            "{name} op={op:08X} rm={rm:08X} rn={rn:08X}"
+        );
+        assert_eq!(cpu.pc, 0x1004, "{name} is a 32-bit instruction");
+    }
+}
+
+#[test]
+fn test_uxtb16_observed_pod_firmware_case() {
+    // The case the pod firmware hit: `uxtb16 r0, r0` with 0x12345678 must give
+    // 0x00340078, not leave the earlier 0x80030103 in place.
+    let mut cpu = CortexM::new();
+    let mut bus = MockBus::new();
+    cpu.pc = 0x1000;
+    cpu.r0 = 0x1234_5678;
+    run_test_instr(&mut cpu, &mut bus, 0xFA3F_F080, true);
+    assert_eq!(cpu.r0, 0x0034_0078);
+}
+
+/// `(mnemonic, opcode, Rn, Rm, expected Rd)` for PKHBT/PKHTB Rd=r0, Rn=r1,
+/// Rm=r2 with shift amounts 0, 1, 8, 16 and 31. PKHTB with #0 encodes ASR #32.
+const PKH_VECTORS: &[(&str, u32, u32, u32, u32)] = &[
+    ("PKHBT", 0xEAC10002, 0x12345678, 0x9ABCDEF0, 0x9ABC5678),
+    ("PKHTB", 0xEAC10022, 0x12345678, 0x9ABCDEF0, 0x1234FFFF),
+    ("PKHBT", 0xEAC10042, 0x12345678, 0x9ABCDEF0, 0x35795678),
+    ("PKHTB", 0xEAC10062, 0x12345678, 0x9ABCDEF0, 0x12346F78),
+    ("PKHBT", 0xEAC12002, 0x12345678, 0x9ABCDEF0, 0xBCDE5678),
+    ("PKHTB", 0xEAC12022, 0x12345678, 0x9ABCDEF0, 0x1234BCDE),
+    ("PKHBT", 0xEAC14002, 0x12345678, 0x9ABCDEF0, 0xDEF05678),
+    ("PKHTB", 0xEAC14022, 0x12345678, 0x9ABCDEF0, 0x12349ABC),
+    ("PKHBT", 0xEAC170C2, 0x12345678, 0x9ABCDEF0, 0x00005678),
+    ("PKHTB", 0xEAC170E2, 0x12345678, 0x9ABCDEF0, 0x1234FFFF),
+    ("PKHBT", 0xEAC10002, 0xFFFF0001, 0x00008000, 0x00000001),
+    ("PKHTB", 0xEAC10022, 0xFFFF0001, 0x00008000, 0xFFFF0000),
+    ("PKHBT", 0xEAC10042, 0xFFFF0001, 0x00008000, 0x00010001),
+    ("PKHTB", 0xEAC10062, 0xFFFF0001, 0x00008000, 0xFFFF4000),
+    ("PKHBT", 0xEAC12002, 0xFFFF0001, 0x00008000, 0x00800001),
+    ("PKHTB", 0xEAC12022, 0xFFFF0001, 0x00008000, 0xFFFF0080),
+    ("PKHBT", 0xEAC14002, 0xFFFF0001, 0x00008000, 0x80000001),
+    ("PKHTB", 0xEAC14022, 0xFFFF0001, 0x00008000, 0xFFFF0000),
+    ("PKHBT", 0xEAC170C2, 0xFFFF0001, 0x00008000, 0x00000001),
+    ("PKHTB", 0xEAC170E2, 0xFFFF0001, 0x00008000, 0xFFFF0000),
+    ("PKHBT", 0xEAC10002, 0xAAAABBBB, 0x7FFF1234, 0x7FFFBBBB),
+    ("PKHTB", 0xEAC10022, 0xAAAABBBB, 0x7FFF1234, 0xAAAA0000),
+    ("PKHBT", 0xEAC10042, 0xAAAABBBB, 0x7FFF1234, 0xFFFEBBBB),
+    ("PKHTB", 0xEAC10062, 0xAAAABBBB, 0x7FFF1234, 0xAAAA891A),
+    ("PKHBT", 0xEAC12002, 0xAAAABBBB, 0x7FFF1234, 0xFF12BBBB),
+    ("PKHTB", 0xEAC12022, 0xAAAABBBB, 0x7FFF1234, 0xAAAAFF12),
+    ("PKHBT", 0xEAC14002, 0xAAAABBBB, 0x7FFF1234, 0x1234BBBB),
+    ("PKHTB", 0xEAC14022, 0xAAAABBBB, 0x7FFF1234, 0xAAAA7FFF),
+    ("PKHBT", 0xEAC170C2, 0xAAAABBBB, 0x7FFF1234, 0x0000BBBB),
+    ("PKHTB", 0xEAC170E2, 0xAAAABBBB, 0x7FFF1234, 0xAAAA0000),
+];
+
+#[test]
+fn test_pkhbt_pkhtb_apply_the_shift() {
+    for &(name, op, rn, rm, expected) in PKH_VECTORS {
+        let mut cpu = CortexM::new();
+        let mut bus = MockBus::new();
+        cpu.pc = 0x1000;
+        cpu.r0 = 0xDEAD_BEEF;
+        cpu.r1 = rn;
+        cpu.r2 = rm;
+        run_test_instr(&mut cpu, &mut bus, op, true);
+        assert_eq!(
+            cpu.r0, expected,
+            "{name} op={op:08X} rn={rn:08X} rm={rm:08X}"
+        );
+    }
+}
+
+#[test]
+fn test_pkh_undefined_forms_fault() {
+    // S=1 (EAD1) and tb:0 selecting LSR / ROR (h2[4]=1) are UNDEFINED.
+    for op in [0xEAD1_0002u32, 0xEAC1_0012, 0xEAC1_0032] {
+        let mut cpu = CortexM::new();
+        let mut bus = MockBus::new();
+        cpu.pc = 0x1000;
+        bus.write_u16(0x1000, (op >> 16) as u16).unwrap();
+        bus.write_u16(0x1002, op as u16).unwrap();
+        let cfg = bus.config.clone();
+        assert!(
+            cpu.step_internal(&mut bus, &[], &cfg).is_err(),
+            "{op:08X} must be UNDEFINED"
+        );
+    }
+}
+
+#[test]
+fn test_sel_per_byte_from_ge() {
+    // SEL r0, r1, r2 = FAA1 F082. Byte i comes from Rn when GE[i] is set.
+    for ge in 0u32..16 {
+        let mut cpu = CortexM::new();
+        let mut bus = MockBus::new();
+        cpu.pc = 0x1000;
+        cpu.r1 = 0x4433_2211;
+        cpu.r2 = 0xDDCC_BBAA;
+        cpu.set_ge(ge);
+        run_test_instr(&mut cpu, &mut bus, 0xFAA1_F082, true);
+        let mut expected = 0u32;
+        for i in 0..4 {
+            let src = if (ge >> i) & 1 == 1 { cpu.r1 } else { cpu.r2 };
+            expected |= src & (0xFF << (8 * i));
+        }
+        assert_eq!(cpu.r0, expected, "SEL with GE={ge:04b}");
+    }
+}
+
+#[test]
+fn test_unmodelled_dsp_register_encodings_fault_not_skip() {
+    // DSP register-space encodings the core does not implement must raise an
+    // undefined-instruction error, never be stepped over leaving Rd stale.
+    // Registers: Rd=r0, Rn=r1, Rm=r2 (QADD-family: Rm=r1 first field).
+    let unimplemented: &[(&str, u32)] = &[
+        ("QADD8", 0xFA81_F012),
+        ("SHADD8", 0xFA81_F022),
+        ("UQADD8", 0xFA81_F052),
+        ("UHADD8", 0xFA81_F062),
+        ("SASX", 0xFAA1_F002),
+        ("QASX", 0xFAA1_F012),
+        ("UASX", 0xFAA1_F042),
+        ("SSAX", 0xFAE1_F002),
+        ("QADD", 0xFA81_F082),
+        ("QSUB", 0xFA81_F0A2),
+        ("QDADD", 0xFA81_F092),
+        ("QDSUB", 0xFA81_F0B2),
+    ];
+    for &(name, op) in unimplemented {
+        let mut cpu = CortexM::new();
+        let mut bus = MockBus::new();
+        cpu.pc = 0x1000;
+        cpu.r0 = 0xDEAD_BEEF;
+        bus.write_u16(0x1000, (op >> 16) as u16).unwrap();
+        bus.write_u16(0x1002, op as u16).unwrap();
+        let cfg = bus.config.clone();
+        let r = cpu.step_internal(&mut bus, &[], &cfg);
+        assert!(r.is_err(), "{name} ({op:08X}) must fault, got {r:?}");
+    }
 }

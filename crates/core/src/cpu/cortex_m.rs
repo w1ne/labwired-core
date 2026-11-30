@@ -4974,6 +4974,17 @@ impl CortexM {
                 Instruction::Sxth { rd, rm } => {
                     pc_increment = self.exec_sxth(rd, rm)?.apply(pc_increment);
                 }
+                Instruction::ExtendB16 {
+                    rd,
+                    rn,
+                    rm,
+                    rotate,
+                    signed,
+                } => {
+                    pc_increment = self
+                        .exec_extend_b16(rd, rn, rm, rotate, signed)?
+                        .apply(pc_increment);
+                }
                 Instruction::ExtendW {
                     rd,
                     rn,

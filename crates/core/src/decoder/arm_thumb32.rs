@@ -965,7 +965,8 @@ pub(super) fn decode_extend_misc_early(h1: u16, h2: u16) -> Option<Instruction> 
     // Register-extend, wide (T2): the plain {S,U}XT{B,H}.W (Rn=0xF) and the
     // extend-and-add {S,U}XTA{B,H}.W (Rn!=0xF).
     //   h1 = 1111 1010 0 op nnnn ; op: 000=SXT(A)H 001=UXT(A)H 100=SXT(A)B
-    //   101=UXT(A)B (010/011 = ..B16, not modeled). nnnn = Rn (0xF = no add).
+    //   101=UXT(A)B, 010=SXT(A)B16 011=UXT(A)B16 (ExtendB16, DSP extension).
+    //   nnnn = Rn (0xF = no add).
     //   h2 = 1111 dddd 10 rr mmmm  (rr = rotate/8).
     // clang emits e.g. `uxth.w r2, ip` = FA1F F28C (extend via high register)
     // and `uxtah r6, r3, r0` = FA13 F680 (4 + path_len). Without this the insn
@@ -976,6 +977,15 @@ pub(super) fn decode_extend_misc_early(h1: u16, h2: u16) -> Option<Instruction> 
         let rm = (h2 & 0xF) as u8;
         let rotate = (((h2 >> 4) & 0x3) * 8) as u8;
         let op = ((h1 >> 4) & 0x7) as u8;
+        if op == 0b010 || op == 0b011 {
+            return Some(Instruction::ExtendB16 {
+                rd,
+                rn,
+                rm,
+                rotate,
+                signed: op == 0b010,
+            });
+        }
         if op == 0b000 || op == 0b001 || op == 0b100 || op == 0b101 {
             return Some(Instruction::ExtendW {
                 rd,

@@ -372,6 +372,19 @@ pub enum Instruction {
         rd: u8,
         rm: u8,
     },
+    /// Dual byte extend, with optional per-halfword add (ARMv7E-M DSP / Armv8-M
+    /// DSP extension): SXTB16 / UXTB16 and SXTAB16 / UXTAB16.
+    /// `rotated = ROR(Rm, rotate)`; the low half takes `rotated[7:0]` and the
+    /// high half `rotated[23:16]`, each sign- or zero-extended to 16 bits, and
+    /// for the accumulate forms (`rn != 0xF`) added to the matching halfword of
+    /// Rn. The two lanes wrap independently; there is no carry between them.
+    ExtendB16 {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        rotate: u8,
+        signed: bool,
+    },
     /// Wide register-extend (T2): {S,U}XT{B,H}.W and the extend-and-add
     /// {S,U}XTA{B,H}.W. `Rd = (Rn==0xF ? 0 : Rn) + extend(ROR(Rm, rotate))`.
     /// `rotate` is 0/8/16/24; `rn`==0xF means the plain extend (no add).
