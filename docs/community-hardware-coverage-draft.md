@@ -266,10 +266,11 @@ void loop() {}
 ### Adafruit ESP32-S3 Feather (PID 5477, 4 MB flash / 2 MB PSRAM)
 
 This is board-depth maintenance for the **ESP32-family rank 1** target, not a
-new silicon pick. Adafruit's live listing on 2026-11-30 shows the selected
-4 MB / 2 MB PSRAM variant at $17.50 and 92 in stock. The local smoke enables
-the NeoPixel supply on GPIO21, sends a red WS2812 frame through the S3 RMT0
-model to GPIO33, and checks both the UART marker and decoded pixel artifact.
+new silicon pick. Adafruit's live listing checked 2026-11-30 05:16 UTC shows
+the selected 4 MB / 2 MB PSRAM variant at $17.50 and 80 in stock. The local
+smoke enables the NeoPixel supply on GPIO21, sends a red WS2812 frame through
+the S3 RMT0 model to GPIO33, and checks both the UART marker and decoded pixel
+artifact.
 It does not claim ROM boot, PSRAM, or physical-board validation.
 
 - [Board scope, copy-paste sketch, and smoke command](../examples/adafruit-feather-esp32s3/README.md)
