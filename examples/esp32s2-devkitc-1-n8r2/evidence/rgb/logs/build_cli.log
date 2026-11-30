@@ -15,7 +15,7 @@ package:   /data/worktrees/legacy-migrated/labwired-hw-onboarding/examples/tier1
 workspace: /data/worktrees/legacy-migrated/labwired-hw-onboarding/Cargo.toml
    Compiling labwired-core v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/core)
    Compiling labwired-loader v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/loader)
-   Compiling labwired-fuzz v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/labwired-fuzz)
    Compiling labwired-gdbstub v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/gdbstub)
+   Compiling labwired-fuzz v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/labwired-fuzz)
    Compiling labwired-cli v0.26.0 (/data/worktrees/legacy-migrated/labwired-hw-onboarding/crates/cli)
-    Finished `dev` profile [optimized + debuginfo] target(s) in 1m 39s
+    Finished `dev` profile [optimized + debuginfo] target(s) in 1m 59s

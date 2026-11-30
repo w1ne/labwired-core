@@ -20,8 +20,6 @@
 //! register storage but does not run a waveform engine; carrier, continuous
 //! and loop modes are not modelled.
 
-use crate::bus::SystemBus;
-use crate::peripherals::esp32s3::gpio::Esp32s3Gpio;
 use crate::peripherals::pad_lines::PadLines;
 use crate::{Bus, CycleClock, Peripheral, PeripheralTickResult, SimResult};
 use std::sync::Arc;
@@ -322,20 +320,6 @@ impl Esp32s2Rmt {
             _ => {}
         }
     }
-
-    /// Borrow the sibling GPIO matrix while this RMT is lent the concrete
-    /// system bus. RMT output is also delivered through `drive_pad_output` so
-    /// board devices observing GPIO pads (such as the onboard WS2812) receive
-    /// the timed edges, not only the internal PadLines wire.
-    fn with_gpio<R>(bus: &mut dyn Bus, f: impl FnOnce(&mut Esp32s3Gpio) -> R) -> Option<R> {
-        let system_bus = bus.as_any_mut()?.downcast_mut::<SystemBus>()?;
-        let index = system_bus.find_peripheral_index_by_name("gpio")?;
-        let gpio = system_bus.peripherals[index]
-            .dev
-            .as_any_mut()?
-            .downcast_mut::<Esp32s3Gpio>()?;
-        Some(f(gpio))
-    }
 }
 
 impl Peripheral for Esp32s2Rmt {
@@ -374,8 +358,10 @@ impl Peripheral for Esp32s2Rmt {
             };
             if !playback.pads_resolved {
                 let signal = self.layout.sig_out0 + channel as u32;
-                let pads = Self::with_gpio(bus, |gpio| gpio.pads_for_output_signal(signal))
-                    .unwrap_or_default();
+                let mut pads = Vec::new();
+                bus.with_peripheral_mut("gpio", &mut |gpio| {
+                    pads = gpio.pads_for_output_signal(signal);
+                });
                 if let Some(playback) = self.playback[channel].as_mut() {
                     playback.pads = pads;
                     playback.pads_resolved = true;
@@ -411,7 +397,7 @@ impl Peripheral for Esp32s2Rmt {
             for (cycle, level) in due_edges {
                 self.lines.set_line_at(channel, level, cycle);
                 if !pads.is_empty() {
-                    Self::with_gpio(bus, |gpio| {
+                    bus.with_peripheral_mut("gpio", &mut |gpio| {
                         for &pad in &pads {
                             gpio.drive_pad_output(pad, level);
                         }

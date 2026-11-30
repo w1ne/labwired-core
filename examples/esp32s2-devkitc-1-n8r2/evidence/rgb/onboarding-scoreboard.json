@@ -13,8 +13,8 @@
     "pass_depth_unknown": 0,
     "pass_claimed_peripherals_total": 3,
     "pass_claimed_peripherals_median": 3,
-    "median_elapsed_ms": 100520,
-    "median_elapsed_seconds": 100.52,
+    "median_elapsed_ms": 122066,
+    "median_elapsed_seconds": 122.066,
     "threshold_seconds": 3600,
     "threshold_met": 1,
     "descriptors_present": null
@@ -39,24 +39,24 @@
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-11-30T06:39:04Z",
-      "finished_at_utc": "2026-11-30T06:40:44Z",
-      "elapsed_seconds": 101,
-      "elapsed_ms": 100520,
+      "started_at_utc": "2026-11-30T08:12:54Z",
+      "finished_at_utc": "2026-11-30T08:14:56Z",
+      "elapsed_seconds": 123,
+      "elapsed_ms": 122066,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 100.08,
-        "build_firmware": 0.037,
-        "run_smoke": 0.367
+        "build_cli": 119.792,
+        "build_firmware": 1.09,
+        "run_smoke": 1.15
       },
       "stages_ms": {
-        "build_cli": 100080,
-        "build_firmware": 37,
-        "run_smoke": 367
+        "build_cli": 119792,
+        "build_firmware": 1090,
+        "run_smoke": 1150
       },
       "firmware_build_script": "examples/esp32s2-devkitc-1-n8r2/build-rgb-firmware.sh",
       "_artifact_path": ".",

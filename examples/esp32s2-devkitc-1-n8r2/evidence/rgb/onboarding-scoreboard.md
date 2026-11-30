@@ -13,8 +13,8 @@
 - pass_depth_unknown: `0/1`
 - pass_claimed_peripherals_total: `3`
 - pass_claimed_peripherals_median: `3`
-- median_elapsed_ms: `100520`
-- median_elapsed_seconds: `100.52`
+- median_elapsed_ms: `122066`
+- median_elapsed_seconds: `122.066`
 - threshold_seconds: `3600`
 - threshold_met: `1/1`
 
@@ -22,4 +22,4 @@
 
 | Target | Status | Run Attempted | Booted | Smoke Passed | Elapsed (ms) | Elapsed (s) | Threshold Met | Smoke Depth | Claimed | Checks | Zero Windows | Failure Stage | Hint | Signature |
 |---|---|---|---|---|---:|---:|---|---|---:|---|---|---|---|---|
-| `esp32s2-devkitc-1-n8r2-rgb` | `pass` | `True` | `yes` | `yes` | `100520` | `100.52` | `True` | `observable` | `3` | `uart_contains` | 0 | `n/a` | n/a | n/a |
+| `esp32s2-devkitc-1-n8r2-rgb` | `pass` | `True` | `yes` | `yes` | `122066` | `122.066` | `True` | `observable` | `3` | `uart_contains` | 0 | `n/a` | n/a | n/a |
