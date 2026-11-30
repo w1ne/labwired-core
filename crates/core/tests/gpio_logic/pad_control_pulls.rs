@@ -231,3 +231,63 @@ fn ra_pfs_pdr_podr_are_the_port_output_flip_flops() {
     let port5 = bus.find_peripheral_index_by_name("port5").unwrap();
     assert_eq!(bus.read_u32(bus.peripherals[port5].base).unwrap(), 0);
 }
+
+/// Teensy 4.1 (`mimxrt1062-teensy41.yaml`): Teensyduino's `pinMode` (cores/teensy4 `digital.c`,
+/// Teensyduino 1.62) clears the pin's GDIR bit, writes its `SW_PAD_CTL_PAD` word
+/// (`DSE(7) | PKE | PUE | PUS(n) | HYS`, PUS 3 = INPUT_PULLUP, 0 = INPUT_PULLDOWN; `DSE(7)` only
+/// for INPUT) and then its `SW_MUX_CTL_PAD` (`5 | 0x10`, GPIO + SION), on the fast GPIO6-9 ports.
+/// GPIO1/6, GPIO2/7 and GPIO4/9 pads are contiguous in IOMUXC; GPIO3/8 is a per-pin table
+/// (`pad_control_offsets`). A floating input must read its pull in PSR.
+#[test]
+fn teensy41_pinmode_pulls_reach_the_fast_gpio_ports() {
+    const IOMUXC: u64 = 0x401F_8000;
+    const DSE7: u32 = 7 << 3;
+    const PKE: u32 = 1 << 12;
+    const PUE: u32 = 1 << 13;
+    const HYS: u32 = 1 << 16;
+    let pullup = DSE7 | PKE | PUE | (3 << 14) | HYS;
+    let pulldown = DSE7 | PKE | PUE | HYS;
+    // (Arduino pin, port, port base, bit, SW_PAD_CTL offset) from core_pins.h (TEENSY41) + imxrt.h
+    let pins: [(u8, &str, u64, u8, u64); 6] = [
+        (21, "gpio6", 0x4200_0000, 27, 0x318), // GPIO_AD_B1_11: CORE slot 1 INT
+        (40, "gpio6", 0x4200_0000, 20, 0x2FC), // GPIO_AD_B1_04
+        (9, "gpio7", 0x4200_4000, 11, 0x358),  // GPIO_B0_11
+        (35, "gpio7", 0x4200_4000, 28, 0x39C), // GPIO_B1_12
+        (33, "gpio9", 0x4200_C000, 7, 0x220),  // GPIO_EMC_07
+        (31, "gpio8", 0x4200_8000, 22, 0x294), // GPIO_EMC_36: GPIO3/8 table
+    ];
+    let mut bus = bus("mimxrt1062-teensy41.yaml");
+    let pin_mode = |bus: &mut SystemBus, port: u64, bit: u8, pad: u64, word: u32| {
+        let gdir = bus.read_u32(port + 4).unwrap();
+        bus.write_u32(port + 4, gdir & !(1 << bit)).unwrap();
+        bus.write_u32(IOMUXC + pad, word).unwrap();
+        bus.write_u32(IOMUXC + pad - 0x1F0, 5 | 0x10).unwrap(); // SW_MUX_CTL = SW_PAD_CTL - 0x1F0
+    };
+    let psr = |bus: &mut SystemBus, port: u64, bit: u8| bus.read_u32(port + 8).unwrap() >> bit & 1;
+    for (d, name, port, bit, pad) in pins {
+        pin_mode(&mut bus, port, bit, pad, DSE7);
+        assert_pad(&mut bus, name, bit, Pull::None, &format!("D{d} INPUT"));
+        pin_mode(&mut bus, port, bit, pad, pullup);
+        assert_eq!(psr(&mut bus, port, bit), 1, "D{d} INPUT_PULLUP reads 1");
+        assert_pad(&mut bus, name, bit, Pull::Up, &format!("D{d} INPUT_PULLUP"));
+        pin_mode(&mut bus, port, bit, pad, pulldown);
+        assert_eq!(psr(&mut bus, port, bit), 0, "D{d} INPUT_PULLDOWN reads 0");
+        assert_pad(
+            &mut bus,
+            name,
+            bit,
+            Pull::Down,
+            &format!("D{d} INPUT_PULLDOWN"),
+        );
+    }
+    // GPIO8 IO28-31 have no pad: nothing in IOMUXC reaches them.
+    assert_pad(&mut bus, "gpio8", 30, Pull::None, "GPIO8 IO30 (no pad)");
+    // The slow alias shares the pad: GPIO3 IO22 sees the same pull-down as GPIO8 IO22.
+    assert_pad(
+        &mut bus,
+        "gpio3",
+        22,
+        Pull::Down,
+        "GPIO3 IO22 (slow alias of D31's pad)",
+    );
+}
