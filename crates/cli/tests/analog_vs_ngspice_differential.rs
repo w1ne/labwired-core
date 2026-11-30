@@ -1151,6 +1151,48 @@ fn nonlinear_devices_match_ngspice_on_the_same_deck() {
     }
 }
 
+/// A user types the documented command from the fixture directory:
+/// `labwired test --script ngspice-enable.yaml`. The bare relative path has an
+/// empty `Path::parent()`, which used to become the manifest's model
+/// directory, so `model: ./rc.cir` resolved from nothing and the run stopped in
+/// configuration before any simulation. An absolute `--script` path hid it.
+#[test]
+fn a_bare_relative_script_path_resolves_the_ngspice_model_from_its_directory() {
+    if !ngspice_available() {
+        return;
+    }
+    let fixture = repo_root().join("crates/wasm/tests/fixtures/flex-mixed-signal");
+    let script = fixture.join("ngspice-enable.yaml");
+    assert!(script.is_file(), "{script:?}");
+    let dir = labwired_cli::test_support::unique_temp_dir("flex-relative-ngspice");
+    std::fs::create_dir_all(&dir).unwrap();
+    let output = Command::new(cli_binary())
+        .current_dir(&fixture)
+        .arg("test")
+        .arg("--script")
+        .arg("ngspice-enable.yaml")
+        .arg("--output-dir")
+        .arg(&dir)
+        .arg("--no-uart-stdout")
+        .env_remove("LABWIRED_API_KEY")
+        .output()
+        .expect("run labwired test");
+    let result: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("result.json")).unwrap()).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert_eq!(result["status"], "pass");
+    assert_eq!(result["stop_reason"], "completed");
+    assert_eq!(result["run_report"]["execution_path"], "flex_portable_wasm");
+    // The external ngspice deck really was loaded from the script directory.
+    assert_eq!(result["run_report"]["models"][1]["adapter"], "ngspice");
+}
+
 #[test]
 fn cli_reports_unsupported_model_parameters_before_running() {
     let dir = labwired_cli::test_support::unique_temp_dir("analog-model-omission");
