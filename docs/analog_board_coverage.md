@@ -13,9 +13,9 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
-- Profiles in `configs/systems/`: **443**
+- Profiles in `configs/systems/`: **444**
 - Covered end to end: **152**
-- Not covered: **291**
+- Not covered: **292**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -35,6 +35,7 @@ None.
 
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
+| `adafruit-feather-esp32s3-4m` | `esp32s3-feather-4m` | 0 |
 | `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
 | `brd2709a` | `efr32mg26` | 0 |
 | `calliope-mini-v1` | `nrf51822` | 0 |
