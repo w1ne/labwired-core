@@ -1,0 +1,40 @@
+{
+  "target_id": "esp32s2-devkitc-1-n8r2-rgb",
+  "status": "pass",
+  "measurement_mode": "smoke",
+  "run_attempted": true,
+  "booted": true,
+  "boot_evidence": {
+    "result_path": "simulation-output/result.json",
+    "instructions": 110000,
+    "stop_reason": "assertions_passed"
+  },
+  "smoke_passed": true,
+  "crate": null,
+  "target_triple": null,
+  "script": "examples/esp32s2-devkitc-1-n8r2/rgb-smoke.yaml",
+  "system": "configs/systems/esp32s2-devkitc-1-n8r2.yaml",
+  "profile": "release",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-11-30T06:39:04Z",
+  "finished_at_utc": "2026-11-30T06:40:44Z",
+  "elapsed_seconds": 101,
+  "elapsed_ms": 100520,
+  "failure_stage": "",
+  "first_error_signature": "",
+  "failure_hint": "",
+  "threshold_seconds": 3600,
+  "threshold_met": true,
+  "stages_seconds": {
+    "build_cli": 100.08,
+    "build_firmware": 0.037,
+    "run_smoke": 0.367
+  },
+  "stages_ms": {
+    "build_cli": 100080,
+    "build_firmware": 37,
+    "run_smoke": 367
+  },
+  "firmware_build_script": "examples/esp32s2-devkitc-1-n8r2/build-rgb-firmware.sh"
+}

@@ -1,0 +1,10 @@
+# GPIO18 routes S2 RMT0's WS2812 red frame to the DevKitC-1 onboard RGB LED.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/esp32s2-devkitc-1-n8r2-rgb.elf"
+  system: "../../configs/systems/esp32s2-devkitc-1-n8r2.yaml"
+limits:
+  max_steps: 8000000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "ESP32S2_DEVKITC_N8R2_RGB_OK"
