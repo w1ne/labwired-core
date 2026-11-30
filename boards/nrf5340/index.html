@@ -5203,10 +5203,28 @@ ERASEALL unprotected. Writes store directly; NVMC write-enable gating and
 <td>SVD register file, erased state; NVMC write gating not modelled</td>
 </tr>
 <tr>
-<td>DCNF, CACHE, SPU, OSC/REG, trim target</td>
+<td>DCNF, SPU, OSC/REG</td>
 <td>various</td>
 <td>⚪ zero stub</td>
-<td>Five bounded placeholders; writes are dropped and reads return zero. Zephyr writes CACHE_S.ENABLE at CACHE + 0x500; omitting the window faults before the banner, while the zero stub passes the survival smoke. Cache enable effects, counters, invalidation and erase are not modeled. FPU_S is an SVD alternate view of DCNF_S at 0x5000_0000, so no separate window is mapped; the fabricated 0x5000_2000 window was removed after Zephyr booted without it.</td>
+<td>Three bounded placeholders; reads return zero and writes are dropped. DCNF behavior, TrustZone enforcement, and oscillator/regulator effects are not modeled.</td>
+</tr>
+<tr>
+<td>CACHE</td>
+<td>0x5000_1000</td>
+<td>⚪ zero stub</td>
+<td>Zephyr writes <code>CACHE_S.ENABLE</code> at +0x500. Omitting the page faults before the banner; the mapped stub drops the write. Cache effects, counters, invalidation, and erase are not modeled.</td>
+</tr>
+<tr>
+<td>IPC_S</td>
+<td>0x5002_A000</td>
+<td>⚪ zero stub</td>
+<td>Zephyr writes <code>RECEIVE_CNF[10]</code> at +0x5B8 during startup. Omitting the page faults before the banner. Channel delivery, event/IRQ routing, GPMEM state, and network-core communication are not modeled.</td>
+</tr>
+<tr>
+<td>FPU_S / DCNF_S</td>
+<td>0x5000_0000</td>
+<td>⚪ shared page</td>
+<td>FPU_S is an SVD alternate view of DCNF_S. The single page is mapped as DCNF; the fabricated 0x5000_2000 FPU window was removed after Zephyr booted without it. Neither DCNF nor FPU register behavior is modeled.</td>
 </tr>
 <tr>
 <td>CTRL-AP</td>
@@ -5229,9 +5247,11 @@ ERASEALL unprotected. Writes store directly; NVMC write-enable gating and
   debugger communication. The external debug-host/AP path is also absent. See
   the <a href="../../coverage/renode-onboarding/attempt-history/nrf5340/2026-11-29-ctrlap-omission-negative-control/">CTRL-AP omission negative control</a>.</li>
 <li><strong>Analog trims</strong> — the FICR trim table and UICR remain erased, and
-  OSCILLATORS/REGULATORS and the trim target remain stubs, so oscillator/radio
-  calibration is absent. This is irrelevant to the digital console path but
-  means RF/analog fidelity is not represented.</li>
+  OSCILLATORS/REGULATORS behavior is not modeled, so oscillator/radio
+  calibration is absent. The <code>0x5002A000</code> page is IPC_S in the vendor SVD; the
+  startup write to <code>RECEIVE_CNF[10]</code> is accepted only by an address-only stub.
+  This is irrelevant to the digital console path but means RF/analog fidelity
+  and IPC behavior are not represented.</li>
 <li>No live <strong>silicon diff</strong> — there is no nRF5340 bench board, so the models are
   validated against real firmware behaviour, not a register capture.</li>
 </ul>
