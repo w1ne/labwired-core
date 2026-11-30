@@ -4785,6 +4785,23 @@ impl CortexM {
                         .exec_simd_add_sub16(rd, rn, rm, op, sub)?
                         .apply(pc_increment);
                 }
+                Instruction::SimdParallel {
+                    rd,
+                    rn,
+                    rm,
+                    op1,
+                    op2,
+                } => {
+                    pc_increment = self
+                        .exec_simd_parallel(rd, rn, rm, op1, op2)?
+                        .apply(pc_increment);
+                }
+                Instruction::SatArith { rd, rn, rm, op } => {
+                    pc_increment = self.exec_sat_arith(rd, rn, rm, op)?.apply(pc_increment);
+                }
+                Instruction::Usad8 { rd, rn, rm, ra } => {
+                    pc_increment = self.exec_usad8(rd, rn, rm, ra)?.apply(pc_increment);
+                }
                 Instruction::Sel { rd, rn, rm } => {
                     pc_increment = self.exec_sel(rd, rn, rm)?.apply(pc_increment);
                 }

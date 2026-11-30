@@ -218,51 +218,49 @@ impl CortexM {
                 self.xpsr |= 1 << 27;
             }
             __pc = PcAdvance::Add4;
-        } else if (h1 & 0xFFF0) == 0xF380 && (h2 & 0x00C0) == 0 {
-            // ARMv7-M USAT without an optional shift.
-            let rn = (h1 & 0xF) as u8;
-            let rd = ((h2 >> 8) & 0xF) as u8;
-            let sat = (h2 & 0x1F) as u32;
-            let source = self.get_register(rn) as i32;
-            let max = if sat == 32 {
-                u32::MAX
-            } else {
-                (1u32 << sat) - 1
-            };
-            let value = if source < 0 {
-                0
-            } else {
-                (source as u32).min(max)
-            };
-            if source < 0 || source as u32 > max {
-                self.xpsr |= 1 << 27;
-            }
-            self.set_register(rd, value);
-            __pc = PcAdvance::Add4;
-        } else if (h1 & 0xFF80) == 0xF300 && (h2 & 0x8000) == 0 {
-            // ARMv7-M SSAT: signed saturate with an optional LSL/ASR shift.
-            // The radio library's RSSI calibration uses it (`ssat r0, #7, r3`).
+        } else if matches!(h1 & 0xFFD0, 0xF300 | 0xF380) && (h2 & 0x8020) == 0 {
+            // SSAT / USAT (T1) and SSAT16 / USAT16 (T1, which reuse the
+            // ASR-with-zero-shift slot). h1 = 1111 0011 0u s0 Rn (u=1 USAT,
+            // s = sh: 0 LSL, 1 ASR), h2 = 0 imm3 Rd imm2 0 sat_imm.
+            let unsigned = (h1 & 0x0080) != 0;
+            let asr = (h1 & 0x20) != 0;
             let rn = (h1 & 0xF) as u8;
             let rd = ((h2 >> 8) & 0xF) as u8;
             let sat_imm = (h2 & 0x1F) as u32;
             let shift = ((((h2 >> 12) & 0x7) << 2) | ((h2 >> 6) & 0x3)) as u32;
-            let asr = (h1 & 0x20) != 0;
-            let raw = self.get_register(rn) as i32;
-            let shifted = if asr {
-                raw >> shift
-            } else {
-                raw.wrapping_shl(shift)
+            let mut q = false;
+            // Saturate a signed value to `bits` (signed) or `sat_imm` bits (unsigned).
+            let mut clamp = |v: i64| -> i64 {
+                let (lo, hi) = if unsigned {
+                    (0i64, (1i64 << sat_imm) - 1)
+                } else {
+                    (-(1i64 << sat_imm), (1i64 << sat_imm) - 1)
+                };
+                let c = v.clamp(lo, hi);
+                q |= c != v;
+                c
             };
-            let bits = sat_imm + 1;
-            let (min, max) = if bits >= 32 {
-                (i32::MIN, i32::MAX)
+            let value = if asr && shift == 0 {
+                // SSAT16 / USAT16: sat_imm is 4 bits; two independent halfwords.
+                if sat_imm > 15 {
+                    self.pending_undef_instruction = true;
+                    return Err(SimulationError::DecodeError(self.pc as u64));
+                }
+                let x = self.get_register(rn);
+                let lo = clamp(x as u16 as i16 as i64) as u16 as u32;
+                let hi = clamp((x >> 16) as u16 as i16 as i64) as u16 as u32;
+                (hi << 16) | lo
             } else {
-                let half = 1i32 << (bits - 1);
-                (-half, half - 1)
+                let raw = self.get_register(rn) as i32 as i64;
+                let shifted = if asr {
+                    raw >> shift
+                } else {
+                    (raw << shift) as i32 as i64
+                };
+                clamp(shifted) as i32 as u32
             };
-            let clamped = shifted.clamp(min, max);
-            self.set_register(rd, clamped as u32);
-            if clamped != shifted {
+            self.set_register(rd, value);
+            if q {
                 self.xpsr |= 1 << 27;
             }
             __pc = PcAdvance::Add4;

@@ -522,6 +522,32 @@ pub enum Instruction {
         op: u8,
         sub: bool,
     },
+    /// Parallel add/subtract, every form not covered by `SimdAddSub8/16`:
+    /// the signed/saturating/halving/unsigned prefixes (`op2`, h2[6:4]:
+    /// 0=S 1=Q 2=SH 4=U 5=UQ 6=UH) on `op1` (h1[6:4]: 0=ADD8 1=ADD16 2=ASX
+    /// 4=SUB8 5=SUB16 6=SAX). S/U forms set APSR.GE per lane.
+    SimdParallel {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        op1: u8,
+        op2: u8,
+    },
+    /// QADD / QDADD / QSUB / QDSUB (`op`: 0..=3). `Rd = sat(Rm +/- sat(Rn or 2*Rn))`,
+    /// setting Q on any saturation.
+    SatArith {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        op: u8,
+    },
+    /// USAD8 (`ra == 0xF`) / USADA8: sum of absolute byte differences (+ Ra).
+    Usad8 {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        ra: u8,
+    },
     Sel {
         rd: u8,
         rn: u8,

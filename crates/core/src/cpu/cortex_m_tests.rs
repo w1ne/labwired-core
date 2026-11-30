@@ -3357,7 +3357,6 @@ fn dsp_recovery_reserved_encodings_remain_unknown() {
         (0xFB31, 0xF022), // reserved op2 bit
         (0xFB21, 0xF042), // reserved op2 bits
         (0xFB61, 0xF002), // SMMLS has no non-accumulating form
-        (0xFB71, 0xF002), // USAD8 is outside this recovery
         (0xFBC1, 0x03E2), // reserved long multiply op2
         (0xFB3D, 0xF002), // SP source
         (0xFB31, 0xFF02), // PC destination
@@ -3372,7 +3371,7 @@ fn dsp_recovery_reserved_encodings_remain_unknown() {
 
 #[test]
 fn dsp_recovery_unknown_multiplies_fault_without_register_or_pc_changes() {
-    for (h1, h2) in [(0xFB71, 0xF002), (0xFB61, 0xF002), (0xFB31, 0xF022)] {
+    for (h1, h2) in [(0xFB61, 0xF002), (0xFB31, 0xF022)] {
         let mut cpu = CortexM::new();
         let mut bus = MockBus::new();
         cpu.r0 = 0xCAFE_BABE;
@@ -5012,24 +5011,15 @@ fn test_sel_per_byte_from_ge() {
 
 #[test]
 fn test_unmodelled_dsp_register_encodings_fault_not_skip() {
-    // DSP register-space encodings the core does not implement must raise an
-    // undefined-instruction error, never be stepped over leaving Rd stale.
-    // Registers: Rd=r0, Rn=r1, Rm=r2 (QADD-family: Rm=r1 first field).
-    let unimplemented: &[(&str, u32)] = &[
-        ("QADD8", 0xFA81_F012),
-        ("SHADD8", 0xFA81_F022),
-        ("UQADD8", 0xFA81_F052),
-        ("UHADD8", 0xFA81_F062),
-        ("SASX", 0xFAA1_F002),
-        ("QASX", 0xFAA1_F012),
-        ("UASX", 0xFAA1_F042),
-        ("SSAX", 0xFAE1_F002),
-        ("QADD", 0xFA81_F082),
-        ("QSUB", 0xFA81_F0A2),
-        ("QDADD", 0xFA81_F092),
-        ("QDSUB", 0xFA81_F0B2),
-    ];
-    for &(name, op) in unimplemented {
+    // Encodings in the FAxx register space that remain unimplemented must
+    // raise an undefined-instruction error, never be stepped over leaving Rd
+    // stale. The three below are reserved: parallel op1 = 011 / 111 and a
+    // prefix of 0b011 in h2[6:4].
+    for (name, op) in [
+        ("op1=011", 0xFAB1_F002u32),
+        ("op1=111", 0xFAF1_F002),
+        ("op2=011", 0xFA81_F032),
+    ] {
         let mut cpu = CortexM::new();
         let mut bus = MockBus::new();
         cpu.pc = 0x1000;
@@ -5040,4 +5030,1793 @@ fn test_unmodelled_dsp_register_encodings_fault_not_skip() {
         let r = cpu.step_internal(&mut bus, &[], &cfg);
         assert!(r.is_err(), "{name} ({op:08X}) must fault, got {r:?}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// DSP SIMD / saturating / multiply audit. Rd=r0, Rn=r1, Rm=r2, Ra=r3
+// (long multiplies: RdLo=r0, RdHi=r4 with r4:r0 = AAAA5555:DEADBEEF initially).
+// Columns: name, opcode, r1, r2, r3, expected r0, expected r4,
+// expected GE (initial GE is 0b0101), expected Q (initially 0).
+// Values are from an independent reference model of the Arm ARM pseudocode
+// (written from memory; the manual was not available).
+// ---------------------------------------------------------------------------
+type DspVector = (&'static str, u32, u32, u32, u32, u32, u32, u32, u32);
+const DSP_VECTORS: &[DspVector] = &[
+    (
+        "SADD8", 0xFA81F002, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x807F80FF, 0xAAAA5555, 10, 0,
+    ),
+    (
+        "SADD8", 0xFA81F002, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFFFF00, 0xAAAA5555, 1, 0,
+    ),
+    (
+        "SADD8", 0xFA81F002, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x108787CC, 0xAAAA5555, 8, 0,
+    ),
+    (
+        "SADD8", 0xFA81F002, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFF00FFFF, 0xAAAA5555, 4, 0,
+    ),
+    (
+        "QADD8", 0xFA81F012, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7F807FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD8", 0xFA81F012, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFFFF00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD8", 0xFA81F012, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x108787CC, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD8", 0xFA81F012, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFF00FFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD8", 0xFA81F022, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x40BF40FF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD8", 0xFA81F022, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFFFF00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD8", 0xFA81F022, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x08C3C3E6, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD8", 0xFA81F022, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFF00FFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UADD8", 0xFA81F042, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x807F80FF, 0xAAAA5555, 4, 0,
+    ),
+    (
+        "UADD8", 0xFA81F042, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFFFF00, 0xAAAA5555, 1, 0,
+    ),
+    (
+        "UADD8", 0xFA81F042, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x108787CC, 0xAAAA5555, 14, 0,
+    ),
+    (
+        "UADD8", 0xFA81F042, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFF00FFFF, 0xAAAA5555, 4, 0,
+    ),
+    (
+        "UQADD8", 0xFA81F052, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x80FF80FF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQADD8", 0xFA81F052, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQADD8", 0xFA81F052, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xFFFFFFCC, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQADD8", 0xFA81F052, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD8", 0xFA81F062, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x40BF407F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD8", 0xFA81F062, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x7F7F7F80, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD8", 0xFA81F062, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x88C3C366, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD8", 0xFA81F062, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x7F807F7F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SADD16", 0xFA91F002, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x817F80FF, 0xAAAA5555, 15, 0,
+    ),
+    (
+        "SADD16", 0xFA91F002, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFF0000, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "SADD16", 0xFA91F002, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x118787CC, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "SADD16", 0xFA91F002, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x0000FFFF, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "QADD16", 0xFA91F012, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7FFF7FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD16", 0xFA91F012, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFF0000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD16", 0xFA91F012, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x118787CC, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD16", 0xFA91F012, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x0000FFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD16", 0xFA91F022, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x40BF407F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD16", 0xFA91F022, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFF0000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD16", 0xFA91F022, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x08C3C3E6, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHADD16", 0xFA91F022, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x0000FFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UADD16", 0xFA91F042, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x817F80FF, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "UADD16", 0xFA91F042, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFF0000, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "UADD16", 0xFA91F042, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x118787CC, 0xAAAA5555, 15, 0,
+    ),
+    (
+        "UADD16", 0xFA91F042, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x0000FFFF, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "UQADD16", 0xFA91F052, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x817F80FF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQADD16", 0xFA91F052, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQADD16", 0xFA91F052, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQADD16", 0xFA91F052, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD16", 0xFA91F062, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x40BF407F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD16", 0xFA91F062, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x7FFF8000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD16", 0xFA91F062, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x88C3C3E6, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHADD16", 0xFA91F062, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x80007FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SASX", 0xFAA1F002, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFF01FF7F, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "SASX", 0xFAA1F002, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x80018000, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "SASX", 0xFAA1F002, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xCD43CE58, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "SASX", 0xFAA1F002, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFEFFFF, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "QASX", 0xFAA1F012, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7FFFFF7F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QASX", 0xFAA1F012, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x80018000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QASX", 0xFAA1F012, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xCD43CE58, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QASX", 0xFAA1F012, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFEFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHASX", 0xFAA1F022, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7F80FFBF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHASX", 0xFAA1F022, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xC000C000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHASX", 0xFAA1F022, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xE6A1E72C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHASX", 0xFAA1F022, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UASX", 0xFAA1F042, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFF01FF7F, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "UASX", 0xFAA1F042, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x80018000, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "UASX", 0xFAA1F042, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xCD43CE58, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "UASX", 0xFAA1F042, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFEFFFF, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "UQASX", 0xFAA1F052, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFF010000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQASX", 0xFAA1F052, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x80018000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQASX", 0xFAA1F052, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xCD430000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQASX", 0xFAA1F052, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFF0000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHASX", 0xFAA1F062, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7F80FFBF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHASX", 0xFAA1F062, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x40004000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHASX", 0xFAA1F062, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x66A1E72C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHASX", 0xFAA1F062, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SSUB8", 0xFAC1F002, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7E8182FD, 0xAAAA5555, 9, 0,
+    ),
+    (
+        "SSUB8", 0xFAC1F002, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x0101FFFE, 0xAAAA5555, 4, 0,
+    ),
+    (
+        "SSUB8", 0xFAC1F002, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x14CF139C, 0xAAAA5555, 11, 0,
+    ),
+    (
+        "SSUB8", 0xFAC1F002, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0101, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "QSUB8", 0xFAC1F012, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7E81827F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB8", 0xFAC1F012, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x8001FFFE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB8", 0xFAC1F012, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x14CF137F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB8", 0xFAC1F012, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0101, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB8", 0xFAC1F022, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x3FC0C17E, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB8", 0xFAC1F022, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x8000FFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB8", 0xFAC1F022, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x0AE7094E, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB8", 0xFAC1F022, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFF0000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USUB8", 0xFAC1F042, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7E8182FD, 0xAAAA5555, 8, 0,
+    ),
+    (
+        "USUB8", 0xFAC1F042, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x0101FFFE, 0xAAAA5555, 11, 0,
+    ),
+    (
+        "USUB8", 0xFAC1F042, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x14CF139C, 0xAAAA5555, 2, 0,
+    ),
+    (
+        "USUB8", 0xFAC1F042, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0101, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "UQSUB8", 0xFAC1F052, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7E000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSUB8", 0xFAC1F052, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x0100FFFE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSUB8", 0xFAC1F052, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x00001300, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSUB8", 0xFAC1F052, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB8", 0xFAC1F062, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x3FC0C1FE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB8", 0xFAC1F062, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x00807F7F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB8", 0xFAC1F062, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x8AE709CE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB8", 0xFAC1F062, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x7F7F8080, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SSUB16", 0xFAD1F002, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7D8181FD, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "SSUB16", 0xFAD1F002, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x0001FFFE, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "SSUB16", 0xFAD1F002, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x13CF129C, 0xAAAA5555, 15, 0,
+    ),
+    (
+        "SSUB16", 0xFAD1F002, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0001, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "QSUB16", 0xFAD1F012, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7D8181FD, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB16", 0xFAD1F012, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x8000FFFE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB16", 0xFAD1F012, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x13CF129C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB16", 0xFAD1F012, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB16", 0xFAD1F022, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x3EC0C0FE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB16", 0xFAD1F022, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x8000FFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB16", 0xFAD1F022, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x09E7094E, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSUB16", 0xFAD1F022, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFF0000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USUB16", 0xFAD1F042, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7D8181FD, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "USUB16", 0xFAD1F042, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x0001FFFE, 0xAAAA5555, 15, 0,
+    ),
+    (
+        "USUB16", 0xFAD1F042, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x13CF129C, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "USUB16", 0xFAD1F042, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0001, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "UQSUB16", 0xFAD1F052, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x7D810000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSUB16", 0xFAD1F052, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x0001FFFE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSUB16", 0xFAD1F052, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x0000129C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSUB16", 0xFAD1F052, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0xFFFE0000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB16", 0xFAD1F062, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x3EC0C0FE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB16", 0xFAD1F062, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x00007FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB16", 0xFAD1F062, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x89E7094E, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSUB16", 0xFAD1F062, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x7FFF8000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SSAX", 0xFAE1F002, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFFFF037D, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "SSAX", 0xFAE1F002, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x7FFF7FFE, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "SSAX", 0xFAE1F002, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x5813CC10, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "SSAX", 0xFAE1F002, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x00000001, 0xAAAA5555, 15, 0,
+    ),
+    (
+        "QSAX", 0xFAE1F012, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFFFF037D, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSAX", 0xFAE1F012, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x80007FFE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSAX", 0xFAE1F012, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x5813CC10, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSAX", 0xFAE1F012, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x00000001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSAX", 0xFAE1F022, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFFFF01BE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSAX", 0xFAE1F022, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0xBFFF3FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSAX", 0xFAE1F022, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x2C09E608, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SHSAX", 0xFAE1F022, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x00000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAX", 0xFAE1F042, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFFFF037D, 0xAAAA5555, 0, 0,
+    ),
+    (
+        "USAX", 0xFAE1F042, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x7FFF7FFE, 0xAAAA5555, 15, 0,
+    ),
+    (
+        "USAX", 0xFAE1F042, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x5813CC10, 0xAAAA5555, 3, 0,
+    ),
+    (
+        "USAX", 0xFAE1F042, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x00000001, 0xAAAA5555, 12, 0,
+    ),
+    (
+        "UQSAX", 0xFAE1F052, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x0000037D, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSAX", 0xFAE1F052, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSAX", 0xFAE1F052, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x0000FFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UQSAX", 0xFAE1F052, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x00000001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSAX", 0xFAE1F062, 0x7F80017E, 0x01FF7F81, 0x00000000, 0xFFFF01BE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSAX", 0xFAE1F062, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x3FFFBFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSAX", 0xFAE1F062, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0xAC09E608, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "UHSAX", 0xFAE1F062, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x00000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD", 0xFA81F082, 0x7FFFFFF0, 0x00000020, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QADD", 0xFA81F082, 0x80000000, 0x00000001, 0x00000000, 0x80000001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD", 0xFA81F082, 0x40000000, 0x40000000, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QADD", 0xFA81F082, 0x00000005, 0x00000007, 0x00000000, 0x0000000C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QADD", 0xFA81F082, 0xC0000000, 0x90000000, 0x00000000, 0x80000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QDADD", 0xFA81F092, 0x7FFFFFF0, 0x00000020, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QDADD", 0xFA81F092, 0x80000000, 0x00000001, 0x00000000, 0x80000001, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QDADD", 0xFA81F092, 0x40000000, 0x40000000, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QDADD", 0xFA81F092, 0x00000005, 0x00000007, 0x00000000, 0x00000011, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QDADD", 0xFA81F092, 0xC0000000, 0x90000000, 0x00000000, 0x80000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QSUB", 0xFA81F0A2, 0x7FFFFFF0, 0x00000020, 0x00000000, 0x80000030, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB", 0xFA81F0A2, 0x80000000, 0x00000001, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QSUB", 0xFA81F0A2, 0x40000000, 0x40000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB", 0xFA81F0A2, 0x00000005, 0x00000007, 0x00000000, 0x00000002, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QSUB", 0xFA81F0A2, 0xC0000000, 0x90000000, 0x00000000, 0xD0000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QDSUB", 0xFA81F0B2, 0x7FFFFFF0, 0x00000020, 0x00000000, 0x80000021, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QDSUB", 0xFA81F0B2, 0x80000000, 0x00000001, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QDSUB", 0xFA81F0B2, 0x40000000, 0x40000000, 0x00000000, 0xC0000001, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "QDSUB", 0xFA81F0B2, 0x00000005, 0x00000007, 0x00000000, 0xFFFFFFFD, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "QDSUB", 0xFA81F0B2, 0xC0000000, 0x90000000, 0x00000000, 0x10000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAD8", 0xFB71F002, 0x7F80017E, 0x01FF7F81, 0x00000000, 0x0000017E, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USADA8", 0xFB713002, 0x7F80017E, 0x01FF7F81, 0x00000100, 0x0000027E, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAD8", 0xFB71F002, 0x8000FFFF, 0x7FFF0001, 0x00000000, 0x000002FD, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USADA8", 0xFB713002, 0x8000FFFF, 0x7FFF0001, 0x00000100, 0x000003FD, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAD8", 0xFB71F002, 0x12ABCD34, 0xFEDCBA98, 0x00000000, 0x00000194, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USADA8", 0xFB713002, 0x12ABCD34, 0xFEDCBA98, 0x00000100, 0x00000294, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAD8", 0xFB71F002, 0xFFFF0000, 0x0001FFFF, 0x00000000, 0x000003FB, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USADA8", 0xFB713002, 0xFFFF0000, 0x0001FFFF, 0x00000100, 0x000004FB, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SSAT", 0xF3010000, 0x00000123, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810000, 0x00000123, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011000,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811000,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C0,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C0,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210000, 0x00000123, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10000, 0x00000123, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010007, 0x00000123, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810007, 0x00000123, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011007,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811007,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C7,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000024,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C7,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000024,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "SSAT16", 0xF3210007, 0x00000123, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10007, 0x00000123, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF301000F, 0x00000123, 0x00000000, 0x00000000, 0x00000123, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAT", 0xF381000F, 0x00000123, 0x00000000, 0x00000000, 0x00000123, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF301100F,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00001230,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_LSL4",
+        0xF381100F,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00001230,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100CF,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000024,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100CF,
+        0x00000123,
+        0x00000000,
+        0x00000000,
+        0x00000024,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "SSAT16", 0xF321000F, 0x00000123, 0x00000000, 0x00000000, 0x00000123, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAT16", 0xF3A1000F, 0x00000123, 0x00000000, 0x00000000, 0x00000123, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SSAT", 0xF3010000, 0xFFFFFE00, 0x00000000, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810000, 0xFFFFFE00, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011000,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811000,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C0,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C0,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210000, 0xFFFFFE00, 0x00000000, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10000, 0xFFFFFE00, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010007, 0xFFFFFE00, 0x00000000, 0x00000000, 0xFFFFFF80, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810007, 0xFFFFFE00, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011007,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0xFFFFFF80,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811007,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C7,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFC0,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C7,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210007, 0xFFFFFE00, 0x00000000, 0x00000000, 0xFFFFFF80, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10007, 0xFFFFFE00, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF301000F, 0xFFFFFE00, 0x00000000, 0x00000000, 0xFFFFFE00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAT", 0xF381000F, 0xFFFFFE00, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF301100F,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0xFFFFE000,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_LSL4",
+        0xF381100F,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100CF,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFC0,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100CF,
+        0xFFFFFE00,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF321000F, 0xFFFFFE00, 0x00000000, 0x00000000, 0xFFFFFE00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAT16", 0xF3A1000F, 0xFFFFFE00, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010000, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810000, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011000,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811000,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C0,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C0,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210000, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x0000FFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10000, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010007, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810007, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011007,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFF0,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811007,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C7,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C7,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210007, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x007FFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10007, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x007F0000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF301000F, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x00007FFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF381000F, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x00007FFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF301100F,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFF0,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_LSL4",
+        0xF381100F,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100CF,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x00007FFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100CF,
+        0x7FFFFFFF,
+        0x00000000,
+        0x00000000,
+        0x00007FFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF321000F, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x7FFFFFFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAT16", 0xF3A1000F, 0x7FFFFFFF, 0x00000000, 0x00000000, 0x7FFF0000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010000, 0x80000000, 0x00000000, 0x00000000, 0xFFFFFFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810000, 0x80000000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011000,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811000,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C0,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0xFFFFFFFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C0,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210000, 0x80000000, 0x00000000, 0x00000000, 0xFFFF0000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10000, 0x80000000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010007, 0x80000000, 0x00000000, 0x00000000, 0xFFFFFF80, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810007, 0x80000000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011007,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811007,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C7,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0xFFFFFF80,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C7,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210007, 0x80000000, 0x00000000, 0x00000000, 0xFF800000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10007, 0x80000000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF301000F, 0x80000000, 0x00000000, 0x00000000, 0xFFFF8000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF381000F, 0x80000000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF301100F,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "USAT_LSL4",
+        0xF381100F,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        0,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100CF,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0xFFFF8000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100CF,
+        0x80000000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF321000F, 0x80000000, 0x00000000, 0x00000000, 0x80000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAT16", 0xF3A1000F, 0x80000000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010000, 0x0010F000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810000, 0x0010F000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011000,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811000,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C0,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C0,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00000000,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210000, 0x0010F000, 0x00000000, 0x00000000, 0x0000FFFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10000, 0x0010F000, 0x00000000, 0x00000000, 0x00000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF3010007, 0x0010F000, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF3810007, 0x0010F000, 0x00000000, 0x00000000, 0x0000007F, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF3011007,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF3811007,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100C7,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100C7,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x0000007F,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF3210007, 0x0010F000, 0x00000000, 0x00000000, 0x0010FF80, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT16", 0xF3A10007, 0x0010F000, 0x00000000, 0x00000000, 0x00100000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT", 0xF301000F, 0x0010F000, 0x00000000, 0x00000000, 0x00007FFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "USAT", 0xF381000F, 0x0010F000, 0x00000000, 0x00000000, 0x00007FFF, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SSAT_LSL4",
+        0xF301100F,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00007FFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_LSL4",
+        0xF381100F,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00007FFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT_ASR3",
+        0xF32100CF,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00007FFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "USAT_ASR3",
+        0xF3A100CF,
+        0x0010F000,
+        0x00000000,
+        0x00000000,
+        0x00007FFF,
+        0xAAAA5555,
+        5,
+        1,
+    ),
+    (
+        "SSAT16", 0xF321000F, 0x0010F000, 0x00000000, 0x00000000, 0x0010F000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "USAT16", 0xF3A1000F, 0x0010F000, 0x00000000, 0x00000000, 0x00100000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMUAD", 0xFB21F002, 0x80008000, 0x80008000, 0x70000000, 0x80000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMLAD", 0xFB213002, 0x80008000, 0x80008000, 0x70000000, 0xF0000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMUSD", 0xFB41F002, 0x80008000, 0x80008000, 0x70000000, 0x00000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSD", 0xFB413002, 0x80008000, 0x80008000, 0x70000000, 0x70000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLALD", 0xFBC104C2, 0x80008000, 0x80008000, 0x70000000, 0x5EADBEEF, 0xAAAA5556, 5, 0,
+    ),
+    (
+        "SMLSLD", 0xFBD104C2, 0x80008000, 0x80008000, 0x70000000, 0xDEADBEEF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUADX", 0xFB21F012, 0x80008000, 0x80008000, 0x70000000, 0x80000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMLADX", 0xFB213012, 0x80008000, 0x80008000, 0x70000000, 0xF0000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMUSDX", 0xFB41F012, 0x80008000, 0x80008000, 0x70000000, 0x00000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSDX", 0xFB413012, 0x80008000, 0x80008000, 0x70000000, 0x70000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLALDX", 0xFBC104D2, 0x80008000, 0x80008000, 0x70000000, 0x5EADBEEF, 0xAAAA5556, 5, 0,
+    ),
+    (
+        "SMLSLDX", 0xFBD104D2, 0x80008000, 0x80008000, 0x70000000, 0xDEADBEEF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMUL", 0xFB51F002, 0x80008000, 0x80008000, 0x70000000, 0x3FFF8000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLA", 0xFB513002, 0x80008000, 0x80008000, 0x70000000, 0xAFFF8000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLS", 0xFB613002, 0x80008000, 0x80008000, 0x70000000, 0x30007FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMULR", 0xFB51F012, 0x80008000, 0x80008000, 0x70000000, 0x3FFF8000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLAR", 0xFB513012, 0x80008000, 0x80008000, 0x70000000, 0xAFFF8000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLSR", 0xFB613012, 0x80008000, 0x80008000, 0x70000000, 0x30008000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F002, 0x80008000, 0x80008000, 0x70000000, 0x40000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113002, 0x80008000, 0x80008000, 0x70000000, 0xB0000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMULxy", 0xFB11F012, 0x80008000, 0x80008000, 0x70000000, 0x40000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113012, 0x80008000, 0x80008000, 0x70000000, 0xB0000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMULxy", 0xFB11F022, 0x80008000, 0x80008000, 0x70000000, 0x40000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113022, 0x80008000, 0x80008000, 0x70000000, 0xB0000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMULxy", 0xFB11F032, 0x80008000, 0x80008000, 0x70000000, 0x40000000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113032, 0x80008000, 0x80008000, 0x70000000, 0xB0000000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMULWy", 0xFB31F002, 0x80008000, 0x80008000, 0x70000000, 0x3FFFC000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313002, 0x80008000, 0x80008000, 0x70000000, 0xAFFFC000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMULWy", 0xFB31F012, 0x80008000, 0x80008000, 0x70000000, 0x3FFFC000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313012, 0x80008000, 0x80008000, 0x70000000, 0xAFFFC000, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMUAD", 0xFB21F002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xFFFF8001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAD", 0xFB213002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xFFFF7F01, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUSD", 0xFB41F002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x80017FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSD", 0xFB413002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x80017EFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLALD", 0xFBC104C2, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xDEAD3EF0, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSLD", 0xFBD104C2, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x5EAF3EEE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUADX", 0xFB21F012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xFFFF8001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLADX", 0xFB213012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xFFFF7F01, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUSDX", 0xFB41F012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x80017FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSDX", 0xFB413012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x80017EFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLALDX", 0xFBC104D2, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xDEAD3EF0, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSLDX", 0xFBD104D2, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x5EAF3EEE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMUL", 0xFB51F002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF7FFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLA", 0xFB513002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF7EFF, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLS", 0xFB613002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xC0007F00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMULR", 0xFB51F012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF8000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLAR", 0xFB513012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF7F00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLSR", 0xFB613012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xC0007F00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xC0008000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xC0007F00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xC0008000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0xC0007F00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F022, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF0001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113022, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFEFF01, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F032, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF0001, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113032, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFEFF01, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULWy", 0xFB31F002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF4000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313002, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF3F00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULWy", 0xFB31F012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF4000, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313012, 0x7FFF8000, 0x7FFF7FFF, 0xFFFFFF00, 0x3FFF3F00, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUAD", 0xFB21F002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEA4017, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAD", 0xFB213002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEA401C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUSD", 0xFB41F002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x0013C6B7, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSD", 0xFB413002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x0013C6BC, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLALD", 0xFBC104C2, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xDE97FF06, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSLD", 0xFBD104C2, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xDEC185A6, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUADX", 0xFB21F012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x006040C8, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLADX", 0xFB213012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x006040CD, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUSDX", 0xFB41F012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x005FD390, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSDX", 0xFB413012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x005FD395, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLALDX", 0xFBC104D2, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xDF0DFFB7, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSLDX", 0xFBD104D2, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xDF0D927F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMUL", 0xFB51F002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3BEC, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLA", 0xFB513002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3BF1, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLS", 0xFB613002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x0014C418, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMULR", 0xFB51F012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3BEC, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLAR", 0xFB513012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3BF1, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLSR", 0xFB613012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x0014C419, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFFF0367, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFFF036C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x00600A2C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x00600A31, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F022, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x0000369C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113022, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x000036A1, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F032, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3CB0, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113032, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3CB5, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULWy", 0xFB31F002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x0000369E, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313002, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0x000036A3, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULWy", 0xFB31F012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3BEC, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313012, 0x1234ABCD, 0xFEDC0003, 0x00000005, 0xFFEB3BF1, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUAD", 0xFB21F002, 0x0003FFFD, 0x00020004, 0x80000000, 0xFFFFFFFA, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAD", 0xFB213002, 0x0003FFFD, 0x00020004, 0x80000000, 0x7FFFFFFA, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMUSD", 0xFB41F002, 0x0003FFFD, 0x00020004, 0x80000000, 0xFFFFFFEE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSD", 0xFB413002, 0x0003FFFD, 0x00020004, 0x80000000, 0x7FFFFFEE, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMLALD", 0xFBC104C2, 0x0003FFFD, 0x00020004, 0x80000000, 0xDEADBEE9, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSLD", 0xFBD104C2, 0x0003FFFD, 0x00020004, 0x80000000, 0xDEADBEDD, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUADX", 0xFB21F012, 0x0003FFFD, 0x00020004, 0x80000000, 0x00000006, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLADX", 0xFB213012, 0x0003FFFD, 0x00020004, 0x80000000, 0x80000006, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMUSDX", 0xFB41F012, 0x0003FFFD, 0x00020004, 0x80000000, 0xFFFFFFEE, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSDX", 0xFB413012, 0x0003FFFD, 0x00020004, 0x80000000, 0x7FFFFFEE, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMLALDX", 0xFBC104D2, 0x0003FFFD, 0x00020004, 0x80000000, 0xDEADBEF5, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLSLDX", 0xFBD104D2, 0x0003FFFD, 0x00020004, 0x80000000, 0xDEADBEDD, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMUL", 0xFB51F002, 0x0003FFFD, 0x00020004, 0x80000000, 0x00000008, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLA", 0xFB513002, 0x0003FFFD, 0x00020004, 0x80000000, 0x80000008, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLS", 0xFB613002, 0x0003FFFD, 0x00020004, 0x80000000, 0x7FFFFFF7, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMULR", 0xFB51F012, 0x0003FFFD, 0x00020004, 0x80000000, 0x00000008, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLAR", 0xFB513012, 0x0003FFFD, 0x00020004, 0x80000000, 0x80000008, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMMLSR", 0xFB613012, 0x0003FFFD, 0x00020004, 0x80000000, 0x7FFFFFF8, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F002, 0x0003FFFD, 0x00020004, 0x80000000, 0xFFFFFFF4, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113002, 0x0003FFFD, 0x00020004, 0x80000000, 0x7FFFFFF4, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMULxy", 0xFB11F012, 0x0003FFFD, 0x00020004, 0x80000000, 0xFFFFFFFA, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113012, 0x0003FFFD, 0x00020004, 0x80000000, 0x7FFFFFFA, 0xAAAA5555, 5, 1,
+    ),
+    (
+        "SMULxy", 0xFB11F022, 0x0003FFFD, 0x00020004, 0x80000000, 0x0000000C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113022, 0x0003FFFD, 0x00020004, 0x80000000, 0x8000000C, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULxy", 0xFB11F032, 0x0003FFFD, 0x00020004, 0x80000000, 0x00000006, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAxy", 0xFB113032, 0x0003FFFD, 0x00020004, 0x80000000, 0x80000006, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULWy", 0xFB31F002, 0x0003FFFD, 0x00020004, 0x80000000, 0x0000000F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313002, 0x0003FFFD, 0x00020004, 0x80000000, 0x8000000F, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMULWy", 0xFB31F012, 0x0003FFFD, 0x00020004, 0x80000000, 0x00000007, 0xAAAA5555, 5, 0,
+    ),
+    (
+        "SMLAWy", 0xFB313012, 0x0003FFFD, 0x00020004, 0x80000000, 0x80000007, 0xAAAA5555, 5, 0,
+    ),
+];
+
+#[test]
+fn test_dsp_simd_saturating_multiply_vectors() {
+    let mut failures = Vec::new();
+    for &(name, op, r1, r2, r3, e0, e4, ge, q) in DSP_VECTORS {
+        let mut cpu = CortexM::new();
+        let mut bus = MockBus::new();
+        cpu.pc = 0x1000;
+        cpu.r0 = 0xDEAD_BEEF;
+        cpu.r1 = r1;
+        cpu.r2 = r2;
+        cpu.r3 = r3;
+        cpu.r4 = 0xAAAA_5555;
+        cpu.set_ge(0b0101);
+        cpu.xpsr &= !(1 << 27);
+        bus.write_u16(0x1000, (op >> 16) as u16).unwrap();
+        bus.write_u16(0x1002, op as u16).unwrap();
+        let cfg = bus.config.clone();
+        if let Err(e) = cpu.step_internal(&mut bus, &[], &cfg) {
+            failures.push(format!(
+                "{name} {op:08X} r1={r1:08X} r2={r2:08X}: error {e:?}"
+            ));
+            continue;
+        }
+        let got_q = (cpu.xpsr >> 27) & 1;
+        if cpu.r0 != e0 || cpu.r4 != e4 || cpu.get_ge() != ge || got_q != q {
+            failures.push(format!(
+                "{name} {op:08X} r1={r1:08X} r2={r2:08X} r3={r3:08X}: \
+                 got r0={:08X} r4={:08X} ge={:04b} q={got_q}, want r0={e0:08X} r4={e4:08X} ge={ge:04b} q={q}",
+                cpu.r0,
+                cpu.r4,
+                cpu.get_ge()
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+#[test]
+fn test_sel_after_parallel_add_uses_ge() {
+    // UADD8 sets GE per byte; SEL then selects per byte (the strlen idiom),
+    // here after a Q-less halving form that must NOT disturb GE.
+    let mut cpu = CortexM::new();
+    let mut bus = MockBus::new();
+    cpu.pc = 0x1000;
+    cpu.r1 = 0x0000_FF01;
+    cpu.r2 = 0x0000_0100; // carry out in byte 1 only (0xFF + 0x01)
+    run_test_instr(&mut cpu, &mut bus, 0xFA81_F042, true); // UADD8 r0, r1, r2
+    assert_eq!(cpu.get_ge(), 0b0010);
+    cpu.r3 = 0x1111_1111;
+    cpu.r4 = 0x2222_2222;
+    run_test_instr(&mut cpu, &mut bus, 0xFA81_F062, true); // UHADD8 r0, r1, r2
+    assert_eq!(cpu.get_ge(), 0b0010, "UHADD8 must leave GE alone");
+    run_test_instr(&mut cpu, &mut bus, 0xFAA3_F584, true); // SEL r5, r3, r4
+    assert_eq!(cpu.r5, 0x2222_1122);
 }
