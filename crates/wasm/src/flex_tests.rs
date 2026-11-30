@@ -3208,14 +3208,12 @@ fn heypcb_ntc_ngspice_browser_receipt_pins_its_solver_and_traces() {
         receipt["core_commit"],
         "3a6d673bae60cedc13ffebb37d61911c17a05160"
     );
-    for digest in ["host_module_sha256"] {
-        let value = receipt[digest].as_str().unwrap();
-        assert_eq!(value.len(), 64, "{digest}");
-        assert!(
-            value.bytes().all(|byte| byte.is_ascii_hexdigit()),
-            "{digest}"
-        );
-    }
+    let host_digest = receipt["host_module_sha256"].as_str().unwrap();
+    assert_eq!(host_digest.len(), 64, "host_module_sha256");
+    assert!(
+        host_digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "host_module_sha256"
+    );
     assert_eq!(receipt["ngspice_assets"]["ngspice.mjs"]["bytes"], 80_959);
     assert_eq!(
         receipt["ngspice_assets"]["ngspice.wasm"]["bytes"],
