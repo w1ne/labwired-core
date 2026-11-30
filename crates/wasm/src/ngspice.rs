@@ -54,9 +54,12 @@ fn source_pin_from_json(
         .sources
         .iter()
         .filter(|source| source.model_id == config.id);
-    let Some(source) = matches.next() else {
-        return Ok(None);
-    };
+    let source = matches.next().ok_or_else(|| {
+        format!(
+            "co-sim model '{}' ngspice callback source pins do not include this model",
+            config.id
+        )
+    })?;
     if matches.next().is_some() {
         return Err(format!(
             "co-sim model '{}' ngspice callback has duplicate source pins",
@@ -299,6 +302,14 @@ step_ns: 100000
         assert!(source_pin_from_json(&config(), "not-json")
             .unwrap_err()
             .contains("invalid JSON"));
+        let missing_source = serde_json::json!({
+            "schema_version": 1,
+            "sources": [],
+        })
+        .to_string();
+        assert!(source_pin_from_json(&config(), &missing_source)
+            .unwrap_err()
+            .contains("do not include this model"));
         let unsupported_schema = serde_json::json!({
             "schema_version": 2,
             "sources": [source],
