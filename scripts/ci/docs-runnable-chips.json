@@ -378,6 +378,12 @@
       "expect": "TIER1",
       "note": "Board variant of esp32s3; runs the same TIER1 image."
     },
+    "esp32s3-feather-4m": {
+      "how": "example",
+      "script": "examples/adafruit-feather-esp32s3/rgb-smoke.yaml",
+      "expect": "1/1 checks",
+      "note": "Adafruit ESP32-S3 Feather product 5477 (4 MB flash / 2 MB PSRAM). The committed firmware smoke asserts RMT0 completion; the onboarding verifier separately checks the decoded red WS2812 frame."
+    },
     "stm32f401cdu6": {
       "how": "committed",
       "firmware": "tests/fixtures/stm32f401cdu6-blackpill-demo.elf",

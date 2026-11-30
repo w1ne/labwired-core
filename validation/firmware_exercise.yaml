@@ -467,6 +467,14 @@ chips:
     advanced_dead: []
     shim: []
 
+  - id: esp32s3-feather-4m
+    arch: xtensa-lx7
+    headline: "Narrow Adafruit ESP32-S3 Feather product 5477 profile over the shared esp32s3 model, with no beyond-rubric content claimed: the local fast-boot smoke asserts UART0 completion and decodes one red NeoPixel frame from RMT0 (examples/adafruit-feather-esp32s3/evidence/rgb); it does not exercise Arduino startup, PSRAM, the GPIO21 power gate, or physical board rails. The inherited family shims remain listed on the esp32s3 entry."
+    functional: []
+    advanced_unit_only: []
+    advanced_dead: []
+    shim: []
+
   # ── STM32 F1/F4 batch: the F103 BluePill and the F4 family. F401 and F407
   # ── have tier-1 rows; F405 does not appear in tier1-matrix.json at all, so
   # ── its entry is the only record of what firmware actually runs on it.
