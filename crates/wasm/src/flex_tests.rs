@@ -2462,6 +2462,10 @@ fn check_heypcb_tmp117(
         source_map["library_asset_id"]
     );
     assert_eq!(
+        source_map["library_asset_id"],
+        "pcb:github-heypcb-esp32-sensors-1--boards-tmp117"
+    );
+    assert_eq!(
         import["discovery"]["list"]["matching_candidate"],
         "esp32-s3-devkitc-1-n16r8"
     );

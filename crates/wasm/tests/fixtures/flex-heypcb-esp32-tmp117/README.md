@@ -25,7 +25,7 @@ The importer PCB nets agree with the source map and the Flex binding:
 | `SNS_INT` | U4.3, U3.7, R6.2 | Explicitly unsupported; no TMP117 alert comparator |
 | `IO48` | U3.25, R4.1 | Named `user_led_drive`; the model observes digital logic state only |
 
-The handoff uses the Library asset ID already recorded in `source-map.json`. Library owns discovery, indexing, import and browser launch; this core fixture owns generic portable build/run evidence and Flex ports. The receipt does not claim a public Library click/Run path. The pinned project has no original firmware, and the portable Rust-to-Wasm behavior program remains distinct from the detailed target alternative.
+The handoff uses Library asset ID `pcb:github-heypcb-esp32-sensors-1--boards-tmp117`, also recorded in `source-map.json`, at the same pinned source revision. Library owns discovery, indexing, import and browser launch; this core fixture owns generic portable build/run evidence and Flex ports. The receipt does not claim a public Library click/Run path. The pinned project has no original firmware, and the portable Rust-to-Wasm behavior program remains distinct from the detailed target alternative.
 
 ## Model
 

@@ -45,6 +45,6 @@
       "user_led_state": "source.D1.logic_state"
     }
   },
-  "library_asset_id": "heypcb:HeyPCB/esp32-sensors-1:boards/tmp117/kicad/esp32_tmp117",
+  "library_asset_id": "pcb:github-heypcb-esp32-sensors-1--boards-tmp117",
   "detailed_target_alternative": "The generic descriptor reports esp32-s3-devkitc-1-n16r8 as runnable and simulator_runnable. This Flex fixture does not select that path; the pinned source contains no original board firmware."
 }

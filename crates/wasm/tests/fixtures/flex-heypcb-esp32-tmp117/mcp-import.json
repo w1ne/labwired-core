@@ -80,7 +80,7 @@
     }
   },
   "flex_handoff": {
-    "library_asset_id": "heypcb:HeyPCB/esp32-sensors-1:boards/tmp117/kicad/esp32_tmp117",
+    "library_asset_id": "pcb:github-heypcb-esp32-sensors-1--boards-tmp117",
     "library_owner": "unified Asset Library lane",
     "flex_owner": "LabWired Core generic portable runtime and traces",
     "manifest": "system.yaml",
