@@ -277,6 +277,37 @@ It does not claim ROM boot, PSRAM, or physical-board validation.
 - [Live Adafruit availability and pin-map receipt](../examples/adafruit-feather-esp32s3/evidence/vendor-status.md)
 - [Committed local smoke evidence](../examples/adafruit-feather-esp32s3/evidence/rgb/)
 
+### Adafruit ESP32-S3 Reverse TFT Feather (PID 5691)
+
+ESP32 remains demand rank 1 (38% of reported MCU use); this board-specific
+profile adds the onboard ST7789 controller on SPI2/FSPI. The exact Adafruit
+listing is out of stock, while DigiKey lists manufacturer part 5691 as active
+and in stock. The smoke checks three RGB565 color blocks in the simulated
+controller framebuffer and includes a wrong-D/C negative control. It does not
+claim the physical glass crop, orientation, power switching, or backlight.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/adafruit-feather-esp32s3-reverse-tft/README.md)
+- [Live Adafruit and DigiKey status receipt](../examples/adafruit-feather-esp32s3-reverse-tft/vendor-status.md)
+- [Committed UART and display artifact evidence](../examples/adafruit-feather-esp32s3-reverse-tft/evidence/)
+
+```cpp
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
+#include <SPI.h>
+
+Adafruit_ST7789 display(7, 39, 40);  // CS, D/C, reset
+void setup() {
+  pinMode(21, OUTPUT); digitalWrite(21, HIGH);  // TFT/STEMMA power
+  pinMode(45, OUTPUT); digitalWrite(45, HIGH); // TFT backlight
+  SPI.begin(36, 37, 35, 7);                    // SCK, MISO, MOSI, CS
+  display.init(135, 240);
+  display.setRotation(3);
+  display.fillScreen(ST77XX_BLACK);
+  display.fillRect(8, 8, 32, 24, ST77XX_RED);
+}
+void loop() {}
+```
+
 ```cpp
 #include <Adafruit_NeoPixel.h>
 
