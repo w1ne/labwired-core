@@ -10467,24 +10467,26 @@
       "script": "examples/renode-onboarding/stm32wba52-smoke.yaml",
       "system": "configs/systems/onboarding/stm32wba52.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-21T03:07:28Z",
-      "finished_at_utc": "2026-11-21T03:16:36Z",
-      "elapsed_seconds": 548,
-      "elapsed_ms": 547784,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-11-30T09:40:29Z",
+      "finished_at_utc": "2026-11-30T09:43:37Z",
+      "elapsed_seconds": 188,
+      "elapsed_ms": 187584,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 512.469,
-        "build_firmware": 23.353,
-        "run_smoke": 11.88
+        "build_cli": 181.303,
+        "build_firmware": 5.335,
+        "run_smoke": 0.902
       },
       "stages_ms": {
-        "build_cli": 512469,
-        "build_firmware": 23353,
-        "run_smoke": 11880
+        "build_cli": 181303,
+        "build_firmware": 5335,
+        "run_smoke": 902
       },
       "_artifact_path": "stm32wba52",
       "zero_answering_windows": [],
