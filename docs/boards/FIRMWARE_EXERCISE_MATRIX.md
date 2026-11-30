@@ -325,6 +325,10 @@ _Board variant of the esp32s3 die: same configure_xtensa_esp32s3 wiring and the 
 
 _Narrow DevKitC-1 v1.1 N16R8 board profile over the esp32s3 die, with no beyond-rubric content of its own: its register-level firmware starts one SENS ADC1 one-shot conversion on GPIO4 / ADC1_CH3 and asserts code 2047 for the centered 1650 mV input (the ADC rubric cell and the family shims stay as listed on the esp32s3 entry). The local analog model is deterministic; no noise, calibration or attenuation curve is modelled._
 
+### `esp32s3-feather-4m`
+
+_Narrow Adafruit ESP32-S3 Feather product 5477 profile over the shared esp32s3 model, with no beyond-rubric content claimed: the local fast-boot smoke asserts UART0 completion and decodes one red NeoPixel frame from RMT0 (examples/adafruit-feather-esp32s3/evidence/rgb); it does not exercise Arduino startup, PSRAM, the GPIO21 power gate, or physical board rails. The inherited family shims remain listed on the esp32s3 entry._
+
 ### `stm32f103`
 
 _Drives 10 rubric classes via its tier-1 fixture, and the nightly J1939 monitor drives bxCAN1 end to end (per-SA BAM reassembly + engine-speed decode); AFIO and DBGMCU are exercised by the PR-gated Zephyr hello (pinctrl remap, debug-init) and PWR by the Arduino startup; beyond the rubric, the shared CRC engine's always-run coverage is the H563 bench oracle (h563_conformance.rs:144) plus IDR-width masking (crc.rs:204), and the F103 polynomial is additionally pinned by the sim-only thumb oracle (stm32f1_exec_oracle.rs:300) and the conformance digest, which CI skips without its prebuilt ELF — while WWDG is an inert shim rather than a dead model, and the USB-device and BKP windows also resolve to zero stubs._
