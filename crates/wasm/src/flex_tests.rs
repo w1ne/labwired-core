@@ -3206,7 +3206,7 @@ fn heypcb_ntc_ngspice_browser_receipt_pins_its_solver_and_traces() {
     assert_eq!(receipt["browser"], "149.0.7827.55");
     assert_eq!(
         receipt["core_commit"],
-        "3a6d673bae60cedc13ffebb37d61911c17a05160"
+        "d34fb84d903493d65dc18d003a6224b1311a4184"
     );
     let host_digest = receipt["host_module_sha256"].as_str().unwrap();
     assert_eq!(host_digest.len(), 64, "host_module_sha256");

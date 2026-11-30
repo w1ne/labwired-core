@@ -505,7 +505,7 @@
   "status": "passed",
   "execution_path": "flex_portable_wasm",
   "cpu_emulation": false,
-  "core_commit": "3a6d673bae60cedc13ffebb37d61911c17a05160",
+  "core_commit": "d34fb84d903493d65dc18d003a6224b1311a4184",
   "host_module_sha256": "1d692d5ca196d5461ec3dedf5417f31e7b1cad003c13072bdf8edfa719f4fbfc",
   "ngspice_assets": {
     "ngspice.mjs": {
