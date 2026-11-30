@@ -511,7 +511,10 @@ impl SystemBus {
         let peripheral = self.find_peripheral_index(addr).ok_or_else(|| {
             anyhow::anyhow!("motor '{motor}': {role} pin '{label}' has no GPIO peripheral")
         })?;
-        Ok(ResolvedPin { peripheral, bit })
+        Ok(ResolvedPin {
+            peripheral,
+            bit: self.motor_pad_number(peripheral, addr, bit),
+        })
     }
 
     fn resolve_motor_input(
@@ -526,7 +529,26 @@ impl SystemBus {
         let peripheral = self.find_peripheral_index(addr).ok_or_else(|| {
             anyhow::anyhow!("motor '{motor}': {role} pin '{label}' has no GPIO peripheral")
         })?;
-        Ok(ResolvedPin { peripheral, bit })
+        Ok(ResolvedPin {
+            peripheral,
+            bit: self.motor_pad_number(peripheral, addr, bit),
+        })
+    }
+
+    /// Convert a register-local bit to the pad number expected by the motor's
+    /// live-pad input and output methods. The owning peripheral publishes the
+    /// mapping; do not identify GPIO models by concrete type or pin spelling.
+    fn motor_pad_number(&self, peripheral: usize, addr: u64, register_bit: u8) -> u8 {
+        let owner = &self.peripherals[peripheral];
+        let offset = addr - owner.base;
+        owner
+            .dev
+            .gpio_register_banks()
+            .iter()
+            .find(|bank| {
+                (offset == bank.input || offset == bank.output) && register_bit < bank.pad_count
+            })
+            .map_or(register_bit, |bank| bank.first_pad + register_bit)
     }
 
     /// The PWM output snapshot of the peripheral at `index`, or `None` when it

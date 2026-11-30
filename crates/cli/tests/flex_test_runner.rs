@@ -1890,7 +1890,9 @@ fn a_seconds_long_run_of_a_microsecond_analog_model_keeps_its_whole_series() {
 fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
     let fixture = fixtures_root().join("flex-heypcb-led-art-arcade-invader");
     let source_map = json(&fixture.join("source-map.json"));
+    let mcp_import = json(&fixture.join("mcp-import.json"));
     let native = json(&fixture.join("native.json"));
+    let browser = json(&fixture.join("browser.json"));
     assert_eq!(source_map["source"]["repository"], "HeyPCB/led-art");
     assert_eq!(
         source_map["source"]["revision"],
@@ -1898,17 +1900,169 @@ fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
     );
     assert_eq!(source_map["source"]["asset"], "boards/arcade-invader");
     assert_eq!(source_map["source"]["license_spdx"], "CERN-OHL-S-2.0");
+    assert_eq!(
+        mcp_import["source"]["repository"],
+        source_map["source"]["repository"]
+    );
+    assert_eq!(
+        mcp_import["source"]["revision"],
+        source_map["source"]["revision"]
+    );
+    assert_eq!(mcp_import["source"]["asset"], source_map["source"]["asset"]);
+    assert_eq!(
+        mcp_import["source"]["license_spdx"],
+        source_map["source"]["license_spdx"]
+    );
+    assert_eq!(
+        mcp_import["source"]["license_git_blob"],
+        source_map["source"]["files"]["license_git_blob"]
+    );
+    assert_eq!(
+        native["source"]["import_receipt_sha256"],
+        sha256(&fixture.join("mcp-import.json"))
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["source_url"],
+        "https://raw.githubusercontent.com/HeyPCB/led-art/b0830dcfa3f71c409e9784fa784b9c6864a6ff12/boards/arcade-invader/kicad/art_arcade_invader.kicad_sch"
+    );
+    assert_eq!(
+        mcp_import["imports"]["pcb"]["source_url"],
+        "https://raw.githubusercontent.com/HeyPCB/led-art/b0830dcfa3f71c409e9784fa784b9c6864a6ff12/boards/arcade-invader/kicad/art_arcade_invader.kicad_pcb"
+    );
     for key in ["repository", "revision", "asset", "license_spdx"] {
         assert_eq!(source_map["source"][key], native["source"][key]);
     }
+    assert_eq!(
+        mcp_import["discovery"]["list"]["matching_candidate"],
+        "ch32v003f4p6"
+    );
+    assert_eq!(mcp_import["discovery"]["describe"]["runnable"], false);
+    assert_eq!(
+        mcp_import["discovery"]["describe"]["toolchains"],
+        serde_json::json!([])
+    );
+    assert_eq!(mcp_import["part_knowledge"]["query"], "XL-2020RGBC-2812B");
+    assert_eq!(mcp_import["part_knowledge"]["outcome"], "NOT_FOUND");
+    assert_eq!(mcp_import["part_knowledge"]["catalogPart"], Value::Null);
+    assert_eq!(
+        mcp_import["part_knowledge"]["model_mapping_is_not_part_knowledge"],
+        true
+    );
+    assert_eq!(mcp_import["imports"]["schematic"]["ok"], true);
+    assert_eq!(mcp_import["imports"]["schematic"]["mode"], "twin_ready");
+    assert_eq!(mcp_import["imports"]["schematic"]["twin_buildable"], true);
+    assert_eq!(mcp_import["imports"]["schematic"]["mapping_count"], 54);
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["status"],
+        "mapped"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["value"],
+        "CH32V003F4P6"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["catalog_type"],
+        "ch32v003f4p6"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["R3"]["value"],
+        "33"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["D1"]["catalog_type"],
+        "neopixel"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["D1"]["value"],
+        "XL-2020RGBC-2812B"
+    );
+    assert_eq!(mcp_import["imports"]["pcb"]["ok"], true);
+    assert_eq!(mcp_import["imports"]["pcb"]["mode"], "twin_ready");
+    assert_eq!(mcp_import["imports"]["pcb"]["twin_buildable"], true);
+    assert_eq!(mcp_import["imports"]["pcb"]["mapping_count"], 54);
+    assert_eq!(mcp_import["imports"]["pcb"]["board_file"]["components"], 54);
+    assert_eq!(
+        mcp_import["scope"]["original_target_firmware_executed"],
+        false
+    );
+    assert_eq!(mcp_import["scope"]["saved_labwired_project_created"], false);
     assert_eq!(source_map["import_handoff"]["data_endpoint"], "U1.PC6");
+    assert_eq!(
+        source_map["import_handoff"]["imported_data_path"],
+        mcp_import["imports"]["schematic"]["data_path"]
+    );
+    assert_eq!(
+        source_map["import_handoff"]["imported_data_path"],
+        serde_json::json!(["U1.PC6", "R3.1", "R3.2", "D1.DIN"])
+    );
     assert_eq!(source_map["flex_binding"]["port_signal"], "source.U1.PC6");
     assert_eq!(source_map["flex_binding"]["sink_signal"], "source.U1.PC6");
-
+    assert_eq!(
+        source_map["flex_binding"]["path_abstraction"],
+        "ideal_boolean; source resistor R3 is transparent to digital edges"
+    );
+    assert_eq!(browser["status"], "passed");
+    assert_eq!(browser["runtime"], "WasmFlexTestRun");
+    assert_eq!(browser["cpu_emulation"], false);
+    assert_eq!(
+        browser["source"]["repository"],
+        source_map["source"]["repository"]
+    );
+    assert_eq!(
+        browser["source"]["revision"],
+        source_map["source"]["revision"]
+    );
+    assert_eq!(
+        browser["source"]["license_spdx"],
+        source_map["source"]["license_spdx"]
+    );
+    assert_eq!(
+        browser["source"]["files"]["license_git_blob"],
+        source_map["source"]["files"]["license_git_blob"]
+    );
+    assert_eq!(
+        browser["source"]["import_receipt_sha256"],
+        native["source"]["import_receipt_sha256"]
+    );
+    assert_eq!(
+        browser["source"]["imported_data_path"],
+        source_map["import_handoff"]["imported_data_path"]
+    );
+    assert_eq!(
+        browser["system_sha256"],
+        native["source"]["manifest_sha256"]
+    );
+    assert_eq!(
+        browser["source_map_sha256"],
+        sha256(&fixture.join("source-map.json"))
+    );
     for (case, script_name, expected_result, expected_pixels, expected_lit_pixels) in [
         ("positive", "test-positive.yaml", 21, 21, 2),
         ("negative", "test-negative.yaml", 0, 21, 0),
     ] {
+        assert_eq!(browser["cases"][case]["status"], "pass");
+        assert_eq!(
+            browser["cases"][case]["entry_result"],
+            native[case]["entry_result"]
+        );
+        assert_eq!(browser["cases"][case]["time_ns"], native[case]["time_ns"]);
+        assert_eq!(
+            browser["cases"][case]["digital_edges"],
+            native[case]["digital_edges"]
+        );
+        assert_eq!(browser["cases"][case]["trace_channel"], "source.U1.PC6");
+        assert_eq!(
+            browser["cases"][case]["trace_port_names"],
+            serde_json::json!(["led_data"])
+        );
+        assert_eq!(
+            browser["cases"][case]["pixels_decoded"],
+            native[case]["pixels_decoded"]
+        );
+        assert_eq!(
+            browser["cases"][case]["lit_pixels"],
+            native[case]["lit_pixels"]
+        );
         let dir = unique_dir(&format!("heypcb-invader-{case}"));
         let vcd = dir.join("led-data.vcd");
         let output = run(

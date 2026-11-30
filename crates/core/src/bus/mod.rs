@@ -457,6 +457,8 @@ pub struct SystemBus {
     /// `memory_regions`. Checked after `ram`/`flash`, before peripherals.
     pub extra_mem: Vec<LinearMemory>,
     pub peripherals: Vec<PeripheralEntry>,
+    /// The lab's shared nRF air, also visible from members without a radio.
+    pub(crate) lab_nrf_air: Option<crate::peripherals::nrf52::radio::VirtualAirBus>,
     /// Debugger-only register schemas for NATIVE peripherals, keyed by
     /// peripheral name. Populated from a chip YAML's optional
     /// `config.debug_schema` path.

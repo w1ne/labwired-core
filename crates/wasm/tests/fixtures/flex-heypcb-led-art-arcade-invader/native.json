@@ -4,7 +4,8 @@
     "revision": "b0830dcfa3f71c409e9784fa784b9c6864a6ff12",
     "asset": "boards/arcade-invader",
     "license_spdx": "CERN-OHL-S-2.0",
-    "manifest_sha256": "3baac62f9232475dd71f8415f068ba94a7050d4e5ccdc3690437f3d42a7f9765",
+    "manifest_sha256": "54dafe75a805a330fdfe4804b12f0ecc148e7600f3871816e99c376ff784287e",
+    "import_receipt_sha256": "e46effc5e8018481d63c4cf4a13b5a1a070a331a5bf33223431e793b12b2d451",
     "firmware_sha256": "acab7e5facadacbd48ce7f3f577e6a975a2c52f01be787ebc81f6ccd7647ed8d"
   },
   "positive": {
