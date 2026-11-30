@@ -1532,3 +1532,28 @@ cosim_models:
         .expect("analog routes bind with a manifest clock");
     assert_eq!(sim.cosim.as_ref().unwrap().cpu_hz(), chip.cpu_hz / 2);
 }
+
+#[test]
+fn browser_analog_adapter_reports_unsupported_model_parameters() {
+    let error = attach_error(
+        r#"
+name: wasm-analog-model-coverage
+chip: stm32f401
+cosim_models:
+  - id: vendor_circuit
+    adapter: analog
+    step_ns: 100000
+    config:
+      netlist_text: |
+        V1 in 0 dc 1
+        R1 in out 1k
+        D1 out 0 vendor
+        .model vendor D(IS=2n XTI=3)
+      probes: { out: "v(out)" }
+"#,
+    );
+    assert!(
+        error.contains("vendor_circuit") && error.contains("XTI") && error.contains("ngspice"),
+        "{error}"
+    );
+}
