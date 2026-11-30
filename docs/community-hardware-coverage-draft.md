@@ -263,6 +263,43 @@ void setup() {
 void loop() {}
 ```
 
+### Adafruit ESP32-S3 Feather (PID 5477, 4 MB flash / 2 MB PSRAM)
+
+This is board-depth maintenance for the **ESP32-family rank 1** target, not a
+new silicon pick. Adafruit's live listing checked 2026-11-30 05:16 UTC shows
+the selected 4 MB / 2 MB PSRAM variant at $17.50 and 80 in stock. The local
+smoke enables the NeoPixel supply on GPIO21, sends a red WS2812 frame through
+the S3 RMT0 model to GPIO33, and checks both the UART marker and decoded pixel
+artifact.
+It does not claim ROM boot, PSRAM, or physical-board validation.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/adafruit-feather-esp32s3/README.md)
+- [Live Adafruit availability and pin-map receipt](../examples/adafruit-feather-esp32s3/evidence/vendor-status.md)
+- [Committed local smoke evidence](../examples/adafruit-feather-esp32s3/evidence/rgb/)
+
+```cpp
+#include <Adafruit_NeoPixel.h>
+
+constexpr int kPixelPower = 21;
+constexpr int kPixelData = 33;
+Adafruit_NeoPixel pixel(1, kPixelData, NEO_GRB + NEO_KHZ800);
+
+void setup() {
+  pinMode(kPixelPower, OUTPUT);
+  digitalWrite(kPixelPower, HIGH);
+  pixel.begin();
+  pixel.setPixelColor(0, pixel.Color(255, 0, 0));
+  pixel.show();
+}
+
+void loop() {}
+```
+
+The MAX17048, battery charger and path, STEMMA QT power and I2C path, native
+USB, RF, PSRAM, modeled power rails, and GPIO21 electrical gating remain outside
+this smoke. `system`, `rtc_cntl_stub`, and `efuse_stub` remain declaration
+placeholders; the test does not access them.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280
