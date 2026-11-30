@@ -410,6 +410,12 @@ WAIVED: dict[str, str] = {
         "the Arduino matrix row. Same LX7 map as esp32s2, for which no Xtensa "
         "perf-spin build exists, so no throughput claim is made for this part."
     ),
+    "esp32s3-feather-4m": (
+        "Adafruit Feather board SKU on the ESP32-S3 LX7 die, with the same "
+        "0x42000000 flash and 0x3FC88000 RAM map as esp32s3. The silicon-level "
+        "esp32s3 fixture is not a board-specific Feather measurement, so this "
+        "SKU has no separate throughput claim."
+    ),
     "mspm0g3507": (
         "LP-MSPM0G3507 is a narrow UART0 smoke profile, not a representative "
         "throughput workload. CI has no perf-spin fixture linked for its "
