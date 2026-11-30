@@ -11,9 +11,10 @@
 //! and the 16-entry FIFO. A scan completes on the software-trigger write; ADC
 //! acquisition latency, calibration physics, averaging noise, interrupts,
 //! DMA, and internal temperature/battery/test-mux sources are not modelled.
-//! Scans require the HAL startup delay fields ISODLY and RESETDLY set to 0x3FF,
-//! plus CFG.CLKSEL=HFRC_24MHZ and each enabled slot's TRKCYC >= 32 (37 total
-//! cycles), avoiding data from settings invalidated by silicon errata.
+//! Scans require CFG.CLKSEL=HFRC_24MHZ and each enabled slot's TRKCYC >= 32 (37
+//! total cycles), honoring the documented ADC errata. CALCTRL.ISODLY and
+//! RESETDLY are retained as ordinary registers; the HAL sets them to 0x3FF to
+//! reduce startup latency, but they do not gate scans.
 
 use crate::{Peripheral, SimResult};
 use std::collections::VecDeque;
@@ -28,7 +29,6 @@ const OFF_SWT: u64 = 0x08;
 const OFF_SLOT0CFG: u64 = 0x0C;
 const OFF_FIFO: u64 = 0x38;
 const OFF_FIFOPR: u64 = 0x3C;
-const OFF_CALCTRL: u64 = 0x118;
 
 const CFG_ADCEN: u32 = 1 << 0;
 const CFG_DFIFORDEN: u32 = 1 << 12;
@@ -38,9 +38,6 @@ const CFG_TRIGSEL_SOFTWARE: u32 = 0b111 << CFG_TRIGSEL_SHIFT;
 const CFG_CLKSEL_SHIFT: u32 = 24;
 const CFG_CLKSEL_MASK: u32 = 0b11 << CFG_CLKSEL_SHIFT;
 const CFG_CLKSEL_HFRC_24MHZ: u32 = 0b10 << CFG_CLKSEL_SHIFT;
-const CALCTRL_ISODLY_MASK: u32 = 0x3FF << 10;
-const CALCTRL_RESETDLY_MASK: u32 = 0x3FF;
-const CALCTRL_REQUIRED: u32 = CALCTRL_ISODLY_MASK | CALCTRL_RESETDLY_MASK;
 
 const SLOT_ENABLE: u32 = 1 << 0;
 const SLOT_CHANNEL_SHIFT: u32 = 8;
@@ -117,7 +114,6 @@ impl Apollo4Adc {
         if self.cfg & CFG_ADCEN == 0
             || self.cfg & CFG_TRIGSEL_MASK != CFG_TRIGSEL_SOFTWARE
             || self.cfg & CFG_CLKSEL_MASK != CFG_CLKSEL_HFRC_24MHZ
-            || self.word(OFF_CALCTRL) & CALCTRL_REQUIRED != CALCTRL_REQUIRED
         {
             return;
         }
@@ -295,7 +291,6 @@ mod tests {
         let mut adc = Apollo4Adc::new();
         assert!(adc.set_adc_channel_input(0, 595));
         adc.write_u32(OFF_CFG, VALID_CFG).unwrap();
-        adc.write_u32(OFF_CALCTRL, CALCTRL_REQUIRED).unwrap();
         adc.write_u32(OFF_SLOT0CFG, TRACKED_SLOT0).unwrap();
 
         let sample = trigger(&mut adc);
@@ -305,30 +300,25 @@ mod tests {
     }
 
     #[test]
-    fn invalid_clock_and_tracking_time_do_not_produce_samples() {
+    fn errata_clock_and_tracking_constraints_apply_but_startup_delays_do_not_gate_scans() {
         let mut adc = Apollo4Adc::new();
         assert!(adc.set_adc_channel_input(0, 595));
         adc.write_u32(OFF_CFG, VALID_CFG).unwrap();
         adc.write_u32(OFF_SLOT0CFG, TRACKED_SLOT0).unwrap();
-        adc.write_u32(OFF_SWT, SW_TRIGGER_KEY).unwrap();
-        assert_eq!(
-            adc.read_u32(OFF_FIFO).unwrap(),
+        assert_ne!(
+            trigger(&mut adc) & 0x000F_FFFF,
             0,
-            "startup delays are required"
+            "zeroed CALCTRL startup delays do not prevent a conversion"
         );
 
-        adc.write_u32(OFF_CALCTRL, CALCTRL_REQUIRED).unwrap();
         adc.write_u32(OFF_CFG, VALID_CFG & !CFG_CLKSEL_MASK)
             .unwrap();
-        adc.write_u32(OFF_SWT, SW_TRIGGER_KEY).unwrap();
-        assert_eq!(adc.read_u32(OFF_FIFO).unwrap(), 0);
+        assert_eq!(trigger(&mut adc), 0, "the unsupported clock is rejected");
 
         adc.write_u32(OFF_CFG, VALID_CFG).unwrap();
-        adc.write_u32(OFF_CALCTRL, CALCTRL_REQUIRED).unwrap();
         adc.write_u32(OFF_SLOT0CFG, SLOT_ENABLE | (31 << SLOT_TRACKING_SHIFT))
             .unwrap();
-        adc.write_u32(OFF_SWT, SW_TRIGGER_KEY).unwrap();
-        assert_eq!(adc.read_u32(OFF_FIFO).unwrap(), 0);
+        assert_eq!(trigger(&mut adc), 0, "tracking below 32 is rejected");
     }
 
     #[test]
@@ -338,7 +328,6 @@ mod tests {
         assert!(!adc.set_adc_channel_input(8, 500));
         assert!(adc.set_adc_channel_input(7, 1250));
         adc.write_u32(OFF_CFG, VALID_CFG).unwrap();
-        adc.write_u32(OFF_CALCTRL, CALCTRL_REQUIRED).unwrap();
         adc.write_u32(OFF_SLOT0CFG, TRACKED_SLOT0 | (7 << SLOT_CHANNEL_SHIFT))
             .unwrap();
         let sample = trigger(&mut adc);

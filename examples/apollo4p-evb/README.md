@@ -52,10 +52,11 @@ checks each circuit against an independent equation, then checks the 12-bit
 FIFO result reached through the board's ADC pad map.
 
 The supported software-scan path requires CFG.CLKSEL=HFRC_24MHZ and
-CALCTRL.ISODLY=CALCTRL.RESETDLY=0x3FF, as set by the Ambiq HAL on wake, plus
 SLnCFG.TRKCYC >= 0x20 (37 total tracking cycles), matching the Apollo4 Plus
-errata restrictions. Conversion time, calibration physics, interrupts, DMA
-and internal ADC sources are outside this model's scope.
+errata restrictions. The HAL sets CALCTRL.ISODLY and CALCTRL.RESETDLY to
+0x3FF to reduce startup latency; those values do not gate conversion. Conversion
+time, calibration physics, interrupts, DMA and internal ADC sources are outside
+this model's scope.
 
 ## Build and run
 

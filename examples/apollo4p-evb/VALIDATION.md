@@ -27,7 +27,7 @@ block's `DAXICTRL` with `DAXIREADY`).
 | Non-GPIO `FNCSEL` (UART0 on GPIO60/47) | **executed, not routed** | stored; the GPIO block does not drive such a pin, the console model does not depend on it |
 | GPIO interrupts | **not modelled** | `INTnSTAT` changes only by software `SET`/`CLR` |
 | GPADC external ADCSE0..7 inputs, 12/10/8-bit quantization, software-triggered slots and FIFO | co-simulation tested | `cosim_apollo4p_evb_analog::apollo4p_evb_ntc_and_diode_solve_and_reach_adc_fifo_end_to_end`; generic NTC and diode decks solve and their FIFO codes match the 1.19 V reference calculation |
-| GPADC conversion timing/calibration physics, averaging noise, interrupts, DMA, internal sources | **not modelled** | The model requires HAL startup delay values in CALCTRL but returns a result synchronously on software trigger; only the external single-ended path is covered |
+| GPADC conversion timing/calibration physics, averaging noise, interrupts, DMA, internal sources | **not modelled** | The model returns a result synchronously on software trigger; CALCTRL startup delay values do not gate its conversion; only the external single-ended path is covered |
 | Determinism (same inputs → same output) | smoke-tested | three runs: identical `uart.log`, final PC and cycle count |
 | Instruction support for this firmware | audited | `unsupported_instruction_audit.sh`: 200,000 instructions, 0 unsupported |
 | Stock Zephyr v3.7.0 `samples/hello_world` (`apollo4p_evb`, AmbiqSuite HAL via hal_ambiq) | smoke-tested | `zephyr-hello.yaml` 2/2 checks, 3,000,000 steps: `*** Booting Zephyr OS build v3.7.0 ***`, `Hello World! apollo4p_evb/apollo4p`; `firmware_survival::test_apollo4p_evb_zephyr_survival` |
