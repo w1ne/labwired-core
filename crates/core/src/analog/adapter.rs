@@ -429,7 +429,9 @@ impl AnalogCosimAdapter {
     /// operating point and seed the trace with it.
     pub fn from_netlist(netlist: &str, cfg: &AnalogConfig) -> Result<Self, AnalogError> {
         let circuit = parse_netlist(netlist)?;
-        Self::from_circuit(circuit, cfg)
+        let mut adapter = Self::from_circuit(circuit, cfg)?;
+        adapter.source_pin = Some(CosimSourcePin::spice_netlist_inline(netlist));
+        Ok(adapter)
     }
 
     fn from_circuit(circuit: Circuit, cfg: &AnalogConfig) -> Result<Self, AnalogError> {
@@ -599,7 +601,7 @@ impl AnalogCosimAdapter {
             time_ns: 0,
             step_index: 0,
             sample_scratch: vec![0.0; sample_width],
-            source_pin: Some(CosimSourcePin::spice_netlist_inline(netlist)),
+            source_pin: None,
         };
         adapter.register_channels();
         adapter.record_sample();

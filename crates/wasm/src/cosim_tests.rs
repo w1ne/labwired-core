@@ -1533,7 +1533,6 @@ cosim_models:
     assert_eq!(sim.cosim.as_ref().unwrap().cpu_hz(), chip.cpu_hz / 2);
 }
 
-
 #[test]
 fn browser_analog_adapter_reports_unsupported_model_parameters() {
     let error = attach_error(
