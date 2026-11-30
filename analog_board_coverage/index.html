@@ -4954,9 +4954,9 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
-<li>Profiles in <code>configs/systems/</code>: <strong>442</strong></li>
-<li>Covered end to end: <strong>151</strong></li>
-<li>Not covered: <strong>291</strong></li>
+<li>Profiles in <code>configs/systems/</code>: <strong>444</strong></li>
+<li>Covered end to end: <strong>152</strong></li>
+<li>Not covered: <strong>292</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -4980,8 +4980,8 @@ the generic decks can reach without new routing.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>apollo4p-evb</code></td>
-<td><code>amap42kp</code></td>
+<td><code>adafruit-feather-esp32s3-4m</code></td>
+<td><code>esp32s3-feather-4m</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -5002,6 +5002,11 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>cc2538dk</code></td>
 <td><code>cc2538sf53</code></td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td><code>ch32v307v-evt-r1</code></td>
+<td><code>ch32v307vct6</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -6475,6 +6480,11 @@ the generic decks can reach without new routing.</p>
 <td><code>adxl345-sensor-lab</code></td>
 <td><code>stm32f103</code></td>
 <td><code>crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>apollo4p-evb</code></td>
+<td><code>amap42kp</code></td>
+<td><code>crates/core/tests/analog/cosim_apollo4p_evb_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>arduino-leonardo</code></td>
