@@ -316,6 +316,7 @@ static DESCRIPTORS: &[(&str, &[u8])] = &[
     ("nrf5340/dppic_s.yaml", packed!("nrf5340/dppic_s.yaml")),
     ("nrf5340/ficr_s.yaml", packed!("nrf5340/ficr_s.yaml")),
     ("nrf5340/gpiote0_s.yaml", packed!("nrf5340/gpiote0_s.yaml")),
+    ("nrf5340/ipc_s.yaml", packed!("nrf5340/ipc_s.yaml")),
     (
         "nrf5340/oscillators_s.yaml",
         packed!("nrf5340/oscillators_s.yaml"),

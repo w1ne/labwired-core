@@ -1338,6 +1338,7 @@ impl SystemBus {
         use crate::peripherals::components::QuectelBg770a;
         use crate::peripherals::nrf52::radio::Nrf52Radio;
         use crate::peripherals::uart::Uart;
+        self.lab_nrf_air = Some(nrf_air.clone());
         let medium = nrf_air.medium_slot();
         let mut joined = false;
         for entry in &mut self.peripherals {
@@ -1378,6 +1379,15 @@ impl SystemBus {
             }
         }
         joined
+    }
+
+    /// Read the air actually bound to the radio, not the process-global trace.
+    /// A lab member without a radio can still inspect its shared lab air.
+    pub fn nrf_air(&self) -> Option<&crate::peripherals::nrf52::radio::VirtualAirBus> {
+        self.peripherals
+            .iter()
+            .find_map(|entry| entry.dev.nrf_air())
+            .or(self.lab_nrf_air.as_ref())
     }
 
     /// True if any Quectel BG770A modem stream is attached (needs lab AirBus).
