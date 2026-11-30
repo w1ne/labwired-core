@@ -4086,6 +4086,7 @@ fn test_wide_ram_store_observation_is_explicit_and_exact() {
 #[test]
 fn test_flash_boot_alias_read_and_write() {
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash: LinearMemory::new_erased(256, 0x0800_0000),
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -4230,6 +4231,7 @@ fn h5_flash_bus(gate: bool) -> SystemBus {
     // Erased state is all-ones; the gate's not-erased check keys off this.
     flash.data.iter_mut().for_each(|b| *b = 0xFF);
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash,
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -4540,6 +4542,7 @@ fn h5_rww_bus(gate: bool) -> SystemBus {
     let mut flash = LinearMemory::new_erased((2 * h5::BANK_SIZE) as usize, h5::FLASH_BASE);
     flash.data.iter_mut().for_each(|b| *b = 0xFF);
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash,
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -4840,6 +4843,7 @@ fn rww_gate_off_same_bank_erase_succeeds_silently() {
 #[test]
 fn test_peripheral_range_index_lookup() {
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash: LinearMemory::new_erased(256, 0x0800_0000),
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -5013,6 +5017,7 @@ fn test_execute_dma_copy_request() {
 #[test]
 fn test_dma_tick_executes_copy_and_raises_irq() {
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash: LinearMemory::new_erased(256, 0x0800_0000),
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,

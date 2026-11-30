@@ -489,6 +489,10 @@ pub trait MachineTrait: Send {
         _cellular: crate::network::SimMqttFabric,
     ) {
     }
+    /// nRF air visible to this node, if attached or modeled.
+    fn nrf_air(&self) -> Option<&crate::peripherals::nrf52::radio::VirtualAirBus> {
+        None
+    }
     /// Move this machine's BLE controllers onto `air` (a world's private BLE
     /// medium). Default no-op for mocks.
     fn attach_ble_air(&mut self, _air: crate::peripherals::ble_air::BleAirBus) {}
@@ -675,6 +679,10 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
         cellular: crate::network::SimMqttFabric,
     ) {
         self.bus.attach_lab_air(node_id, nrf, ble, cellular);
+    }
+
+    fn nrf_air(&self) -> Option<&crate::peripherals::nrf52::radio::VirtualAirBus> {
+        self.bus.nrf_air()
     }
 
     fn attach_ble_air(&mut self, air: crate::peripherals::ble_air::BleAirBus) {
@@ -962,6 +970,25 @@ impl World {
         let hz = *self.node_hz.get(id)?;
         let cycles = self.machines.get(id)?.total_cycles();
         Some((u128::from(cycles) * 1_000_000_000 / u128::from(hz)) as u64)
+    }
+
+    /// Snapshot each distinct nRF air visible to this world exactly once.
+    /// Each medium retains its own recent-first order. Independent media have
+    /// no common packet timestamp, so order their groups by node ID.
+    pub fn nrf_air_trace_snapshot(&self) -> Vec<crate::peripherals::nrf52::radio::AirFrameTrace> {
+        let mut nodes: Vec<_> = self.machines.iter().collect();
+        nodes.sort_by_key(|(id, _)| *id);
+        let mut seen: Vec<&crate::peripherals::nrf52::radio::VirtualAirBus> = Vec::new();
+        let mut frames = Vec::new();
+        for (_, machine) in nodes {
+            if let Some(air) = machine.nrf_air() {
+                if !seen.iter().any(|previous| previous.shares_trace_with(air)) {
+                    frames.extend(air.trace_snapshot());
+                    seen.push(air);
+                }
+            }
+        }
+        frames
     }
 
     /// The world's private BLE air, if it has one.
