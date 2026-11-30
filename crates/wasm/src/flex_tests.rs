@@ -17,6 +17,8 @@ const HEYPCB_LDR_SOURCE_MAP: &str =
     include_str!("../tests/fixtures/flex-heypcb-esp32-ldr/source-map.json");
 const HEYPCB_LDR_BROWSER: &str =
     include_str!("../tests/fixtures/flex-heypcb-esp32-ldr/browser.json");
+const HEYPCB_NTC_BROWSER_NGSPICE: &str =
+    include_str!("../tests/fixtures/flex-heypcb-esp32-ntc/browser-ngspice.json");
 const HEYPCB_LDR_FIRMWARE: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/firmware.wasm");
 const HEYPCB_LDR_FIRMWARE_SOURCE: &[u8] =
@@ -3189,4 +3191,175 @@ fn flex_browser_script_receipt_covers_every_script_and_matches_the_shared_runner
         suspended_steps >= 13,
         "the receipt must include the endless-`main` scripts"
     );
+}
+
+/// The ngspice Chromium receipt runs the pinned NTC network through the same
+/// portable Flex firmware and records its exact netlist, source project,
+/// nanosecond instruments, unsupported-temperature refusal, and runtime
+/// scope. The browser host hash and solver assets make the run reproducible.
+#[test]
+fn heypcb_ntc_ngspice_browser_receipt_pins_its_solver_and_traces() {
+    let receipt: serde_json::Value = serde_json::from_str(HEYPCB_NTC_BROWSER_NGSPICE).unwrap();
+    assert_eq!(receipt["status"], "passed");
+    assert_eq!(receipt["execution_path"], "flex_portable_wasm");
+    assert_eq!(receipt["cpu_emulation"], false);
+    assert_eq!(receipt["browser"], "149.0.7827.55");
+    assert_eq!(
+        receipt["core_commit"],
+        "3a6d673bae60cedc13ffebb37d61911c17a05160"
+    );
+    for digest in ["host_module_sha256"] {
+        let value = receipt[digest].as_str().unwrap();
+        assert_eq!(value.len(), 64, "{digest}");
+        assert!(
+            value.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{digest}"
+        );
+    }
+    assert_eq!(receipt["ngspice_assets"]["ngspice.mjs"]["bytes"], 80_959);
+    assert_eq!(
+        receipt["ngspice_assets"]["ngspice.wasm"]["bytes"],
+        4_946_528
+    );
+    for name in ["ngspice.mjs", "ngspice.wasm"] {
+        let digest = receipt["ngspice_assets"][name]["sha256"].as_str().unwrap();
+        assert_eq!(digest.len(), 64, "{name}");
+        assert!(
+            digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{name}"
+        );
+    }
+
+    let board_source: serde_json::Value = serde_json::from_str(include_str!(
+        "../tests/fixtures/flex-heypcb-esp32-ntc/source-map.json"
+    ))
+    .unwrap();
+    let source = &board_source["source"];
+    let netlist = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/ntc.cir");
+    let manifest = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/system-ngspice.yaml");
+    let firmware = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/firmware.wasm");
+    let firmware_source = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/firmware.rs");
+    let source_map = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/source-map.json");
+    let expected_entries = [103_600, 103_990, 103_330];
+    let expected_times = [400_000_000, 300_000_000, 400_000_000];
+    let expected_edges = [
+        serde_json::json!([110_000_000_u64, 110_001_000, 310_000_000, 310_001_000]),
+        serde_json::json!([]),
+        serde_json::json!([110_000_000_u64, 110_001_000, 210_000_000, 210_001_000]),
+    ];
+    let expected_samples = [4_001, 3_001, 4_001];
+    let expected_sample_ns = [110_000_000, 210_000_000, 110_000_000];
+    let expected_sample_ranges = [(1.16064, 1.16066), (1.21534, 1.21535), (0.76916, 0.76918)];
+    let cases = receipt["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 4);
+    for (index, case) in cases.iter().take(3).enumerate() {
+        assert_eq!(case["pass"], true);
+        assert_eq!(case["source"]["repository"], source["repository"]);
+        assert_eq!(case["source"]["revision"], source["revision"]);
+        assert_eq!(case["source"]["asset"], source["asset"]);
+        assert_eq!(case["source"]["board_revision"], source["board_revision"]);
+        assert_eq!(case["source"]["license_spdx"], source["license_spdx"]);
+        assert_eq!(case["firmware"], "portable_behavior_wasm");
+        assert_eq!(case["input_sha256"]["manifest"], sha256(manifest));
+        assert_eq!(case["input_sha256"]["netlist"], sha256(netlist));
+        assert_eq!(case["input_sha256"]["firmware"], sha256(firmware));
+        assert_eq!(
+            case["input_sha256"]["firmware_source"],
+            sha256(firmware_source)
+        );
+        assert_eq!(case["input_sha256"]["source_map"], sha256(source_map));
+
+        let scope = &case["execution_scope"];
+        assert_eq!(scope["firmware"], "portable_behavior");
+        assert_eq!(scope["original_target_firmware_executed"], false);
+        assert_eq!(scope["detailed_target_execution_selected"], false);
+        assert_eq!(scope["full_board_coverage"], "not_established");
+        assert_eq!(scope["chip_parity"], "not_established");
+        for port in ["ambient_c", "sensor_v", "user_led_drive", "user_led_state"] {
+            assert!(case["ports"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["name"] == port));
+        }
+        assert_eq!(case["model"]["adapter"], "ngspice");
+        assert_eq!(case["model"]["id"], "source-sns-an1");
+        assert_eq!(case["model"]["source"]["kind"], "spice_netlist");
+        assert_eq!(case["model"]["source"]["origin"], "file");
+        assert_eq!(case["model"]["source"]["path"], "./ntc.cir");
+        assert_eq!(case["model"]["source"]["bytes"], netlist.len());
+        assert_eq!(case["model"]["source"]["sha256"], sha256(netlist));
+        assert_eq!(case["result"]["status"], "pass");
+        assert_eq!(case["result"]["entry_result"], expected_entries[index]);
+        assert_eq!(case["result"]["time_ns"], expected_times[index]);
+
+        let scope_trace = &case["oscilloscope"];
+        assert_eq!(scope_trace["time_unit"], "ns");
+        assert_eq!(scope_trace["dropped"], 0);
+        assert_eq!(scope_trace["sample_count"], expected_samples[index]);
+        assert_eq!(scope_trace["sample_at_ns"], expected_sample_ns[index]);
+        let volts = scope_trace["sample_v"].as_f64().unwrap();
+        assert!(
+            (expected_sample_ranges[index].0..=expected_sample_ranges[index].1).contains(&volts)
+        );
+        assert!(scope_trace["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|channel| {
+                channel["unit"] == "V"
+                    && channel["port_names"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|name| name == "sensor_v")
+            }));
+
+        let logic_trace = &case["logic_analyzer"];
+        assert_eq!(logic_trace["time_unit"], "ns");
+        assert_eq!(logic_trace["dropped"], 0);
+        assert_eq!(logic_trace["edge_times_ns"], expected_edges[index]);
+        assert!(logic_trace["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|channel| {
+                channel["port_names"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|name| name == "user_led_drive")
+            }));
+        assert!(logic_trace["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|channel| {
+                channel["port_names"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|name| name == "user_led_state")
+            }));
+        let notes = &case["scope_notes"];
+        assert!(notes["assumptions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| { note.as_str().unwrap().contains("NCP18XH103F03RB") }));
+        assert!(notes["unsupported_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| { note.as_str().unwrap().contains("ADC peripheral") }));
+    }
+    let unsupported = &cases[3];
+    assert_eq!(unsupported["pass"], true);
+    assert_eq!(unsupported["result"]["status"], "error");
+    assert_eq!(unsupported["result"]["stop_reason"], "model_error");
+    assert_eq!(unsupported["result"]["time_ns"], 100_000_000_u64);
+    assert!(unsupported["result"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("outside the declared 10..60 °C range"));
 }

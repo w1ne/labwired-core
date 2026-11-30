@@ -1,0 +1,520 @@
+{
+  "cases": [
+    {
+      "name": "HeyPCB ESP32-S3 NTC: source-pinned ngspice over-temperature behavior",
+      "pass": true,
+      "source": {
+        "repository": "HeyPCB/esp32-sensors-1",
+        "revision": "57a2122a19ac1aa9c092e43fb5b123c461508752",
+        "asset": "boards/ntc/kicad/esp32_ntc",
+        "board_revision": "A",
+        "license_spdx": "CERN-OHL-S-2.0",
+        "files": {
+          "schematic": {
+            "path": "boards/ntc/kicad/esp32_ntc.kicad_sch",
+            "git_blob": "5206b41a68deba55640f6673f996d86b766fd0a2"
+          },
+          "pcb": {
+            "path": "boards/ntc/kicad/esp32_ntc.kicad_pcb",
+            "git_blob": "b8d4f6122cd4ba38d041ce7448c2bd66e0da7bce"
+          },
+          "bom": {
+            "path": "boards/ntc/fab/esp32_ntc_bom.csv",
+            "git_blob": "defd4ea538bbc3f2505f5a792fbc23eb776fc167"
+          },
+          "board_json": {
+            "path": "boards/ntc/board.json",
+            "git_blob": "00aad9e55604b9b4f75844b4b2158d26d155fb94"
+          },
+          "board_readme": {
+            "path": "boards/ntc/README.md",
+            "git_blob": "e8f60aa2b5083ce1c03582da3e15e688c0536b8e"
+          },
+          "license": {
+            "path": "LICENSE",
+            "git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1"
+          }
+        }
+      },
+      "firmware": "portable_behavior_wasm",
+      "input_sha256": {
+        "manifest": "5bbf72e5a1db62b87b3610247609500e09ef91a48893b258632824bfe6a83c6e",
+        "netlist": "b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8",
+        "firmware": "d27827683d452a4eabbd78b9328d36a22f7613d4bce22eadddbc1fb2a37f8410",
+        "firmware_source": "ebc20926a69a475e26a37ecb0b5f41cc1cf8e56ce76ee0c51761d26d61fb545d",
+        "source_map": "2c2a7046224625689d5592165badb1d963914398f8c9cc4d887a4bcf85b7865b"
+      },
+      "execution_scope": {
+        "firmware": "portable_behavior",
+        "original_target_firmware_executed": false,
+        "detailed_target_execution_selected": false,
+        "full_board_coverage": "not_established",
+        "chip_parity": "not_established"
+      },
+      "ports": [
+        {
+          "name": "ambient_c",
+          "signal": "environment.temperature",
+          "access": "write",
+          "kind": "number",
+          "initial": 25,
+          "unit": "°C"
+        },
+        {
+          "name": "sensor_v",
+          "signal": "source.net.SNS_AN1",
+          "access": "read",
+          "kind": "number",
+          "unit": "V"
+        },
+        {
+          "name": "user_led_drive",
+          "signal": "source.U3.GPIO48",
+          "access": "write",
+          "kind": "bool",
+          "initial": 0
+        },
+        {
+          "name": "user_led_state",
+          "signal": "source.D1.logic_state",
+          "access": "read",
+          "kind": "bool"
+        }
+      ],
+      "model": {
+        "adapter": "ngspice",
+        "id": "source-sns-an1",
+        "source": {
+          "kind": "spice_netlist",
+          "origin": "file",
+          "bytes": 899,
+          "sha256": "b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8",
+          "path": "./ntc.cir"
+        }
+      },
+      "result": {
+        "status": "pass",
+        "entry_result": 103600,
+        "time_ns": 400000000
+      },
+      "oscilloscope": {
+        "time_unit": "ns",
+        "channels": [
+          {
+            "name": "source-sns-an1.voltage",
+            "unit": "V",
+            "port_names": [
+              "sensor_v"
+            ]
+          }
+        ],
+        "dropped": 0,
+        "sample_count": 4001,
+        "sample_at_ns": 110000000,
+        "sample_v": 1.1606483459472656
+      },
+      "logic_analyzer": {
+        "time_unit": "ns",
+        "channels": [
+          {
+            "id": 0,
+            "signal": "source.D1.logic_state",
+            "port_names": [
+              "user_led_state"
+            ],
+            "initial": false
+          },
+          {
+            "id": 1,
+            "signal": "source.U3.GPIO48",
+            "port_names": [
+              "user_led_drive"
+            ],
+            "initial": false
+          }
+        ],
+        "dropped": 0,
+        "edge_count": 4,
+        "edge_times_ns": [
+          110000000,
+          110001000,
+          310000000,
+          310001000
+        ]
+      },
+      "scope_notes": {
+        "assumptions": [
+          "Firmware is a newly authored portable WebAssembly behavior program, not firmware from the pinned board source.",
+          "U4 follows the beta equation R = 10 kΩ * exp(3380 K * (1/T - 1/298.15 K)) with R25 = 10 kΩ and B25/50 = 3380 K of the NCP18XH103F03RB row in Murata catalog R44E. ngspice evaluates the curve as the behavioural current source `Bntc` of ntc.cir. From 10 °C to 60 °C this equation is within 1.7 % of the catalog's center-value resistance table (0.4 °C); the model refuses other temperatures.",
+          "3V3 is an ideal 3.3 V source. R6 (10 kΩ), U4 at 25 °C (10 kΩ) and C7 (100 nF) use their nominal values.",
+          "IO1 is an ideal voltage probe on SNS_AN1 with no input current or sampling capacitance. The firmware takes whole millivolts from the sensor_v port, as Arduino-ESP32 analogReadMilliVolts() returns them; ESP32-S3 ADC conversion is not modeled.",
+          "The thermistor follows a temperature step at once; ngspice integrates the R6/U4/C7 network between the 100 µs boundaries with its own adaptive step control, not the in-core engine's 10 backward-Euler substeps.",
+          "Firmware instructions take no virtual time. The firmware samples ten times a second, 10 ms into each period.",
+          "The IO48 user LED is represented by digital logic state only.",
+          "The console stands for the ESP32-S3 native USB serial port on J1, as the source README states for flashing. A write arrives whole at the time of the call and takes no virtual time."
+        ],
+        "unsupported_checks": [
+          "Original ESP32-S3 firmware execution and target instruction or ADC peripheral fidelity; the pinned source contains no board firmware.",
+          "ESP32-S3 ADC quantization, attenuation range, calibration error and noise on IO1.",
+          "Temperatures outside 10..60 °C. The run stops with an explicit range error; the beta equation leaves the catalog table by 3.0 °C at -40 °C and by 4.2 °C at 125 °C, so the part's -40..125 °C operating range is not covered.",
+          "NCP18XH103F03RB resistance (±1 %) and B-constant (±1 %) tolerance, R6, C7 and 3V3 tolerance, self-heating (1 mW/°C dissipation constant) and the thermal time constant of the 0603 part.",
+          "USB enumeration, CDC transfer timing and host polling of the console; text the host sends to the firmware.",
+          "Full-board power, USB, boot/reset, RF, MCU integration, and assembled hardware behavior.",
+          "The generic importer does not produce this network. The netlist is written from the pinned source nets.",
+          "Snapshot and restore of solver state; an ngspice run starts from t = 0 each time."
+        ]
+      }
+    },
+    {
+      "name": "HeyPCB ESP32-S3 NTC: ngspice below-threshold negative control",
+      "pass": true,
+      "source": {
+        "repository": "HeyPCB/esp32-sensors-1",
+        "revision": "57a2122a19ac1aa9c092e43fb5b123c461508752",
+        "asset": "boards/ntc/kicad/esp32_ntc",
+        "board_revision": "A",
+        "license_spdx": "CERN-OHL-S-2.0",
+        "files": {
+          "schematic": {
+            "path": "boards/ntc/kicad/esp32_ntc.kicad_sch",
+            "git_blob": "5206b41a68deba55640f6673f996d86b766fd0a2"
+          },
+          "pcb": {
+            "path": "boards/ntc/kicad/esp32_ntc.kicad_pcb",
+            "git_blob": "b8d4f6122cd4ba38d041ce7448c2bd66e0da7bce"
+          },
+          "bom": {
+            "path": "boards/ntc/fab/esp32_ntc_bom.csv",
+            "git_blob": "defd4ea538bbc3f2505f5a792fbc23eb776fc167"
+          },
+          "board_json": {
+            "path": "boards/ntc/board.json",
+            "git_blob": "00aad9e55604b9b4f75844b4b2158d26d155fb94"
+          },
+          "board_readme": {
+            "path": "boards/ntc/README.md",
+            "git_blob": "e8f60aa2b5083ce1c03582da3e15e688c0536b8e"
+          },
+          "license": {
+            "path": "LICENSE",
+            "git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1"
+          }
+        }
+      },
+      "firmware": "portable_behavior_wasm",
+      "input_sha256": {
+        "manifest": "5bbf72e5a1db62b87b3610247609500e09ef91a48893b258632824bfe6a83c6e",
+        "netlist": "b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8",
+        "firmware": "d27827683d452a4eabbd78b9328d36a22f7613d4bce22eadddbc1fb2a37f8410",
+        "firmware_source": "ebc20926a69a475e26a37ecb0b5f41cc1cf8e56ce76ee0c51761d26d61fb545d",
+        "source_map": "2c2a7046224625689d5592165badb1d963914398f8c9cc4d887a4bcf85b7865b"
+      },
+      "execution_scope": {
+        "firmware": "portable_behavior",
+        "original_target_firmware_executed": false,
+        "detailed_target_execution_selected": false,
+        "full_board_coverage": "not_established",
+        "chip_parity": "not_established"
+      },
+      "ports": [
+        {
+          "name": "ambient_c",
+          "signal": "environment.temperature",
+          "access": "write",
+          "kind": "number",
+          "initial": 25,
+          "unit": "°C"
+        },
+        {
+          "name": "sensor_v",
+          "signal": "source.net.SNS_AN1",
+          "access": "read",
+          "kind": "number",
+          "unit": "V"
+        },
+        {
+          "name": "user_led_drive",
+          "signal": "source.U3.GPIO48",
+          "access": "write",
+          "kind": "bool",
+          "initial": 0
+        },
+        {
+          "name": "user_led_state",
+          "signal": "source.D1.logic_state",
+          "access": "read",
+          "kind": "bool"
+        }
+      ],
+      "model": {
+        "adapter": "ngspice",
+        "id": "source-sns-an1",
+        "source": {
+          "kind": "spice_netlist",
+          "origin": "file",
+          "bytes": 899,
+          "sha256": "b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8",
+          "path": "./ntc.cir"
+        }
+      },
+      "result": {
+        "status": "pass",
+        "entry_result": 103990,
+        "time_ns": 300000000
+      },
+      "oscilloscope": {
+        "time_unit": "ns",
+        "channels": [
+          {
+            "name": "source-sns-an1.voltage",
+            "unit": "V",
+            "port_names": [
+              "sensor_v"
+            ]
+          }
+        ],
+        "dropped": 0,
+        "sample_count": 3001,
+        "sample_at_ns": 210000000,
+        "sample_v": 1.2153427600860596
+      },
+      "logic_analyzer": {
+        "time_unit": "ns",
+        "channels": [
+          {
+            "id": 0,
+            "signal": "source.D1.logic_state",
+            "port_names": [
+              "user_led_state"
+            ],
+            "initial": false
+          },
+          {
+            "id": 1,
+            "signal": "source.U3.GPIO48",
+            "port_names": [
+              "user_led_drive"
+            ],
+            "initial": false
+          }
+        ],
+        "dropped": 0,
+        "edge_count": 0,
+        "edge_times_ns": []
+      },
+      "scope_notes": {
+        "assumptions": [
+          "Firmware is a newly authored portable WebAssembly behavior program, not firmware from the pinned board source.",
+          "U4 follows the beta equation R = 10 kΩ * exp(3380 K * (1/T - 1/298.15 K)) with R25 = 10 kΩ and B25/50 = 3380 K of the NCP18XH103F03RB row in Murata catalog R44E. ngspice evaluates the curve as the behavioural current source `Bntc` of ntc.cir. From 10 °C to 60 °C this equation is within 1.7 % of the catalog's center-value resistance table (0.4 °C); the model refuses other temperatures.",
+          "3V3 is an ideal 3.3 V source. R6 (10 kΩ), U4 at 25 °C (10 kΩ) and C7 (100 nF) use their nominal values.",
+          "IO1 is an ideal voltage probe on SNS_AN1 with no input current or sampling capacitance. The firmware takes whole millivolts from the sensor_v port, as Arduino-ESP32 analogReadMilliVolts() returns them; ESP32-S3 ADC conversion is not modeled.",
+          "The thermistor follows a temperature step at once; ngspice integrates the R6/U4/C7 network between the 100 µs boundaries with its own adaptive step control, not the in-core engine's 10 backward-Euler substeps.",
+          "Firmware instructions take no virtual time. The firmware samples ten times a second, 10 ms into each period.",
+          "The IO48 user LED is represented by digital logic state only.",
+          "The console stands for the ESP32-S3 native USB serial port on J1, as the source README states for flashing. A write arrives whole at the time of the call and takes no virtual time."
+        ],
+        "unsupported_checks": [
+          "Original ESP32-S3 firmware execution and target instruction or ADC peripheral fidelity; the pinned source contains no board firmware.",
+          "ESP32-S3 ADC quantization, attenuation range, calibration error and noise on IO1.",
+          "Temperatures outside 10..60 °C. The run stops with an explicit range error; the beta equation leaves the catalog table by 3.0 °C at -40 °C and by 4.2 °C at 125 °C, so the part's -40..125 °C operating range is not covered.",
+          "NCP18XH103F03RB resistance (±1 %) and B-constant (±1 %) tolerance, R6, C7 and 3V3 tolerance, self-heating (1 mW/°C dissipation constant) and the thermal time constant of the 0603 part.",
+          "USB enumeration, CDC transfer timing and host polling of the console; text the host sends to the firmware.",
+          "Full-board power, USB, boot/reset, RF, MCU integration, and assembled hardware behavior.",
+          "The generic importer does not produce this network. The netlist is written from the pinned source nets.",
+          "Snapshot and restore of solver state; an ngspice run starts from t = 0 each time."
+        ]
+      }
+    },
+    {
+      "name": "HeyPCB ESP32-S3 NTC: ngspice catalog-range endpoints",
+      "pass": true,
+      "source": {
+        "repository": "HeyPCB/esp32-sensors-1",
+        "revision": "57a2122a19ac1aa9c092e43fb5b123c461508752",
+        "asset": "boards/ntc/kicad/esp32_ntc",
+        "board_revision": "A",
+        "license_spdx": "CERN-OHL-S-2.0",
+        "files": {
+          "schematic": {
+            "path": "boards/ntc/kicad/esp32_ntc.kicad_sch",
+            "git_blob": "5206b41a68deba55640f6673f996d86b766fd0a2"
+          },
+          "pcb": {
+            "path": "boards/ntc/kicad/esp32_ntc.kicad_pcb",
+            "git_blob": "b8d4f6122cd4ba38d041ce7448c2bd66e0da7bce"
+          },
+          "bom": {
+            "path": "boards/ntc/fab/esp32_ntc_bom.csv",
+            "git_blob": "defd4ea538bbc3f2505f5a792fbc23eb776fc167"
+          },
+          "board_json": {
+            "path": "boards/ntc/board.json",
+            "git_blob": "00aad9e55604b9b4f75844b4b2158d26d155fb94"
+          },
+          "board_readme": {
+            "path": "boards/ntc/README.md",
+            "git_blob": "e8f60aa2b5083ce1c03582da3e15e688c0536b8e"
+          },
+          "license": {
+            "path": "LICENSE",
+            "git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1"
+          }
+        }
+      },
+      "firmware": "portable_behavior_wasm",
+      "input_sha256": {
+        "manifest": "5bbf72e5a1db62b87b3610247609500e09ef91a48893b258632824bfe6a83c6e",
+        "netlist": "b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8",
+        "firmware": "d27827683d452a4eabbd78b9328d36a22f7613d4bce22eadddbc1fb2a37f8410",
+        "firmware_source": "ebc20926a69a475e26a37ecb0b5f41cc1cf8e56ce76ee0c51761d26d61fb545d",
+        "source_map": "2c2a7046224625689d5592165badb1d963914398f8c9cc4d887a4bcf85b7865b"
+      },
+      "execution_scope": {
+        "firmware": "portable_behavior",
+        "original_target_firmware_executed": false,
+        "detailed_target_execution_selected": false,
+        "full_board_coverage": "not_established",
+        "chip_parity": "not_established"
+      },
+      "ports": [
+        {
+          "name": "ambient_c",
+          "signal": "environment.temperature",
+          "access": "write",
+          "kind": "number",
+          "initial": 25,
+          "unit": "°C"
+        },
+        {
+          "name": "sensor_v",
+          "signal": "source.net.SNS_AN1",
+          "access": "read",
+          "kind": "number",
+          "unit": "V"
+        },
+        {
+          "name": "user_led_drive",
+          "signal": "source.U3.GPIO48",
+          "access": "write",
+          "kind": "bool",
+          "initial": 0
+        },
+        {
+          "name": "user_led_state",
+          "signal": "source.D1.logic_state",
+          "access": "read",
+          "kind": "bool"
+        }
+      ],
+      "model": {
+        "adapter": "ngspice",
+        "id": "source-sns-an1",
+        "source": {
+          "kind": "spice_netlist",
+          "origin": "file",
+          "bytes": 899,
+          "sha256": "b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8",
+          "path": "./ntc.cir"
+        }
+      },
+      "result": {
+        "status": "pass",
+        "entry_result": 103330,
+        "time_ns": 400000000
+      },
+      "oscilloscope": {
+        "time_unit": "ns",
+        "channels": [
+          {
+            "name": "source-sns-an1.voltage",
+            "unit": "V",
+            "port_names": [
+              "sensor_v"
+            ]
+          }
+        ],
+        "dropped": 0,
+        "sample_count": 4001,
+        "sample_at_ns": 110000000,
+        "sample_v": 0.7691671252250671
+      },
+      "logic_analyzer": {
+        "time_unit": "ns",
+        "channels": [
+          {
+            "id": 0,
+            "signal": "source.D1.logic_state",
+            "port_names": [
+              "user_led_state"
+            ],
+            "initial": false
+          },
+          {
+            "id": 1,
+            "signal": "source.U3.GPIO48",
+            "port_names": [
+              "user_led_drive"
+            ],
+            "initial": false
+          }
+        ],
+        "dropped": 0,
+        "edge_count": 4,
+        "edge_times_ns": [
+          110000000,
+          110001000,
+          210000000,
+          210001000
+        ]
+      },
+      "scope_notes": {
+        "assumptions": [
+          "Firmware is a newly authored portable WebAssembly behavior program, not firmware from the pinned board source.",
+          "U4 follows the beta equation R = 10 kΩ * exp(3380 K * (1/T - 1/298.15 K)) with R25 = 10 kΩ and B25/50 = 3380 K of the NCP18XH103F03RB row in Murata catalog R44E. ngspice evaluates the curve as the behavioural current source `Bntc` of ntc.cir. From 10 °C to 60 °C this equation is within 1.7 % of the catalog's center-value resistance table (0.4 °C); the model refuses other temperatures.",
+          "3V3 is an ideal 3.3 V source. R6 (10 kΩ), U4 at 25 °C (10 kΩ) and C7 (100 nF) use their nominal values.",
+          "IO1 is an ideal voltage probe on SNS_AN1 with no input current or sampling capacitance. The firmware takes whole millivolts from the sensor_v port, as Arduino-ESP32 analogReadMilliVolts() returns them; ESP32-S3 ADC conversion is not modeled.",
+          "The thermistor follows a temperature step at once; ngspice integrates the R6/U4/C7 network between the 100 µs boundaries with its own adaptive step control, not the in-core engine's 10 backward-Euler substeps.",
+          "Firmware instructions take no virtual time. The firmware samples ten times a second, 10 ms into each period.",
+          "The IO48 user LED is represented by digital logic state only.",
+          "The console stands for the ESP32-S3 native USB serial port on J1, as the source README states for flashing. A write arrives whole at the time of the call and takes no virtual time."
+        ],
+        "unsupported_checks": [
+          "Original ESP32-S3 firmware execution and target instruction or ADC peripheral fidelity; the pinned source contains no board firmware.",
+          "ESP32-S3 ADC quantization, attenuation range, calibration error and noise on IO1.",
+          "Temperatures outside 10..60 °C. The run stops with an explicit range error; the beta equation leaves the catalog table by 3.0 °C at -40 °C and by 4.2 °C at 125 °C, so the part's -40..125 °C operating range is not covered.",
+          "NCP18XH103F03RB resistance (±1 %) and B-constant (±1 %) tolerance, R6, C7 and 3V3 tolerance, self-heating (1 mW/°C dissipation constant) and the thermal time constant of the 0603 part.",
+          "USB enumeration, CDC transfer timing and host polling of the console; text the host sends to the firmware.",
+          "Full-board power, USB, boot/reset, RF, MCU integration, and assembled hardware behavior.",
+          "The generic importer does not produce this network. The netlist is written from the pinned source nets.",
+          "Snapshot and restore of solver state; an ngspice run starts from t = 0 each time."
+        ]
+      }
+    },
+    {
+      "name": "HeyPCB ESP32-S3 NTC: ngspice refuses unsupported temperature",
+      "pass": true,
+      "result": {
+        "status": "error",
+        "stop_reason": "model_error",
+        "time_ns": 100000000,
+        "message": "Simulation error: ngspice model 'source-sns-an1' input 'temperature' is 61, outside the declared 10..60 °C range"
+      }
+    }
+  ],
+  "browser": "149.0.7827.55",
+  "status": "passed",
+  "execution_path": "flex_portable_wasm",
+  "cpu_emulation": false,
+  "core_commit": "3a6d673bae60cedc13ffebb37d61911c17a05160",
+  "host_module_sha256": "1d692d5ca196d5461ec3dedf5417f31e7b1cad003c13072bdf8edfa719f4fbfc",
+  "ngspice_assets": {
+    "ngspice.mjs": {
+      "bytes": 80959,
+      "sha256": "d213ea0acc0f96c42bf70ffcc134527a1b01852a24a5eb48173c5d278cec25d2"
+    },
+    "ngspice.wasm": {
+      "bytes": 4946528,
+      "sha256": "c9715c00dadd230e2d663c7ff0495a17dd6756161a45286aa573d3c626b5bd50"
+    }
+  }
+}
