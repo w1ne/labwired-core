@@ -21,6 +21,21 @@ cpu_hz: 240_000_000
 io_voltage_v: 3.3
 gpio_input_thresholds: { vil: 0.25, vih: 0.75 }
 
+# ESP32-S3 ADC1 is exposed on GPIO1..GPIO10 (ADC1_CH0..CH9). Keep this
+# board-specific descriptor aligned with the shared S3 pin map so generic
+# analog decks route to the same silicon channels on the Feather profile.
+analog_pins:
+  GPIO1: { peripheral: "sens_s3", channel: 0 }
+  GPIO2: { peripheral: "sens_s3", channel: 1 }
+  GPIO3: { peripheral: "sens_s3", channel: 2 }
+  GPIO4: { peripheral: "sens_s3", channel: 3 }
+  GPIO5: { peripheral: "sens_s3", channel: 4 }
+  GPIO6: { peripheral: "sens_s3", channel: 5 }
+  GPIO7: { peripheral: "sens_s3", channel: 6 }
+  GPIO8: { peripheral: "sens_s3", channel: 7 }
+  GPIO9: { peripheral: "sens_s3", channel: 8 }
+  GPIO10: { peripheral: "sens_s3", channel: 9 }
+
 flash:
   base: 0x42000000
   size: "4MiB"
@@ -130,6 +145,17 @@ peripherals:
     size: "4KiB"
     config:
       debug_schema: "../peripherals/esp32s3/mcpwm0.yaml"
+
+  # APB SARADC + SENS ADC1; same S3 die models used by the shared descriptor.
+  - id: "sens_s3"
+    type: "esp32s3_sens"
+    base_address: 0x60008800
+    size: "1KiB"
+  - id: "sar_adc_s3"
+    type: "esp32s3_sar_adc"
+    base_address: 0x60040000
+    size: "4KiB"
+    irq: 64
   - id: "rmt"
     type: "rmt"
     base_address: 0x60016000

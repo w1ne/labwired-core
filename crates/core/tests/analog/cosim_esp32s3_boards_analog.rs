@@ -4,10 +4,10 @@
 
 //! Every ESP32-S3 system profile solves the same generic NTC divider and
 //! Shockley diode load line through its descriptor's ADC1 pad map. The deck
-//! names only `board.analog.gpio4_volts` / `board.analog.gpio5_volts`; the ten
-//! profiles below share `chips/esp32s3.yaml`, whose `analog_pins:` table
-//! assigns GPIO1..GPIO10 to SENS SAR ADC1 channels 0..9. Nothing in the
-//! solver, router or converter is S3-specific: the decks are the ones the
+//! names only `board.analog.gpio4_volts` / `board.analog.gpio5_volts`; ten
+//! profiles use `chips/esp32s3.yaml`, and the Adafruit Feather descriptor
+//! publishes the same GPIO1..GPIO10 to SENS SAR ADC1 channels 0..9. Nothing in
+//! the solver, router or converter is S3-specific: the decks are the ones the
 //! classic ESP32, C3, STM32, AVR and RP2040 boards already run.
 //!
 //! The conversion is the production `Esp32s3Sens` RTC one-shot path that
@@ -55,8 +55,9 @@ const THERMAL_V: f64 = 1.380_649e-23 * 300.0 / 1.602_176_634e-19;
 
 const DECK: &str = "examples/esp32s3-devkitc-1/analog-ntc-diode-system.yaml";
 
-/// Board profiles that load the ESP32-S3 descriptor.
-const PROFILES: [&str; 10] = [
+/// ESP32-S3 board profiles covered by the generic NTC and diode decks.
+const PROFILES: [&str; 11] = [
+    "configs/systems/adafruit-feather-esp32s3-4m.yaml",
     "configs/systems/arduino-nano-esp32-bme280.yaml",
     "configs/systems/arduino-nano-esp32.yaml",
     "configs/systems/esp32s3-devkitc-1-n16r8-bme280.yaml",
