@@ -5999,12 +5999,15 @@ cards accept hysteresis and open-collector or push-pull outputs. These
 parameters have no temperature dependence. Signal- or load-dependent supply
 current is not modeled. The hand-calculated macro tests are in
 <code>crates/core/tests/analog/analog_macros.rs</code>.</p>
-<p><code>.options</code>, <code>.tran</code>, <code>.op</code>, <code>.print</code>, <code>.plot</code>, <code>.save</code>, <code>.probe</code>, <code>.width</code>,
-<code>.temp</code>, <code>.nodeset</code>, <code>.title</code> and a whole <code>.control</code> … <code>.endc</code> block are
-accepted and ignored, so one deck can be handed to this engine and to ngspice
-unchanged. This engine takes its run length, step and outputs from the
-manifest. Any other directive is still a hard error naming the ngspice adapter,
-so a typo cannot quietly drop an element line.</p>
+<p><code>.tran</code>, <code>.op</code>, <code>.print</code>, <code>.plot</code>, <code>.save</code>, <code>.probe</code>, <code>.width</code>, <code>.nodeset</code>,
+<code>.title</code>, and non-temperature <code>.options</code> settings are accepted and ignored by
+the in-core adapter; run length, step and outputs come from the manifest.
+<code>.temp</code>, <code>.options temp=...</code> / <code>tnom=...</code>, and <code>.control</code> … <code>.endc</code> are rejected:
+the adapter runs at a fixed temperature and cannot execute ngspice scripts. For
+a deck shared with ngspice, keep those directives in the ngspice copy and remove
+them from the <code>adapter: analog</code> copy. Other unsupported directives are hard
+errors that point to the ngspice adapter, so a typo cannot quietly drop an
+element line.</p>
 <h3 id="independent-sources">Independent sources</h3>
 <p><code>&lt;source&gt;</code> is one of:</p>
 <table>
@@ -6054,9 +6057,8 @@ input at a different element.</p>
 </span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>.model &lt;name&gt; PJF  (...)      ; VTO is negative for a depletion PJF too, as in ngspice
 </span></code></pre></div>
 <p>The parentheses are optional, parameters may be separated by spaces or commas,
-and a card may be written after the elements that use it. A parameter omitted
-from a card takes <strong>ngspice's</strong> default, so a deck written out in full means the
-same thing to both engines.</p>
+and a card may be written after the elements that use it. For model behavior
+supported by both engines, an omitted parameter takes <strong>ngspice's</strong> default.</p>
 <p>This engine models diode recombination current from <code>ISR</code>/<code>NR</code> when <code>ISR</code> is
 supplied, diode depletion capacitance from <code>CJO</code>/<code>VJ</code>/<code>M</code>/<code>FC</code>,
 BJT base-junction depletion capacitance from <code>CJE</code>/<code>VJE</code>/<code>MJE</code>,
@@ -6073,11 +6075,15 @@ Ward–Dutton drain/source partitioning and a charge-conserving terminal Jacobia
 It requires <code>TOX</code>. Without <code>TOX</code>, only explicit overlap and bulk-junction
 capacitances are present. <code>CHARGEMOD=WARD_DUTTON</code> is an in-core extension and
 is not a portable ngspice model-card parameter.
-Other device capacitances, temperature coefficients and terminal resistances
-outside the supported parameters below are accepted and ignored. BJT <code>RB</code>/<code>RC</code>/<code>RE</code>
-are modeled as series resistors, while <code>RBM</code>/<code>IRB</code> make <code>RB</code> fall with base
-current; JFET terminal resistances <code>RD</code>/<code>RS</code> and MOSFET terminal resistances <code>RD</code>/<code>RS</code> or
-<code>RSH</code> times the per-instance <code>NRD</code>/<code>NRS</code> are modeled as series resistors. An
+For a model used by a device, any model parameter not modeled here is recorded
+by the netlist parser and causes <code>adapter: analog</code> to refuse the run with the
+model, parameter and source line. This prevents the adapter from silently
+running an incomplete vendor card; use the ngspice adapter for such models. The
+lower-level <code>parse_netlist</code> plus <code>Solver</code> API does not apply the adapter guard,
+so callers using it directly should inspect <code>Circuit::ignored_model_parameters</code>.
+BJT <code>RB</code>/<code>RC</code>/<code>RE</code> are modeled as series resistors; <code>RBM</code>/<code>IRB</code> make <code>RB</code> fall
+with base current. JFET <code>RD</code>/<code>RS</code> and MOSFET <code>RD</code>/<code>RS</code> or <code>RSH</code> times the
+per-instance <code>NRD</code>/<code>NRS</code> are modeled as series resistors. An
 explicitly supplied direct MOSFET <code>RD</code> or <code>RS</code> takes precedence for that
 terminal, including an explicit zero that disables its sheet-resistance path.
 <code>NRD</code> and <code>NRS</code> default to one square and may be set to zero to disable the
