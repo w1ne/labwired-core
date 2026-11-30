@@ -21,6 +21,8 @@ const HEYPCB_LDR_FIRMWARE: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/firmware.wasm");
 const HEYPCB_LDR_FIRMWARE_SOURCE: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/firmware.rs");
+const HEYPCB_TMP117_IMPORT: &str =
+    include_str!("../tests/fixtures/flex-heypcb-esp32-tmp117/mcp-import.json");
 const HEYPCB_LDR_SYSTEM_BYTES: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/system.yaml");
 const HEYPCB_LDR_SOURCE_MAP_BYTES: &[u8] =
@@ -2446,6 +2448,102 @@ fn check_heypcb_tmp117(
     yaml: &serde_yaml::Value,
     report: &labwired_core::flex::FlexRunReport,
 ) {
+    let import: serde_json::Value = serde_json::from_str(HEYPCB_TMP117_IMPORT).unwrap();
+    let source = &source_map["source"];
+    for key in ["repository", "revision", "asset", "license_spdx"] {
+        assert_eq!(import["source"][key], source[key], "TMP117 import {key}");
+    }
+    assert_eq!(
+        import["source"]["license_git_blob"],
+        source["files"]["license"]["git_blob"]
+    );
+    assert_eq!(
+        import["flex_handoff"]["library_asset_id"],
+        source_map["library_asset_id"]
+    );
+    assert_eq!(
+        source_map["library_asset_id"],
+        "pcb:github-heypcb-esp32-sensors-1--boards-tmp117"
+    );
+    assert_eq!(
+        import["discovery"]["list"]["matching_candidate"],
+        "esp32-s3-devkitc-1-n16r8"
+    );
+    assert_eq!(import["discovery"]["describe"]["simulation_runnable"], true);
+    assert_eq!(
+        import["flex_handoff"]["boundaries"]["detailed_target_alternative"]
+            ["selected_for_this_run"],
+        false
+    );
+    let base = format!(
+        "https://raw.githubusercontent.com/{}/{}/{}",
+        source["repository"].as_str().unwrap(),
+        source["revision"].as_str().unwrap(),
+        source["asset"].as_str().unwrap()
+    );
+    for (kind, suffix) in [("schematic", ".kicad_sch"), ("pcb", ".kicad_pcb")] {
+        let imported = &import["imports"][kind];
+        assert_eq!(imported["ok"], true, "TMP117 {kind} import");
+        assert_eq!(imported["mode"], "twin_ready", "TMP117 {kind} import");
+        assert_eq!(imported["twin_buildable"], true, "TMP117 {kind} import");
+        assert_eq!(
+            imported["source_url"],
+            format!("{base}{suffix}"),
+            "TMP117 pinned {kind} URL"
+        );
+        assert_eq!(imported["board"], "esp32-s3-devkitc-1-n16r8");
+        assert_eq!(imported["mapping_counts"]["mapped"], 23);
+        assert_eq!(imported["mapping_counts"]["dropped"], 0);
+        assert_eq!(imported["mapping_counts"]["ignored"], 1);
+        assert_eq!(
+            imported["selected_mapping"]["U3"]["value"],
+            "ESP32-S3-WROOM-1-N16R8"
+        );
+        assert_eq!(
+            imported["selected_mapping"]["U3"]["catalog_type"],
+            "esp32-s3-devkitc-1"
+        );
+        assert_eq!(imported["selected_mapping"]["U4"]["catalog_type"], "tmp117");
+    }
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["I2C_SCL"],
+        serde_json::json!(["R8.2", "U3.17", "U4.1"])
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["I2C_SDA"],
+        serde_json::json!(["R7.2", "U3.12", "U4.6"])
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["SNS_INT"],
+        serde_json::json!(["R6.2", "U3.7", "U4.3"])
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["IO48"],
+        serde_json::json!(["R4.1", "U3.25"])
+    );
+    assert_eq!(
+        import["flex_handoff"]["bus"]["name"],
+        source_map["runtime_bindings"]["bus"]["name"]
+    );
+    assert_eq!(
+        import["flex_handoff"]["bus"]["source_nets"],
+        source_map["runtime_bindings"]["bus"]["source_nets"]
+    );
+    for port in ["ambient_c", "user_led_drive", "user_led_state"] {
+        assert_eq!(
+            import["flex_handoff"]["ports"][port], source_map["runtime_bindings"]["ports"][port],
+            "TMP117 imported handoff port {port}"
+        );
+    }
+    assert_eq!(
+        import["flex_handoff"]["boundaries"]["imported_projection_is_not_a_firmware_run"],
+        true
+    );
+    assert_eq!(
+        import["flex_handoff"]["boundaries"]["public_library_launch_evidence"],
+        "not_exercised_by_this_core_fixture"
+    );
+
     let u4 = &source_map["sensor_bus"]["elements"][0];
     assert_eq!(u4["source_ref"], "U4");
     assert_eq!(u4["source_part"], "TMP117AIDRVR");
