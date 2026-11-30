@@ -19,6 +19,8 @@ const HEYPCB_LDR_BROWSER: &str =
     include_str!("../tests/fixtures/flex-heypcb-esp32-ldr/browser.json");
 const HEYPCB_NTC_BROWSER_NGSPICE: &str =
     include_str!("../tests/fixtures/flex-heypcb-esp32-ntc/browser-ngspice.json");
+const HEYPCB_NTC_IMPORT: &str =
+    include_str!("../tests/fixtures/flex-heypcb-esp32-ntc/mcp-import.json");
 const HEYPCB_LDR_FIRMWARE: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/firmware.wasm");
 const HEYPCB_LDR_FIRMWARE_SOURCE: &[u8] =
@@ -2803,6 +2805,101 @@ fn check_heypcb_ntc(
     yaml: &serde_yaml::Value,
     _report: &labwired_core::flex::FlexRunReport,
 ) {
+    let import: serde_json::Value = serde_json::from_str(HEYPCB_NTC_IMPORT).unwrap();
+    let source = &source_map["source"];
+    for key in [
+        "repository",
+        "revision",
+        "asset",
+        "board_revision",
+        "license_spdx",
+    ] {
+        assert_eq!(import["source"][key], source[key], "NTC import {key}");
+    }
+    assert_eq!(
+        import["source"]["license_git_blob"],
+        source["files"]["license"]["git_blob"]
+    );
+    assert_eq!(
+        import["discovery"]["list"]["matching_candidate"],
+        "esp32-s3-devkitc-1-n16r8"
+    );
+    assert_eq!(import["discovery"]["describe"]["simulation_runnable"], true);
+    let base = format!(
+        "https://raw.githubusercontent.com/{}/{}/{}",
+        source["repository"].as_str().unwrap(),
+        source["revision"].as_str().unwrap(),
+        source["asset"].as_str().unwrap()
+    );
+    for (kind, suffix) in [("schematic", ".kicad_sch"), ("pcb", ".kicad_pcb")] {
+        let imported = &import["imports"][kind];
+        assert_eq!(imported["ok"], true, "NTC {kind} import");
+        assert_eq!(imported["mode"], "twin_ready", "NTC {kind} import");
+        assert_eq!(imported["twin_buildable"], true, "NTC {kind} import");
+        assert_eq!(imported["board"], "esp32-s3-devkitc-1-n16r8");
+        assert_eq!(
+            imported["source_url"],
+            format!("{base}{suffix}"),
+            "NTC pinned {kind} URL"
+        );
+        assert_eq!(imported["mapping_counts"]["mapped"], 21);
+        assert_eq!(imported["mapping_counts"]["dropped"], 0);
+        assert_eq!(imported["mapping_counts"]["ignored"], 1);
+        assert_eq!(
+            imported["selected_mapping"]["U3"]["catalog_type"],
+            "esp32-s3-devkitc-1"
+        );
+        assert_eq!(
+            imported["selected_mapping"]["U4"]["value"],
+            "NCP18XH103F03RB"
+        );
+        assert_eq!(
+            imported["named_nets"]["SNS_AN1"],
+            serde_json::json!(["C7.1", "R6.2", "U3.39", "U4.1"])
+        );
+        assert_eq!(
+            imported["named_nets"]["IO48"],
+            serde_json::json!(["R4.1", "U3.25"])
+        );
+    }
+    assert_eq!(
+        import["imports"]["schematic"]["selected_mapping"]["U4"]["catalog_type"],
+        "ntc-thermistor"
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["selected_mapping"]["U4"]["catalog_type"], "resistor",
+        "PCB-only import lacks the schematic model identity"
+    );
+    let imported_analog = &import["imports"]["schematic"]["analog_simulation"];
+    assert_eq!(imported_analog["status"], "partial");
+    assert_eq!(imported_analog["probe_count"], 48);
+    for part in ["R6", "C7"] {
+        assert!(imported_analog["included"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value == part));
+    }
+    assert!(!imported_analog["included"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "U4"));
+    for gap in ["U4", "testbench"] {
+        assert!(imported_analog["gap_refs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value == gap));
+    }
+    assert_eq!(import["imports"]["analog_run"]["status"], "not_started");
+    assert_eq!(import["imports"]["analog_run"]["error"], "INVALID_ARGS");
+    assert_eq!(
+        import["flex_handoff"]["selected_runtime"],
+        "flex_portable_wasm"
+    );
+    assert_eq!(import["flex_handoff"]["target_cpu_emulated"], false);
+
     let model = &yaml["cosim_models"][0];
     let binding = &source_map["runtime_bindings"]["network"];
     assert_eq!(model["id"], binding["id"].as_str().unwrap());
