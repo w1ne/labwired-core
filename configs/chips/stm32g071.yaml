@@ -31,6 +31,19 @@ arch: "arm"
 core: "cortex-m0+"
 # Simulated core clock, Hz — STM32G071RB maximum core clock, 64 MHz (DS12232).
 cpu_hz: 64_000_000
+# GPIO pad output resistance, ohms: a driven pad is VDD (or 0 V) behind it.
+# DS12232 Rev 5 (STM32G071x8/xB), section 5.3.14, Table 52 "Output voltage
+# characteristics", CMOS port, VDDIO1 >= 2.7 V: VOH min VDD - 0.4 V and VOL max
+# 0.4 V at |IIO| = 8 mA (I/Os other than FT_c). (VDD - VOH) / IIO = 0.4 V / 8
+# mA = 50 ohm, both sides. Guaranteed limits, so a typical pad is stiffer. Read
+# by the diagram compiler, which places it as the pad driver's on-resistance in
+# the analog netlist.
+gpio_output_ohms: 50
+# Absolute maximum current sunk or sourced by any I/O and control pin, mA.
+# DS12232 Rev 5, Table 19 "Current characteristics": IIO 15 (sourced; sunk 15,
+# 20 on FT_f pins). A run reports a pad whose simulated current went past it;
+# the simulation does not stop or clamp it.
+gpio_abs_max_ma: 15
 
 flash:
   base: 0x08000000
@@ -38,6 +51,31 @@ flash:
 ram:
   base: 0x20000000
   size: "36KB"
+
+# ADC1 regular inputs on the LQFP64 package, from ST STM32_open_pin_data
+# `mcu/STM32G071R(6-8-B)Tx.xml` (Signal ADC1_INx per pin): PA0..PA7 =
+# IN0..IN7, PB0..PB2 = IN8..IN10, PB10 = IN11, PB11 = IN15, PB12 = IN16,
+# PC4 = IN17, PC5 = IN18. The same assignment as the G0B1RE descriptor. Every
+# channel is inside the `stm32g0` CHSELR bitmap (CHSEL0..18). Consumed by
+# co-simulation `board.analog.<pad>_volts`; pads not listed are refused
+# instead of guessing a channel.
+analog_pins:
+  PA0: { peripheral: "adc1", channel: 0 }
+  PA1: { peripheral: "adc1", channel: 1 }
+  PA2: { peripheral: "adc1", channel: 2 }
+  PA3: { peripheral: "adc1", channel: 3 }
+  PA4: { peripheral: "adc1", channel: 4 }
+  PA5: { peripheral: "adc1", channel: 5 }
+  PA6: { peripheral: "adc1", channel: 6 }
+  PA7: { peripheral: "adc1", channel: 7 }
+  PB0: { peripheral: "adc1", channel: 8 }
+  PB1: { peripheral: "adc1", channel: 9 }
+  PB2: { peripheral: "adc1", channel: 10 }
+  PB10: { peripheral: "adc1", channel: 11 }
+  PB11: { peripheral: "adc1", channel: 15 }
+  PB12: { peripheral: "adc1", channel: 16 }
+  PC4: { peripheral: "adc1", channel: 17 }
+  PC5: { peripheral: "adc1", channel: 18 }
 
 peripherals:
   # --- Clock / power / system ---------------------------------------------
@@ -227,8 +265,10 @@ peripherals:
     type: "timer"
     base_address: 0x40012C00
     size: "1KB"
+    # TIM1_BRK_UP_TRG_COM_IRQn = 13, TIM1_CC_IRQn = 14 (CMSIS).
     irq: 13
     config:
+      capture_compare_irq: 14
       advanced: true
     clock: { reg: "apbenr2", bit: 11 }
 
@@ -239,6 +279,9 @@ peripherals:
     irq: 15
     config:
       width: 32
+      # Channel outputs reach the pads through the G0 AF table (TIM2 AF2,
+      # TIM3 AF1; bus/attach.rs STM32G0_TIMER_PADS).
+      pad_map: "stm32g0"
     clock: { reg: "apbenr1", bit: 0 }
 
   - id: "tim3"
@@ -248,6 +291,9 @@ peripherals:
     irq: 16
     config:
       width: 16
+      # Channel outputs reach the pads through the G0 AF table (TIM2 AF2,
+      # TIM3 AF1; bus/attach.rs STM32G0_TIMER_PADS).
+      pad_map: "stm32g0"
     clock: { reg: "apbenr1", bit: 1 }
 
   - id: "tim6"
@@ -327,7 +373,7 @@ peripherals:
     size: "1KB"
     irq: 12
     config:
-      profile: "stm32l4"
+      profile: "stm32g0"
     clock: { reg: "apbenr2", bit: 20 }
 
   - id: "dac1"

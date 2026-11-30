@@ -12,11 +12,9 @@
 //! ESP-IDF init code happy:
 //!   * Register reads/writes are acknowledged at the correct offsets so
 //!     state probes don't fault.
-//!   * The 64-bit T0/T1 counters tick monotonically at a deterministic
-//!     one increment per CPU-cycle `tick()` (or elapsed cycle in `sync_to`).
-//!     Their functional counters do not model the hardware prescaler.
-//!     Classic LACT separately models the fixed 240 MHz CPU / 80 MHz APB
-//!     ratio and its programmed divider.
+//!   * The 64-bit T0/T1 counters model the classic ESP32's 80 MHz APB clock,
+//!     programmed divider (zero means 65536), count direction, and alarm
+//!     reload. LACT uses the same APB/CPU ratio and its own divider/alarm.
 //!   * `T0_UPDATE` / `T1_UPDATE` latches the live counter into LO/HI so
 //!     subsequent register reads return a consistent 64-bit snapshot —
 //!     real silicon also requires this strobe before reading LO/HI.
@@ -26,25 +24,31 @@
 //!     lock, SVD config/hold resets, stage holds, per-stage actions, feed,
 //!     INT latch) — see its docs for the exact boundary of what is and is not
 //!     claimed.
+//!   * The classic ESP32 opts into the same four-stage chain with
+//!     [`Timg::with_classic_mwdt`]: WDTCONFIG0..5 @0x48..0x5C, WDTFEED @0x60,
+//!     WDTWPROTECT @0x64 (TRM §16.4 and the in-tree `esp32.svd`), the latch at
+//!     `INT_RAW_TIMERS` bit 2, and the DPORT WDT source at `base + 2`. It
+//!     differs from the C3 path in clock unit (APB cycles driven by the same
+//!     `sync_to`/walk seam as T0/T1) and in latch location. WDT-induced CPU
+//!     and system resets are still not performed.
 //!   * `RTCCALICFG.START` (bit 31) latches `RDY` (bit 15) immediately,
 //!     preserving the calibration-loop unblock semantics from the
 //!     pre-existing `TimgStub`. Without it, esp-idf's
 //!     `rtc_clk_wait_for_slow_cycle` spins forever.
-//!   * INT_ENA / INT_RAW / INT_ST / INT_CLR plumbing is byte-addressable
-//!     and round-trips — firmware can configure timer interrupt masks
-//!     even though we don't actually fire IRQs from this peripheral yet
-//!     (deferred to the interrupt-routing follow-up).
+//!   * Classic timer and LACT alarm status feeds the DPORT interrupt matrix.
+//!     The ESP32-C3 reuse of this model does not opt into this classic-only
+//!     behavior.
 //!
 //! ## Register map (per ESP32 TRM §16, both TIMG0 and TIMG1)
 //!
 //! | Offset | Name             | Semantics modeled                   |
 //! |-------:|------------------|-------------------------------------|
-//! | 0x00   | T0CONFIG         | Round-trip; bit 31 = T0_EN          |
+//! | 0x00   | T0CONFIG         | EN, direction, divider, alarm       |
 //! | 0x04   | T0LO             | Read: latched low 32 bits of t0     |
 //! | 0x08   | T0HI             | Read: latched high 32 bits of t0    |
 //! | 0x0C   | T0UPDATE         | Write triggers counter latch        |
-//! | 0x10   | T0ALARMLO        | Round-trip                          |
-//! | 0x14   | T0ALARMHI        | Round-trip                          |
+//! | 0x10   | T0ALARMLO        | Alarm compare low word              |
+//! | 0x14   | T0ALARMHI        | Alarm compare high word             |
 //! | 0x18   | T0LOADLO         | Round-trip                          |
 //! | 0x1C   | T0LOADHI         | Round-trip                          |
 //! | 0x20   | T0LOAD           | Write: preload counter from LOAD*   |
@@ -61,15 +65,16 @@
 //! | 0x4C   | WDTCONFIG1       |                                     |
 //! | 0x50   | WDTCONFIG2       |                                     |
 //! | 0x54   | WDTCONFIG3       |                                     |
-//! | 0x58   | WDTCONFIG4       |                                     |
-//! | 0x5C   | WDTFEED          | Write-only; ack silently            |
-//! | 0x60   | WDTWPROTECT      | Round-trip                          |
+//! | 0x58   | WDTCONFIG4       | STG2_HOLD (round-trip)              |
+//! | 0x5C   | WDTCONFIG5       | STG3_HOLD (round-trip)              |
+//! | 0x60   | WDTFEED          | Write any value; restarts the chain |
+//! | 0x64   | WDTWPROTECT      | Round-trip; `!= WDT_WKEY` locks     |
 //! | 0x68   | RTCCALICFG       | START bit latches RDY               |
 //! | 0x6C   | RTCCALICFG1      | Returns canned calibration value    |
-//! | 0x98   | INT_ENA          | Round-trip                          |
-//! | 0x9C   | INT_RAW          | Round-trip (no auto-set today)      |
-//! | 0xA0   | INT_ST           | Round-trip                          |
-//! | 0xA4   | INT_CLR          | Write clears matching INT_RAW bits  |
+//! | 0x98   | INT_ENA          | Interrupt enables (bit2 = WDT)      |
+//! | 0x9C   | INT_RAW          | Sticky alarm status (bit2 = WDT)    |
+//! | 0xA0   | INT_ST           | INT_RAW & INT_ENA                   |
+//! | 0xA4   | INT_CLR          | Write-one-to-clear; reads as zero   |
 //!
 //! Offsets we don't enumerate (e.g. NTIMG_DATE at 0xF8, CLK at 0xFC)
 //! fall through to a generic round-trip via the `regs` HashMap so RMW
@@ -78,17 +83,12 @@
 use crate::{Peripheral, PeripheralTickResult, SimResult};
 
 // Per-timer register offsets (T0 block starts at 0x00, T1 block at 0x24).
-// Some entries (`*_ALARM*`, `WDT_CONFIG0`, `INT_ENA`, `INT_ST`) aren't
-// referenced by the model today — they round-trip through the generic
-// `regs` HashMap. They're kept here for spec-completeness and to make
-// future "actually fire the alarm IRQ" work a name-only diff.
+// The C3 shares the T0/T1 offsets but does not opt into classic alarms.
 const T0_CONFIG: u64 = 0x00;
 const T0_LO: u64 = 0x04;
 const T0_HI: u64 = 0x08;
 const T0_UPDATE: u64 = 0x0C;
-#[allow(dead_code)]
 const T0_ALARMLO: u64 = 0x10;
-#[allow(dead_code)]
 const T0_ALARMHI: u64 = 0x14;
 const T0_LOADLO: u64 = 0x18;
 const T0_LOADHI: u64 = 0x1C;
@@ -98,9 +98,7 @@ const T1_CONFIG: u64 = 0x24;
 const T1_LO: u64 = 0x28;
 const T1_HI: u64 = 0x2C;
 const T1_UPDATE: u64 = 0x30;
-#[allow(dead_code)]
 const T1_ALARMLO: u64 = 0x34;
-#[allow(dead_code)]
 const T1_ALARMHI: u64 = 0x38;
 const T1_LOADLO: u64 = 0x3C;
 const T1_LOADHI: u64 = 0x40;
@@ -116,14 +114,10 @@ const T1_LOAD: u64 = 0x44;
 // 64-bit value >> 1, so LACT ticks at 2 MHz for a 1 µs result — which is
 // APB (80 MHz) / 40, the divider IDF programs.
 const LACT_CONFIG: u64 = 0x70;
-#[allow(dead_code)]
-const LACT_RTC: u64 = 0x74;
 const LACT_LO: u64 = 0x78;
 const LACT_HI: u64 = 0x7C;
 const LACT_UPDATE: u64 = 0x80;
-#[allow(dead_code)]
 const LACT_ALARMLO: u64 = 0x84;
-#[allow(dead_code)]
 const LACT_ALARMHI: u64 = 0x88;
 const LACT_LOADLO: u64 = 0x8C;
 const LACT_LOADHI: u64 = 0x90;
@@ -145,32 +139,31 @@ const APB_MHZ: u32 = 80;
 /// Arduino `millis()`/`micros()`/`delayMicroseconds()`) runs 240x fast.
 const LACT_CPU_MHZ: u32 = 240;
 
-// Watchdog. The module's default layout is the ESP32-classic one: five config
-// registers WDTCONFIG0..4 @0x48..0x58, WDTFEED @0x5C, WDTWPROTECT @0x60.
-// `WDT_FEED`/`WDT_WPROTECT` are the classic offsets and the classic write
-// handling stays a documented no-op.
+// Main System Watchdog, TIMG layout (ESP32 TRM v4.6 §16.4; verified against
+// both `esp-idf v5.4 components/soc/esp32/register/soc/timer_group_reg.h`
+// (`TIMG_WDTCONFIG5_REG` = base+0x5c, `TIMG_WDTFEED_REG` = base+0x60,
+// `TIMG_WDTWPROTECT_REG` = base+0x64) and the in-tree vendor SVD
+// `tests/fixtures/real_world/esp32.svd`, which lists the same seven
+// registers at 0x48..0x64). SIX stage-hold registers, not five: WDTCONFIG5
+// carries STG3_HOLD. An earlier revision of this file placed WDTFEED at 0x5C
+// and WDTWPROTECT at 0x60, which is where WDTCONFIG5 and WDTFEED actually
+// live; both were no-ops then, so nothing observed the difference.
+//
+// The ESP32-C3/C6 MWDT is offset-identical over 0x48..0x64 (C3 SVD `TIMG0`,
+// C6 SVD `TIMG0`). Only the interrupt block moves: classic keeps
+// INT_ENA/RAW/ST/CLR_TIMERS at 0x98..0xA4, the C3/C6 put them at 0x70..0x7C.
 const WDT_CONFIG0: u64 = 0x48;
 const WDT_CONFIG1: u64 = 0x4C;
 const WDT_CONFIG2: u64 = 0x50;
 const WDT_CONFIG3: u64 = 0x54;
 const WDT_CONFIG4: u64 = 0x58;
-const WDT_FEED: u64 = 0x5C;
-const WDT_WPROTECT: u64 = 0x60;
+/// WDTCONFIG5 — STG3_HOLD.
+const WDT_CONFIG5: u64 = 0x5C;
+/// WDTFEED (write-only on silicon; any value feeds).
+const WDT_FEED: u64 = 0x60;
+/// WDTWPROTECT — WDT_WKEY.
+const WDT_WPROTECT: u64 = 0x64;
 
-// ── ESP32-C3/C6 MWDT layout (opt in with `with_mwdt`) ──────────────────────
-//
-// The C3 and C6 TIMG have SIX stage-hold registers: WDTCONFIG0..5 @0x48..0x5C,
-// WDTFEED @0x60, WDTWPROTECT @0x64 (C3 SVD `TIMG0`; C6 SVD `TIMG0` — the two
-// are offset-identical). The C6 chip yaml's original comment called the old
-// 0x5C/0x60 handling "a naming difference, not a behavioural one" because the
-// classic handler was already a no-op; with the real MWDT path below the
-// offsets matter, so they are explicit.
-/// WDTCONFIG5 (STG3_HOLD) — C3/C6 only.
-const WDT_CONFIG5_C3: u64 = 0x5C;
-/// WDTFEED (WO) on the C3/C6 layout.
-const WDT_FEED_C3: u64 = 0x60;
-/// WDTWPROTECT (WDT_WKEY) on the C3/C6 layout.
-const WDT_WPROTECT_C3: u64 = 0x64;
 /// INT_ENA_TIMERS: bit0 T0, bit1 WDT (C3/C6 in-place of the classic INT_* @0x98).
 const WDT_INT_ENA_C3: u64 = 0x70;
 /// INT_RAW_TIMERS: bit0 T0, bit1 WDT.
@@ -199,8 +192,8 @@ const MWDT_RESETS: [(u64, u32); 7] = [
     (WDT_CONFIG2, 0x018C_BA80),
     (WDT_CONFIG3, 0x07FF_FFFF),
     (WDT_CONFIG4, 0x000F_FFFF),
-    (WDT_CONFIG5_C3, 0x000F_FFFF),
-    (WDT_WPROTECT_C3, WDT_WKEY_VALUE),
+    (WDT_CONFIG5, 0x000F_FFFF),
+    (WDT_WPROTECT, WDT_WKEY_VALUE),
 ];
 /// WDTCONFIG0.WDT_EN (bit 31).
 const WDT_EN_BIT: u32 = 1 << 31;
@@ -211,10 +204,20 @@ const WDT_STG_SHIFTS: [u32; WDT_NUM_STAGES as usize] = [29, 27, 25, 23];
 const WDT_STG_MASK: u32 = 0x3;
 /// The four stage-hold registers WDTCONFIG2..5 @0x50..0x5C, indexed by stage.
 const WDT_STG_HOLD_REGS: [u64; WDT_NUM_STAGES as usize] =
-    [WDT_CONFIG2, WDT_CONFIG3, WDT_CONFIG4, WDT_CONFIG5_C3];
+    [WDT_CONFIG2, WDT_CONFIG3, WDT_CONFIG4, WDT_CONFIG5];
 /// Stage action 1 = "interrupt" (the only stage action this model acts on;
 /// 2/3 are the CPU/system reset actions — see `with_mwdt`).
 const WDT_STAGE_ACTION_INT: u32 = 1;
+/// WDTCONFIG0.WDT_LEVEL_INT_EN (bit 21) — level-type interrupt on an
+/// interrupt-action stage's timeout. Classic and C3/C6 share this field.
+const WDT_LEVEL_INT_EN_BIT: u32 = 1 << 21;
+/// WDTCONFIG0.WDT_EDGE_INT_EN (bit 22) — edge-type interrupt variant.
+const WDT_EDGE_INT_EN_BIT: u32 = 1 << 22;
+/// WDTCONFIG1.WDT_CLK_PRESCALE occupies bits [31:16]. Silicon: "MWDT clock
+/// period = 12.5 ns * TIMG_WDT_CLK_PRESCALE", i.e. the WDT runs at
+/// 80 MHz / prescaler. A zero field is treated as 1, the reset value.
+const WDT_PRESCALER_SHIFT: u32 = 16;
+const WDT_PRESCALER_MASK: u32 = 0xFFFF;
 /// INT_RAW_TIMERS.WDT_INT_RAW (bit 1).
 const WDT_INT_RAW_BIT: u32 = 1 << 1;
 /// MWDT stages. The hardware walks 0 -> 1 -> 2 -> 3 -> 0 (`TRM §WDT`:
@@ -246,14 +249,49 @@ pub struct RtcCalProfile {
     pub slow_hz: u64,
 }
 
-// Interrupt plumbing. INT_ENA / INT_ST round-trip through `regs` — they're
-// declared here so the spec table in the module docstring stays grep-able.
-#[allow(dead_code)]
+// Timer-group interrupt status bits (ESP32 TRM / IDF timer_group_reg.h).
 const INT_ENA: u64 = 0x98;
 const INT_RAW: u64 = 0x9C;
-#[allow(dead_code)]
 const INT_ST: u64 = 0xA0;
 const INT_CLR: u64 = 0xA4;
+
+const T_CONFIG_INCREASE_BIT: u32 = 1 << 30;
+const T_CONFIG_AUTORELOAD_BIT: u32 = 1 << 29;
+const T_CONFIG_DIVIDER_SHIFT: u32 = 13;
+const T_CONFIG_DIVIDER_MASK: u32 = 0xFFFF << T_CONFIG_DIVIDER_SHIFT;
+const T_CONFIG_EDGE_INT_EN_BIT: u32 = 1 << 12;
+const T_CONFIG_LEVEL_INT_EN_BIT: u32 = 1 << 11;
+const T_CONFIG_ALARM_EN_BIT: u32 = 1 << 10;
+const INT_T0_BIT: u32 = 1 << 0;
+const INT_T1_BIT: u32 = 1 << 1;
+/// INT_{ENA,RAW,ST,CLR}_TIMERS.WDT_INT_* — classic ESP32. Bit 2 is the WDT
+/// slot because classic has T0 (0), T1 (1), WDT (2), LACT (3); the C3/C6
+/// layouts only have T0 and WDT, so there WDT sits at bit 1
+/// (`WDT_INT_RAW_BIT` below). Verified in `soc/esp32/register/soc/
+/// timer_group_struct.h` (`wdt_int_ena`/`wdt_int_raw` bitpos 2) and the
+/// in-tree `esp32.svd`.
+const INT_WDT_BIT: u32 = 1 << 2;
+const INT_LACT_BIT: u32 = 1 << 3;
+
+const ALARM_EVENT_TOKEN: u32 = 0x5449_4D00;
+/// Token for a one-shot DPORT LEVEL-refresh wake that rides alongside a live
+/// alarm chain instead of forking a second one. Never handed out as a chain
+/// token (see `bump_alarm_token`), so `on_event` can tell the two apart
+/// without comparing deadlines.
+const ALARM_LEVEL_TOKEN: u32 = 0x5449_4DFF;
+const ALARM_EVENT_HORIZON: u64 = 1u64 << 32;
+
+/// Slack applied when comparing a recomputed alarm deadline with the live
+/// chain's, in CPU cycles (two APB periods at 240/80 MHz = 6 cycles = 25 ns).
+///
+/// `next_alarm_delay` converts a counter remainder to whole CPU cycles and
+/// rounds up, so two evaluations of the SAME instant taken a few cycles apart
+/// can differ by a cycle or two. Treating that rounding as a reconfiguration
+/// would supersede the live chain on every MMIO write and reintroduce the
+/// residency leak this field exists to prevent. A real reprogramming is many
+/// orders of magnitude larger than one APB period; below it the model cannot
+/// resolve a difference anyway.
+const ALARM_REARM_SLACK: u64 = (LACT_CPU_MHZ / APB_MHZ) as u64 * 2;
 
 // CONFIG.EN is bit 31 on the ESP32-classic TIMG block.
 const T_CONFIG_EN_BIT: u32 = 1 << 31;
@@ -285,6 +323,10 @@ pub struct Timg {
     counter_lact: u64,
     /// Fractional LACT progress in APB cycles multiplied by LACT_CPU_MHZ.
     lact_rem: u32,
+    /// APB prescaler phase for T0/T1, in `80 MHz × CPU-cycle` units.
+    /// Cleared when that timer's divider changes.
+    t0_rem: u64,
+    t1_rem: u64,
     /// Is this a TIMG that HAS a LACT timer? Only ESP32-classic does.
     ///
     /// The ESP32-C3 reuses this model (see generic_factory.rs) but dropped
@@ -313,9 +355,20 @@ pub struct Timg {
     /// 0x70..0x7C are plain storage, and no watchdog state exists. The C3 chip
     /// yaml never opts in, so this flag is the whole chip gate.
     mwdt: bool,
-    /// MWDT countdown of the ACTIVE stage, in the same model-tick unit
-    /// `counter_t0` advances by (`tick()` = 1, `sync_to` = elapsed CPU cycles).
-    /// Meaningful only while `mwdt`.
+    /// ESP32-classic MWDT behaviour enabled (`with_classic_mwdt`). Shares the
+    /// register offsets and the stage-chain state with `mwdt`, and differs in
+    /// exactly two places: the latch lands in the classic bit 2 of
+    /// `INT_RAW_TIMERS` (the C3 uses bit 1 of its own 0x74 register), and the
+    /// countdown is driven by the classic scheduler/`sync_to` in APB cycles
+    /// rather than by walk ticks.
+    classic_mwdt: bool,
+    /// Fractional APB progress for the classic MWDT, in
+    /// `80 MHz × CPU-cycle` units (same shape as `t0_rem`/`t1_rem`).
+    wdt_apb_rem: u64,
+    /// Countdown of the watchdog's ACTIVE stage. Unit depends on the layout:
+    /// walk ticks for the C3/C6 `mwdt` path (one per `tick()`), APB cycles for
+    /// the classic `classic_mwdt` path (hold × prescaler, advanced by the same
+    /// CPU→APB conversion T0/T1 use).
     wdt_countdown: u64,
     /// The watchdog's active stage (0..3). Expiry advances to the next stage
     /// and loads that stage's hold; a feed or an EN 0→1 edge returns to 0.
@@ -323,15 +376,37 @@ pub struct Timg {
     /// The stage chain is armed and counting. Cleared when the watchdog is
     /// disabled; an expiry does NOT clear it (the chain loops 0..3).
     wdt_armed: bool,
-    /// Sticky INT_RAW_TIMERS.WDT_INT_RAW latch. Set by any interrupt-action
-    /// stage's expiry; cleared only by INT_CLR_TIMERS (a feed does NOT clear
-    /// it, matching silicon).
+    /// C3/C6 sticky INT_RAW_TIMERS.WDT_INT_RAW latch (reported as bit 1 by the
+    /// computed 0x74 read). Set by any interrupt-action stage's expiry;
+    /// cleared only by INT_CLR_TIMERS (a feed does NOT clear it, matching
+    /// silicon). The classic layout keeps its latch in `regs[INT_RAW]` bit 2
+    /// instead, so that the same register the T0/T1/LACT alarms write stays
+    /// W1C-clearable through the shared INT_CLR path.
     wdt_pending: bool,
     /// Mirror of WDTCONFIG0.WDT_EN, used to detect the 0→1 edge that arms the
     /// stage chain at stage 0. Kept as a field because
     /// `apply_write_side_effects` runs after the register store, when the old
     /// bit is already gone.
     wdt_enabled: bool,
+    /// Classic-only interrupt-matrix source base: 14 for TIMG0 or 18 for
+    /// TIMG1. `None` preserves the C3/C6 register shape.
+    alarm_source_base: Option<u32>,
+    /// A timer-register write changed an alarm deadline or its interrupt level.
+    alarm_schedule_dirty: bool,
+    /// Invalidates older queued timer events when a guest reprograms TIMG.
+    alarm_event_token: u32,
+    /// Absolute CPU cycle at which the LIVE wake chain (the one carrying
+    /// `alarm_event_token`) will fire, or `None` when no chain is in flight.
+    ///
+    /// `take_scheduled_events` uses it to refuse a second chain for a
+    /// deadline that is no earlier than the live one. Without this a guest
+    /// that rewrites a config word every few milliseconds (the classic
+    /// Arduino WDT does) forks one chain per write, and every superseded
+    /// chain stays resident in the scheduler heap until its own multi-second
+    /// deadline — the `MAX_LIVE_EVENTS_PER_PERIPHERAL` overflow. Firing early
+    /// is safe: a wake re-syncs, fires what is due and recomputes. Firing
+    /// LATE is not, so a genuinely nearer deadline still supersedes.
+    alarm_wake_deadline: Option<u64>,
 }
 
 impl Timg {
@@ -344,15 +419,23 @@ impl Timg {
             counter_t1: 0,
             counter_lact: 0,
             lact_rem: 0,
+            t0_rem: 0,
+            t1_rem: 0,
             lact_enabled: false,
             anchor_tick: 0,
             rtc_cal: None,
             mwdt: false,
+            classic_mwdt: false,
+            wdt_apb_rem: 0,
             wdt_countdown: 0,
             wdt_stage: 0,
             wdt_armed: false,
             wdt_pending: false,
             wdt_enabled: false,
+            alarm_source_base: None,
+            alarm_schedule_dirty: false,
+            alarm_event_token: ALARM_EVENT_TOKEN,
+            alarm_wake_deadline: None,
         }
     }
 
@@ -375,9 +458,22 @@ impl Timg {
         self
     }
 
+    /// Opt into the classic ESP32 TIMG alarm and interrupt model.
+    ///
+    /// `source_base` is 14 for TIMG0 and 18 for TIMG1. Only the classic
+    /// factory supplies these values; the C3/C6 register aliases must not
+    /// acquire LACT or DPORT interrupt behavior.
+    pub fn with_alarms(mut self, source_base: u32) -> Self {
+        self.alarm_source_base = Some(source_base);
+        self.alarm_schedule_dirty = true;
+        self
+    }
+
     /// Opt into the C3/C6 MWDT layout and behaviour.
     ///
-    /// What this enables (offsets per the C3/C6 SVD, see the `*_C3` constants):
+    /// What this enables (offsets per the C3/C6 SVD and the classic TRM —
+    /// the config surface 0x48..0x64 is offset-identical on both; the
+    /// `WDT_INT_*_C3` constants hold the C3-only interrupt block):
     ///
     /// * **Write protection.** WDTWPROTECT (@0x64) resets to [`WDT_WKEY_VALUE`]
     ///   (unlocked, matching silicon). While it holds any other value, writes to
@@ -424,14 +520,63 @@ impl Timg {
     /// delivery of the latch (INT_RAW/INT_ST only).
     pub fn with_mwdt(mut self) -> Self {
         self.mwdt = true;
-        // Silicon reset values for the whole config/hold surface: WDTWPROTECT
-        // resets to its key (i.e. UNLOCKED), and WDTCONFIG0..5 to their SVD
-        // seeds. Without the latter, an unconfigured stage 1..3 would have a
-        // zero hold and the chain would wrap back to stage 0 instantly.
+        self.seed_mwdt_presets();
+        self
+    }
+
+    /// Opt into the classic ESP32 Main System Watchdog behaviour on top of
+    /// [`Timg::with_alarms`].
+    ///
+    /// The register surface is the same seven words the C3 path uses
+    /// (WDTCONFIG0..5 @0x48..0x5C, WDTFEED @0x60, WDTWPROTECT @0x64), so
+    /// [`Timg::with_mwdt`]'s description of the write lock, the SVD seeds and
+    /// the four-stage chain applies here unchanged. The differences are
+    /// classic-specific and are the reason this is a separate opt-in:
+    ///
+    /// * **Latch location.** An interrupt-action stage sets
+    ///   `INT_RAW_TIMERS.WDT_INT_RAW` — **bit 2** on classic, because the
+    ///   classic INT register also carries T1 (bit 1) and LACT (bit 3). The
+    ///   C3/C6 layout has only T0 + WDT, so WDT sits at bit 1 there and lives
+    ///   in its own 0x74 register. `INT_CLR_TIMERS` (0xA4) is W1C and is the
+    ///   only thing that clears the latch.
+    /// * **Clock.** The countdown is kept in APB (80 MHz) cycles — hold ×
+    ///   `WDT_CLK_PRESCALE`, matching silicon's "12.5 ns × prescaler" period —
+    ///   and advanced by the same `sync_to`/`tick_elapsed` CPU-cycle deltas
+    ///   the classic T0/T1 counters use. The watchdog therefore keeps
+    ///   counting under the event scheduler, and a firmware that only READS
+    ///   `INT_RAW` still sees the latch, because the expiry is also a
+    ///   scheduled event (`take_scheduled_events`/`on_event`).
+    /// * **Interrupt-matrix delivery.** An interrupt-action stage whose latch
+    ///   is enabled puts `alarm_source_base + 2` (`ETS_TIMERG0_WDT_INTR` = 16,
+    ///   `ETS_TIMERG1_WDT_INTR` = 20) on the DPORT level poll, next to the T0
+    ///   (base+0), T1 (base+1) and LACT (base+3) sources.
+    ///
+    /// Not claimed (and a fixture must not check it): the CPU-reset and
+    /// system-reset stage actions (STG = 2/3 advance the chain and latch
+    /// nothing — no safe reset-request path exists on the bus for a
+    /// peripheral), so a stage chain that ends in a reset is modelled as a
+    /// chain that silently wraps. The separate RTC_CNTL watchdog
+    /// (RTC_WDTCONFIG0 @0x8C inside `rtc_cntl`) is a different block and is
+    /// not modelled here.
+    pub fn with_classic_mwdt(mut self) -> Self {
+        self.classic_mwdt = true;
+        self.seed_mwdt_presets();
+        self
+    }
+
+    /// Seed the watchdog register surface with its silicon reset values:
+    /// WDTWPROTECT reads the key (i.e. UNLOCKED), and WDTCONFIG0..5 carry the
+    /// SVD defaults, so an unconfigured stage 1..3 holds silicon's long
+    /// default instead of wrapping instantly.
+    fn seed_mwdt_presets(&mut self) {
         for &(off, reset) in &MWDT_RESETS {
             self.regs.insert(off, reset);
         }
-        self
+    }
+
+    /// The watchdog register surface is modelled (either layout).
+    fn wdt_modelled(&self) -> bool {
+        self.mwdt || self.classic_mwdt
     }
 
     /// Base address this instance is registered at (debug helper).
@@ -459,6 +604,306 @@ impl Timg {
 
     fn is_t1_enabled(&self) -> bool {
         self.word(T1_CONFIG) & T_CONFIG_EN_BIT != 0
+    }
+
+    fn timer_config_off(timer: usize) -> u64 {
+        if timer == 0 {
+            T0_CONFIG
+        } else {
+            T1_CONFIG
+        }
+    }
+
+    fn timer_counter(&self, timer: usize) -> u64 {
+        if timer == 0 {
+            self.counter_t0
+        } else {
+            self.counter_t1
+        }
+    }
+
+    fn set_timer_counter(&mut self, timer: usize, value: u64) {
+        if timer == 0 {
+            self.counter_t0 = value;
+        } else {
+            self.counter_t1 = value;
+        }
+    }
+
+    fn timer_alarm_value(&self, timer: usize) -> u64 {
+        let (lo, hi) = if timer == 0 {
+            (T0_ALARMLO, T0_ALARMHI)
+        } else {
+            (T1_ALARMLO, T1_ALARMHI)
+        };
+        (u64::from(self.word(hi)) << 32) | u64::from(self.word(lo))
+    }
+
+    fn timer_load_value(&self, timer: usize) -> u64 {
+        let (lo, hi) = if timer == 0 {
+            (T0_LOADLO, T0_LOADHI)
+        } else {
+            (T1_LOADLO, T1_LOADHI)
+        };
+        (u64::from(self.word(hi)) << 32) | u64::from(self.word(lo))
+    }
+
+    fn timer_remainder(&self, timer: usize) -> u64 {
+        if timer == 0 {
+            self.t0_rem
+        } else {
+            self.t1_rem
+        }
+    }
+
+    fn set_timer_remainder(&mut self, timer: usize, value: u64) {
+        if timer == 0 {
+            self.t0_rem = value;
+        } else {
+            self.t1_rem = value;
+        }
+    }
+
+    fn timer_divider(config: u32) -> u64 {
+        let raw = u64::from((config & T_CONFIG_DIVIDER_MASK) >> T_CONFIG_DIVIDER_SHIFT);
+        if raw == 0 {
+            65_536
+        } else {
+            raw
+        }
+    }
+
+    fn timer_cycles_to_alarm(&self, timer: usize) -> Option<u64> {
+        self.alarm_source_base?;
+        let config = self.word(Self::timer_config_off(timer));
+        if config & (T_CONFIG_EN_BIT | T_CONFIG_ALARM_EN_BIT)
+            != (T_CONFIG_EN_BIT | T_CONFIG_ALARM_EN_BIT)
+        {
+            return None;
+        }
+        let counter = self.timer_counter(timer);
+        let alarm = self.timer_alarm_value(timer);
+        let distance = if config & T_CONFIG_INCREASE_BIT != 0 {
+            alarm.wrapping_sub(counter)
+        } else {
+            counter.wrapping_sub(alarm)
+        };
+        if distance == 0 {
+            return Some(0);
+        }
+        let period = u128::from(Self::timer_divider(config)) * u128::from(LACT_CPU_MHZ);
+        let needed = u128::from(distance) * period - u128::from(self.timer_remainder(timer));
+        let cycles = needed.div_ceil(u128::from(APB_MHZ));
+        Some(cycles.min(u128::from(ALARM_EVENT_HORIZON)) as u64)
+    }
+
+    fn lact_cycles_to_alarm(&self) -> Option<u64> {
+        if self.alarm_source_base.is_none() || !self.lact_enabled {
+            return None;
+        }
+        let config = self.word(LACT_CONFIG);
+        if config & (LACT_EN_BIT | T_CONFIG_ALARM_EN_BIT) != (LACT_EN_BIT | T_CONFIG_ALARM_EN_BIT) {
+            return None;
+        }
+        let divider = self.lact_divider()?;
+        let alarm = (u64::from(self.word(LACT_ALARMHI)) << 32) | u64::from(self.word(LACT_ALARMLO));
+        let distance = alarm.wrapping_sub(self.counter_lact);
+        if distance == 0 {
+            return Some(0);
+        }
+        let period = u128::from(divider) * u128::from(LACT_CPU_MHZ);
+        let needed = u128::from(distance) * period - u128::from(self.lact_rem);
+        let cycles = needed.div_ceil(u128::from(APB_MHZ));
+        Some(cycles.min(u128::from(ALARM_EVENT_HORIZON)) as u64)
+    }
+
+    fn next_alarm_delay(&self) -> Option<u64> {
+        [
+            self.timer_cycles_to_alarm(0),
+            self.timer_cycles_to_alarm(1),
+            self.lact_cycles_to_alarm(),
+            self.classic_wdt_cycles_to_expiry(),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
+    fn mark_alarm_schedule_dirty(&mut self) {
+        if self.alarm_source_base.is_some() {
+            self.alarm_schedule_dirty = true;
+        }
+    }
+
+    /// Move to a fresh chain token so every queued wake of the previous chain
+    /// is rejected on arrival (cancellation contract layer 3). Zero means
+    /// "unused" to the bus, and [`ALARM_LEVEL_TOKEN`] is reserved for the
+    /// level-refresh wake, so neither is ever issued as a chain token.
+    fn bump_alarm_token(&mut self) {
+        self.alarm_event_token = self.alarm_event_token.wrapping_add(1);
+        if self.alarm_event_token == 0 || self.alarm_event_token == ALARM_LEVEL_TOKEN {
+            self.alarm_event_token = ALARM_EVENT_TOKEN;
+        }
+    }
+
+    fn check_timer_alarm(&mut self, timer: usize, before: u64, steps: u64) -> bool {
+        let config_off = Self::timer_config_off(timer);
+        let config = self.word(config_off);
+        if self.alarm_source_base.is_none()
+            || config & (T_CONFIG_EN_BIT | T_CONFIG_ALARM_EN_BIT)
+                != (T_CONFIG_EN_BIT | T_CONFIG_ALARM_EN_BIT)
+        {
+            return false;
+        }
+        let alarm = self.timer_alarm_value(timer);
+        let increasing = config & T_CONFIG_INCREASE_BIT != 0;
+        let distance = if increasing {
+            alarm.wrapping_sub(before)
+        } else {
+            before.wrapping_sub(alarm)
+        };
+        let hit = if steps == 0 {
+            distance == 0
+        } else {
+            distance == 0 || distance <= steps
+        };
+        if !hit {
+            return false;
+        }
+
+        let int_bit = if timer == 0 { INT_T0_BIT } else { INT_T1_BIT };
+        self.regs.insert(INT_RAW, self.word(INT_RAW) | int_bit);
+        self.regs
+            .insert(config_off, config & !T_CONFIG_ALARM_EN_BIT);
+        let elapsed_after_match = steps.saturating_sub(distance);
+        let counter = if config & T_CONFIG_AUTORELOAD_BIT != 0 {
+            let load = self.timer_load_value(timer);
+            if increasing {
+                load.wrapping_add(elapsed_after_match)
+            } else {
+                load.wrapping_sub(elapsed_after_match)
+            }
+        } else if increasing {
+            before.wrapping_add(steps)
+        } else {
+            before.wrapping_sub(steps)
+        };
+        self.set_timer_counter(timer, counter);
+        true
+    }
+
+    fn advance_timer(&mut self, timer: usize, cpu_cycles: u64) {
+        let config = self.word(Self::timer_config_off(timer));
+        if config & T_CONFIG_EN_BIT == 0 {
+            self.set_timer_remainder(timer, 0);
+            return;
+        }
+        let divider = Self::timer_divider(config);
+        let threshold = divider * u64::from(LACT_CPU_MHZ);
+        let scaled =
+            u128::from(cpu_cycles) * u128::from(APB_MHZ) + u128::from(self.timer_remainder(timer));
+        let steps = (scaled / u128::from(threshold)) as u64;
+        self.set_timer_remainder(timer, (scaled % u128::from(threshold)) as u64);
+        let before = self.timer_counter(timer);
+        if !self.check_timer_alarm(timer, before, steps) {
+            self.set_timer_counter(
+                timer,
+                if config & T_CONFIG_INCREASE_BIT != 0 {
+                    before.wrapping_add(steps)
+                } else {
+                    before.wrapping_sub(steps)
+                },
+            );
+        }
+    }
+
+    fn advance_classic_timers(&mut self, cpu_cycles: u64) {
+        self.advance_timer(0, cpu_cycles);
+        self.advance_timer(1, cpu_cycles);
+    }
+
+    fn fire_due_alarms_at_current(&mut self) {
+        if self.alarm_source_base.is_none() {
+            return;
+        }
+        self.check_timer_alarm(0, self.counter_t0, 0);
+        self.check_timer_alarm(1, self.counter_t1, 0);
+        self.check_lact_alarm(self.counter_lact, 0);
+    }
+
+    fn current_alarm_sources(&self, out: &mut Vec<u32>) {
+        let Some(source_base) = self.alarm_source_base else {
+            return;
+        };
+        let enabled = self.word(INT_ENA);
+        let raw = self.word(INT_RAW);
+        for (timer, bit) in [(0usize, INT_T0_BIT), (1usize, INT_T1_BIT)] {
+            let config = self.word(Self::timer_config_off(timer));
+            if raw & enabled & bit != 0
+                && config & (T_CONFIG_LEVEL_INT_EN_BIT | T_CONFIG_EDGE_INT_EN_BIT) != 0
+            {
+                out.push(source_base + timer as u32);
+            }
+        }
+        let config = self.word(LACT_CONFIG);
+        if self.lact_enabled
+            && raw & enabled & INT_LACT_BIT != 0
+            && config & T_CONFIG_LEVEL_INT_EN_BIT != 0
+        {
+            out.push(source_base + 3);
+        }
+        // Main System Watchdog: ETS_TIMERG0_WDT_INTR = 16 and
+        // ETS_TIMERG1_WDT_INTR = 20, i.e. base + 2 in both groups. The level is
+        // asserted only while a latched interrupt-action stage is enabled in
+        // INT_ENA_TIMERS and an interrupt type is selected in WDTCONFIG0;
+        // INT_CLR_TIMERS bit 2 is what de-asserts it.
+        if self.classic_wdt_int_asserted() {
+            out.push(source_base + 2);
+        }
+    }
+
+    fn check_lact_alarm(&mut self, before: u64, steps: u64) -> bool {
+        if self.alarm_source_base.is_none() || !self.lact_enabled {
+            return false;
+        }
+        let config = self.word(LACT_CONFIG);
+        if config & (LACT_EN_BIT | T_CONFIG_ALARM_EN_BIT) != (LACT_EN_BIT | T_CONFIG_ALARM_EN_BIT) {
+            return false;
+        }
+        let alarm = (u64::from(self.word(LACT_ALARMHI)) << 32) | u64::from(self.word(LACT_ALARMLO));
+        let distance = if config & T_CONFIG_INCREASE_BIT != 0 {
+            alarm.wrapping_sub(before)
+        } else {
+            before.wrapping_sub(alarm)
+        };
+        if !(if steps == 0 {
+            distance == 0
+        } else {
+            distance == 0 || distance <= steps
+        }) {
+            return false;
+        }
+
+        self.regs.insert(INT_RAW, self.word(INT_RAW) | INT_LACT_BIT);
+        self.regs
+            .insert(LACT_CONFIG, config & !T_CONFIG_ALARM_EN_BIT);
+        let elapsed_after_match = steps.saturating_sub(distance);
+        if config & T_CONFIG_AUTORELOAD_BIT != 0 {
+            let load =
+                (u64::from(self.word(LACT_LOADHI)) << 32) | u64::from(self.word(LACT_LOADLO));
+            self.counter_lact = if config & T_CONFIG_INCREASE_BIT != 0 {
+                load.wrapping_add(elapsed_after_match)
+            } else {
+                load.wrapping_sub(elapsed_after_match)
+            };
+        } else {
+            self.counter_lact = if config & T_CONFIG_INCREASE_BIT != 0 {
+                before.wrapping_add(steps)
+            } else {
+                before.wrapping_sub(steps)
+            };
+        }
+        true
     }
 
     /// Live LACT counter (debug helper / test introspection).
@@ -495,12 +940,16 @@ impl Timg {
         let Some(div) = self.lact_divider() else {
             return;
         };
+        let before = self.counter_lact;
         // Widen before multiplying so even a full u64 span is exact and
         // partition-independent. Only the hardware counter wraps.
         let scaled = u128::from(cpu_cycles) * u128::from(APB_MHZ) + u128::from(self.lact_rem);
         let per_tick = u128::from(div) * u128::from(LACT_CPU_MHZ);
-        self.counter_lact = self.counter_lact.wrapping_add((scaled / per_tick) as u64);
+        let steps = (scaled / per_tick) as u64;
         self.lact_rem = (scaled % per_tick) as u32;
+        if !self.check_lact_alarm(before, steps) {
+            self.counter_lact = self.counter_lact.wrapping_add(steps);
+        }
     }
 
     /// Latch the live LACT counter into LACT_LO/LACT_HI. Real silicon
@@ -548,22 +997,17 @@ impl Timg {
         self.latch_t1();
     }
 
-    // ── MWDT (C3/C6) ────────────────────────────────────────────────────────
+    // ── MWDT (classic + C3/C6) ──────────────────────────────────────────────
 
     /// True when a write to `word_off` must be dropped by the MWDT write lock:
-    /// the C3/C6 config surface while WDTWPROTECT holds anything but the key.
+    /// the config surface while WDTWPROTECT holds anything but the key.
     fn mwdt_config_write_blocked(&self, word_off: u64) -> bool {
-        self.mwdt
+        self.wdt_modelled()
             && matches!(
                 word_off,
-                WDT_CONFIG0
-                    | WDT_CONFIG1
-                    | WDT_CONFIG2
-                    | WDT_CONFIG3
-                    | WDT_CONFIG4
-                    | WDT_CONFIG5_C3
+                WDT_CONFIG0 | WDT_CONFIG1 | WDT_CONFIG2 | WDT_CONFIG3 | WDT_CONFIG4 | WDT_CONFIG5
             )
-            && self.word(WDT_WPROTECT_C3) != WDT_WKEY_VALUE
+            && self.word(WDT_WPROTECT) != WDT_WKEY_VALUE
     }
 
     /// MWDT stage action field for `stage` (0..3). 0 = off, 1 = interrupt,
@@ -572,12 +1016,31 @@ impl Timg {
         (self.word(WDT_CONFIG0) >> WDT_STG_SHIFTS[stage as usize]) & WDT_STG_MASK
     }
 
-    /// Arm the stage chain at stage 0 with its programmed hold (WDTCONFIG2).
-    /// Called on the WDTCONFIG0 0→1 EN edge and on every feed — the two events
-    /// silicon defines as "return to stage 0 and reset the counter".
+    /// WDT_CLK_PRESCALE, clamped to 1 (silicon reset value; a zero field
+    /// would otherwise define a zero-length clock period).
+    fn wdt_prescaler(&self) -> u64 {
+        let raw = u64::from((self.word(WDT_CONFIG1) >> WDT_PRESCALER_SHIFT) & WDT_PRESCALER_MASK);
+        raw.max(1)
+    }
+
+    /// Hold of `stage`, in the unit `wdt_countdown` counts: APB cycles for the
+    /// classic layout (hold × prescaler, so the field keeps silicon's
+    /// "12.5 ns × prescaler" meaning), walk ticks for the C3/C6 layout.
+    fn wdt_stage_hold(&self, stage: u8) -> u64 {
+        let hold = u64::from(self.word(WDT_STG_HOLD_REGS[stage as usize]));
+        if self.classic_mwdt {
+            hold.saturating_mul(self.wdt_prescaler())
+        } else {
+            hold
+        }
+    }
+
+    /// Arm the stage chain at stage 0 with its hold. Called on the
+    /// WDTCONFIG0 0→1 EN edge and on every feed — the two events silicon
+    /// defines as "return to stage 0 and reset the counter".
     fn mwdt_reload(&mut self) {
         self.wdt_stage = 0;
-        self.wdt_countdown = u64::from(self.word(WDT_STG_HOLD_REGS[0]));
+        self.wdt_countdown = self.wdt_stage_hold(0);
         self.wdt_armed = true;
     }
 
@@ -594,33 +1057,46 @@ impl Timg {
             self.wdt_armed = false;
         }
         self.wdt_enabled = enabled;
+        self.mark_alarm_schedule_dirty();
     }
 
     /// WDTFEED write: a feed restarts the chain at stage 0. Silicon accepts
     /// any value ("Write any value to feed the MWDT") and the feed is not
     /// blocked by the write lock. A feed while disabled does nothing.
+    ///
+    /// A feed deliberately does NOT mark the alarm schedule dirty. The write
+    /// path already `sync_to`s the model, so the countdown is correct at this
+    /// instant; a queued wake at the pre-feed deadline merely fires early,
+    /// re-reads the remaining hold and re-arms. Scheduling a fresh wake per
+    /// feed would instead pile one live event per iteration into the
+    /// scheduler's bounded heap (`MAX_LIVE_EVENTS_PER_PERIPHERAL`) — a
+    /// firmware that feeds in a tight loop would trip its ceiling.
     fn mwdt_feed(&mut self) {
         if self.wdt_enabled {
             self.mwdt_reload();
         }
     }
 
-    /// Expire the active stage: take its configured action (interrupt-action
-    /// stages latch `INT_RAW_TIMERS.WDT_INT_RAW`; off/reset stages take no
-    /// modelled action), advance to the next stage in the 0→3 loop, and load
-    /// that stage's hold.
+    /// Expire the active stage: take its configured action, advance to the
+    /// next stage in the 0→3 loop, and load that stage's hold.
+    ///
+    /// Interrupt-action stages latch. The classic layout latches bit 2 of
+    /// `INT_RAW_TIMERS`; the C3/C6 layout sets `wdt_pending`, which its
+    /// computed 0x74 read reports as bit 1. Off/reset stages take no modelled
+    /// action (see `with_classic_mwdt` / `with_mwdt` for that boundary).
     fn mwdt_expire_stage(&mut self) {
         if self.mwdt_stage_action(self.wdt_stage) == WDT_STAGE_ACTION_INT {
-            self.wdt_pending = true;
+            if self.classic_mwdt {
+                self.regs.insert(INT_RAW, self.word(INT_RAW) | INT_WDT_BIT);
+            } else {
+                self.wdt_pending = true;
+            }
         }
         self.wdt_stage = (self.wdt_stage + 1) % WDT_NUM_STAGES;
-        self.wdt_countdown = u64::from(self.word(WDT_STG_HOLD_REGS[self.wdt_stage as usize]));
+        self.wdt_countdown = self.wdt_stage_hold(self.wdt_stage);
     }
 
-    /// Advance the stage chain by `ticks` model ticks, expiring stages as
-    /// their holds elapse. Each active-stage hold is counted in ticks; a
-    /// zero-length stage consumes one tick per transition so an all-zero hold
-    /// surface cannot spin the model. The chain loops 0→3→0 until disabled.
+    /// C3/C6 walk-tick advance: each call is one model tick.
     fn advance_mwdt(&mut self, ticks: u64) {
         if !self.mwdt || !self.wdt_armed {
             return;
@@ -645,6 +1121,62 @@ impl Timg {
         }
     }
 
+    /// Classic advance: `cpu_cycles` of CPU time converted to APB cycles at
+    /// `APB_MHZ / LACT_CPU_MHZ`, carrying the fraction in `wdt_apb_rem` just
+    /// like the T0/T1 dividers do.
+    fn advance_classic_wdt(&mut self, cpu_cycles: u64) {
+        if !self.classic_mwdt || !self.wdt_armed {
+            return;
+        }
+        let scaled = u128::from(cpu_cycles) * u128::from(APB_MHZ) + u128::from(self.wdt_apb_rem);
+        let steps = (scaled / u128::from(LACT_CPU_MHZ)) as u64;
+        self.wdt_apb_rem = (scaled % u128::from(LACT_CPU_MHZ)) as u64;
+        if steps == 0 {
+            return;
+        }
+        let mut remaining = steps;
+        while remaining > 0 {
+            if self.wdt_countdown > remaining {
+                self.wdt_countdown -= remaining;
+                return;
+            }
+            if self.wdt_countdown > 0 {
+                remaining -= self.wdt_countdown;
+            } else {
+                remaining -= 1;
+            }
+            self.wdt_countdown = 0;
+            self.mwdt_expire_stage();
+        }
+    }
+
+    /// CPU cycles until the classic stage chain expires, for the scheduler's
+    /// next-wake computation. `None` when the chain is not counting.
+    ///
+    /// A zero-hold stage is advanced one APB cycle at a time — the same rule
+    /// the C3 walk applies — so a firmware that programs all four holds to
+    /// zero gets one wake per cycle rather than a zero-length event that
+    /// re-arms at the same instant.
+    fn classic_wdt_cycles_to_expiry(&self) -> Option<u64> {
+        if !self.classic_mwdt || !self.wdt_armed {
+            return None;
+        }
+        let apb = u128::from(self.wdt_countdown);
+        let cycles = apb
+            .saturating_mul(u128::from(LACT_CPU_MHZ))
+            .div_ceil(u128::from(APB_MHZ));
+        Some((cycles as u64).min(ALARM_EVENT_HORIZON))
+    }
+
+    /// The classic WDT interrupt level: a latched interrupt-action stage whose
+    /// INT_ENA bit is set and whose interrupt type is enabled in WDTCONFIG0.
+    fn classic_wdt_int_asserted(&self) -> bool {
+        self.classic_mwdt
+            && self.word(INT_RAW) & INT_WDT_BIT != 0
+            && self.word(INT_ENA) & INT_WDT_BIT != 0
+            && self.word(WDT_CONFIG0) & (WDT_LEVEL_INT_EN_BIT | WDT_EDGE_INT_EN_BIT) != 0
+    }
+
     /// INT_RAW_TIMERS value this model produces (T0 raw is not modelled → 0).
     fn mwdt_int_raw(&self) -> u32 {
         if self.wdt_pending {
@@ -667,31 +1199,86 @@ impl Timg {
     /// four times per word produces the same outcome.
     fn apply_write_side_effects(&mut self, word_off: u64) {
         match word_off {
-            T0_UPDATE => self.latch_t0(),
-            T1_UPDATE => self.latch_t1(),
-            T0_LOAD => self.preload_t0(),
-            T1_LOAD => self.preload_t1(),
-            LACT_UPDATE if self.lact_enabled => self.latch_lact(),
-            LACT_LOAD if self.lact_enabled => self.preload_lact(),
-            // ── C3/C6 MWDT (only under `with_mwdt`; offsets above) ──────────
-            WDT_CONFIG0 if self.mwdt => self.on_mwdt_config0_write(),
-            WDT_FEED_C3 if self.mwdt => self.mwdt_feed(),
+            T0_UPDATE => {
+                self.latch_t0();
+                if self.alarm_source_base.is_some() {
+                    self.regs.insert(T0_UPDATE, 0);
+                }
+            }
+            T1_UPDATE => {
+                self.latch_t1();
+                if self.alarm_source_base.is_some() {
+                    self.regs.insert(T1_UPDATE, 0);
+                }
+            }
+            T0_LOAD => {
+                self.preload_t0();
+                self.mark_alarm_schedule_dirty();
+            }
+            T1_LOAD => {
+                self.preload_t1();
+                self.mark_alarm_schedule_dirty();
+            }
+            T0_CONFIG => {
+                self.t0_rem = 0;
+                self.mark_alarm_schedule_dirty();
+            }
+            T1_CONFIG => {
+                self.t1_rem = 0;
+                self.mark_alarm_schedule_dirty();
+            }
+            T0_ALARMLO | T0_ALARMHI | T1_ALARMLO | T1_ALARMHI | INT_ENA | INT_RAW => {
+                self.mark_alarm_schedule_dirty();
+            }
+            LACT_CONFIG if self.lact_enabled => {
+                self.mark_alarm_schedule_dirty();
+            }
+            LACT_ALARMLO | LACT_ALARMHI if self.lact_enabled => {
+                self.mark_alarm_schedule_dirty();
+            }
+            LACT_UPDATE if self.lact_enabled => {
+                self.latch_lact();
+                if self.alarm_source_base.is_some() {
+                    self.regs.insert(LACT_UPDATE, 0);
+                }
+            }
+            LACT_LOAD if self.lact_enabled => {
+                self.preload_lact();
+                self.mark_alarm_schedule_dirty();
+            }
+            // ── MWDT (classic and C3/C6 share the config surface) ───────────
+            WDT_CONFIG0 if self.wdt_modelled() => self.on_mwdt_config0_write(),
+            WDT_FEED if self.wdt_modelled() => self.mwdt_feed(),
             WDT_INT_CLR_C3 if self.mwdt => {
                 // W1C: clear the sticky WDT latch only.
                 if self.word(WDT_INT_CLR_C3) & WDT_INT_RAW_BIT != 0 {
                     self.wdt_pending = false;
                 }
             }
-            // ── ESP32-classic feed/protect pair (documented no-op) ──────────
+            // ── Watchdog feed/protect without a watchdog model ─────────────
+            // A chip that does not opt into either layout gets the historical
+            // round-trip storage: the window answers reads and writes and no
+            // watchdog state exists. Chips that DO opt in are handled by the
+            // guarded arms above (feed) or by plain storage (WDTWPROTECT).
             WDT_FEED | WDT_WPROTECT => {
                 // Watchdog feed / write-protect: round-trip the value.
-                // WDT timing/reset behavior isn't modeled.
+                // WDT timing/reset behavior isn't modeled on this chip.
             }
             INT_CLR => {
                 // Write-1-to-clear: clear matching bits in INT_RAW.
                 let mask = self.word(INT_CLR);
                 let raw = self.word(INT_RAW);
                 self.regs.insert(INT_RAW, raw & !mask);
+                if self.alarm_source_base.is_some() {
+                    // This register is write-only. Firmware commonly uses a
+                    // read-modify-write expression, so reads must return 0.
+                    self.regs.insert(INT_CLR, 0);
+                    self.mark_alarm_schedule_dirty();
+                }
+            }
+            INT_ST if self.alarm_source_base.is_some() => {
+                // Computed from INT_RAW & INT_ENA; discard the software write.
+                self.regs.insert(INT_ST, 0);
             }
             RTCCALICFG => self.maybe_complete_rtc_calibration(),
             _ => {
@@ -742,6 +1329,10 @@ impl Timg {
 }
 
 impl Peripheral for Timg {
+    fn has_zero_tick_cycle_cost(&self) -> bool {
+        true
+    }
+
     /// Side-effect-free probe, so `inspect` can show real values instead of
     /// zeros.
     ///
@@ -770,6 +1361,10 @@ impl Peripheral for Timg {
         // we fall back to a live view of the in-RAM counter so they
         // still observe forward progress instead of a stuck zero.
         let word = match word_off {
+            T0_UPDATE | T1_UPDATE if self.alarm_source_base.is_some() => 0,
+            LACT_UPDATE if self.alarm_source_base.is_some() && self.lact_enabled => 0,
+            INT_CLR if self.alarm_source_base.is_some() => 0,
+            INT_ST if self.alarm_source_base.is_some() => self.word(INT_RAW) & self.word(INT_ENA),
             T0_LO => self
                 .regs
                 .get(&T0_LO)
@@ -834,6 +1429,10 @@ impl Peripheral for Timg {
     fn read_u32(&self, offset: u64) -> SimResult<u32> {
         let word_off = offset & !3;
         let word = match word_off {
+            T0_UPDATE | T1_UPDATE if self.alarm_source_base.is_some() => 0,
+            LACT_UPDATE if self.alarm_source_base.is_some() && self.lact_enabled => 0,
+            INT_CLR if self.alarm_source_base.is_some() => 0,
+            INT_ST if self.alarm_source_base.is_some() => self.word(INT_RAW) & self.word(INT_ENA),
             T0_LO => self
                 .regs
                 .get(&T0_LO)
@@ -882,28 +1481,47 @@ impl Peripheral for Timg {
     }
 
     fn tick(&mut self) -> PeripheralTickResult {
-        // Each legacy tick represents one CPU cycle. T0/T1 retain their
-        // functional one-increment-per-call behavior; LACT applies its
-        // CPU-to-APB conversion and programmed divider below.
-        if self.is_t0_enabled() {
-            self.counter_t0 = self.counter_t0.wrapping_add(1);
-        }
-        if self.is_t1_enabled() {
-            self.counter_t1 = self.counter_t1.wrapping_add(1);
+        if self.alarm_source_base.is_some() {
+            self.advance_classic_timers(1);
+        } else {
+            // Preserve the existing C3/C6 functional counter behavior.
+            if self.is_t0_enabled() {
+                self.counter_t0 = self.counter_t0.wrapping_add(1);
+            }
+            if self.is_t1_enabled() {
+                self.counter_t1 = self.counter_t1.wrapping_add(1);
+            }
         }
         self.advance_lact(1);
+        self.advance_classic_wdt(1);
         self.advance_mwdt(1);
-        // No interrupt firing this round — see module docs. Routing is
-        // a separate task.
-        PeripheralTickResult::default()
+        let mut sources = Vec::new();
+        self.current_alarm_sources(&mut sources);
+        PeripheralTickResult {
+            explicit_irqs: (!sources.is_empty()).then_some(sources),
+            ..Default::default()
+        }
     }
 
     fn tick_elapsed(&mut self, cycles: u64) -> PeripheralTickResult {
-        // Preserve the legacy T0/T1 and MWDT callback cadence. LACT alone
-        // consumes the full CPU-cycle interval supplied by the bus.
-        let result = self.tick();
-        self.advance_lact(cycles.saturating_sub(1));
-        result
+        if self.alarm_source_base.is_some() {
+            self.advance_classic_timers(cycles);
+            self.advance_lact(cycles);
+            self.advance_classic_wdt(cycles);
+            self.advance_mwdt(1);
+            let mut sources = Vec::new();
+            self.current_alarm_sources(&mut sources);
+            PeripheralTickResult {
+                explicit_irqs: (!sources.is_empty()).then_some(sources),
+                ..Default::default()
+            }
+        } else {
+            // Preserve the legacy T0/T1 and MWDT callback cadence. LACT alone
+            // consumes the full CPU-cycle interval supplied by the bus.
+            let result = self.tick();
+            self.advance_lact(cycles.saturating_sub(1));
+            result
+        }
     }
 
     /// Phase 2B.2 (issue #192): TIMG is the first peripheral to migrate to the
@@ -938,15 +1556,106 @@ impl Peripheral for Timg {
             return;
         }
         let delta = tick_now - self.anchor_tick;
-        if self.is_t0_enabled() {
-            self.counter_t0 = self.counter_t0.wrapping_add(delta);
-        }
-        if self.is_t1_enabled() {
-            self.counter_t1 = self.counter_t1.wrapping_add(delta);
+        if self.alarm_source_base.is_some() {
+            self.advance_classic_timers(delta);
+        } else {
+            if self.is_t0_enabled() {
+                self.counter_t0 = self.counter_t0.wrapping_add(delta);
+            }
+            if self.is_t1_enabled() {
+                self.counter_t1 = self.counter_t1.wrapping_add(delta);
+            }
         }
         self.advance_lact(delta);
+        self.advance_classic_wdt(delta);
         self.advance_mwdt(delta);
         self.anchor_tick = tick_now;
+    }
+
+    fn matrix_irq_sources_into(&self, out: &mut Vec<u32>) {
+        self.current_alarm_sources(out);
+    }
+
+    fn take_scheduled_events(&mut self) -> Vec<(u64, u32)> {
+        if self.alarm_source_base.is_none() || !self.alarm_schedule_dirty {
+            return Vec::new();
+        }
+        self.alarm_schedule_dirty = false;
+        let Some(delay) = self.next_alarm_delay() else {
+            // A write changed an interrupt LEVEL or disabled the last armed
+            // source: the wake exists to re-derive the DPORT levels, and no
+            // chain survives it. A new token kills any queued chain at once
+            // rather than leaving it resident for its old deadline.
+            self.alarm_wake_deadline = None;
+            self.bump_alarm_token();
+            return vec![(0, self.alarm_event_token)];
+        };
+        // `sync_to` ran on the MMIO write that set the dirty flag, so
+        // `anchor_tick` is the write's cycle: the same "now" the bus adds this
+        // wake's delay to (`current_cycle + 1 + delay`).
+        let deadline = self.anchor_tick + 1 + delay;
+        if let Some(live) = self.alarm_wake_deadline {
+            if deadline + ALARM_REARM_SLACK >= live {
+                // The live chain already fires at or before this instant and
+                // re-reads the state. This wake is a LEVEL refresh only: it
+                // rides a reserved token and `on_event` does not re-arm it.
+                // See `alarm_wake_deadline` for why forking a chain here is
+                // what overflows the scheduler heap.
+                return vec![(0, ALARM_LEVEL_TOKEN)];
+            }
+        }
+        self.alarm_wake_deadline = Some(deadline);
+        self.bump_alarm_token();
+        vec![(0, self.alarm_event_token)]
+    }
+
+    fn on_event(
+        &mut self,
+        event_token: u32,
+        sched: &mut crate::sched::EventScheduler,
+        _bus: &mut dyn crate::Bus,
+    ) -> crate::sched::EventResult {
+        if self.alarm_source_base.is_none() {
+            return crate::sched::EventResult::default();
+        }
+        let source_base = self.alarm_source_base.unwrap();
+        let level_irqs = || {
+            vec![
+                source_base,
+                source_base + 1,
+                source_base + 2,
+                source_base + 3,
+            ]
+        };
+        if event_token == ALARM_LEVEL_TOKEN {
+            // A refresh wake: re-derive the DPORT levels from current state
+            // and leave the live chain to own the next re-arm. A write that
+            // makes an alarm due NOW computes a nearer deadline in
+            // `take_scheduled_events` and supersedes instead of reaching here.
+            self.sync_to(sched.now());
+            return crate::sched::EventResult {
+                explicit_irqs: level_irqs(),
+                ..Default::default()
+            };
+        }
+        if event_token != self.alarm_event_token {
+            return crate::sched::EventResult::default();
+        }
+        self.sync_to(sched.now());
+        self.fire_due_alarms_at_current();
+        let now = sched.now();
+        let reschedule_delay = self.next_alarm_delay();
+        // Track the chain this handler is about to re-arm, so a write that
+        // lands while it is in flight compares against the right instant.
+        self.alarm_wake_deadline = reschedule_delay.map(|delay| now + delay);
+        crate::sched::EventResult {
+            // This is a wake for the DPORT level poll, including after INT_CLR
+            // removes the final asserted source. `matrix_irq_sources_into`
+            // supplies the current level; stale event tokens are ignored above.
+            explicit_irqs: level_irqs(),
+            reschedule_delay,
+            ..Default::default()
+        }
     }
 
     fn as_any(&self) -> Option<&dyn std::any::Any> {
@@ -1157,6 +1866,165 @@ mod tests {
     }
 
     #[test]
+    fn classic_t0_one_khz_alarm_reloads_after_apb_divider_cycles() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        let divider_1mhz = 80 << T_CONFIG_DIVIDER_SHIFT;
+        write_u32(&mut t, T0_ALARMLO, 1000);
+        write_u32(&mut t, T0_LOAD, 0);
+        write_u32(&mut t, INT_ENA, INT_T0_BIT);
+        write_u32(
+            &mut t,
+            T0_CONFIG,
+            T_CONFIG_EN_BIT
+                | T_CONFIG_INCREASE_BIT
+                | T_CONFIG_AUTORELOAD_BIT
+                | T_CONFIG_LEVEL_INT_EN_BIT
+                | T_CONFIG_ALARM_EN_BIT
+                | divider_1mhz,
+        );
+
+        // 80 MHz APB / divider 80 = 1 MHz; the CPU clock is 240 MHz.
+        t.sync_to(239_999);
+        assert_eq!(read_u32(&t, INT_RAW) & INT_T0_BIT, 0);
+        t.sync_to(240_000);
+        assert_eq!(read_u32(&t, INT_RAW) & INT_T0_BIT, INT_T0_BIT);
+        assert_eq!(t.counter_t0(), 0);
+        assert_eq!(read_u32(&t, T0_CONFIG) & T_CONFIG_ALARM_EN_BIT, 0);
+        assert_eq!(read_u32(&t, INT_ST) & INT_T0_BIT, INT_T0_BIT);
+
+        // The timer ISR re-enables ALARM_EN for an autoreload timer. The
+        // next compare preserves the two prescaled ticks beyond its deadline.
+        write_u32(
+            &mut t,
+            T0_CONFIG,
+            T_CONFIG_EN_BIT
+                | T_CONFIG_INCREASE_BIT
+                | T_CONFIG_AUTORELOAD_BIT
+                | T_CONFIG_LEVEL_INT_EN_BIT
+                | T_CONFIG_ALARM_EN_BIT
+                | divider_1mhz,
+        );
+        t.sync_to(480_480);
+        assert_eq!(t.counter_t0(), 2);
+    }
+
+    #[test]
+    fn classic_timer_level_interrupt_requires_level_enable() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        write_u32(&mut t, INT_RAW, INT_T0_BIT);
+        write_u32(&mut t, INT_ENA, INT_T0_BIT);
+        let mut sources = Vec::new();
+        t.matrix_irq_sources_into(&mut sources);
+        assert!(sources.is_empty());
+
+        write_u32(&mut t, T0_CONFIG, T_CONFIG_LEVEL_INT_EN_BIT);
+        t.matrix_irq_sources_into(&mut sources);
+        assert_eq!(sources, [14]);
+    }
+
+    #[test]
+    fn classic_t1_counts_down_to_its_alarm() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        write_u32(&mut t, T1_LOADLO, 10);
+        write_u32(&mut t, T1_LOAD, 1);
+        write_u32(&mut t, T1_ALARMLO, 8);
+        write_u32(&mut t, INT_ENA, INT_T1_BIT);
+        write_u32(
+            &mut t,
+            T1_CONFIG,
+            T_CONFIG_EN_BIT | T_CONFIG_LEVEL_INT_EN_BIT | T_CONFIG_ALARM_EN_BIT | (1 << 13),
+        );
+
+        t.sync_to(5);
+        assert_eq!(t.counter_t1(), 9);
+        t.sync_to(6);
+        assert_eq!(read_u32(&t, INT_RAW) & INT_T1_BIT, INT_T1_BIT);
+        assert_eq!(t.counter_t1(), 8);
+    }
+
+    #[test]
+    fn lact_alarm_registers_use_the_lact_offsets() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        write_u32(&mut t, T0_ALARMLO, 0x1111_2222);
+        write_u32(&mut t, LACT_ALARMLO, 0x3333_4444);
+        write_u32(&mut t, LACT_ALARMHI, 0x5555_6666);
+        assert_eq!(read_u32(&t, T0_ALARMLO), 0x1111_2222);
+        assert_eq!(read_u32(&t, LACT_ALARMLO), 0x3333_4444);
+        assert_eq!(read_u32(&t, LACT_ALARMHI), 0x5555_6666);
+    }
+
+    #[test]
+    fn classic_timg1_uses_its_own_interrupt_matrix_sources() {
+        let mut t = Timg::new(0x3FF6_0000).with_lact().with_alarms(18);
+        write_u32(&mut t, INT_RAW, INT_T0_BIT | INT_LACT_BIT);
+        write_u32(&mut t, INT_ENA, INT_T0_BIT | INT_LACT_BIT);
+        write_u32(&mut t, T0_CONFIG, T_CONFIG_LEVEL_INT_EN_BIT);
+        write_u32(&mut t, LACT_CONFIG, LACT_EN_BIT | T_CONFIG_LEVEL_INT_EN_BIT);
+        let mut sources = Vec::new();
+        t.matrix_irq_sources_into(&mut sources);
+        assert_eq!(sources, [18, 21]);
+    }
+
+    #[test]
+    fn classic_update_strobes_self_clear() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        write_u32(&mut t, T0_LOADLO, 0x1234_5678);
+        write_u32(&mut t, T0_LOAD, 1);
+        write_u32(&mut t, T0_UPDATE, 1);
+        write_u32(&mut t, T1_UPDATE, 1);
+        write_u32(&mut t, LACT_UPDATE, 1);
+        assert_eq!(read_u32(&t, T0_UPDATE), 0);
+        assert_eq!(read_u32(&t, T1_UPDATE), 0);
+        assert_eq!(read_u32(&t, LACT_UPDATE), 0);
+        assert_eq!(read_u32(&t, T0_LO), 0x1234_5678);
+    }
+
+    #[test]
+    fn classic_int_clr_is_write_only_and_read_modify_write_safe() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        write_u32(&mut t, INT_RAW, INT_T0_BIT | INT_T1_BIT);
+        write_u32(&mut t, INT_ENA, INT_T0_BIT | INT_T1_BIT);
+        assert_eq!(read_u32(&t, INT_CLR), 0);
+        write_u32(&mut t, INT_CLR, INT_T0_BIT);
+        assert_eq!(read_u32(&t, INT_RAW), INT_T1_BIT);
+        assert_eq!(read_u32(&t, INT_ST), INT_T1_BIT);
+        assert_eq!(read_u32(&t, INT_CLR), 0);
+    }
+
+    #[test]
+    fn classic_far_alarm_rearms_at_the_scheduler_horizon() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        write_u32(&mut t, T0_ALARMLO, u32::MAX);
+        write_u32(&mut t, T0_ALARMHI, u32::MAX);
+        write_u32(
+            &mut t,
+            T0_CONFIG,
+            T_CONFIG_EN_BIT | T_CONFIG_INCREASE_BIT | T_CONFIG_ALARM_EN_BIT | (80 << 13),
+        );
+        assert_eq!(t.timer_cycles_to_alarm(0), Some(ALARM_EVENT_HORIZON));
+    }
+
+    #[test]
+    fn classic_irq_level_changes_arm_a_fresh_scheduler_wake() {
+        let mut t = Timg::new(0x3FF5_F000).with_lact().with_alarms(14);
+        let first = t.take_scheduled_events();
+        assert_eq!(first.len(), 1);
+        write_u32(&mut t, INT_RAW, INT_T0_BIT);
+        write_u32(&mut t, INT_ENA, INT_T0_BIT);
+        write_u32(&mut t, T0_CONFIG, T_CONFIG_LEVEL_INT_EN_BIT);
+        let asserted_wake = t.take_scheduled_events();
+        assert_eq!(asserted_wake.len(), 1);
+        assert_ne!(first[0].1, asserted_wake[0].1);
+        write_u32(&mut t, INT_CLR, INT_T0_BIT);
+        let cleared_wake = t.take_scheduled_events();
+        assert_eq!(cleared_wake.len(), 1);
+        assert_ne!(asserted_wake[0].1, cleared_wake[0].1);
+        let mut sources = Vec::new();
+        t.matrix_irq_sources_into(&mut sources);
+        assert!(sources.is_empty());
+    }
+
+    #[test]
     fn unknown_offsets_round_trip() {
         // ESP-IDF init pokes at offsets we don't explicitly model; they
         // must round-trip through `regs` rather than read-as-zero, so RMW
@@ -1347,7 +2215,7 @@ mod tests {
     fn mwdt_resets_unlocked_and_stores_config() {
         let mut t = Timg::new(0x6000_8000).with_mwdt();
         assert_eq!(
-            read_u32(&t, WDT_WPROTECT_C3),
+            read_u32(&t, WDT_WPROTECT),
             WDT_WKEY_VALUE,
             "WDTWPROTECT reset value is the unlock key on silicon"
         );
@@ -1355,8 +2223,8 @@ mod tests {
         assert_eq!(read_u32(&t, WDT_CONFIG1), 0x0001_2345);
         write_u32(&mut t, WDT_CONFIG2, 0x0000_2710);
         assert_eq!(read_u32(&t, WDT_CONFIG2), 0x0000_2710);
-        write_u32(&mut t, WDT_CONFIG5_C3, 0x0000_0064);
-        assert_eq!(read_u32(&t, WDT_CONFIG5_C3), 0x0000_0064);
+        write_u32(&mut t, WDT_CONFIG5, 0x0000_0064);
+        assert_eq!(read_u32(&t, WDT_CONFIG5), 0x0000_0064);
     }
 
     /// While WDTWPROTECT holds anything but the key, WDTCONFIG0..5 writes are
@@ -1365,7 +2233,7 @@ mod tests {
     fn mwdt_write_lock_gates_config_but_not_feed() {
         let mut t = Timg::new(0x6000_8000).with_mwdt();
         write_u32(&mut t, WDT_CONFIG2, 10);
-        write_u32(&mut t, WDT_WPROTECT_C3, 0); // lock
+        write_u32(&mut t, WDT_WPROTECT, 0); // lock
         write_u32(&mut t, WDT_CONFIG0, wdt_cfg0(1));
         assert_eq!(
             read_u32(&t, WDT_CONFIG0) & WDT_EN_BIT,
@@ -1375,11 +2243,11 @@ mod tests {
         write_u32(&mut t, WDT_CONFIG2, 99);
         assert_eq!(read_u32(&t, WDT_CONFIG2), 10, "locked hold write dropped");
 
-        write_u32(&mut t, WDT_WPROTECT_C3, WDT_WKEY_VALUE); // unlock
+        write_u32(&mut t, WDT_WPROTECT, WDT_WKEY_VALUE); // unlock
         write_u32(&mut t, WDT_CONFIG0, wdt_cfg0(1));
         assert_ne!(read_u32(&t, WDT_CONFIG0) & WDT_EN_BIT, 0);
-        write_u32(&mut t, WDT_WPROTECT_C3, 0); // lock again
-        write_u32(&mut t, WDT_FEED_C3, 0x1234_5678); // feed is not gated
+        write_u32(&mut t, WDT_WPROTECT, 0); // lock again
+        write_u32(&mut t, WDT_FEED, 0x1234_5678); // feed is not gated
         for _ in 0..9 {
             t.tick();
         }
@@ -1432,7 +2300,7 @@ mod tests {
         );
 
         // Feed re-arms the full hold count.
-        write_u32(&mut t, WDT_FEED_C3, WDT_WKEY_VALUE);
+        write_u32(&mut t, WDT_FEED, WDT_WKEY_VALUE);
         for _ in 0..9 {
             t.tick();
         }
@@ -1540,8 +2408,8 @@ mod tests {
         assert_eq!(read_u32(&t, WDT_CONFIG2), 0x018C_BA80);
         assert_eq!(read_u32(&t, WDT_CONFIG3), 0x07FF_FFFF);
         assert_eq!(read_u32(&t, WDT_CONFIG4), 0x000F_FFFF);
-        assert_eq!(read_u32(&t, WDT_CONFIG5_C3), 0x000F_FFFF);
-        assert_eq!(read_u32(&t, WDT_WPROTECT_C3), WDT_WKEY_VALUE);
+        assert_eq!(read_u32(&t, WDT_CONFIG5), 0x000F_FFFF);
+        assert_eq!(read_u32(&t, WDT_WPROTECT), WDT_WKEY_VALUE);
     }
 
     /// The chain walks 0→1→2→3→0: every interrupt-action stage latches at the
@@ -1553,7 +2421,7 @@ mod tests {
         write_u32(&mut t, WDT_CONFIG2, 10); // STG0_HOLD
         write_u32(&mut t, WDT_CONFIG3, 20); // STG1_HOLD
         write_u32(&mut t, WDT_CONFIG4, 30); // STG2_HOLD
-        write_u32(&mut t, WDT_CONFIG5_C3, 40); // STG3_HOLD
+        write_u32(&mut t, WDT_CONFIG5, 40); // STG3_HOLD
         write_u32(&mut t, WDT_CONFIG0, wdt_cfg0_stages([1, 1, 1, 1]));
 
         let mut tick = 0u32;
@@ -1589,7 +2457,7 @@ mod tests {
         write_u32(&mut t, WDT_CONFIG2, 5); // STG0_HOLD, stage 0 action = off
         write_u32(&mut t, WDT_CONFIG3, 7); // STG1_HOLD, stage 1 action = INT
         write_u32(&mut t, WDT_CONFIG4, 11); // STG2_HOLD, stage 2 action = off
-        write_u32(&mut t, WDT_CONFIG5_C3, 13); // STG3_HOLD, stage 3 action = INT
+        write_u32(&mut t, WDT_CONFIG5, 13); // STG3_HOLD, stage 3 action = INT
         write_u32(&mut t, WDT_CONFIG0, wdt_cfg0_stages([0, 1, 0, 1]));
 
         let mut tick = 0u32;
@@ -1620,7 +2488,7 @@ mod tests {
         write_u32(&mut t, WDT_CONFIG2, 5);
         write_u32(&mut t, WDT_CONFIG3, 7);
         write_u32(&mut t, WDT_CONFIG4, 11);
-        write_u32(&mut t, WDT_CONFIG5_C3, 13);
+        write_u32(&mut t, WDT_CONFIG5, 13);
         // STG0 = reset CPU, STG1 = reset system, STG2 = INT, STG3 = off.
         write_u32(&mut t, WDT_CONFIG0, wdt_cfg0_stages([2, 3, 1, 0]));
 
@@ -1664,7 +2532,7 @@ mod tests {
         write_u32(&mut t, WDT_CONFIG2, 10);
         write_u32(&mut t, WDT_CONFIG3, 100);
         write_u32(&mut t, WDT_CONFIG4, 100);
-        write_u32(&mut t, WDT_CONFIG5_C3, 100);
+        write_u32(&mut t, WDT_CONFIG5, 100);
         write_u32(&mut t, WDT_CONFIG0, wdt_cfg0_stages([1, 1, 1, 1]));
 
         for _ in 0..10 {
@@ -1676,7 +2544,7 @@ mod tests {
         for _ in 0..5 {
             t.tick(); // 5 ticks of stage 1 have elapsed
         }
-        write_u32(&mut t, WDT_FEED_C3, WDT_WKEY_VALUE);
+        write_u32(&mut t, WDT_FEED, WDT_WKEY_VALUE);
 
         // Stage 0's hold (10) — not stage 1's remaining (95) or stage 2 (100).
         for _ in 0..9 {
@@ -1696,15 +2564,14 @@ mod tests {
     #[test]
     fn classic_wdt_path_unchanged_without_with_mwdt() {
         let mut t = Timg::new(0x6001_F000);
-        // Classic feed/protect pair — round-trip storage, no behaviour.
+        // A TIMG that opts into neither watchdog layout keeps the historical
+        // storage-only surface: feed/protect round-trip, no latch is created.
         write_u32(&mut t, WDT_FEED, 0x1234_5678);
         assert_eq!(read_u32(&t, WDT_FEED), 0x1234_5678);
         write_u32(&mut t, WDT_WPROTECT, 0xDEAD_BEEF);
         assert_eq!(read_u32(&t, WDT_WPROTECT), 0xDEAD_BEEF);
-        // The C3 offsets are plain storage: a write to 0x60 (C3 feed) lands in
-        // `regs` and does not create watchdog state; 0x74 stays a plain bank.
-        write_u32(&mut t, WDT_FEED_C3, 0xAAAA_AAAA);
-        assert_eq!(read_u32(&t, WDT_FEED_C3), 0xAAAA_AAAA);
+        write_u32(&mut t, WDT_FEED, 0xAAAA_AAAA);
+        assert_eq!(read_u32(&t, WDT_FEED), 0xAAAA_AAAA);
         write_u32(&mut t, WDT_INT_RAW_C3, 0xFFFF_FFFF);
         for _ in 0..10_000 {
             t.tick();
@@ -1714,5 +2581,220 @@ mod tests {
             0xFFFF_FFFF,
             "no WDT model may latch bits onto an opted-out TIMG"
         );
+        assert_eq!(
+            read_u32(&t, INT_RAW) & INT_WDT_BIT,
+            0,
+            "no WDT model may latch onto the classic INT_RAW either"
+        );
+    }
+
+    // ── ESP32-classic MWDT (with_classic_mwdt) ──────────────────────────────
+
+    /// The classic TIMG watchdog map is the vendor one: WDTCONFIG5 (STG3_HOLD)
+    /// at 0x5C, WDTFEED at 0x60, WDTWPROTECT at 0x64 — the same seven words
+    /// the C3 SVD lists and the same ones `esp-idf
+    /// components/soc/esp32/register/soc/timer_group_reg.h` defines
+    /// (`TIMG_WDTCONFIG5_REG` +0x5c, `TIMG_WDTFEED_REG` +0x60,
+    /// `TIMG_WDTWPROTECT_REG` +0x64).
+    #[test]
+    fn classic_mwdt_register_map_matches_the_vendor_header() {
+        let mut t = Timg::new(0x3FF5_F000)
+            .with_lact()
+            .with_alarms(14)
+            .with_classic_mwdt();
+        assert_eq!(
+            read_u32(&t, 0x64),
+            WDT_WKEY_VALUE,
+            "WDTWPROTECT (0x64) resets to the unlock key"
+        );
+        // 0x5C is a CONFIG register, not the feed: it takes the write lock.
+        write_u32(&mut t, 0x5C, 0x0000_002A);
+        assert_eq!(read_u32(&t, 0x5C), 0x0000_002A);
+        write_u32(&mut t, WDT_WPROTECT, 0);
+        write_u32(&mut t, 0x5C, 0x0000_002B);
+        assert_eq!(
+            read_u32(&t, 0x5C),
+            0x0000_002A,
+            "0x5C is WDTCONFIG5 and must be gated by WDTWPROTECT"
+        );
+        // 0x60 stays writable while locked: it is the feed.
+        write_u32(&mut t, 0x60, 0xDEAD_BEEF);
+        assert_eq!(read_u32(&t, 0x60), 0xDEAD_BEEF);
+    }
+
+    /// An interrupt-action stage latches `INT_RAW_TIMERS` **bit 2** (classic
+    /// WDT), gates into INT_ST through INT_ENA_TIMERS bit 2, and is cleared
+    /// only by the W1C INT_CLR_TIMERS write.
+    #[test]
+    fn classic_mwdt_latches_int_raw_bit_two() {
+        let mut t = Timg::new(0x3FF5_F000)
+            .with_lact()
+            .with_alarms(14)
+            .with_classic_mwdt();
+        write_u32(&mut t, WDT_CONFIG2, 300); // STG0_HOLD, in APB cycles
+        write_u32(&mut t, WDT_CONFIG0, wdt_cfg0(1) | WDT_LEVEL_INT_EN_BIT);
+        // 300 APB cycles at 80 MHz = 900 CPU cycles at 240 MHz.
+        t.sync_to(899);
+        assert_eq!(read_u32(&t, INT_RAW) & INT_WDT_BIT, 0, "not yet");
+        t.sync_to(900);
+        assert_ne!(read_u32(&t, INT_RAW) & INT_WDT_BIT, 0, "stage 0 expires");
+        assert_eq!(
+            read_u32(&t, INT_ST) & INT_WDT_BIT,
+            0,
+            "INT_ST stays clear until INT_ENA_TIMERS.WDT_INT_ENA is set"
+        );
+        write_u32(&mut t, INT_ENA, INT_WDT_BIT);
+        assert_ne!(read_u32(&t, INT_ST) & INT_WDT_BIT, 0);
+
+        write_u32(&mut t, INT_CLR, INT_WDT_BIT);
+        assert_eq!(
+            read_u32(&t, INT_RAW) & INT_WDT_BIT,
+            0,
+            "W1C clears the latch"
+        );
+        assert_eq!(read_u32(&t, INT_CLR), 0, "INT_CLR reads as zero");
+    }
+
+    /// A feed returns the chain to stage 0 and restarts the hold; a disabled
+    /// watchdog does not count.
+    #[test]
+    fn classic_mwdt_feed_rearms_and_disable_stops() {
+        let mut t = Timg::new(0x3FF5_F000)
+            .with_lact()
+            .with_alarms(14)
+            .with_classic_mwdt();
+        write_u32(&mut t, WDT_CONFIG2, 100);
+        write_u32(&mut t, WDT_CONFIG0, wdt_cfg0(1) | WDT_LEVEL_INT_EN_BIT);
+        t.sync_to(600); // 200 APB cycles → expired
+        assert_ne!(read_u32(&t, INT_RAW) & INT_WDT_BIT, 0);
+        write_u32(&mut t, INT_CLR, INT_WDT_BIT);
+
+        // Feed restarts stage 0: 100 APB cycles = 300 CPU cycles from here.
+        write_u32(&mut t, WDT_FEED, 0x1);
+        t.sync_to(1200); // +600 cycles = 200 APB → expired again
+        assert_ne!(read_u32(&t, INT_RAW) & INT_WDT_BIT, 0);
+        write_u32(&mut t, INT_CLR, INT_WDT_BIT);
+
+        // Disable: the chain stops and no further latch appears.
+        write_u32(&mut t, WDT_CONFIG0, WDT_LEVEL_INT_EN_BIT);
+        t.sync_to(60_000);
+        assert_eq!(
+            read_u32(&t, INT_RAW) & INT_WDT_BIT,
+            0,
+            "a disabled watchdog must not count"
+        );
+    }
+
+    /// WDTCONFIG1.WDT_CLK_PRESCALE stretches the hold: the field is in units
+    /// of the 12.5 ns APB period, so prescaler 4 makes a 100-field hold 400
+    /// APB cycles.
+    #[test]
+    fn classic_mwdt_prescaler_scales_the_hold() {
+        let mut t = Timg::new(0x3FF5_F000)
+            .with_lact()
+            .with_alarms(14)
+            .with_classic_mwdt();
+        write_u32(&mut t, WDT_CONFIG1, 4 << WDT_PRESCALER_SHIFT);
+        write_u32(&mut t, WDT_CONFIG2, 100);
+        write_u32(&mut t, WDT_CONFIG0, wdt_cfg0(1) | WDT_LEVEL_INT_EN_BIT);
+        // 400 APB cycles = 1200 CPU cycles.
+        t.sync_to(1199);
+        assert_eq!(read_u32(&t, INT_RAW) & INT_WDT_BIT, 0);
+        t.sync_to(1200);
+        assert_ne!(read_u32(&t, INT_RAW) & INT_WDT_BIT, 0);
+    }
+
+    /// The latch drives the DPORT WDT source (base + 2 = 16 for TIMG0, 20 for
+    /// TIMG1) and only while INT_ENA and an interrupt type are set.
+    #[test]
+    fn classic_mwdt_raises_the_dport_wdt_source() {
+        for (base, source) in [(0x3FF5_F000u32, 16u32), (0x3FF6_0000, 20)] {
+            let mut t = Timg::new(base)
+                .with_lact()
+                .with_alarms(source - 2)
+                .with_classic_mwdt();
+            let mut sources = Vec::new();
+            t.matrix_irq_sources_into(&mut sources);
+            assert!(sources.is_empty(), "no source before the first expiry");
+
+            write_u32(&mut t, WDT_CONFIG2, 100);
+            write_u32(&mut t, WDT_CONFIG0, wdt_cfg0(1) | WDT_LEVEL_INT_EN_BIT);
+            t.sync_to(600); // 200 APB cycles
+            t.matrix_irq_sources_into(&mut sources);
+            assert!(
+                sources.is_empty(),
+                "a latched WDT with INT_ENA clear must not assert the DPORT line"
+            );
+
+            write_u32(&mut t, INT_ENA, INT_WDT_BIT);
+            t.matrix_irq_sources_into(&mut sources);
+            assert_eq!(sources, vec![source], "TIMG WDT source = base + 2");
+
+            write_u32(&mut t, INT_CLR, INT_WDT_BIT);
+            sources.clear();
+            t.matrix_irq_sources_into(&mut sources);
+            assert!(sources.is_empty(), "INT_CLR de-asserts the source");
+        }
+    }
+
+    /// The classic watchdog must not opt the TIMG out of the event scheduler:
+    /// its countdown advances through `sync_to` like T0/T1, so an existing
+    /// ESP32 lab's timer timing is unchanged by the watchdog becoming real.
+    #[test]
+    fn classic_mwdt_keeps_the_event_scheduler() {
+        let t = Timg::new(0x3FF5_F000)
+            .with_lact()
+            .with_alarms(14)
+            .with_classic_mwdt();
+        assert!(t.uses_scheduler());
+    }
+
+    /// A re-arming write must not fork a second wake chain.
+    ///
+    /// Arduino-esp32 rewrites the classic WDT surface every few milliseconds.
+    /// Bumping the arming token on each of those writes left the superseded
+    /// chain resident in the scheduler heap until its own multi-second
+    /// deadline, which tripped `MAX_LIVE_EVENTS_PER_PERIPHERAL` on
+    /// `labwired-wasm`'s classic ESP32 worlds. A write whose expiry is no
+    /// earlier than the live chain's must therefore be a DPORT level refresh
+    /// only; a genuinely earlier expiry must still supersede.
+    #[test]
+    fn classic_mwdt_rearm_does_not_fork_a_wake_chain() {
+        let mut t = Timg::new(0x3FF5_F000)
+            .with_lact()
+            .with_alarms(14)
+            .with_classic_mwdt();
+        write_u32(&mut t, WDT_WPROTECT, WDT_WKEY_VALUE);
+        write_u32(&mut t, WDT_CONFIG2, 400_000);
+        write_u32(
+            &mut t,
+            WDT_CONFIG0,
+            WDT_EN_BIT | (WDT_STAGE_ACTION_INT << WDT_STG_SHIFTS[0]),
+        );
+        t.sync_to(0);
+        let armed = t.take_scheduled_events();
+        assert_eq!(armed.len(), 1);
+        let chain = armed[0].1;
+        assert_ne!(chain, ALARM_LEVEL_TOKEN);
+
+        // A feed pushes the expiry LATER than the live chain's instant, so
+        // the next dirty write only has to refresh the DPORT level.
+        t.sync_to(100_000);
+        write_u32(&mut t, WDT_FEED, 1);
+        write_u32(&mut t, INT_ENA, 0);
+        let refresh = t.take_scheduled_events();
+        assert_eq!(refresh.len(), 1, "the write still needs its level refresh");
+        assert_eq!(refresh[0].1, ALARM_LEVEL_TOKEN);
+        assert_ne!(refresh[0].1, chain);
+
+        // A genuinely earlier expiry (hold 1000 instead of 400_000) must
+        // supersede the live chain.
+        write_u32(&mut t, WDT_CONFIG2, 1_000);
+        write_u32(&mut t, WDT_FEED, 1);
+        write_u32(&mut t, INT_ENA, 0);
+        let nearer = t.take_scheduled_events();
+        assert_eq!(nearer.len(), 1);
+        assert_ne!(nearer[0].1, ALARM_LEVEL_TOKEN);
+        assert_ne!(nearer[0].1, chain);
     }
 }

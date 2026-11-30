@@ -1,6 +1,6 @@
 //! Browser-safe multi-node World wrapper.
 
-use crate::inspect::LogicRef;
+use crate::inspect::{js_safe_meta, LogicRef};
 use labwired_config::{
     BoardIoBinding, BoardIoKind, BoardIoSignal, ChipDescriptor, EnvironmentManifest, SystemManifest,
 };
@@ -228,7 +228,7 @@ impl WasmWorld {
             .map_err(|e| JsValue::from_str(&format!("get_board_io_config: {e}")))
     }
 
-    /// Node `node_id`'s `board_io` states, `[{ id, active }]`.
+    /// Node `node_id`'s `board_io` states, `[{ id, active, emission? }]`.
     pub fn get_board_io_states(&self, node_id: &str) -> Result<JsValue, JsValue> {
         let machine = self.machine(node_id)?;
         let bindings = self
@@ -262,7 +262,7 @@ impl WasmWorld {
                         }
                     }
                 };
-                serde_json::json!({ "id": b.id, "active": active })
+                b.state_json(active)
             })
             .collect();
         serde_wasm_bindgen::to_value(&states)
@@ -319,6 +319,52 @@ impl WasmWorld {
         Self::from_node_inputs(manifest, inputs).map_err(|error| JsValue::from_str(&error))
     }
 
+    /// Shared analog trace and its declared sampling interval. The same core
+    /// session advances in native and browser worlds.
+    /// No model is a successful optional value; serialization failure is an error.
+    pub fn cosim_status(&self) -> Result<JsValue, JsValue> {
+        serde_wasm_bindgen::to_value(&self.world.cosim_status())
+            .map_err(|error| JsValue::from_str(&format!("cosim_status: {error}")))
+    }
+
+    pub fn analog_channels(&self) -> Result<JsValue, JsValue> {
+        serde_wasm_bindgen::to_value(&self.world.analog_channels())
+            .map_err(|error| JsValue::from_str(&format!("analog_channels: {error}")))
+    }
+
+    /// Node-local shaft state; unknown measured electrical quantities stay null.
+    pub fn get_actuator_states(&self, node_id: &str) -> Result<JsValue, JsValue> {
+        let states = crate::inspect::motor_states_json(self.machine(node_id)?.motor_snapshots());
+        serde_wasm_bindgen::to_value(&states)
+            .map_err(|error| JsValue::from_str(&format!("get_actuator_states: {error}")))
+    }
+
+    pub fn motor_series(&self, node_id: &str) -> Result<JsValue, JsValue> {
+        serde_wasm_bindgen::to_value(&self.machine(node_id)?.motor_series())
+            .map_err(|error| JsValue::from_str(&format!("motor_series: {error}")))
+    }
+
+    pub fn analog_trace_snapshot(&self, cursor: f64) -> Result<JsValue, JsValue> {
+        if !cursor.is_finite() || cursor < 0.0 {
+            return Err(JsValue::from_str(
+                "analog_trace_snapshot: cursor must be a non-negative number",
+            ));
+        }
+        serde_wasm_bindgen::to_value(&self.world.analog_trace_snapshot(cursor as u64))
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    pub fn analog_series(&self) -> Result<JsValue, JsValue> {
+        serde_wasm_bindgen::to_value(&self.world.analog_series())
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
+    pub fn set_cosim_signal(&mut self, path: &str, value: f64) -> Result<(), JsValue> {
+        self.world
+            .set_cosim_signal(path, labwired_core::cosim::CosimSignalValue::F64(value))
+            .map_err(|error| JsValue::from_str(&error.to_string()))
+    }
+
     pub fn node_ids(&self) -> JsValue {
         let mut ids = self.world.machines.keys().cloned().collect::<Vec<_>>();
         ids.sort();
@@ -373,8 +419,10 @@ impl WasmWorld {
             .map_err(|error| JsValue::from_str(&format!("node '{node_id}' read: {error:?}")))
     }
 
+    /// Diagnostic state with wide peripheral integers represented as exact
+    /// decimal strings, matching `inspect`. Native snapshot state is unchanged.
     pub fn node_snapshot(&self, node_id: &str) -> Result<JsValue, JsValue> {
-        let snapshot = self
+        let mut snapshot = self
             .world
             .machines
             .get(node_id)
@@ -383,6 +431,9 @@ impl WasmWorld {
             .ok_or_else(|| {
                 JsValue::from_str(&format!("node '{node_id}' has no snapshot support"))
             })?;
+        for metadata in snapshot.peripherals.values_mut() {
+            *metadata = js_safe_meta(metadata);
+        }
         serde_wasm_bindgen::to_value(&snapshot)
             .map_err(|error| JsValue::from_str(&format!("node '{node_id}' snapshot: {error}")))
     }
@@ -437,10 +488,7 @@ impl WasmWorld {
     }
 
     pub fn air_trace_snapshot(&self) -> JsValue {
-        serde_wasm_bindgen::to_value(
-            &labwired_core::peripherals::nrf52::radio::virtual_air_trace_snapshot(),
-        )
-        .unwrap_or(JsValue::NULL)
+        serde_wasm_bindgen::to_value(&self.world.nrf_air_trace_snapshot()).unwrap_or(JsValue::NULL)
     }
 
     /// Hand the page's ESP32-C3 mask ROM (IROM 384 KiB, DROM 128 KiB) to the
@@ -621,6 +669,15 @@ impl WasmWorld {
             .map(|input| {
                 let system: SystemManifest = serde_yaml::from_str(&input.system_yaml)
                     .map_err(|error| format!("node '{}': system YAML: {error}", input.id))?;
+                if system.resolved_motor_models().map_err(|error| error.to_string())?.iter().any(|motor| {
+                    matches!(motor, labwired_config::MotorModelConfig::Dc(config)
+                        if config.shaft_owner == labwired_config::MotorShaftOwner::External)
+                }) {
+                    return Err(format!(
+                        "node '{}': external mechanical shafts currently require a single-MCU WasmSimulator; World coupling is unsupported",
+                        input.id
+                    ));
+                }
                 let chip: ChipDescriptor = serde_yaml::from_str(&input.chip_yaml)
                     .map_err(|error| format!("node '{}': chip YAML: {error}", input.id))?;
                 board_io.insert(input.id.clone(), system.board_io.clone());
@@ -653,6 +710,54 @@ impl WasmWorld {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn external_mechanical_world_is_rejected_before_any_node_is_constructed() {
+        let environment: EnvironmentManifest = serde_yaml::from_str(
+            r#"
+schema_version: "1.0"
+name: mechanical-world-refusal
+nodes:
+  - { id: motor, system: system.yaml, firmware: firmware.bin }
+interconnects: []
+"#,
+        )
+        .unwrap();
+        let input = ResolvedNodeInput {
+            id: "motor".to_owned(),
+            system_yaml: r#"
+name: external-shaft
+chip: chip.yaml
+motor_models:
+  - kind: dc
+    id: shaft
+    shaft_owner: external
+    resistance_ohm: 2.0
+    inductance_h: 0.001
+    torque_constant_nm_per_a: 0.02
+    back_emf_constant_v_per_rad_s: 0.02
+    rotor_inertia_kg_m2: 0.0
+    viscous_friction_nm_per_rad_s: 0.0
+    supply_voltage_v: 3.7
+    load_torque_nm: 0.0
+    encoder_cpr: 4
+    pwm_pin: 3V3
+    direction_pin: 3V3
+"#
+            .to_owned(),
+            chip_yaml: "intentionally not a chip document".to_owned(),
+            firmware: Vec::new(),
+            blobs: HashMap::new(),
+        };
+        let error = match WasmWorld::from_node_inputs(environment, vec![input]) {
+            Ok(_) => panic!("World must reject external shaft ownership"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("single-MCU") && error.contains("World coupling is unsupported"),
+            "{error}"
+        );
+    }
+
     use super::*;
 
     /// The browser's world path end to end, minus the JS boundary: a
@@ -1205,9 +1310,65 @@ interconnects:
         );
     }
 
-    /// A world steps its nodes without a co-simulation session, so a node that
-    /// declares `cosim_models` must refuse to build rather than run with its
-    /// models silently absent.
+    #[test]
+    fn a_wasm_world_preserves_the_shared_analog_boundary_and_trace() {
+        let environment: EnvironmentManifest = serde_yaml::from_str(
+            r#"
+name: shared-browser-circuit
+nodes:
+  - { id: a, system: a.yaml, firmware: a.elf }
+  - { id: b, system: b.yaml, firmware: b.elf }
+cosim_models:
+  - id: circuit
+    adapter: analog
+    step_ns: 1000
+    inputs: {}
+    outputs: {a: node.a.adc.adc1.0_volts, b: node.b.adc.adc1.0_volts}
+    config:
+      netlist_text: |
+        Vrail rail 0 dc 3.3
+        R1 rail a 1k
+        R2 a 0 500
+        R3 rail b 500
+        R4 b 0 1k
+        .end
+      probes: {a: 'v(a)', b: 'v(b)'}
+"#,
+        )
+        .unwrap();
+        let inputs = ["a", "b"]
+            .into_iter()
+            .map(|id| ResolvedNodeInput {
+                id: id.to_string(),
+                system_yaml: "name: analog-node\nchip: stm32f401\n".to_string(),
+                chip_yaml: include_str!("../../../configs/chips/stm32f401.yaml").to_string(),
+                firmware: include_bytes!("../../../tests/fixtures/stm32f401-blinky.elf").to_vec(),
+                blobs: HashMap::new(),
+            })
+            .collect();
+        let mut wrapper = WasmWorld::from_node_inputs(environment, inputs).unwrap();
+        for _ in 0..2 {
+            for (_, result) in wrapper.world.step_all() {
+                result.unwrap();
+            }
+        }
+        let status = wrapper.world.cosim_status().unwrap();
+        assert_eq!(status.step_ns, 1000);
+        assert_eq!(status.completed_time_ns, 2000);
+        assert_eq!(status.model_steps, 2);
+        let trace = wrapper.world.analog_trace_snapshot(0);
+        assert_eq!(
+            trace.samples.iter().map(|s| s.time_ns).collect::<Vec<_>>(),
+            vec![0, 1000, 2000]
+        );
+        let last = trace.samples.last().unwrap();
+        assert!((last.values[0] - 1.1).abs() < 1e-6);
+        assert!((last.values[1] - 2.2).abs() < 1e-6);
+        assert_eq!(wrapper.world.analog_series().unwrap().end_time_ns, 2000);
+    }
+
+    /// A circuit belongs to the environment. A per-node model remains refused
+    /// so the browser cannot clone or silently omit a shared island.
     #[test]
     fn a_node_with_cosim_models_refuses_to_build() {
         let environment: EnvironmentManifest = serde_yaml::from_str(
@@ -1253,7 +1414,7 @@ cosim_models:
         };
         assert!(
             error.contains(
-                "co-simulation models are not supported in multi-node worlds yet; node 'scope' declares 1"
+                "node-level co-simulation models are not supported in worlds; node 'scope' declares 1"
             ),
             "{error}"
         );

@@ -1,0 +1,69 @@
+{
+  "summary": {
+    "targets_total": 1,
+    "run_attempted": 1,
+    "booted": 1,
+    "boot_and_smoke_passed": 1,
+    "not_run": 0,
+    "pass": 1,
+    "fail": 0,
+    "pass_loading_zero_answering_windows": 0,
+    "pass_observable_assertions": 1,
+    "pass_stop_reason_only": 0,
+    "pass_depth_unknown": 0,
+    "pass_claimed_peripherals_total": 11,
+    "pass_claimed_peripherals_median": 11,
+    "median_elapsed_ms": 140531,
+    "median_elapsed_seconds": 140.531,
+    "threshold_seconds": 3600,
+    "threshold_met": 1,
+    "descriptors_present": null
+  },
+  "targets": [
+    {
+      "target_id": "ch32v307vct6-fpu-math",
+      "status": "pass",
+      "measurement_mode": "smoke",
+      "run_attempted": true,
+      "booted": true,
+      "boot_evidence": {
+        "result_path": "simulation-output/result.json",
+        "instructions": 2350000,
+        "stop_reason": "assertions_passed"
+      },
+      "smoke_passed": true,
+      "crate": null,
+      "target_triple": null,
+      "script": "examples/ch32v307vct6/fpu-math-smoke.yaml",
+      "system": "examples/ch32v307vct6/system.yaml",
+      "profile": "debug",
+      "started_at_utc": "2026-11-29T02:39:13Z",
+      "finished_at_utc": "2026-11-29T02:41:33Z",
+      "elapsed_seconds": 141,
+      "elapsed_ms": 140531,
+      "failure_stage": "",
+      "first_error_signature": "",
+      "failure_hint": "",
+      "threshold_seconds": 3600,
+      "threshold_met": true,
+      "stages_seconds": {
+        "build_cli": 138.659,
+        "build_firmware": null,
+        "run_smoke": 1.833
+      },
+      "stages_ms": {
+        "build_cli": 138659,
+        "build_firmware": null,
+        "run_smoke": 1833
+      },
+      "prebuilt_firmware": "examples/ch32v307vct6/ch32fun/fpu_math.elf",
+      "_artifact_path": "onboarding-smoke",
+      "zero_answering_windows": [],
+      "claimed_peripherals": 11,
+      "smoke_assertion_kinds": [
+        "uart_contains"
+      ],
+      "smoke_depth": "observable"
+    }
+  ]
+}

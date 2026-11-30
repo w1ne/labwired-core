@@ -22,7 +22,7 @@ LED: **LD2** green on **PA5** (active high). Button: **B1** on **PC13** (active 
 cargo run -q -p labwired-cli -- test --script examples/nucleo-u545re/io-smoke.yaml
 
 # 2. machine-run pin proofs (LD2 PA5, B1 PC13, VCP, memory map, flash banks)
-cargo test -p labwired-core --test nucleo_u545re
+cargo test -p labwired-core --test stm32 nucleo_u545re::
 
 # 3. STM32CubeU5 HAL firmware (needs arm-none-eabi-gcc + a CubeU5 checkout)
 make -C examples/nucleo-u545re/board_firmware
@@ -40,6 +40,19 @@ cargo run -q -p labwired-cli -- \
 - `board_firmware/` - Cube HAL smoke; its ELF is committed as `tests/fixtures/nucleo-u545re-cubehal.elf`
 - `images/` - `board.svg`, `pinout.svg`, `gen_images.py` (see its header for provenance)
 - `REQUIRED_DOCS.md`, `EXTERNAL_COMPONENTS.md`, `VALIDATION.md`
+
+## Analog inputs
+
+`analog-ntc-diode-pa0-pa1-system.yaml` drives a generic Beta-parameter NTC
+divider into `board.analog.pa0_volts` (ADC1_IN5) and a Shockley diode load
+line into `board.analog.pa1_volts` (ADC1_IN6). The descriptor's
+`analog_pins:` map is the LQFP64 SMPS-package ADC1 set from ST
+STM32_open_pin_data (PC0-PC3 = IN1-IN4, PA0-PA7 = IN5-IN12, PB0 = IN15,
+PB1 = IN16, PB2 = IN17), so a deck can route to any of these pads. PC4 and PC5
+are refused: the "Q" package does not bond them. ADC4 is not modelled. The
+converter reports 14-bit counts: 1650 mV reads 8188. The test is
+`crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs`
+(`cargo test -p labwired-core --test analog cosim_stm32h7_u5_boards`).
 
 ## References
 

@@ -1,0 +1,23 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-v307-slice/examples/h735-telematics-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-v307-slice/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-v307-slice/examples/rc-oscilloscope-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-v307-slice/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-v307-slice/examples/tier1-fixture/nrf52832/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-v307-slice/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-v307-slice/examples/tier1-fixture/nrf52840/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-v307-slice/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-v307-slice/examples/tier1-fixture/rp2040/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-v307-slice/Cargo.toml
+   Compiling labwired-config v0.26.0 (/data/worktrees/legacy-migrated/labwired-v307-slice/crates/config)
+   Compiling labwired-core v0.26.0 (/data/worktrees/legacy-migrated/labwired-v307-slice/crates/core)
+   Compiling labwired-loader v0.26.0 (/data/worktrees/legacy-migrated/labwired-v307-slice/crates/loader)
+   Compiling labwired-fuzz v0.26.0 (/data/worktrees/legacy-migrated/labwired-v307-slice/crates/labwired-fuzz)
+   Compiling labwired-gdbstub v0.26.0 (/data/worktrees/legacy-migrated/labwired-v307-slice/crates/gdbstub)
+   Compiling svd-ingestor v0.26.0 (/data/worktrees/legacy-migrated/labwired-v307-slice/crates/svd-ingestor)
+   Compiling labwired-cli v0.26.0 (/data/worktrees/legacy-migrated/labwired-v307-slice/crates/cli)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 2m 15s

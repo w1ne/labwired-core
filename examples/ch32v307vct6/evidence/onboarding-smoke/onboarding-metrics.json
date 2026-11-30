@@ -1,0 +1,38 @@
+{
+  "target_id": "ch32v307vct6-fpu-math",
+  "status": "pass",
+  "measurement_mode": "smoke",
+  "run_attempted": true,
+  "booted": true,
+  "boot_evidence": {
+    "result_path": "simulation-output/result.json",
+    "instructions": 2350000,
+    "stop_reason": "assertions_passed"
+  },
+  "smoke_passed": true,
+  "crate": null,
+  "target_triple": null,
+  "script": "examples/ch32v307vct6/fpu-math-smoke.yaml",
+  "system": "examples/ch32v307vct6/system.yaml",
+  "profile": "debug",
+  "started_at_utc": "2026-11-29T02:39:13Z",
+  "finished_at_utc": "2026-11-29T02:41:33Z",
+  "elapsed_seconds": 141,
+  "elapsed_ms": 140531,
+  "failure_stage": "",
+  "first_error_signature": "",
+  "failure_hint": "",
+  "threshold_seconds": 3600,
+  "threshold_met": true,
+  "stages_seconds": {
+    "build_cli": 138.659,
+    "build_firmware": null,
+    "run_smoke": 1.833
+  },
+  "stages_ms": {
+    "build_cli": 138659,
+    "build_firmware": null,
+    "run_smoke": 1833
+  },
+  "prebuilt_firmware": "examples/ch32v307vct6/ch32fun/fpu_math.elf"
+}

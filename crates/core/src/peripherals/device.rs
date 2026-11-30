@@ -56,6 +56,19 @@ use std::sync::mpsc::{Receiver, Sender};
 pub trait I2cSlaveHost {
     fn attach_slave(&mut self, device: Box<dyn I2cDevice>);
 
+    /// Attach a slave with its declared physical route. Fixed-pin hosts keep
+    /// their existing behavior; matrix-routed hosts override this capability
+    /// and validate the route before accepting the attachment. The bus never
+    /// needs to downcast a concrete I2C controller for this operation.
+    fn attach_slave_with_route(
+        &mut self,
+        device: Box<dyn I2cDevice>,
+        _route: Option<&std::collections::BTreeMap<String, String>>,
+    ) -> anyhow::Result<()> {
+        self.attach_slave(device);
+        Ok(())
+    }
+
     /// How this controller reaches pads through a GPIO output matrix, for a
     /// controller on a part where any I²C can drive any pad (the ESP32
     /// family). `None` — the default — for a controller with fixed pins.
@@ -74,6 +87,20 @@ pub trait I2cSlaveHost {
 }
 
 pub trait I2cDevice: Send {
+    /// Full protocol/device state for a mid-flight runtime resume. Unknown
+    /// models decline instead of pretending their mutable state is empty.
+    /// Decorators must opt in explicitly: a wrapper can own mutable supply
+    /// or protocol state even when its readback is transparent.
+    fn runtime_snapshot(&self) -> Option<Vec<u8>> {
+        None
+    }
+
+    fn restore_runtime_snapshot(&mut self, _bytes: &[u8]) -> crate::SimResult<()> {
+        Err(crate::SimulationError::NotImplemented(
+            "I2C device does not support runtime snapshots".into(),
+        ))
+    }
+
     /// Optional transaction epoch. A change invalidates a controller selection.
     fn transaction_generation(&self) -> Option<u64> {
         None
@@ -83,6 +110,21 @@ pub trait I2cDevice: Send {
     fn write(&mut self, data: u8);
     fn start(&mut self) {}
     fn stop(&mut self) {}
+
+    /// Whether this device is an I2C bus switch with downstream devices.
+    /// This describes its topology even when a supply wrapper is off.
+    fn is_i2c_mux(&self) -> bool {
+        false
+    }
+
+    /// Modeled pulse width in microseconds for PWM output `channel`. `None`
+    /// includes static, absent, unsupported, and unknown outputs; it is not
+    /// proof of silence. The query does not establish output-enable, servo
+    /// power, or physical signal delivery.
+    /// A servo declared with `source_address` / `source_channel` reads this.
+    fn pwm_channel_pulse_us(&self, _channel: u8) -> Option<f64> {
+        None
+    }
 
     /// Nanoseconds this device holds SCL low after acknowledging each byte it
     /// receives and before each byte it sends (clock stretching). Default: none.
@@ -258,6 +300,14 @@ impl SpiSampling {
     }
 }
 
+/// One required supply and the model's supported operating envelope.
+#[derive(Debug, Clone, Copy)]
+pub struct DeviceSupplyRail {
+    pub name: &'static str,
+    pub min_v: f64,
+    pub max_v: f64,
+}
+
 /// Trait implemented by simulated SPI devices (peripherals attached to an SPI bus).
 ///
 /// For v1, CS-pin-aware routing is not implemented: all transfers are broadcast
@@ -265,6 +315,21 @@ impl SpiSampling {
 /// correct for single-device labs (MAX31855 alone).  CS-aware routing is noted
 /// as a Phase 2 follow-up.
 pub trait SpiDevice: Send {
+    /// Explicit capability for a generic routed supply gate. The model must
+    /// reset its volatile state on cutoff/restore and expose its actual power
+    /// state. Unimplemented devices refuse routed power at attachment.
+    fn supports_power_control(&self) -> bool {
+        false
+    }
+    /// Every required rail and its supported operating envelope. A routed
+    /// configuration must name all rails and cannot widen these limits.
+    fn required_supply_rails(&self) -> &[DeviceSupplyRail] {
+        &[]
+    }
+    fn power_state_changed(&mut self, _powered: bool) {}
+    /// Publish a routed domain transition at the boundary without advancing
+    /// device time or synthesizing a bus transaction.
+    fn sync_supply_state(&mut self) {}
     /// How this device latches the wire. Default [`SpiSampling::Byte`].
     fn sampling(&self) -> SpiSampling {
         SpiSampling::Byte
@@ -293,6 +358,58 @@ pub trait SpiDevice: Send {
     /// CS pin label this device is wired to (e.g. "PA4" or numeric pin ID). Used by the bus
     /// dispatcher to pick which device responds when the firmware drives a particular CS line.
     fn cs_pin(&self) -> &str;
+
+    /// Daisy-chain position along a shared CS: **0 = closest to MOSI** (first DIN).
+    /// Higher values are farther downstream (DOUT→DIN). Default 0 keeps every
+    /// existing single-device attach byte-identical. The bus clocks a chain
+    /// closest-first, feeding each device's DOUT into the next DIN.
+    fn chain_index(&self) -> u32 {
+        0
+    }
+
+    /// Record the configured [`chain_index`](Self::chain_index). No-op by
+    /// default so hand-written stubs and test doubles stay untouched.
+    fn set_chain_index(&mut self, _index: u32) {}
+
+    /// True while CS is held (after [`cs_select`](Self::cs_select), before
+    /// [`cs_release`](Self::cs_release)). Parts whose latch does not gate CLK
+    /// also declare [`clocks_when_deselected`](Self::clocks_when_deselected).
+    fn is_selected(&self) -> bool {
+        false
+    }
+
+    /// Whether the shift register accepts clocks while the latch pin is high.
+    /// MAX7219 LOAD only latches data; unlike MAX7221 CS, it does not gate CLK.
+    fn clocks_when_deselected(&self) -> bool {
+        false
+    }
+
+    /// Level of the CS pin that selects this device. Most SPI slaves select
+    /// on CS low (the default); a few, such as the ST7920 in serial mode,
+    /// select on CS high. Buses that derive selection from a GPIO level ask
+    /// [`cs_selected_at`](Self::cs_selected_at) instead of assuming low.
+    fn cs_active_high(&self) -> bool {
+        false
+    }
+
+    /// Whether a CS pin driven to `high` selects this device.
+    fn cs_selected_at(&self, high: bool) -> bool {
+        high == self.cs_active_high()
+    }
+
+    /// The byte this device shifts out on MISO during the next frame, when it
+    /// is fixed before that frames MOSI bits arrive, as a slaves shift
+    /// register is loaded before the first clock. The next
+    /// [`transfer`](Self::transfer) must return this same byte.
+    ///
+    /// A controller that exchanges whole bytes never asks. A bit-level master
+    /// on GPIO pads ([`crate::peripherals::spi_gpio`]) must put MISO bits on
+    /// the pad while MOSI is still arriving, so it asks first. `None` (the
+    /// default): the device does not say, and its read-back cannot be put on
+    /// a pad bit by bit.
+    fn next_miso(&self) -> Option<u8> {
+        None
+    }
 
     /// What this device can show of itself — its own inspect evidence.
     ///
@@ -341,11 +458,20 @@ pub trait SpiDevice: Send {
     }
     /// Bus-side setter recording the resolved D/C `(ODR address, bit)`.
     fn set_dc_source(&mut self, _odr_addr: u64, _bit: u8) {}
-    fn as_any(&self) -> Option<&dyn Any> {
+    /// Concrete readback through a transparent decorator. Transfers, mutable
+    /// simulation inputs and power gating remain owned by the decorator.
+    /// A leaf device keeps the default `None` unless it exposes readback.
+    fn wrapped_device(&self) -> Option<&dyn SpiDevice> {
         None
     }
-    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
+    fn wrapped_device_mut(&mut self) -> Option<&mut dyn SpiDevice> {
         None
+    }
+    fn as_any(&self) -> Option<&dyn Any> {
+        self.wrapped_device()?.as_any()
+    }
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
+        self.wrapped_device_mut()?.as_any_mut()
     }
     /// Runtime-drivable view of this device, if it accepts simulated input.
     /// Same contract as the hook on `I2cDevice`: input devices override it so

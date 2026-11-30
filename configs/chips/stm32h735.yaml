@@ -71,6 +71,18 @@ registers_count: 140
 # STM32H735VG maximum core clock, 550 MHz.
 cpu_hz: 550_000_000
 
+# GPIO supply and digital input thresholds used when co-simulation converts a
+# node voltage into a pin level. DS13312 Rev 4 §6.3.17, Table 55 gives the
+# CMOS input limits for normal I/Os (including PA5): VIL max = 0.3·VDD and VIH
+# min = 0.7·VDD for 1.62 V < VDD < 3.6 V. The 3.3 V rail is this descriptor's
+# nominal simulation reference, not a fixed supply requirement; at that value
+# the boundaries are 0.99 V and 2.31 V. BOOT0 has separate thresholds.
+# https://www.st.com/resource/en/datasheet/stm32h735vg.pdf
+io_voltage_v: 3.3
+gpio_input_thresholds:
+  vil: 0.3
+  vih: 0.7
+
 flash:
   base: 0x08000000
   # STM32H735VG = 1 MiB single-bank flash (0x100000 bytes) at 0x08000000.
@@ -514,3 +526,32 @@ peripherals:
     config:
       debug_schema: "../peripherals/stm32h735/dbgmcu.yaml"
       idcode: 0x10016483
+
+# ADC1 inputs of the STM32H735VG LQFP100 package (ST STM32_open_pin_data
+# `STM32H735VGTx.xml`), single-ended positive inputs (INPx) only: PA6 = INP3,
+# PC4 = INP4, PB1 = INP5, PA7 = INP7, PC5 = INP8, PB0 = INP9, PC0 = INP10,
+# PC1 = INP11, PA2 = INP14, PA3 = INP15, PA0 = INP16, PA1 = INP17, PA4 = INP18,
+# PA5 = INP19. PA0 is INP16 here, not IN0 (F1/F4). All but PA0 and PA1 also
+# reach ADC2 on the same channel number; the map names ADC1. The 100-pin
+# package bonds no port F pad, so INP2 and INP6 have no pad. PC2_C and PC3_C
+# reach ADC3 only: this descriptor declares no ADC3, so they are refused. The
+# INNx (differential negative) functions are not modelled. Consumed by
+# co-simulation `board.analog.<pad>_volts`. The STM32H735G-DK examples that
+# share this descriptor carry a larger package, which also bonds PF11..PF14,
+# PC2, PC3, PA0_C and PA1_C; this map refuses those pads there. This block is at the end of the
+# file because validation/firmware_exercise.yaml cites line numbers above it.
+analog_pins:
+  PA0: { peripheral: "adc1", channel: 16 }
+  PA1: { peripheral: "adc1", channel: 17 }
+  PA2: { peripheral: "adc1", channel: 14 }
+  PA3: { peripheral: "adc1", channel: 15 }
+  PA4: { peripheral: "adc1", channel: 18 }
+  PA5: { peripheral: "adc1", channel: 19 }
+  PA6: { peripheral: "adc1", channel: 3 }
+  PA7: { peripheral: "adc1", channel: 7 }
+  PB0: { peripheral: "adc1", channel: 9 }
+  PB1: { peripheral: "adc1", channel: 5 }
+  PC0: { peripheral: "adc1", channel: 10 }
+  PC1: { peripheral: "adc1", channel: 11 }
+  PC4: { peripheral: "adc1", channel: 4 }
+  PC5: { peripheral: "adc1", channel: 8 }

@@ -1,0 +1,21 @@
+{
+  "id": "ch32v307vct6",
+  "in_boards": false,
+  "uart": {
+    "state": "proven",
+    "file": "crates/core/tests/vendor/ch32v307_fpu_firmware.rs",
+    "test": "ch32v307_fpu_firmware_matches_the_host_reference_on_usart1",
+    "signal": "the committed RV32IMAFC ch32fun ELF (examples/ch32v307vct6/fpu_math.c) clocks USART1 from APB2PCENR bit 14, maps TX to PA9 through GPIOA_CFGHR and writes 23 lines of single-precision results through DATAR (0x40013804); the test asserts the console sink receives exactly the bytes of fpu_math.expected, the output of the same C file built for the host, and a negative control on the QingKe V4B core requires the run to fail before the first result line.",
+    "lane": "pr-workspace-tests shards - cargo test -p labwired-core --test vendor ch32v307_fpu_firmware::"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "SPI1..SPI3 are not modelled; they are not in the ch32v307vct6 descriptor's peripherals list.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "I2C1 and I2C2 are not modelled; they are not in the ch32v307vct6 descriptor's peripherals list.",
+    "lane": "none"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "esp32s3-feather-4m",
+  "in_boards": true,
+  "uart": {
+    "state": "proven",
+    "file": "examples/adafruit-feather-esp32s3/rgb-smoke.yaml",
+    "test": "FEATHER_S3_GPIO33_RGB_TX_DONE",
+    "signal": "The Feather fast-boot firmware writes this UART0 completion marker after RMT0 reports TX_DONE; uart_contains checks the marker in the committed board smoke. This does not exercise Arduino startup or the physical USB connector.",
+    "lane": "core-onboarding-smoke (push to main + nightly cron): matrix id adafruit-feather-esp32s3-rgb (scripts/onboarding_smoke.sh)"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No firmware in this board profile performs an SPI transaction; the Feather smoke exercises UART0 and RMT0 only.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "The chip profile declares I2C0 for the STEMMA QT connector, but no firmware in this board profile attaches a sensor or performs an I2C transaction.",
+    "lane": "none"
+  }
+}

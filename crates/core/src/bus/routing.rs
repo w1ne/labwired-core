@@ -18,6 +18,27 @@ use super::*;
 pub(crate) const CLOCK_CONTROLLER_IDS: &[&str] = &["rcc", "cmu", "rcu"];
 
 impl SystemBus {
+    /// Look up a pin in the chip's authoritative map, accepting the common
+    /// `GPIO<n>` alias for descriptors that publish the same pads as `GP<n>`
+    /// (and vice versa). Board-level routes use GPIO names while the RP2040
+    /// pinout names these pads GP0..GP29; keep that spelling bridge here so
+    /// every pin-addressed feature resolves through the descriptor.
+    fn pin_map_entry<'a>(bus: &'a SystemBus, pin: &str) -> Option<&'a (String, u8)> {
+        let label = pin.to_ascii_uppercase();
+        if let Some(entry) = bus.pin_map.get(&label) {
+            return Some(entry);
+        }
+
+        let (alias, number) = label
+            .strip_prefix("GPIO")
+            .map(|number| ("GP", number))
+            .or_else(|| label.strip_prefix("GP").map(|number| ("GPIO", number)))?;
+        if number.is_empty() || !number.bytes().all(|byte| byte.is_ascii_digit()) {
+            return None;
+        }
+        bus.pin_map.get(&format!("{alias}{number}"))
+    }
+
     /// Parse a pin label into `(gpio peripheral id, bit)`. Accepts the STM32
     /// form "PC7" -> `("gpioc", 7)` and the Nordic form "P0.04" / "P1.15" ->
     /// `("gpio0", 4)` / `("gpio1", 15)`.
@@ -73,7 +94,7 @@ impl SystemBus {
         //    declares any pins, resolution goes THROUGH the map — an undeclared pin
         //    returns None rather than silently letter-parsing onto a wrong port.
         if !bus.pin_map.is_empty() {
-            let (gpio_name, bit) = bus.pin_map.get(&pin.to_ascii_uppercase())?;
+            let (gpio_name, bit) = Self::pin_map_entry(bus, pin)?;
             let idx = bus.find_peripheral_index_by_name(gpio_name)?;
             let base = bus.peripherals[idx].base;
             let dev = bus.peripherals[idx].dev.as_ref();
@@ -83,6 +104,7 @@ impl SystemBus {
             {
                 let odr_off = gpio.odr_offset();
                 let bit = Self::ra_port_odr_bit(gpio, *bit)?;
+                let (odr_off, bit) = gpio.data_word_of(odr_off, bit);
                 return Some((base + odr_off, bit));
             }
             // Generic GPIO blocks publish their latch offsets through the
@@ -103,6 +125,7 @@ impl SystemBus {
                 {
                     let odr_off = gpio.odr_offset();
                     if let Some(bit) = Self::ra_port_odr_bit(gpio, bit) {
+                        let (odr_off, bit) = gpio.data_word_of(odr_off, bit);
                         return Some((base + odr_off, bit));
                     }
                 }
@@ -244,7 +267,17 @@ impl SystemBus {
         let Some(idx) = self.find_peripheral_index(addr) else {
             return false;
         };
-        self.set_peripheral_gpio_input(idx, bit, level)
+        // Resolvers return a register-local bit; the S3 pin port takes an
+        // absolute pad number. Without this, IN1 bit 8 would drive GPIO8
+        // instead of GPIO40. Leave absolute-pad callers unchanged.
+        let owner = &self.peripherals[idx];
+        let pad = owner
+            .dev
+            .gpio_register_banks()
+            .iter()
+            .find(|bank| addr == owner.base + bank.input && bit < bank.pad_count)
+            .map_or(bit, |bank| bank.first_pad + bit);
+        self.set_peripheral_gpio_input(idx, pad, level)
     }
 
     /// Resolve a pin label to its `(IDR address, bit)` so a sensor can
@@ -256,16 +289,16 @@ impl SystemBus {
     /// to the STM32 default `PA9` and fails config.
     pub(crate) fn resolve_pin_idr(bus: &SystemBus, pin: &str) -> Option<(u64, u8)> {
         if !bus.pin_map.is_empty() {
-            if let Some((gpio_name, bit)) = bus.pin_map.get(&pin.to_ascii_uppercase()) {
+            if let Some((gpio_name, bit)) = Self::pin_map_entry(bus, pin) {
                 let idx = bus.find_peripheral_index_by_name(gpio_name)?;
                 let base = bus.peripherals[idx].base;
                 let dev = bus.peripherals[idx].dev.as_ref();
-                if let Some(idr_off) = dev
+                if let Some((idr_off, bit)) = dev
                     .as_any()
                     .and_then(|a| a.downcast_ref::<crate::peripherals::gpio::GpioPort>())
-                    .map(|g| g.idr_offset())
+                    .map(|g| g.data_word_of(g.idr_offset(), *bit))
                 {
-                    return Some((base + idr_off, *bit));
+                    return Some((base + idr_off, bit));
                 }
                 let offsets = dev.gpio_port_offsets()?;
                 return Some((base + offsets.input, *bit));
@@ -275,11 +308,11 @@ impl SystemBus {
         if let Some((port_name, bit)) = Self::parse_stm32_pin(pin) {
             if let Some(idx) = bus.find_peripheral_index_by_name(&port_name) {
                 let base = bus.peripherals[idx].base;
-                if let Some(idr_off) = bus.peripherals[idx]
+                if let Some((idr_off, bit)) = bus.peripherals[idx]
                     .dev
                     .as_any()
                     .and_then(|a| a.downcast_ref::<crate::peripherals::gpio::GpioPort>())
-                    .map(|g| g.idr_offset())
+                    .map(|g| g.data_word_of(g.idr_offset(), bit))
                 {
                     return Some((base + idr_off, bit));
                 }
@@ -288,6 +321,20 @@ impl SystemBus {
         // AVR: "PD2" → the `portd` window's PIND input register.
         if let Some((idx, bit, offsets)) = Self::resolve_avr_port_pin(bus, pin) {
             return Some((bus.peripherals[idx].base + offsets.input, bit));
+        }
+        // Banked GPIO blocks publish the input register and pad range.
+        // Preserve the register-local bit for MMIO clients; pin-port
+        // clients recover the absolute pad.
+        if let Some(idx) = bus.find_peripheral_index_by_name("gpio") {
+            let owner = &bus.peripherals[idx];
+            let banks = owner.dev.gpio_register_banks();
+            if !banks.is_empty() {
+                let pad = Self::parse_esp32s3_gpio_pin(pin)?;
+                let bank = banks
+                    .iter()
+                    .find(|bank| pad >= bank.first_pad && pad - bank.first_pad < bank.pad_count)?;
+                return Some((owner.base + bank.input, pad - bank.first_pad));
+            }
         }
         // ESP32 / ESP32-C3: "GPIO5", "gpio5", "IO5", or bare "5" → gpio peripheral IN reg.
         if let Some(bit) = Self::parse_esp32_gpio_pin(pin) {
@@ -361,6 +408,18 @@ impl SystemBus {
             .iter()
             .enumerate()
             .filter_map(|(index, p)| p.dev.uses_scheduler().then_some(index))
+            .collect();
+        self.irq_input_receiver_indices = self
+            .peripherals
+            .iter()
+            .enumerate()
+            .filter_map(|(index, p)| p.dev.accepts_irq_inputs().then_some(index))
+            .collect();
+        self.exti_line_driver_indices = self
+            .peripherals
+            .iter()
+            .enumerate()
+            .filter_map(|(index, p)| p.dev.drives_exti_lines().then_some(index))
             .collect();
         self.peripheral_hint.set(None);
         self.last_route.set(None);
@@ -451,7 +510,7 @@ impl SystemBus {
             if h5_gate_idx.is_none() && flash.h5_error_flags_enabled() {
                 h5_gate_idx = Some(index);
             }
-            if u5_gate_idx.is_none() && flash.u5_error_flags_enabled() {
+            if u5_gate_idx.is_none() && flash.program_gate_enabled() {
                 u5_gate_idx = Some(index);
             }
         }
@@ -527,22 +586,15 @@ impl SystemBus {
                 .is_some()
         });
         self.irq_fabric.esp32s3.routing = self.irq_fabric.esp32s3.intmatrix_idx.is_some();
-        // Cache whether the per-cycle GPIO-edge service pass has anything to
-        // do, so `tick_peripherals_fully` can early-out on walk-free buses
-        // without scanning peripherals every cycle.
-        //
-        // ⚠️ Two arms, and the second one is the load-bearing half. The name
-        // check is the historical Nordic one (a `gpio0`/`gpio1` port implies
-        // the GPIOTE service path). It is a SPELLING, and it silently answered
-        // "nothing to scan" for every part that letters its ports — which is
-        // every Silicon Labs one. On such a bus the fast path would delete the
-        // pass that feeds `observe_gpio_change`, and an EXTI line would never
-        // see a pad move again. Asking the peripherals whether any of them
-        // actually consumes edges is the question the guard was always trying
-        // to ask. See `Peripheral::observes_gpio_edges`.
-        self.nordic_gpio_service = self.find_peripheral_index_by_name("gpio0").is_some()
-            || self.find_peripheral_index_by_name("gpio1").is_some()
-            || self.peripherals.iter().any(|p| p.dev.observes_gpio_edges());
+        // Cache whether any peripheral consumes GPIO edges (GPIOTE, EFR32 EXTI,
+        // SAM EIC). The edge pass is event-driven: it runs where a port's
+        // input word can move (MMIO write into a port, external pad drive) and
+        // at peripheral ticks, never as a per-cycle poll, so this flag no
+        // longer disables the walk-free fast path. It is asked of the
+        // peripherals (`Peripheral::observes_gpio_edges`), not inferred from
+        // port names: Silicon Labs letters its ports and an STM32 bus has four
+        // ports and no consumer at all.
+        self.gpio_edge_observers = self.peripherals.iter().any(|p| p.dev.observes_gpio_edges());
     }
 
     /// C6 merged interrupt threshold, read fresh from the stored register
@@ -630,23 +682,31 @@ impl SystemBus {
                 }
             }
         } else {
-            // C3 layout: the one `interrupt_core0` bank holds the controls
-            // (enable 0x104, pri 0x114+n*4, thresh 0x194) and the four
-            // `FROM_CPU_INTR_n` doorbells live in the SYSTEM bank (0x28+n*4).
+            // Single-bank layout (C3, C2): the one `interrupt_core0` bank holds
+            // the controls after the MAPs (C3: enable 0x104, pri 0x114+n*4,
+            // thresh 0x194; C2: 0xB8, 0xC8, 0x148), read from the chip's
+            // register descriptor. The four `FROM_CPU_INTR_n` doorbells live
+            // in the SYSTEM bank (0x28+n*4) on both.
+            let ctrl = self.peripherals[int_idx]
+                .dev
+                .peripheral_descriptor()
+                .map(|d| crate::bus::MatrixCtrlOffsets::from_descriptor(&d))
+                .unwrap_or_default();
+            cache.ctrl = ctrl;
             cache.int_enable = self
-                .read_cached_declarative_u32(int_idx, 0x104)
+                .read_cached_declarative_u32(int_idx, ctrl.enable)
                 .unwrap_or(0);
             cache.int_thresh = (self
-                .read_cached_declarative_u32(int_idx, 0x194)
+                .read_cached_declarative_u32(int_idx, ctrl.thresh)
                 .unwrap_or(0)
                 & 0xF) as u8;
             for line in 0..cache.line_pri.len() {
                 cache.line_pri[line] = (self
-                    .read_cached_declarative_u32(int_idx, 0x114 + (line as u64) * 4)
+                    .read_cached_declarative_u32(int_idx, ctrl.pri0 + (line as u64) * 4)
                     .unwrap_or(0)
                     & 0xF) as u8;
             }
-            cache.from_cpu_source_base = 50;
+            cache.from_cpu_source_base = ctrl.from_cpu_source;
             if let Some(system_idx) = self.irq_fabric.esp32c3.system_idx {
                 for n in 0..4 {
                     let offset = 0x28 + (n as u64) * 4;
@@ -715,24 +775,25 @@ impl SystemBus {
         if Some(idx) == self.irq_fabric.esp32c3.interrupt_core0_idx {
             if let Some(cache) = &mut self.irq_fabric.esp32c3.intc {
                 if self.irq_fabric.esp32c3.intpri_idx.is_none() {
-                    // C3 layout: MAPs and controls share the one bank.
+                    // Single-bank layout (C3, C2): MAPs and controls share the
+                    // one bank. The MAP span ends at the first non-MAP
+                    // register, so a control write is never taken as a MAP.
                     inputs_changed = true;
-                    match aligned {
-                        0x104 => cache.int_enable = value,
-                        0x194 => cache.int_thresh = (value & 0xF) as u8,
-                        0x114..=0x190 if (aligned - 0x114) % 4 == 0 => {
-                            let line = ((aligned - 0x114) / 4) as usize;
-                            if let Some(pri) = cache.line_pri.get_mut(line) {
-                                *pri = (value & 0xF) as u8;
-                            }
+                    let ctrl = cache.ctrl;
+                    let map_end = ctrl.status0.min(ctrl.enable);
+                    if aligned == ctrl.enable {
+                        cache.int_enable = value;
+                    } else if aligned == ctrl.thresh {
+                        cache.int_thresh = (value & 0xF) as u8;
+                    } else if let Some(line) = ctrl.pri_line(aligned) {
+                        if let Some(pri) = cache.line_pri.get_mut(line) {
+                            *pri = (value & 0xF) as u8;
                         }
-                        off if off % 4 == 0 => {
-                            let src = (off / 4) as usize;
-                            if let Some(line) = cache.source_line.get_mut(src) {
-                                *line = (value & 0x1F) as u8;
-                            }
+                    } else if aligned % 4 == 0 && aligned < map_end {
+                        let src = (aligned / 4) as usize;
+                        if let Some(line) = cache.source_line.get_mut(src) {
+                            *line = (value & 0x1F) as u8;
                         }
-                        _ => {}
                     }
                 } else {
                     // C6 layout: this bank is the MAP table (plus INTR_STATUS /
@@ -1273,11 +1334,13 @@ impl SystemBus {
         nrf_air: crate::peripherals::nrf52::radio::VirtualAirBus,
         ble_air: crate::peripherals::ble_air::BleAirBus,
         cellular: crate::network::SimMqttFabric,
-    ) {
+    ) -> bool {
         use crate::peripherals::components::QuectelBg770a;
         use crate::peripherals::nrf52::radio::Nrf52Radio;
         use crate::peripherals::uart::Uart;
+        self.lab_nrf_air = Some(nrf_air.clone());
         let medium = nrf_air.medium_slot();
+        let mut joined = false;
         for entry in &mut self.peripherals {
             if let Some(radio) = entry
                 .dev
@@ -1286,13 +1349,14 @@ impl SystemBus {
             {
                 radio.set_air(nrf_air.clone());
                 radio.set_node_id(node_id);
+                joined = true;
             }
             // Every BLE controller, asked through the trait: an ESP32-C3
             // RW-BLE core, a LabWired `VirtualBle`, or whatever comes next.
             // This used to downcast to `Esp32c3Bt`, which silently left any
             // other controller on the process-global air — two labs in one
             // process would then hear each other.
-            entry.dev.attach_ble_air(ble_air.clone());
+            joined |= entry.dev.attach_ble_air(ble_air.clone());
             if let Some(uart) = entry
                 .dev
                 .as_any_mut()
@@ -1309,10 +1373,21 @@ impl SystemBus {
                         // Always label the UE with the lab node id so multi-node
                         // fabric endpoints differ (device id is often both "modem").
                         modem.set_rf_node_id(node_id);
+                        joined = true;
                     }
                 }
             }
         }
+        joined
+    }
+
+    /// Read the air actually bound to the radio, not the process-global trace.
+    /// A lab member without a radio can still inspect its shared lab air.
+    pub fn nrf_air(&self) -> Option<&crate::peripherals::nrf52::radio::VirtualAirBus> {
+        self.peripherals
+            .iter()
+            .find_map(|entry| entry.dev.nrf_air())
+            .or(self.lab_nrf_air.as_ref())
     }
 
     /// True if any Quectel BG770A modem stream is attached (needs lab AirBus).

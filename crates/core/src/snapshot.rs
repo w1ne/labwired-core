@@ -46,13 +46,16 @@ pub struct MachineSnapshot {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CpuSnapshot {
     Arm(ArmCpuSnapshot),
-    /// Diagnostic visible state only; native Cortex-A restore is unsupported.
+    /// Diagnostic visible state only; native ARM restore is unsupported.
     CortexA(CortexACpuSnapshot),
+    /// Diagnostic visible ARMv4T state only; restore is unsupported.
+    Arm7Tdmi(CortexACpuSnapshot),
     RiscV(RiscVCpuSnapshot),
     RiscV64(Box<crate::cpu::riscv64::RiscV64CpuSnapshot>),
     Aarch64(Box<crate::cpu::aarch64::Aarch64CpuSnapshot>),
     Rx(Box<crate::cpu::rx::RxCpuSnapshot>),
     Mips(Box<crate::cpu::mips::MipsCpuSnapshot>),
+    Msp430(Box<crate::cpu::msp430::Msp430CpuSnapshot>),
     XtensaLx7(XtensaLx7CpuSnapshot),
     Avr(AvrCpuSnapshot),
     Pic24(Box<Pic24CpuSnapshot>),
@@ -437,6 +440,18 @@ pub struct RiscVCpuSnapshot {
     /// trigger module at reset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triggers: Option<crate::cpu::riscv::trigger::TriggerSnapshot>,
+
+    /// RV32F state of a core with an FPU. Absent on every other core, and in
+    /// snapshots written before it was captured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fp: Option<RiscVFpSnapshot>,
+}
+
+/// RV32F register file (`f0..f31` as binary32 bit patterns) and `fcsr`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct RiscVFpSnapshot {
+    pub registers: Vec<u32>,
+    pub fcsr: u32,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone)]

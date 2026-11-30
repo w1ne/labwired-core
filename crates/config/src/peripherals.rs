@@ -364,6 +364,11 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
     if pack.r#type.trim().is_empty() {
         anyhow::bail!("part pack {origin} has an empty `type:`");
     }
+    if let Some(power) = &pack.behavior.power {
+        power
+            .validate()
+            .with_context(|| format!("part pack {origin}"))?;
+    }
     if pack.behavior.primitive.trim().is_empty() {
         anyhow::bail!(
             "part pack '{}' ({origin}) has an empty `behavior.primitive:`",
@@ -700,6 +705,13 @@ pub struct I2cSpec {
     /// byte-addressable `register_file:`.
     #[serde(default = "default_pointer_width")]
     pub pointer_width: u8,
+    /// A register-mode device may accept a frame containing only the first
+    /// data byte for a wider big-endian register. When true, that byte updates
+    /// the register's most-significant byte when the frame ends at STOP or a
+    /// repeated START, preserving all lower bytes. This is opt-in because most
+    /// devices require a complete register word.
+    #[serde(default)]
+    pub update_msb_on_short_write: bool,
     /// **Write page size in bytes** for a memory-like part. A sequential write
     /// that runs past a page boundary wraps to the START of the same page
     /// instead of spilling into the next one — the single most surprising real
@@ -939,7 +951,7 @@ pub struct ZeroWhen {
 /// per-device trigger/action pair: a second part adopts it by naming its own
 /// registers, masks and conversion time in YAML.
 ///
-/// Lifecycle (`name` is for diagnostics only):
+/// Lifecycle (`name` can also be subscribed to by a `data_ready` rule event):
 ///  1. **idle** at power-on — the status bit reads clear.
 ///  2. A master write to `start_register` that leaves any `start_mask` bit set
 ///     (or, with `start_value`, leaves the masked bits equal to it) starts a
@@ -955,16 +967,15 @@ pub struct ZeroWhen {
 ///     idiom keep producing fresh results.
 ///
 /// **Holdout degradation.** `conversion_us` is measured on the honest µs source
-/// the bus master feeds in through `I2cDevice::advance_time_us` (ESP32
-/// SYSTIMER, nRF54L GRTC). On families with no absolute-µs counter — STM32,
-/// ESP32-classic, nRF52 — nothing ever advances that clock, and the status bit
-/// degrades to *always set*, i.e. exactly the always-ready constant these
-/// devices modelled before this primitive existed. The degradation is
-/// deliberate: fabricating a µs clock from a pinned core frequency would be a
-/// cheat, and a permanently-clear flag would hang firmware that is correct.
+/// the bus master feeds in through `I2cDevice::advance_time_us`. If a bus never
+/// advances that clock by a nonzero duration, the status bit remains *always
+/// set*, preserving the legacy always-ready behavior. Autonomous `data_ready`
+/// events require actual clock advancement; they do not use that fallback.
+/// Controller timing implementations determine the available clock source.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct DataReady {
-    /// Diagnostic name for this conversion (e.g. `proximity`). Not addressable.
+    /// Name for this conversion (e.g. `proximity`), used by diagnostics and
+    /// optional `on: { data_ready: name }` rule subscriptions.
     pub name: String,
     /// Register whose bits the master writes to start a conversion.
     pub start_register: String,
@@ -989,6 +1000,15 @@ pub struct DataReady {
     /// once the conversion completes.
     #[serde(default)]
     pub clear_on_read: Vec<String>,
+    /// Alternative acknowledgement: every enabled result must complete a read.
+    /// Entries are independently remembered until all have been read, in any
+    /// order. Enable bits are captured from start_register when a conversion
+    /// starts; an active start write rearms and clears acknowledgement memory.
+    /// Idle writes retain completed results and their enabled set. This is an
+    /// explicit internal retention contract; devices must scope reconfiguration
+    /// claims separately. Cannot combine with clear_on_read.
+    #[serde(default)]
+    pub clear_on_read_all: Vec<DataReadyRead>,
     /// Registers whose WRITE clears the status bit — the write-1-to-clear
     /// interrupt idiom.
     ///
@@ -1005,6 +1025,19 @@ pub struct DataReady {
     /// would be a guess about which encoding a given part uses.
     #[serde(default)]
     pub clear_on_write: Vec<String>,
+}
+
+/// One result in an all-enabled-result acknowledgement group.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DataReadyRead {
+    pub register: String,
+    /// ANY matching bit enables this result; zero means always enabled.
+    #[serde(default)]
+    pub enable_mask: u32,
+    /// Optional per-result ready bit, cleared when this result is read.
+    /// The parent ready_mask remains until the final enabled result is read.
+    #[serde(default)]
+    pub ready_mask: u32,
 }
 
 /// **Byte-addressable register file** for the `register_file` I²C mode: `size`
@@ -1217,6 +1250,56 @@ pub struct LinearMap {
     pub clamp: Option<(f64, f64)>,
 }
 
+/// `behavior.power`: the supply rails a declarative device requires and how
+/// long it takes to start answering after power-on. Bus-agnostic: every
+/// declarative primitive that supports routed supply reads this one block.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DevicePowerSpec {
+    /// Required supply rails and their operating envelopes (datasheet
+    /// electrical characteristics). A rail's `name` is the key a placement's
+    /// `supply_rails` and a `board.device.<id>.power.<name>_volts` route use.
+    pub rails: Vec<DevicePowerRail>,
+    /// Power-up time in microseconds: after a power-on reset the part ignores
+    /// the bus (as if unpowered) until this much device time has elapsed.
+    #[serde(default)]
+    pub startup_us: u64,
+}
+
+impl DevicePowerSpec {
+    /// Static checks every consumer of the block needs: at least one rail, named
+    /// uniquely, with `0 <= min_v < max_v`.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.rails.is_empty(), "behavior.power declares no rails");
+        for (i, rail) in self.rails.iter().enumerate() {
+            anyhow::ensure!(
+                !rail.name.is_empty() && rail.min_v >= 0.0 && rail.max_v > rail.min_v,
+                "behavior.power.rails[{i}] '{}' needs a name and 0 <= min_v < max_v",
+                rail.name
+            );
+            anyhow::ensure!(
+                !self.rails[..i].iter().any(|r| r.name == rail.name),
+                "behavior.power.rails[{i}]: duplicate rail '{}'",
+                rail.name
+            );
+        }
+        Ok(())
+    }
+}
+
+/// One required supply rail of a [`DevicePowerSpec`].
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct DevicePowerRail {
+    pub name: String,
+    /// Package/canvas pin that feeds this rail (e.g. `VDD`). Not interpreted by
+    /// the SPI engine; carried for the diagram compiler.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin: Option<String>,
+    pub min_v: f64,
+    pub max_v: f64,
+}
+
 /// The `behavior.spi` section of a declarative `spi_device` — datasheet-shaped
 /// wire framing for a register-style SPI sensor, interpreted by the engine's
 /// generic device. The measurement→word machinery (`endian`/`source`/`encode`/
@@ -1318,6 +1401,14 @@ pub struct SpiFraming {
     /// one; false ⇒ only the selected register is served.
     #[serde(default = "default_true")]
     pub auto_increment: bool,
+    /// SPI devices such as BMA400 clock one or more invalid bytes after a
+    /// read command before the first register byte. Writes have no dummy byte.
+    #[serde(default)]
+    pub read_dummy_bytes: u8,
+    /// Some dual-I2C/SPI devices (BMA400) only enable SPI on the first CS
+    /// rising edge after power-up. The whole first transaction is ignored.
+    #[serde(default)]
+    pub activate_on_first_cs_release: bool,
     /// **The command byte is an OPCODE plus an address**, not one direction
     /// bit: `mosi & op_mask` selects the operation and is compared against
     /// [`op_read`](Self::op_read) and [`op_write`](Self::op_write). Absent ⇒
@@ -1369,6 +1460,8 @@ impl Default for SpiFraming {
             addr_mask: default_addr_mask(),
             addr_shift: 0,
             auto_increment: true,
+            read_dummy_bytes: 0,
+            activate_on_first_cs_release: false,
             op_mask: None,
             op_read: None,
             op_write: None,
@@ -2484,6 +2577,11 @@ pub struct DeviceBehavior {
     /// and artifact contract. Absent for every other primitive.
     #[serde(default)]
     pub led_strip: Option<LedStripSpec>,
+    /// For the `onewire_device` primitive: a 1-Wire slave's ROM code, memory
+    /// and function commands. See [`crate::OneWireSpec`]. Absent for every
+    /// other primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub onewire: Option<crate::OneWireSpec>,
     /// For the `uart_device` primitive: the part's frame shape, its command
     /// table and what it says unprompted. See [`UartSpec`]. Absent for every
     /// other primitive.
@@ -2545,6 +2643,14 @@ pub struct DeviceBehavior {
     /// clock of its own, which is every descriptor written before this existed.
     #[serde(default)]
     pub timers: Vec<DeviceTimer>,
+    /// **Routed supply and power-on reset.** Present ⇒ the part can take its
+    /// powered state from routed rail voltages (`board.device.<id>.power.<rail>_volts`):
+    /// each power-up is a power-on reset (registers, bus mode, timers and rule
+    /// state back to their descriptor initial values) followed by a start-up
+    /// interval during which the part does not answer. Absent ⇒ the part does
+    /// not support routed supply, exactly as before this key existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub power: Option<DevicePowerSpec>,
     /// **What this part SHOWS** — the artifact a reader (the browser, `inspect`,
     /// `panel_artifact_evidence`) can paint, rendered from the part's own RAM
     /// by the engine rather than by a hand-written model. See [`ArtifactSpec`].
@@ -3129,6 +3235,8 @@ pub struct TimerStartOnWrite {
 ///
 /// ```yaml
 /// analog_mux:
+///   common: Z                   # physical common pad routed to `connection:`
+///   inputs: [Y0, Y1, ...]       # physical input pads in channel order
 ///   select: [S0, S1, S2]        # least significant first
 ///   channels: 8                 # = 2 ^ select count
 ///   enable: { pin: E, active: low }
@@ -3136,6 +3244,15 @@ pub struct TimerStartOnWrite {
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct AnalogMuxSpec {
+    /// Physical common pad; the canvas emitter maps it to the ADC endpoint.
+    /// Defaults to `Z` for descriptors written before generic pin names were
+    /// part of this contract.
+    #[serde(default = "analog_mux_default_common")]
+    pub common: String,
+    /// Physical analog input pads in channel order. Empty keeps compatibility
+    /// with legacy descriptors that use the conventional Y0..Yn names.
+    #[serde(default)]
+    pub inputs: Vec<String>,
     /// Select pin roles, least significant bit first.
     pub select: Vec<String>,
     /// Number of analog inputs. Must be 2 to the power of `select.len()`.
@@ -3144,6 +3261,10 @@ pub struct AnalogMuxSpec {
     /// means the pin is tied to its active level (always enabled).
     #[serde(default)]
     pub enable: Option<AnalogMuxEnable>,
+}
+
+fn analog_mux_default_common() -> String {
+    "Z".to_owned()
 }
 
 /// The enable pad of an [`AnalogMuxSpec`].
@@ -3210,8 +3331,9 @@ pub struct AnalogSpec {
     #[serde(default)]
     pub below_first: AnalogBelowFirst,
     /// Behaviour above the last curve point: hold a named floor voltage
-    /// (`floor_mv`, e.g. the GP2Y0A21's ~0.4 V far floor — far is NOT zero)
-    /// or hold the last point's voltage (`hold_last`).
+    /// (`floor_mv`, e.g. the GP2Y0A21 model's 0.4 V endpoint, extended beyond
+    /// its 80 cm data-sheet range as an explicit assumption) or hold the last
+    /// point's voltage (`hold_last`).
     #[serde(default)]
     pub above_last: AnalogAboveLast,
     /// A RATIOMETRIC part (a potentiometer, a divider across the supply)
@@ -3515,6 +3637,25 @@ pub enum DisplayMetaField {
         #[serde(default, rename = "as")]
         published_as: Option<String>,
     },
+    /// FRAME MEMORY READ AS TEXT: each row is `len` bytes from `offset`,
+    /// printable ASCII kept and anything else shown as `?`. For a character
+    /// display, whose frame memory holds character codes, not pixels.
+    ///
+    /// Written `- { text: [{ offset: 0, len: 16 }, { offset: 64, len: 16 }] }`
+    /// (key `text`, a list of row strings).
+    Text {
+        text: Vec<DisplayTextRow>,
+        #[serde(default, rename = "as")]
+        published_as: Option<String>,
+    },
+}
+
+/// One row of a [`DisplayMetaField::Text`] entry.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DisplayTextRow {
+    pub offset: u32,
+    pub len: u32,
 }
 
 /// Which copy of a plane a [`DisplayMetaField::Plane`] entry counts.
@@ -3551,7 +3692,15 @@ impl DisplayMetaField {
         match self {
             Self::Flag(f) => Some(*f),
             Self::Renamed { flag, .. } => Some(*flag),
-            Self::Var { .. } | Self::Plane { .. } => None,
+            Self::Var { .. } | Self::Plane { .. } | Self::Text { .. } => None,
+        }
+    }
+
+    /// The text rows this entry reads, or `None`.
+    pub fn text(&self) -> Option<&[DisplayTextRow]> {
+        match self {
+            Self::Text { text, .. } => Some(text),
+            _ => None,
         }
     }
 
@@ -3601,7 +3750,14 @@ impl DisplayMetaField {
             | Self::Plane {
                 published_as: Some(k),
                 ..
+            }
+            | Self::Text {
+                published_as: Some(k),
+                ..
             } => Cow::Borrowed(k.as_str()),
+            Self::Text {
+                published_as: None, ..
+            } => Cow::Borrowed("text"),
             // `black` → `black_ink_bytes`; `of: screen` → `screen_black_ink_bytes`.
             Self::Plane {
                 plane,
@@ -4028,6 +4184,9 @@ pub struct DisplayDc {
     /// default would have silently changed one panel's picture.
     #[serde(default)]
     pub unwired: DisplayDcUnwired,
+    /// `strobed_nibbles` only: which expander port bit carries which line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nibble: Option<DisplayNibbleBus>,
 }
 
 /// See [`DisplayDc::unwired`].
@@ -4068,6 +4227,28 @@ pub enum DisplayDcSource {
     /// drives it), and requires exactly one of them. Neither is inference: both
     /// are wires, and which one is connected is a fact about the board.
     HwDcx,
+    /// A 4-bit parallel bus whose lines are the pins of an I²C port expander:
+    /// every I²C byte is a snapshot of the expander port, and the controller
+    /// latches the data nibble, RS and RW on the FALLING edge of E (the
+    /// HD44780 behind a PCF8574 backpack). Two nibbles make one byte, high
+    /// nibble first; RS = 0 frames a command, RS = 1 a data byte. Which port
+    /// bit is which line is the backpack's wiring, stated in
+    /// [`DisplayDc::nibble`].
+    StrobedNibbles,
+}
+
+/// Port-bit positions of a [`DisplayDcSource::StrobedNibbles`] bus.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DisplayNibbleBus {
+    /// Register select: 0 = command, 1 = data.
+    pub rs_bit: u8,
+    /// Read/write: 1 = the controller drives the bus (a read; not latched).
+    pub rw_bit: u8,
+    /// Enable strobe; the nibble is latched on its falling edge.
+    pub e_bit: u8,
+    /// Port bit of data line D4; D5..D7 follow it.
+    pub data_shift: u8,
 }
 
 /// Which addressing modes the controller implements and which one it powers on

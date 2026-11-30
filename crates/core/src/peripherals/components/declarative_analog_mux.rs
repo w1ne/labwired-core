@@ -73,7 +73,19 @@ pub fn validate_spec(spec: &AnalogMuxSpec) -> Result<()> {
             spec.channels
         );
     }
-    let mut roles: Vec<&str> = spec.select.iter().map(String::as_str).collect();
+    if spec.common.trim().is_empty() {
+        bail!("analog_mux: `common` must name the common physical pin");
+    }
+    if !spec.inputs.is_empty() && spec.inputs.len() != spec.channels {
+        bail!(
+            "analog_mux: `inputs` must name one physical pin for each of {} channels, got {}",
+            spec.channels,
+            spec.inputs.len()
+        );
+    }
+    let mut roles = vec![spec.common.as_str()];
+    roles.extend(spec.inputs.iter().map(String::as_str));
+    roles.extend(spec.select.iter().map(String::as_str));
     if let Some(e) = &spec.enable {
         roles.push(e.pin.as_str());
     }
@@ -295,6 +307,8 @@ mod tests {
     #[test]
     fn spec_channel_count_must_match_select_pins() {
         let spec = |select: &[&str], channels: usize| AnalogMuxSpec {
+            common: "Z".to_string(),
+            inputs: Vec::new(),
             select: select.iter().map(|s| s.to_string()).collect(),
             channels,
             enable: None,
@@ -303,6 +317,25 @@ mod tests {
         assert!(validate_spec(&spec(&["S0", "S1", "S2"], 16)).is_err());
         assert!(validate_spec(&spec(&[], 1)).is_err());
         assert!(validate_spec(&spec(&["S0", "S0"], 4)).is_err());
+    }
+
+    #[test]
+    fn spec_accepts_named_physical_channels_and_rejects_bad_maps() {
+        let mut spec = AnalogMuxSpec {
+            common: "COM".into(),
+            inputs: vec!["A".into(), "B".into(), "C".into(), "D".into()],
+            select: vec!["SEL0".into(), "SEL1".into()],
+            channels: 4,
+            enable: Some(labwired_config::AnalogMuxEnable {
+                pin: "EN".into(),
+                active: ActiveLevel::High,
+            }),
+        };
+        assert!(validate_spec(&spec).is_ok());
+        spec.inputs.pop();
+        assert!(validate_spec(&spec).is_err());
+        spec.inputs = vec!["COM".into(), "B".into(), "C".into(), "D".into()];
+        assert!(validate_spec(&spec).is_err());
     }
 
     /// The shipped 74HC4051 descriptor is an 8-channel analog_mux with an
@@ -319,6 +352,8 @@ mod tests {
         .unwrap();
         validate_descriptor(&d).unwrap();
         let spec = d.behavior.analog_mux.unwrap();
+        assert_eq!(spec.common, "Z");
+        assert!(spec.inputs.is_empty());
         assert_eq!(spec.select, ["S0", "S1", "S2"]);
         assert_eq!(spec.channels, 8);
         assert_eq!(spec.enable.unwrap().active, ActiveLevel::Low);

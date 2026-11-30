@@ -217,6 +217,10 @@ impl std::fmt::Debug for RomThunkBank {
 }
 
 impl Peripheral for RomThunkBank {
+    fn has_zero_tick_cycle_cost(&self) -> bool {
+        true
+    }
+
     /// A read-only byte bank. Thunk dispatch happens in the CPU's `BREAK 1,14`
     /// exec arm on an instruction fetch, never on a clock, and `write` is
     /// dropped. No `tick`/`tick_elapsed` override, so the walk gets the trait
@@ -2198,6 +2202,22 @@ pub fn rom_udivdi3(cpu: &mut XtensaLx7, _bus: &mut dyn Bus) -> SimResult<()> {
 /// most "first boot" / least surprising value.
 pub fn rtc_get_reset_reason(cpu: &mut XtensaLx7, _bus: &mut dyn Bus) -> SimResult<()> {
     RomThunkBank::return_with(cpu, 1);
+    Ok(())
+}
+
+/// Classic ESP32 `rtc_get_reset_reason(cpu_no: u32) -> u32` @ `0x4000_81d4`.
+///
+/// Decodes `RTC_CNTL_RESET_STATE` (`0x3FF4_8034`) as the BROM does:
+/// bits[5:0] for PRO_CPU (`cpu_no == 0`), bits[11:6] for APP_CPU. The
+/// RTC_CNTL model seeds POWERON_RESET at power-on and DEEPSLEEP_RESET after
+/// a deep-sleep wake-up, so `esp_reset_reason()` and
+/// `esp_sleep_get_wakeup_cause()` see the real cause.
+pub fn esp32_rtc_get_reset_reason(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
+    let n = cpu.ps.callinc() * 4;
+    let cpu_no = cpu.regs.read_logical(n + 2);
+    let state = bus.read_u32(0x3FF4_8034)?;
+    let shift = if cpu_no == 0 { 0 } else { 6 };
+    RomThunkBank::return_with(cpu, (state >> shift) & 0x3F);
     Ok(())
 }
 

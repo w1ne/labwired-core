@@ -271,6 +271,15 @@ pub struct RiscVRuntimeSnapshotV2 {
     pub triggers: crate::cpu::riscv::trigger::TriggerSnapshot,
 }
 
+/// [`RiscVRuntimeSnapshotV2`] plus the RV32F state. Written only by a core
+/// with an FPU, so every other core's blob keeps the V2 layout byte for byte.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RiscVRuntimeSnapshotV3 {
+    pub v2: RiscVRuntimeSnapshotV2,
+    pub f: [u32; 32],
+    pub fcsr: u32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

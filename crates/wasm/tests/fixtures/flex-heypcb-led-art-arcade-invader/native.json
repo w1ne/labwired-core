@@ -1,0 +1,33 @@
+{
+  "source": {
+    "repository": "HeyPCB/led-art",
+    "revision": "b0830dcfa3f71c409e9784fa784b9c6864a6ff12",
+    "asset": "boards/arcade-invader",
+    "license_spdx": "CERN-OHL-S-2.0",
+    "manifest_sha256": "54dafe75a805a330fdfe4804b12f0ecc148e7600f3871816e99c376ff784287e",
+    "import_receipt_sha256": "e46effc5e8018481d63c4cf4a13b5a1a070a331a5bf33223431e793b12b2d451",
+    "firmware_sha256": "acab7e5facadacbd48ce7f3f577e6a975a2c52f01be787ebc81f6ccd7647ed8d"
+  },
+  "positive": {
+    "entry_result": 21,
+    "time_ns": 690000,
+    "digital_edges": 1008,
+    "edge_sha256": "080d5bcdb91a9c5c041b133276d482bd2caa531df8e0460db62083267c287b82",
+    "first_edges": [[0, 1], [400, 0], [1250, 1], [1650, 0], [2500, 1], [3300, 0], [3750, 1], [4150, 0]],
+    "pixels_decoded": 21,
+    "lit_pixels": 2,
+    "frame_bytes": 63,
+    "frame_prefix": [32, 16, 8, 1, 2, 3]
+  },
+  "negative": {
+    "entry_result": 0,
+    "time_ns": 690000,
+    "digital_edges": 1008,
+    "edge_sha256": "8f2887a933f7532b141e293b3ffa0c3f98b0a19303db04d932439cf7c5d25222",
+    "first_edges": [[0, 1], [400, 0], [1250, 1], [1650, 0], [2500, 1], [2900, 0], [3750, 1], [4150, 0]],
+    "pixels_decoded": 21,
+    "lit_pixels": 0,
+    "frame_bytes": 63,
+    "frame_prefix": [0, 0, 0, 0, 0, 0]
+  }
+}

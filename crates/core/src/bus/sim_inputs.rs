@@ -98,16 +98,20 @@ impl SystemBus {
     /// Drive the board's shared VDDA / ADC reference in volts. Every ADC
     /// peripheral that declares reference support takes the same rail value.
     pub(crate) fn seed_adc_reference_voltage(&mut self, volts: f64) -> bool {
-        if !volts.is_finite() || volts <= 0.0 {
+        if !volts.is_finite() || volts < 0.0 {
             return false;
         }
-        let mut accepted = false;
+        let mut found = false;
+        let mut accepted = true;
         for peripheral in &mut self.peripherals {
             if peripheral.dev.supports_adc_reference_voltage() {
-                accepted |= peripheral.dev.set_adc_reference_voltage_v(volts);
+                found = true;
+                // Every declared consumer must accept the rail. In particular,
+                // zero may pass only when each model supports being unpowered.
+                accepted &= peripheral.dev.set_adc_reference_voltage_v(volts);
             }
         }
-        accepted
+        found && accepted
     }
 
     fn seed_adc_at(&mut self, idx: usize, channel: u8, millivolts: u16) -> bool {
@@ -248,12 +252,27 @@ impl SystemBus {
     /// `component` accepts), falling back to the peripheral's bus name.
     pub fn list_inputs(&mut self) -> Vec<(String, crate::sim_input::InputChannel)> {
         let mut out = Vec::new();
-        out.extend(self.motors.iter().map(|motor| {
+        out.extend(self.motors.iter().flat_map(|motor| {
             let id = match motor {
                 crate::bus::motors::MotorRuntime::Dc { id, .. }
                 | crate::bus::motors::MotorRuntime::Bldc { id, .. } => id,
             };
-            (id.clone(), crate::bus::motors::MOTOR_STALL_INPUT)
+            let mut channels = vec![
+                (id.clone(), crate::bus::motors::MOTOR_STALL_INPUT),
+                (id.clone(), crate::bus::motors::MOTOR_QUADRATIC_DRAG_INPUT),
+            ];
+            if matches!(motor, crate::bus::motors::MotorRuntime::Bldc { .. }) {
+                channels.push((id.clone(), crate::bus::motors::MOTOR_INVERTER_FAULT_INPUT));
+                channels.push((
+                    id.clone(),
+                    crate::bus::motors::MOTOR_OVERCURRENT_FAULT_INPUT,
+                ));
+                channels.push((
+                    id.clone(),
+                    crate::bus::motors::MOTOR_UNDERVOLTAGE_FAULT_INPUT,
+                ));
+            }
+            channels
         }));
         self.for_each_sim_input(&mut |name, si| {
             let owner = si.component_id().unwrap_or(name).to_string();
@@ -280,8 +299,12 @@ impl SystemBus {
         // Motor stall inputs are not SimInput devices but answer the same
         // channel vocabulary; count them so resolution and `set_input` agree
         // on uniqueness before the SimInput walk.
-        let mut matches = self.matching_motor_stall_inputs(component, channel);
-        let mut found = (matches == 1).then_some(super::motors::MOTOR_STALL_INPUT);
+        let mut matches = self.matching_motor_inputs(component, channel);
+        let mut found = if matches == 1 {
+            super::motors::motor_input_channel(channel)
+        } else {
+            None
+        };
         self.for_each_sim_input(&mut |name, si| {
             if Self::component_matches(component, name, si) {
                 if let Some(ch) = si.input_channels().iter().find(|c| c.key == channel) {
@@ -324,6 +347,18 @@ impl SystemBus {
         channel: &str,
         value: f64,
     ) -> Result<(), crate::sim_input::SimInputError> {
+        self.reject_external_input_write(component, channel)?;
+        self.apply_input_at_frontier(component, channel, value)
+    }
+
+    /// Private ownership-bypass used only after a complete mechanical-frame
+    /// preflight; no CPU instruction can interleave with this apply pass.
+    pub(crate) fn apply_input_at_frontier(
+        &mut self,
+        component: Option<&str>,
+        channel: &str,
+        value: f64,
+    ) -> Result<(), crate::sim_input::SimInputError> {
         // NoDevice / Ambiguous come from the shared resolution path (motor
         // stall inputs included). The device-level errors (UnknownChannel /
         // OutOfRange) still surface from the apply walk below, which is where
@@ -352,6 +387,15 @@ impl SystemBus {
         if result.is_ok() {
             self.sync_analog_inputs();
             self.sync_button_inputs();
+            // Edge/stimulus-clocked gpio_devices (pybadge buttons, displays with
+            // input rules) drive pads from `input:` events. `SimInput::set_input`
+            // only updates the rule machine; without a service pass the driven
+            // IDR bits stay stale until the next MMIO edge. Flush here so a
+            // stimulus takes effect when the device has opted out of per-cycle
+            // service. Grid-schedule parts (HC-SR04) must NOT be flushed: their
+            // first service would publish pin_defaults onto ECHO and collapse
+            // the four-state HighZ until the first real echo edge.
+            self.flush_gpio_device_inputs(component, channel);
         }
         result
     }
@@ -377,6 +421,42 @@ impl SystemBus {
         }
     }
 
+    /// Service every gpio_device that owns `channel` so driven pads reflect a
+    /// just-applied stimulus. No-op when no resident advertises the channel.
+    ///
+    /// Mirrors [`Self::sync_button_inputs`]: the level is applied at the
+    /// stimulus point so a walk-free / tick-opted-out resident (keypad) does not
+    /// need the per-cycle pass to make a press visible to firmware.
+    pub(crate) fn flush_gpio_device_inputs(&mut self, component: Option<&str>, channel: &str) {
+        if self.gpio_devices.is_empty() {
+            return;
+        }
+        let now = self.current_cycle;
+        let mut devices = std::mem::take(&mut self.gpio_devices);
+        for device in &mut devices {
+            let hit = {
+                let si = device.as_sim_input();
+                if !si.input_channels().iter().any(|c| c.key == channel) {
+                    false
+                } else {
+                    // Prefer the SimInput component id so we do not re-borrow
+                    // `device` for `id()` while `si` is live.
+                    let name = si.component_id().unwrap_or("");
+                    Self::component_matches(component, name, si)
+                }
+            };
+            // Only flush residents that opted out of the tick *and* are not
+            // schedule-driven. A grid-schedule part (HC-SR04) opts out because
+            // resident deadlines cover its waveform; servicing it here would
+            // drain construction-time pin_defaults onto the bus before any
+            // trigger edge and break four-state HighZ.
+            if hit && !device.needs_per_cycle_service() && !device.has_grid_schedules() {
+                device.service(self, now);
+            }
+        }
+        self.gpio_devices = devices;
+    }
+
     /// Apply several input sets as ONE transaction: every set is resolved and
     /// range-checked first, and only if ALL are valid are any applied — so a
     /// multi-channel pose (an accelerometer's x/y/z, a GPS lat+lon) can never
@@ -388,6 +468,17 @@ impl SystemBus {
         sets: &[(Option<&str>, &str, f64)],
     ) -> Result<(), crate::sim_input::SimInputError> {
         use crate::sim_input::SimInputError;
+        // A one-element transaction uses the complete single-input resolver,
+        // including virtual motor inputs that are not SimInput devices. There
+        // is no partial-update risk for one set. Multi-input transactions keep
+        // their existing device validation pass below.
+        if let [(component, channel, value)] = sets {
+            return self.set_input(*component, channel, *value);
+        }
+        // Ownership is also a whole-batch preflight, before any writes.
+        for &(component, channel, _) in sets {
+            self.reject_external_input_write(component, channel)?;
+        }
         // Validate pass: unique resolution + range for every set.
         for &(component, channel, value) in sets {
             let mut matches = 0usize;
@@ -424,10 +515,116 @@ impl SystemBus {
         Ok(())
     }
 
+    fn reject_external_input_write(
+        &mut self,
+        component: Option<&str>,
+        channel: &str,
+    ) -> Result<(), crate::sim_input::SimInputError> {
+        if self.external_mechanical_inputs.is_empty() {
+            return Ok(());
+        }
+        let owned = self.external_mechanical_inputs.clone();
+        let mut blocked = false;
+        self.for_each_sim_input(&mut |name, si| {
+            let owner = si.component_id().unwrap_or(name);
+            blocked = Self::component_matches(component, name, si)
+                && owned.iter().any(|(id, key)| id == owner && key == channel);
+            blocked
+        });
+        if blocked {
+            return Err(crate::sim_input::SimInputError::Evaluation(format!(
+                "input '{channel}' is owned by the external mechanical frame"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Canonical identities after strict resolution, including bus-name aliases.
+    pub(crate) fn canonical_atomic_input_keys(
+        &mut self,
+        sets: &[(Option<&str>, &str, f64)],
+    ) -> Vec<(String, String)> {
+        let mut keys = Vec::new();
+        for &(component, channel, _) in sets {
+            self.for_each_sim_input(&mut |name, si| {
+                if Self::component_matches(component, name, si)
+                    && si.input_channels().iter().any(|c| c.key == channel)
+                {
+                    keys.push((
+                        si.component_id().unwrap_or(name).to_owned(),
+                        channel.to_owned(),
+                    ));
+                    return true;
+                }
+                false
+            });
+        }
+        keys.sort();
+        keys
+    }
+
+    /// Strict preflight for an external mechanical frame. Unlike the legacy
+    /// range-only batch, only devices promising atomic application may join.
+    pub(crate) fn validate_atomic_inputs(
+        &mut self,
+        sets: &[(Option<&str>, &str, f64)],
+    ) -> Result<(), crate::sim_input::SimInputError> {
+        use crate::sim_input::SimInputError;
+        // Resolve every target first. Virtual motor controls are intentionally
+        // absent: changing ownership, load or a fault is not sensor feedback.
+        for &(component, channel, value) in sets {
+            let mut matches = 0usize;
+            let mut range = Ok(());
+            self.for_each_sim_input(&mut |name, si| {
+                if Self::component_matches(component, name, si)
+                    && si.input_channels().iter().any(|c| c.key == channel)
+                {
+                    matches += 1;
+                    range = si.require_channel(channel, value).map(|_| ());
+                }
+                false
+            });
+            if matches == 0 {
+                return Err(SimInputError::NoDevice(component.map_or_else(
+                    || channel.to_owned(),
+                    |id| format!("{id}/{channel}"),
+                )));
+            }
+            if matches != 1 {
+                return Err(SimInputError::Ambiguous {
+                    channel: channel.to_owned(),
+                    matches,
+                });
+            }
+            range?;
+        }
+        let mut result = Ok(());
+        self.for_each_sim_input(&mut |name, si| {
+            let own: Vec<_> = sets
+                .iter()
+                .filter(|(component, channel, _)| {
+                    Self::component_matches(*component, name, si)
+                        && si.input_channels().iter().any(|c| c.key == *channel)
+                })
+                .map(|(_, channel, value)| (*channel, *value))
+                .collect();
+            if !own.is_empty() {
+                result = si.validate_atomic_inputs(&own);
+            }
+            result.is_err()
+        });
+        result
+    }
+
     /// Snapshot of the universal bus-transaction trace (logic analyzer):
     /// every I²C/SPI byte recorded so far by peripherals wired to
     /// `self.bus_trace` (see `crate::bus::bus_trace`), oldest first.
     pub fn bus_trace_snapshot(&self) -> Vec<bus_trace::BusTraceEvent> {
         self.bus_trace.snapshot()
+    }
+
+    /// Events the shared bus-trace ring dropped because it was full.
+    pub fn bus_trace_evicted(&self) -> u64 {
+        self.bus_trace.evicted()
     }
 }

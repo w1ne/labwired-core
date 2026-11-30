@@ -20,10 +20,10 @@ cpu_hz: 150_000_000
 
 flash:
   base: 0x10000000
-  # 2 MiB of external QSPI NOR (the Pico 2's W25Q16), spelled in KB because
-  # `parse_size` reads MB as 10^6 — "2MB" would be 2_000_000, 97_152 bytes
-  # short. Gated by crates/core/src/tests/chip_memory_sizes.rs.
-  size: "2048KB"
+  # 4 MiB of external QSPI NOR on the Pico 2 and Waveshare RP2350-Zero boards,
+  # spelled in KB because `parse_size` reads MB as 10^6. Gated by
+  # crates/core/src/tests/chip_memory_sizes.rs.
+  size: "4096KB"
 ram:
   base: 0x20000000
   # 520KB contiguous: 10 striped banks + the two 4KB scratch banks
@@ -56,6 +56,17 @@ coprocessors: [rp2350_dcp, rp2350_gpioc]
 # Atomic SET/CLR/XOR aliases, same scheme as RP2040 (rp2350 addressmap.h
 # REG_ALIAS_*_BITS).
 atomic_register_aliases: true
+# Analog inputs. RP2350A (the 30-GPIO QFN-60 on the Pico 2) exposes ADC0..ADC3
+# on GPIO26..GPIO29, as the RP2040 did; the extra ADC4..ADC7 inputs exist only
+# on the 48-GPIO RP2350B package (GPIO40..47), which no profile here uses.
+# ADC selects the channel through `CS.AINSEL`; the shared `rp2040_adc` model
+# implements inputs 0..3 plus the on-die temperature sensor on input 4, so only
+# the four external pads are listed.
+analog_pins:
+  GP26: { peripheral: "adc", channel: 0 }
+  GP27: { peripheral: "adc", channel: 1 }
+  GP28: { peripheral: "adc", channel: 2 }
+  GP29: { peripheral: "adc", channel: 3 }
 peripherals:
   # SYSINFO (CHIP_ID 0x30004927 = revision 3, part 0x0004, manufacturer 0x927
   # — rp2350 sysinfo.h). The pico-sdk USB errata workaround asserts the
@@ -77,6 +88,19 @@ peripherals:
     size: "320KB"
     config:
       debug_schema: "../peripherals/rp2350/clocks.yaml"
+      profile: "rp2350"
+  # IO_BANK0: the pad function mux, inside the clk_rst window (greatest start
+  # wins, as on rp2040.yaml). The RP2040 model on the RP2350 map: same
+  # GPIOn_STATUS/CTRL array and FUNCSEL numbers for SPI/UART/I2C/PWM/SIO,
+  # the interrupt block at 0x230 (pico-sdk rp2350 io_bank0.h), IO_IRQ_BANK0
+  # = NVIC 21 (intctrl.h). Without it GPIOn_CTRL was clk_rst storage and no
+  # peripheral output (PWM, UART, SPI, I2C) reached a pad.
+  - id: "io_bank0"
+    type: "rp2040_io_bank0"
+    base_address: 0x40028000
+    size: "4KB"
+    irq: 21
+    config:
       profile: "rp2350"
   - id: "rosc"
     type: "rp2040_clkrst"
@@ -130,6 +154,9 @@ peripherals:
     irq: 35
     config:
       debug_schema: "../peripherals/rp2350/adc.yaml"
+  # PWM: 12 slices, so EN/INTR/IRQ0_*/IRQ1_* start at 0xF0 (pico-sdk rp2350
+  # pwm.h); PWM_IRQ_WRAP_0/_1 = NVIC 8/9. The debug schema below is still the
+  # RP2040-shaped one (EN at 0xA0): names only, the model uses the profile.
   - id: "pwm"
     type: "rp2040_pwm"
     base_address: 0x400A8000
@@ -137,6 +164,7 @@ peripherals:
     irq: 8
     config:
       debug_schema: "../peripherals/rp2350/pwm.yaml"
+      profile: "rp2350"
   # TIMER0. The RP2040 timer model with the RP2350 map: LOCKED/SOURCE at
   # 0x34/0x38 push INTR/INTE/INTF/INTS to 0x3c..0x48 (pico-sdk rp2350
   # hardware_regs/timer.h). TIMER0_IRQ_0..3 are NVIC 0..3, as on the RP2040.
@@ -207,12 +235,23 @@ peripherals:
   # core 1 is not modeled yet).
   # SIO with the RP2350 GPIO map (each register has a HI twin at +4, so
   # OUT_SET is 0x18 and OE is 0x30, not the RP2040's 0x14 / 0x20).
+  # PADS_BANK0 (datasheet §9.11.3): one word per pad with PUE (bit 3) / PDE
+  # (bit 2), reset 0x116 (pulled down). Inside the clk_rst window; the greatest
+  # start wins. The SIO names it as its pad_control block, so the pull firmware
+  # writes (pinMode INPUT_PULLUP, gpio_pull_up) holds a pad nothing drives.
+  - id: "pads_bank0"
+    type: "declarative"
+    base_address: 0x40038000
+    size: "4KB"
+    config:
+      path: "../peripherals/rp2350/pads_bank0.yaml"
   - id: "sio"
     type: "rp2040_sio"
     base_address: 0xD0000000
     size: "4KB"
     config:
       debug_schema: "../peripherals/rp2350/sio.yaml"
+      pad_control: "pads_bank0"
       profile: "rp2350"
   # Cortex-M33 SCS ACTLR (0xE000E008), a plain register: pico-sdk's
   # spinlock_set_extexclall() sets EXTEXCLALL during runtime init.
@@ -222,6 +261,14 @@ peripherals:
     size: "4B"
     config:
       path: "../peripherals/rp2350/actlr.yaml"
+  # CoreDebug (Armv8-M D1.2: DHCSR/DCRSR/DCRDR/DEMCR). Part of the M33 and
+  # reachable from software without a debugger: CMSIS/Betaflight set
+  # DEMCR.TRCENA before enabling the DWT cycle counter. Without a probe,
+  # software DHCSR writes are ignored (C_DEBUGEN is debugger-only).
+  - id: "scs_debug"
+    type: "cortex_m_coredebug"
+    base_address: 0xE000EDF0
+    size: "16B"
   - id: "systick"
     type: "systick"
     base_address: 0xE000E010

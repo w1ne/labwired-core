@@ -2,9 +2,9 @@
 
 The [Ambiq Apollo4 Plus EVB](https://ambiq.com/apollo4-plus/) (ordering code
 **AMAP4PEVB**): an **AMAP42KP-KBR** Apollo4 Plus SoC (Cortex-M4F, up to
-192 MHz, 2 MiB MRAM, 2.75 MiB RAM) with an on-board SEGGER J-Link. This is the
-**UART+LED L1 slice** and the first Ambiq part — the rest of the SoC is
-declared stubs.
+192 MHz, 2 MiB MRAM, 2.75 MiB RAM) with an on-board SEGGER J-Link. The board
+has a bare-register UART+LED smoke and the first Apollo4 Plus mixed-signal
+example; other unsupported SoC blocks remain declared stubs.
 
 ## What runs here
 
@@ -42,6 +42,22 @@ block at `0x4800_0000`, polling `DAXIREADY`, with a `SYNC_READ` bus flush at
 `0x47FF_0000`), and `am_hal_delay_us` spins in the boot ROM's
 `br_util_delay_cycles` at `0x0800_009D`.
 
+### Mixed-signal ADC coverage
+
+`analog-ntc-diode-system.yaml` connects two generic device netlists to the
+Apollo4 Plus GPADC inputs: a Beta-parameter NTC divider to ADCSE2/GPIO17 and a
+Shockley diode load line to ADCSE3/GPIO16. Both use a 1 V rail so their solved
+voltages remain below the ADC's fixed 1.19 V reference. The co-simulation test
+checks each circuit against an independent equation, then checks the 12-bit
+FIFO result reached through the board's ADC pad map.
+
+The supported software-scan path requires CFG.CLKSEL=HFRC_24MHZ and
+SLnCFG.TRKCYC >= 0x20 (37 total tracking cycles), matching the Apollo4 Plus
+errata restrictions. The HAL sets CALCTRL.ISODLY and CALCTRL.RESETDLY to
+0x3FF to reduce startup latency; those values do not gate conversion. Conversion
+time, calibration physics, interrupts, DMA and internal ADC sources are outside
+this model's scope.
+
 ## Build and run
 
 ```bash
@@ -51,6 +67,8 @@ cargo build -p firmware-apollo4p-evb-smoke --release --target thumbv7em-none-eab
 ./target/release/labwired test \
   --script examples/apollo4p-evb/io-smoke.yaml \
   --output-dir out/apollo4p-evb-smoke --no-uart-stdout
+
+cargo test -p labwired-core --test analog cosim_apollo4p_evb_analog::
 ```
 
 Interactive run (UART to stdout):
@@ -93,6 +111,7 @@ hb=1 led0=0 led1=1 led2=1
 | LEDs | LED0 GPIO30, LED1 GPIO90, LED2 GPIO97, active low | Zephyr `apollo4p_evb.dts` |
 | Buttons | BTN0 GPIO18, BTN1 GPIO19, active low, pull-up | Zephyr `apollo4p_evb.dts` |
 | Console UART | UART0 TX GPIO60 / RX GPIO47 (FNCSEL 4), 115200 8N1, J-Link VCOM | Zephyr `apollo4p_evb-pinctrl.dtsi`, `doc/index.rst`; `apollo4p.h` FNCSEL enums |
+| GPADC | 12-bit SAR, 1.19 V reference, 8 external ADCSE inputs; ADCSE0..7 on GPIO19..12 | Apollo4 Plus datasheet §13; Programmer's Guide Table 48 |
 
 ## Explicitly not claimed
 
@@ -105,13 +124,16 @@ hb=1 led0=0 led1=1 led2=1
 - **Power domains** have no effect: `DEVPWRSTATUS` follows `DEVPWREN` on the
   same access and a peripheral works with its domain off.
 - The **UART clock selection** (`CR.CLKEN`/`CR.CLKSEL`) is written as on
-  silicon but not checked: the shared PL011 model does not store `CR`, so the
-  firmware derives the divisor from its own `CLKSEL` constant instead of
-  reading `CR` back.
+  silicon and read back. The imported-system smoke also injects an RX byte,
+  checks PL011 `RIS`/`MIS` and NVIC IRQ 15 pending, then reads `DR` and checks
+  that the level deasserts.
 - The **pad mux** for non-GPIO functions is not routed: `FNCSEL 4` on
   GPIO60/47 is stored, and the console model does not depend on it.
 - **GPIO interrupts** are never raised (software can only set/clear STAT).
-- **CLKGEN, MCUCTRL, RSTGEN, IOM0-7, MSPI0-2, ADC, timers, STIMER, RTC, WDT,
+- PL011 interrupt coverage is limited to TX-empty and RX-nonempty level
+  sources. FIFO thresholds, receive timeout, error sources and modem signals
+  are not modelled.
+- **CLKGEN, MCUCTRL, RSTGEN, IOM0-7, MSPI0-2, timers, STIMER, RTC, WDT,
   security, crypto, GPU/display, SDIO, USB, audio** are declared stubs.
 
 See `VALIDATION.md` for the tier table.
