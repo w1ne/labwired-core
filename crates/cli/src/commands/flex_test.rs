@@ -103,12 +103,28 @@ fn unsupported_option_message(args: &TestArgs) -> Option<String> {
     })
 }
 
+/// The directory a script's relative `flex:` and `firmware:` values (and the
+/// manifest's own relative `netlist:`/`model:` files) resolve from.
+///
+/// `Path::parent()` of a bare file name such as `test-enable.yaml` is
+/// `Some("")`, not `None`. Joining a relative path to that empty parent leaves
+/// a bare name, and an external model then resolves from nothing, so the run
+/// stops in configuration with `manifest directory '': No such file or
+/// directory`. Treat the empty parent as the working directory, which is what
+/// a user typing `--script test-enable.yaml` means.
+fn script_base_dir(script: &Path) -> &Path {
+    match script.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
 fn resolve_script_path(script: &Path, value: &str) -> PathBuf {
     let path = PathBuf::from(value);
     if path.is_absolute() {
         path
     } else {
-        script.parent().unwrap_or_else(|| Path::new(".")).join(path)
+        script_base_dir(script).join(path)
     }
 }
 
@@ -358,9 +374,10 @@ pub(crate) fn run_flex_test(args: &TestArgs, script: FlexTestScript) -> FlexRunO
         mut runtime,
     } = match inputs {
         Ok((manifest, firmware)) => {
-            // A relative co-sim `model:` resolves from the manifest's
-            // directory, not the working directory.
-            let flex_dir = flex_path.parent().unwrap_or_else(|| Path::new("."));
+            // A relative co-sim `netlist:`/`model:` resolves from the
+            // manifest's directory, not the working directory. A bare
+            // `flex: system.yaml` means the working directory.
+            let flex_dir = script_base_dir(&flex_path);
             run_script_with_factory(&script, config, &manifest, &firmware, |model| {
                 labwired_core::cosim::build_cosim_adapter_with_base(model, flex_dir)
             })
