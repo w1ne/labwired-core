@@ -1,15 +1,11 @@
 # Adafruit ESP32-S3 Feather availability
 
-Checked 2026-11-30 UTC against the live manufacturer and authorized distributor listings:
+Checked 2026-11-30 01:33 UTC against the live manufacturer listing:
 
 - [Adafruit ESP32-S3 Feather, product 5477](https://www.adafruit.com/product/5477)
-  lists the selected **4 MB flash / 2 MB PSRAM** variant at **$17.50**, but now
-  marks that variant **out of stock**. Its 8 MB variants are separate SKUs.
-- [DigiKey listing 1528-5477-ND](https://www.digikey.com/en/products/detail/adafruit-industries-llc/5477/16583982)
-  identifies manufacturer product **5477** as **ESP32-S3 FEATHER 4MB/2MB PSRAM**,
-  marks it **Active**, and showed **106 in stock** at **$17.50** with an Add to Cart
-  control when checked. This distributor listing establishes current purchase
-  availability for the exact profile SKU; its inventory can change.
+  identifies the selected **4 MB flash / 2 MB PSRAM** variant, displays **$17.50**,
+  and showed **94 in stock** with an **Add to Cart** control when checked. The
+  8 MB variants are separate SKUs.
 - The manufacturer page describes an ESP32-S3 dual-core 240 MHz module with 4 MB
   flash and 2 MB PSRAM, plus an onboard MAX17048 battery monitor and a NeoPixel.
 - The [Adafruit pinout guide](https://learn.adafruit.com/adafruit-esp32-s3-feather/pinouts)
