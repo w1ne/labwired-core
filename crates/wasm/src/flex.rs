@@ -68,7 +68,10 @@ impl WasmFlexRuntime {
     /// Construct a Flex runtime whose `adapter: ngspice` models call the
     /// host-owned solver callback, as
     /// `WasmSimulator::new_from_config_with_ngspice_callback` does. The first
-    /// exchange is the `(time_ns = 0, dt_ns = 0)` priming step.
+    /// exchange is the `(time_ns = 0, dt_ns = 0)` priming step. To pin the
+    /// external netlists in the Flex run report, the callback may carry a
+    /// `labwiredSourcePinsJson` string property containing
+    /// `{schema_version: 1, sources: [{model_id, model_path, netlist}]}`.
     pub fn new_from_yaml_with_ngspice_callback(
         yaml: &str,
         callback: JsValue,

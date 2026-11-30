@@ -107,10 +107,31 @@ LABWIRED_REQUIRE_NGSPICE=1 cargo test -p labwired-cli --test cosim_pin_routing l
 
 The regression test runs all three scripts on both engines and requires equal
 `entry_result`, console and instrument counts, the netlist pin, and both range
-stops. The browser keeps the in-core manifest: the committed browser receipt
-has no ngspice host, and a page must supply the ngspice WASM callback before
-this deck can run there. This is not a chip-parity claim and does not prove the
-part's tolerance or a physical board.
+stops.
+
+The browser receipt, [`browser-ngspice.json`](browser-ngspice.json), was
+captured on 2026-11-30 with Chromium 149.0.7827.55, the existing browser host
+exchange, and ngspice WASM. All four cases passed: over-temperature, a
+below-threshold negative control, the 10/60 °C range endpoints, and an
+explicit 61 °C refusal. The alarm run returned `103600`, retained all 4,001
+oscilloscope samples, measured 1.160648 V at 110 ms, and recorded LED edges at
+110,000,000 / 110,001,000 / 310,000,000 / 310,001,000 ns. The negative control
+returned `103990`, retained 3,001 samples, and had no LED edges. The endpoint
+run returned `103330` with 4,001 samples. The unsupported input stopped at
+100 ms with `stop_reason: model_error` and the declared 10..60 °C range in the
+message.
+
+The browser report identifies the Core commit, host module SHA-256, and both
+ngspice asset hashes. The report also pins `./ntc.cir` (899 bytes,
+`b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8`). To
+exercise that report path, the browser harness adds the version-1
+`labwiredSourcePinsJson` metadata to the existing host callback from the
+exchange's model list. The Library-owned app exchange still needs to attach
+the same metadata for a public project run to include its deck pin; that
+handoff is coordinated in issue #3024. This receipt proves the generic
+portable Flex runtime and its existing instruments in Chromium, not the
+Library import or browser launch flow. It is not a chip-parity claim and does
+not prove the part's tolerance or a physical board.
 
 ## Onboarding effort
 
