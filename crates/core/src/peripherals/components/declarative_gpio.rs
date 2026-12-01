@@ -1277,8 +1277,9 @@ data_ready:
         (dev, FakePads::default())
     }
 
-    #[test]
-    fn declarative_dht_matches_oracle_for_every_cycle_and_latches_inputs() {
+    /// Every (kind, °C, %RH, cpu_hz) the DHT golden table pins.
+    fn dht_cases() -> Vec<(&'static str, f64, f64, u64)> {
+        let mut cases = Vec::new();
         for kind in ["dht22", "dht11"] {
             for (t, h) in [
                 (22.0, 50.0),
@@ -1291,44 +1292,136 @@ data_ready:
                 (100.0, -20.0),
             ] {
                 for hz in [1_000_000, 1_500_001, 32_768] {
-                    let (mut dev, mut pads) = sensor(kind, hz);
-                    dev.seed_input("temperature", t);
-                    dev.seed_input("humidity", h);
-                    let mut oracle = super::super::dht22::Dht22::new_with_frame(
-                        "oracle".into(),
-                        1,
-                        2,
-                        0,
-                        hz,
-                        t as f32,
-                        h as f32,
-                        kind == "dht11",
-                    );
-                    pads.drive_idr_bit(1, 0, false);
-                    dev.service(&mut pads, 10);
-                    oracle.observe_line(false, 10);
-                    let release = 10 + (1000.0 * (hz as f64 / 1e6)) as u64;
-                    pads.drive_idr_bit(1, 0, true);
-                    dev.service(&mut pads, release);
-                    oracle.observe_line(true, release);
-                    assert_eq!(
-                        dev.machine.var("frame") as u64,
-                        oracle.armed_frame_bits(),
-                        "{kind} {t} {h} {hz}"
-                    );
-                    dev.set_input("temperature", 42.0).unwrap();
-                    for now in release..release + (6000.0 * (hz as f64 / 1e6)) as u64 {
-                        dev.service_scheduled_edges(&mut pads, now, 1);
-                        assert_eq!(
-                            pads.output_bit(2, 0),
-                            Some(oracle.pad_high_at(now)),
-                            "{kind} {t} {h} {hz} {now}"
-                        );
-                    }
+                    cases.push((kind, t, h, hz));
                 }
             }
         }
+        cases
     }
+
+    /// Cycle of the host's release after the 1 ms start pulse, and the end of
+    /// the observed window (6 ms later), at `hz`.
+    fn dht_window(hz: u64) -> (u64, u64) {
+        let release = 10 + (1000.0 * (hz as f64 / 1e6)) as u64;
+        (release, release + (6000.0 * (hz as f64 / 1e6)) as u64)
+    }
+
+    /// FNV-1a 64 over `(cycle - release, level)` edges of the pad waveform.
+    fn dht_edge_digest(edges: &[(u64, bool)]) -> u64 {
+        edges
+            .iter()
+            .flat_map(|(at, level)| at.to_le_bytes().into_iter().chain([*level as u8]))
+            .fold(0xcbf2_9ce4_8422_2325, |h, b| {
+                (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+            })
+    }
+
+    /// Collapse a per-cycle level trace into its edges (first sample included).
+    fn dht_edges(window: (u64, u64), mut level_at: impl FnMut(u64) -> bool) -> Vec<(u64, bool)> {
+        let mut edges: Vec<(u64, bool)> = Vec::new();
+        for now in window.0..window.1 {
+            let level = level_at(now);
+            if edges.last().map(|e| e.1) != Some(level) {
+                edges.push((now - window.0, level));
+            }
+        }
+        edges
+    }
+
+    /// Goldens captured from the deleted hand-written DHT22/DHT11 timing
+    /// oracle, one row per [`dht_cases`] entry, in order:
+    /// `(kind, °C, %RH, cpu_hz, armed 40-bit frame, pad edge count, edge digest)`.
+    #[rustfmt::skip]
+    const DHT_GOLDENS: &[(&str, f64, f64, u64, u64, usize, u64)] = &[
+        ("dht22", 22.0, 50.0, 1000000, 0x01f400dcd1, 85, 0x0bebe249bd76c25b),
+        ("dht22", 22.0, 50.0, 1500001, 0x01f400dcd1, 85, 0x8fbca8dd1185857c),
+        ("dht22", 22.0, 50.0, 32768, 0x01f400dcd1, 34, 0x429f0041c2040495),
+        ("dht22", -0.01, 65.3, 1000000, 0x028d80000f, 85, 0x122401c15e472487),
+        ("dht22", -0.01, 65.3, 1500001, 0x028d80000f, 85, 0x2305d9b6247d42dd),
+        ("dht22", -0.01, 65.3, 32768, 0x028d80000f, 24, 0xc3e8635444559c40),
+        ("dht22", -0.0, 65.3, 1000000, 0x028d00008f, 85, 0x06a118acab498f55),
+        ("dht22", -0.0, 65.3, 1500001, 0x028d00008f, 85, 0xbd41425d3bddf1a5),
+        ("dht22", -0.0, 65.3, 32768, 0x028d00008f, 24, 0xa2d106a25af01bc0),
+        ("dht22", -1e-50, 65.3, 1000000, 0x028d00008f, 85, 0x06a118acab498f55),
+        ("dht22", -1e-50, 65.3, 1500001, 0x028d00008f, 85, 0xbd41425d3bddf1a5),
+        ("dht22", -1e-50, 65.3, 32768, 0x028d00008f, 24, 0xa2d106a25af01bc0),
+        ("dht22", -12.35, 89.95, 1000000, 0x0384807c83, 85, 0xdcf93ac398b8a19f),
+        ("dht22", -12.35, 89.95, 1500001, 0x0384807c83, 85, 0x69497a0f950eeb1d),
+        ("dht22", -12.35, 89.95, 32768, 0x0384807c83, 30, 0x80cdb12716d9c499),
+        ("dht22", 79.95, 99.95, 1000000, 0x03e803200e, 85, 0xec80b4010fcee57b),
+        ("dht22", 79.95, 99.95, 1500001, 0x03e803200e, 85, 0xd050c30f8eae5d9a),
+        ("dht22", 79.95, 99.95, 32768, 0x03e803200e, 28, 0xbe4f144150103d78),
+        ("dht22", -100.0, 120.0, 1000000, 0x03e88190fc, 85, 0xdcabb924426e5880),
+        ("dht22", -100.0, 120.0, 1500001, 0x03e88190fc, 85, 0x375fe2ab7d409c9d),
+        ("dht22", -100.0, 120.0, 32768, 0x03e88190fc, 36, 0x183d88521e960a56),
+        ("dht22", 100.0, -20.0, 1000000, 0x0000032023, 85, 0x4c6dabb92b90ccea),
+        ("dht22", 100.0, -20.0, 1500001, 0x0000032023, 85, 0xfdf724b05102fae0),
+        ("dht22", 100.0, -20.0, 32768, 0x0000032023, 16, 0x7f7fc173fd50826c),
+        ("dht11", 22.0, 50.0, 1000000, 0x3200160048, 85, 0x2679888bf3f6aa16),
+        ("dht11", 22.0, 50.0, 1500001, 0x3200160048, 85, 0x7f9f106581ec3b69),
+        ("dht11", 22.0, 50.0, 32768, 0x3200160048, 20, 0xcc95118dcd080468),
+        ("dht11", -0.01, 65.3, 1000000, 0x4100000041, 85, 0x678008582fa04f54),
+        ("dht11", -0.01, 65.3, 1500001, 0x4100000041, 85, 0x97504fc9c4158f38),
+        ("dht11", -0.01, 65.3, 32768, 0x4100000041, 12, 0xcbe4c85e119ceb8c),
+        ("dht11", -0.0, 65.3, 1000000, 0x4100000041, 85, 0x678008582fa04f54),
+        ("dht11", -0.0, 65.3, 1500001, 0x4100000041, 85, 0x97504fc9c4158f38),
+        ("dht11", -0.0, 65.3, 32768, 0x4100000041, 12, 0xcbe4c85e119ceb8c),
+        ("dht11", -1e-50, 65.3, 1000000, 0x4100000041, 85, 0x678008582fa04f54),
+        ("dht11", -1e-50, 65.3, 1500001, 0x4100000041, 85, 0x97504fc9c4158f38),
+        ("dht11", -1e-50, 65.3, 32768, 0x4100000041, 12, 0xcbe4c85e119ceb8c),
+        ("dht11", -12.35, 89.95, 1000000, 0x5a0000005a, 85, 0x4fae18349be51432),
+        ("dht11", -12.35, 89.95, 1500001, 0x5a0000005a, 85, 0x1492a85993374c60),
+        ("dht11", -12.35, 89.95, 32768, 0x5a0000005a, 20, 0x95764c457383dcf4),
+        ("dht11", 79.95, 99.95, 1000000, 0x6400320096, 85, 0x2ddf4577939b1178),
+        ("dht11", 79.95, 99.95, 1500001, 0x6400320096, 85, 0xf7901fae5715014f),
+        ("dht11", 79.95, 99.95, 32768, 0x6400320096, 24, 0x9eb0076f27f3ee2e),
+        ("dht11", -100.0, 120.0, 1000000, 0x6400000064, 85, 0x99bcc89864e111a7),
+        ("dht11", -100.0, 120.0, 1500001, 0x6400000064, 85, 0xafc65bad2a04cd86),
+        ("dht11", -100.0, 120.0, 32768, 0x6400000064, 16, 0xae7225d70aa6c4b0),
+        ("dht11", 100.0, -20.0, 1000000, 0x0000320032, 85, 0xb36a7756ed3bff1d),
+        ("dht11", 100.0, -20.0, 1500001, 0x0000320032, 85, 0xe75feac146fe6645),
+        ("dht11", 100.0, -20.0, 32768, 0x0000320032, 16, 0x49b3657ad91727a4),
+    ];
+
+    #[test]
+    fn declarative_dht_matches_oracle_golden_for_every_cycle_and_latches_inputs() {
+        let cases = dht_cases();
+        assert_eq!(cases.len(), DHT_GOLDENS.len());
+        for (&(kind, t, h, hz), &(g_kind, g_t, g_h, g_hz, frame, edge_count, digest)) in
+            cases.iter().zip(DHT_GOLDENS)
+        {
+            assert_eq!(
+                (kind, t.to_bits(), h.to_bits(), hz),
+                (g_kind, g_t.to_bits(), g_h.to_bits(), g_hz),
+                "golden table order"
+            );
+            let (mut dev, mut pads) = sensor(kind, hz);
+            dev.seed_input("temperature", t);
+            dev.seed_input("humidity", h);
+            let window = dht_window(hz);
+            pads.drive_idr_bit(1, 0, false);
+            dev.service(&mut pads, 10);
+            pads.drive_idr_bit(1, 0, true);
+            dev.service(&mut pads, window.0);
+            assert_eq!(
+                dev.machine.var("frame") as u64,
+                frame,
+                "{kind} {t} {h} {hz}"
+            );
+            // A stimulus change mid-frame must not reach the latched frame.
+            dev.set_input("temperature", 42.0).unwrap();
+            let edges = dht_edges(window, |now| {
+                dev.service_scheduled_edges(&mut pads, now, 1);
+                pads.output_bit(2, 0).expect("the DATA pad is driven")
+            });
+            assert_eq!(
+                (edges.len(), dht_edge_digest(&edges)),
+                (edge_count, digest),
+                "{kind} {t} {h} {hz}: pad waveform diverged from the oracle golden"
+            );
+        }
+    }
+
     #[test]
     fn dht_is_idle_skip_safe_only_between_frames() {
         let (mut dev, mut pads) = sensor("dht22", 1_000_000);

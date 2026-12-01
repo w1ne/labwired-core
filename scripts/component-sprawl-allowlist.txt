@@ -15,16 +15,13 @@ bg770a/at/mqtt.rs
 bg770a/at/network.rs
 bg770a/at/sim.rs
 bg770a/at/sockets.rs
-bme280.rs
 bmi270_spi.rs
-bmp280.rs
 bt201.rs
 bt201_tests.rs
 button.rs
 can_testers.rs
 cyw43439.rs
 cyw43439_tests.rs
-dht22.rs
 drv2605.rs
 dvp_sensor.rs
 esp32c3_esp_at.rs
@@ -48,7 +45,6 @@ mlx90640.rs
 mux_fixture.rs
 nau88l21.rs
 ov3660.rs
-pca9685.rs
 pn532.rs
 rc522.rs
 rc522_tests.rs
@@ -68,6 +64,4 @@ tcs3200.rs
 tiol112.rs
 tm1637_trace.rs
 unipolar_stepper.rs
-veml7700.rs
-veml7700_parity.rs
 ydlidar.rs
