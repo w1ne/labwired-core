@@ -13,9 +13,9 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
-- Profiles in `configs/systems/`: **444**
-- Covered end to end: **152**
-- Not covered: **292**
+- Profiles in `configs/systems/`: **445**
+- Covered end to end: **154**
+- Not covered: **291**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -36,6 +36,7 @@ None.
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
 | `adafruit-feather-esp32s3-4m` | `esp32s3-feather-4m` | 0 |
+| `adafruit-feather-esp32s3-reverse-tft` | `esp32s3-feather-4m` | 0 |
 | `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
 | `brd2709a` | `efr32mg26` | 0 |
 | `calliope-mini-v1` | `nrf51822` | 0 |
@@ -63,7 +64,6 @@ None.
 | `litex-vexriscv` | `litex-vexriscv` | 0 |
 | `lp-mspm0g3507` | `mspm0g3507` | 0 |
 | `luckfox-pico-mini-a` | `rv1103` | 0 |
-| `metro-m4` | `atsamd51` | 0 |
 | `microbit-v1` | `nrf51822` | 0 |
 | `mimxrt1062-teensy41` | `mimxrt1062-teensy41` | 0 |
 | `mimxrt595-evk` | `mimxrt595s` | 0 |
@@ -314,7 +314,6 @@ None.
 | `pic16f1829-curiosity` | `pic16f1829` | 0 |
 | `pic16f877a-demo` | `pic16f877a` | 0 |
 | `pic18f4520-demo` | `pic18f4520` | 0 |
-| `pybadge` | `atsamd51-pybadge` | 0 |
 | `s32k388-evb` | `s32k388` | 0 |
 | `sam-e70-xplained` | `same70q21b` | 0 |
 | `sam4s-xplained` | `sam4s16c` | 0 |
@@ -394,6 +393,7 @@ None.
 | `iolinki-g0-startup` | `stm32g0b1re` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `labwired-demo-board` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `mb1355c` | `stm32wb55` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `metro-m4` | `atsamd51` | `crates/core/tests/analog/cosim_samd51_boards_analog.rs` |
 | `microbit-v2` | `nrf52833` | `crates/core/tests/analog/cosim_microbit_v2_analog.rs` |
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840-dk` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
@@ -438,6 +438,7 @@ None.
 | `pico` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `pico2-bme280` | `rp2350` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `pico2` | `rp2350` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
+| `pybadge` | `atsamd51-pybadge` | `crates/core/tests/analog/cosim_samd51_boards_analog.rs` |
 | `rp2040-pico` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `rp2350-zero` | `rp2350` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `rpi-pico-2-w-bme280` | `rp2350` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
