@@ -635,6 +635,72 @@ pub struct LogicEdgeBatch {
     pub edges: Vec<LogicEdge>,
 }
 
+/// Per-channel-fair accumulator for a run that drains the edge ring as it goes.
+///
+/// The engine ring is one shared window: on overflow it evicts the globally
+/// oldest edge, so a fast bus line (SPI SCK, a UART at 115200) silently erases
+/// the early history of a slow one (a 50 Hz servo PWM) that never came close to
+/// a fair share of the capacity. A host that keeps the whole run's evidence
+/// drains the ring periodically into this accumulator, which bounds each
+/// channel independently: a channel only ever loses its OWN oldest edges, and
+/// only past `per_channel_cap`. Every eviction is counted in `dropped`, so the
+/// per-channel loss (`edge_count - transitions`) still sums exactly to it.
+pub struct LogicEdgeAccumulator {
+    per_channel_cap: usize,
+    lanes: Vec<VecDeque<LogicEdge>>,
+    cursor: u64,
+    ring_dropped: u64,
+    evicted: u64,
+}
+
+impl LogicEdgeAccumulator {
+    pub fn new(per_channel_cap: usize) -> Self {
+        Self {
+            per_channel_cap: per_channel_cap.max(1),
+            lanes: Vec::new(),
+            cursor: 0,
+            ring_dropped: 0,
+            evicted: 0,
+        }
+    }
+
+    /// Cursor to pass to the next `read_edges` call.
+    pub fn cursor(&self) -> u64 {
+        self.cursor
+    }
+
+    /// Absorb one batch read with [`Self::cursor`].
+    pub fn absorb(&mut self, batch: LogicEdgeBatch) {
+        self.cursor = batch.cursor;
+        self.ring_dropped = self.ring_dropped.max(batch.dropped);
+        for edge in batch.edges {
+            let ch = edge.ch as usize;
+            if self.lanes.len() <= ch {
+                self.lanes.resize_with(ch + 1, VecDeque::new);
+            }
+            let lane = &mut self.lanes[ch];
+            if lane.len() == self.per_channel_cap {
+                lane.pop_front();
+                self.evicted += 1;
+            }
+            lane.push_back(edge);
+        }
+    }
+
+    /// Merge every retained edge, oldest first in the ring's `(cycle, ch)`
+    /// order, with `dropped` covering both ring overflow and per-channel
+    /// eviction.
+    pub fn finish(self) -> LogicEdgeBatch {
+        let mut edges: Vec<LogicEdge> = self.lanes.into_iter().flatten().collect();
+        edges.sort_by_key(|e| (e.cycle, e.ch));
+        LogicEdgeBatch {
+            cursor: self.cursor,
+            dropped: self.ring_dropped + self.evicted,
+            edges,
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Serialized edge shape (shared with the TS `ChannelEdgeSeries`)
 // ---------------------------------------------------------------------------
@@ -997,6 +1063,12 @@ impl LogicCapture {
         self.state_next_seq = 0;
         self.state_dropped = 0;
         self.counts = vec![0; self.channels.len()];
+    }
+
+    /// Edges currently retained (not yet acknowledged) in the ring.
+    #[inline]
+    pub fn retained_edges(&self) -> usize {
+        self.ring.len()
     }
 
     /// Total transitions observed per channel since the watch set was installed

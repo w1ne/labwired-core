@@ -763,7 +763,20 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
 
     let mut step = 0;
     let mut heartbeat = Heartbeat::new(ctx.args.heartbeat_file.clone());
+    // Drain the shared 64k edge ring into a per-channel-fair accumulator as
+    // the run goes, so a fast bus line cannot evict a slow line's history
+    // (e.g. a 50 Hz servo PWM next to an SPI reader over a multi-second run).
+    let mut logic_accumulator = labwired_core::logic_capture::LogicEdgeAccumulator::new(
+        labwired_core::logic_capture::LOGIC_RING_CAPACITY,
+    );
     'run: while step < max_steps {
+        if logic_capture_armed
+            && ctx.machine.logic_retained_edges()
+                >= labwired_core::logic_capture::LOGIC_RING_CAPACITY / 2
+        {
+            let batch = ctx.machine.logic_read_edges(logic_accumulator.cursor());
+            logic_accumulator.absorb(batch);
+        }
         crate::log_ts::refresh_cycles(ctx.machine.total_cycles);
         heartbeat.tick(step, ctx.machine.total_cycles);
         // JIT-eligible path: mirror the machine's authoritative counters into
@@ -1722,14 +1735,16 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     );
 
     // Drain the deterministic logic-analyzer edge capture for THIS run and shape
-    // it into the shared per-channel series form. Reading from cursor 0 returns
-    // every retained edge; `dropped` (surfaced in the block) is non-zero only if
-    // the 64k ring overflowed, which the oracle treats as fail-loud. This is the
+    // it into the shared per-channel series form. The run loop has been draining the
+    // ring into `logic_accumulator`; `dropped` (surfaced in the block) is non-zero
+    // only if a channel overflowed its own 64k budget (or the ring between drains), which the oracle treats as fail-loud. This is the
     // SAME `logic_read_edges` drain the wasm `read_logic_edges` accessor uses, so
     // the CLI `result.json` edges and the browser edges are edge-for-edge equal.
     let (logic_edges, gpio_pins) = if logic_capture_armed {
         let now_cycle = ctx.machine.logic_now_cycle();
-        let batch = ctx.machine.logic_read_edges(0);
+        let tail = ctx.machine.logic_read_edges(logic_accumulator.cursor());
+        logic_accumulator.absorb(tail);
+        let batch = logic_accumulator.finish();
         let mut result = labwired_core::logic_capture::build_logic_edges_result(
             &logic_watch_meta,
             &batch,
