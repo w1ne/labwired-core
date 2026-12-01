@@ -2,15 +2,16 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Four more STM32 boards solve the generic NTC divider and Shockley diode
+//! Five more STM32 boards solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
-//! | Profile         | Chip        | Converter layout | PA0 / PA1    |
-//! | --------------- | ----------- | ---------------- | ------------ |
-//! | `mb1355c`       | STM32WB55   | L4 (`SQR1`)      | IN5 / IN6    |
-//! | `nucleo-g431rb` | STM32G431RB | L4 (`SQR1`)      | IN1 / IN2    |
-//! | `nucleo_g474re` | STM32G474RE | L4 (`SQR1`)      | IN1 / IN2    |
-//! | `nucleo-l031k6` | STM32L031K6 | L0 (`CHSELR`)    | IN0 / IN1    |
+//! | Profile            | Chip        | Converter layout | PA0 / PA1    |
+//! | ------------------ | ----------- | ---------------- | ------------ |
+//! | `mb1355c`          | STM32WB55   | L4 (`SQR1`)      | IN5 / IN6    |
+//! | `nucleo-g431rb`    | STM32G431RB | L4 (`SQR1`)      | IN1 / IN2    |
+//! | `nucleo_g474re`    | STM32G474RE | L4 (`SQR1`)      | IN1 / IN2    |
+//! | `nucleo-l031k6`    | STM32L031K6 | L0 (`CHSELR`)    | IN0 / IN1    |
+//! | `stm32f072b-disco` | STM32F072RB | F0 (`CHSELR`)    | IN0 / IN1    |
 //!
 //! The decks are byte-identical circuits to the NUCLEO-L476RG deck and name
 //! only `board.analog.pa0_volts` / `board.analog.pa1_volts`. The same two pads
@@ -19,9 +20,11 @@
 //! a map copied from another family fails that comparison.
 //!
 //! The conversion uses each model's register map: the WB55 and G4 select
-//! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L031 sets a `CHSELR` bit behind
-//! `RCC_APB2ENR` bit 9. It is not a silicon bring-up sequence (it skips the
-//! ADC clock source, regulator delay and calibration).
+//! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L031 and F072 set a `CHSELR`
+//! bit behind `RCC_APB2ENR` bit 9. The F072 has no ADC regulator, so its
+//! sequence never writes `ADVREGEN`: `ADEN` alone must raise `ADRDY`. It is
+//! not a silicon bring-up sequence (it skips the ADC clock source, regulator
+//! delay and calibration).
 
 use crate::common;
 use common::root;
@@ -65,6 +68,8 @@ struct Board {
     rcc_enr: u64,
     rcc_adcen: u32,
     select: Select,
+    /// Whether the converter has an `ADVREGEN` regulator to start first.
+    regulator: bool,
     /// The descriptor's full `analog_pins:` map (ST STM32_open_pin_data).
     pads: &'static [(&'static str, u8)],
     /// An ADC pad the generic deck does not use, for the reroute case.
@@ -99,6 +104,7 @@ const BOARDS: &[Board] = &[
         rcc_enr: 0x5800_0000 + 0x4C,
         rcc_adcen: 1 << 13,
         select: Select::Sqr1,
+        regulator: true,
         pads: &[
             ("PC0", 1),
             ("PC1", 2),
@@ -129,6 +135,7 @@ const BOARDS: &[Board] = &[
         rcc_enr: 0x4002_1000 + 0x4C,
         rcc_adcen: 1 << 13,
         select: Select::Sqr1,
+        regulator: true,
         pads: G4_PADS,
         other_pad: ("PB0", 15),
         // PA4 is ADC2_IN17 only; the descriptor instantiates no ADC2.
@@ -141,6 +148,7 @@ const BOARDS: &[Board] = &[
         rcc_enr: 0x4002_1000 + 0x4C,
         rcc_adcen: 1 << 13,
         select: Select::Sqr1,
+        regulator: true,
         pads: G4_PADS,
         other_pad: ("PB14", 5),
         // PA8 is ADC5_IN1 only; the descriptor instantiates no ADC5.
@@ -154,6 +162,7 @@ const BOARDS: &[Board] = &[
         rcc_enr: 0x4002_1000 + 0x34,
         rcc_adcen: 1 << 9,
         select: Select::Chselr,
+        regulator: true,
         pads: &[
             ("PA0", 0),
             ("PA1", 1),
@@ -168,6 +177,37 @@ const BOARDS: &[Board] = &[
         ],
         other_pad: ("PB0", 8),
         refused_pad: "PA9",
+    },
+    Board {
+        profile: "stm32f072b-disco",
+        deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc_base: 0x4001_2400,
+        // RM0360: RCC at 0x4002_1000, APB2ENR at 0x18, ADCEN bit 9.
+        rcc_enr: 0x4002_1000 + 0x18,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: false,
+        pads: &[
+            ("PA0", 0),
+            ("PA1", 1),
+            ("PA2", 2),
+            ("PA3", 3),
+            ("PA4", 4),
+            ("PA5", 5),
+            ("PA6", 6),
+            ("PA7", 7),
+            ("PB0", 8),
+            ("PB1", 9),
+            ("PC0", 10),
+            ("PC1", 11),
+            ("PC2", 12),
+            ("PC3", 13),
+            ("PC4", 14),
+            ("PC5", 15),
+        ],
+        other_pad: ("PC0", 10),
+        // PA8 is MCO / TIM1_CH1; it has no ADC input.
+        refused_pad: "PA8",
     },
 ];
 
@@ -244,11 +284,14 @@ fn convert(board: &Board, machine: &mut Machine<CortexM>, channel: u8) -> u32 {
         Select::Chselr => bus.write_u32(base + ADC_CHSELR, 1 << channel),
     }
     .expect("select the regular channel");
-    bus.write_u32(base + ADC_CR, CR_ADVREGEN)
-        .expect("start the ADC regulator");
-    bus.write_u32(base + ADC_CR, CR_ADVREGEN | CR_ADEN)
+    let regulator = if board.regulator { CR_ADVREGEN } else { 0 };
+    if board.regulator {
+        bus.write_u32(base + ADC_CR, regulator)
+            .expect("start the ADC regulator");
+    }
+    bus.write_u32(base + ADC_CR, regulator | CR_ADEN)
         .expect("enable the converter");
-    bus.write_u32(base + ADC_CR, CR_ADVREGEN | CR_ADEN | CR_ADSTART)
+    bus.write_u32(base + ADC_CR, regulator | CR_ADEN | CR_ADSTART)
         .expect("software-start the conversion");
     for _ in 0..40 {
         machine.run(Some(1)).expect("advance the guest one cycle");
@@ -295,7 +338,7 @@ fn bench(
 }
 
 #[test]
-fn wb55_g4_and_l031_boards_solve_generic_decks_and_convert() {
+fn wb55_g4_l031_and_f072_boards_solve_generic_decks_and_convert() {
     let expected_diode_v = diode_load_line_voltage();
     for board in BOARDS {
         let name = board.profile;
@@ -380,8 +423,9 @@ fn wb55_g4_and_l031_boards_solve_generic_decks_and_convert() {
 
 /// The diode moves to a pad the default deck does not use. PB0 is ADC1_IN15
 /// on the G431 and ADC_IN8 on the L031; PA8 is ADC1_IN15 on the WB55; PB14 is
-/// ADC1_IN5 on the G474. The solved voltage must arrive on that channel, and
-/// the channel PA1 used before must no longer carry it.
+/// ADC1_IN5 on the G474; PC0 is ADC_IN10 on the F072. The solved voltage must
+/// arrive on that channel, and the channel PA1 used before must no longer
+/// carry it.
 #[test]
 fn a_rerouted_diode_converts_on_the_channel_each_descriptor_names() {
     let expected_diode_v = diode_load_line_voltage();
