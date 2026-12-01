@@ -647,6 +647,7 @@ jobs:
             scripts/ci/test_artifact_retention_policy.py \
             scripts/ci/test_board_matrix.py \
             scripts/ci/test_chip_coverage.py \
+            scripts/ci/test_renode_onboarding_ci_parity.py \
             scripts/ci/test_part_coverage.py \
             scripts/ci/test_matrix_external_cache.py \
             scripts/ci/test_matrix_verdict.py \
