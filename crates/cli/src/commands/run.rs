@@ -714,6 +714,30 @@ pub(crate) fn run_firmware_esp32(args: &RunArgs) -> ExitCode {
     let mut bus = SystemBus::new();
     let mut cpu = configure_xtensa_esp32(&mut bus);
 
+    // Manifest-declared board devices (`--system`), attached through the same
+    // resolver as the ESP32-S3 path. Without this the LX6 path dropped the
+    // manifest silently and `--display-out` found no panel.
+    if let Some(sys_path) = &args.system {
+        let manifest = match labwired_config::SystemManifest::from_file(sys_path) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
+                return ExitCode::from(EXIT_CONFIG_ERROR);
+            }
+        };
+        if let Err(e) =
+            labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, &manifest)
+        {
+            eprintln!("error: cannot attach external devices from {sys_path:?}: {e:#}");
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+        eprintln!(
+            "labwired-cli run: attached {} external device(s) from {:?}",
+            manifest.external_devices.len(),
+            sys_path
+        );
+    }
+
     // Load ELF segments into bus memory (IRAM/DRAM/flash windows).
     for segment in &image.segments {
         for (i, &byte) in segment.data.iter().enumerate() {
