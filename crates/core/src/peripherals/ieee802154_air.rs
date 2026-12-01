@@ -90,7 +90,8 @@ pub fn fcs(data: &[u8]) -> u16 {
 /// A receiver's frame-filter and AUTOACK settings (FRMFILT0/1, FRMCTRL0/1,
 /// the FFSM local address), plus whether it is listening and on which
 /// channel.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct RxFilter {
     pub listening: bool,
     /// Channel key: the radio's frequency setting (CC2538 `FREQCTRL`).
@@ -330,6 +331,14 @@ impl Ieee802154AirBus {
         }
         air.nodes.push(RxFilter::default());
         Some(air.nodes.len() - 1)
+    }
+
+    /// Number of registered endpoints (including inactive receivers).
+    pub fn registered_count(&self) -> usize {
+        self.inner
+            .lock()
+            .map(|air| air.nodes.len())
+            .unwrap_or_default()
     }
 
     /// Publish a radio's current receive settings (used for the AUTOACK
