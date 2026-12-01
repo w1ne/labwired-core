@@ -46,7 +46,7 @@
 //! * `MODIFY_FT_FILTER`, source matching and AUTOPEND are not modelled; the
 //!   ACK frame-pending bit is `FRMCTRL1.PENDING_OR` only.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 /// One byte on the air: 2 symbols of 16 µs.
@@ -61,8 +61,9 @@ pub const TURNAROUND_NS: u64 = 192_000;
 const AIR_DEPTH: usize = 256;
 /// Frames kept in the inspection trace.
 const TX_HISTORY_CAP: usize = 200;
-/// Radios per air (one bit each in a frame's delivery mask).
-pub const MAX_NODES: usize = 64;
+/// Bounded registration capacity; permits a 60,000-node logical fleet plus routers.
+/// This is an endpoint limit, not a radio-throughput or world-scaling claim.
+pub const MAX_NODES: usize = 65_536;
 
 /// On-air duration of an MPDU of `mpdu_len` bytes (FCS included).
 pub fn airtime_ns(mpdu_len: usize) -> u64 {
@@ -231,14 +232,52 @@ pub struct AirFrame {
     /// First bit (preamble) and last bit, in world ns.
     pub start_ns: u64,
     pub end_ns: u64,
-    #[serde(skip)]
-    seen: u64,
+}
+
+/// Delivery state belongs only to pending frames, not serialized trace copies.
+/// The growable bitset preserves late registration and out-of-order end times.
+#[derive(Debug)]
+struct PendingFrame {
+    frame: AirFrame,
+    seen: Vec<u64>,
+    seen_count: usize,
+}
+
+impl PendingFrame {
+    fn new(frame: AirFrame, nodes: usize) -> Self {
+        let mut pending = Self {
+            frame,
+            seen: vec![0; nodes.div_ceil(64)],
+            seen_count: 0,
+        };
+        pending.mark_seen(pending.frame.source);
+        pending
+    }
+
+    /// True exactly once per endpoint. Late registrations may consume retained frames.
+    fn mark_seen(&mut self, node: usize) -> bool {
+        let word = node / 64;
+        let bit = 1u64 << (node % 64);
+        if word >= self.seen.len() {
+            self.seen.resize(word + 1, 0);
+        }
+        if self.seen[word] & bit != 0 {
+            return false;
+        }
+        self.seen[word] |= bit;
+        self.seen_count += 1;
+        true
+    }
 }
 
 #[derive(Debug, Default)]
 struct Air {
     nodes: Vec<RxFilter>,
-    frames: VecDeque<AirFrame>,
+    frames: VecDeque<PendingFrame>,
+    // Sorted endpoint IDs preserve the old ACK insertion order. Radios that
+    // cannot ACK do not participate in this per-channel candidate scan.
+    ack_candidates: BTreeMap<u32, BTreeSet<usize>>,
+    pending_evictions: u64,
     next_seq: u64,
     history: VecDeque<AirFrame>,
 }
@@ -252,12 +291,16 @@ impl Air {
             end_ns: start_ns + airtime_ns(mpdu.len()),
             mpdu,
             start_ns,
-            seen: 1 << source,
         };
         self.next_seq += 1;
-        self.frames.push_back(frame.clone());
+        self.frames
+            .push_back(PendingFrame::new(frame.clone(), self.nodes.len()));
         while self.frames.len() > AIR_DEPTH {
-            self.frames.pop_front();
+            if let Some(old) = self.frames.pop_front() {
+                if old.seen_count < self.nodes.len() {
+                    self.pending_evictions += 1;
+                }
+            }
         }
         self.history.push_back(frame.clone());
         while self.history.len() > TX_HISTORY_CAP {
@@ -293,11 +336,30 @@ impl Ieee802154AirBus {
     /// decision on frames pushed later).
     pub fn set_filter(&self, node: usize, f: &RxFilter) {
         if let Ok(mut air) = self.inner.lock() {
-            if let Some(slot) = air.nodes.get_mut(node) {
-                if slot != f {
-                    *slot = f.clone();
+            let Some(old) = air.nodes.get(node) else {
+                return;
+            };
+            if old == f {
+                return;
+            }
+            let old_channel = old.channel;
+            let old_eligible = old.listening && old.frame_filter && old.autoack;
+            let new_eligible = f.listening && f.frame_filter && f.autoack;
+            if old_eligible && (!new_eligible || old_channel != f.channel) {
+                if let Some(candidates) = air.ack_candidates.get_mut(&old_channel) {
+                    candidates.remove(&node);
+                    if candidates.is_empty() {
+                        air.ack_candidates.remove(&old_channel);
+                    }
                 }
             }
+            if new_eligible && (!old_eligible || old_channel != f.channel) {
+                air.ack_candidates
+                    .entry(f.channel)
+                    .or_default()
+                    .insert(node);
+            }
+            air.nodes[node] = f.clone();
         }
     }
 
@@ -309,14 +371,20 @@ impl Ieee802154AirBus {
         let Ok(mut air) = self.inner.lock() else {
             return start_ns + airtime_ns(mpdu.len());
         };
-        let acks: Vec<(usize, bool)> = air
-            .nodes
-            .iter()
-            .enumerate()
-            .filter(|(i, f)| *i != node && f.listening && f.channel == channel)
-            .filter(|(_, f)| filter(f, &mpdu).ack)
-            .map(|(i, f)| (i, f.ack_pending))
-            .collect();
+        if node >= air.nodes.len() {
+            return start_ns + airtime_ns(mpdu.len());
+        }
+        let acks: Vec<(usize, bool)> = if mpdu.first().is_some_and(|byte| byte & 0x20 != 0) {
+            air.ack_candidates
+                .get(&channel)
+                .into_iter()
+                .flat_map(|ids| ids.iter().copied())
+                .filter(|&i| i != node && filter(&air.nodes[i], &mpdu).ack)
+                .map(|i| (i, air.nodes[i].ack_pending))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let seqno = mpdu.get(2).copied().unwrap_or(0);
         let frame = air.push(node, channel, mpdu, start_ns);
         for (acker, pending) in acks {
@@ -338,23 +406,20 @@ impl Ieee802154AirBus {
         let Ok(mut air) = self.inner.lock() else {
             return Vec::new();
         };
-        let bit = 1u64 << node;
+        let nodes = air.nodes.len();
+        if node >= nodes {
+            return Vec::new();
+        }
         let mut out = Vec::new();
-        for f in air.frames.iter_mut() {
-            if f.seen & bit != 0 || f.end_ns > now_ns {
+        for pending in air.frames.iter_mut() {
+            if pending.frame.end_ns > now_ns || !pending.mark_seen(node) {
                 continue;
             }
-            f.seen |= bit;
-            if f.start_ns >= listen_since_ns {
-                out.push(f.clone());
+            if pending.frame.start_ns >= listen_since_ns {
+                out.push(pending.frame.clone());
             }
         }
-        let all = if air.nodes.len() >= 64 {
-            u64::MAX
-        } else {
-            (1u64 << air.nodes.len()) - 1
-        };
-        air.frames.retain(|f| f.seen & all != all);
+        air.frames.retain(|pending| pending.seen_count < nodes);
         out.sort_by_key(|f| (f.end_ns, f.seq));
         out
     }
@@ -365,9 +430,20 @@ impl Ieee802154AirBus {
         let air = self.inner.lock().ok()?;
         air.frames
             .iter()
+            .map(|pending| &pending.frame)
             .filter(|f| f.source != node && f.channel == channel)
             .find(|f| f.start_ns <= now_ns && now_ns < f.end_ns)
             .map(|f| (f.start_ns, f.end_ns))
+    }
+
+    /// Number of bounded air-buffer evictions while at least one endpoint
+    /// had not consumed the frame. A nonzero value is a fidelity warning,
+    /// not a modeled RF loss. Callers must not use it as packet-loss evidence.
+    pub fn pending_evictions(&self) -> u64 {
+        self.inner
+            .lock()
+            .map(|air| air.pending_evictions)
+            .unwrap_or_default()
     }
 
     /// The most recent frames, oldest first (inspection / tests).
@@ -531,5 +607,99 @@ mod tests {
         air.set_filter(b, &fb);
         let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 2, true), end);
         assert!(air.take_received(a, 0, end + 10_000_000).is_empty());
+    }
+
+    #[test]
+    fn sixty_thousand_endpoints_receive_once_and_high_ids_do_not_alias() {
+        let air = Ieee802154AirBus::new();
+        let count = 60_025;
+        for i in 0..count {
+            assert_eq!(air.register(), Some(i));
+        }
+        let source = count - 1;
+        let body = with_fcs(vec![0x02, 0, 7]);
+        let end = air.transmit(source, 0x0B, body.clone(), 100);
+        assert!(air.take_received(source, 0, end).is_empty());
+        assert!(air.take_received(64, 0, end - 1).is_empty());
+        let mut deliveries = 0;
+        for i in 0..source {
+            let rx = air.take_received(i, 0, end);
+            assert_eq!(rx.len(), 1, "endpoint {i}");
+            assert_eq!(rx[0].mpdu, body);
+            deliveries += rx.len();
+            assert!(air.take_received(i, 0, end).is_empty(), "duplicate {i}");
+        }
+        assert_eq!(deliveries, count - 1);
+        assert!(air.inner.lock().unwrap().frames.is_empty());
+        assert_eq!(air.pending_evictions(), 0);
+        for i in count..MAX_NODES {
+            assert_eq!(air.register(), Some(i));
+        }
+        assert_eq!(air.register(), None);
+        assert!(air.take_received(MAX_NODES, 0, end).is_empty());
+    }
+
+    #[test]
+    fn late_registration_and_out_of_order_end_times_preserve_delivery() {
+        let air = Ieee802154AirBus::new();
+        let a = air.register().unwrap();
+        for _ in 1..64 {
+            air.register().unwrap();
+        }
+        let end = air.transmit(a, 0x0B, vec![0; 50], 10);
+        let b = air.register().unwrap();
+        assert_eq!(b, 64);
+        let short_end = air.transmit(a, 0x0B, with_fcs(vec![2, 0, 1]), 20);
+        assert!(short_end < end);
+        let short = air.take_received(b, 0, short_end);
+        assert_eq!(short.len(), 1);
+        assert_eq!(short[0].seq, 1);
+        let long = air.take_received(b, 0, end);
+        assert_eq!(long.len(), 1);
+        assert_eq!(long[0].seq, 0);
+    }
+
+    #[test]
+    fn high_endpoint_ack_index_tracks_channel_and_filter_changes() {
+        let air = Ieee802154AirBus::new();
+        for _ in 0..130 {
+            air.register().unwrap();
+        }
+        let src = [1, 0, 0, 0, 0, 0, 0, 0];
+        let dst = [2, 0, 0, 0, 0, 0, 0, 0];
+        let sender = 64;
+        let receiver = 129;
+        let mut f = node(dst);
+        air.set_filter(receiver, &f);
+        let mut end = air.transmit(sender, 0x0B, unicast(dst, src, 8, true), 0);
+        let ack_end = end + TURNAROUND_NS + airtime_ns(5);
+        let ack = air.take_received(sender, 0, ack_end);
+        assert_eq!(ack.len(), 1);
+        assert_eq!(ack[0].source, receiver);
+        f.channel = 0x0C;
+        air.set_filter(receiver, &f);
+        end = air.transmit(sender, 0x0B, unicast(dst, src, 9, true), ack_end);
+        assert!(air.take_received(sender, 0, end + 1_000_000).is_empty());
+        f.channel = 0x0B;
+        f.autoack = false;
+        air.set_filter(receiver, &f);
+        end = air.transmit(sender, 0x0B, unicast(dst, src, 10, true), end + 1_000_000);
+        assert!(air.take_received(sender, 0, end + 1_000_000).is_empty());
+    }
+
+    #[test]
+    fn pending_buffer_evictions_are_reported_not_silent() {
+        let air = Ieee802154AirBus::new();
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        for i in 0..=AIR_DEPTH {
+            air.transmit(a, 0x0B, with_fcs(vec![2, 0, 0]), i as u64 * 1_000_000);
+        }
+        assert_eq!(air.pending_evictions(), 1);
+        let rx = air.take_received(b, 0, u64::MAX);
+        assert_eq!(rx.len(), AIR_DEPTH);
+        assert_eq!(rx[0].seq, 1);
+        air.transmit(MAX_NODES, 0x0B, vec![0], 0);
+        assert_eq!(air.trace_snapshot().last().unwrap().seq, AIR_DEPTH as u64);
     }
 }
