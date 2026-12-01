@@ -1115,6 +1115,12 @@ pub(crate) fn validate_environment_interconnect_config(
         }
         // One shared BLE air for the listed nodes, stepped in time lockstep so
         // connections (150 µs request/response) work between them.
+        "ieee802154_air" => {
+            reject_unknown_interconnect_config_keys(index, kind, &interconnect.config, &[])?;
+            if interconnect.nodes.is_empty() {
+                anyhow::bail!("ieee802154_air: requires at least one firmware node");
+            }
+        }
         "ble_air" => {
             reject_unknown_interconnect_config_keys(index, kind, &interconnect.config, &[])?;
             if interconnect.nodes.is_empty() {

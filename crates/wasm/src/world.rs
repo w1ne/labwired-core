@@ -526,6 +526,61 @@ impl WasmWorld {
             .map_err(|error| JsValue::from_str(&format!("BLE air trace: {error}")))
     }
 
+    /// Generic mixed-fidelity radio endpoint on the existing World medium.
+    pub fn ieee802154_register_behavioral(
+        &mut self,
+        id: &str,
+        filter: JsValue,
+    ) -> Result<u32, JsValue> {
+        let filter = serde_wasm_bindgen::from_value(filter)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        self.world
+            .ieee802154_register_behavioral(id, filter)
+            .map(|i| i as u32)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    pub fn ieee802154_set_filter(&self, id: &str, filter: JsValue) -> Result<(), JsValue> {
+        let filter = serde_wasm_bindgen::from_value(filter)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        self.world
+            .ieee802154_set_filter(id, filter)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    pub fn ieee802154_transmit(
+        &self,
+        id: &str,
+        channel: u32,
+        mpdu: Vec<u8>,
+    ) -> Result<f64, JsValue> {
+        self.world
+            .ieee802154_transmit(id, channel, mpdu)
+            .map(|t| t as f64)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    pub fn ieee802154_receive(&self, id: &str, listen_since_ns: f64) -> Result<JsValue, JsValue> {
+        if !listen_since_ns.is_finite()
+            || !(0.0..=9_007_199_254_740_991.0).contains(&listen_since_ns)
+        {
+            return Err(JsValue::from_str("invalid receive time"));
+        }
+        let frames = self
+            .world
+            .ieee802154_receive(id, listen_since_ns as u64)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
+        serde_wasm_bindgen::to_value(&frames).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
+    pub fn ieee802154_report(&self) -> Result<JsValue, JsValue> {
+        let report = self
+            .world
+            .ieee802154_report()
+            .ok_or_else(|| JsValue::from_str("no IEEE 802.15.4 air"))?;
+        serde_wasm_bindgen::to_value(&report).map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
     /// Whether this world runs a timed UART network (`uart_network`).
     pub fn has_uart_network(&self) -> Result<bool, JsValue> {
         Ok(self.world.uart_network_now_ps().is_some())

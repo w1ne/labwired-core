@@ -473,6 +473,21 @@ impl EnvironmentManifest {
             }
         }
 
+        if let Some(air) = self
+            .interconnects
+            .iter()
+            .find(|i| i.r#type == "ieee802154_air")
+        {
+            if self.interconnects.len() != 1 || !self.cosim_models.is_empty() || self.rf.is_some() {
+                anyhow::bail!(
+                    "ieee802154_air currently requires an isolated idealized radio world"
+                );
+            }
+            let members: HashSet<_> = air.nodes.iter().collect();
+            if members != node_ids || members.len() != air.nodes.len() {
+                anyhow::bail!("ieee802154_air must name every firmware node exactly once");
+            }
+        }
         self.validate_world_cosim(&node_ids)?;
 
         for (index, interconnect) in self.interconnects.iter().enumerate() {
