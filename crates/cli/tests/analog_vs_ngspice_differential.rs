@@ -969,6 +969,24 @@ const DIFFERENTIALS: &[Differential] = &[
         minimum_swing: 3.0,
         nonlinear: false,
     },
+    Differential {
+        name: "amplitude-modulated sine into an RC",
+        // A 2 kHz carrier of 1.5 V, modulated 1 V peak at 250 Hz, on a
+        // 0.5 V offset, in the ngspice-43 order `AM(vo vmo vma fm fc)`. A
+        // swapped carrier and signal, a dropped offset, or the pre-43
+        // formula changes the envelope at `out`.
+        deck: "* AM into a 10 us RC: AM + R + C\n\
+               Vin in 0 AM(0.5 1.5 1 250 2k)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 3.0,
+        minimum_swing: 3.0,
+        nonlinear: false,
+    },
 ];
 
 /// Solve `deck` with the in-core engine, sampling `node` at every boundary.
@@ -1097,9 +1115,9 @@ fn ngspice_major() -> Option<u32> {
     digits.parse().ok()
 }
 
-/// ngspice-43 swapped the third and fifth `SFFM` values. The in-core engine
-/// follows ngspice-43 and later, so an SFFM row only means something against
-/// those releases.
+/// ngspice-43 swapped the third and fifth `SFFM` values and rewrote `AM`. The
+/// in-core engine follows ngspice-43 and later, so an SFFM or AM row only
+/// means something against those releases.
 const SFFM_ORDER_SINCE: u32 = 43;
 
 #[test]
@@ -1132,15 +1150,17 @@ fn nonlinear_devices_match_ngspice_on_the_same_deck() {
 
     let major = ngspice_major();
     for case in DIFFERENTIALS {
-        if case.deck.contains("SFFM(") && major.is_none_or(|major| major < SFFM_ORDER_SINCE) {
+        if (case.deck.contains("SFFM(") || case.deck.contains(" AM("))
+            && major.is_none_or(|major| major < SFFM_ORDER_SINCE)
+        {
             assert!(
                 std::env::var_os("LABWIRED_REQUIRE_NGSPICE").is_none(),
                 "{}: LABWIRED_REQUIRE_NGSPICE is set, but ngspice {major:?} predates the \
-                 ngspice-{SFFM_ORDER_SINCE} SFFM order this row checks",
+                 ngspice-{SFFM_ORDER_SINCE} SFFM/AM order this row checks",
                 case.name
             );
             eprintln!(
-                "SKIP {}: ngspice {major:?} reads SFFM in the pre-{SFFM_ORDER_SINCE} order",
+                "SKIP {}: ngspice {major:?} reads SFFM/AM in the pre-{SFFM_ORDER_SINCE} order",
                 case.name
             );
             continue;

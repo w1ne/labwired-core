@@ -1274,7 +1274,46 @@ C1 out 0 100n $ dollar comment
                 "V1 a 0 SFFM(0 1 1k 2 1e999)\n",
                 "SFFM parameters must be finite",
             ),
-            ("V1 a 0 AM(1 0.5 100 1k 0)\n", "`AM(...)` is not supported"),
+        ] {
+            let err = parse_netlist(deck).expect_err(deck);
+            assert!(err.to_string().contains(needle), "{deck}: {err}");
+        }
+    }
+
+    /// `AM` follows the ngspice-43 five-value formula, including the 0 V
+    /// start; the forms the engine cannot reproduce are refused.
+    #[test]
+    fn an_am_source_follows_the_spice_formula() {
+        let circuit = parse_netlist("Vam a 0 AM(0.5 1 0.4 1k 10k)\n").expect("AM parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(circuit.voltage_sources[0].dc, 0.0, "AM starts at 0 V");
+        assert_eq!(wave.at(-1e-6), 0.0);
+        let tau = 2.0 * std::f64::consts::PI;
+        for t in [13e-6, 250e-6, 777e-6] {
+            let expected = 0.5 + (1.0 + 0.4 * (tau * 1e3 * t).sin()) * (tau * 10e3 * t).sin();
+            assert!((wave.at(t) - expected).abs() < 1e-12, "{t}: {}", wave.at(t));
+        }
+        assert!(!wave.has_corner_between(0.0, 1.0));
+
+        for (deck, needle) in [
+            ("V1 a 0 AM(1 0.5 100 1k)\n", "all five values"),
+            ("V1 a 0 AM(1 0.5 0.2 100 1k 0)\n", "delay and phase"),
+            (
+                "V1 a 0 AM(1 0.5 0.2 0 1k)\n",
+                "frequencies must be positive",
+            ),
+            (
+                "V1 a 0 AM(1 0.5 0.2 100 -1k)\n",
+                "frequencies must be positive",
+            ),
+            (
+                "V1 a 0 AM(1 0.5 0.2 100 1e999)\n",
+                "AM parameters must be finite",
+            ),
+            (
+                "V1 a 0 AM(1 0.5 0.2 100 1k\n",
+                "`AM(` is missing its closing `)`",
+            ),
         ] {
             let err = parse_netlist(deck).expect_err(deck);
             assert!(err.to_string().contains(needle), "{deck}: {err}");
