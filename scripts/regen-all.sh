@@ -49,6 +49,24 @@ run() {
   "$@"
 }
 
+# Run a re-baselining step without its normal chatter, but print EVERYTHING when
+# it fails. `cargo test` reports a failing assertion on stdout, so a plain
+# `>/dev/null` throws away the only sentence that says why main went red — that
+# is what made a bus-visibility failure look like a bare `error: test failed`
+# with no cause. On success the log is dropped, so the step stays quiet.
+quiet() {
+  local log status=0
+  log="$(mktemp)"
+  "$@" >"$log" 2>&1 || status=$?
+  if [ "$status" -ne 0 ]; then
+    echo "--- output of: $* (exit $status) ---"
+    cat "$log"
+    echo "--- end output ---"
+  fi
+  rm -f "$log"
+  return "$status"
+}
+
 # The Tier-1 matrix is the input to the scoreboard, so it must come first when
 # requested. It is opt-in because it builds the simulator and runs every fixture.
 if [ "$want_matrix" = "1" ]; then
@@ -67,7 +85,7 @@ run python3 scripts/gen_esp_systimer_regs.py
 # rather than by a script.
 if [ "$want_cargo" = "1" ]; then
   echo "==> UPDATE_CONFORMANCE_BASELINE=1 cargo test -p labwired-core --test gates -- chip_conformance::"
-  UPDATE_CONFORMANCE_BASELINE=1 cargo test -q -p labwired-core --test gates -- chip_conformance:: >/dev/null
+  UPDATE_CONFORMANCE_BASELINE=1 quiet cargo test -q -p labwired-core --test gates -- chip_conformance::
 fi
 
 # Model ratings consume the conformance board, so refresh them after it.
@@ -82,7 +100,7 @@ run python3 scripts/generate_model_ratings.py
 # docs/coverage/ before committing; a ✓ that became a — is never routine.
 if [ "$want_cargo" = "1" ]; then
   echo "==> UPDATE_BUS_VISIBILITY_BASELINE=1 cargo test -p labwired-core --test bus -- bus_visibility::"
-  UPDATE_BUS_VISIBILITY_BASELINE=1 cargo test -q -p labwired-core --test bus -- bus_visibility:: >/dev/null
+  UPDATE_BUS_VISIBILITY_BASELINE=1 quiet cargo test -q -p labwired-core --test bus -- bus_visibility::
 fi
 
 # The vendored peripherals manifest the browser/TS layer reads
