@@ -4954,9 +4954,9 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
-<li>Profiles in <code>configs/systems/</code>: <strong>444</strong></li>
-<li>Covered end to end: <strong>152</strong></li>
-<li>Not covered: <strong>292</strong></li>
+<li>Profiles in <code>configs/systems/</code>: <strong>445</strong></li>
+<li>Covered end to end: <strong>154</strong></li>
+<li>Not covered: <strong>291</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -4981,6 +4981,11 @@ the generic decks can reach without new routing.</p>
 <tbody>
 <tr>
 <td><code>adafruit-feather-esp32s3-4m</code></td>
+<td><code>esp32s3-feather-4m</code></td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td><code>adafruit-feather-esp32s3-reverse-tft</code></td>
 <td><code>esp32s3-feather-4m</code></td>
 <td style="text-align: right;">0</td>
 </tr>
@@ -5117,11 +5122,6 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>luckfox-pico-mini-a</code></td>
 <td><code>rv1103</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>metro-m4</code></td>
-<td><code>atsamd51</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -6375,11 +6375,6 @@ the generic decks can reach without new routing.</p>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
-<td><code>pybadge</code></td>
-<td><code>atsamd51-pybadge</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
 <td><code>s32k388-evb</code></td>
 <td><code>s32k388</code></td>
 <td style="text-align: right;">0</td>
@@ -6762,6 +6757,11 @@ the generic decks can reach without new routing.</p>
 <td><code>crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs</code></td>
 </tr>
 <tr>
+<td><code>metro-m4</code></td>
+<td><code>atsamd51</code></td>
+<td><code>crates/core/tests/analog/cosim_samd51_boards_analog.rs</code></td>
+</tr>
+<tr>
 <td><code>microbit-v2</code></td>
 <td><code>nrf52833</code></td>
 <td><code>crates/core/tests/analog/cosim_microbit_v2_analog.rs</code></td>
@@ -6980,6 +6980,11 @@ the generic decks can reach without new routing.</p>
 <td><code>pico2</code></td>
 <td><code>rp2350</code></td>
 <td><code>crates/core/tests/analog/cosim_rp2040_family_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>pybadge</code></td>
+<td><code>atsamd51-pybadge</code></td>
+<td><code>crates/core/tests/analog/cosim_samd51_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>rp2040-pico</code></td>
