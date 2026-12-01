@@ -1245,6 +1245,41 @@ C1 out 0 100n $ dollar comment
         }
     }
 
+    /// `SFFM` follows the five-value SPICE formula; the forms ngspice
+    /// releases disagree on are refused.
+    #[test]
+    fn an_sffm_source_follows_the_spice_formula() {
+        let circuit = parse_netlist("Vfm a 0 SFFM(0.5 2 10k 3 1k)\n").expect("SFFM parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(circuit.voltage_sources[0].dc, 0.5, "SFFM starts at vo");
+        let tau = 2.0 * std::f64::consts::PI;
+        for t in [13e-6, 250e-6, 777e-6] {
+            let expected = 0.5 + 2.0 * (tau * 10e3 * t + 3.0 * (tau * 1e3 * t).sin()).sin();
+            assert!((wave.at(t) - expected).abs() < 1e-12, "{t}: {}", wave.at(t));
+        }
+        assert!(!wave.has_corner_between(0.0, 1.0));
+
+        for (deck, needle) in [
+            ("V1 a 0 SFFM(0 1 1k 2)\n", "all five values"),
+            ("V1 a 0 SFFM(0 1 1k 2 100 0)\n", "reordered"),
+            ("V1 a 0 SFFM(0 1 0 2 100)\n", "frequencies must be positive"),
+            (
+                "V1 a 0 SFFM(0 1 1k 2 -100)\n",
+                "frequencies must be positive",
+            ),
+            ("V1 a 0 SFFM(0 1 1k 11 100)\n", "0 <= mdi <= fc/fs"),
+            ("V1 a 0 SFFM(0 1 1k -1 100)\n", "0 <= mdi <= fc/fs"),
+            (
+                "V1 a 0 SFFM(0 1 1k 2 1e999)\n",
+                "SFFM parameters must be finite",
+            ),
+            ("V1 a 0 AM(1 0.5 100 1k 0)\n", "`AM(...)` is not supported"),
+        ] {
+            let err = parse_netlist(deck).expect_err(deck);
+            assert!(err.to_string().contains(needle), "{deck}: {err}");
+        }
+    }
+
     #[test]
     fn independent_sources_reject_non_finite_parameters() {
         for (deck, needle) in [

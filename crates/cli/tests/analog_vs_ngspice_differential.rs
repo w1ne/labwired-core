@@ -950,6 +950,24 @@ const DIFFERENTIALS: &[Differential] = &[
         minimum_swing: 4.0,
         nonlinear: false,
     },
+    Differential {
+        name: "frequency-modulated sine into an RC",
+        // A 2 kHz carrier swept by a 250 Hz signal with index 3: the RC
+        // passes the low instantaneous frequencies and cuts the high ones,
+        // so a dropped offset, a swapped carrier and signal, or an index
+        // applied to the wrong sine reshapes the envelope at `out`.
+        deck: "* SFFM into a 10 us RC: SFFM + R + C\n\
+               Vin in 0 SFFM(0.5 2 2k 3 250)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 2.5,
+        minimum_swing: 3.0,
+        nonlinear: false,
+    },
 ];
 
 /// Solve `deck` with the in-core engine, sampling `node` at every boundary.
