@@ -678,11 +678,16 @@ mod tests {
     //   1. TX  [reg_addr]          — set the register pointer to 0xD0
     //   2. RX  1 byte              — read the chip-id
     //
-    // BME280 Bme280::read_register(0xD0) returns 0x60 per the silicon model.
+    // The declarative BME280 (`configs/devices/bme280.yaml`) answers 0x60 at
+    // 0xD0, the silicon chip id.
 
     #[test]
     fn twim_path_reads_bme280_chip_id() {
-        let bme280 = crate::peripherals::components::Bme280::new(0x76);
+        let bme280 = crate::peripherals::components::GenericI2cDevice::from_yaml(
+            labwired_config::embedded_device_yaml("bme280").expect("bme280 descriptor is embedded"),
+            0x76,
+        )
+        .expect("bme280.yaml builds");
         let mut s = Nrf52SerialInstance::new();
         s.attach_i2c(Box::new(bme280));
         let mut bus = FlatRam::new();

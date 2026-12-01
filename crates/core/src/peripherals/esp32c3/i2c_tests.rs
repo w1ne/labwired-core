@@ -649,10 +649,19 @@ fn config_registers_reset_values_match_c3_yaml() {
 }
 
 // ── Headline test: an attached I2cDevice round-trips a write-then-read
-//    transaction driven exactly as C3 firmware would. Uses the Bmp280
-//    register-pointer device (an existing I2cDevice).
+//    transaction driven exactly as C3 firmware would. Uses the declarative
+//    BMP280 register-pointer device (`configs/devices/bmp280.yaml`).
 
-use crate::peripherals::components::Bmp280;
+/// The declarative BMP280 at its default address 0x76.
+fn bmp280() -> Box<crate::peripherals::components::GenericI2cDevice> {
+    Box::new(
+        crate::peripherals::components::GenericI2cDevice::from_yaml(
+            labwired_config::embedded_device_yaml("bmp280").expect("bmp280 descriptor is embedded"),
+            0x76,
+        )
+        .expect("bmp280.yaml builds"),
+    )
+}
 
 #[test]
 fn inspect_ssd1306_framebuffer_reports_ink_metrics() {
@@ -757,7 +766,7 @@ fn write_then_read_calibration_block_round_trip() {
     // multi-byte READ pulling sequential register-pointer data through the
     // RX FIFO.
     let mut p = Esp32c3I2c::new();
-    p.push_slave(Box::new(Bmp280::new(0x76)));
+    p.push_slave(bmp280());
 
     p.write_u32(REG_CMD0, cmd(CMD_RSTART, 0)).unwrap();
     p.write_u32(REG_CMD0 + 4, cmd(CMD_WRITE, 2)).unwrap();
@@ -786,7 +795,7 @@ fn write_then_read_calibration_block_round_trip() {
 #[test]
 fn trans_complete_asserts_at_derived_wire_time_not_instantly() {
     let mut p = Esp32c3I2c::new();
-    p.push_slave(Box::new(Bmp280::new(0x76)));
+    p.push_slave(bmp280());
     p.write_u32(REG_CMD0, cmd(CMD_RSTART, 0)).unwrap();
     p.write_u32(REG_CMD0 + 4, cmd(CMD_WRITE, 2)).unwrap();
     p.write_u32(REG_CMD0 + 8, cmd(CMD_STOP, 0)).unwrap();
@@ -870,16 +879,10 @@ fn scl_timing_follows_programmed_registers() {
 
 #[test]
 fn set_bus_trace_records_transactions_for_attached_slaves() {
-    use crate::peripherals::components::Bmp280;
-
     let log = crate::bus::bus_trace::new_log();
     let mut p = Esp32c3I2c::new();
     // The bus choke point wraps before push; emulate it here.
-    p.push_slave(crate::bus::bus_trace::wrap_i2c(
-        "i2c0",
-        &log,
-        Box::new(Bmp280::new(0x76)),
-    ));
+    p.push_slave(crate::bus::bus_trace::wrap_i2c("i2c0", &log, bmp280()));
 
     // Same canonical pointer-write transaction as
     // write_read_drives_attached_bmp280: RSTART; WRITE 2; STOP.

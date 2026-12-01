@@ -51,6 +51,7 @@ mod spi_shell_migration_parity;
 mod tmp117_migration_parity;
 mod uart_migration_parity;
 mod uart_parity_ratchet;
+mod veml7700_migration_parity;
 mod vl53l0x_migration_parity;
 mod vl53l1x_migration_parity;
 mod ydlidar_silicon_parity;

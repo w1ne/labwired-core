@@ -1,7 +1,7 @@
 # NXP PCA9685 16-channel 12-bit I²C PWM controller — declarative byte-addressable
-# register-file device. Byte-for-byte twin of the hand-written oracle
-# crates/core/src/peripherals/components/pca9685.rs (now retained only as the
-# parity oracle).
+# register-file device. Byte-for-byte twin of the hand-written model it
+# replaced (deleted in V3 Phase 0; its transcripts are pinned as goldens in
+# crates/core/tests/device_parity/pca9685_tmp102_parity.rs).
 #
 # Per the PCA9685 datasheet (Rev. 4) the device is a 256-byte register file with
 # a write-pointer (the "control register"). The first byte after a START selects
