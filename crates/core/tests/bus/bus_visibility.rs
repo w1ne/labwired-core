@@ -46,7 +46,7 @@
 //! deliberate, explained change):
 //!
 //! ```text
-//! UPDATE_BUS_VISIBILITY_BASELINE=1 cargo test -p labwired-core --test bus_visibility
+//! UPDATE_BUS_VISIBILITY_BASELINE=1 cargo test -p labwired-core --test bus -- bus_visibility::
 //! ```
 
 use crate::common;
@@ -612,6 +612,29 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
         "esp32s3-zero",
         BusKind::Uart,
         "esp32s3-zero.yaml inherits the S3 address-map stub",
+    ),
+    // Adafruit Feather ESP32-S3: a fourth name over the same S3 address-map
+    // stub, so from_config still builds no S3 I2C/SPI/UART model and there is
+    // no wire to probe. The board's own smoke proves a boot to an RGB GPIO
+    // toggle (GPIO33 after GPIO21 power enable) — it does not claim bus bytes,
+    // so no bus is excluded silently: all three kinds are listed here.
+    (
+        "esp32s3-feather-4m",
+        BusKind::I2c,
+        "esp32s3-feather-4m.yaml inherits the S3 address-map stub; from_config \
+         has no S3 I2C model",
+    ),
+    (
+        "esp32s3-feather-4m",
+        BusKind::Spi,
+        "esp32s3-feather-4m.yaml inherits the S3 address-map stub; from_config \
+         has no S3 SPI model",
+    ),
+    (
+        "esp32s3-feather-4m",
+        BusKind::Uart,
+        "esp32s3-feather-4m.yaml inherits the S3 address-map stub; from_config \
+         has no S3 UART model",
     ),
     (
         "mkw41z4",
@@ -2523,7 +2546,7 @@ fn bus_visibility_ratchet() {
         "docs/coverage/bus-visibility.md is stale — the measured matrix no longer \
          matches the committed one. The ratchet above already passed, so nothing \
          was LOST; regenerate in this commit with \
-         `UPDATE_BUS_VISIBILITY_BASELINE=1 cargo test -p labwired-core --test \
+         `UPDATE_BUS_VISIBILITY_BASELINE=1 cargo test -p labwired-core --test bus -- \
          bus_visibility` and review the diff — a new ✓ is coverage the doc has \
          not been told about yet."
     );
