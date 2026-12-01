@@ -148,12 +148,6 @@ pub struct MegaTimers {
     icp_last: u8,
 }
 
-impl Default for MegaTimers {
-    fn default() -> Self {
-        Self::for_model(AvrModel::Atmega2560)
-    }
-}
-
 impl MegaTimers {
     /// The extra 16-bit timers of `model`. Parts other than the mega family
     /// and the 328PB own none: every register decode misses.
@@ -243,7 +237,8 @@ impl Avr {
         })
     }
 
-    /// Read a 16-bit timer register on a mega part; reserved slots read 0.
+    /// Read a 16-bit timer register this file owns (mega parts, 328PB
+    /// Timer3/4); reserved slots read 0.
     pub(super) fn timer16_read(&self, addr: u16) -> u8 {
         match self.timer16_decode(addr) {
             Some((u, Err(true))) => self.timer16(u).tifr,
@@ -253,7 +248,7 @@ impl Avr {
         }
     }
 
-    /// Write a 16-bit timer register on a mega part.
+    /// Write a 16-bit timer register this file owns.
     pub(super) fn timer16_write(&mut self, addr: u16, value: u8, bus: &dyn Bus) {
         let Some((u, reg)) = self.timer16_decode(addr) else {
             return;
@@ -1035,6 +1030,39 @@ mod tests {
         assert_eq!(cpu.r[STRAY], 0);
     }
 
+    /// Table 15-1: the lower the vector number, the higher the priority.
+    /// With TIMER4_COMPA (43), TIMER3_COMPA (34) and TIMER1_COMPA (12) all
+    /// pending when I is set, they are entered in the order 12, 34, 43.
+    #[test]
+    fn atmega328pb_pending_timer_vectors_are_taken_in_vector_number_order() {
+        let (mut cpu, mut bus) = rig_328pb();
+        w16(&mut cpu, &mut bus, 0xA8, 10); // OCR4A
+        w16(&mut cpu, &mut bus, 0x98, 10); // OCR3A
+        w16(&mut cpu, &mut bus, 0x88, 10); // OCR1A
+        for timsk in [0x72, 0x71, 0x6F] {
+            w(&mut cpu, &mut bus, timsk, 0x02); // OCIEnA
+        }
+        for tccrb in [0xA1, 0x91, 0x81] {
+            w(&mut cpu, &mut bus, tccrb, 0x01);
+        }
+        run_to(&mut cpu, &mut bus, 20);
+        assert_eq!(r(&cpu, &bus, 0x36) & 0x02, 0x02, "OCF1A");
+        assert_eq!(r(&cpu, &bus, 0x38) & 0x02, 0x02, "OCF3A");
+        assert_eq!(r(&cpu, &bus, 0x39) & 0x02, 0x02, "OCF4A");
+        sei(&mut cpu);
+        let cfg = SimulationConfig::default();
+        let mut order = Vec::new();
+        while order.len() < 3 && cpu.cycles < 200 {
+            cpu.step(&mut bus, &[], &cfg).unwrap();
+            let slot = cpu.pc / 4 + 1;
+            if [12, 34, 43].contains(&slot) && cpu.pc % 4 == 0 && order.last() != Some(&slot) {
+                order.push(slot);
+            }
+        }
+        assert_eq!(order, [12, 34, 43]);
+        assert_eq!(cpu.r[STRAY], 0);
+    }
+
     /// The ATmega328P has no Timer3: 0x90..0x9B stay plain data-space bytes
     /// and no counter runs behind them.
     #[test]
@@ -1046,9 +1074,12 @@ mod tests {
         };
         cpu.load_words(MAIN, &[0xCFFF]);
         cpu.set_pc(MAIN);
-        w(&mut cpu, &mut bus, 0x91, 0x01);
+        w16(&mut cpu, &mut bus, 0x94, 0x1234);
+        w(&mut cpu, &mut bus, 0x71, 0x01); // TOIE3 slot
+        w(&mut cpu, &mut bus, 0x91, 0x01); // TCCR3B slot: clk/1 on a 328PB
         run_to(&mut cpu, &mut bus, 200);
         assert!(!cpu.t16.any_running(), "no Timer3 counting");
-        assert_eq!(r16(&cpu, &bus, 0x94), 0, "TCNT3 does not move");
+        assert_eq!(r16(&cpu, &bus, 0x94), 0x1234, "TCNT3 slot keeps its byte");
+        assert_eq!(cpu.pending_irq, 0, "nothing pends");
     }
 }
