@@ -280,6 +280,22 @@ impl Peripheral for Samd51Adc {
             self.pending = false;
         }
     }
+    /// The co-simulation seam: AIN `channel` is MUXPOS, so a routed pad level
+    /// lands where a conversion reads it. The pad-mux check still applies at
+    /// conversion time.
+    fn set_adc_channel_input(&mut self, channel: u8, millivolts: u16) -> bool {
+        if usize::from(channel) >= self.inputs.len() {
+            return false;
+        }
+        self.inputs[usize::from(channel)] = u32::from(millivolts);
+        true
+    }
+    fn clear_adc_channel_input(&mut self, channel: u8) -> bool {
+        self.set_adc_channel_input(channel, 0)
+    }
+    fn adc_channel_count(&self) -> Option<u8> {
+        Some(self.inputs.len() as u8)
+    }
     fn as_any(&self) -> Option<&dyn Any> {
         Some(self)
     }

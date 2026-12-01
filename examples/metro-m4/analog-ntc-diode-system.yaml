@@ -1,0 +1,63 @@
+# Generic Beta NTC, Shockley diode and resistor-divider netlists drive three
+# ATSAMD51J19A analog inputs through the descriptor's pad map. The Metro M4
+# and PyBadge profiles both load this deck unchanged.
+#
+# No netlist names the board, the ADC, or a channel: each one solves its own
+# circuit and publishes a probe voltage to `board.analog.<pad>_volts`. The
+# descriptor's `analog_pins:` maps PA2 -> adc0/AIN0 (A0 on both boards),
+# PB8 -> adc0/AIN2 (A2 on both boards) and PB4 -> adc1/AIN6 (the PyBadge
+# light-sensor pad, A7), so one deck reaches both converters and both PORT
+# groups at the boards' 3.3 V VDDANA.
+#
+# PB2/PB3 (Metro M4 Wire, SERCOM5) are deliberately left free.
+name: "metro-m4-analog"
+chip: "../../configs/chips/atsamd51.yaml"
+external_devices: []
+board_io: []
+cosim_models:
+  - id: "ntc_divider"
+    adapter: "analog"
+    step_ns: 1000
+    inputs:
+      temperature: "ui.ntc.temperature_c"
+    outputs:
+      v_sense: "board.analog.pa2_volts"
+    config:
+      netlist_text: |
+        Vcc vcc 0 dc 3.3
+        Rntc vcc sense 10k beta=3950 tnom=25 temp=25
+        Rpull sense 0 10k
+      probes:
+        v_sense: "v(sense)"
+      sources:
+        temperature: "Rntc"
+      vdd: 3.3
+  - id: "diode_load_line"
+    adapter: "analog"
+    step_ns: 1000
+    outputs:
+      v_diode: "board.analog.pb8_volts"
+    config:
+      netlist_text: |
+        Vcc supply 0 dc 3.3
+        Rlim supply sense 1k
+        D1 sense 0 DREF
+        .model DREF D(IS=2.52n N=1.752 RS=0.568)
+      probes:
+        v_diode: "v(sense)"
+      vdd: 3.3
+  # A plain divider on an ADC1-only pad proves the map selects the converter
+  # as well as the channel: AIN6 on ADC1 is not AIN6 on ADC0 (PA6).
+  - id: "pb4_divider"
+    adapter: "analog"
+    step_ns: 1000
+    outputs:
+      v_pb4: "board.analog.pb4_volts"
+    config:
+      netlist_text: |
+        Vcc vcc 0 dc 3.3
+        Rtop vcc sense 10k
+        Rbottom sense 0 4.7k
+      probes:
+        v_pb4: "v(sense)"
+      vdd: 3.3
