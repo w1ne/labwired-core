@@ -5,8 +5,8 @@
 # No netlist names the board, the ADC, or a channel: each one solves its own
 # circuit and publishes a probe voltage to `board.analog.<pad>_volts`. The
 # descriptor's `analog_pins:` maps PA2 -> adc0/AIN0 (A0 on both boards),
-# PB8 -> adc0/AIN2 (A2 on both boards) and PB4 -> adc1/AIN6 (the PyBadge
-# light-sensor pad, A7), so one deck reaches both converters and both PORT
+# PB8 -> adc0/AIN2 (Metro M4 A4, PyBadge A2) and PB4 -> adc1/AIN6 (the
+# PyBadge light-sensor pad, A7; not a Metro M4 header pin), so one deck reaches both converters and both PORT
 # groups at the boards' 3.3 V VDDANA.
 #
 # PB2/PB3 (Metro M4 Wire, SERCOM5) are deliberately left free.

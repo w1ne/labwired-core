@@ -281,10 +281,11 @@ impl Peripheral for Samd51Adc {
         }
     }
     /// The co-simulation seam: AIN `channel` is MUXPOS, so a routed pad level
-    /// lands where a conversion reads it. The pad-mux check still applies at
-    /// conversion time.
+    /// lands where a conversion reads it. Only AINs wired to a pad on this
+    /// instance take a level (ADC1 has gaps); the pad-mux check still applies
+    /// at conversion time.
     fn set_adc_channel_input(&mut self, channel: u8, millivolts: u16) -> bool {
-        if usize::from(channel) >= self.inputs.len() {
+        if !self.instance.inputs.iter().any(|i| i.0 == channel) {
             return false;
         }
         self.inputs[usize::from(channel)] = u32::from(millivolts);
@@ -294,7 +295,7 @@ impl Peripheral for Samd51Adc {
         self.set_adc_channel_input(channel, 0)
     }
     fn adc_channel_count(&self) -> Option<u8> {
-        Some(self.inputs.len() as u8)
+        self.instance.inputs.iter().map(|i| i.0 + 1).max()
     }
     fn as_any(&self) -> Option<&dyn Any> {
         Some(self)
@@ -330,5 +331,27 @@ mod tests {
         assert_eq!(a.bits().unwrap(), 10);
         let full = 1u64 << 10;
         assert_eq!(1650 * full / 3300, 512);
+    }
+
+    #[test]
+    fn routed_inputs_are_limited_to_the_pad_inputs() {
+        let mut adc0 = Samd51Adc::new(ADC_INSTANCES[0]);
+        assert_eq!(adc0.adc_channel_count(), Some(16));
+        assert!(adc0.set_adc_channel_input(15, 1200));
+        assert_eq!(adc0.inputs[15], 1200);
+        assert!(adc0.clear_adc_channel_input(15));
+        assert_eq!(
+            adc0.inputs[15], 0,
+            "a released input reads the 0 mV default"
+        );
+
+        // ADC1 brings out AIN0..3 and AIN6..9 only.
+        let mut adc1 = Samd51Adc::new(ADC_INSTANCES[1]);
+        assert_eq!(adc1.adc_channel_count(), Some(10));
+        assert!(adc1.set_adc_channel_input(6, 900));
+        for gap in [4, 5, 10, 15] {
+            assert!(!adc1.set_adc_channel_input(gap, 900), "AIN{gap}");
+            assert!(!adc1.clear_adc_channel_input(gap), "AIN{gap}");
+        }
     }
 }

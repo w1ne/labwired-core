@@ -280,7 +280,7 @@ peripherals:
 # ADC pad map, ATSAMD51J19A ATDF PIN_Pxyy_ADCn_AINm (PMUX function B), the
 # table `samd51_adc` converts against. Pads that reach both converters
 # (PA8/PA9/PB8/PB9) are mapped to ADC0, where the Adafruit SAMD51 variant
-# tables put A2/A3 (PB8/PB9); PB4..PB7 are ADC1-only. Appended at the end of the file
+# tables put PB8/PB9 (Metro M4 A4/A5, PyBadge A2/A3); PB4..PB7 are ADC1-only. Appended at the end of the file
 # so the line references in validation/firmware_exercise.yaml stay valid.
 analog_pins:
   PA2: { peripheral: adc0, channel: 0 }
