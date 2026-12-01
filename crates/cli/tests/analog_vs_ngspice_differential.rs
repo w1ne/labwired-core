@@ -1118,7 +1118,40 @@ fn ngspice_major() -> Option<u32> {
 /// ngspice-43 swapped the third and fifth `SFFM` values and rewrote `AM`. The
 /// in-core engine follows ngspice-43 and later, so an SFFM or AM row only
 /// means something against those releases.
-const SFFM_ORDER_SINCE: u32 = 43;
+const NGSPICE43_SOURCE_FORMS_SINCE: u32 = 43;
+
+/// True when `deck` drives a source with `SFFM(...)` or `AM(...)`, in any
+/// spelling the in-core parser accepts (any case, space before `(`).
+fn uses_ngspice43_source_form(deck: &str) -> bool {
+    deck.lines().any(|line| {
+        let tokens: Vec<String> = line
+            .replace('(', " ( ")
+            .split_whitespace()
+            .map(str::to_ascii_uppercase)
+            .collect();
+        tokens
+            .windows(2)
+            .any(|pair| (pair[0] == "SFFM" || pair[0] == "AM") && pair[1] == "(")
+    })
+}
+
+#[test]
+fn ngspice43_source_forms_are_found_in_every_spelling() {
+    for deck in [
+        "V1 a 0 AM(0 1 1 1 1)",
+        "V1 a 0 am (0 1 1 1 1)",
+        "V1 a 0 sffm\t(0 1 1 1 1)",
+    ] {
+        assert!(uses_ngspice43_source_form(deck), "{deck}");
+    }
+    for deck in [
+        "V1 a 0 SIN(0 1 1k)",
+        "XAMP in out AMP",
+        "V1 a 0 PWL(0 0 1m 1)",
+    ] {
+        assert!(!uses_ngspice43_source_form(deck), "{deck}");
+    }
+}
 
 #[test]
 fn required_ngspice_reference_cannot_be_skipped() {
@@ -1150,17 +1183,17 @@ fn nonlinear_devices_match_ngspice_on_the_same_deck() {
 
     let major = ngspice_major();
     for case in DIFFERENTIALS {
-        if (case.deck.contains("SFFM(") || case.deck.contains(" AM("))
-            && major.is_none_or(|major| major < SFFM_ORDER_SINCE)
+        if uses_ngspice43_source_form(case.deck)
+            && major.is_none_or(|major| major < NGSPICE43_SOURCE_FORMS_SINCE)
         {
             assert!(
                 std::env::var_os("LABWIRED_REQUIRE_NGSPICE").is_none(),
                 "{}: LABWIRED_REQUIRE_NGSPICE is set, but ngspice {major:?} predates the \
-                 ngspice-{SFFM_ORDER_SINCE} SFFM/AM order this row checks",
+                 ngspice-{NGSPICE43_SOURCE_FORMS_SINCE} SFFM/AM order this row checks",
                 case.name
             );
             eprintln!(
-                "SKIP {}: ngspice {major:?} reads SFFM/AM in the pre-{SFFM_ORDER_SINCE} order",
+                "SKIP {}: ngspice {major:?} reads SFFM/AM in the pre-{NGSPICE43_SOURCE_FORMS_SINCE} order",
                 case.name
             );
             continue;
