@@ -4954,9 +4954,9 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
-<li>Profiles in <code>configs/systems/</code>: <strong>445</strong></li>
-<li>Covered end to end: <strong>155</strong></li>
-<li>Not covered: <strong>290</strong></li>
+<li>Profiles in <code>configs/systems/</code>: <strong>446</strong></li>
+<li>Covered end to end: <strong>157</strong></li>
+<li>Not covered: <strong>289</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -6400,11 +6400,6 @@ the generic decks can reach without new routing.</p>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
-<td><code>stm32f072b-disco</code></td>
-<td><code>stm32f072</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
 <td><code>stm32f103-integrated-test</code></td>
 <td><code>-</code></td>
 <td style="text-align: right;">0</td>
@@ -6745,6 +6740,11 @@ the generic decks can reach without new routing.</p>
 <td><code>labwired-demo-board</code></td>
 <td><code>stm32f103</code></td>
 <td><code>crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>lilygo-t-display-esp32</code></td>
+<td><code>esp32</code></td>
+<td><code>crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>mb1355c</code></td>
@@ -7160,6 +7160,11 @@ the generic decks can reach without new routing.</p>
 <td><code>stm32f407zg-smoke</code></td>
 <td><code>stm32f407zg</code></td>
 <td><code>crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>stm32f072b-disco</code></td>
+<td><code>stm32f072</code></td>
+<td><code>crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>stm32f103-bare</code></td>
