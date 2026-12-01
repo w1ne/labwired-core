@@ -11,7 +11,9 @@ The firmware runs Timer3 in CTC mode at clk/64 with OCR3A = 249, so
 TIMER3_COMPA (vector 34) fires every 1 ms and toggles PB5. Timer4 runs in
 normal mode at clk/1, so TIMER4_OVF (vector 45) fires every 65536 clocks.
 After 20 compares the firmware prints `T34_OK` on USART1 if Timer4 overflowed
-4 or 5 times. Every other vector slot prints `X` and stops.
+exactly 4 times (Timer4 starts after Timer3, so its fifth overflow at
+327680 clocks falls after the 20th compare at 320000). Every other vector
+slot prints `X` and stops.
 
 Rebuild the checked-in ELF and run the integration test:
 

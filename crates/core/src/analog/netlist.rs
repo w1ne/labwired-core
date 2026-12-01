@@ -54,8 +54,8 @@
 //! [`OpAmpModel`] and [`ComparatorModel`] for exactly what it becomes.
 //!
 //! `<source>` is `[dc] <value>`, `SIN(vo va freq [td [theta]])`,
-//! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, `EXP(v1 v2 td1 tau1 td2 tau2)` or
-//! `PWL(t1 v1 [t2 v2 ...])`, spelled as in SPICE. A source that
+//! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, `EXP(v1 v2 td1 tau1 td2 tau2)`,
+//! `PWL(t1 v1 [t2 v2 ...])` or `SFFM(vo va fm mdi fc)`, spelled as in SPICE. A source that
 //! carries a function is driven by the clock, so it cannot also be a routed
 //! input — [`super::adapter`] rejects a manifest that wires one.
 //!
@@ -475,6 +475,27 @@ pub enum Waveform {
     /// points, `v1` before the first point and the last value after the last
     /// point. Times are strictly increasing.
     Pwl(Vec<(f64, f64)>),
+    /// `SFFM(vo va fm mdi fc)`: a single-frequency FM sine,
+    /// `vo + va·sin(2π·fc·t + mdi·sin(2π·fm·t))` for `t > 0` and 0 at
+    /// `t <= 0`.
+    ///
+    /// This is the ngspice-43 and later order, which the native CI
+    /// (ngspice-45) and the browser (ngspice-47) both run. ngspice-42 and
+    /// earlier read the third and fifth values the other way round. Only the
+    /// five-value form is accepted, with `0 <= mdi <= fc/fm`, the range
+    /// ngspice clamps `mdi` into.
+    Sffm {
+        /// Offset, volts or amps.
+        offset: f64,
+        /// Peak amplitude.
+        amplitude: f64,
+        /// Carrier frequency in hertz.
+        carrier: f64,
+        /// Modulation index.
+        index: f64,
+        /// Modulating frequency in hertz.
+        signal: f64,
+    },
 }
 
 impl Waveform {
@@ -527,6 +548,22 @@ impl Waveform {
                 }
             }
             Self::Dc(value) => value,
+            Self::Sffm {
+                offset,
+                amplitude,
+                carrier,
+                index,
+                signal,
+            } => {
+                // ngspice holds the source at 0 until the (zero) delay has
+                // passed, so the operating point sees 0 even when `vo` is not.
+                if t <= 0.0 {
+                    return 0.0;
+                }
+                let tau = 2.0 * core::f64::consts::PI;
+                offset
+                    + amplitude * libm::sin(tau * carrier * t + index * libm::sin(tau * signal * t))
+            }
             Self::Sin {
                 offset,
                 amplitude,
@@ -605,7 +642,9 @@ impl Waveform {
             return false;
         }
         match *self {
-            Self::Dc(_) => false,
+            // Smooth for `t > 0`. ngspice sets no breakpoint at the step
+            // from the operating point to `vo`, so neither does this engine.
+            Self::Dc(_) | Self::Sffm { .. } => false,
             Self::Exp {
                 v1,
                 v2,
@@ -3989,7 +4028,7 @@ fn bind_models(
 }
 
 /// Parse the value part of a `V`/`I` line: `[dc] <value>`, `SIN(...)`,
-/// `PULSE(...)`, `EXP(...)` or `PWL(...)`.
+/// `PULSE(...)`, `EXP(...)`, `PWL(...)` or `SFFM(...)`.
 ///
 /// SPICE allows the argument list to be written with or without commas and
 /// with the parenthesis detached from the keyword (`SIN (0 5 1k)`), so the
@@ -3999,7 +4038,18 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
     let joined = tokens.join(" ");
     let upper = joined.trim().to_ascii_uppercase();
 
-    for keyword in ["SIN", "PULSE", "EXP", "PWL"] {
+    // ngspice-43 changed the `AM` argument list outright: the same deck is a
+    // different waveform on ngspice-42 and on ngspice-43 or later.
+    if let Some(rest) = upper.strip_prefix("AM") {
+        if rest.trim_start().starts_with('(') {
+            return Err(ctx.parse_err(
+                "`AM(...)` is not supported in-core: ngspice-43 changed its argument \
+                 order, so the deck has no single meaning; write the waveform as a \
+                 behavioural source and run it on ngspice",
+            ));
+        }
+    }
+    for keyword in ["SIN", "PULSE", "EXP", "PWL", "SFFM"] {
         let Some(rest) = upper.strip_prefix(keyword) else {
             continue;
         };
@@ -4073,6 +4123,36 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             });
         }
 
+        if keyword == "SFFM" {
+            // SPICE defaults `fm` and `fc` from the `.tran` stop time, which
+            // this engine does not read, so exactly five values are required.
+            // ngspice-42 and earlier read the third and fifth values the other
+            // way round; this follows ngspice-43 and later.
+            if args.len() != 5 {
+                return Err(ctx.parse_err(
+                    "expected `SFFM(vo va fm mdi fc)` (ngspice-43 order) with all five \
+                     values; the SPICE defaults depend on the `.tran` stop time, and the \
+                     delay and phase values are not supported in-core",
+                ));
+            }
+            let (signal, index, carrier) = (args[2], args[3], args[4]);
+            if carrier <= 0.0 || signal <= 0.0 {
+                return Err(ctx.parse_err("SFFM frequencies must be positive"));
+            }
+            // ngspice clamps `mdi` into `0..=fc/fm` with a warning; refuse it
+            // instead of silently changing the deck.
+            if index < 0.0 || index > carrier / signal {
+                return Err(ctx
+                    .parse_err("SFFM needs 0 <= mdi <= fc/fm; ngspice clamps it into that range"));
+            }
+            return Ok(Waveform::Sffm {
+                offset: args[0],
+                amplitude: args[1],
+                carrier,
+                index,
+                signal,
+            });
+        }
         if keyword == "SIN" {
             if args.len() < 3 || args.len() > 5 {
                 return Err(ctx.parse_err("expected `SIN(vo va freq [td [theta]])`"));
@@ -4119,7 +4199,8 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             return Err(ctx.parse_err(format!(
                 "expected `{shape}`, where `<source>` is `[dc] <value>`, \
                  `SIN(vo va freq [td [theta]])`, `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, \
-                 `EXP(v1 v2 td1 tau1 td2 tau2)` or `PWL(t1 v1 [t2 v2 ...])`"
+                 `EXP(v1 v2 td1 tau1 td2 tau2)`, `PWL(t1 v1 [t2 v2 ...])` or \
+                 `SFFM(vo va fm mdi fc)`"
             )))
         }
     };
