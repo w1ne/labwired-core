@@ -856,6 +856,30 @@ fn stm32l031k6_descriptor_carries_the_lqfp32_assignment() {
     assert_eq!(load("stm32l031k6").analog_pins, adc1_map(&pads));
 }
 
+/// STM32F072RBT6 LQFP64 (ST STM32_open_pin_data `STM32F072R(8-B)Tx.xml`):
+/// PA0..PA7 = IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 = IN10..IN15. The F1/F4
+/// map puts the same pads on the same numbers, but the converter is the
+/// CHSELR block, so the descriptor must select the `stm32f0` model.
+#[test]
+fn stm32f072_descriptor_carries_the_lqfp64_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..8).map(|i| (format!("PA{i}"), i)).collect();
+    pads.extend([("PB0".to_string(), 8), ("PB1".to_string(), 9)]);
+    pads.extend((0..6).map(|i| (format!("PC{i}"), 10 + i)));
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    let chip = load("stm32f072");
+    assert_eq!(chip.analog_pins, adc1_map(&pads));
+    let adc1 = chip
+        .peripherals
+        .iter()
+        .find(|p| p.id == "adc1")
+        .expect("stm32f072 declares adc1");
+    assert_eq!(
+        adc1.config.get("profile").and_then(|v| v.as_str()),
+        Some("stm32f0"),
+        "the F0 ADC is the CHSELR block with no ADVREGEN"
+    );
+}
+
 /// STM32H7 single-ended ADC1 inputs every package in this tree bonds (ST
 /// STM32_open_pin_data `STM32H723ZGTx.xml`, `STM32H753ZITx.xml`,
 /// `STM32H735VGTx.xml`): PA6 = INP3, PC4 = INP4, PB1 = INP5, PA7 = INP7,
