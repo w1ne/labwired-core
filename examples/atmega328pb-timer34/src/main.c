@@ -126,9 +126,9 @@ int main(void) {
     }
     __asm__ __volatile__("cli");
 
-    /* 20 ms = 320000 clocks: 4 Timer4 overflows (at 65536 * 1..4) plus at
-     * most one more while the first compare was set up. */
-    usart1_marker(t4_ovf >= 4 && t4_ovf <= 5);
+    /* Timer4 starts after Timer3, so it counts for less than 20 ms =
+     * 320000 clocks: overflows at 65536 * 1..4 only (the 5th is 327680). */
+    usart1_marker(t4_ovf == 4);
     for (;;) {
     }
 }

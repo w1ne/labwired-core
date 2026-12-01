@@ -120,7 +120,7 @@ fn atmega328pb_firmware_drives_and_reads_port_e() {
 /// runs Timer3 in CTC at clk/64 with OCR3A = 249 (a TIMER3_COMPA, vector 34,
 /// every 1 ms, toggling PB5) and Timer4 in normal mode at clk/1 (a
 /// TIMER4_OVF, vector 45, every 65536 clocks). After 20 compares it prints
-/// `T34_OK` if Timer4 overflowed 4 or 5 times. Any other vector prints `X`.
+/// `T34_OK` if Timer4 overflowed exactly 4 times. Any other vector prints `X`.
 #[test]
 fn atmega328pb_firmware_takes_timer3_and_timer4_vectors() {
     let chip = ChipDescriptor::from_file(root().join("configs/chips/atmega328pb.yaml"))
