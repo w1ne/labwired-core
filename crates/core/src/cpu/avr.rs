@@ -1167,7 +1167,7 @@ impl Avr {
             t2_prescale_acc: 0,
             t2_down: false,
             t1: timer1::Timer1::for_model(model),
-            t16: timer345::MegaTimers::default(),
+            t16: timer345::MegaTimers::for_model(model),
             oc: oc_pins::OcState::default(),
             serial_tx: Vec::new(),
             serial_sink: None,
@@ -1239,6 +1239,13 @@ impl Avr {
     #[inline]
     fn is_mega(&self) -> bool {
         matches!(self.model, AvrModel::Atmega1281 | AvrModel::Atmega2560)
+    }
+
+    /// Timer3/Timer4 in `avr/timer345.rs`, with vectors above 31: the mega
+    /// family and the ATmega328PB.
+    #[inline]
+    fn has_timer34(&self) -> bool {
+        self.is_mega() || self.model == AvrModel::Atmega328pb
     }
 
     #[inline]
@@ -1744,6 +1751,12 @@ impl Avr {
             {
                 Ok(self.timer16_read(addr))
             }
+            // ATmega328PB Timer3/Timer4 (`avr/timer345.rs`): no OCRnC.
+            0x0038 | 0x0039 | 0x0071 | 0x0072 | 0x0090..=0x009B | 0x00A0..=0x00AB
+                if self.model == AvrModel::Atmega328pb =>
+            {
+                Ok(self.timer16_read(addr))
+            }
             timer1::ADDR_TIFR1
             | timer1::ADDR_TIMSK1
             | timer1::ADDR_TCCR1A..=0x0082
@@ -1969,6 +1982,12 @@ impl Avr {
             | 0x00A0..=0x00AD
             | 0x0120..=0x012D
                 if self.is_mega() =>
+            {
+                self.timer16_write(addr, value, bus);
+                Ok(())
+            }
+            0x0038 | 0x0039 | 0x0071 | 0x0072 | 0x0090..=0x009B | 0x00A0..=0x00AB
+                if self.model == AvrModel::Atmega328pb =>
             {
                 self.timer16_write(addr, value, bus);
                 Ok(())
@@ -2695,7 +2714,7 @@ impl Avr {
     /// pending. This is also what wakes a sleeping core.
     #[inline]
     fn wake_pending(&self) -> bool {
-        let vectors = if self.is_mega() { !1 } else { 0xFFFF_FFFE };
+        let vectors = if self.has_timer34() { !1 } else { 0xFFFF_FFFE };
         self.flag_i() && self.pending_irq & vectors != 0
     }
 
@@ -2993,7 +3012,7 @@ impl Avr {
         } else {
             self.pending_irq.trailing_zeros()
         };
-        if vec == 0 || vec > 63 || (vec > 31 && !self.is_mega()) {
+        if vec == 0 || vec > 63 || (vec > 31 && !self.has_timer34()) {
             return Ok(false);
         }
         self.pending_irq &= !(1u64 << vec);
@@ -3019,7 +3038,7 @@ impl Avr {
             self.sync_timer2_irq();
         }
         self.timer1_vector_entered(vec);
-        if self.is_mega() {
+        if self.has_timer34() {
             self.timer345_vector_entered(vec);
         }
         if vec == wdt::VEC_WDT && self.wdt.handles(wdt::ADDR_WDTCSR) {
@@ -3375,7 +3394,7 @@ impl Cpu for Avr {
         self.t2_prescale_acc = 0;
         self.t2_down = false;
         self.t1 = timer1::Timer1::for_model(self.model);
-        self.t16 = timer345::MegaTimers::default();
+        self.t16 = timer345::MegaTimers::for_model(self.model);
         self.oc = oc_pins::OcState::default();
         self.serial_tx.clear();
         self.ucsr0a = UCSRA_UDRE;
