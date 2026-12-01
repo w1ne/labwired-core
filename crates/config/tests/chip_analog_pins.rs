@@ -80,6 +80,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32c3_apb_saradc"
                         | "esp32s3_sens"
                         | "imxrt_adc"
+                        | "efr32s2_iadc"
                 ) =>
             {
                 problems.push(format!(
@@ -131,6 +132,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "imxrt_adc");
+        let efr32_iadc = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "efr32s2_iadc");
         let esp32s3_sens = desc
             .peripherals
             .iter()
@@ -321,6 +326,37 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "{chip}: {pad} is not an Apollo4 ADCSE pad (GPIO12..GPIO19)"
                 )),
             }
+        } else if efr32_iadc {
+            // EFR32 Series 2: any GPIO pad reaches the IADC through an analog
+            // bus, selected by SINGLE.PORTPOS/PINPOS. LabWired's channel is
+            // `(port << 4) | pin` with A..D = 0..3 (`channel_for` in
+            // peripherals/efr32/iadc.rs), and the port is a declared
+            // `efr32s2_gpioport`. The package pad set is checked against the
+            // CMSIS GPIO_Px_MASK values by the core's end-to-end test.
+            match efr32_pad_port_and_pin(pad) {
+                Some((port, pin)) => {
+                    let gpio = format!("gpio{}", char::from(b'a' + port));
+                    if !desc
+                        .peripherals
+                        .iter()
+                        .any(|p| p.id == gpio && p.r#type == "efr32s2_gpioport")
+                    {
+                        problems.push(format!(
+                            "{chip}: {pad} is on {gpio}, not a declared Series-2 GPIO port"
+                        ));
+                    }
+                    let expected = (port << 4) | pin;
+                    if *channel != expected {
+                        problems.push(format!(
+                            "{chip}: {pad} names {peripheral} channel {channel}; \
+                             (port << 4) | pin is {expected}"
+                        ));
+                    }
+                }
+                None => problems.push(format!(
+                    "{chip}: {pad} is not a P<A..D><nn> EFR32 pad label"
+                )),
+            }
         } else if imxrt {
             // IMXRT1060RM External Signals table: GPIO_AD_B1_00..10 are
             // ADC1/ADC2 IN5..IN15, GPIO_AD_B1_11 is IN0 on both,
@@ -460,6 +496,18 @@ fn imxrt_pad_adc_inputs(pad: &str) -> Option<Vec<(&'static str, u8)>> {
 const ESP32_ADC1_GPIO: [u8; 8] = [36, 37, 38, 39, 32, 33, 34, 35];
 
 /// `GPIO34` -> 34. Espressif names pads by their GPIO number only.
+/// `PD02` -> `(3, 2)`: Silicon Labs pad labels, port A..D, two-digit pin.
+fn efr32_pad_port_and_pin(pad: &str) -> Option<(u8, u8)> {
+    let rest = pad.strip_prefix('P')?;
+    let port = rest.chars().next()?;
+    let digits = &rest[1..];
+    if !('A'..='D').contains(&port) || digits.len() != 2 {
+        return None;
+    }
+    let pin: u8 = digits.parse().ok()?;
+    (pin < 16).then_some((port as u8 - b'A', pin))
+}
+
 fn esp_gpio_number(pad: &str) -> Option<u8> {
     let digits = pad.strip_prefix("GPIO")?;
     if digits.is_empty()
@@ -633,6 +681,33 @@ fn ra_validation_rejects_bad_models_ports_channels_and_pads() {
         .find(|p| p.id == "adc0")
         .unwrap()
         .r#type = "uart".into();
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
+fn efr32_validation_rejects_bad_pads_ports_and_channels() {
+    let original = load("efr32mg26");
+    assert_eq!(
+        original.analog_pins.len(),
+        28,
+        "IM48: PA0-7, PB0-3, PC0-9, PD0-5"
+    );
+    for bad_pad in ["PD2", "PE02", "PD002", "D02", "PD16"] {
+        let mut desc = original.clone();
+        let mapping = desc.analog_pins.remove("PD02").unwrap();
+        desc.analog_pins.insert(bad_pad.to_string(), mapping);
+        assert!(
+            !analog_pin_problems("bad", &desc).is_empty(),
+            "accepted {bad_pad}"
+        );
+    }
+    // PD02 is (3 << 4) | 2 = 50; the pin number alone is the classic slip.
+    let mut desc = original.clone();
+    desc.analog_pins.get_mut("PD02").unwrap().channel = 2;
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+    // A pad whose port is not declared.
+    let mut desc = original.clone();
+    desc.peripherals.retain(|p| p.id != "gpiod");
     assert!(!analog_pin_problems("bad", &desc).is_empty());
 }
 
