@@ -536,6 +536,22 @@ jobs:
       - name: One source for `-Tlink.x`
         run: python3 scripts/ci/linker_script_single_source.py --check
 
+      # LabWired V3 sprawl freeze. A new part is a YAML part-pack descriptor
+      # over generic primitives (in private labwired-ip), never a hand-written
+      # model in crates/core/src/peripherals/components/. The allowlist holds
+      # the legacy models pending Phase 2 migration, and may only shrink: a
+      # listed file that no longer exists also fails. Pure bash, no
+      # toolchain, sub-second, so it sits before the Rust install.
+      - name: No new part-specific component models
+        run: bash scripts/check-component-sprawl.sh --base "${{ github.event.pull_request.base.sha || 'HEAD' }}"
+
+      # [V3-IP-MOAT] Flex/device models are the proprietary moat and live in
+      # private w1ne/labwired-ip. Public core may edit or delete its existing
+      # configs/devices/*.yaml and analog_ngspice fixtures, never add one: the
+      # inventory may only shrink, checked against the PR base as well.
+      - name: "[V3-IP-MOAT] No new public device/Flex models or SPICE fixtures"
+        run: bash scripts/check-ip-moat.sh --base "${{ github.event.pull_request.base.sha || 'HEAD' }}"
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.95.0
         with:
