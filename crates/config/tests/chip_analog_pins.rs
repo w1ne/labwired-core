@@ -495,19 +495,19 @@ fn imxrt_pad_adc_inputs(pad: &str) -> Option<Vec<(&'static str, u8)>> {
 /// Classic ESP32 SAR ADC1 CH0..CH7 pads, in channel order.
 const ESP32_ADC1_GPIO: [u8; 8] = [36, 37, 38, 39, 32, 33, 34, 35];
 
-/// `GPIO34` -> 34. Espressif names pads by their GPIO number only.
 /// `PD02` -> `(3, 2)`: Silicon Labs pad labels, port A..D, two-digit pin.
 fn efr32_pad_port_and_pin(pad: &str) -> Option<(u8, u8)> {
-    let rest = pad.strip_prefix('P')?;
-    let port = rest.chars().next()?;
-    let digits = &rest[1..];
-    if !('A'..='D').contains(&port) || digits.len() != 2 {
+    let &[b'P', port @ b'A'..=b'D', tens, ones] = pad.as_bytes() else {
+        return None;
+    };
+    if !tens.is_ascii_digit() || !ones.is_ascii_digit() {
         return None;
     }
-    let pin: u8 = digits.parse().ok()?;
-    (pin < 16).then_some((port as u8 - b'A', pin))
+    let pin = (tens - b'0') * 10 + (ones - b'0');
+    (pin < 16).then_some((port - b'A', pin))
 }
 
+/// `GPIO34` -> 34. Espressif names pads by their GPIO number only.
 fn esp_gpio_number(pad: &str) -> Option<u8> {
     let digits = pad.strip_prefix("GPIO")?;
     if digits.is_empty()
@@ -692,7 +692,7 @@ fn efr32_validation_rejects_bad_pads_ports_and_channels() {
         28,
         "IM48: PA0-7, PB0-3, PC0-9, PD0-5"
     );
-    for bad_pad in ["PD2", "PE02", "PD002", "D02", "PD16"] {
+    for bad_pad in ["PD2", "PE02", "PD002", "D02", "PD16", "PD+1", "PÄ02"] {
         let mut desc = original.clone();
         let mapping = desc.analog_pins.remove("PD02").unwrap();
         desc.analog_pins.insert(bad_pad.to_string(), mapping);
