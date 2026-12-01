@@ -13,4 +13,11 @@ workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/rp2040/Cargo.toml
 workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
-    Finished `release` profile [optimized + debuginfo] target(s) in 0.27s
+ Downloading crates ...
+  Downloaded panic-halt v0.2.0
+  Downloaded cortex-m-rt v0.7.5
+  Downloaded cortex-m-rt-macros v0.7.5
+   Compiling cortex-m-rt v0.7.5
+   Compiling firmware-stm32f746-smoke v0.1.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/firmware-stm32f746-smoke)
+   Compiling panic-halt v0.2.0
+    Finished `release` profile [optimized + debuginfo] target(s) in 2.87s

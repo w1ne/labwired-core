@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 6009334,
-  "cycles": 3499336,
-  "instructions": 6009334,
+  "steps_executed": 6000000,
+  "cycles": 6000000,
+  "instructions": 6000000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -13,7 +13,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 6009334
+      "value": 6000000
     }
   },
   "limits": {
@@ -153,6 +153,10 @@
     "primask": false,
     "pending_exceptions": 0,
     "pending_exceptions_hi": [
+      0,
+      0,
+      0,
+      0,
       0,
       0,
       0
@@ -621,7 +625,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 3499336,
+    "now_cycle": 6000000,
     "channels": [
       {
         "ch": 0,
@@ -1284,9 +1288,9 @@
     "heap_top": 537395200
   },
   "metrics": {
-    "cycles": 3499336,
-    "instructions": 6009334,
-    "steps_executed": 6009334,
+    "cycles": 6000000,
+    "instructions": 6000000,
+    "steps_executed": 6000000,
     "memory_reads": 15232,
     "memory_writes": 2570,
     "peripheral_accesses": 268488,
@@ -1294,7 +1298,7 @@
     "pc_samples": [
       {
         "pc": 134251962,
-        "count": 9841,
+        "count": 19609,
         "symbol": "firmware_nucleo_f767zi_smoke::__cortex_m_rt_main"
       },
       {

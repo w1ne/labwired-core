@@ -13,8 +13,8 @@
     "pass_depth_unknown": 0,
     "pass_claimed_peripherals_total": 1711,
     "pass_claimed_peripherals_median": 4,
-    "median_elapsed_ms": 1897,
-    "median_elapsed_seconds": 1.897,
+    "median_elapsed_ms": 1903,
+    "median_elapsed_seconds": 1.903,
     "threshold_seconds": 3600,
     "threshold_met": 231,
     "descriptors_present": 245,
@@ -5474,7 +5474,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 6009334,
+        "instructions": 6000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -5483,24 +5483,26 @@
       "script": "examples/renode-onboarding/nucleo_f767zi-smoke.yaml",
       "system": "configs/systems/onboarding/nucleo_f767zi.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:06Z",
-      "finished_at_utc": "2026-11-19T17:56:08Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-01T14:13:25Z",
+      "finished_at_utc": "2026-12-01T14:13:28Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2379,
+      "elapsed_ms": 2970,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.371,
-        "build_firmware": 0.784,
-        "run_smoke": 1.151
+        "build_cli": 0.403,
+        "build_firmware": 1.934,
+        "run_smoke": 0.59
       },
       "stages_ms": {
-        "build_cli": 371,
-        "build_firmware": 784,
-        "run_smoke": 1151
+        "build_cli": 403,
+        "build_firmware": 1934,
+        "run_smoke": 590
       },
       "_artifact_path": "nucleo_f767zi",
       "zero_answering_windows": [],
@@ -9718,24 +9720,26 @@
       "script": "examples/renode-onboarding/stm32f429-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f429.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:23Z",
-      "finished_at_utc": "2026-11-19T17:59:24Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1307,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-01T14:13:30Z",
+      "finished_at_utc": "2026-12-01T14:13:33Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3286,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.344,
-        "build_firmware": 0.346,
-        "run_smoke": 0.568
+        "build_cli": 0.385,
+        "build_firmware": 2.337,
+        "run_smoke": 0.52
       },
       "stages_ms": {
-        "build_cli": 344,
-        "build_firmware": 346,
-        "run_smoke": 568
+        "build_cli": 385,
+        "build_firmware": 2337,
+        "run_smoke": 520
       },
       "_artifact_path": "stm32f429",
       "zero_answering_windows": [],
@@ -9847,7 +9851,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 8006000,
+        "instructions": 8000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -9856,24 +9860,26 @@
       "script": "examples/renode-onboarding/stm32f746-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f746.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:33Z",
-      "finished_at_utc": "2026-11-19T17:59:39Z",
-      "elapsed_seconds": 7,
-      "elapsed_ms": 6153,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-01T14:09:09Z",
+      "finished_at_utc": "2026-12-01T14:13:08Z",
+      "elapsed_seconds": 239,
+      "elapsed_ms": 238467,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.598,
-        "build_firmware": 1.936,
-        "run_smoke": 2.573
+        "build_cli": 234.514,
+        "build_firmware": 2.938,
+        "run_smoke": 0.975
       },
       "stages_ms": {
-        "build_cli": 1598,
-        "build_firmware": 1936,
-        "run_smoke": 2573
+        "build_cli": 234514,
+        "build_firmware": 2938,
+        "run_smoke": 975
       },
       "_artifact_path": "stm32f746",
       "zero_answering_windows": [],
@@ -9895,7 +9901,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 8004340,
+        "instructions": 8000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -9904,24 +9910,26 @@
       "script": "examples/renode-onboarding/stm32f777-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f777.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:39Z",
-      "finished_at_utc": "2026-11-19T17:59:42Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2469,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-01T14:13:20Z",
+      "finished_at_utc": "2026-12-01T14:13:23Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3110,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.484,
-        "build_firmware": 0.981,
-        "run_smoke": 0.956
+        "build_cli": 0.353,
+        "build_firmware": 1.831,
+        "run_smoke": 0.89
       },
       "stages_ms": {
-        "build_cli": 484,
-        "build_firmware": 981,
-        "run_smoke": 956
+        "build_cli": 353,
+        "build_firmware": 1831,
+        "run_smoke": 890
       },
       "_artifact_path": "stm32f777",
       "zero_answering_windows": [],
@@ -9943,7 +9951,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 6002828,
+        "instructions": 6000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -9952,24 +9960,26 @@
       "script": "examples/renode-onboarding/stm32f7_discovery-bb-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f7_discovery-bb.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:42Z",
-      "finished_at_utc": "2026-11-19T17:59:44Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1567,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-01T14:13:14Z",
+      "finished_at_utc": "2026-12-01T14:13:17Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3813,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.429,
-        "build_firmware": 0.521,
-        "run_smoke": 0.567
+        "build_cli": 0.723,
+        "build_firmware": 1.342,
+        "run_smoke": 1.701
       },
       "stages_ms": {
-        "build_cli": 429,
-        "build_firmware": 521,
-        "run_smoke": 567
+        "build_cli": 723,
+        "build_firmware": 1342,
+        "run_smoke": 1701
       },
       "_artifact_path": "stm32f7_discovery-bb",
       "zero_answering_windows": [],
