@@ -338,7 +338,7 @@ fn bench(
 }
 
 #[test]
-fn wb55_g4_and_l031_boards_solve_generic_decks_and_convert() {
+fn wb55_g4_l031_and_f072_boards_solve_generic_decks_and_convert() {
     let expected_diode_v = diode_load_line_voltage();
     for board in BOARDS {
         let name = board.profile;
@@ -422,9 +422,10 @@ fn wb55_g4_and_l031_boards_solve_generic_decks_and_convert() {
 }
 
 /// The diode moves to a pad the default deck does not use. PB0 is ADC1_IN15
-/// on the G431 and ADC_IN8 on the L031; PC0 is ADC_IN10 on the F072; PA8 is ADC1_IN15 on the WB55; PB14 is
-/// ADC1_IN5 on the G474. The solved voltage must arrive on that channel, and
-/// the channel PA1 used before must no longer carry it.
+/// on the G431 and ADC_IN8 on the L031; PA8 is ADC1_IN15 on the WB55; PB14 is
+/// ADC1_IN5 on the G474; PC0 is ADC_IN10 on the F072. The solved voltage must
+/// arrive on that channel, and the channel PA1 used before must no longer
+/// carry it.
 #[test]
 fn a_rerouted_diode_converts_on_the_channel_each_descriptor_names() {
     let expected_diode_v = diode_load_line_voltage();
