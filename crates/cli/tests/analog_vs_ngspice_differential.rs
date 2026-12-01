@@ -952,12 +952,13 @@ const DIFFERENTIALS: &[Differential] = &[
     },
     Differential {
         name: "frequency-modulated sine into an RC",
-        // A 2 kHz carrier swept by a 250 Hz signal with index 3: the RC
+        // A 2 kHz carrier swept by a 250 Hz signal with index 3, in the
+        // ngspice-43 order `SFFM(vo va fm mdi fc)`; the RC
         // passes the low instantaneous frequencies and cuts the high ones,
         // so a dropped offset, a swapped carrier and signal, or an index
         // applied to the wrong sine reshapes the envelope at `out`.
         deck: "* SFFM into a 10 us RC: SFFM + R + C\n\
-               Vin in 0 SFFM(0.5 2 2k 3 250)\n\
+               Vin in 0 SFFM(0.5 2 250 3 2k)\n\
                R1 in out 1k\n\
                C1 out 0 10n\n",
         node: "out",
@@ -1086,6 +1087,21 @@ fn ngspice_binary_available() -> bool {
     )
 }
 
+/// Major release of the `ngspice` binary on PATH, from its `-v` banner
+/// (`** ngspice-45.2 : ...`).
+fn ngspice_major() -> Option<u32> {
+    let output = Command::new("ngspice").arg("-v").output().ok()?;
+    let banner = String::from_utf8_lossy(&output.stdout);
+    let rest = &banner[banner.find("ngspice-")? + "ngspice-".len()..];
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// ngspice-43 swapped the third and fifth `SFFM` values. The in-core engine
+/// follows ngspice-43 and later, so an SFFM row only means something against
+/// those releases.
+const SFFM_ORDER_SINCE: u32 = 43;
+
 #[test]
 fn required_ngspice_reference_cannot_be_skipped() {
     assert_eq!(backend_availability(false, "libngspice", false), Ok(false));
@@ -1114,7 +1130,21 @@ fn nonlinear_devices_match_ngspice_on_the_same_deck() {
         return;
     }
 
+    let major = ngspice_major();
     for case in DIFFERENTIALS {
+        if case.deck.contains("SFFM(") && major.is_none_or(|major| major < SFFM_ORDER_SINCE) {
+            assert!(
+                std::env::var_os("LABWIRED_REQUIRE_NGSPICE").is_none(),
+                "{}: LABWIRED_REQUIRE_NGSPICE is set, but ngspice {major:?} predates the \
+                 ngspice-{SFFM_ORDER_SINCE} SFFM order this row checks",
+                case.name
+            );
+            eprintln!(
+                "SKIP {}: ngspice {major:?} reads SFFM in the pre-{SFFM_ORDER_SINCE} order",
+                case.name
+            );
+            continue;
+        }
         let ours = in_core_series(case);
         let theirs = ngspice_series(case);
         assert!(
