@@ -32,3 +32,10 @@ The machine-run test is `crates/core/tests/samd/pybadge_firmware.rs`.
   descriptor does not model that mapping.
 - Display (ST7735 over SERCOM4 SPI), button shift register, NeoPixels' timing
   against firmware, QSPI and USB are not exercised here.
+
+## Analog inputs
+
+The generic deck `examples/metro-m4/analog-ntc-diode-system.yaml` drives PA2
+(A0), PB8 (A2) and PB4 (the light-sensor pad, A7) through the descriptor's
+`analog_pins:` map into ADC0/ADC1. Proof:
+`cargo test -p labwired-core --test analog pybadge_ntc_diode_divider`.

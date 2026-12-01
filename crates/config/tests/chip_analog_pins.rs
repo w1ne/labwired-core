@@ -74,6 +74,8 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "ra_adc12"
                         | "rp2040_adc"
                         | "samd21_adc"
+                        | "samd51_adc"
+                        | "apollo4_adc"
                         | "esp32_sar_adc"
                         | "esp32c3_apb_saradc"
                         | "esp32s3_sens"
@@ -108,6 +110,14 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "samd21_adc");
+        let samd51 = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "samd51_adc");
+        let apollo4 = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "apollo4_adc");
         let esp32_sar = desc
             .peripherals
             .iter()
@@ -293,18 +303,37 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "{chip}: {pad} is not a GP<n> pad label (the RP2040/RP2350A pinout form)"
                 )),
             }
-        } else if samd21 {
-            // SAMD21 pads are `PA<n>` / `PB<n>` and the two PORT groups are
-            // declared as `gpio_a` / `gpio_b` (one LabWired port is one PORT
-            // GROUP, not one package bank). The AINn input number is checked
-            // against the CMSIS table by the core's end-to-end test; here the
-            // label, the owning port and the 20-input window are structural.
-            if u64::from(*channel) >= 20 {
+        } else if apollo4 {
+            // Apollo4 Plus Programmer's Guide Table 48: ADCSE0..7 are pads
+            // GPIO19..GPIO12, so the channel is 19 minus the pad number.
+            match esp_gpio_number(pad) {
+                Some(n @ 12..=19) if u64::from(*channel) == u64::from(19 - n) => {}
+                Some(n @ 12..=19) => problems.push(format!(
+                    "{chip}: {pad} names channel {channel}; GPIO{n} is ADCSE{}",
+                    19 - n
+                )),
+                _ => problems.push(format!(
+                    "{chip}: {pad} is not an Apollo4 ADCSE pad (GPIO12..GPIO19)"
+                )),
+            }
+        } else if samd21 || samd51 {
+            // SAM D pads are `PA<n>` / `PB<n>`; one LabWired port is one PORT
+            // GROUP, not one package bank. The SAMD21 descriptor declares the
+            // groups as `gpio_a` / `gpio_b`, the SAMD51 one as `porta` /
+            // `portb`. The AINn input number is checked against the ATDF/CMSIS
+            // table by the core's end-to-end tests; here the label, the owning
+            // port and the AIN window (20 on the D21, 16 per D51 ADC) are
+            // structural.
+            let ain_count = if samd51 { 16 } else { 20 };
+            if u64::from(*channel) >= ain_count {
                 problems.push(format!(
-                    "{chip}: {pad} is outside {peripheral}'s 20 AIN inputs"
+                    "{chip}: {pad} is outside {peripheral}'s {ain_count} AIN inputs"
                 ));
             }
-            match samd21_pad_port_and_bit(pad) {
+            let port_prefix = if samd51 { "port" } else { "gpio_" };
+            match samd21_pad_port_and_bit(pad)
+                .map(|(port, bit)| (port.replacen("gpio_", port_prefix, 1), bit))
+            {
                 Some((port, bit)) => match desc
                     .peripherals
                     .iter()
@@ -322,11 +351,11 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         }
                     }
                     None => problems.push(format!(
-                        "{chip}: {pad} is on {port}, not a declared SAMD21 GPIO"
+                        "{chip}: {pad} is on {port}, not a declared SAM D GPIO"
                     )),
                 },
                 None => problems.push(format!(
-                    "{chip}: {pad} is not a P<A|B><bit> SAMD21 pad label"
+                    "{chip}: {pad} is not a P<A|B><bit> SAM D pad label"
                 )),
             }
         } else {
