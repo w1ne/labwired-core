@@ -51,8 +51,11 @@ fn write_one_register(data_addr: u16, model: AvrModel) -> bool {
             data_addr,
             0x20 | 0x23 | 0x26 | 0x29 | 0x2C | 0x2F | 0x32 | 0x35..=0x37 | 0x3B | 0x3C
         )
-    } else if matches!(model, AvrModel::Atmega16m1 | AvrModel::Atmega64m1) {
-        // The M1 parts add PINE at 0x2C.
+    } else if matches!(
+        model,
+        AvrModel::Atmega328pb | AvrModel::Atmega16m1 | AvrModel::Atmega64m1
+    ) {
+        // The M1 parts and the ATmega328PB add PINE at 0x2C.
         matches!(
             data_addr,
             0x23 | 0x26 | 0x29 | 0x2C | 0x35..=0x37 | 0x3B | 0x3C
