@@ -1342,7 +1342,6 @@ impl Avr {
             // The megaAVR x8 family (48/88/168/328) and ATtiny48/88 share one
             // register summary: PINB/DDRB/PORTB..PIND/DDRD/PORTD at 0x23..0x2B.
             AvrModel::Atmega328p
-            | AvrModel::Atmega328pb
             | AvrModel::Atmega168
             | AvrModel::Atmega88
             | AvrModel::Atmega48
@@ -1351,8 +1350,9 @@ impl Avr {
             | AvrModel::Attiny88 => {
                 matches!(addr, AVR_PINB | AVR_PINC | AVR_PIND)
             }
-            // ATmega16M1/64M1 add PINE/DDRE/PORTE at 0x2C..0x2E.
-            AvrModel::Atmega16m1 | AvrModel::Atmega64m1 => {
+            // ATmega16M1/64M1 add PINE/DDRE/PORTE at 0x2C..0x2E. So does the
+            // ATmega328PB (DS40001906C §17.4.11-13: PE0..PE3 only).
+            AvrModel::Atmega328pb | AvrModel::Atmega16m1 | AvrModel::Atmega64m1 => {
                 matches!(addr, AVR_PINB | AVR_PINC | AVR_PIND | 0x002C)
             }
             AvrModel::Atmega1281 | AvrModel::Atmega2560 => MEGA2560_PIN_ADDRS.contains(&addr),
@@ -1436,14 +1436,15 @@ impl Avr {
     fn is_port_reg(&self, addr: u16) -> bool {
         match self.model {
             AvrModel::Atmega328p
-            | AvrModel::Atmega328pb
             | AvrModel::Atmega168
             | AvrModel::Atmega88
             | AvrModel::Atmega48
             | AvrModel::At90usb162
             | AvrModel::Attiny48
             | AvrModel::Attiny88 => (AVR_PINB..=AVR_PIND + 2).contains(&addr),
-            AvrModel::Atmega16m1 | AvrModel::Atmega64m1 => (AVR_PINB..=0x002E).contains(&addr),
+            AvrModel::Atmega328pb | AvrModel::Atmega16m1 | AvrModel::Atmega64m1 => {
+                (AVR_PINB..=0x002E).contains(&addr)
+            }
             AvrModel::Atmega1281 | AvrModel::Atmega2560 => {
                 (0x20..=0x34).contains(&addr) || (0x100..=0x10B).contains(&addr)
             }
@@ -4923,6 +4924,71 @@ mod tests {
         let mut p = Avr::for_chip_name("atmega328p");
         p.data_write(0xCE, b'X', &mut rx_bus).unwrap();
         assert!(p.serial_tx.is_empty());
+    }
+
+    /// ATmega328PB PORTE (DS40001906C §17.4.11-13): PINE/DDRE/PORTE at
+    /// 0x2C..0x2E reach the `porte` window of the shipped chip config, PINE
+    /// is write-one-to-toggle, SBI/CBI reach it, and inputs read the pad.
+    /// The 328P has no port E.
+    #[test]
+    fn atmega328pb_porte_drives_and_reads_the_porte_window() {
+        use crate::bus::SystemBus;
+        use labwired_config::{ChipDescriptor, SystemManifest};
+
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let chip_path = root.join("configs/chips/atmega328pb.yaml");
+        let chip = ChipDescriptor::from_file(&chip_path).expect("atmega328pb config");
+        let manifest = SystemManifest {
+            max_peripheral_tick_interval: None,
+            cosim_models: Vec::new(),
+            motor_models: Vec::new(),
+            walk_deleted: Some(false),
+            schema_version: "1.0".to_string(),
+            name: "atmega328pb-porte".to_string(),
+            chip: chip_path.to_string_lossy().to_string(),
+            cpu_hz: Some(16_000_000),
+            external_devices: Vec::new(),
+            board_io: Vec::new(),
+            debug_uart: None,
+            wifi_ap: None,
+            peripherals: Vec::new(),
+            parts: Default::default(),
+            memory_overrides: Default::default(),
+        };
+        let mut bus = SystemBus::from_config(&chip, &manifest).expect("PB bus");
+        let porte = AVR_IO_MIRROR_BASE + 0x2C;
+        assert!(bus.has_mmio_window(porte), "PORTE window must be mapped");
+
+        let mut cpu = Avr::for_chip_name("ATmega328PB-AU");
+        // SBI DDRE,2; SBI PORTE,2; SBI PINE,2 (toggle PE2 low); SBI PINE,2.
+        cpu.load_words(0, &[0x9A6A, 0x9A72, 0x9A62, 0x9A62, 0xCFFF]);
+        let cfg = SimulationConfig::default();
+        cpu.step(&mut bus, &[], &cfg).unwrap();
+        assert_eq!(bus.read_u8(porte + 1).unwrap(), 0x04, "DDRE mirror");
+        cpu.step(&mut bus, &[], &cfg).unwrap();
+        assert_eq!(bus.read_u8(porte + 2).unwrap(), 0x04, "PORTE mirror");
+        assert_eq!(cpu.data_read(0x2C, &bus).unwrap() & 0x04, 0x04);
+        cpu.step(&mut bus, &[], &cfg).unwrap();
+        assert_eq!(bus.read_u8(porte + 2).unwrap(), 0x00, "PINE toggle");
+        assert_eq!(cpu.data_read(0x2C, &bus).unwrap() & 0x04, 0x00);
+        cpu.step(&mut bus, &[], &cfg).unwrap();
+        assert_eq!(bus.read_u8(porte + 2).unwrap(), 0x04, "PINE toggle back");
+
+        // PE3 is an input: PINE reads the externally driven pad level.
+        let pe = bus.find_peripheral_index_by_name("porte").expect("porte");
+        for level in [true, false] {
+            assert!(bus.peripherals[pe].dev.set_gpio_input(3, level));
+            let bit = cpu.data_read(0x2C, &bus).unwrap() & 0x08;
+            assert_eq!(bit != 0, level, "PINE3 reads PE3 = {level}");
+        }
+        // Only PE0..PE3 exist on the port.
+        assert!(!bus.peripherals[pe].dev.set_gpio_input(4, true));
+
+        // The 328P has no port E: PORTE is not mirrored there.
+        let mut p = Avr::for_chip_name("atmega328p");
+        let mut mock = MockBus::new();
+        p.data_write(0x2E, 0x04, &mut mock).unwrap();
+        assert_eq!(mock.read_u8(AVR_IO_MIRROR_BASE + 0x2E).unwrap(), 0x00);
     }
 
     #[test]

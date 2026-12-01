@@ -54,6 +54,68 @@ fn atmega328pb_firmware_uses_usart1_and_drives_pb5() {
     );
 }
 
+/// PB-only port E (DS40001906C §17.4.11-13). The firmware makes PE0/PE1
+/// outputs, sets PE0 through PORTE and PE1 through the PINE write-one toggle,
+/// reads both back through PINE, prints `PE_OK` on USART1, then copies the PE3
+/// input pad to PB5 with SBIS PINE,3.
+#[test]
+fn atmega328pb_firmware_drives_and_reads_port_e() {
+    let chip = ChipDescriptor::from_file(root().join("configs/chips/atmega328pb.yaml"))
+        .expect("load ATmega328PB chip descriptor");
+    let bus =
+        SystemBus::from_config(&chip, &SystemManifest::default()).expect("build ATmega328PB bus");
+    let elf = std::fs::read(root().join("tests/fixtures/avr/atmega328pb-porte.elf"))
+        .expect("missing compiled ATmega328PB PORTE ELF");
+    let image = labwired_loader::load_elf_bytes(&elf).expect("parse AVR-GCC ELF");
+    let mut cpu = Avr::for_chip_name(&chip.name);
+    assert_eq!(cpu.model, AvrModel::Atmega328pb);
+    cpu.load_program_image(&image);
+    let serial = Arc::new(Mutex::new(Vec::new()));
+    cpu.set_serial_sink(Arc::clone(&serial));
+    let mut machine = Machine::new(cpu, bus);
+    let portb = machine
+        .bus
+        .find_peripheral_index_by_name("portb")
+        .expect("portb");
+    let porte = machine
+        .bus
+        .find_peripheral_index_by_name("porte")
+        .expect("porte");
+
+    let expected = b"PE_OK\n";
+    for _ in 0..100_000 {
+        machine.step().expect("step ATmega328PB PORTE ELF");
+        if serial
+            .lock()
+            .unwrap()
+            .windows(expected.len())
+            .any(|window| window == expected)
+        {
+            break;
+        }
+    }
+    assert_eq!(
+        String::from_utf8_lossy(&serial.lock().unwrap()).trim_end(),
+        "PE_OK"
+    );
+    let pe = &machine.bus.peripherals[porte].dev;
+    assert_eq!(pe.read_gpio_output(0), Some(true), "PE0 set through PORTE");
+    assert_eq!(pe.read_gpio_output(1), Some(true), "PE1 set through PINE");
+
+    // PB5 follows the PE3 input pad in both directions.
+    for level in [true, false, true] {
+        assert!(machine.bus.peripherals[porte].dev.set_gpio_input(3, level));
+        for _ in 0..50 {
+            machine.step().expect("step PE3 follower");
+        }
+        assert_eq!(
+            machine.bus.peripherals[portb].dev.read_gpio_output(5),
+            Some(level),
+            "PB5 follows PE3 = {level}"
+        );
+    }
+}
+
 /// Run a stock Arduino AVR core ELF on the ATmega328PB model. Returns the
 /// captured console text and the CPU cycle count at each PB5 rising edge.
 fn run_arduino_sketch(elf: &str) -> (String, Vec<u64>) {
