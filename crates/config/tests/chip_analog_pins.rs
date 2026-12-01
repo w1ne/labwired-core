@@ -79,6 +79,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32_sar_adc"
                         | "esp32c3_apb_saradc"
                         | "esp32s3_sens"
+                        | "imxrt_adc"
                 ) =>
             {
                 problems.push(format!(
@@ -126,6 +127,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "esp32c3_apb_saradc");
+        let imxrt = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "imxrt_adc");
         let esp32s3_sens = desc
             .peripherals
             .iter()
@@ -316,6 +321,21 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "{chip}: {pad} is not an Apollo4 ADCSE pad (GPIO12..GPIO19)"
                 )),
             }
+        } else if imxrt {
+            // IMXRT1060RM External Signals table: GPIO_AD_B1_00..10 are
+            // ADC1/ADC2 IN5..IN15, GPIO_AD_B1_11 is IN0 on both,
+            // GPIO_AD_B0_12..15 are ADC1-only IN1..IN4 and GPIO_AD_B1_12..15
+            // ADC2-only IN1..IN4. A pad wired to both converters may name
+            // either one.
+            match imxrt_pad_adc_inputs(pad) {
+                Some(inputs) if inputs.contains(&(peripheral.as_str(), *channel)) => {}
+                Some(inputs) => problems.push(format!(
+                    "{chip}: {pad} names {peripheral} IN{channel}; the pad is {inputs:?}"
+                )),
+                None => problems.push(format!(
+                    "{chip}: {pad} is not an i.MX RT GPIO_AD_B<0|1>_<nn> ADC pad"
+                )),
+            }
         } else if samd21 || samd51 {
             // SAM D pads are `PA<n>` / `PB<n>`; one LabWired port is one PORT
             // GROUP, not one package bank. The SAMD21 descriptor declares the
@@ -415,6 +435,23 @@ fn esp32c3_family_adc1_gpio(chip_name: &str) -> Option<&'static [u8]> {
         "esp32c3" | "esp32c6" | "esp32c6fh4" => Some(&[0, 1, 2, 3, 4]),
         "esp32c5" => Some(&[1, 2, 3, 4, 5]),
         "esp32c61" => Some(&[1, 3, 4, 5]),
+        _ => None,
+    }
+}
+
+/// `GPIO_AD_B1_02` -> the (converter, input) pairs IMXRT1060RM wires it to.
+fn imxrt_pad_adc_inputs(pad: &str) -> Option<Vec<(&'static str, u8)>> {
+    let rest = pad.strip_prefix("GPIO_AD_B")?;
+    let (bank, index) = rest.split_once('_')?;
+    if index.len() != 2 || !index.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n: u8 = index.parse().ok()?;
+    match (bank, n) {
+        ("1", 0..=10) => Some(vec![("adc1", n + 5), ("adc2", n + 5)]),
+        ("1", 11) => Some(vec![("adc1", 0), ("adc2", 0)]),
+        ("1", 12..=15) => Some(vec![("adc2", n - 11)]),
+        ("0", 12..=15) => Some(vec![("adc1", n - 11)]),
         _ => None,
     }
 }
@@ -1122,6 +1159,55 @@ fn esp32_validation_rejects_bad_pads_channels_and_types() {
     desc.peripherals
         .iter_mut()
         .find(|p| p.id == "sens_sar_adc")
+        .unwrap()
+        .r#type = "uart".into();
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
+fn imxrt_validation_rejects_bad_pads_converters_and_inputs() {
+    let original = load("mimxrt1062-teensy41");
+    assert!(analog_pin_problems("mimxrt1062-teensy41", &original).is_empty());
+    assert_eq!(original.analog_pins.len(), 18, "Teensy 4.1 A0..A17");
+    for bad_pad in [
+        "GPIO_AD_B1_2",
+        "GPIO_AD_B2_02",
+        "GPIO_AD_B0_02",
+        "GPIO_B1_02",
+        "A0",
+        "GPIO_AD_B1_16",
+    ] {
+        let mut desc = original.clone();
+        let mapping = desc.analog_pins.remove("GPIO_AD_B1_02").unwrap();
+        desc.analog_pins.insert(bad_pad.to_string(), mapping);
+        assert!(
+            !analog_pin_problems("bad", &desc).is_empty(),
+            "accepted {bad_pad}"
+        );
+    }
+    // A0 (GPIO_AD_B1_02) is IN7; IN8 is A1's input.
+    let mut desc = original.clone();
+    desc.analog_pins.get_mut("GPIO_AD_B1_02").unwrap().channel = 8;
+    desc.analog_pins.get_mut("GPIO_AD_B1_03").unwrap().channel = 7;
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+    // GPIO_AD_B1_14 (A12) is wired to ADC2 only.
+    let mut desc = original.clone();
+    desc.analog_pins
+        .get_mut("GPIO_AD_B1_14")
+        .unwrap()
+        .peripheral = "adc1".into();
+    assert!(!analog_pin_problems("bad", &desc).is_empty());
+    // A pad on both converters may name ADC2.
+    let mut desc = original.clone();
+    desc.analog_pins
+        .get_mut("GPIO_AD_B1_02")
+        .unwrap()
+        .peripheral = "adc2".into();
+    assert!(analog_pin_problems("ok", &desc).is_empty());
+    let mut desc = original.clone();
+    desc.peripherals
+        .iter_mut()
+        .find(|p| p.id == "adc1")
         .unwrap()
         .r#type = "uart".into();
     assert!(!analog_pin_problems("bad", &desc).is_empty());
