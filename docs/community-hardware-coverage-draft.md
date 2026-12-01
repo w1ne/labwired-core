@@ -363,6 +363,41 @@ The mask ROM, flash-cache/MMU boot, UART baud timing and RX, general IO_MUX,
 USB OTG, Wi-Fi, PSRAM controller, ADC, buttons, and board power remain outside
 this profile. The USB-UART bridge is represented by the host-console endpoint.
 
+### LilyGO T-Display (ESP32, 4 MB [Q224])
+
+This is board depth for the **ESP32-family rank 1** target and the first
+classic-ESP32 (LX6) board with an onboard display. LilyGO's store listed the
+4 MB [Q224] variant as available at USD 8.04 on 2026-12-01. The smoke sends
+ST7789 commands and three RGB565 blocks on SPI3/VSPI, then checks the UART
+marker and the decoded framebuffer. A wrong-D/C negative control keeps the
+framebuffer black.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/lilygo-t-display-esp32/README.md)
+- [Live availability receipt](../examples/lilygo-t-display-esp32/vendor-status.md)
+- [Committed local display smoke evidence](../examples/lilygo-t-display-esp32/evidence/)
+
+```cpp
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
+#include <SPI.h>
+
+Adafruit_ST7789 display(5, 16, 23);  // CS, DC, RST
+
+void setup() {
+  pinMode(4, OUTPUT);
+  digitalWrite(4, HIGH);  // backlight
+  SPI.begin(18, -1, 19, 5);  // SCK, MISO, MOSI, CS
+  display.init(135, 240);
+  display.fillScreen(ST77XX_BLACK);
+  display.fillRect(8, 8, 32, 24, ST77XX_RED);
+}
+
+void loop() {}
+```
+
+The 135x240 glass crop, orientation, backlight, buttons, battery ADC, CH9102
+USB-serial bridge, and RF remain outside this profile.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280
