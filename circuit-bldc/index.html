@@ -4889,6 +4889,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#separate-inverter-and-motor-terminals" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Separate inverter and motor terminals
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#boundary-order-and-numerical-limits" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5056,6 +5067,34 @@ in the same in-core <code>analog</code> model with positive <code>step_ns</code>
 incomplete routed vectors, unknown motors, wrong motor kinds, multiple owners,
 and standalone sessions with mixed model intervals are refused. Circuit motor
 IDs use <code>[A-Za-z0-9_-]+</code> so an ID cannot create extra path segments.</p>
+<h2 id="separate-inverter-and-motor-terminals">Separate inverter and motor terminals</h2>
+<p>The motor's U, V, and W terminals correspond to its A, B, and C winding
+branches. An inverter is a separate circuit component with its own DC supply,
+control inputs, and three output terminals. Only the diagram's phase wires
+connect those outputs to the winding branches. Gate signals must not be copied
+into the motor configuration, and a disconnected supply must not be replaced
+with a motor's nominal voltage.</p>
+<p>Changing a phase wire changes circuit connectivity, not the current-route
+labels. For example, exchanging the inverter connections to motor V and W
+exchanges which winding receives each terminal voltage; the B current route
+still observes the B winding. An open lead remains open. Its behavior depends
+on the other connections, stored winding energy, and rotor motion. It must not
+inherit a gate command through a logical drive-binding shortcut.</p>
+<p>A generic inverter can use existing voltage-controlled <code>S</code> elements and
+reverse-current <code>D</code> paths. Two series switches per branch can combine its gate
+input and a separate ENABLE input. The total on-resistance is the sum of those
+two switches. A reverse-current path across the branch stays available with
+ENABLE low, so disabling the stage does not erase inductor current. Such a
+fixture is an ideal switch-network approximation. It is not a calibrated GaN
+FET, gate-driver timing model, or proof of a real ESC's protection response.</p>
+<p><code>crates/core/tests/analog/circuit_bldc_topology.rs</code> exercises that boundary with
+independently controlled stage inputs. It checks initial torque reversal from
+exchanging two phase wires, loss of a static energized current path when one of
+its leads is
+removed, disconnected DC supply, disabled stage, and current continuity through
+the reverse path after disable. These tests complement the existing route
+ownership and interval-convergence tests; they do not establish an operating
+PWM frequency or a physical motor rating.</p>
 <h2 id="boundary-order-and-numerical-limits">Boundary order and numerical limits</h2>
 <p>At each interval the circuit samples the previous boundary's back-EMF, holds
 it while solving the interval, and returns its endpoint currents. The shaft
