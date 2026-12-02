@@ -1430,154 +1430,167 @@ impl FlexTestScript {
             self.limits.max_time_ns > 0 && self.limits.max_time_ns <= FLEX_MAX_TIME_NS,
             "limits.max_time_ns must be within 1..={FLEX_MAX_TIME_NS}"
         );
-        for (index, assertion) in self.assertions.iter().enumerate() {
-            match assertion {
-                FlexAssertion::EntryResult(assertion) => {
-                    if let Some(step) = assertion.entry_result.step {
-                        ensure!(
-                            !self.sequence.is_empty(),
-                            "assertions[{index}].entry_result.step needs a sequence"
-                        );
-                        ensure!(
-                            matches!(
-                                self.sequence.get(step),
-                                Some(FlexStep::Call(_) | FlexStep::Resume(_))
-                            ),
-                            "assertions[{index}].entry_result.step {step} is not a call or resume step of the sequence"
-                        );
-                    }
+        validate_flex_assertions(&self.assertions, Some(&self.sequence))
+    }
+}
+
+/// Check every assertion's own fields. `sequence` is the test script's
+/// `sequence` (empty for a single `entry`); `None` is a host-driven run,
+/// which has no entry call for an `entry_result` to read.
+pub fn validate_flex_assertions(
+    assertions: &[FlexAssertion],
+    sequence: Option<&[FlexStep]>,
+) -> Result<()> {
+    for (index, assertion) in assertions.iter().enumerate() {
+        match assertion {
+            FlexAssertion::EntryResult(assertion) => {
+                let Some(sequence) = sequence else {
+                    bail!("assertions[{index}].entry_result needs a firmware entry call; a host-driven run has none");
+                };
+                if let Some(step) = assertion.entry_result.step {
+                    ensure!(
+                        !sequence.is_empty(),
+                        "assertions[{index}].entry_result.step needs a sequence"
+                    );
+                    ensure!(
+                        matches!(
+                            sequence.get(step),
+                            Some(FlexStep::Call(_) | FlexStep::Resume(_))
+                        ),
+                        "assertions[{index}].entry_result.step {step} is not a call or resume step of the sequence"
+                    );
                 }
-                FlexAssertion::PortValue(assertion) => {
-                    let details = &assertion.port_value;
-                    token(
-                        &details.port,
-                        &format!("assertions[{index}].port_value.port"),
-                    )?;
-                    let path = format!("assertions[{index}].port_value");
-                    ensure!(
-                        [details.equals, details.min, details.max]
-                            .iter()
-                            .flatten()
-                            .all(|bound| bound.is_finite()),
-                        "{path} bounds must be finite"
-                    );
-                    bounds(details.equals, details.min, details.max, &path)?;
-                }
-                FlexAssertion::DigitalEdges(assertion) => {
-                    let details = &assertion.digital_edges;
-                    let path = format!("assertions[{index}].digital_edges");
-                    one_name(&details.port, &details.signal, &path, "port or signal")?;
-                    ensure!(
-                        details.count.is_some() || details.times_ns.is_some(),
-                        "{path} requires count or times_ns"
-                    );
-                    window(details.from_ns, details.to_ns, &details.times_ns, &path)?;
-                }
-                FlexAssertion::AnalogSample(assertion) => {
-                    let details = &assertion.analog_sample;
-                    let path = format!("assertions[{index}].analog_sample");
-                    one_name(&details.port, &details.channel, &path, "port or channel")?;
-                    ensure!(
-                        [details.equals, details.min, details.max]
-                            .iter()
-                            .flatten()
-                            .all(|bound| bound.is_finite()),
-                        "{path} bounds must be finite"
-                    );
-                    bounds(details.equals, details.min, details.max, &path)?;
-                }
-                FlexAssertion::AnalogWindow(assertion) => {
-                    let details = &assertion.analog_window;
-                    let path = format!("assertions[{index}].analog_window");
-                    one_name(&details.port, &details.channel, &path, "port or channel")?;
-                    ensure!(
-                        [details.min, details.max]
-                            .iter()
-                            .flatten()
-                            .all(|bound| bound.is_finite()),
-                        "{path} bounds must be finite"
-                    );
-                    ensure!(
-                        details.min.is_some() || details.max.is_some(),
-                        "{path} requires min or max"
-                    );
-                    bounds(None, details.min, details.max, &path)?;
-                    window(details.from_ns, details.to_ns, &None, &path)?;
-                }
-                FlexAssertion::AnalogCrossings(assertion) => {
-                    let details = &assertion.analog_crossings;
-                    let path = format!("assertions[{index}].analog_crossings");
-                    one_name(&details.port, &details.channel, &path, "port or channel")?;
-                    ensure!(details.level.is_finite(), "{path}.level must be finite");
-                    ensure!(
-                        details.count.is_some() || details.times_ns.is_some(),
-                        "{path} requires count or times_ns"
-                    );
-                    window(details.from_ns, details.to_ns, &details.times_ns, &path)?;
-                }
-                FlexAssertion::FinalTime(assertion) => {
-                    let details = &assertion.final_time_ns;
-                    bounds(
-                        details.equals,
-                        details.min,
-                        details.max,
-                        &format!("assertions[{index}].final_time_ns"),
-                    )?;
-                }
-                FlexAssertion::I2cTransfers(assertion) => {
-                    let details = &assertion.i2c_transfers;
-                    let path = format!("assertions[{index}].i2c_transfers");
-                    token(&details.bus, &format!("{path}.bus"))?;
-                    ensure!(
-                        details.address.is_none_or(|address| address <= 0x7f),
-                        "{path}.address must be a 7-bit address"
-                    );
-                    bounds(details.equals, details.min, details.max, &path)?;
-                }
-                FlexAssertion::SpiTransfers(assertion) => {
-                    let details = &assertion.spi_transfers;
-                    let path = format!("assertions[{index}].spi_transfers");
-                    token(&details.bus, &format!("{path}.bus"))?;
-                    bounds(details.equals, details.min, details.max, &path)?;
-                }
-                FlexAssertion::ConsoleContains(assertion) => ensure!(
-                    !assertion.console_contains.is_empty(),
-                    "assertions[{index}].console_contains must not be empty"
-                ),
-                FlexAssertion::DeviceState(assertion) => {
-                    let details = &assertion.device_state;
-                    let path = format!("assertions[{index}].device_state");
-                    token(&details.device, &format!("{path}.device"))?;
-                    token(&details.key, &format!("{path}.key"))?;
-                    ensure!(
-                        [details.min, details.max]
-                            .iter()
-                            .flatten()
-                            .all(|bound| bound.is_finite()),
-                        "{path} bounds must be finite"
-                    );
-                    ensure!(
-                        details.equals.is_some()
-                            || details.contains.is_some()
-                            || details.min.is_some()
-                            || details.max.is_some(),
-                        "{path} requires equals, contains, min, or max"
-                    );
-                    ensure!(
-                        details.equals.is_none()
-                            || (details.contains.is_none()
-                                && details.min.is_none()
-                                && details.max.is_none()),
-                        "{path} cannot combine equals with contains, min, or max"
-                    );
-                    if let (Some(min), Some(max)) = (details.min, details.max) {
-                        ensure!(min <= max, "{path} min must not exceed max");
-                    }
+            }
+            FlexAssertion::PortValue(assertion) => {
+                let details = &assertion.port_value;
+                token(
+                    &details.port,
+                    &format!("assertions[{index}].port_value.port"),
+                )?;
+                let path = format!("assertions[{index}].port_value");
+                ensure!(
+                    [details.equals, details.min, details.max]
+                        .iter()
+                        .flatten()
+                        .all(|bound| bound.is_finite()),
+                    "{path} bounds must be finite"
+                );
+                bounds(details.equals, details.min, details.max, &path)?;
+            }
+            FlexAssertion::DigitalEdges(assertion) => {
+                let details = &assertion.digital_edges;
+                let path = format!("assertions[{index}].digital_edges");
+                one_name(&details.port, &details.signal, &path, "port or signal")?;
+                ensure!(
+                    details.count.is_some() || details.times_ns.is_some(),
+                    "{path} requires count or times_ns"
+                );
+                window(details.from_ns, details.to_ns, &details.times_ns, &path)?;
+            }
+            FlexAssertion::AnalogSample(assertion) => {
+                let details = &assertion.analog_sample;
+                let path = format!("assertions[{index}].analog_sample");
+                one_name(&details.port, &details.channel, &path, "port or channel")?;
+                ensure!(
+                    [details.equals, details.min, details.max]
+                        .iter()
+                        .flatten()
+                        .all(|bound| bound.is_finite()),
+                    "{path} bounds must be finite"
+                );
+                bounds(details.equals, details.min, details.max, &path)?;
+            }
+            FlexAssertion::AnalogWindow(assertion) => {
+                let details = &assertion.analog_window;
+                let path = format!("assertions[{index}].analog_window");
+                one_name(&details.port, &details.channel, &path, "port or channel")?;
+                ensure!(
+                    [details.min, details.max]
+                        .iter()
+                        .flatten()
+                        .all(|bound| bound.is_finite()),
+                    "{path} bounds must be finite"
+                );
+                ensure!(
+                    details.min.is_some() || details.max.is_some(),
+                    "{path} requires min or max"
+                );
+                bounds(None, details.min, details.max, &path)?;
+                window(details.from_ns, details.to_ns, &None, &path)?;
+            }
+            FlexAssertion::AnalogCrossings(assertion) => {
+                let details = &assertion.analog_crossings;
+                let path = format!("assertions[{index}].analog_crossings");
+                one_name(&details.port, &details.channel, &path, "port or channel")?;
+                ensure!(details.level.is_finite(), "{path}.level must be finite");
+                ensure!(
+                    details.count.is_some() || details.times_ns.is_some(),
+                    "{path} requires count or times_ns"
+                );
+                window(details.from_ns, details.to_ns, &details.times_ns, &path)?;
+            }
+            FlexAssertion::FinalTime(assertion) => {
+                let details = &assertion.final_time_ns;
+                bounds(
+                    details.equals,
+                    details.min,
+                    details.max,
+                    &format!("assertions[{index}].final_time_ns"),
+                )?;
+            }
+            FlexAssertion::I2cTransfers(assertion) => {
+                let details = &assertion.i2c_transfers;
+                let path = format!("assertions[{index}].i2c_transfers");
+                token(&details.bus, &format!("{path}.bus"))?;
+                ensure!(
+                    details.address.is_none_or(|address| address <= 0x7f),
+                    "{path}.address must be a 7-bit address"
+                );
+                bounds(details.equals, details.min, details.max, &path)?;
+            }
+            FlexAssertion::SpiTransfers(assertion) => {
+                let details = &assertion.spi_transfers;
+                let path = format!("assertions[{index}].spi_transfers");
+                token(&details.bus, &format!("{path}.bus"))?;
+                bounds(details.equals, details.min, details.max, &path)?;
+            }
+            FlexAssertion::ConsoleContains(assertion) => ensure!(
+                !assertion.console_contains.is_empty(),
+                "assertions[{index}].console_contains must not be empty"
+            ),
+            FlexAssertion::DeviceState(assertion) => {
+                let details = &assertion.device_state;
+                let path = format!("assertions[{index}].device_state");
+                token(&details.device, &format!("{path}.device"))?;
+                token(&details.key, &format!("{path}.key"))?;
+                ensure!(
+                    [details.min, details.max]
+                        .iter()
+                        .flatten()
+                        .all(|bound| bound.is_finite()),
+                    "{path} bounds must be finite"
+                );
+                ensure!(
+                    details.equals.is_some()
+                        || details.contains.is_some()
+                        || details.min.is_some()
+                        || details.max.is_some(),
+                    "{path} requires equals, contains, min, or max"
+                );
+                ensure!(
+                    details.equals.is_none()
+                        || (details.contains.is_none()
+                            && details.min.is_none()
+                            && details.max.is_none()),
+                    "{path} cannot combine equals with contains, min, or max"
+                );
+                if let (Some(min), Some(max)) = (details.min, details.max) {
+                    ensure!(min <= max, "{path} min must not exceed max");
                 }
             }
         }
-        Ok(())
     }
+    Ok(())
 }
 
 /// Largest virtual time a Flex run can reach: instrument timestamps must stay

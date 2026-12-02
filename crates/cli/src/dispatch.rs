@@ -75,6 +75,11 @@ pub(crate) enum Commands {
     /// Deterministic, CI-friendly runner mode driven by a test script (YAML).
     Test(TestArgs),
 
+    /// A Flex run driven by a host program over stdin (one JSON request per
+    /// line), checked with test-script assertions; Linux-on-Flex boards run
+    /// their Python through it. Writes the `labwired test` artifacts.
+    FlexHost(commands::flex_host::FlexHostArgs),
+
     /// List the chips bundled with this CLI, usable as `inputs.chip` in a test
     /// script or as a manifest's `chip:` field without copying any YAML.
     Chips,
@@ -279,6 +284,7 @@ pub fn run_with_plugins_and_part_packs(
         Some(Commands::Tier1Matrix(args)) => commands::tier1::run_tier1_matrix(args),
         Some(Commands::CosimStep(args)) => commands::cosim::run_cosim_step(args, &part_packs),
         Some(Commands::Fuzz(args)) => commands::fuzz::run_fuzz(args),
+        Some(Commands::FlexHost(args)) => commands::flex_host::run(args),
         Some(Commands::DebugProbe(args)) => commands::debug_probe::run(args, plugins, &part_packs),
         Some(Commands::FaultInject(args)) => {
             commands::fault_inject::run_fault_inject(args, plugins, &part_packs)
