@@ -8,10 +8,11 @@
 //!
 //! Only the bytes and the virtual time of each write are modeled. A write
 //! takes no virtual time; there is no baud rate, framing, TX pin, USB
-//! transfer, or input to the firmware.
+//! transfer. Host input is a bounded byte queue; it has no transport timing.
 
 use labwired_config::FlexConsole;
 use serde::Serialize;
+use std::collections::VecDeque;
 
 /// Bytes the console keeps. Later bytes are counted in `dropped_bytes`, and a
 /// `console_contains` check cannot see them.
@@ -21,7 +22,6 @@ const NOT_MODELED: &[&str] = &[
     "baud_rate_and_transfer_time",
     "uart_framing_and_tx_pin",
     "usb_enumeration_and_host_polling",
-    "input_to_firmware",
 ];
 
 /// What a run report states about the console, including what it leaves out.
@@ -59,6 +59,7 @@ pub(crate) struct Console {
     kept: Vec<u8>,
     bytes: u64,
     writes: Vec<FlexConsoleWrite>,
+    input: VecDeque<u8>,
 }
 
 impl Console {
@@ -68,7 +69,22 @@ impl Console {
             kept: Vec::new(),
             bytes: 0,
             writes: Vec::new(),
+            input: VecDeque::new(),
         }
+    }
+
+    pub(crate) fn inject(&mut self, bytes: &[u8]) -> Result<(), String> {
+        if self.input.len().saturating_add(bytes.len()) > 4096 {
+            return Err("Flex console input exceeds 4096-byte queue".into());
+        }
+        self.input.extend(bytes.iter().copied());
+        Ok(())
+    }
+    pub(crate) fn available(&self) -> usize {
+        self.input.len()
+    }
+    pub(crate) fn read(&mut self) -> Option<u8> {
+        self.input.pop_front()
     }
 
     pub(crate) fn summary(&self) -> FlexConsoleSummary {

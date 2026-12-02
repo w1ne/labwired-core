@@ -21,6 +21,7 @@ use labwired_core::flex_script::{
     run_script_with_factory, FlexResultConfig, FlexScriptRun, FlexStopReason, FlexTestResult,
 };
 use labwired_core::flex_spi::FlexSpiTraceBatch;
+use labwired_core::flex_uart::FlexUartTraceBatch;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -46,6 +47,7 @@ struct FlexTraceFile {
     /// The transfers of the manifest's SPI buses. Absent without a bus.
     #[serde(skip_serializing_if = "Option::is_none")]
     spi: Option<FlexSpiTraceBatch>,
+    uart: FlexUartTraceBatch,
     /// The manifest console with the time of each write. Absent without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     console: Option<FlexConsoleCapture>,
@@ -330,6 +332,7 @@ fn write_artifacts(
             analog_series: runtime.analog_series(),
             i2c: Some(runtime.i2c_trace_snapshot(0)).filter(|i2c| !i2c.buses.is_empty()),
             spi: Some(runtime.spi_trace_snapshot(0)).filter(|spi| !spi.buses.is_empty()),
+            uart: runtime.uart_trace_snapshot(0),
             console: runtime.console_capture(),
         };
         write_json(&path, &trace);

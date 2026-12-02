@@ -560,8 +560,77 @@ fn execute(
                 },
             )
         })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_configure",
+                |mut caller: Caller<'_, Host>, bus: i32, baud: i32| -> Result<(), wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.uart_configure(bus as u32, baud as u32);
+                    host.model(result)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_write",
+                |mut caller: Caller<'_, Host>, bus: i32, byte: i32| -> Result<(), wasmi::Error> {
+                    let host = caller.data_mut();
+                    if !(0..=255).contains(&byte) {
+                        return Err(wasmi::Error::new("UART octet outside 0..255"));
+                    }
+                    let result = host.runtime.uart_write(bus as u32, byte as u8);
+                    host.model(result)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_available",
+                |mut caller: Caller<'_, Host>, bus: i32| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.uart_available(bus as u32);
+                    host.model(result).map(|n| n as i32)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_read",
+                |mut caller: Caller<'_, Host>, bus: i32| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.uart_read(bus as u32);
+                    host.model(result).map(|b| b.map(i32::from).unwrap_or(-1))
+                },
+            )
+        })
         .and_then(|linker| linker.func_wrap("labwired", "i2c_transfer", i2c_transfer))
         .and_then(|linker| linker.func_wrap("labwired", "spi_transfer", spi_transfer))
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "console_available",
+                |mut caller: Caller<'_, Host>| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.console_available();
+                    host.model(result).map(|n| n as i32)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "console_read",
+                |mut caller: Caller<'_, Host>| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.console_read();
+                    host.model(result).map(|b| b.map(i32::from).unwrap_or(-1))
+                },
+            )
+        })
         .and_then(|linker| linker.func_wrap("labwired", "console_write", console_write))
         .map(|_| ());
     if let Err(error) = defined {

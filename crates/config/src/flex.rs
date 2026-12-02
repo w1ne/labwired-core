@@ -38,6 +38,9 @@ pub struct FlexManifest {
     /// modeled here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spi_buses: Vec<FlexSpiBus>,
+    /// Functional 8N1 UART links over the existing declarative serial models.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uart_buses: Vec<FlexUartBus>,
     /// The text output the firmware writes through `labwired.console_write`,
     /// where target firmware prints over a UART or a USB serial port.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -70,6 +73,34 @@ pub struct FlexSink {
     pub config: BTreeMap<String, Value>,
     /// Pin role of the part -> the Boolean signal that drives it.
     pub pins: BTreeMap<String, String>,
+}
+
+/// Functional UART bus. Optional direction signal is high for controller TX.
+/// Device bytes, pacing and rules are modeled; electrical pads are not.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct FlexUartBus {
+    pub name: String,
+    pub baud_rate: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction_signal: Option<String>,
+    #[serde(default)]
+    pub devices: Vec<FlexUartDevice>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct FlexUartDevice {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub device_type: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub config: BTreeMap<String, Value>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub inputs: BTreeMap<String, String>,
+    /// Declared integer model variable -> read-only signal, unit "count".
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub outputs: BTreeMap<String, String>,
 }
 
 /// A byte stream from the firmware to the test bench. Only the bytes and the
@@ -244,7 +275,8 @@ impl FlexManifest {
                     let unit = port.unit.as_deref().with_context(|| {
                         format!("numeric port '{}' requires an explicit unit", port.name)
                     })?;
-                    token(unit, &format!("port '{}'.unit", port.name))?;
+                    ensure!(!unit.trim().is_empty() && unit == unit.trim() && !unit.chars().any(char::is_control),
+                        "port '{}' unit must be nonempty, trimmed and contain no control characters", port.name);
                 }
             }
             match port.access {
@@ -340,6 +372,45 @@ impl FlexManifest {
             }
             if model.adapter == CosimAdapter::Analog {
                 validate_analog(model)?;
+            }
+        }
+
+        for bus in &self.uart_buses {
+            for device in &bus.devices {
+                for (variable, signal) in &device.outputs {
+                    let internal_consumer = self
+                        .cosim_models
+                        .iter()
+                        .any(|m| m.inputs.values().any(|s| s == signal))
+                        || self.i2c_buses.iter().any(|b| {
+                            b.devices
+                                .iter()
+                                .any(|d| d.inputs.values().any(|s| s == signal))
+                        })
+                        || self.spi_buses.iter().any(|b| {
+                            b.devices
+                                .iter()
+                                .any(|d| d.inputs.values().any(|s| s == signal))
+                        })
+                        || self
+                            .sinks
+                            .iter()
+                            .any(|sink| sink.pins.values().any(|s| s == signal));
+                    ensure!(!internal_consumer,
+                        "UART output '{signal}' needs an explicit host sampling boundary; internal cosim/bus/sink consumption is not yet interleaved");
+                    token(variable, "UART observed variable")?;
+                    token(signal, "UART output signal")?;
+                    ensure!(
+                        !write_signals.contains_key(signal.as_str()),
+                        "UART output '{signal}' is also firmware-written"
+                    );
+                    ensure!(
+                        outputs
+                            .insert(signal.as_str(), device.id.as_str())
+                            .is_none(),
+                        "multiple producers for UART output '{signal}'"
+                    );
+                }
             }
         }
 
@@ -444,6 +515,43 @@ impl FlexManifest {
                             || outputs.contains_key(signal.as_str()),
                         "SPI device '{}' input signal '{signal}' has no declared producer",
                         device.id
+                    );
+                    consumed.insert(signal.as_str());
+                }
+            }
+        }
+        for bus in &self.uart_buses {
+            token(&bus.name, "UART bus name")?;
+            ensure!(
+                bus_names.insert(bus.name.as_str()),
+                "duplicate bus name '{}'",
+                bus.name
+            );
+            ensure!(
+                (1..=10_000_000).contains(&bus.baud_rate),
+                "UART baud_rate must be 1..=10000000"
+            );
+            if let Some(signal) = &bus.direction_signal {
+                ensure!(
+                    write_signals.contains_key(signal.as_str()),
+                    "UART direction '{signal}' must be held by an explicit write port between host calls"
+                );
+                consumed.insert(signal.as_str());
+            }
+            for device in &bus.devices {
+                token(&device.id, "UART device id")?;
+                token(&device.device_type, "UART device type")?;
+                ensure!(
+                    device_ids.insert(device.id.as_str())
+                        && !model_ids.contains(device.id.as_str()),
+                    "duplicate UART device id '{}'",
+                    device.id
+                );
+                for (channel, signal) in &device.inputs {
+                    token(channel, "UART input channel")?;
+                    ensure!(
+                        write_signals.contains_key(signal.as_str()),
+                        "UART input '{signal}' must be held by an explicit write port between host calls"
                     );
                     consumed.insert(signal.as_str());
                 }
