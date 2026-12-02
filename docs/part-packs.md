@@ -122,12 +122,31 @@ a pack of any other primitive is refused by name. See
 For an `external_devices[].type`, in order:
 
 1. `parts:` in this manifest
-2. the built-in `PeripheralKit` registry (`peripherals::kit::registry`)
-3. the embedded declarative descriptors (`configs/devices/*.yaml`)
-4. the legacy hand-written attach arms
+2. packs registered by runtime `PartPackPlugin`s
+3. the built-in `PeripheralKit` registry (`peripherals::kit::registry`)
+4. the embedded declarative descriptors (`configs/devices/*.yaml`)
+5. the legacy hand-written attach arms
 
-A pack at step 1 that also exists at step 2 or 3 is the collision error above,
-not a silent win.
+A pack at step 1 or 2 that also exists at step 3 or 4 follows the same
+`overrides:` rule above; an explicit plugin override emits the same shadow
+warning. Manifest and plugin packs that define the same type are rejected as
+duplicates.
+
+## Plugin-provided part packs (`PartPackPlugin`)
+
+A downstream binary can implement `labwired_core::plugin::PartPackPlugin` to
+return inline `labwired.part/v1` YAML and optional named SPICE subcircuits.
+The CLI parses and validates these once, then puts packs through the same
+manifest resolver used by built-in and manifest packs:
+
+```rust,ignore
+labwired_cli::run_with_plugins_and_part_packs(&chip_plugins, &part_pack_plugins);
+```
+
+An analog co-simulation model can name a registered macro-model with
+`config.netlist: "macro:rc-filter"`; ordinary paths and `netlist_text` keep
+their existing behavior. Duplicate plugin type ids and macro-model names are
+configuration errors.
 
 ## Connecting a source to the app
 

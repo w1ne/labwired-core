@@ -798,6 +798,7 @@ fn run_c3_rom_boot_no_elf(
 pub(crate) fn run_test(
     args: TestArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
     rtt_flag: bool,
     semihost_flag: bool,
     itm_flag: bool,
@@ -947,7 +948,8 @@ pub(crate) fn run_test(
             )
         }
         LoadedTestScript::Env(script) => {
-            let outcome = super::environment_test::run_environment_test(&args, script, plugins);
+            let outcome =
+                super::environment_test::run_environment_test(&args, script, plugins, part_packs);
             if let Some(ref key) = api_key_opt {
                 let duration_ms = run_start.elapsed().as_millis() as u64;
                 api_client::record_run(
@@ -961,7 +963,7 @@ pub(crate) fn run_test(
             return outcome.exit_code;
         }
         LoadedTestScript::Flex(script) => {
-            let outcome = super::flex_test::run_flex_test(&args, script);
+            let outcome = super::flex_test::run_flex_test(&args, script, part_packs);
             if let Some(ref key) = api_key_opt {
                 let duration_ms = run_start.elapsed().as_millis() as u64;
                 // No target CPU is emulated on this path, so no cycles ran.
@@ -1094,7 +1096,7 @@ pub(crate) fn run_test(
     // Resolve the system once, from either a manifest file or an `inputs.chip`
     // name. Every site below that needs the chip, the debug UART, or the wifi
     // AP reads it from here instead of re-parsing the manifest.
-    let resolved_system = match (&system_path, &script_chip) {
+    let mut resolved_system = match (&system_path, &script_chip) {
         (Some(path), _) => match labwired_config::ResolvedSystem::from_manifest_file(path) {
             Ok(s) => Some(s),
             Err(e) => {
@@ -1120,6 +1122,14 @@ pub(crate) fn run_test(
         }
         (None, None) => None,
     };
+    if let Some(system) = &mut resolved_system {
+        if let Err(error) = part_packs.add_to_system_manifest(&mut system.manifest) {
+            let message = format!("invalid plugin part packs: {error:#}");
+            error!("{}", message);
+            write_config_error_outputs(&args, None, system_path.as_ref(), None, None, message);
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+    }
 
     // `--semihosting` or the assertion. Either one turns capture on; neither
     // leaves `result.json` without a `semihosting` object.
