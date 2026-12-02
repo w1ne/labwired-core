@@ -70,6 +70,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         &["keypad"],
         include_str!("../../../configs/devices/keypad.yaml"),
     ),
+    (
+        &["limit-switch"],
+        include_str!("../../../configs/devices/limit-switch.yaml"),
+    ),
     // The two segment displays. The FIRST spelling is the `type:` the YAML
     // declares, and it is the hyphenated one deliberately: it is the
     // `device_type` the hand-written kits published, so every shipped manifest,

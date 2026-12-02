@@ -489,6 +489,47 @@ fn a_sink_must_bind_every_pin_of_its_part() {
     assert!(error.to_string().contains("pin 'DIO'"), "{error}");
 }
 
+#[test]
+fn gpio_sink_maps_boolean_placement_keys_before_startup() {
+    let yaml = r#"
+schema_version: 1
+name: sink startup
+ports:
+  - { name: data, signal: mcu.data, access: write, kind: bool, initial: 0 }
+cosim_models: []
+parts:
+  - schema: labwired.part/v1
+    type: "gen:startup-probe"
+    source: synthetic startup test
+    behavior:
+      primitive: gpio_device
+      pins: { IN: in_pin }
+      vars: { invert: 0, boot: -1 }
+      config_bool_vars: { invert: invert_on_start }
+      rules:
+        - on: start
+          do: [{ var: { name: boot, value: "var(invert)" } }]
+      artifact:
+        kind: framebuffer
+        ram: { vars: [boot] }
+        meta:
+          - { key: boot, value: "var(boot)" }
+sinks:
+  - { id: inverted, type: "gen:startup-probe", pins: { IN: mcu.data }, config: { invert_on_start: true } }
+  - { id: normal, type: "gen:startup-probe", pins: { IN: mcu.data }, config: { invert_on_start: false } }
+"#;
+    let runtime = FlexRuntime::from_yaml(yaml).unwrap();
+    assert_eq!(state(&runtime, "inverted")["boot"], 1);
+    assert_eq!(state(&runtime, "normal")["boot"], 0);
+
+    let invalid = yaml.replace("invert_on_start: true", "unexpected: true");
+    let error = FlexRuntime::from_yaml(&invalid).err().expect("refuse");
+    assert!(
+        error.to_string().contains("config key 'unexpected'"),
+        "{error}"
+    );
+}
+
 // ── The whole device: one fixture with all of the above ─────────────────────
 
 #[cfg(feature = "flex-script")]

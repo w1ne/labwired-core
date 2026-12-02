@@ -59,6 +59,16 @@ pub struct BoundPin {
     pub bit: u8,
 }
 
+impl BoundPin {
+    fn drive(&self, pins: &mut dyn DevicePins, level: bool, write_idr: bool) -> bool {
+        let accepted = pins.drive_input_bit(self.addr, self.bit, level);
+        if write_idr {
+            pins.drive_idr_bit(self.addr, self.bit, level);
+        }
+        accepted
+    }
+}
+
 /// A pins-only declarative device.
 #[derive(Debug)]
 pub struct DeclarativeGpioDevice {
@@ -89,6 +99,11 @@ pub struct DeclarativeGpioDevice {
     /// Last physical output levels, distinct from queued rule transitions.
     last_driven: Vec<Option<bool>>,
     settle_outputs: bool,
+    /// Opts in to the ordered contact pass and names the input that can
+    /// request the first reassertion directly, including without a bus.
+    redrive_on_first_input: Option<String>,
+    first_input_redrive_pending: bool,
+    redrive_outputs: bool,
     /// Which pads moved in the store currently being serviced. Written in
     /// phase 1 and consumed in phase 3, so the per-pad events are raised from
     /// the SAME snapshot the simultaneous-pad event saw rather than from a
@@ -134,6 +149,8 @@ pub struct DeclarativeGpioDevice {
     /// and drives no output, and its RAM stays at its power-on value BY
     /// CONSTRUCTION rather than being blanked at readback.
     powered: bool,
+    /// Passive contacts act on the external pad, never through an MMIO write.
+    passive: bool,
     /// Output-register addresses this device must be serviced on SYNCHRONOUSLY,
     /// from the MMIO write hook rather than the peripheral tick. Non-empty when
     /// a rule listens for a pin EDGE — see
@@ -218,19 +235,19 @@ impl DeclarativeGpioDevice {
         Ok(Self {
             id,
             powered: true,
+            passive: descriptor.behavior.passive,
             artifact,
             tm1637_trace,
             listens_for_pin_sets,
             moved: Vec::new(),
             seed_input_clamp: descriptor.behavior.seed_input_clamp,
-            // Pin/Pins *and* Input count as host/firmware-clocked: no
-            // autonomous timer of the part's own. Open-drain matrix parts
-            // (keypad) still need the tick — see `needs_per_cycle_service`.
+            // Start fires at attach. Pin and input rules are clocked by the
+            // guest or host. Open-drain matrix parts still need the tick.
             grid_eligible: descriptor.behavior.timers.is_empty()
                 && descriptor.behavior.rules.iter().all(|r| {
                     matches!(
                         r.on,
-                        Event::Pin { .. } | Event::Pins { .. } | Event::Input { .. }
+                        Event::Start | Event::Pin { .. } | Event::Pins { .. } | Event::Input { .. }
                     )
                 }),
             schedules: descriptor.behavior.schedules.clone(),
@@ -290,6 +307,9 @@ impl DeclarativeGpioDevice {
             last_driven: vec![None; driven.len()],
             settle_outputs: descriptor.behavior.output_update
                 == labwired_config::GpioOutputUpdate::FinalLevel,
+            redrive_on_first_input: descriptor.behavior.redrive_on_first_input.clone(),
+            first_input_redrive_pending: descriptor.behavior.redrive_on_first_input.is_some(),
+            redrive_outputs: false,
             last_changed: vec![false; observed.len()],
             observed,
             driven,
@@ -370,10 +390,16 @@ impl DeclarativeGpioDevice {
         }
     }
 
-    fn drive_output(&mut self, pins: &mut dyn DevicePins, role: &str, sensor_level: bool) {
+    fn drive_output(
+        &mut self,
+        pins: &mut dyn DevicePins,
+        role: &str,
+        sensor_level: bool,
+        allow_legacy_idr_write: bool,
+    ) -> bool {
         self.sensor_levels.insert(role.to_string(), sensor_level);
         let Some(i) = self.driven.iter().position(|p| p.role == role) else {
-            return;
+            return true;
         };
         let mut level = sensor_level;
         if self.pin_sampling.get(role) == Some(&labwired_config::PinSampling::OpenDrainRelease) {
@@ -382,12 +408,89 @@ impl DeclarativeGpioDevice {
             }
         }
         if self.last_driven[i] == Some(level) {
-            return;
+            return true;
         }
-        self.last_driven[i] = Some(level);
-        let pin = &self.driven[i];
-        let _ = pins.drive_input_bit(pin.addr, pin.bit, level);
-        pins.drive_idr_bit(pin.addr, pin.bit, level);
+        let legacy_idr_write = allow_legacy_idr_write && !self.passive;
+        let accepted = self.driven[i].drive(pins, level, legacy_idr_write);
+        if accepted || legacy_idr_write {
+            self.last_driven[i] = Some(level);
+        }
+        accepted
+    }
+
+    /// Run declared startup rules after placement values are seeded. Drive
+    /// their outputs before the first guest instruction can sample the pads.
+    pub(crate) fn initialize(
+        &mut self,
+        descriptor: &DeviceDescriptor,
+        config_bool: impl Fn(&str) -> Option<bool>,
+        pins: &mut dyn DevicePins,
+        now: u64,
+    ) -> Result<()> {
+        for (var, key) in &descriptor.behavior.config_bool_vars {
+            if let Some(value) = config_bool(key) {
+                self.machine.set_var(var, i64::from(value));
+            }
+        }
+        if self.powered
+            && descriptor
+                .behavior
+                .rules
+                .iter()
+                .any(|rule| rule.on == Event::Start)
+        {
+            self.last_cycle = Some(now);
+            self.fire(Event::Start);
+            self.drain_timer_requests();
+            self.drain_schedule_requests(now);
+            for (role, level) in self.take_pin_drives(false) {
+                anyhow::ensure!(
+                    self.drive_output(pins, &role, level, false),
+                    "gpio_device '{}' output '{role}' could not be driven as a GPIO input",
+                    self.id,
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn take_pin_drives(&mut self, redrive: bool) -> Vec<(String, bool)> {
+        let mut pending = self.machine.take_pin_drives();
+        if redrive {
+            // Rule actions queue transitions only. Include steady outputs and
+            // bypass the physical delivery cache for this one service pass.
+            self.last_driven.fill(None);
+            for pin in &self.driven {
+                if pending.iter().any(|(role, _)| *role == pin.role) {
+                    continue;
+                }
+                if let Some(level) = self.machine.pin_level(&pin.role) {
+                    pending.push((pin.role.clone(), level));
+                }
+            }
+        }
+        if !self.settle_outputs {
+            return pending;
+        }
+        // Combinational outputs settle to the last level per bound role in
+        // wiring order. Protocol devices retain every transition.
+        self.driven
+            .iter()
+            .filter_map(|pin| {
+                pending
+                    .iter()
+                    .rev()
+                    .find(|(role, _)| *role == pin.role)
+                    .cloned()
+            })
+            .collect()
+    }
+
+    fn drive_pending_outputs(&mut self, pins: &mut dyn DevicePins) {
+        let redrive = std::mem::take(&mut self.redrive_outputs);
+        for (role, level) in self.take_pin_drives(redrive) {
+            self.drive_output(pins, &role, level, true);
+        }
     }
 
     fn samples_open_drain(&self) -> bool {
@@ -617,26 +720,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
         self.drain_schedule_requests(now);
 
-        let pending = self.machine.take_pin_drives();
-        // Combinational parts may settle several host/row events before one
-        // service. Protocol parts retain every transition and its action order.
-        let pending = if self.settle_outputs {
-            self.driven
-                .iter()
-                .filter_map(|pin| {
-                    pending
-                        .iter()
-                        .rev()
-                        .find(|(role, _)| *role == pin.role)
-                        .cloned()
-                })
-                .collect()
-        } else {
-            pending
-        };
-        for (role, level) in pending {
-            self.drive_output(pins, &role, level);
-        }
+        self.drive_pending_outputs(pins);
         let interval = pins.peripheral_tick_interval();
         self.service_scheduled_edges(pins, now, interval);
         let composed: Vec<_> = self
@@ -651,7 +735,26 @@ impl BusResidentDevice for DeclarativeGpioDevice {
             })
             .collect();
         for (role, level) in composed {
-            self.drive_output(pins, &role, level);
+            self.drive_output(pins, &role, level, true);
+        }
+    }
+
+    fn flush_pending_input_drives(&mut self, pins: &mut dyn DevicePins) {
+        if !self.powered || self.redrive_on_first_input.is_none() {
+            return;
+        }
+        if self.can_service_on_input() {
+            self.drive_pending_outputs(pins);
+        }
+        if !self.first_input_redrive_pending || self.last_driven.iter().all(Option::is_none) {
+            return;
+        }
+        self.first_input_redrive_pending = false;
+        // Reassert delivered levels without sampling pins or advancing the clock.
+        for (pin, level) in self.driven.iter().zip(&self.last_driven) {
+            if let Some(level) = *level {
+                pin.drive(pins, level, !self.passive);
+            }
         }
     }
 
@@ -668,7 +771,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
         for (role, level) in self.schedule_bank.service(now, interval) {
             self.machine.set_scheduled_pin_level(&role, level);
-            self.drive_output(pins, &role, level);
+            self.drive_output(pins, &role, level, true);
         }
     }
     fn schedule_revision(&self) -> u64 {
@@ -810,6 +913,10 @@ impl SimInput for DeclarativeGpioDevice {
         self.fire(Event::Input {
             key: key.to_string(),
         });
+        if self.first_input_redrive_pending && self.redrive_on_first_input.as_deref() == Some(key) {
+            self.first_input_redrive_pending = false;
+            self.redrive_outputs = true;
+        }
         if self.input_timer_start_on_service {
             self.pending_input_timers
                 .extend(self.machine.take_timer_requests());
@@ -836,6 +943,29 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
         );
     }
     let b = &desc.behavior;
+    for role in &b.optional_outputs {
+        anyhow::ensure!(
+            b.outputs.contains(role) && !role.contains('['),
+            "gpio_device '{}' optional_outputs names an undeclared or non-scalar output '{role}'",
+            desc.r#type,
+        );
+    }
+    for (var, key) in &b.config_bool_vars {
+        anyhow::ensure!(
+            b.vars.contains_key(var) && !key.trim().is_empty(),
+            "gpio_device '{}' config_bool_vars must map a declared var to a config key: '{var}'",
+            desc.r#type,
+        );
+    }
+    if let Some(key) = &b.redrive_on_first_input {
+        anyhow::ensure!(
+            desc.metadata
+                .as_ref()
+                .is_some_and(|metadata| metadata.inputs.iter().any(|input| input.key == *key)),
+            "gpio_device '{}' redrive_on_first_input names undeclared input '{key}'",
+            desc.r#type,
+        );
+    }
     if b.pins.is_empty() && b.outputs.is_empty() {
         anyhow::bail!(
             "gpio_device '{}' binds no pins: a pins-only part with neither `pins:` nor \

@@ -346,7 +346,7 @@ pub enum Event {
     },
     /// The master read a register.
     Read { register: String },
-    /// I²C START / repeated START.
+    /// I²C START / repeated START, or GPIO attachment.
     Start,
     /// I²C STOP.
     Stop,

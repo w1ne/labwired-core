@@ -82,7 +82,6 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     &components::declarative_analog::MCP9701_KIT,
     &components::declarative_analog::POTENTIOMETER_KIT,
     &components::joystick::JOYSTICK_KIT,
-    &components::limit_switch::LIMIT_SWITCH_KIT,
     &components::declarative_analog::LIPO_CHARGER_KIT,
     &components::declarative_analog::LDR_KIT,
     &components::declarative_analog::MQ6_KIT,

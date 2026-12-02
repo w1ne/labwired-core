@@ -6120,8 +6120,8 @@ fn uds_tester_expect_nrc_negative_response_completes() {
 /// advertised its channel, `set_input` returned Ok, and the pin never moved.
 ///
 /// Buttons and pure edge-serviced displays (TM1637) are deliberate exceptions —
-/// their levels are applied at the stimulus point (`sync_button_inputs` /
-/// `flush_gpio_device_inputs`) and on MMIO edges, not per cycle — so adding
+/// their levels are applied at the stimulus point
+/// (`flush_gpio_device_inputs`) and on MMIO edges, not per cycle — so adding
 /// one must NOT cost the bus its fast path. An open-drain matrix keypad and a
 /// timer-owning part (HX711) still must. All halves are asserted here so none
 /// can drift.
