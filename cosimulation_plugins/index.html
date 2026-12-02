@@ -6043,8 +6043,8 @@ element line.</p>
 <td>0 at <code>t &lt;= 0</code>, then <code>vo + va·sin(2π·fc·t + mdi·sin(2π·fm·t))</code>. This is the ngspice-43 and later order (native CI runs ngspice-45, the browser ngspice-47); ngspice-42 and earlier swap <code>fm</code> and <code>fc</code>. All five values are required, and <code>0 &lt;= mdi &lt;= fc/fm</code>. The delay and phase values are rejected. The source starts at 0 V, so the operating point does not see <code>vo</code></td>
 </tr>
 <tr>
-<td><code>AM(...)</code></td>
-<td>rejected: ngspice-43 changed its argument order, so one deck means two waveforms</td>
+<td><code>AM(vo vmo vma fm fc)</code></td>
+<td>0 at <code>t &lt;= 0</code>, then <code>vo + (vmo + vma·sin(2π·fm·t))·sin(2π·fc·t)</code>. This is the ngspice-43 and later order and formula; ngspice-42 and earlier read <code>AM(va vo mf fc td)</code> with a different formula. All five values are required, and both frequencies must be positive. The delay and phase values are rejected. The source starts at 0 V, as for <code>SFFM</code></td>
 </tr>
 </tbody>
 </table>
