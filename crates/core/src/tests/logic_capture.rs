@@ -603,4 +603,54 @@ mod logic_capture_tests {
             assert!(v.get(k).is_some(), "missing key {k}: {v}");
         }
     }
+
+    /// #4603: a fast line (bus clock) must not evict a slow line's (50 Hz servo
+    /// PWM) history over a multi-second run. Draining into the per-channel-fair
+    /// accumulator keeps every slow edge, bounds the fast channel to its own
+    /// budget, and keeps `dropped` equal to the per-channel losses.
+    #[test]
+    fn accumulator_keeps_slow_channel_when_fast_channel_floods_ring() {
+        use crate::logic_capture::LogicEdgeAccumulator;
+        let mut cap = LogicCapture::new();
+        cap.install(
+            &[Some(LogicSource::pad(0, 0)), Some(LogicSource::pad(0, 1))],
+            &[Some(false), Some(false)],
+            &[false, false],
+        );
+        let per_channel = 1000usize;
+        let mut acc = LogicEdgeAccumulator::new(per_channel);
+        let samples = 3 * LOGIC_RING_CAPACITY;
+        let mut slow = false;
+        let mut slow_edges = 0u64;
+        for i in 0..samples {
+            let fast = i % 2 == 0;
+            if i % 1000 == 0 {
+                slow = !slow;
+                slow_edges += 1;
+            }
+            let s = slow;
+            cap.sample(i as u64 + 1, |src| match src {
+                LogicSource::Pad { pin: 0, .. } => Some(fast),
+                _ => Some(s),
+            });
+            if cap.retained_edges() >= LOGIC_RING_CAPACITY / 2 {
+                let b = cap.read_edges(acc.cursor());
+                acc.absorb(b);
+            }
+        }
+        let b = cap.read_edges(acc.cursor());
+        acc.absorb(b);
+        let counts = cap.channel_edge_counts().to_vec();
+        let out = acc.finish();
+        let slow_kept = out.edges.iter().filter(|e| e.ch == 1).count() as u64;
+        let fast_kept = out.edges.iter().filter(|e| e.ch == 0).count() as u64;
+        assert_eq!(counts[1], slow_edges);
+        assert_eq!(slow_kept, slow_edges, "slow channel loses nothing");
+        assert_eq!(fast_kept, per_channel as u64, "fast channel bounded");
+        assert_eq!(out.dropped, counts[0] - fast_kept, "loss is conserved");
+        assert!(out
+            .edges
+            .windows(2)
+            .all(|w| (w[0].cycle, w[0].ch) <= (w[1].cycle, w[1].ch)));
+    }
 }

@@ -6,14 +6,13 @@
 //! datasheet-shaped [`labwired_config::I2cSpec`], so a new I²C sensor that fits
 //! the two covered wire-protocol shapes is a YAML file with zero Rust.
 //!
-//! The two shapes mirror the two hand-written reference families already in the
-//! tree, and this device is byte-compatible with each:
+//! The two shapes mirror the two hand-written reference families the engine was
+//! proven byte-compatible with:
 //!   * **register-pointer** (`registers:`) — the master writes a 1-byte pointer
 //!     then streams a fixed-width LE/BE word; rw registers accumulate + echo the
 //!     master's writes. An opt-in descriptor field handles parts that commit an
 //!     MSB-only update when a wider big-endian write ends after one data byte.
-//!     This is the VEML7700 protocol
-//!     ([`super::veml7700`]).
+//!     This is the VEML7700 protocol (`configs/devices/veml7700.yaml`).
 //!   * **command** (`commands:`) — the master writes a 16-bit big-endian
 //!     command, then reads N words each followed by a CRC-8 byte. This is the
 //!     Sensirion protocol ([`super::scd41`] / [`super::sensirion`]).
@@ -3569,8 +3568,8 @@ pub static AHT20_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
 });
 
 /// Vishay VEML7700 ambient-light sensor (declarative `veml7700.yaml`). Migrated
-/// from the hand-written [`super::veml7700::Veml7700`] model, which now survives
-/// only as the byte-parity oracle (see `veml7700_parity.rs`). The register-pointer
+/// from a hand-written model, deleted in V3 Phase 0; its transcripts are pinned
+/// as goldens in `tests/device_parity/veml7700_migration_parity.rs`. The register-pointer
 /// wire protocol, the gain × integration-time resolution table, and the manifest
 /// metadata all live in the descriptor.
 pub static VEML7700_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
@@ -3592,9 +3591,9 @@ pub static TMP102_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
 });
 
 /// NXP PCA9685 16-channel PWM controller (declarative `pca9685.yaml`,
-/// byte-addressable register file + `servo_angle` observable). Migrated from the
-/// hand-written [`super::pca9685::Pca9685`] model, which now survives only as the
-/// byte-parity oracle (see `pca9685_tmp102_parity.rs`).
+/// byte-addressable register file + `servo_angle` observable). Migrated from a
+/// hand-written model, deleted in V3 Phase 0; its transcripts are pinned as
+/// goldens in `tests/device_parity/pca9685_tmp102_parity.rs`.
 pub static PCA9685_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
     DeclarativeI2cKit::from_yaml(
         labwired_config::embedded_device_yaml("pca9685").expect("pca9685 descriptor is embedded"),

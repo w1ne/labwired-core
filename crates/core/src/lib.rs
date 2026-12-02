@@ -936,6 +936,11 @@ impl<C: Cpu> Machine<C> {
         self.logic_capture.read_edges(cursor)
     }
 
+    /// Edges retained in the logic ring and not yet acknowledged by a read.
+    pub fn logic_retained_edges(&self) -> usize {
+        self.logic_capture.retained_edges()
+    }
+
     /// Read four-state (`0`/`1`/`z`/`x`) transitions newer than `cursor`, on
     /// the state ring's own cursor space. Only channels whose pad model
     /// reports drive produce any.

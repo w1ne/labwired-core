@@ -1235,7 +1235,14 @@ mod tests {
         // A WRITE of 2 bytes following RSTART consumes 2 TX-FIFO bytes; the
         // FIFO_ST TXFIFO_START_ADDR field (bits 14..10) reports that pointer.
         let mut p = Esp32I2c::new();
-        p.push_slave(Box::new(crate::peripherals::components::Bmp280::new(0x76)));
+        p.push_slave(Box::new(
+            crate::peripherals::components::GenericI2cDevice::from_yaml(
+                labwired_config::embedded_device_yaml("bmp280")
+                    .expect("bmp280 descriptor is embedded"),
+                0x76,
+            )
+            .expect("bmp280.yaml builds"),
+        ));
         p.write_u32(REG_CMD0, cmd(CMD_RSTART, 0)).unwrap();
         p.write_u32(REG_CMD0 + 4, cmd(CMD_WRITE, 2)).unwrap();
         p.write_u32(REG_CMD0 + 8, cmd(CMD_STOP, 0)).unwrap();
