@@ -7386,7 +7386,25 @@ porting".</p>
   matters when a host stimulus and row write occur before the same service:
   intermediate rule evaluations must not produce spurious pad transitions.
   The default <code>output_update: transitions</code> preserves every queued transition
-  and rule action order for existing protocol devices.
+  and rule action order for existing protocol devices.</p>
+<p><code>optional_outputs</code> lists scalar output roles that may be left unwired. These
+  bindings accept string pad labels, and missing or non-string values fall back
+  to <code>pin_config_defaults</code> or leave the output unwired. At least one pad must be
+  bound. When optional outputs are declared, two output roles may never resolve
+  to the same pad, including through aliases.</p>
+<p><code>config_bool_vars</code> maps declared rule variables to placement config keys. A
+  YAML boolean seeds its variable before <code>on: start</code> runs once at attachment.
+  Startup rules can set initial GPIO levels before firmware executes. A part
+  with <code>passive: true</code> ignores <code>config.powered</code> and drives the external pad
+  through the GPIO port.</p>
+<p><code>redrive_on_first_input</code> opts into a one-time GPIO output reassertion. The
+  named channel can request it directly. A successful bus-device stimulus
+  can also reassert previously delivered levels on another device. Pending
+  contact levels, including direct updates on stimulus-serviced opt-in parts,
+  drive in attachment order before GPIO protocol servicing. Startup, polling,
+  and MCU reset leave the one-time reassertion state as it was.</p>
+<p><code>metadata.explicit_input_defaults: true</code> publishes only declared channel
+  defaults. The initial value of a channel without a default is still zero.
 - <strong>Rotary encoder</strong> — migrated to <code>gpio_device</code>. The descriptor owns rounded
   detent targets, a signed phase counter, the <code>11 → 01 → 00 → 10</code> Gray walk,
   and final-level output delivery. The deleted Rust model is preserved verbatim
