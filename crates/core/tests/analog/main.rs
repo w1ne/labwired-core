@@ -47,6 +47,7 @@ mod cosim_avr_atmega32u4_analog;
 mod cosim_avr_atmega4809_analog;
 mod cosim_avr_atmega_mega_analog;
 mod cosim_brd2709a_analog;
+mod cosim_cc2538_boards_analog;
 mod cosim_ch32v003_analog;
 mod cosim_ek_ra_adc_pad_analog;
 mod cosim_esp32_analog_diode;

@@ -364,3 +364,17 @@ peripherals:
     type: "cc2538_cctest"
     base_address: 0x44010000
     size: "256B"
+
+# ADC inputs (SWRU319C §15.2.1 and Table 9-1): AIN0..AIN7 are PA0..PA7, the
+# SOC_ADC's ADCCON3.ECH / ADCCON2.SCH channels 0..7. The CC2538 has no other
+# single-ended ADC pad. Appended at the end of the file so that the line
+# numbers other documents cite stay valid.
+analog_pins:
+  PA0: { peripheral: soc_adc, channel: 0 }
+  PA1: { peripheral: soc_adc, channel: 1 }
+  PA2: { peripheral: soc_adc, channel: 2 }
+  PA3: { peripheral: soc_adc, channel: 3 }
+  PA4: { peripheral: soc_adc, channel: 4 }
+  PA5: { peripheral: soc_adc, channel: 5 }
+  PA6: { peripheral: soc_adc, channel: 6 }
+  PA7: { peripheral: soc_adc, channel: 7 }
