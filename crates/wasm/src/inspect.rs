@@ -85,11 +85,20 @@ pub(crate) fn motor_states_json(
             if let Some(coupling) = snapshot.coupling {
                 state.insert("coupling".to_owned(), serde_json::json!(coupling));
             }
-            if let Some(currents) = snapshot.phase_currents_a {
-                state.insert("phase_currents_a".to_owned(), serde_json::json!(currents));
+            // BLDC observations keep a stable browser shape before the first
+            // circuit interval and after an integration fault. Missing is not
+            // the same contract as an explicitly unobserved (null) quantity.
+            if snapshot.kind == "bldc" || snapshot.phase_currents_a.is_some() {
+                state.insert(
+                    "phase_currents_a".to_owned(),
+                    serde_json::json!(snapshot.phase_currents_a),
+                );
             }
-            if let Some(sector) = snapshot.commutation_sector {
-                state.insert("commutation_sector".to_owned(), serde_json::json!(sector));
+            if snapshot.kind == "bldc" || snapshot.commutation_sector.is_some() {
+                state.insert(
+                    "commutation_sector".to_owned(),
+                    serde_json::json!(snapshot.commutation_sector),
+                );
             }
             serde_json::Value::Object(state)
         })
@@ -1497,6 +1506,50 @@ mod motor_state_tests {
         assert_eq!(states[1]["quadratic_drag_nm_per_rad_s2"], 9e-7);
         assert_eq!(states[1]["faults"], serde_json::json!(["open-phase-a"]));
     }
+    #[test]
+    fn unobserved_bldc_fields_remain_explicit_null() {
+        for (control_state, sector) in
+            [("circuit:no-current", Some(0)), ("fault:integration", None)]
+        {
+            let states = motor_states_json(vec![MotorSnapshot {
+                id: "M1".into(),
+                kind: "bldc",
+                position_rad: 0.0,
+                speed_rpm: 0.0,
+                speed_rpm_peak_abs: 0.0,
+                speed_rpm_max: 0.0,
+                speed_rpm_min: 0.0,
+                torque_nm: 0.0,
+                current_a: None,
+                phase_currents_a: None,
+                bus_voltage_v: None,
+                commutation_sector: sector,
+                control_state: control_state.into(),
+                quadratic_drag_nm_per_rad_s2: Some(0.0),
+                coupling: Some(labwired_core::bus::MotorCoupling {
+                    mode: "interval-start-zero-order-hold",
+                    step_ns: None,
+                    completed_time_ns: None,
+                }),
+                faults: Vec::new(),
+            }]);
+            assert_eq!(
+                states[0].get("phase_currents_a"),
+                Some(&serde_json::Value::Null)
+            );
+            assert_eq!(states[0].get("current_a"), Some(&serde_json::Value::Null));
+            assert_eq!(
+                states[0].get("bus_voltage_v"),
+                Some(&serde_json::Value::Null)
+            );
+            assert_eq!(
+                states[0].get("commutation_sector"),
+                Some(&serde_json::json!(sector))
+            );
+            assert_eq!(states[0]["control_state"], control_state);
+        }
+    }
+
     #[test]
     fn circuit_motor_readback_preserves_unknown_measurements_and_boundary_timing() {
         let states = motor_states_json(vec![labwired_core::bus::MotorSnapshot {
