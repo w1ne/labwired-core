@@ -4,9 +4,10 @@
 
 //! Every ESP32-S3 system profile solves the same generic NTC divider and
 //! Shockley diode load line through its descriptor's ADC1 pad map. The deck
-//! names only `board.analog.gpio4_volts` / `board.analog.gpio5_volts`; the ten
-//! profiles below share `chips/esp32s3.yaml`, whose `analog_pins:` table
-//! assigns GPIO1..GPIO10 to SENS SAR ADC1 channels 0..9. Nothing in the
+//! names only `board.analog.gpio4_volts` / `board.analog.gpio5_volts`; the
+//! twelve profiles below load `chips/esp32s3.yaml` or the Feather variant
+//! `chips/esp32s3-feather-4m.yaml`, whose `analog_pins:` tables both assign
+//! GPIO1..GPIO10 to SENS SAR ADC1 channels 0..9. Nothing in the
 //! solver, router or converter is S3-specific: the decks are the ones the
 //! classic ESP32, C3, STM32, AVR and RP2040 boards already run.
 //!

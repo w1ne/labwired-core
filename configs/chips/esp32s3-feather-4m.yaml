@@ -96,8 +96,9 @@ peripherals:
     config:
       debug_schema: "../peripherals/esp32s3/uart0.yaml"
   # The S3 GPIO matrix model that configure_xtensa_esp32s3 installs, so
-  # from_config drives all GPIO0..GPIO48 pads (the Reverse TFT's D/C line is
-  # GPIO39), as esp32s3-devkitc-1-n16r8-adc.yaml declares it.
+  # from_config drives all GPIO0..GPIO48 pads (the Reverse TFT profile wires
+  # its ST7789 D/C above GPIO15), as esp32s3-devkitc-1-n16r8-adc.yaml
+  # declares it.
   - id: "gpio"
     type: "esp32s3_gpio"
     base_address: 0x60004000
@@ -154,9 +155,10 @@ peripherals:
 
 # SAR ADC1 inputs of the S3 die, the same table as esp32s3.yaml: ADC1_CHn is
 # GPIO(n+1) (ESP32-S3 Series Datasheet, "Analog Functions"). On the Feather
-# header this reaches A5 (GPIO8) and D5/D6/D9/D10 (GPIO5/6/9/10). A0..A4
-# (GPIO18..14) are ADC2 pads; the model's SAR2 one-shot returns a fixed
-# placeholder, so they are not board analog pads yet.
+# header this reaches A5 (GPIO8), D5/D6/D9/D10 (GPIO5/6/9/10) and SDA/SCL
+# (GPIO3/GPIO4, the STEMMA QT bus). A0..A4 (GPIO18..14) are ADC2 pads; the
+# model's SAR2 one-shot returns a fixed placeholder, so they are not board
+# analog pads yet.
 analog_pins:
   GPIO1: { peripheral: "sens_s3", channel: 0 }
   GPIO2: { peripheral: "sens_s3", channel: 1 }
