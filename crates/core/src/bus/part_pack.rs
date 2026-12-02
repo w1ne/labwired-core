@@ -17,7 +17,7 @@
 //!
 //! What is NOT here is any new modelling. A pack names one of the irreducible
 //! primitives (`i2c_device`, `spi_device`, `analog_source`,
-//! `gpio_device`) and this module routes it to the same
+//! `gpio_device`, `onewire_device`) and this module routes it to the same
 //! construction the built-in parts use. A part with a genuinely new wire protocol needs a new primitive,
 //! which is a change to this crate — that boundary is real and worth being
 //! straight about.
@@ -36,7 +36,7 @@
 //!   attaches it exactly as it attaches a built-in.
 //! - **Analog source** — a source owns both its ADC connection and simulator
 //!   input channel, so it also attaches through its `PeripheralKit`.
-//! - **GPIO / pin-timing** — no factory at all; `from_config` hands the
+//! - **GPIO / pin-timing** (including `onewire_device`) — no factory at all; `from_config` hands the
 //!   descriptor to `attach_declarative_device`, the same call the embedded
 //!   `configs/devices/*.yaml` descriptors take.
 
@@ -127,7 +127,7 @@ pub(crate) fn validate_runtime_descriptor(pack: &DeviceDescriptor) -> Result<()>
             crate::peripherals::components::declarative_analog::validate_descriptor(pack)
         }
         "display" => crate::peripherals::components::declarative_display::validate_descriptor(pack),
-        "gpio_device" => super::declarative_device::validate_descriptor(pack),
+        "gpio_device" | "onewire_device" => super::declarative_device::validate_descriptor(pack),
         "uart_device" => {
             crate::peripherals::components::declarative_uart::validate_descriptor(pack)
         }
@@ -137,7 +137,7 @@ pub(crate) fn validate_runtime_descriptor(pack: &DeviceDescriptor) -> Result<()>
         primitive => anyhow::bail!(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
              i2c_device, spi_device, analog_source, display, \
-             gpio_device, uart_device, uart_transceiver",
+             gpio_device, onewire_device, uart_device, uart_transceiver",
             pack.r#type,
             primitive
         ),
