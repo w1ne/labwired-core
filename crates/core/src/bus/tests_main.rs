@@ -6259,6 +6259,48 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
 }
 
 #[test]
+fn gpio_device_startup_reads_native_open_drain_level() {
+    use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let chip = ChipDescriptor::from_file(root.join("../../configs/chips/stm32f103.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml("name: startup-test\nchip: stm32f103").unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    bus.write_u32(0x4002_1018, 1 << 2).unwrap(); // Enable GPIOA.
+    bus.write_u32(0x4001_0800, 0x4444_4442).unwrap(); // PA0 is an output.
+    bus.write_u32(0x4001_080c, 1).unwrap(); // PA0 is high before attachment.
+
+    let desc = labwired_config::DeviceDescriptor::from_yaml(
+        r#"
+type: startup-test
+behavior:
+  primitive: gpio_device
+  pins: { DIO: host_pin }
+  outputs: [DIO]
+  pin_sampling: { DIO: open_drain_release }
+  vars: { boot: -1 }
+  rules:
+    - on: start
+      do:
+        - { var: { name: boot, value: "pin(DIO)" } }
+        - { pin: DIO, level: "1" }
+"#,
+    )
+    .unwrap();
+    let ext = serde_yaml::from_str(
+        "id: startup-test\ntype: startup-test\nconnection: gpio\nconfig: { host_pin: PA0, DIO: PA1 }",
+    )
+    .unwrap();
+    bus.attach_declarative_device(&ext, &desc).unwrap();
+    let device = bus
+        .gpio_devices_of::<DeclarativeGpioDevice>()
+        .next()
+        .unwrap();
+    assert_eq!(device.rule_machine().var("boot"), 1);
+    assert_ne!(bus.read_u32(0x4001_0808).unwrap() & (1 << 1), 0);
+}
+
+#[test]
 fn gpio_list_roles_bind_arbitrary_counts_and_preserve_scalar_bidirectional_roles() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let chip = ChipDescriptor::from_file(root.join("../../configs/chips/stm32f103.yaml")).unwrap();

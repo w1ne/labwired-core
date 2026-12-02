@@ -260,13 +260,9 @@ impl SystemBus {
         }) {
             device.seed_input(&key, value);
         }
+        device.seed_config_bools(desc, |key| ext.config.get(key).and_then(|v| v.as_bool()));
         let now = self.current_cycle;
-        device.initialize(
-            desc,
-            |key| ext.config.get(key).and_then(|value| value.as_bool()),
-            self,
-            now,
-        )?;
+        device.initialize(self, now)?;
         self.gpio_devices.push(Box::new(device));
         Ok(())
     }
