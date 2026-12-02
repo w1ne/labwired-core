@@ -19,7 +19,7 @@
 //! what [`Drv2605::is_driven`], [`Drv2605::amplitude`],
 //! [`Drv2605::total_drive_time_us`] and [`Drv2605::sequences_played`] expose,
 //! following the same "read the captured actuator command back off the model"
-//! convention as [`crate::peripherals::components::Pca9685::channel_off`] and
+//! convention as the declarative PCA9685 `servo_angle` observable and
 //! the servo driver.
 //!
 //! ## Time base
