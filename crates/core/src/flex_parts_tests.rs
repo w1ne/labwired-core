@@ -507,6 +507,108 @@ fn a_sink_must_bind_every_pin_of_its_part() {
     assert!(error.to_string().contains("pin 'DIO'"), "{error}");
 }
 
+#[test]
+fn gpio_sink_reads_bound_pins_and_placement_keys_at_startup() {
+    let yaml = r#"
+schema_version: 1
+name: sink startup
+ports:
+  - { name: data, signal: mcu.data, access: write, kind: bool, initial: 1 }
+  - { name: low, signal: mcu.low, access: write, kind: bool, initial: 0 }
+cosim_models: []
+parts:
+  - schema: labwired.part/v1
+    type: "gen:startup-probe"
+    source: synthetic startup test
+    behavior:
+      primitive: gpio_device
+      pins: { IN: in_pin }
+      vars: { invert: 0, boot: -1, boot_pin: -1, pin_sets: 0, edges: 0 }
+      config_bool_vars: { invert: invert_on_start }
+      rules:
+        - on: start
+          do:
+            - var: { name: boot, value: "var(invert)" }
+            - var: { name: boot_pin, value: "pin(IN)" }
+        - on: { pins: [IN] }
+          do: [{ var: { name: pin_sets, value: "var(pin_sets) + 1" } }]
+        - on: { pin: IN }
+          do: [{ var: { name: edges, value: "var(edges) + 1" } }]
+      artifact:
+        kind: framebuffer
+        ram: { vars: [boot, boot_pin] }
+        meta:
+          - { key: boot, value: "var(boot)" }
+          - { key: boot_pin, value: "var(boot_pin)" }
+          - { key: pin_sets, value: "var(pin_sets)" }
+          - { key: edges, value: "var(edges)" }
+sinks:
+  - { id: inverted, type: "gen:startup-probe", pins: { IN: mcu.data }, config: { invert_on_start: true } }
+  - { id: normal, type: "gen:startup-probe", pins: { IN: mcu.low }, config: { invert_on_start: false } }
+"#;
+    let mut runtime = FlexRuntime::from_yaml(yaml).unwrap();
+    for (id, initial) in [("inverted", 1), ("normal", 0)] {
+        let startup = state(&runtime, id);
+        assert_eq!(startup["boot"], initial);
+        assert_eq!(startup["boot_pin"], initial);
+        assert_eq!(startup["pin_sets"], 1, "first service reports the levels");
+        assert_eq!(startup["edges"], 0, "first service has no previous level");
+    }
+    runtime
+        .write(runtime.port_id("data").unwrap(), 0.0)
+        .unwrap();
+    let changed = state(&runtime, "inverted");
+    assert_eq!(changed["boot_pin"], 1, "startup ran once");
+    assert_eq!(changed["pin_sets"], 2);
+    assert_eq!(changed["edges"], 1);
+
+    let invalid = yaml.replace("invert_on_start: true", "unexpected: true");
+    let error = FlexRuntime::from_yaml(&invalid).err().expect("refuse");
+    assert!(
+        error.to_string().contains("config key 'unexpected'"),
+        "{error}"
+    );
+}
+
+#[test]
+fn gpio_cosim_reads_routed_pins_at_startup() {
+    let yaml = r#"
+schema_version: 1
+name: routed GPIO startup
+ports:
+  - { name: data, signal: mcu.data, access: write, kind: bool, initial: START_LEVEL }
+  - { name: boot, signal: probe.boot, access: read, kind: bool }
+parts:
+  - schema: labwired.part/v1
+    type: "gen:routed-startup-probe"
+    source: synthetic startup test
+    behavior:
+      primitive: gpio_device
+      pins: { IN: in_pin }
+      outputs: [OUT]
+      rules:
+        - on: start
+          do: [{ pin: OUT, level: "pin(IN)" }]
+cosim_models:
+  - id: probe
+    adapter: behavior
+    step_ns: 1000
+    inputs: { IN: mcu.data }
+    outputs: { OUT: probe.boot }
+    config: { device_type: "gen:routed-startup-probe" }
+"#;
+    for initial in [0, 1] {
+        let mut runtime =
+            FlexRuntime::from_yaml(&yaml.replace("START_LEVEL", &initial.to_string())).unwrap();
+        let data = runtime.port_id("data").unwrap();
+        let boot = runtime.port_id("boot").unwrap();
+        assert_eq!(runtime.read(boot).unwrap(), f64::from(initial));
+        runtime.write(data, f64::from(1 - initial)).unwrap();
+        runtime.advance_ns(1000).unwrap();
+        assert_eq!(runtime.read(boot).unwrap(), f64::from(initial));
+    }
+}
+
 // ── The whole device: one fixture with all of the above ─────────────────────
 
 #[cfg(feature = "flex-script")]

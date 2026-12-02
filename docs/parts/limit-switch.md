@@ -18,7 +18,7 @@ pressing it opens NC and the input reads HIGH. To use NO instead, configure
 to different MCU inputs. `common_high: true` represents COM→VCC with pulled
 down inputs and reverses these levels.
 
-The engine reuses the passive contact model. The open level stands for the
+The GPIO rule engine applies the contact levels. The open level stands for the
 external pull resistor; it is not a simulated mechanical or electrical output
 driver. Contact resistance, bounce, travel and automatic coupling to a desk's
 shaft/height are outside the model. Stimuli must explicitly actuate the limit.

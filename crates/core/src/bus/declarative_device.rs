@@ -184,27 +184,56 @@ impl SystemBus {
         }
         let mut driven = Vec::new();
         for role in &desc.behavior.outputs {
-            let label = match desc.behavior.output_pins.get(role) {
-                Some(key) => pad(role, key)?,
-                None => match bindings.get(role) {
-                    Some(label) if list_roles.contains(role) => label.clone(),
-                    _ => pad(role, role)?,
-                },
+            let key = desc.behavior.output_pins.get(role).unwrap_or(role);
+            let label = if desc.behavior.optional_outputs.contains(role) {
+                let Some(label) = ext
+                    .config
+                    .get(key)
+                    .and_then(|value| value.as_str())
+                    .or_else(|| {
+                        desc.behavior
+                            .pin_config_defaults
+                            .get(key)
+                            .map(String::as_str)
+                    })
+                else {
+                    continue;
+                };
+                label.to_owned()
+            } else {
+                match bindings.get(role) {
+                    Some(label)
+                        if list_roles.contains(role)
+                            && !desc.behavior.output_pins.contains_key(role) =>
+                    {
+                        label.clone()
+                    }
+                    _ => pad(role, key)?,
+                }
             };
             let (addr, bit) = Self::resolve_pin_idr(self, &label).ok_or_else(|| {
                 anyhow!(
-                    "gpio_device '{}' output '{}' ({}) could not be resolved to a GPIO input",
+                    "gpio_device '{}' output '{role}' ({key}: {label}) could not be resolved to a GPIO input",
                     ext.id,
-                    role,
-                    label
                 )
             })?;
+            anyhow::ensure!(
+                desc.behavior.optional_outputs.is_empty()
+                    || !driven.iter().any(|pin: &BoundPin| (pin.addr, pin.bit) == (addr, bit)),
+                "gpio_device '{}' output '{role}' ({key}: {label}) shares a GPIO input with another output",
+                ext.id,
+            );
             driven.push(BoundPin {
                 role: role.clone(),
                 addr,
                 bit,
             });
         }
+        anyhow::ensure!(
+            !observed.is_empty() || !driven.is_empty(),
+            "gpio_device '{}' requires at least one bound pin",
+            ext.id,
+        );
 
         let channels = crate::peripherals::components::declarative_i2c::owned_channels(desc);
         // Supply state. `Some(false)` is the only value that changes anything;
@@ -217,7 +246,10 @@ impl SystemBus {
             cpu_hz,
             channels.clone(),
         )?
-        .with_powered(crate::peripherals::components::supply::powered_from_placement(ext));
+        .with_powered(
+            desc.behavior.passive
+                || crate::peripherals::components::supply::powered_from_placement(ext),
+        );
         let specs = desc
             .metadata
             .as_ref()
@@ -228,6 +260,9 @@ impl SystemBus {
         }) {
             device.seed_input(&key, value);
         }
+        device.seed_config_bools(desc, |key| ext.config.get(key).and_then(|v| v.as_bool()));
+        let now = self.current_cycle;
+        device.initialize(self, now)?;
         self.gpio_devices.push(Box::new(device));
         Ok(())
     }

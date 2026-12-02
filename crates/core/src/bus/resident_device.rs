@@ -206,6 +206,17 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
     /// not the bus: see [`DevicePins`].
     fn service(&mut self, pins: &mut dyn DevicePins, now: u64);
 
+    /// Drive pending contact levels after a successful bus-device stimulus.
+    /// Called for every resident in attachment order, even after an unrelated
+    /// stimulus. Sampling and timing belong to `service`.
+    fn flush_pending_input_drives(&mut self, _pins: &mut dyn DevicePins) {}
+
+    /// Grid-scheduled residents defer to their deadlines. Servicing them on
+    /// input could drive construction defaults before the first trigger edge.
+    fn can_service_on_input(&self) -> bool {
+        !self.needs_per_cycle_service() && !self.has_grid_schedules()
+    }
+
     /// Next effective waveform deadline, including already-due work.
     fn next_edge_deadline_cycle(&self, _now: u64, _interval: u64) -> Option<u64> {
         None

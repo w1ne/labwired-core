@@ -6120,8 +6120,8 @@ fn uds_tester_expect_nrc_negative_response_completes() {
 /// advertised its channel, `set_input` returned Ok, and the pin never moved.
 ///
 /// Buttons and pure edge-serviced displays (TM1637) are deliberate exceptions —
-/// their levels are applied at the stimulus point (`sync_button_inputs` /
-/// `flush_gpio_device_inputs`) and on MMIO edges, not per cycle — so adding
+/// their levels are applied at the stimulus point
+/// (`flush_gpio_device_inputs`) and on MMIO edges, not per cycle — so adding
 /// one must NOT cost the bus its fast path. An open-drain matrix keypad and a
 /// timer-owning part (HX711) still must. All halves are asserted here so none
 /// can drift.
@@ -6256,6 +6256,48 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
         !bus.per_cycle_tick_is_trivial(),
         "a device needing the per-tick service pass makes the tick non-trivial"
     );
+}
+
+#[test]
+fn gpio_device_startup_reads_native_open_drain_level() {
+    use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let chip = ChipDescriptor::from_file(root.join("../../configs/chips/stm32f103.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml("name: startup-test\nchip: stm32f103").unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    bus.write_u32(0x4002_1018, 1 << 2).unwrap(); // Enable GPIOA.
+    bus.write_u32(0x4001_0800, 0x4444_4442).unwrap(); // PA0 is an output.
+    bus.write_u32(0x4001_080c, 1).unwrap(); // PA0 is high before attachment.
+
+    let desc = labwired_config::DeviceDescriptor::from_yaml(
+        r#"
+type: startup-test
+behavior:
+  primitive: gpio_device
+  pins: { DIO: host_pin }
+  outputs: [DIO]
+  pin_sampling: { DIO: open_drain_release }
+  vars: { boot: -1 }
+  rules:
+    - on: start
+      do:
+        - { var: { name: boot, value: "pin(DIO)" } }
+        - { pin: DIO, level: "1" }
+"#,
+    )
+    .unwrap();
+    let ext = serde_yaml::from_str(
+        "id: startup-test\ntype: startup-test\nconnection: gpio\nconfig: { host_pin: PA0, DIO: PA1 }",
+    )
+    .unwrap();
+    bus.attach_declarative_device(&ext, &desc).unwrap();
+    let device = bus
+        .gpio_devices_of::<DeclarativeGpioDevice>()
+        .next()
+        .unwrap();
+    assert_eq!(device.rule_machine().var("boot"), 1);
+    assert_ne!(bus.read_u32(0x4001_0808).unwrap() & (1 << 1), 0);
 }
 
 #[test]
