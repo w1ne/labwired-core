@@ -4,13 +4,13 @@ Original CC2538 bare-metal guest (no customer firmware), built with arm-none-eab
 
 Negative cases: wrong channel/address produce no native reception, corrupt FCS reaches the receive FIFO with CRC_OK clear but firmware refuses to answer. No physical RF or collision fidelity is implied.
 
-For direct native reference execution (independent of the new World admission layer):
+For live native reference execution through the same generic World:
 
 ```sh
 cargo run -p labwired-core --features event-scheduler --example ieee802154_mixed_reference -- "$PWD" "$PWD/tests/fixtures/ieee802154-mixed/cc2538-mixed.elf"
 ```
 
-The example emits JSON lines with the actual SRAM mailbox, native cycles and captured MPDUs. The four-case reference executed on 2026-12-01 against a retained core library; that binary is not a qualification of the newly modified World code.
+The example emits JSON lines with the actual SRAM mailbox, native cycles, endpoint identities and captured MPDUs. It executes five cases: valid exchange, wrong channel, wrong address, bad CRC and controlled blackout recovery. The private network-page adapter independently checks exact packet bytes, timing and native memory. It does not replay a saved trace.
 
 ## Connectivity fault / recovery witness
 
@@ -36,3 +36,14 @@ attempts. It checks actual MPDU bytes, ACK sequence, deterministic replay and
 zero simulator buffer evictions. This is a behavioral test driver, not the
 CowManager protocol or a 60,000-node packet-level benchmark. The native test
 independently checks the CC2538 fixture mailbox before and after the blackout.
+
+## Fleet comparison
+
+The full 60,000-sensor, 25-router, 10-hour packet comparison is in
+[`tools/network-packet-replay`](../../../tools/network-packet-replay/README.md).
+It uses the same production medium and scheduler with explicit sleeping sensor
+listeners, independent cells and a fixed transmission schedule. Its sender retries
+only after a matching ACK is absent; the router deduplicates application samples.
+The fleet is behavioral. This native ELF remains the separate target-execution
+witness. These fixtures do not qualify customer firmware, overlapping native
+TX/RX timing, path loss, cross-cell interference or dynamic collisions.

@@ -38,7 +38,10 @@ fn advance(world: &mut World, ns: u64) {
         assert_eq!(results.len(), 1);
         results.into_values().next().unwrap().unwrap();
     }
-    panic!("world time failed to reach {ns}");
+    assert!(
+        world.node_time_ns("guest").unwrap() >= ns,
+        "world time failed to reach {ns}"
+    );
 }
 
 fn word(world: &World, offset: u64) -> u32 {
