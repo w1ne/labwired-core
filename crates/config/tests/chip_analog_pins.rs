@@ -739,6 +739,21 @@ fn efr32_validation_rejects_bad_pads_ports_and_channels() {
 }
 
 #[test]
+fn ch32v203_lqfp48_analog_pins_match_the_datasheet() {
+    let desc = load("ch32v203c8t6");
+    // CH32V203DS0 Table 3-1-1 lists these ten external inputs on LQFP48.
+    let pads = [
+        "PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0", "PB1",
+    ];
+    assert_eq!(desc.analog_pins.len(), pads.len());
+    for (channel, pad) in pads.into_iter().enumerate() {
+        let mapping = &desc.analog_pins[pad];
+        assert_eq!(mapping.peripheral, "adc1", "{pad}");
+        assert_eq!(usize::from(mapping.channel), channel, "{pad}");
+    }
+}
+
+#[test]
 fn nordic_analog_pins_match_physical_ain_assignment() {
     let desc = load("nrf52833");
     assert_eq!(desc.analog_pins.len(), 8);
