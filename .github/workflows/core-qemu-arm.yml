@@ -118,8 +118,10 @@ jobs:
   native-system:
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) && (github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core') }}
     runs-on: ubuntu-24.04
-    # 70 = 10 + 20 + 30 step budgets + checkout/setup; a 45-min job cap would
-    # starve the RPU build on a slow-mirror day (2026-12-02).
+    # 70 min, not an exact sum of the step budgets: 10 + 20 + 30 explicit
+    # timeouts plus ~12 min of untimed cargo checks. A 45-min cap would starve
+    # the RPU build on a slow-mirror day (2026-12-02), so it is a deliberate
+    # bound that leaves the final build its budget.
     timeout-minutes: 70
     env:
       CARGO_BUILD_JOBS: "2"

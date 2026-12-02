@@ -68,6 +68,12 @@ pub struct UartFrames {
     /// shape (a fixed-size command packet), not the AT shape.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<u16>,
+    /// One-octet length field for binary `framing: length_field` packets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_field: Option<UartLengthField>,
+    /// Optional leading octets used to synchronize length-field packets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sync: Vec<u8>,
     /// Longest frame the part will buffer. A longer line is TRUNCATED to this
     /// and the rest of it is dropped, which is what the hand-written shells did
     /// with their 128-byte cap; stating it keeps a firmware bug from growing an
@@ -106,6 +112,18 @@ pub struct UartFrames {
 pub enum UartFraming {
     /// Ends on idle line. Opts the part in to its own baud.
     Silence,
+    /// Ends when the declared header length has arrived; no idle gap needed.
+    LengthField,
+}
+
+/// A one-octet packet length at a zero-based offset. The complete frame length
+/// is the unsigned field value plus `add`, including header and checksum bytes.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct UartLengthField {
+    pub offset: u16,
+    #[serde(default)]
+    pub add: u16,
 }
 
 /// A `gap_chars` value. A newtype so the frame block can stay `Eq`; validation
@@ -121,6 +139,12 @@ impl UartFrames {
     pub fn is_silence(&self) -> bool {
         self.framing == Some(UartFraming::Silence)
     }
+    pub fn is_length_field(&self) -> bool {
+        self.framing == Some(UartFraming::LengthField)
+    }
+    pub fn is_binary(&self) -> bool {
+        self.is_silence() || self.is_length_field()
+    }
 }
 
 impl Default for UartFrames {
@@ -128,6 +152,8 @@ impl Default for UartFrames {
         Self {
             terminator: crlf(),
             length: None,
+            length_field: None,
+            sync: Vec::new(),
             max_bytes: default_max_frame(),
             ignore_case: true,
             framing: None,
@@ -167,7 +193,7 @@ pub enum UartMatch {
     Any,
     /// A binary byte pattern with wildcards and named captures
     /// (`{ bytes: "addr:u8 0x03 reg:u16be count:u16be" }`). Only meaningful
-    /// on `framing: silence` parts; see [`crate::uart_binary`].
+    /// on binary-framed parts; see [`crate::uart_binary`].
     Bytes(BytePattern),
 }
 
@@ -448,12 +474,12 @@ pub struct UartReg {
 
 impl UartSpec {
     /// True when this part opted in to its own baud: `pace: device`, or
-    /// `frames.framing: silence` with `pace` unset.
+    /// binary `frames.framing` with `pace` unset.
     pub fn paced_by_device(&self) -> bool {
         match self.pace {
             Some(UartPace::Device) => true,
             Some(UartPace::Host) => false,
-            None => self.frames.is_silence(),
+            None => self.frames.is_binary(),
         }
     }
 
@@ -860,8 +886,40 @@ fn validate_binary(uart: &UartSpec, inputs: &[String]) -> anyhow::Result<()> {
         );
     } else {
         anyhow::ensure!(
-            f.gap_chars.is_none() && f.gap_us.is_none() && f.check.is_none(),
-            "`gap_chars` / `gap_us` / `check` only apply with `uart.frames.framing: silence`"
+            f.gap_chars.is_none() && f.gap_us.is_none(),
+            "`gap_chars` / `gap_us` only apply with `uart.frames.framing: silence`"
+        );
+    }
+    anyhow::ensure!(
+        f.check.is_none() || f.is_binary(),
+        "`check` requires binary UART framing"
+    );
+    if f.is_length_field() {
+        let length = f.length_field.as_ref().ok_or_else(|| {
+            anyhow::anyhow!(
+                "`uart.frames.framing: length_field` requires `length_field: {{offset, add}}`"
+            )
+        })?;
+        anyhow::ensure!(
+            f.length.is_none(),
+            "fixed `length` conflicts with `length_field` framing"
+        );
+        anyhow::ensure!(
+            length.offset < f.max_bytes,
+            "UART length field offset must be below max_bytes"
+        );
+        anyhow::ensure!(
+            f.sync.len() <= usize::from(length.offset),
+            "UART sync prefix must end before the length field"
+        );
+        anyhow::ensure!(
+            length.add <= f.max_bytes,
+            "UART length field add must not exceed max_bytes"
+        );
+    } else {
+        anyhow::ensure!(
+            f.length_field.is_none() && f.sync.is_empty(),
+            "`length_field` / `sync` require `uart.frames.framing: length_field`"
         );
     }
     if f.gap_chars.is_some() || uart.paced_by_device() {
@@ -882,8 +940,8 @@ fn validate_binary(uart: &UartSpec, inputs: &[String]) -> anyhow::Result<()> {
         .iter()
         .any(|r| matches!(r.r#match, UartMatch::Bytes(_)) || r.respond_bytes.is_some());
     anyhow::ensure!(
-        !binary_used || f.is_silence(),
-        "`match: {{ bytes: … }}` and `respond_bytes:` need `uart.frames.framing: silence`"
+        !binary_used || f.is_binary(),
+        "`match: {{ bytes: … }}` and `respond_bytes:` need binary `uart.frames.framing` (silence or length_field)"
     );
     let mut uses_regs = false;
     for (i, r) in uart.responses.iter().enumerate() {
@@ -968,7 +1026,7 @@ pub fn validate_uart(
     inputs: &[String],
 ) -> anyhow::Result<()> {
     anyhow::ensure!(
-        !uart.frames.terminator.is_empty() || uart.frames.length.is_some(),
+        !uart.frames.terminator.is_empty() || uart.frames.length.is_some() || uart.frames.is_binary(),
         "`uart.frames:` has neither a `terminator:` nor a `length:` — no frame would ever complete, \
          so the part would never answer anything"
     );

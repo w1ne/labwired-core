@@ -189,6 +189,32 @@ impl WasmFlexRuntime {
         serde_wasm_bindgen::to_value(&self.runtime.analog_series()).map_err(js_error)
     }
 
+    pub fn uart_bus_id(&mut self, name: &str) -> Result<u32, JsValue> {
+        let id = self.runtime.uart_bus_id(name);
+        self.checked(id)
+    }
+    pub fn uart_configure(&mut self, bus: u32, baud: u32) -> Result<(), JsValue> {
+        let result = self.runtime.uart_configure(bus, baud);
+        self.checked(result)
+    }
+    pub fn uart_write(&mut self, bus: u32, byte: u32) -> Result<(), JsValue> {
+        let byte = u8::try_from(byte).map_err(|_| js_error("UART octet outside 0..255"))?;
+        let result = self.runtime.uart_write(bus, byte);
+        self.checked(result)
+    }
+    pub fn uart_available(&mut self, bus: u32) -> Result<u32, JsValue> {
+        let result = self.runtime.uart_available(bus);
+        self.checked(result).map(|n| n as u32)
+    }
+    pub fn uart_read(&mut self, bus: u32) -> Result<i32, JsValue> {
+        let result = self.runtime.uart_read(bus);
+        self.checked(result).map(|b| b.map(i32::from).unwrap_or(-1))
+    }
+    pub fn uart_trace_snapshot(&self, cursor: f64) -> Result<JsValue, JsValue> {
+        let cursor = js_trace_cursor(cursor)?;
+        serde_wasm_bindgen::to_value(&self.runtime.uart_trace_snapshot(cursor)).map_err(js_error)
+    }
+
     pub fn i2c_bus_id(&mut self, name: &str) -> Result<u32, JsValue> {
         let id = self.runtime.i2c_bus_id(name);
         self.checked(id)
@@ -241,6 +267,19 @@ impl WasmFlexRuntime {
         serde_wasm_bindgen::to_value(&self.runtime.spi_trace_snapshot(cursor)).map_err(js_error)
     }
 
+    pub fn console_inject(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        let result = self.runtime.console_inject(bytes);
+        self.checked(result)
+    }
+    pub fn console_available(&mut self) -> Result<u32, JsValue> {
+        let result = self.runtime.console_available();
+        self.checked(result).map(|n| n as u32)
+    }
+    pub fn console_read(&mut self) -> Result<i32, JsValue> {
+        let result = self.runtime.console_read();
+        self.checked(result).map(|b| b.map(i32::from).unwrap_or(-1))
+    }
+
     /// Append firmware output to the manifest console at the current virtual
     /// time. An error when the manifest declares no console.
     pub fn console_write(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
@@ -284,21 +323,29 @@ impl WasmFlexRuntime {
     /// End a checked run: evaluate the assertions `begin_checks` registered
     /// and return the same result a `labwired test` script run returns.
     /// `program_error` is how the program ended when it raised; `host_calls`
-    /// is reported as `steps_executed`. The runtime moves into the result,
-    /// whose `take_runtime` hands it back to the instruments. It cannot fail,
-    /// so the runtime is never lost: without `begin_checks` it is a
-    /// `config_error` result that still holds the runtime.
-    pub fn finish_checks(self, program_error: Option<String>, host_calls: f64) -> WasmFlexTestRun {
-        // Saturating cast: a count is never negative and never fails here.
-        let host_calls = host_calls.max(0.0) as u64;
+    /// must be a nonnegative safe integer Number and is reported as
+    /// `steps_executed`. This call consumes the runtime, including when an
+    /// invalid count throws. With a valid count, `take_runtime` hands the
+    /// runtime back to the instruments even if checks were never registered
+    /// or the program or model failed.
+    pub fn finish_checks(
+        self,
+        program_error: Option<String>,
+        #[wasm_bindgen(unchecked_param_type = "number")] host_calls: JsValue,
+    ) -> Result<WasmFlexTestRun, JsValue> {
+        // Inspect the JS value before it can be coerced to a Number.
+        let host_calls = host_calls
+            .as_f64()
+            .filter(|count| (0.0..=MAX_SAFE_JS_INTEGER).contains(count) && count.fract() == 0.0)
+            .ok_or_else(|| js_error("host_calls must be a nonnegative safe integer Number"))?;
         let (result, runtime) = match self.checks {
-            Some(checks) => checks.finish(self.runtime, program_error, host_calls),
+            Some(checks) => checks.finish(self.runtime, program_error, host_calls as u64),
             None => FlexHostChecks::unchecked(self.runtime),
         };
-        WasmFlexTestRun {
+        Ok(WasmFlexTestRun {
             result,
             runtime: Some(runtime),
-        }
+        })
     }
 }
 
