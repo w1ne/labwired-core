@@ -31,7 +31,11 @@ mod analog {
 
     #[test]
     fn finite_pwl_endpoints_do_not_overflow_interpolation() {
-        let source = Waveform::Pwl(vec![(0.0, -1.0e308), (1.0, 1.0e308)]);
+        let source = Waveform::Pwl {
+            points: vec![(0.0, -1.0e308), (1.0, 1.0e308)],
+            delay: 0.0,
+            repeat_from: None,
+        };
 
         assert!(relative(source.at(0.25), -5.0e307) < 1e-15);
         assert_eq!(source.at(0.5), 0.0);
