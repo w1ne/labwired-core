@@ -36,7 +36,6 @@ iolink_native.rs
 iolink_station.rs
 joystick.rs
 lcd1602.rs
-limit_switch.rs
 max30102.rs
 mcp2515.rs
 mcp2515_tests.rs

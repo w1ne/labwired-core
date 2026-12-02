@@ -9,10 +9,14 @@
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use labwired_config::{ChipDescriptor, SystemManifest};
+use labwired_config::{
+    ChipDescriptor, DeviceDescriptor, PartPack, SystemManifest, PART_PACK_SCHEMA,
+};
 use labwired_core::bus::SystemBus;
 use labwired_core::cpu::Avr;
+use labwired_core::peripherals::components::button::{Button, CHANNELS};
 use labwired_core::peripherals::components::declarative_analog::DeclarativeAnalogKit;
+use labwired_core::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
 use labwired_core::sim_input::SimInput;
 use labwired_core::Machine;
 
@@ -21,12 +25,19 @@ fn root() -> PathBuf {
 }
 
 fn bus(devices: &str) -> SystemBus {
-    let chip = ChipDescriptor::from_file(root().join("configs/chips/atmega328p.yaml")).unwrap();
-    let manifest = SystemManifest::from_yaml(&format!(
+    build_bus(&manifest(devices)).unwrap()
+}
+
+fn manifest(devices: &str) -> SystemManifest {
+    SystemManifest::from_yaml(&format!(
         "name: desk-inputs\nchip: atmega328p\nexternal_devices:\n{devices}"
     ))
-    .unwrap();
-    SystemBus::from_config(&chip, &manifest).unwrap()
+    .unwrap()
+}
+
+fn build_bus(manifest: &SystemManifest) -> anyhow::Result<SystemBus> {
+    let chip = ChipDescriptor::from_file(root().join("configs/chips/atmega328p.yaml")).unwrap();
+    SystemBus::from_config(&chip, manifest)
 }
 
 struct Rig {
@@ -224,5 +235,304 @@ fn limit_switch_nc_only_and_high_common_have_the_opposite_polarity() {
         assert_eq!(bus.peripherals[portd].dev.read_gpio_input(2), Some(rest));
         bus.set_input(Some("stop"), "pressed", 1.0).unwrap();
         assert_eq!(bus.peripherals[portd].dev.read_gpio_input(2), Some(pressed));
+    }
+}
+
+fn switch_placement(config: &str) -> String {
+    format!(
+        "  - id: stop\n    type: limit-switch\n    connection: gpio\n    config: {{{config}}}\n"
+    )
+}
+
+fn stop_levels(bus: &SystemBus) -> [Option<bool>; 2] {
+    let port = bus.find_peripheral_index_by_name("portd").unwrap();
+    [2, 3].map(|pin| bus.peripherals[port].dev.read_gpio_input(pin))
+}
+
+#[test]
+fn limit_switch_first_stimulus_redrives_the_pad_once_after_polling() {
+    let mut rig = Rig::new(&switch_placement("no_pin: PD2"));
+    assert_eq!(rig.reading("D2="), 1, "released at startup");
+    assert!(SystemBus::drive_pin_input(
+        &mut rig.machine.bus,
+        "PD2",
+        false
+    ));
+    assert_eq!(rig.reading("D2="), 0, "firmware sees the external drive");
+
+    let bus = &mut rig.machine.bus;
+    let now = bus.current_cycle;
+    let mut device = bus.gpio_devices.pop().unwrap();
+    device.service(bus, now);
+    bus.gpio_devices.push(device);
+    assert_eq!(
+        stop_levels(bus)[0],
+        Some(false),
+        "idle service leaves the pad alone"
+    );
+    assert!(bus.set_input(Some("stop"), "pressed", -1.0).is_err());
+
+    bus.set_input(Some("stop"), "pressed", 0.0).unwrap();
+    assert_eq!(
+        stop_levels(bus)[0],
+        Some(true),
+        "first stimulus restores the pad"
+    );
+
+    assert!(SystemBus::drive_pin_input(bus, "PD2", false));
+    bus.set_input(Some("stop"), "pressed", 0.0).unwrap();
+    assert_eq!(
+        stop_levels(bus)[0],
+        Some(false),
+        "same-level stimulus stays quiet"
+    );
+    bus.set_input(Some("stop"), "pressed", 1.0).unwrap();
+    bus.set_input(Some("stop"), "pressed", 0.0).unwrap();
+    assert_eq!(
+        stop_levels(bus)[0],
+        Some(true),
+        "a later transition still delivers"
+    );
+}
+
+// The deleted kit attached this same Button, with NO first when both were
+// present. Run it on a separate MCU bus to compare real pad readback.
+fn legacy_switch(contacts: &[(&str, bool)]) -> SystemBus {
+    let mut bus = bus("  []\n");
+    attach_legacy_switch(&mut bus, contacts);
+    bus
+}
+
+fn attach_legacy_switch(bus: &mut SystemBus, contacts: &[(&str, bool)]) {
+    let &(first_pin, first_polarity) = contacts.first().unwrap();
+    let first = SystemBus::resolve_pin_idr_pub(bus, first_pin).unwrap();
+    let mut button = Button::new("stop".into(), first, first_polarity);
+    for &(pin, active_high) in &contacts[1..] {
+        button.add_contact(
+            SystemBus::resolve_pin_idr_pub(bus, pin).unwrap(),
+            active_high,
+        );
+    }
+    for &(pin, active_high) in contacts {
+        assert!(SystemBus::drive_pin_input(bus, pin, !active_high));
+    }
+    bus.gpio_devices.push(Box::new(button));
+}
+
+#[test]
+fn limit_switch_flushes_pending_contacts_on_unrelated_stimulus_like_legacy() {
+    let current = "  - id: current\n    type: acs712\n    connection: adc\n    config: {channel: 0, supply_mv: 5000}\n";
+    let devices = switch_placement("no_pin: PD2, nc_pin: PD3") + current;
+    let mut migrated = Machine::new(Avr::new(), bus(&devices));
+    let mut legacy_bus = bus(current);
+    attach_legacy_switch(&mut legacy_bus, &[("PD2", false), ("PD3", true)]);
+    let mut legacy = Machine::new(Avr::new(), legacy_bus);
+
+    let mut ordinary_manifest = manifest(&devices);
+    let mut opt_out = DeviceDescriptor::embedded("limit-switch").unwrap().unwrap();
+    opt_out.schema = Some(PART_PACK_SCHEMA.into());
+    opt_out.overrides = Some(opt_out.r#type.clone());
+    opt_out.behavior.redrive_on_first_input = None;
+    ordinary_manifest
+        .parts
+        .push(PartPack::Inline(Box::new(opt_out)));
+    let mut ordinary = build_bus(&ordinary_manifest).unwrap();
+
+    let released = [Some(true), Some(false)];
+    let overridden = [Some(false), Some(true)];
+    let override_contacts = |bus: &mut SystemBus| {
+        assert!(SystemBus::drive_pin_input(bus, "PD2", false));
+        assert!(SystemBus::drive_pin_input(bus, "PD3", true));
+    };
+    for bus in [&mut legacy.bus, &mut migrated.bus, &mut ordinary] {
+        assert_eq!(stop_levels(bus), released);
+        override_contacts(bus);
+        bus.resolve_input(Some("current"), "current").unwrap();
+        assert!(bus.set_input(Some("current"), "current", 5.1).is_err());
+        assert_eq!(
+            stop_levels(bus),
+            overridden,
+            "polling and rejection leave the drive pending"
+        );
+        bus.set_input(Some("current"), "current", 0.5).unwrap();
+    }
+    assert_eq!(stop_levels(&legacy.bus), released);
+    assert_eq!(
+        stop_levels(&migrated.bus),
+        stop_levels(&legacy.bus),
+        "the first unrelated stimulus restores both contacts"
+    );
+    assert_eq!(stop_levels(&ordinary), overridden);
+
+    for machine in [&mut legacy, &mut migrated] {
+        machine.reset_node().unwrap();
+        let bus = &mut machine.bus;
+        override_contacts(bus);
+        bus.set_input(Some("current"), "current", 1.0).unwrap();
+        bus.set_input(Some("stop"), "pressed", 0.0).unwrap();
+        assert_eq!(
+            stop_levels(bus),
+            overridden,
+            "later stimuli leave the pads alone after reset"
+        );
+    }
+}
+
+#[test]
+fn limit_switch_shared_pad_flushes_in_attachment_order_like_legacy() {
+    let current = "  - id: current\n    type: acs712\n    connection: adc\n    config: {channel: 0, supply_mv: 5000}\n";
+    let joystick =
+        "  - id: joy\n    type: joystick\n    connection: adc\n    config: {sw_pin: PD2}\n";
+    let switch = switch_placement("nc_pin: PD2");
+    for (placements, joystick_last) in [
+        ([switch.as_str(), joystick], true),
+        ([joystick, switch.as_str()], false),
+    ] {
+        let startup = ("current", "current", 0.5, &[][..], joystick_last);
+        let addressed = ("stop", "pressed", 1.0, &["joy"][..], !joystick_last);
+        let direct = (
+            "current",
+            "current",
+            0.5,
+            &["joy", "stop"][..],
+            !joystick_last,
+        );
+        for stimuli in [&[addressed][..], &[startup, addressed], &[direct]] {
+            let mut migrated = bus(&[current, placements[0], placements[1]].concat());
+            let mut legacy = bus(&[current, joystick].concat());
+            attach_legacy_switch(&mut legacy, &[("PD2", true)]);
+            if joystick_last {
+                // The baseline helper appends the switch's native contact.
+                legacy.gpio_devices.swap(0, 1);
+            }
+
+            for &(component, channel, value, queued_presses, expected) in stimuli {
+                for bus in [&mut legacy, &mut migrated] {
+                    for &id in queued_presses {
+                        bus.gpio_devices
+                            .iter_mut()
+                            .find(|device| device.id() == id)
+                            .unwrap()
+                            .as_sim_input()
+                            .set_input("pressed", 1.0)
+                            .unwrap();
+                    }
+                    assert!(SystemBus::drive_pin_input(bus, "PD2", !expected));
+                    bus.set_input(Some(component), channel, value).unwrap();
+                }
+                assert_eq!(
+                    stop_levels(&legacy)[0],
+                    Some(expected),
+                    "legacy {component}/{channel}, queued={queued_presses:?}, joystick_last={joystick_last}"
+                );
+                assert_eq!(
+                    stop_levels(&migrated)[0],
+                    stop_levels(&legacy)[0],
+                    "{component}/{channel}, queued={queued_presses:?}, joystick_last={joystick_last}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn limit_switch_matches_legacy_contact_and_input_telemetry() {
+    for (config, contacts) in [
+        (
+            "no_pin: pd2, nc_pin: PD3, pressed: 1, powered: false",
+            &[("PD2", false), ("PD3", true)][..],
+        ),
+        (
+            "no_pin: PD2, nc_pin: PD3, common_high: true",
+            &[("PD2", true), ("PD3", false)][..],
+        ),
+        (
+            "no_pin: PD2, nc_pin: 3, common_high: 'true'",
+            &[("PD2", false)][..],
+        ),
+        ("nc_pin: pd3, common_high: true", &[("PD3", false)][..]),
+    ] {
+        let mut migrated = bus(&switch_placement(config));
+        let mut legacy = legacy_switch(contacts);
+        assert_eq!(
+            migrated.gpio_devices_of::<DeclarativeGpioDevice>().count(),
+            1
+        );
+        assert!(!migrated.requires_cycle_accurate());
+        assert_eq!(migrated.list_inputs(), legacy.list_inputs());
+        assert_eq!(
+            migrated.resolve_input(None, "pressed").unwrap(),
+            CHANNELS[0]
+        );
+        assert_eq!(
+            stop_levels(&migrated),
+            stop_levels(&legacy),
+            "boot: {config}"
+        );
+
+        let just_below_half = f64::from_bits(0.5_f64.to_bits() - 1);
+        for value in [
+            0.0,
+            just_below_half,
+            0.5,
+            0.51,
+            1.0,
+            -0.01,
+            1.01,
+            just_below_half,
+            0.0,
+        ] {
+            let actual = migrated.set_input(Some("stop"), "pressed", value);
+            assert_eq!(actual, legacy.set_input(Some("stop"), "pressed", value));
+            assert_eq!(
+                stop_levels(&migrated),
+                stop_levels(&legacy),
+                "{config}, pressed={value}"
+            );
+        }
+        assert_eq!(
+            migrated.set_input(Some("stop"), "motion", 1.0),
+            legacy.set_input(Some("stop"), "motion", 1.0)
+        );
+    }
+}
+
+#[test]
+fn limit_switch_negative_control_detects_nc_stuck_at_rest() {
+    let mut manifest = manifest(&switch_placement("no_pin: PD2, nc_pin: PD3"));
+    let mut broken = DeviceDescriptor::embedded("limit-switch").unwrap().unwrap();
+    broken.schema = Some(PART_PACK_SCHEMA.into());
+    broken.overrides = Some(broken.r#type.clone());
+    // Drop the NC update from the stimulus rule. The boot rule is intact.
+    broken
+        .behavior
+        .rules
+        .last_mut()
+        .unwrap()
+        .actions
+        .pop()
+        .unwrap();
+    manifest.parts.push(PartPack::Inline(Box::new(broken)));
+    let mut control = build_bus(&manifest).unwrap();
+    let mut legacy = legacy_switch(&[("PD2", false), ("PD3", true)]);
+    assert_eq!(stop_levels(&control), stop_levels(&legacy));
+    for bus in [&mut control, &mut legacy] {
+        bus.set_input(Some("stop"), "pressed", 0.5).unwrap();
+    }
+    assert_eq!(stop_levels(&legacy), [Some(false), Some(true)]);
+    assert_eq!(stop_levels(&control), [Some(false), Some(false)]);
+}
+
+#[test]
+fn limit_switch_rejects_missing_unresolved_and_aliased_duplicate_pins() {
+    for (config, expected) in [
+        ("", "requires at least one bound pin"),
+        ("no_pin: PD9, nc_pin: PD3", "no_pin: PD9"),
+        ("no_pin: PD2, nc_pin: pd2", "shares a GPIO input"),
+    ] {
+        let err = build_bus(&manifest(&switch_placement(config)))
+            .err()
+            .expect("invalid switch wiring");
+        assert!(format!("{err:#}").contains(expected), "{err:#}");
     }
 }

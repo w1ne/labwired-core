@@ -1785,6 +1785,28 @@ Three more were looked at in the register-shell round that ported `vl53l1x`,
   intermediate rule evaluations must not produce spurious pad transitions.
   The default `output_update: transitions` preserves every queued transition
   and rule action order for existing protocol devices.
+
+  `optional_outputs` lists scalar output roles that may be left unwired. These
+  bindings accept string pad labels, and missing or non-string values fall back
+  to `pin_config_defaults` or leave the output unwired. At least one pad must be
+  bound. When optional outputs are declared, two output roles may never resolve
+  to the same pad, including through aliases.
+
+  `config_bool_vars` maps declared rule variables to placement config keys. A
+  YAML boolean seeds its variable before `on: start` runs once at attachment.
+  Startup rules can set initial GPIO levels before firmware executes. A part
+  with `passive: true` ignores `config.powered` and drives the external pad
+  through the GPIO port.
+
+  `redrive_on_first_input` opts into a one-time GPIO output reassertion. The
+  named channel can request it directly. A successful bus-device stimulus
+  can also reassert previously delivered levels on another device. Pending
+  contact levels, including direct updates on stimulus-serviced opt-in parts,
+  drive in attachment order before GPIO protocol servicing. Startup, polling,
+  and MCU reset leave the one-time reassertion state as it was.
+
+  `metadata.explicit_input_defaults: true` publishes only declared channel
+  defaults. The initial value of a channel without a default is still zero.
 - **Rotary encoder** — migrated to `gpio_device`. The descriptor owns rounded
   detent targets, a signed phase counter, the `11 → 01 → 00 → 10` Gray walk,
   and final-level output delivery. The deleted Rust model is preserved verbatim
