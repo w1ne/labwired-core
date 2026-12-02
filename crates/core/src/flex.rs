@@ -17,6 +17,7 @@ use crate::flex_console::{Console, FlexConsoleCapture, FlexConsoleSummary};
 use crate::flex_i2c::{FlexI2cBusSummary, FlexI2cTraceBatch, FlexI2cTransfer, I2cBuses};
 use crate::flex_sinks::{FlexSinkSummary, Sinks};
 use crate::flex_spi::{FlexSpiBusSummary, FlexSpiTraceBatch, FlexSpiTransfer, SpiBuses};
+use crate::flex_uart::{FlexUartBusSummary, FlexUartTraceBatch, UartBuses};
 use crate::logic_capture::{LogicCapture, PadEvent};
 use crate::{SimResult, SimulationError};
 use labwired_config::{
@@ -162,6 +163,9 @@ pub struct FlexRunReport {
     /// The I2C buses and their catalog device models. Absent without a bus.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub i2c_buses: Vec<FlexI2cBusSummary>,
+    /// The UART buses and their catalog device models. Absent without a bus.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub uart_buses: Vec<FlexUartBusSummary>,
     /// The SPI buses and their catalog device models. Absent without a bus.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub spi_buses: Vec<FlexSpiBusSummary>,
@@ -350,6 +354,7 @@ pub struct FlexRuntime {
     digital: DigitalCapture,
     i2c: I2cBuses,
     spi: SpiBuses,
+    uart: UartBuses,
     sinks: Sinks,
     console: Option<Console>,
     time_ns: u64,
@@ -426,19 +431,6 @@ impl FlexRuntime {
                 signals.insert(port.signal.clone(), Self::port_value(port, initial)?);
             }
         }
-        // Resolve the actual initial outputs before consumers sample them.
-        // Cycles require an explicit initialization contract and are rejected.
-        runner.prime_routed_with_signals(&mut signals)?;
-        for model in &manifest.cosim_models {
-            for path in model.inputs.values().chain(model.outputs.values()) {
-                if !signals.contains_key(path) {
-                    return Err(error(format!(
-                        "model '{}' did not initialize routed signal '{path}'",
-                        model.id
-                    )));
-                }
-            }
-        }
         let mut units = BTreeMap::new();
         for port in &manifest.ports {
             if port.access == FlexPortAccess::Write {
@@ -470,6 +462,29 @@ impl FlexRuntime {
                 }
             }
         }
+        for bus in &manifest.uart_buses {
+            for device in &bus.devices {
+                for signal in device.outputs.values() {
+                    units.insert(signal.clone(), "count".to_owned());
+                }
+            }
+        }
+        let mut uart = UartBuses::new(&manifest.uart_buses, &units, &manifest.parts)?;
+        uart.publish(&mut signals);
+        // Resolve the actual initial outputs before consumers sample them.
+        // Cycles require an explicit initialization contract and are rejected.
+        runner.prime_routed_with_signals(&mut signals)?;
+        for model in &manifest.cosim_models {
+            for path in model.inputs.values().chain(model.outputs.values()) {
+                if !signals.contains_key(path) {
+                    return Err(error(format!(
+                        "model '{}' did not initialize routed signal '{path}'",
+                        model.id
+                    )));
+                }
+            }
+        }
+        uart.sync_inputs(&signals)?;
         for port in &manifest.ports {
             if port.access == FlexPortAccess::Read
                 && port.kind == FlexPortKind::Number
@@ -499,6 +514,7 @@ impl FlexRuntime {
             digital,
             i2c,
             spi,
+            uart,
             sinks,
             console,
             time_ns: 0,
@@ -543,6 +559,7 @@ impl FlexRuntime {
                 .map(|model| model_summary(model, self.source_pins.get(&model.id)))
                 .collect(),
             i2c_buses: self.i2c.summaries().to_vec(),
+            uart_buses: self.uart.summaries().to_vec(),
             spi_buses: self.spi.summaries().to_vec(),
             console: self.console.as_ref().map(Console::summary),
             sinks: self.sinks.summaries().to_vec(),
@@ -632,6 +649,7 @@ impl FlexRuntime {
             .i2c
             .sync_inputs(&self.signals)
             .and_then(|_| self.spi.sync_inputs(&self.signals))
+            .and_then(|_| self.uart.sync_inputs(&self.signals))
         {
             self.failure = Some(failure.to_string());
             return Err(failure);
@@ -691,7 +709,7 @@ impl FlexRuntime {
                 let boundaries = target / model.step_ns - self.time_ns / model.step_ns;
                 boundaries.saturating_mul(model_step_cost(model))
             })
-            .fold(0u64, u64::saturating_add);
+            .fold(self.uart.work_cost(delta_ns), u64::saturating_add);
         if steps > MAX_MODEL_STEPS_PER_ADVANCE {
             return Err(error(format!("Flex advance requests {steps} simulation steps (including analog substeps); maximum per call is {MAX_MODEL_STEPS_PER_ADVANCE}")));
         }
@@ -705,11 +723,17 @@ impl FlexRuntime {
             })
             .and_then(|_| self.validate_observations())
             .and_then(|_| self.i2c.sync_inputs(&self.signals))
-            .and_then(|_| self.spi.sync_inputs(&self.signals));
+            .and_then(|_| self.spi.sync_inputs(&self.signals))
+            .and_then(|_| self.uart.sync_inputs(&self.signals));
         if let Err(failure) = result {
             self.failure = Some(failure.to_string());
             return Err(failure);
         }
+        if let Err(failure) = self.uart.advance_ns(delta_ns, &self.signals) {
+            self.failure = Some(failure.to_string());
+            return Err(failure);
+        }
+        self.uart.publish(&mut self.signals);
         self.i2c.advance_ns(delta_ns);
         self.spi.advance_ns(delta_ns);
         if !self.sinks.is_empty() {
@@ -725,7 +749,7 @@ impl FlexRuntime {
     /// second is ordinary, and with a 1 µs model step it is 1,000,000 steps.
     /// A failed piece latches as in [`Self::advance_ns`].
     pub fn advance_ns_in_pieces(&mut self, delta_ns: u64) -> SimResult<()> {
-        let models = self.manifest.cosim_models.len() as u64;
+        let models = self.manifest.cosim_models.len() as u64 + self.uart.device_count();
         // Each model gets an equal share of the budget. A piece of
         // `(share - 1) * step_ns` crosses at most `share` boundaries of it.
         let piece_ns = self
@@ -737,7 +761,11 @@ impl FlexRuntime {
                 share.saturating_sub(1).saturating_mul(model.step_ns)
             })
             .min()
-            .unwrap_or(u64::MAX);
+            .unwrap_or(u64::MAX)
+            .min(
+                self.uart
+                    .chunk_ns(MAX_MODEL_STEPS_PER_ADVANCE / models.max(1)),
+            );
         if piece_ns == 0 {
             // One boundary is already over the budget: report it.
             return self.advance_ns(delta_ns);
@@ -751,6 +779,37 @@ impl FlexRuntime {
                 return Ok(());
             }
         }
+    }
+
+    pub fn uart_bus_id(&self, name: &str) -> SimResult<u32> {
+        self.uart.bus_id(name)
+    }
+
+    pub fn uart_configure(&self, bus: u32, baud: u32) -> SimResult<()> {
+        self.ensure_healthy()?;
+        self.uart.configure(bus, baud)
+    }
+
+    /// Enqueue one outgoing octet. The caller advances by one 8N1 character.
+    pub fn uart_write(&mut self, bus: u32, byte: u8) -> SimResult<()> {
+        self.ensure_healthy()?;
+        self.uart.write(bus, byte, self.time_ns, &self.signals)?;
+        self.uart.publish(&mut self.signals);
+        Ok(())
+    }
+
+    pub fn uart_available(&self, bus: u32) -> SimResult<usize> {
+        self.ensure_healthy()?;
+        self.uart.available(bus)
+    }
+
+    pub fn uart_read(&mut self, bus: u32) -> SimResult<Option<u8>> {
+        self.ensure_healthy()?;
+        self.uart.read(bus)
+    }
+
+    pub fn uart_trace_snapshot(&self, cursor: u64) -> FlexUartTraceBatch {
+        self.uart.snapshot(cursor)
     }
 
     pub fn i2c_bus_id(&self, name: &str) -> SimResult<u32> {
@@ -796,12 +855,13 @@ impl FlexRuntime {
             .ok_or_else(|| error(format!("unknown Flex SPI bus '{name}'")))
     }
 
-    /// The id of a manifest bus of either kind, for a `{ bus: name }` entry
-    /// argument. Bus names are unique across both kinds.
+    /// The id of a manifest bus, for a `{ bus: name }` entry argument.
+    /// Bus names are unique across I2C, SPI and UART transports.
     pub fn bus_id(&self, name: &str) -> SimResult<u32> {
         self.i2c
             .bus_id(name)
             .or_else(|_| self.spi_bus_id(name))
+            .or_else(|_| self.uart_bus_id(name))
             .map_err(|_| error(format!("unknown Flex bus '{name}'")))
     }
 
@@ -835,6 +895,31 @@ impl FlexRuntime {
 
     pub fn spi_trace_snapshot(&self, cursor: u64) -> FlexSpiTraceBatch {
         self.spi.snapshot(cursor)
+    }
+
+    pub fn console_inject(&mut self, bytes: &[u8]) -> SimResult<()> {
+        self.ensure_healthy()?;
+        self.console
+            .as_mut()
+            .ok_or_else(|| error("Flex manifest has no console"))?
+            .inject(bytes)
+            .map_err(error)
+    }
+    pub fn console_available(&self) -> SimResult<usize> {
+        self.ensure_healthy()?;
+        self.console
+            .as_ref()
+            .ok_or_else(|| error("Flex manifest has no console"))?
+            .available()
+            .map_err(error)
+    }
+    pub fn console_read(&mut self) -> SimResult<Option<u8>> {
+        self.ensure_healthy()?;
+        self.console
+            .as_mut()
+            .ok_or_else(|| error("Flex manifest has no console"))?
+            .read()
+            .map_err(error)
     }
 
     /// Append firmware output to the manifest console at the current virtual
