@@ -207,7 +207,7 @@ impl GpioDeviceAdapter {
                 (role, routed)
             })
             .collect();
-        let mut pads = Pads {
+        let pads = Pads {
             observed: vec![true; observed_roles.len()],
             driven: driven_roles
                 .iter()
@@ -221,12 +221,9 @@ impl GpioDeviceAdapter {
                 })
                 .collect(),
         };
-        device.initialize(
-            &descriptor,
-            |key| config.config.get(key).and_then(Value::as_bool),
-            &mut pads,
-            0,
-        )?;
+        device.seed_config_bools(&descriptor, |key| {
+            config.config.get(key).and_then(Value::as_bool)
+        });
         let channel_values = channel_units
             .keys()
             .map(|key| (key.clone(), None))
@@ -256,6 +253,17 @@ fn number(alias: &str, value: &CosimSignalValue) -> SimResult<f64> {
 
 impl CosimAdapter for GpioDeviceAdapter {
     fn step(&mut self, step: CosimStep) -> SimResult<CosimStepResult> {
+        for (index, role) in self.observed_roles.iter().enumerate() {
+            let value = step.inputs.get(role).ok_or_else(|| {
+                SimulationError::Other(format!("missing gpio-device pin '{role}'"))
+            })?;
+            self.pads.observed[index] = number(role, value)? != 0.0;
+        }
+        // The first step supplies the routed levels. Keep the startup clock
+        // at zero even if a standalone caller skips priming.
+        self.device
+            .initialize(&mut self.pads, 0)
+            .map_err(|error| SimulationError::Other(format!("gpio-device startup: {error:#}")))?;
         for (alias, last) in &mut self.channel_values {
             let value = number(
                 alias,
@@ -269,12 +277,6 @@ impl CosimAdapter for GpioDeviceAdapter {
                 })?;
                 *last = Some(value);
             }
-        }
-        for (index, role) in self.observed_roles.iter().enumerate() {
-            let value = step.inputs.get(role).ok_or_else(|| {
-                SimulationError::Other(format!("missing gpio-device pin '{role}'"))
-            })?;
-            self.pads.observed[index] = number(role, value)? != 0.0;
         }
         self.device.service(&mut self.pads, step.time_ns);
         if let Some(fault) = self.device.schedule_fault() {
