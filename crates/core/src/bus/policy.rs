@@ -185,8 +185,8 @@ impl SystemBus {
     ///
     /// The cost is bounded: only buses that host a per-cycle resident give up
     /// the fast path. Buttons and the membrane keypad deliberately do NOT —
-    /// their levels are applied at the stimulus point (`sync_button_inputs` /
-    /// `flush_gpio_device_inputs`) and on MMIO edges, so either alone never
+    /// their levels are applied at the stimulus point
+    /// (`flush_gpio_device_inputs`) and on MMIO edges, so either alone never
     /// costs a bus its fast path.
     #[inline]
     pub fn per_cycle_tick_is_trivial(&self) -> bool {

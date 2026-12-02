@@ -406,6 +406,10 @@ pub struct DeviceMetadata {
     /// until something drives it, and `min`/`max` bound accepted stimuli.
     #[serde(default)]
     pub inputs: Vec<InputSpec>,
+    /// Advertise only explicitly declared input defaults. Otherwise an
+    /// omitted default is advertised as zero, as for older descriptors.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub explicit_input_defaults: bool,
     /// Starter labs that ship a one-click demo using this device, mirrored into
     /// the manifest exactly like a hand-written kit's `labs` (mirrors
     /// `kit::LabRef`). Absent ⇒ the kit advertises no labs.
@@ -2543,6 +2547,11 @@ pub struct DeviceBehavior {
     /// For gpio_device: retain protocol transitions or settle combinational outputs.
     #[serde(default)]
     pub output_update: GpioOutputUpdate,
+    /// Opt in to a one-time GPIO output reassertion. The named channel can
+    /// request it directly. Any successful bus-device stimulus can flush
+    /// previously delivered levels, including startup levels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redrive_on_first_input: Option<String>,
     /// Optional cycle-quantized GPIO timer intervals. Other primitives use µs.
     #[serde(default)]
     pub timer_clock: GpioTimerClock,
@@ -2630,6 +2639,19 @@ pub struct DeviceBehavior {
     /// part whose config key is not simply the role name (`INT` → `int_pin`).
     #[serde(default)]
     pub output_pins: BTreeMap<String, String>,
+    /// GPIO output roles with optional string-valued pad bindings. A placement
+    /// may omit these roles, but must bind at least one pad. Driven pads must
+    /// be distinct after resolving their labels and aliases.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub optional_outputs: Vec<String>,
+    /// GPIO rule variable → placement config key. YAML booleans initialize the
+    /// variable to 0 or 1. An absent or non-boolean value keeps its reset value.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub config_bool_vars: BTreeMap<String, String>,
+    /// Passive GPIO parts remain active without a module supply and drive only
+    /// the external GPIO pad, without writing the MCU's input register.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub passive: bool,
     /// Message framing for a command-shell part (see [`FrameSpec`]).
     #[serde(default)]
     pub frames: Option<FrameSpec>,

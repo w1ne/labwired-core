@@ -547,10 +547,12 @@ jobs:
 
       # [V3-IP-MOAT] Flex/device models are the proprietary moat and live in
       # private w1ne/labwired-ip. Public core may edit or delete its existing
-      # configs/devices/*.yaml and analog_ngspice fixtures, never add one: the
-      # inventory may only shrink, checked against the PR base as well.
+      # configs/devices/*.yaml and analog_ngspice fixtures. The base comparison
+      # admits the approved starter blob only with its legacy Rust deletion.
       - name: "[V3-IP-MOAT] No new public device/Flex models or SPICE fixtures"
-        run: bash scripts/check-ip-moat.sh --base "${{ github.event.pull_request.base.sha || 'HEAD' }}"
+        run: |
+          bash scripts/check-ip-moat.sh --base "${{ github.event.pull_request.base.sha || 'HEAD' }}"
+          bash scripts/ci/test-ip-moat.sh
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.95.0
@@ -1046,7 +1048,7 @@ jobs:
         run: |
           cargo test -p labwired-core --test gates -- chip_conformance:: board_coverage_ratchet::
           cargo test -p labwired-core --test session -- inspect_external_devices:: inspect_device_binding_universal::
-          cargo test -p labwired-core --test display -- panel_artifact_evidence::
+          cargo test -p labwired-core --test display -- panel_artifact_evidence:: desk_controller_inputs::
 
       # The SoftDevice HLE (crates/nrf-softdevice-hle) sits outside
       # `default-members`, so `--lib` above never reaches it. Its unit tests

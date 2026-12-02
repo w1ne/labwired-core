@@ -5,7 +5,7 @@
 # and calibrated analog/SPICE fixtures it already has, but must not gain new
 # ones. Fails when a file under the guarded trees is missing from
 # scripts/ip-moat-inventory.txt, and when the inventory names a file that is
-# gone (the inventory only shrinks). Plain bash + coreutils, no git history.
+# gone. A single generic starter contact may replace the existing Rust kit.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,10 +25,24 @@ check_shrinks_vs_base() {
     git rev-parse --verify --quiet "$base^{commit}" >/dev/null \
         || { echo "$tag: --base ref '$base' not found (fetch-depth 0?)" >&2; exit 1; }
     git cat-file -e "$base:$list" 2>/dev/null || return 0   # bootstrap PR
+    local legacy="crates/core/src/peripherals/components/limit_switch.rs"
+    local approved_starter="10bd541660331d54c8ec009b79bc8689b0d59fe9"
     declare -A base_set=()
     while IFS= read -r l; do base_set["$l"]=1; done < <(git show "$base:$list" | sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' || true)
     while IFS= read -r l; do
         if [[ -z "${base_set[$l]:-}" ]]; then
+            # The public starter is a format migration of the existing passive
+            # SPDT behavior. Admit only the reviewed blob with the Rust deletion.
+            if [[ "$l" == configs/devices/limit-switch.yaml && -f "$l" && ! -e "$legacy" && ! -L "$legacy" ]] \
+                && git cat-file -e "$base:$legacy" 2>/dev/null; then
+                if [[ "$(git hash-object --no-filters -- "$l")" == "$approved_starter" ]]; then
+                    echo "$tag: accepted passive starter descriptor replacing the legacy Rust kit."
+                else
+                    echo "$tag: '$l' does not match the approved starter blob." >&2
+                    bad=1
+                fi
+                continue
+            fi
             echo "$tag: '$l' was added to $list; the list may only shrink." >&2
             bad=1
         fi
@@ -45,7 +59,7 @@ if [[ "${1:-}" == "--write" ]]; then
     {
         echo "# [V3-IP-MOAT] inventory of public device models and analog fixtures."
         echo "# New Flex/device models go to private w1ne/labwired-ip, never here."
-        echo "# Entries may only be REMOVED (regenerate: bash scripts/check-ip-moat.sh --write)."
+        echo "# Entries may only be REMOVED except the legacy starter migration (see check-ip-moat.sh)."
         list_guarded
     } >"$inventory"
     exit 0
@@ -77,4 +91,4 @@ for path in "${!known[@]}"; do
 done
 
 [[ "$fail" -eq 0 ]] || exit 1
-echo "ip-moat: OK (${#known[@]} existing public models/fixtures, none added)"
+echo "ip-moat: OK (${#known[@]} inventoried public models/fixtures)"
