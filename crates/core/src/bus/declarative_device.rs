@@ -62,6 +62,9 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
     if desc.behavior.primitive == "analog_mux" {
         return crate::peripherals::components::declarative_analog_mux::validate_descriptor(desc);
     }
+    if desc.behavior.primitive == "onewire_device" {
+        return crate::peripherals::components::declarative_onewire::validate_descriptor(desc);
+    }
     Err(anyhow!(
         "declarative device '{}' names unknown primitive '{}'",
         desc.r#type,
@@ -85,6 +88,7 @@ impl SystemBus {
             "segment_display" => self.attach_segment_display(ext, desc),
             "led_matrix" => self.attach_led_matrix(ext, desc),
             "analog_mux" => self.attach_analog_mux_device(ext, desc),
+            "onewire_device" => self.attach_onewire_device(ext, desc),
             other => Err(anyhow!(
                 "declarative device '{}' names unknown primitive '{}'",
                 ext.id,
@@ -562,7 +566,11 @@ impl SystemBus {
 /// between the two and the firmware decodes noise. Until the chip descriptor
 /// carried the clock, that middle step did not exist: the descriptor's flat
 /// 80 MHz default answered for a 16 MHz ATmega and a 160 MHz C3 alike.
-fn param_cpu_hz(desc: &DeviceDescriptor, ext: &ExternalDevice, system_cpu_hz: u64) -> u64 {
+pub(super) fn param_cpu_hz(
+    desc: &DeviceDescriptor,
+    ext: &ExternalDevice,
+    system_cpu_hz: u64,
+) -> u64 {
     let entry = desc.behavior.params.get("cpu_hz");
     let config_key = entry
         .and_then(|v| v.get("key"))

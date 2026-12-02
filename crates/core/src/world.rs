@@ -2088,6 +2088,23 @@ impl World {
         root_dir: &std::path::Path,
         plugins: &[&dyn crate::plugin::ChipPlugin],
     ) -> anyhow::Result<Self> {
+        Self::from_manifest_with_plugins_and_part_packs(
+            manifest,
+            root_dir,
+            plugins,
+            &crate::plugin::PartPackRegistry::empty(),
+        )
+    }
+
+    /// [`Self::from_manifest_with_plugins`] with runtime `labwired.part/v1`
+    /// packs. Each node receives the packs through its ordinary system
+    /// manifest before the shared node builder attaches devices.
+    pub fn from_manifest_with_plugins_and_part_packs(
+        manifest: labwired_config::EnvironmentManifest,
+        root_dir: &std::path::Path,
+        plugins: &[&dyn crate::plugin::ChipPlugin],
+        part_packs: &crate::plugin::PartPackRegistry,
+    ) -> anyhow::Result<Self> {
         use anyhow::Context;
 
         let mut resolved = Vec::with_capacity(manifest.nodes.len());
@@ -2095,6 +2112,9 @@ impl World {
             let sys_path = root_dir.join(&node.system);
             let mut sysman = labwired_config::SystemManifest::from_file(&sys_path)
                 .with_context(|| format!("node '{}': system {:?}", node.id, sys_path))?;
+            part_packs
+                .add_to_system_manifest(&mut sysman)
+                .with_context(|| format!("node '{}': plugin part packs", node.id))?;
             let chip_path = sys_path
                 .parent()
                 .unwrap_or_else(|| std::path::Path::new("."))

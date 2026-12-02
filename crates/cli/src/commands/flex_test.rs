@@ -336,7 +336,11 @@ fn write_artifacts(
     }
 }
 
-pub(crate) fn run_flex_test(args: &TestArgs, script: FlexTestScript) -> FlexRunOutcome {
+pub(crate) fn run_flex_test(
+    args: &TestArgs,
+    script: FlexTestScript,
+    part_packs: &labwired_core::plugin::PartPackRegistry,
+) -> FlexRunOutcome {
     let started = Instant::now();
     let flex_path = resolve_script_path(&args.script, &script.inputs.flex);
     let firmware_path = resolve_script_path(&args.script, &script.inputs.firmware);
@@ -374,13 +378,33 @@ pub(crate) fn run_flex_test(args: &TestArgs, script: FlexTestScript) -> FlexRunO
         mut runtime,
     } = match inputs {
         Ok((manifest, firmware)) => {
-            // A relative co-sim `netlist:`/`model:` resolves from the
-            // manifest's directory, not the working directory. A bare
-            // `flex: system.yaml` means the working directory.
-            let flex_dir = script_base_dir(&flex_path);
-            run_script_with_factory(&script, config, &manifest, &firmware, |model| {
-                labwired_core::cosim::build_cosim_adapter_with_base(model, flex_dir)
-            })
+            let prepared = (|| -> Result<String, String> {
+                let mut manifest = serde_yaml::from_str::<labwired_config::FlexManifest>(&manifest)
+                    .map_err(|error| {
+                        format!("failed to parse Flex manifest {flex_path:?}: {error}")
+                    })?;
+                part_packs
+                    .add_to_flex_manifest(&mut manifest)
+                    .map_err(|error| format!("invalid plugin part packs: {error:#}"))?;
+                serde_yaml::to_string(&manifest).map_err(|error| {
+                    format!("failed to serialize Flex manifest with plugin packs: {error}")
+                })
+            })();
+            match prepared {
+                Ok(manifest) => {
+                    // A relative co-sim `netlist:`/`model:` resolves from the
+                    // manifest's directory, not the working directory. A bare
+                    // `flex: system.yaml` means the working directory.
+                    let flex_dir = script_base_dir(&flex_path);
+                    run_script_with_factory(&script, config, &manifest, &firmware, |model| {
+                        labwired_core::cosim::build_cosim_adapter_with_base(model, flex_dir)
+                    })
+                }
+                Err(message) => FlexScriptRun {
+                    result: FlexTestResult::config_error(config, message),
+                    runtime: None,
+                },
+            }
         }
         Err(message) => FlexScriptRun {
             result: FlexTestResult::config_error(config, message),
