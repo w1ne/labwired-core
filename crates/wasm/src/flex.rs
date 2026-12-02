@@ -159,6 +159,33 @@ impl WasmFlexRuntime {
         serde_wasm_bindgen::to_value(&self.runtime.analog_series()).map_err(js_error)
     }
 
+    pub fn uart_bus_id(&self, name: &str) -> Result<u32, JsValue> {
+        self.runtime.uart_bus_id(name).map_err(js_error)
+    }
+    pub fn uart_configure(&self, bus: u32, baud: u32) -> Result<(), JsValue> {
+        self.runtime.uart_configure(bus, baud).map_err(js_error)
+    }
+    pub fn uart_write(&mut self, bus: u32, byte: u32) -> Result<(), JsValue> {
+        let byte = u8::try_from(byte).map_err(|_| js_error("UART octet outside 0..255"))?;
+        self.runtime.uart_write(bus, byte).map_err(js_error)
+    }
+    pub fn uart_available(&self, bus: u32) -> Result<u32, JsValue> {
+        self.runtime
+            .uart_available(bus)
+            .map(|n| n as u32)
+            .map_err(js_error)
+    }
+    pub fn uart_read(&mut self, bus: u32) -> Result<i32, JsValue> {
+        self.runtime
+            .uart_read(bus)
+            .map(|b| b.map(i32::from).unwrap_or(-1))
+            .map_err(js_error)
+    }
+    pub fn uart_trace_snapshot(&self, cursor: f64) -> Result<JsValue, JsValue> {
+        let cursor = js_trace_cursor(cursor)?;
+        serde_wasm_bindgen::to_value(&self.runtime.uart_trace_snapshot(cursor)).map_err(js_error)
+    }
+
     pub fn i2c_bus_id(&self, name: &str) -> Result<u32, JsValue> {
         self.runtime.i2c_bus_id(name).map_err(js_error)
     }
@@ -210,6 +237,22 @@ impl WasmFlexRuntime {
     pub fn spi_trace_snapshot(&self, cursor: f64) -> Result<JsValue, JsValue> {
         let cursor = js_trace_cursor(cursor)?;
         serde_wasm_bindgen::to_value(&self.runtime.spi_trace_snapshot(cursor)).map_err(js_error)
+    }
+
+    pub fn console_inject(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
+        self.runtime.console_inject(bytes).map_err(js_error)
+    }
+    pub fn console_available(&self) -> Result<u32, JsValue> {
+        self.runtime
+            .console_available()
+            .map(|n| n as u32)
+            .map_err(js_error)
+    }
+    pub fn console_read(&mut self) -> Result<i32, JsValue> {
+        self.runtime
+            .console_read()
+            .map(|b| b.map(i32::from).unwrap_or(-1))
+            .map_err(js_error)
     }
 
     /// Append firmware output to the manifest console at the current virtual

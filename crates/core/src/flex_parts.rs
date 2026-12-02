@@ -24,6 +24,7 @@ fn error(message: impl Into<String>) -> SimulationError {
 const FLEX_PRIMITIVES: &[&str] = &[
     "i2c_device",
     "spi_device",
+    "uart_device",
     "display",
     "analog_source",
     "gpio_device",
