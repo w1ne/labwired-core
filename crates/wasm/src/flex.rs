@@ -121,8 +121,14 @@ impl WasmFlexRuntime {
         self.runtime.write(port, value).map_err(js_error)
     }
 
+    /// Advance virtual time. A checked run (`begin_checks`) is bounded by
+    /// its program's duration, so it advances in pieces like the script
+    /// runner: `time.sleep(1)` over 1 µs model steps is ordinary there.
     pub fn advance_ns(&mut self, delta_ns: f64) -> Result<(), JsValue> {
         let delta_ns = js_advance_delta(delta_ns)?;
+        if self.checks.is_some() {
+            return self.runtime.advance_ns_in_pieces(delta_ns).map_err(js_error);
+        }
         self.runtime.advance_ns(delta_ns).map_err(js_error)
     }
 
