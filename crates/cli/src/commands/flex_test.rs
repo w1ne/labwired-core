@@ -34,7 +34,7 @@ pub(crate) struct FlexRunOutcome {
 
 /// The existing instruments' capture, in the shape the browser snapshots use.
 #[derive(Debug, Serialize)]
-struct FlexTraceFile {
+pub(crate) struct FlexTraceFile {
     digital: FlexDigitalTraceBatch,
     analog: FlexAnalogTraceBatch,
     /// Every analog channel over the whole run as change points; the scope
@@ -265,7 +265,7 @@ fn write_junit(path: &Path, result: &FlexTestResult, duration: Duration) -> std:
     )
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) {
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
     let written = std::fs::File::create(path)
         .map_err(|error| error.to_string())
         .and_then(|file| {
@@ -324,15 +324,24 @@ fn write_artifacts(
         }
     }
     if let Some(path) = trace_path {
-        let trace = FlexTraceFile {
-            digital,
-            analog: runtime.analog_trace_snapshot(0),
-            analog_series: runtime.analog_series(),
-            i2c: Some(runtime.i2c_trace_snapshot(0)).filter(|i2c| !i2c.buses.is_empty()),
-            spi: Some(runtime.spi_trace_snapshot(0)).filter(|spi| !spi.buses.is_empty()),
-            console: runtime.console_capture(),
-        };
-        write_json(&path, &trace);
+        write_json(&path, &flex_trace_file_with(runtime, digital));
+    }
+}
+
+/// `flex-trace.json` of a runtime: every instrument from the start of the run.
+pub(crate) fn flex_trace_file(runtime: &mut FlexRuntime) -> FlexTraceFile {
+    let digital = runtime.digital_trace_snapshot(0);
+    flex_trace_file_with(runtime, digital)
+}
+
+fn flex_trace_file_with(runtime: &FlexRuntime, digital: FlexDigitalTraceBatch) -> FlexTraceFile {
+    FlexTraceFile {
+        digital,
+        analog: runtime.analog_trace_snapshot(0),
+        analog_series: runtime.analog_series(),
+        i2c: Some(runtime.i2c_trace_snapshot(0)).filter(|i2c| !i2c.buses.is_empty()),
+        spi: Some(runtime.spi_trace_snapshot(0)).filter(|spi| !spi.buses.is_empty()),
+        console: runtime.console_capture(),
     }
 }
 
