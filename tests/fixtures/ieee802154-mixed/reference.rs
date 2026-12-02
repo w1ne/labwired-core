@@ -54,8 +54,8 @@ fn scenario(root: &Path, elf: &Path, kind: &str) -> Vec<String> {
     );
     let read = |m: &Machine<labwired_core::cpu::CortexM>, n: u64| -> u32 {
         let mut b = [0; 4];
-        for i in 0..4 {
-            b[i] = m.bus.read_u8(0x20000000 + n * 4 + i as u64).unwrap()
+        for (i, byte) in b.iter_mut().enumerate() {
+            *byte = m.bus.read_u8(0x20000000 + n * 4 + i as u64).unwrap()
         }
         u32::from_le_bytes(b)
     };
