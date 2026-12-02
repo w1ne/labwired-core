@@ -14,8 +14,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **157**
-- Not covered: **289**
+- Covered end to end: **158**
+- Not covered: **288**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -38,7 +38,6 @@ None.
 | `adafruit-feather-esp32s3-4m` | `esp32s3-feather-4m` | 0 |
 | `adafruit-feather-esp32s3-reverse-tft` | `esp32s3-feather-4m` | 0 |
 | `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
-| `brd2709a` | `efr32mg26` | 0 |
 | `calliope-mini-v1` | `nrf51822` | 0 |
 | `cc2538dk` | `cc2538sf53` | 0 |
 | `ch32v307v-evt-r1` | `ch32v307vct6` | 0 |
@@ -354,6 +353,7 @@ None.
 | `at32f421g8u7` | `at32f421g8u7` | `crates/core/tests/analog/cosim_at32f421_analog.rs` |
 | `atmega1281` | `atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `atmega2561` | `atmega2561` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
+| `brd2709a` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `controllino-mini` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `ek-ra6m5` | `r7fa6m5bh` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `ek-ra8m1` | `r7fa8m1ah` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |

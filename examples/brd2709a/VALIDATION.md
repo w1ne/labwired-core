@@ -110,6 +110,22 @@ with `external_devices: []` and ignores the `--system` file's devices, so the
 pot never attaches and the conversion correctly reads 0 mV. Use `labwired
 test --script`, which is the path a lab takes.
 
+## C3b) Analog co-simulation (generic netlists on PD02, PA05, PC03)
+
+```bash
+cargo test -p labwired-core --test analog cosim_brd2709a
+```
+
+`analog-ntc-diode-system.yaml` carries three generic netlists (Beta NTC
+divider, Shockley diode load line, resistor divider). Each one publishes only
+`board.analog.<pad>_volts`; the chip descriptor's `analog_pins:` map turns the
+pad into the IADC0 `(port << 4) | pin` selection. The test converts each pad
+through `SINGLE` / `CMD.SINGLESTART` / `SINGLEFIFODATA` and asserts the code
+for the solved voltage, and asserts that PA03 and PD03 stay at 0 while PC03 is
+driven. It also checks that `analog_pins:` is exactly the 28 IM48 GPIO pads.
+
+Pass criteria: 2 tests pass.
+
 ## C4) BLE smoke — ⚠️ TWIN ONLY, this one does NOT run on the board
 
 ```bash
