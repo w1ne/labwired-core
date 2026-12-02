@@ -2354,6 +2354,11 @@
           "name": "connected",
           "ty": "float",
           "doc": "1 while the probe is on the bus, 0 when disconnected. Default 1."
+        },
+        {
+          "name": "cpu_hz",
+          "ty": "int",
+          "doc": "Simulated CPU clock that converts bus cycles to slot time. Default: the system clock."
         }
       ],
       "labs": [],
