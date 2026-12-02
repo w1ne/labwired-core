@@ -4950,10 +4950,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#connecting-a-source-to-the-app" class="md-nav__link">
+  <a href="#plugin-provided-part-packs-partpackplugin" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Connecting a source to the app
+        Plugin-provided part packs (PartPackPlugin)
       
     </span>
   </a>
@@ -5788,21 +5788,39 @@ a pack of any other primitive is refused by name. See
 <p>For an <code>external_devices[].type</code>, in order:</p>
 <ol>
 <li><code>parts:</code> in this manifest</li>
+<li>packs registered by runtime <code>PartPackPlugin</code>s</li>
 <li>the built-in <code>PeripheralKit</code> registry (<code>peripherals::kit::registry</code>)</li>
 <li>the embedded declarative descriptors (<code>configs/devices/*.yaml</code>)</li>
 <li>the legacy hand-written attach arms</li>
 </ol>
-<p>A pack at step 1 that also exists at step 2 or 3 is the collision error above,
-not a silent win.</p>
-<h2 id="connecting-a-source-to-the-app">Connecting a source to the app</h2>
-<p>The engine reads packs out of a manifest. The app is what puts them there:</p>
-<div class="language-ts highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">registerPartSource</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'@labwired/board-config'</span><span class="p">;</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="nx">registerPartSource</span><span class="p">({</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nx">id</span><span class="o">:</span><span class="w"> </span><span class="s1">'acme-private'</span><span class="p">,</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="w">  </span><span class="nx">packs</span><span class="o">:</span><span class="w"> </span><span class="kt">await</span><span class="w"> </span><span class="nx">fetchEntitledCatalog</span><span class="p">(</span><span class="nx">orgId</span><span class="p">),</span><span class="w">   </span><span class="c1">// any origin: HTTP, file, bundle</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="p">});</span>
-</span></code></pre></div>
+<p>A pack at step 1 or 2 that also exists at step 3 or 4 follows the same
+<code>overrides:</code> rule above; an explicit plugin override emits the same shadow
+warning. Manifest and plugin packs that define the same type are rejected as
+duplicates.</p>
+<h2 id="plugin-provided-part-packs-partpackplugin">Plugin-provided part packs (<code>PartPackPlugin</code>)</h2>
+<p>A downstream binary can implement <code>labwired_core::plugin::PartPackPlugin</code> to
+return inline <code>labwired.part/v1</code> YAML and optional named SPICE subcircuits.
+The CLI parses and validates these once, then puts packs through the same
+manifest resolver used by built-in and manifest packs:</p>
+<p>```rust,ignore
+labwired_cli::run_with_plugins_and_part_packs(&amp;chip_plugins, &amp;part_pack_plugins);
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>An analog co-simulation model can name a registered macro-model with
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>`config.netlist: "macro:rc-filter"`; ordinary paths and `netlist_text` keep
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>their existing behavior. Duplicate plugin type ids and macro-model names are
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>configuration errors.
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>## Connecting a source to the app
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>The engine reads packs out of a manifest. The app is what puts them there:
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>```ts
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>import { registerPartSource } from '@labwired/board-config';
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>registerPartSource({
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>  id: 'acme-private',
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>  packs: await fetchEntitledCatalog(orgId),   // any origin: HTTP, file, bundle
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a>});
+</span></code></pre></div></p>
 <p>From that call on, the part behaves like any other:</p>
 <ul>
 <li><code>getCatalogPart('acme:tmp999')</code> resolves it, so ERC, wiring, netlist export
