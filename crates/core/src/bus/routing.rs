@@ -39,6 +39,15 @@ impl SystemBus {
         bus.pin_map.get(&format!("{alias}{number}"))
     }
 
+    /// Resolve a descriptor label directly to a pin port and absolute pad.
+    /// Fixed-function I/O can own pads without publishing a GPIO data register.
+    pub(crate) fn resolve_named_pad(&self, label: &str) -> Option<(usize, u8)> {
+        let (peripheral, pad) = Self::pin_map_entry(self, label)?;
+        let index = self.find_peripheral_index_by_name(peripheral)?;
+        let port = self.peripherals[index].dev.pins()?;
+        (*pad < port.pin_count()).then_some((index, *pad))
+    }
+
     /// Parse a pin label into `(gpio peripheral id, bit)`. Accepts the STM32
     /// form "PC7" -> `("gpioc", 7)` and the Nordic form "P0.04" / "P1.15" ->
     /// `("gpio0", 4)` / `("gpio1", 15)`.
