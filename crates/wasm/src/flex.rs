@@ -14,6 +14,7 @@
 
 use labwired_config::{FlexTestLimits, FlexTestScript};
 use labwired_core::flex::FlexRuntime;
+use labwired_core::flex_host::FlexHostChecks;
 use labwired_core::flex_script::{
     run_script_with_factory, FlexResultConfig, FlexScriptRun, FlexTestResult,
 };
@@ -51,6 +52,9 @@ fn js_advance_delta(delta_ns: f64) -> Result<u64, JsValue> {
 #[wasm_bindgen]
 pub struct WasmFlexRuntime {
     runtime: FlexRuntime,
+    /// Assertions a host-driven program is checked against; see
+    /// [`WasmFlexRuntime::begin_checks`].
+    checks: Option<FlexHostChecks>,
 }
 
 fn js_error(error: impl std::fmt::Display) -> JsValue {
@@ -98,6 +102,7 @@ impl WasmFlexRuntime {
             runtime: FlexRuntime::from_yaml_with_factory(yaml, |config| {
                 crate::ngspice::browser_adapter(config, callback)
             })?,
+            checks: None,
         })
     }
 }
@@ -222,6 +227,54 @@ impl WasmFlexRuntime {
     /// console.
     pub fn console_capture(&self) -> Result<JsValue, JsValue> {
         serde_wasm_bindgen::to_value(&self.runtime.console_capture()).map_err(js_error)
+    }
+
+    /// Check a program the page drives itself (Python in Pyodide, say)
+    /// instead of a firmware module: `assertions_yaml` is the `assertions`
+    /// list of a Flex test script. Call it before the first `advance_ns`; an
+    /// assertion naming a port, channel or device the manifest lacks is an
+    /// error here. `program` and `source` name and hash the program in the
+    /// result.
+    pub fn begin_checks(
+        &mut self,
+        program: &str,
+        source: &str,
+        flex: &str,
+        assertions_yaml: &str,
+    ) -> Result<(), JsValue> {
+        let assertions = serde_yaml::from_str(assertions_yaml)
+            .map_err(|error| js_error(format!("Failed to parse Flex assertions YAML: {error}")))?;
+        let checks = FlexHostChecks::begin(
+            &mut self.runtime,
+            program,
+            source.as_bytes(),
+            flex,
+            assertions,
+        )
+        .map_err(js_error)?;
+        self.checks = Some(checks);
+        Ok(())
+    }
+
+    /// End a checked run: evaluate the assertions `begin_checks` registered
+    /// and return the same result a `labwired test` script run returns.
+    /// `program_error` is how the program ended when it raised; `host_calls`
+    /// is reported as `steps_executed`. The runtime moves into the result,
+    /// whose `take_runtime` hands it back to the instruments.
+    pub fn finish_checks(
+        self,
+        program_error: Option<String>,
+        host_calls: f64,
+    ) -> Result<WasmFlexTestRun, JsValue> {
+        let checks = self
+            .checks
+            .ok_or_else(|| js_error("finish_checks needs begin_checks first"))?;
+        let host_calls = js_advance_delta(host_calls)?;
+        let (result, runtime) = checks.finish(self.runtime, program_error, host_calls);
+        Ok(WasmFlexTestRun {
+            result,
+            runtime: Some(runtime),
+        })
     }
 }
 
@@ -370,7 +423,10 @@ impl WasmFlexTestRun {
     pub fn take_runtime(&mut self) -> Result<WasmFlexRuntime, JsValue> {
         self.runtime
             .take()
-            .map(|runtime| WasmFlexRuntime { runtime })
+            .map(|runtime| WasmFlexRuntime {
+                runtime,
+                checks: None,
+            })
             .ok_or_else(|| {
                 JsValue::from_str(
                     "this run has no runtime: it stopped before the first step, or the runtime was already taken",

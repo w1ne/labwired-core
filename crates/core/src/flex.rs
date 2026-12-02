@@ -573,6 +573,11 @@ impl FlexRuntime {
             .ok_or_else(|| error(format!("unknown Flex port '{name}'")))
     }
 
+    /// Why the runtime stopped accepting calls, after a model failed.
+    pub fn failure(&self) -> Option<&str> {
+        self.failure.as_deref()
+    }
+
     fn ensure_healthy(&self) -> SimResult<()> {
         if let Some(failure) = &self.failure {
             return Err(error(format!("Flex runtime stopped: {failure}")));
