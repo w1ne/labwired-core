@@ -76,6 +76,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "samd21_adc"
                         | "samd51_adc"
                         | "apollo4_adc"
+                        | "cc2538_soc_adc"
                         | "esp32_sar_adc"
                         | "esp32c3_apb_saradc"
                         | "esp32s3_sens"
@@ -120,6 +121,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "apollo4_adc");
+        let cc2538_adc = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "cc2538_soc_adc");
         let esp32_sar = desc
             .peripherals
             .iter()
@@ -312,6 +317,28 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 None => problems.push(format!(
                     "{chip}: {pad} is not a GP<n> pad label (the RP2040/RP2350A pinout form)"
                 )),
+            }
+        } else if cc2538_adc {
+            // SWRU319C §15.2.1: AIN0..AIN7 are the fixed pads PA0..PA7, and
+            // ADCCON3.ECH 0..7 selects AINn. Port A must be the declared
+            // `gpioa` PL061 port.
+            if !desc
+                .peripherals
+                .iter()
+                .any(|p| p.id == "gpioa" && p.r#type == "cc2538_pl061_gpio")
+            {
+                problems.push(format!("{chip}: {pad} needs a declared gpioa PL061 port"));
+            }
+            match pad
+                .strip_prefix("PA")
+                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|n| n.parse::<u8>().ok())
+            {
+                Some(bit) if bit < 8 && u64::from(*channel) == u64::from(bit) => {}
+                Some(bit) if bit < 8 => problems.push(format!(
+                    "{chip}: {pad} is AIN{bit}, not {peripheral} channel {channel}"
+                )),
+                _ => problems.push(format!("{chip}: {pad} is not a CC2538 AIN pad (PA0..PA7)")),
             }
         } else if apollo4 {
             // Apollo4 Plus Programmer's Guide Table 48: ADCSE0..7 are pads

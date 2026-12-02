@@ -14,8 +14,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **158**
-- Not covered: **288**
+- Covered end to end: **160**
+- Not covered: **286**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -39,7 +39,6 @@ None.
 | `adafruit-feather-esp32s3-reverse-tft` | `esp32s3-feather-4m` | 0 |
 | `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
 | `calliope-mini-v1` | `nrf51822` | 0 |
-| `cc2538dk` | `cc2538sf53` | 0 |
 | `ch32v307v-evt-r1` | `ch32v307vct6` | 0 |
 | `ci-fixture-l476-readonly` | `ci-fixture-stm32l476-readonly` | 0 |
 | `ci-fixture-riscv-uart1` | `ci-fixture-riscv` | 0 |
@@ -103,7 +102,6 @@ None.
 | `brd4162a` | `brd4162a` | 0 |
 | `brd4186c` | `brd4186c` | 0 |
 | `brd4402a` | `brd4402a` | 0 |
-| `cc2538` | `cc2538sf53` | 0 |
 | `colibri-vf61` | `colibri-vf61` | 0 |
 | `core-v-mcu` | `core-v-mcu` | 0 |
 | `cortex-a53-gicv2` | `cortex-a53-gicv2` | 0 |
@@ -354,6 +352,7 @@ None.
 | `atmega1281` | `atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `atmega2561` | `atmega2561` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `brd2709a` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `cc2538dk` | `cc2538sf53` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
 | `controllino-mini` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `ek-ra6m5` | `r7fa6m5bh` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `ek-ra8m1` | `r7fa8m1ah` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
@@ -417,6 +416,7 @@ None.
 | `nucleo-u575zi` | `stm32u575` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo-u5a5zj` | `stm32u5a5zj` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo_g474re` | `stm32g474re` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `cc2538` | `cc2538sf53` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f103` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f4` | `stm32f4` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
