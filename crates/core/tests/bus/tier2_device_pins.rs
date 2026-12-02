@@ -52,7 +52,7 @@ fn repo_root() -> PathBuf {
 /// stream. Every test here drives the machine's CLOCK — the point is that a
 /// device's own oscillator moves a pin with no firmware involved.
 #[derive(Debug, Default)]
-struct IdleCpu {
+pub(super) struct IdleCpu {
     pc: u32,
     steps: u32,
 }
@@ -156,7 +156,7 @@ fn machine(
     machine_with_devices(vec![ext], pack)
 }
 
-fn machine_with_devices(
+pub(super) fn machine_with_devices(
     external_devices: Vec<ExternalDevice>,
     pack: Option<labwired_config::DeviceDescriptor>,
 ) -> Machine<IdleCpu> {
@@ -184,7 +184,11 @@ fn machine_with_devices(
 /// RCC AHB2ENR on the STM32L4: bit *n* ungates GPIO port *n* (A…H).
 const RCC_AHB2ENR: u64 = 0x4002_104C;
 
-fn placed(id: &str, device_type: &str, config: &[(&str, serde_yaml::Value)]) -> ExternalDevice {
+pub(super) fn placed(
+    id: &str,
+    device_type: &str,
+    config: &[(&str, serde_yaml::Value)],
+) -> ExternalDevice {
     ExternalDevice {
         id: id.to_string(),
         r#type: device_type.to_string(),
@@ -200,7 +204,7 @@ fn placed(id: &str, device_type: &str, config: &[(&str, serde_yaml::Value)]) -> 
 
 /// Read one pad's level THROUGH THE BUS — the same input register the CPU
 /// would load. Never asks the device what it thinks it drove.
-fn pad(m: &mut Machine<IdleCpu>, label: &str) -> bool {
+pub(super) fn pad(m: &mut Machine<IdleCpu>, label: &str) -> bool {
     let (addr, bit) = labwired_core::bus::SystemBus::resolve_pin_idr_pub(&m.bus, label)
         .unwrap_or_else(|| panic!("{label} is not a GPIO input on this chip"));
     let word = m.bus.read_u32(addr).expect("input register reads back");
@@ -266,7 +270,7 @@ fn read_reg(m: &mut Machine<IdleCpu>, reg: u8) -> u8 {
 
 /// Run the machine for `cycles`, which is what makes the per-tick service pass
 /// happen. Nothing here depends on what the CPU executed.
-fn run(m: &mut Machine<IdleCpu>, cycles: u64) {
+pub(super) fn run(m: &mut Machine<IdleCpu>, cycles: u64) {
     m.advance(AdvanceRequest::run(Some(cycles)))
         .expect("advance");
 }
