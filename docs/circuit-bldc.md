@@ -95,6 +95,39 @@ incomplete routed vectors, unknown motors, wrong motor kinds, multiple owners,
 and standalone sessions with mixed model intervals are refused. Circuit motor
 IDs use `[A-Za-z0-9_-]+` so an ID cannot create extra path segments.
 
+## Separate inverter and motor terminals
+
+The motor's U, V, and W terminals correspond to its A, B, and C winding
+branches. An inverter is a separate circuit component with its own DC supply,
+control inputs, and three output terminals. Only the diagram's phase wires
+connect those outputs to the winding branches. Gate signals must not be copied
+into the motor configuration, and a disconnected supply must not be replaced
+with a motor's nominal voltage.
+
+Changing a phase wire changes circuit connectivity, not the current-route
+labels. For example, exchanging the inverter connections to motor V and W
+exchanges which winding receives each terminal voltage; the B current route
+still observes the B winding. An open lead remains open. Its behavior depends
+on the other connections, stored winding energy, and rotor motion. It must not
+inherit a gate command through a logical drive-binding shortcut.
+
+A generic inverter can use existing voltage-controlled `S` elements and
+reverse-current `D` paths. Two series switches per branch can combine its gate
+input and a separate ENABLE input. The total on-resistance is the sum of those
+two switches. A reverse-current path across the branch stays available with
+ENABLE low, so disabling the stage does not erase inductor current. Such a
+fixture is an ideal switch-network approximation. It is not a calibrated GaN
+FET, gate-driver timing model, or proof of a real ESC's protection response.
+
+`crates/core/tests/analog/circuit_bldc_topology.rs` exercises that boundary with
+independently controlled stage inputs. It checks initial torque reversal from
+exchanging two phase wires, loss of a static energized current path when one of
+its leads is
+removed, disconnected DC supply, disabled stage, and current continuity through
+the reverse path after disable. These tests complement the existing route
+ownership and interval-convergence tests; they do not establish an operating
+PWM frequency or a physical motor rating.
+
 ## Boundary order and numerical limits
 
 At each interval the circuit samples the previous boundary's back-EMF, holds
