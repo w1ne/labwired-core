@@ -4955,8 +4955,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
 <li>Profiles in <code>configs/systems/</code>: <strong>446</strong></li>
-<li>Covered end to end: <strong>160</strong></li>
-<li>Not covered: <strong>286</strong></li>
+<li>Covered end to end: <strong>162</strong></li>
+<li>Not covered: <strong>284</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -4979,16 +4979,6 @@ the generic decks can reach without new routing.</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>adafruit-feather-esp32s3-4m</code></td>
-<td><code>esp32s3-feather-4m</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>adafruit-feather-esp32s3-reverse-tft</code></td>
-<td><code>esp32s3-feather-4m</code></td>
-<td style="text-align: right;">0</td>
-</tr>
 <tr>
 <td><code>arty-litex-vexriscv</code></td>
 <td><code>arty-litex-vexriscv</code></td>
@@ -6430,6 +6420,16 @@ the generic decks can reach without new routing.</p>
 <td><code>adafruit-feather-esp32-v2</code></td>
 <td><code>esp32</code></td>
 <td><code>crates/core/tests/analog/cosim_esp32_analog_diode.rs</code></td>
+</tr>
+<tr>
+<td><code>adafruit-feather-esp32s3-4m</code></td>
+<td><code>esp32s3-feather-4m</code></td>
+<td><code>crates/core/tests/analog/cosim_esp32s3_boards_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>adafruit-feather-esp32s3-reverse-tft</code></td>
+<td><code>esp32s3-feather-4m</code></td>
+<td><code>crates/core/tests/analog/cosim_esp32s3_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>adafruit-feather-rp2040-bme280</code></td>
