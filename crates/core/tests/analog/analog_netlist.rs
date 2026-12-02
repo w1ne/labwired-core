@@ -1152,11 +1152,12 @@ C1 out 0 100n $ dollar comment
         let wave = &circuit.voltage_sources[0].wave;
         assert_eq!(
             *wave,
-            Waveform::Pwl {
-                points: vec![(100e-6, 1.0), (200e-6, 5.0), (400e-6, 5.0), (500e-6, -1.0)],
-                delay: 0.0,
-                repeat_from: None,
-            }
+            Waveform::Pwl(vec![
+                (100e-6, 1.0),
+                (200e-6, 5.0),
+                (400e-6, 5.0),
+                (500e-6, -1.0)
+            ])
         );
         assert!(!wave.is_constant());
         assert_eq!(
@@ -1181,11 +1182,7 @@ C1 out 0 100n $ dollar comment
         assert!(!wave.has_corner_between(100e-6, 190e-6));
         assert!(wave.has_corner_between(390e-6, 510e-6));
         assert!(!wave.has_corner_between(500e-6, 1.0));
-        let flat = Waveform::Pwl {
-            points: vec![(0.0, 2.0), (1e-3, 2.0)],
-            delay: 0.0,
-            repeat_from: None,
-        };
+        let flat = Waveform::Pwl(vec![(0.0, 2.0), (1e-3, 2.0)]);
         assert!(!flat.has_corner_between(0.0, 2e-3), "one level, no corner");
     }
 
@@ -1205,7 +1202,9 @@ C1 out 0 100n $ dollar comment
             "V1 a 0 PWL(0 0 1m 5) r=0 td=0.5m\n\
              V2 b 0 PWL(0 0 1m 5 2m 0) R = 1m\n\
              V3 c 0 PWL(0 0 1m 5 r=0)\n\
-             V4 d 0 PWL(0 0 1m 5) TD=0.5m R=-1\n",
+             V4 d 0 PWL(0 0 1m 5) TD=0.5m R=-1\n\
+             V5 e 0 PWL(0 0 1m 5) td=-0.5m\n\
+             I1 a 0 PWL(0 0 1m 5)\n",
         )
         .expect("PWL options parse");
         let wave = |index: usize| &circuit.voltage_sources[index].wave;
@@ -1228,6 +1227,10 @@ C1 out 0 100n $ dollar comment
 
         near(wave(3), 1.0e-3, 2.5);
         near(wave(3), 9.0, 5.0);
+
+        assert_eq!(circuit.voltage_sources[4].dc, 2.5);
+        near(wave(4), 250e-6, 3.75);
+        near(&circuit.current_sources[0].wave, 250e-6, 1.25);
 
         // A corner at every shifted point and at every repeat.
         let repeating = wave(0);
@@ -1253,11 +1256,18 @@ C1 out 0 100n $ dollar comment
             ("V1 a 0 PWL(0 0 1m 1e999)\n", "must be finite"),
             ("V1 a 0 PWL(0 0 1m 5) r=0.5m\n", "time of one of the points"),
             ("V1 a 0 PWL(0 0 1m 5) r=1m\n", "before the last point"),
-            ("V1 a 0 PWL(0 0 1m 5) td=-1m\n", "must not be negative"),
+            ("I1 a 0 PWL(0 0 1m 5) r=0\n", "require a voltage source"),
+            ("I1 a 0 PWL(0 0 1m 5 td=1m)\n", "require a voltage source"),
             ("V1 a 0 PWL(0 0 1m 5) td=1m td=2m\n", "given twice"),
+            ("V1 a 0 PWL(0 0 1m 5) r=0=td=1m\n", "malformed PWL option"),
+            ("V1 a 0 PWL(0 0 1m 5) td=1m)\n", "unexpected parenthesis"),
             ("V1 a 0 PWL(0 0 1m 5) x=1\n", "`x=1`"),
             ("V1 a 0 PWL(0 0 r=0 1m 5)\n", "`1m`"),
             ("V1 a 0 PWL(0 0 1m 5) td=1e999\n", "must be finite"),
+            (
+                "V1 a 0 PWL(0 0 1m 5) td=1e2147483647T\n",
+                "is not a SPICE value",
+            ),
             ("V1 a 0 PWL(0 0 1m 5 td=1m\n", "missing its closing"),
         ] {
             let err = parse_netlist(deck).expect_err(deck);
