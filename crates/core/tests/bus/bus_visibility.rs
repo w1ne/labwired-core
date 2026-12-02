@@ -627,8 +627,8 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
     (
         "esp32s3-feather-4m",
         BusKind::Spi,
-        "esp32s3-feather-4m.yaml inherits the S3 address-map stub; from_config \
-         has no S3 SPI model",
+        "esp32s3-feather-4m.yaml declares spi2_s3 for the Reverse TFT's \
+         ST7789, but no Feather smoke claims SPI bus bytes",
     ),
     (
         "esp32s3-feather-4m",
