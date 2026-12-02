@@ -45,9 +45,21 @@ runs:
         DEBIAN_FRONTEND: noninteractive
       run: |
         set -euo pipefail
+        # 2026-12-02: a ~175 KB/s mirror hit the step timeout mid-download.
+        # actions/cache saves in a post step, which runs as the runner user and
+        # cannot tar a root-owned archives dir, so hand ownership back on any
+        # exit instead of only on the happy path.
+        hand_back() { sudo chown -R "$(id -u):$(id -g)" "$ARCHIVES" 2>/dev/null || true; }
+        trap hand_back EXIT
+        trap 'hand_back; exit 130' INT TERM
         opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
               -o "Dir::Cache::Archives=$ARCHIVES")
         sudo apt-get "${opts[@]}" update -qq
+        # Download first, then install from the archives dir, so a completed slow
+        # download is kept and never fetched twice.
+        # shellcheck disable=SC2086  # PACKAGES is a space-separated list; splitting is the point.
+        sudo apt-get "${opts[@]}" install -y --no-install-recommends --download-only $PACKAGES
+        hand_back
         # shellcheck disable=SC2086  # PACKAGES is a space-separated list; splitting is the point.
         sudo apt-get "${opts[@]}" install -y --no-install-recommends $PACKAGES
         # Drop .debs that are no longer current, and hand the dir back to the
