@@ -263,6 +263,8 @@ pub struct Ieee802154WorldReport {
     pub behavioral: std::collections::BTreeMap<String, usize>,
     pub frames: Vec<crate::peripherals::ieee802154_air::AirFrame>,
     pub pending_evictions: u64,
+    /// Modeled frame drops, distinct from simulator buffer evictions.
+    pub interference_drops: u64,
     pub time_ns: u64,
 }
 
@@ -1119,6 +1121,27 @@ impl World {
         Ok(())
     }
 
+    /// Declare deterministic channel interference before executing any firmware.
+    /// This is a scenario-level fault injection, not a radio propagation model.
+    pub fn ieee802154_add_interference_window(
+        &self,
+        channel: u32,
+        start_ns: u64,
+        end_ns: u64,
+    ) -> anyhow::Result<()> {
+        if self.machines.values().any(|m| m.total_cycles() != 0) {
+            anyhow::bail!("interference windows must be declared before stepping");
+        }
+        let world = self
+            .ieee802154
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("no IEEE 802.15.4 air"))?;
+        world
+            .air
+            .add_interference_window(channel, start_ns, end_ns)
+            .map_err(anyhow::Error::msg)
+    }
+
     /// Inject an exact MPDU from a behavioral endpoint at the latest native
     /// node time. This does not modify native firmware memory or its radio FIFO.
     pub fn ieee802154_transmit(
@@ -1178,6 +1201,7 @@ impl World {
             behavioral: world.behavioral.clone(),
             frames: world.air.trace_snapshot(),
             pending_evictions: world.air.pending_evictions(),
+            interference_drops: world.air.interference_drops(),
             time_ns: self
                 .machines
                 .keys()

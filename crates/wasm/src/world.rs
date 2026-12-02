@@ -548,6 +548,23 @@ impl WasmWorld {
             .map_err(|e| JsValue::from_str(&e.to_string()))
     }
 
+    pub fn ieee802154_add_interference_window(
+        &self,
+        channel: u32,
+        start_ns: f64,
+        end_ns: f64,
+    ) -> Result<(), JsValue> {
+        let valid = |t: f64| {
+            t.is_finite() && (0.0..=9_007_199_254_740_991.0).contains(&t) && t.fract() == 0.0
+        };
+        if !valid(start_ns) || !valid(end_ns) {
+            return Err(JsValue::from_str("invalid interference time"));
+        }
+        self.world
+            .ieee802154_add_interference_window(channel, start_ns as u64, end_ns as u64)
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+
     pub fn ieee802154_transmit(
         &self,
         id: &str,

@@ -141,3 +141,69 @@ fn incompatible_media_and_duplicate_nodes_are_refused() {
         assert!(World::from_manifest(manifest, &root).is_err());
     }
 }
+
+#[test]
+fn native_connectivity_recovers_after_declared_interference() {
+    let root = PathBuf::from(ROOT);
+    let manifest: EnvironmentManifest = serde_yaml::from_str(ENV).unwrap();
+    let mut world = World::from_manifest(manifest, &root).unwrap();
+    world
+        .ieee802154_register_behavioral(
+            "peer",
+            RxFilter {
+                listening: true,
+                channel: 11,
+                frame_filter: true,
+                max_frame_version: 1,
+                accept_types: 0x0f,
+                autoack: true,
+                pan_id: 0xabcd,
+                ext_addr: [1, 0, 0, 0, 0, 0, 0, 0],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    world
+        .ieee802154_add_interference_window(11, 0, 3_000_000)
+        .unwrap();
+    advance(&mut world, 1_000_000);
+    assert_eq!(word(&world, 0), 0x52454144);
+    assert!(world
+        .ieee802154_add_interference_window(11, 30_000_000, 31_000_000)
+        .is_err());
+    let request = make_frame(2, 1, b"ping");
+    world
+        .ieee802154_transmit("peer", 11, request.clone())
+        .unwrap();
+    advance(&mut world, 5_000_000);
+    assert_eq!(
+        word(&world, 0),
+        0x52454144,
+        "guest did not receive blocked ping"
+    );
+    assert_eq!(word(&world, 1), 0);
+    assert!(world.ieee802154_receive("peer", 0).unwrap().is_empty());
+    let blocked = world.ieee802154_report().unwrap();
+    assert_eq!(blocked.interference_drops, 1);
+    assert_eq!(blocked.pending_evictions, 0);
+    assert_eq!(blocked.frames.len(), 1);
+    assert!(blocked.frames[0].dropped_by_interference);
+    let retry_end = world.ieee802154_transmit("peer", 11, request).unwrap();
+    advance(&mut world, 15_000_000);
+    assert_eq!(word(&world, 0), 0x50415353);
+    assert_eq!(word(&world, 1), 1);
+    assert_eq!(word(&world, 4), 0x50494e47);
+    assert_eq!(word(&world, 5), 0x504f4e47);
+    let received = world.ieee802154_receive("peer", 0).unwrap();
+    assert_eq!(received.len(), 2);
+    assert_eq!(received[0].start_ns, retry_end + TURNAROUND_NS);
+    assert_eq!(received[1].mpdu, make_frame(1, 2, b"pong"));
+    let recovered = world.ieee802154_report().unwrap();
+    assert_eq!(recovered.interference_drops, 1);
+    assert_eq!(recovered.pending_evictions, 0);
+    assert_eq!(recovered.frames.len(), 5);
+    assert!(recovered.frames[1..]
+        .iter()
+        .all(|f| !f.dropped_by_interference));
+    println!("recovery: first ping suppressed, no ACK, retry delivered, native pong and both ACKs, {} ns final time", recovered.time_ns);
+}

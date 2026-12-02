@@ -36,8 +36,10 @@
 //!
 //! ## Idealised
 //!
-//! * Lossless and collision-free: no path loss, range, interference or
-//!   capture. Two overlapping frames are both delivered. Every node hears
+//! * Lossless and collision-free by default: no path loss, range, dynamic
+//!   interference or capture. Optional predeclared channel blackout windows
+//!   deterministically suppress overlapping frames and their automatic ACKs.
+//!   Outside those windows, two overlapping transmissions are both delivered. Every node hears
 //!   every other node (the Renode `cc2538_rpl-udp` topology puts the two
 //!   clients out of each other's range; here they hear each other too).
 //! * The ACK decision uses the receiver's filter settings at push time, not
@@ -61,6 +63,8 @@ pub const TURNAROUND_NS: u64 = 192_000;
 const AIR_DEPTH: usize = 256;
 /// Frames kept in the inspection trace.
 const TX_HISTORY_CAP: usize = 200;
+/// Bound the scenario input independently of the endpoint count.
+const MAX_INTERFERENCE_WINDOWS: usize = 4096;
 /// Bounded registration capacity; permits a 60,000-node logical fleet plus routers.
 /// This is an endpoint limit, not a radio-throughput or world-scaling claim.
 pub const MAX_NODES: usize = 65_536;
@@ -233,6 +237,8 @@ pub struct AirFrame {
     /// First bit (preamble) and last bit, in world ns.
     pub start_ns: u64,
     pub end_ns: u64,
+    /// A declared channel blackout overlapped this frame. It was never delivered.
+    pub dropped_by_interference: bool,
 }
 
 /// Delivery state belongs only to pending frames, not serialized trace copies.
@@ -279,19 +285,36 @@ struct Air {
     // cannot ACK do not participate in this per-channel candidate scan.
     ack_candidates: BTreeMap<u32, BTreeSet<usize>>,
     pending_evictions: u64,
+    interference_windows: BTreeMap<u32, Vec<(u64, u64)>>,
+    interference_window_count: usize,
+    interference_drops: u64,
     next_seq: u64,
     history: VecDeque<AirFrame>,
 }
 
 impl Air {
     fn push(&mut self, source: usize, channel: u32, mpdu: Vec<u8>, start_ns: u64) -> AirFrame {
+        let end_ns = start_ns.saturating_add(airtime_ns(mpdu.len()));
+        // The schedule is immutable after the first transmission. Interference
+        // is known even when different native nodes are within a lockstep round.
+        let dropped_by_interference =
+            self.interference_windows
+                .get(&channel)
+                .is_some_and(|windows| {
+                    let i = windows.partition_point(|&(_, end)| end <= start_ns);
+                    windows.get(i).is_some_and(|&(start, _)| start < end_ns)
+                });
+        if dropped_by_interference {
+            self.interference_drops += 1;
+        }
         let frame = AirFrame {
             seq: self.next_seq,
             source,
             channel,
-            end_ns: start_ns + airtime_ns(mpdu.len()),
+            end_ns,
             mpdu,
             start_ns,
+            dropped_by_interference,
         };
         self.next_seq += 1;
         self.frames
@@ -321,6 +344,43 @@ pub struct Ieee802154AirBus {
 impl Ieee802154AirBus {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Declare a half-open channel blackout [start_ns, end_ns) before the
+    /// first transmission. Non-overlapping windows are kept sorted by end
+    /// time. This is a deterministic fault-injection model, not an RF solver.
+    pub fn add_interference_window(
+        &self,
+        channel: u32,
+        start_ns: u64,
+        end_ns: u64,
+    ) -> Result<(), &'static str> {
+        if channel > 127 || start_ns >= end_ns {
+            return Err("invalid interference window");
+        }
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        if air.next_seq != 0 {
+            return Err("interference schedule is immutable after the first transmission");
+        }
+        if air.interference_window_count >= MAX_INTERFERENCE_WINDOWS {
+            return Err("interference window capacity exceeded");
+        }
+        let windows = air.interference_windows.entry(channel).or_default();
+        let index = windows.partition_point(|&(_, end)| end <= start_ns);
+        if windows.get(index).is_some_and(|&(start, _)| start < end_ns) {
+            return Err("overlapping interference windows");
+        }
+        windows.insert(index, (start_ns, end_ns));
+        air.interference_window_count += 1;
+        Ok(())
+    }
+
+    /// Total frames (including ACKs) suppressed by the declared windows.
+    pub fn interference_drops(&self) -> u64 {
+        self.inner
+            .lock()
+            .map(|air| air.interference_drops)
+            .unwrap_or_default()
     }
 
     /// Add a radio; returns its index, or `None` past [`MAX_NODES`].
@@ -396,6 +456,10 @@ impl Ieee802154AirBus {
         };
         let seqno = mpdu.get(2).copied().unwrap_or(0);
         let frame = air.push(node, channel, mpdu, start_ns);
+        // A frame blocked by a declared fault cannot produce a hardware ACK.
+        if frame.dropped_by_interference {
+            return frame.end_ns;
+        }
         for (acker, pending) in acks {
             let mut ack = vec![0x02, 0x00, seqno];
             if pending {
@@ -424,7 +488,7 @@ impl Ieee802154AirBus {
             if pending.frame.end_ns > now_ns || !pending.mark_seen(node) {
                 continue;
             }
-            if pending.frame.start_ns >= listen_since_ns {
+            if !pending.frame.dropped_by_interference && pending.frame.start_ns >= listen_since_ns {
                 out.push(pending.frame.clone());
             }
         }
@@ -710,5 +774,147 @@ mod tests {
         assert_eq!(rx[0].seq, 1);
         air.transmit(MAX_NODES, 0x0B, vec![0], 0);
         assert_eq!(air.trace_snapshot().last().unwrap().seq, AIR_DEPTH as u64);
+    }
+
+    #[test]
+    fn declared_interference_suppresses_data_and_ack_then_recovers() {
+        let air = Ieee802154AirBus::new();
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        let ext = |i: u8| [i, 0, 0, 0, 0, 0, 0, 0];
+        air.set_filter(a, &node(ext(1)));
+        air.set_filter(b, &node(ext(2)));
+        let data = unicast(ext(2), ext(1), 42, true);
+        let duration = airtime_ns(data.len());
+        let retry_start = 5_000_000;
+        let ack_fault_start = retry_start + duration + TURNAROUND_NS;
+        // Out-of-order insertion; adjacent windows allowed, overlaps rejected.
+        air.add_interference_window(11, ack_fault_start, ack_fault_start + 1)
+            .unwrap();
+        air.add_interference_window(11, 1_000_001, 2_000_000)
+            .unwrap();
+        assert!(air
+            .add_interference_window(11, 1_500_000, 2_500_000)
+            .is_err());
+        assert!(air.add_interference_window(128, 0, 1).is_err());
+        assert!(air.add_interference_window(11, 3, 3).is_err());
+        // Data starts before the fault but overlaps it.
+        let end = air.transmit(a, 11, data.clone(), 1_000_000);
+        assert!(air.on_air(b, 11, end - 1).is_some());
+        assert!(air.take_received(b, 0, end).is_empty());
+        assert!(air.take_received(a, 0, end + 1_000_000).is_empty());
+        assert_eq!(air.trace_snapshot().len(), 1);
+        assert!(air.trace_snapshot()[0].dropped_by_interference);
+        assert_eq!(air.interference_drops(), 1);
+        assert!(air
+            .add_interference_window(11, 20_000_000, 21_000_000)
+            .is_err());
+        // Next attempt delivers data, but its ACK independently hits a fault.
+        let end = air.transmit(a, 11, data.clone(), retry_start);
+        assert_eq!(air.take_received(b, 0, end).len(), 1);
+        assert!(air.take_received(a, 0, end + 1_000_000).is_empty());
+        assert_eq!(air.interference_drops(), 2);
+        // Same protocol succeeds after the blackout.
+        let end = air.transmit(a, 11, data, 10_000_000);
+        assert_eq!(air.take_received(b, 0, end).len(), 1);
+        let received = air.take_received(a, 0, end + 1_000_000);
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0].mpdu, with_fcs(vec![2, 0, 42]));
+        assert_eq!(air.interference_drops(), 2);
+        assert_eq!(air.pending_evictions(), 0);
+    }
+
+    #[test]
+    fn interference_is_channel_specific_and_half_open() {
+        let air = Ieee802154AirBus::new();
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        let data = with_fcs(vec![2, 0, 1]);
+        let duration = airtime_ns(data.len());
+        air.add_interference_window(11, duration, duration * 2)
+            .unwrap();
+        air.transmit(a, 11, data.clone(), 0);
+        air.transmit(a, 12, data.clone(), duration);
+        air.transmit(a, 11, data, duration * 2);
+        assert_eq!(air.take_received(b, 0, duration * 3).len(), 3);
+        assert_eq!(air.interference_drops(), 0);
+    }
+
+    /// Ten hours of actual MAC frames through the production medium, with
+    /// independent synthetic radio cells. A test driver, not a second engine.
+    #[test]
+    fn ten_hour_connectivity_replay_quantifies_retry_tradeoff() {
+        const SECOND: u64 = 1_000_000_000;
+        const ROUTERS: usize = 25;
+        const SENSORS: usize = 4;
+        const ROUNDS: usize = 120;
+
+        // (delivered unique samples, physical attempts, interference drops, retry recoveries)
+        fn run(retry: bool) -> (usize, usize, u64, usize) {
+            let mut delivered = 0;
+            let mut attempts = 0;
+            let mut drops = 0;
+            let mut recovered = 0;
+            let address = |i: usize| [(i + 1) as u8, 0, 0, 0, 0, 0, 0, 0];
+            for cell in 0..ROUTERS {
+                let air = Ieee802154AirBus::new();
+                for id in 0..=SENSORS {
+                    assert_eq!(air.register(), Some(id));
+                    air.set_filter(id, &node(address(id)));
+                }
+                // Five of 25 independent cells lose their radio channel for one hour.
+                if cell < 5 {
+                    air.add_interference_window(11, 7200 * SECOND, 10800 * SECOND)
+                        .unwrap();
+                }
+                let mut events = BTreeSet::new();
+                for round in 0..ROUNDS {
+                    for sensor in 1..=SENSORS {
+                        let time = round as u64 * 300 * SECOND + sensor as u64 * 10_000_000;
+                        events.insert((time, sensor, round as u8, false));
+                    }
+                }
+                while let Some((time, sensor, seq, is_retry)) = events.pop_first() {
+                    let packet = unicast(address(0), address(sensor), seq, true);
+                    let end = air.transmit(sensor, 11, packet.clone(), time);
+                    let now = end + TURNAROUND_NS + airtime_ns(5);
+                    let at_router = air.take_received(0, 0, now);
+                    let at_sender = air.take_received(sensor, 0, now);
+                    attempts += 1;
+                    if at_router.is_empty() {
+                        assert!(at_sender.is_empty(), "blocked data must not get an ACK");
+                        if retry && !is_retry {
+                            events.insert((time + 3601 * SECOND, sensor, seq, true));
+                        }
+                    } else {
+                        assert_eq!(at_router.len(), 1);
+                        assert_eq!(at_router[0].mpdu, packet);
+                        assert_eq!(at_sender.len(), 1);
+                        assert_eq!(at_sender[0].mpdu, with_fcs(vec![2, 0, seq]));
+                        delivered += 1;
+                        recovered += usize::from(is_retry);
+                    }
+                    // Other radios hear the traffic but do not participate in this flow.
+                    // Drain their observations, so buffer eviction cannot masquerade as RF loss.
+                    for id in 1..=SENSORS {
+                        if id != sensor {
+                            air.take_received(id, 0, now);
+                        }
+                    }
+                }
+                assert_eq!(air.pending_evictions(), 0);
+                drops += air.interference_drops();
+            }
+            (delivered, attempts, drops, recovered)
+        }
+
+        let no_retry = run(false);
+        let delayed_retry = run(true);
+        assert_eq!(no_retry, (11_760, 12_000, 240, 0));
+        assert_eq!(delayed_retry, (12_000, 12_240, 240, 240));
+        assert_eq!(run(true), delayed_retry, "deterministic replay");
+        println!(
+            "10h / 100 sensors / 25 independent cells: no retry {no_retry:?}; one delayed retry {delayed_retry:?} (delivered, attempts, interference drops, recovered)"
+        );
     }
 }
