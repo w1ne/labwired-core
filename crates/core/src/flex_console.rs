@@ -8,16 +8,23 @@
 //!
 //! Only the bytes and the virtual time of each write are modeled. A write
 //! takes no virtual time; there is no baud rate, framing, TX pin, USB
-//! transfer, or input to the firmware.
+//! transfer. Host input is a bounded byte queue; it has no transport timing.
 
 use labwired_config::FlexConsole;
 use serde::Serialize;
+use std::collections::VecDeque;
 
 /// Bytes the console keeps. Later bytes are counted in `dropped_bytes`, and a
 /// `console_contains` check cannot see them.
 pub const FLEX_CONSOLE_MAX_BYTES: usize = 1 << 20;
 
-const NOT_MODELED: &[&str] = &[
+const INPUT_NOT_MODELED: &[&str] = &[
+    "baud_rate_and_transfer_time",
+    "uart_framing_and_tx_pin",
+    "usb_enumeration_and_host_polling",
+];
+
+const OUTPUT_ONLY_NOT_MODELED: &[&str] = &[
     "baud_rate_and_transfer_time",
     "uart_framing_and_tx_pin",
     "usb_enumeration_and_host_polling",
@@ -59,6 +66,8 @@ pub(crate) struct Console {
     kept: Vec<u8>,
     bytes: u64,
     writes: Vec<FlexConsoleWrite>,
+    input: VecDeque<u8>,
+    input_enabled: bool,
 }
 
 impl Console {
@@ -68,13 +77,44 @@ impl Console {
             kept: Vec::new(),
             bytes: 0,
             writes: Vec::new(),
+            input: VecDeque::new(),
+            input_enabled: config.input,
         }
+    }
+
+    fn require_input(&self) -> Result<(), String> {
+        if self.input_enabled {
+            Ok(())
+        } else {
+            Err("Flex console input requires console.input: true".into())
+        }
+    }
+
+    pub(crate) fn inject(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.require_input()?;
+        if self.input.len().saturating_add(bytes.len()) > 4096 {
+            return Err("Flex console input exceeds 4096-byte queue".into());
+        }
+        self.input.extend(bytes.iter().copied());
+        Ok(())
+    }
+    pub(crate) fn available(&self) -> Result<usize, String> {
+        self.require_input()?;
+        Ok(self.input.len())
+    }
+    pub(crate) fn read(&mut self) -> Result<Option<u8>, String> {
+        self.require_input()?;
+        Ok(self.input.pop_front())
     }
 
     pub(crate) fn summary(&self) -> FlexConsoleSummary {
         FlexConsoleSummary {
             name: self.name.clone(),
-            not_modeled: NOT_MODELED,
+            not_modeled: if self.input_enabled {
+                INPUT_NOT_MODELED
+            } else {
+                OUTPUT_ONLY_NOT_MODELED
+            },
         }
     }
 
@@ -111,6 +151,7 @@ mod tests {
     fn console() -> Console {
         Console::new(&FlexConsole {
             name: "usb_serial".to_owned(),
+            input: false,
         })
     }
 
