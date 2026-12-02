@@ -1,3 +1,3 @@
 // SPDX-License-Identifier: MIT
-// Direct native reference witness for the World integration.
+// Native World witness; host adapter independently checks SRAM and actual frames.
 include!("../../../tests/fixtures/ieee802154-mixed/reference.rs");

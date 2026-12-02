@@ -143,7 +143,7 @@ pub fn filter(f: &RxFilter, mpdu: &[u8]) -> FilterVerdict {
             ack: false,
         };
     }
-    if len < 5 {
+    if !(5..=127).contains(&len) {
         return reject;
     }
     let fcf = u16::from_le_bytes([mpdu[0], mpdu[1]]);
@@ -176,6 +176,7 @@ pub fn filter(f: &RxFilter, mpdu: &[u8]) -> FilterVerdict {
         return reject;
     }
     let mut p = 3;
+    let mut broadcast_destination = false;
     if dst_mode != 0 {
         let pan = u16::from_le_bytes([mpdu[p], mpdu[p + 1]]);
         p += 2;
@@ -184,6 +185,7 @@ pub fn filter(f: &RxFilter, mpdu: &[u8]) -> FilterVerdict {
         }
         if dst_mode == 2 {
             let a = u16::from_le_bytes([mpdu[p], mpdu[p + 1]]);
+            broadcast_destination = a == 0xFFFF;
             p += 2;
             if a != f.short_addr && a != 0xFFFF {
                 return reject;
@@ -220,7 +222,13 @@ pub fn filter(f: &RxFilter, mpdu: &[u8]) -> FilterVerdict {
     };
     FilterVerdict {
         accepted: ok,
-        ack: ok && f.autoack && ack_request && ftype != 0 && ftype != 2 && crc_ok,
+        ack: ok
+            && f.autoack
+            && ack_request
+            && !broadcast_destination
+            && ftype != 0
+            && ftype != 2
+            && crc_ok,
     }
 }
 
@@ -248,23 +256,41 @@ struct PendingFrame {
     frame: AirFrame,
     seen: Vec<u64>,
     seen_count: usize,
+    // Opt-in behavioral mode: endpoint IDs eligible when this frame was pushed.
+    audience: Option<Vec<usize>>,
 }
 
 impl PendingFrame {
-    fn new(frame: AirFrame, nodes: usize) -> Self {
+    fn new(frame: AirFrame, nodes: usize, audience: Option<Vec<usize>>) -> Self {
+        let slots = audience.as_ref().map_or(nodes, Vec::len);
         let mut pending = Self {
             frame,
-            seen: vec![0; nodes.div_ceil(64)],
+            seen: vec![0; slots.div_ceil(64)],
             seen_count: 0,
+            audience,
         };
-        pending.mark_seen(pending.frame.source);
+        if pending.audience.is_none() {
+            pending.mark_seen(pending.frame.source);
+        }
         pending
     }
 
-    /// True exactly once per endpoint. Late registrations may consume retained frames.
+    fn fully_seen(&self, nodes: usize) -> bool {
+        self.seen_count >= self.audience.as_ref().map_or(nodes, Vec::len)
+    }
+
+    /// Legacy mode permits late registrations; snapshot mode requires membership.
     fn mark_seen(&mut self, node: usize) -> bool {
-        let word = node / 64;
-        let bit = 1u64 << (node % 64);
+        let slot = if let Some(audience) = &self.audience {
+            let Ok(slot) = audience.binary_search(&node) else {
+                return false;
+            };
+            slot
+        } else {
+            node
+        };
+        let word = slot / 64;
+        let bit = 1u64 << (slot % 64);
         if word >= self.seen.len() {
             self.seen.resize(word + 1, 0);
         }
@@ -280,6 +306,8 @@ impl PendingFrame {
 #[derive(Debug, Default)]
 struct Air {
     nodes: Vec<RxFilter>,
+    snapshot_listeners: bool,
+    listeners: BTreeMap<u32, BTreeSet<usize>>,
     frames: VecDeque<PendingFrame>,
     // Sorted endpoint IDs preserve the old ACK insertion order. Radios that
     // cannot ACK do not participate in this per-channel candidate scan.
@@ -317,11 +345,19 @@ impl Air {
             dropped_by_interference,
         };
         self.next_seq += 1;
+        let audience = self.snapshot_listeners.then(|| {
+            self.listeners
+                .get(&channel)
+                .into_iter()
+                .flat_map(|ids| ids.iter().copied())
+                .filter(|&id| id != source)
+                .collect()
+        });
         self.frames
-            .push_back(PendingFrame::new(frame.clone(), self.nodes.len()));
+            .push_back(PendingFrame::new(frame.clone(), self.nodes.len(), audience));
         while self.frames.len() > AIR_DEPTH {
             if let Some(old) = self.frames.pop_front() {
-                if old.seen_count < self.nodes.len() {
+                if self.snapshot_listeners || !old.fully_seen(self.nodes.len()) {
                     self.pending_evictions += 1;
                 }
             }
@@ -344,6 +380,25 @@ pub struct Ieee802154AirBus {
 impl Ieee802154AirBus {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Opt in to a sparse audience captured from listening endpoints on the
+    /// channel when each data or generated ACK frame is pushed. This is for
+    /// behavioral workloads that publish receiver state before transmission
+    /// and advance transmission/receive observations monotonically per bus.
+    /// Sleeping or later-registered endpoints cannot consume earlier frames.
+    ///
+    /// Receiver changes after a push do not revise that frame's audience; in
+    /// particular, generated ACK audiences are captured at data push time.
+    /// This mode must not be used to claim native asynchronous RX fidelity.
+    /// The default constructor retains the native integration's legacy mode.
+    pub fn with_listening_snapshot() -> Self {
+        Self {
+            inner: Arc::new(Mutex::new(Air {
+                snapshot_listeners: true,
+                ..Air::default()
+            })),
+        }
     }
 
     /// Declare a half-open channel blackout [start_ns, end_ns) before the
@@ -412,8 +467,22 @@ impl Ieee802154AirBus {
                 return;
             }
             let old_channel = old.channel;
+            let old_listening = old.listening;
             let old_eligible = old.listening && old.frame_filter && old.autoack;
             let new_eligible = f.listening && f.frame_filter && f.autoack;
+            if air.snapshot_listeners {
+                if old_listening && (!f.listening || old_channel != f.channel) {
+                    if let Some(listeners) = air.listeners.get_mut(&old_channel) {
+                        listeners.remove(&node);
+                        if listeners.is_empty() {
+                            air.listeners.remove(&old_channel);
+                        }
+                    }
+                }
+                if f.listening && (!old_listening || old_channel != f.channel) {
+                    air.listeners.entry(f.channel).or_default().insert(node);
+                }
+            }
             if old_eligible && (!new_eligible || old_channel != f.channel) {
                 if let Some(candidates) = air.ack_candidates.get_mut(&old_channel) {
                     candidates.remove(&node);
@@ -442,6 +511,13 @@ impl Ieee802154AirBus {
         };
         if node >= air.nodes.len() {
             return start_ns + airtime_ns(mpdu.len());
+        }
+        if air.snapshot_listeners {
+            let nodes = air.nodes.len();
+            // Reclaim at the caller's data-transmission time, never at the
+            // speculative future start of an automatically generated ACK.
+            air.frames
+                .retain(|pending| !pending.fully_seen(nodes) || pending.frame.end_ns > start_ns);
         }
         let acks: Vec<(usize, bool)> = if mpdu.first().is_some_and(|byte| byte & 0x20 != 0) {
             air.ack_candidates
@@ -492,7 +568,10 @@ impl Ieee802154AirBus {
                 out.push(pending.frame.clone());
             }
         }
-        air.frames.retain(|pending| pending.seen_count < nodes);
+        let snapshot = air.snapshot_listeners;
+        air.frames.retain(|pending| {
+            !pending.fully_seen(nodes) || (snapshot && pending.frame.end_ns > now_ns)
+        });
         out.sort_by_key(|f| (f.end_ns, f.seq));
         out
     }
@@ -842,6 +921,103 @@ mod tests {
 
     /// Ten hours of actual MAC frames through the production medium, with
     /// independent synthetic radio cells. A test driver, not a second engine.
+    #[test]
+    fn oversized_mpdu_is_not_filtered_or_acknowledged() {
+        let f = node([1; 8]);
+        let mut bytes = unicast([1; 8], [2; 8], 7, true);
+        bytes.truncate(bytes.len() - 2);
+        bytes.resize(126, 0);
+        let v = filter(&f, &with_fcs(bytes));
+        assert!(!v.accepted && !v.ack);
+    }
+
+    #[test]
+    fn broadcast_address_is_never_autoacknowledged_even_with_ack_request() {
+        let f = node([1; 8]);
+        let fcf: u16 = 0x0001 | (1 << 5) | (1 << 6) | (2 << 10) | (1 << 12) | (3 << 14);
+        let mut b = fcf.to_le_bytes().to_vec();
+        b.push(9);
+        b.extend_from_slice(&0xABCDu16.to_le_bytes());
+        b.extend_from_slice(&0xFFFFu16.to_le_bytes());
+        b.extend_from_slice(&[2; 8]);
+        b.extend_from_slice(b"broadcast");
+        let v = filter(&f, &with_fcs(b));
+        assert!(v.accepted);
+        assert!(!v.ack);
+    }
+
+    #[test]
+    fn listening_snapshot_delivers_only_to_original_channel_audience_once() {
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        let sender = air.register().unwrap();
+        let first = air.register().unwrap();
+        let second = air.register().unwrap();
+        let sleeper = air.register().unwrap();
+        let other_channel = air.register().unwrap();
+        let mut f = node([1; 8]);
+        f.autoack = false;
+        air.set_filter(first, &f);
+        air.set_filter(second, &f);
+        f.channel = 12;
+        air.set_filter(other_channel, &f);
+        let end = air.transmit(sender, 11, unicast([1; 8], [2; 8], 7, false), 0);
+        // Waking, changing channel, or registering after TX does not add an audience member.
+        f.channel = 11;
+        air.set_filter(sleeper, &f);
+        air.set_filter(other_channel, &f);
+        let late = air.register().unwrap();
+        air.set_filter(late, &f);
+        assert!(air.take_received(first, 0, end - 1).is_empty());
+        assert_eq!(air.take_received(first, 0, end).len(), 1);
+        assert!(air.take_received(first, 0, end).is_empty());
+        for id in [sender, sleeper, other_channel, late] {
+            assert!(air.take_received(id, 0, end).is_empty());
+        }
+        assert_eq!(air.take_received(second, 0, end).len(), 1);
+        assert!(air.take_received(second, 0, end).is_empty());
+        assert_eq!(air.pending_evictions(), 0);
+    }
+
+    #[test]
+    fn speculative_ack_push_does_not_reclaim_an_earlier_active_frame() {
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        let early_end = air.transmit(a, 11, with_fcs(vec![2, 0, 9]), 0);
+        air.set_filter(b, &node([1; 8]));
+        air.transmit(a, 11, unicast([1; 8], [2; 8], 7, true), 100_000);
+        assert_eq!(air.on_air(b, 11, 200_000), Some((0, early_end)));
+    }
+
+    #[test]
+    fn listening_snapshot_retains_energy_and_counts_only_unobserved_audience_evictions() {
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        let sender = air.register().unwrap();
+        let sleeper = air.register().unwrap();
+        let data = unicast([1; 8], [2; 8], 7, false);
+        let end = air.transmit(sender, 11, data.clone(), 0);
+        assert!(air.take_received(sleeper, 0, end - 1).is_empty());
+        assert_eq!(air.on_air(sleeper, 11, end - 1), Some((0, end)));
+        assert!(air.take_received(sleeper, 0, end).is_empty());
+        assert_eq!(air.on_air(sleeper, 11, end), None);
+        // Sleeping endpoints do not force completed frames to stay pending.
+        for i in 1..=300 {
+            air.transmit(sender, 11, data.clone(), i * 10_000_000);
+        }
+        assert_eq!(air.pending_evictions(), 0);
+        let mut f = node([1; 8]);
+        f.autoack = false;
+        air.set_filter(sleeper, &f);
+        for i in 301..=600 {
+            air.transmit(sender, 11, data.clone(), i * 10_000_000);
+        }
+        assert_eq!(
+            air.pending_evictions(),
+            44,
+            "only the 300 unconsumed eligible frames count"
+        );
+    }
+
     #[test]
     fn ten_hour_connectivity_replay_quantifies_retry_tradeoff() {
         const SECOND: u64 = 1_000_000_000;
