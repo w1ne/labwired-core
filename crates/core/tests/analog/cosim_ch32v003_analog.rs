@@ -2,25 +2,13 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Generic MNA devices route through the WCH CH32V003EVT RISC-V profiles into
-//! its 10-bit ADC. The same two decks already proven on the STM32F1/F4 boards
-//! (`cosim_nucleo_f103rb_analog`, `cosim_stm32f4_family_analog`) run here
-//! unchanged: a Beta-parameter NTC divider and a Shockley diode load line name
-//! only `board.analog.<pad>_volts`, and the CH32V003 descriptor's
-//! `analog_pins:` map selects the ADC channel.
+//! The CH32V003EVT and WeAct BluePill Plus CH32V203 solve the same Beta NTC
+//! divider and Shockley diode load line. The decks name PA2 and PA1, and
+//! the chip descriptor routes each voltage to the board's ADC1 channel.
+//! PA2 is channel 0 on the 10-bit V003 and channel 2 on the 12-bit V203.
 //!
-//! Three profiles share the run: the bare CH32V003EVT, the same board with a
-//! BME280 on I2C1, and the same board with a MAX31855 on SPI1. The BME280 owns
-//! PC1/PC2, the MAX31855 owns PC4/PC5/PC6/PC7, and the LED jumper owns PC0;
-//! the generic decks drive PA1/PA2, so no attached device disturbs the analog
-//! front end and no engine code changes per board.
-//!
-//! This is the first mixed-signal board on a non-ARM core. The deck, the
-//! netlist solver, and the routing layer are unchanged; only the descriptor
-//! and the board profile differ. The conversion crosses the WCH register file
-//! (ch32v00x.h: ADC1 at 0x40012400, RCC_APB2PCENR.ADC1EN bit 9, SWSTART bit
-//! 22, RDATAR full scale 1023), so the test also proves the endpoint is a
-//! second ADC width, not another 12-bit ST part.
+//! The V003 variants retain their I2C or SPI devices, and the V203 retains
+//! its PA0 user key. Both ADCs use the same WCH software-trigger sequence.
 
 use crate::common;
 use common::root;
@@ -32,7 +20,7 @@ use labwired_core::system::riscv::configure_riscv;
 use labwired_core::{Bus, Machine};
 use std::path::Path;
 
-/// ch32v00x.h: RCC_TypeDef base and APB2PCENR offset.
+/// RCC_TypeDef base for both chips.
 const RCC_BASE: u64 = 0x4002_1000;
 /// ch32v00x.h: ADC1_BASE = APB2PERIPH_BASE + 0x2400.
 const ADC1_BASE: u64 = 0x4001_2400;
@@ -107,7 +95,7 @@ fn board_machine(mut bus: SystemBus) -> Machine<RiscV> {
 /// Perform one WCH software-triggered regular conversion the way firmware
 /// does: enable ADC1's APB2 clock, select the channel, ADON | EXTSEL=111,
 /// then the SWSTART rising edge, then read STATR before RDATAR.
-fn ch32v003_adc_convert(machine: &mut Machine<RiscV>, channel: u8) -> u32 {
+fn wch_adc1_convert(machine: &mut Machine<RiscV>, channel: u8) -> u32 {
     let bus = &mut machine.bus;
     let apb2pcenr = bus.read_u32(RCC_BASE + 0x18).expect("read RCC APB2PCENR");
     bus.write_u32(RCC_BASE + 0x18, apb2pcenr | RCC_APB2PCENR_ADC1EN)
@@ -122,7 +110,7 @@ fn ch32v003_adc_convert(machine: &mut Machine<RiscV>, channel: u8) -> u32 {
     )
     .expect("software-start the ADC1 conversion");
     for _ in 0..40 {
-        machine.step().expect("advance the RV32EC guest one cycle");
+        machine.step().expect("advance the RISC-V guest one step");
     }
     let bus = &mut machine.bus;
     let status = bus.read_u32(ADC1_BASE).expect("read ADC1 STATR");
@@ -136,18 +124,20 @@ fn ch32v003_adc_convert(machine: &mut Machine<RiscV>, channel: u8) -> u32 {
 }
 
 /// The conversion the WCH model reports. The router converts volts to `u16`
-/// millivolts by rounding; the ADC floors the 12-bit-equivalent code and then
-/// drops the two low bits for the 10-bit SAR, so replicate that order.
-fn expected_adc_count(voltage_v: f64) -> u32 {
+/// millivolts by rounding; the ADC floors the 12-bit-equivalent code before
+/// reducing it to the converter's resolution.
+fn expected_adc_count(voltage_v: f64, adc_bits: u8) -> u32 {
     let millivolts = (voltage_v * 1000.0).round();
-    ((millivolts * 4095.0 / 3300.0).floor().clamp(0.0, 4095.0) as u32) >> 2
+    ((millivolts * 4095.0 / 3300.0).floor().clamp(0.0, 4095.0) as u32) >> (12 - adc_bits)
 }
 
-fn run_board(profile_name: &str, system: &str) {
+fn run_board(system: &str, ntc_channel: u8, undriven_channel: u8, adc_bits: u8) {
+    let diode_channel = 1;
+    let full_scale = (1 << adc_bits) - 1;
     let system_path = root(system);
     let mut profile = SystemManifest::from_file(&system_path)
-        .unwrap_or_else(|e| panic!("load {profile_name} profile: {e}"));
-    assert_eq!(profile.name, profile_name);
+        .unwrap_or_else(|e| panic!("load {system} profile: {e}"));
+    let profile_name = &profile.name;
 
     let analog = SystemManifest::from_file(root(
         "examples/wch-ch32v003evt/analog-ntc-diode-system.yaml",
@@ -161,8 +151,8 @@ fn run_board(profile_name: &str, system: &str) {
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
     let chip = ChipDescriptor::from_file(&chip_path)
         .unwrap_or_else(|e| panic!("load {profile_name} descriptor: {e}"));
-    assert_eq!(chip.analog_pins["PA2"].channel, 0);
-    assert_eq!(chip.analog_pins["PA1"].channel, 1);
+    assert_eq!(chip.analog_pins["PA2"].channel, ntc_channel);
+    assert_eq!(chip.analog_pins["PA1"].channel, diode_channel);
     assert_eq!(chip.analog_pins["PA2"].peripheral, "adc1");
     assert_eq!(chip.analog_pins["PA1"].peripheral, "adc1");
 
@@ -175,7 +165,7 @@ fn run_board(profile_name: &str, system: &str) {
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
-        "{profile_name} generic netlists must resolve through PA2/PA1 to ADC1 channels 0/1"
+        "{profile_name} generic netlists must resolve through PA2/PA1 to ADC1"
     );
     let expected_diode_v = diode_load_line_voltage();
     let mut cycles = 0;
@@ -203,25 +193,24 @@ fn run_board(profile_name: &str, system: &str) {
             "the Shockley diode load line should be {expected_diode_v} V, got {diode_v} V"
         );
 
-        let ntc_count = ch32v003_adc_convert(&mut machine, 0);
+        let ntc_count = wch_adc1_convert(&mut machine, ntc_channel);
         assert_eq!(
             ntc_count,
-            expected_adc_count(ntc_v),
-            "firmware-visible ADC1 channel 0 must report the solved NTC voltage"
+            expected_adc_count(expected_ntc_v, adc_bits),
+            "{profile_name}: ADC1 channel {ntc_channel} must report the solved NTC voltage"
         );
-        let diode_count = ch32v003_adc_convert(&mut machine, 1);
+        let diode_count = wch_adc1_convert(&mut machine, diode_channel);
         assert_eq!(
             diode_count,
-            expected_adc_count(diode_v),
-            "firmware-visible ADC1 channel 1 must report the solved diode voltage"
+            expected_adc_count(expected_diode_v, adc_bits),
+            "{profile_name}: ADC1 channel {diode_channel} must report the solved diode voltage"
         );
-        // An unrouted channel reports the code after the previous RDATAR value,
-        // masked to the 10-bit SAR, so this also proves the neighbour took no
-        // routed input.
+        // The undriven channel uses the model's fallback, the previous
+        // RDATAR value plus one, masked to the ADC resolution.
         assert_eq!(
-            ch32v003_adc_convert(&mut machine, 2),
-            (diode_count + 1) & 0x3ff,
-            "the undriven neighbouring channel uses its fallback, not a routed input"
+            wch_adc1_convert(&mut machine, undriven_channel),
+            (diode_count + 1) & full_scale,
+            "{profile_name}: undriven channel {undriven_channel} must use its fallback"
         );
         samples.push((temperature_c, ntc_v, ntc_count));
     }
@@ -235,8 +224,9 @@ fn run_board(profile_name: &str, system: &str) {
         "ADC counts track the solved temperature-dependent voltage: {samples:?}"
     );
     assert_eq!(
-        samples[1].2, 511,
-        "the 25 C NTC divider is half scale on the 3.3 V reference and 10-bit SAR"
+        samples[1].2,
+        full_scale / 2,
+        "the 25 C NTC divider is half scale on the 3.3 V reference"
     );
 }
 
@@ -253,7 +243,7 @@ fn ch32v003_ntc_and_diode_netlists_reach_pa2_pa1_adc1_end_to_end() {
             .any(|io| io.id == "led1_pc0" && io.peripheral == "gpioc" && io.pin == 0),
         "the mixed-signal run keeps the CH32V003EVT LED jumper"
     );
-    run_board("wch-ch32v003evt", "configs/systems/wch-ch32v003evt.yaml");
+    run_board("configs/systems/wch-ch32v003evt.yaml", 0, 2, 10);
 }
 
 /// The CH32V003EVT with an Adafruit MAX31855 K-type thermocouple breakout on
@@ -273,10 +263,7 @@ fn ch32v003_max31855_ntc_and_diode_netlists_reach_pa2_pa1_adc1_end_to_end() {
             .any(|device| device.id == "tc1"),
         "the mixed-signal run keeps the MAX31855 on SPI1"
     );
-    run_board(
-        "wch-ch32v003evt-max31855",
-        "configs/systems/wch-ch32v003evt-max31855.yaml",
-    );
+    run_board("configs/systems/wch-ch32v003evt-max31855.yaml", 0, 2, 10);
 }
 
 /// The CH32V003EVT with the BME280 breakout on I2C1. The sensor owns PC1/PC2
@@ -295,8 +282,15 @@ fn ch32v003_bme280_ntc_and_diode_netlists_reach_pa2_pa1_adc1_end_to_end() {
             .any(|device| device.id == "bme280"),
         "the mixed-signal run keeps the BME280 on I2C1"
     );
+    run_board("configs/systems/wch-ch32v003evt-bme280.yaml", 0, 2, 10);
+}
+
+#[test]
+fn weact_bluepill_ch32v203_ntc_and_diode_reach_12_bit_adc1() {
     run_board(
-        "wch-ch32v003evt-bme280",
-        "configs/systems/wch-ch32v003evt-bme280.yaml",
+        "configs/systems/weact-bluepill-plus-ch32v203.yaml",
+        2,
+        3,
+        12,
     );
 }
