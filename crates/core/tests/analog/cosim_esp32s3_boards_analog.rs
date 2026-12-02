@@ -55,8 +55,11 @@ const THERMAL_V: f64 = 1.380_649e-23 * 300.0 / 1.602_176_634e-19;
 
 const DECK: &str = "examples/esp32s3-devkitc-1/analog-ntc-diode-system.yaml";
 
-/// Board profiles that load the ESP32-S3 descriptor.
-const PROFILES: [&str; 10] = [
+/// Board profiles that load an ESP32-S3 descriptor (the DevKit die or the
+/// Feather 4 MB variant).
+const PROFILES: [&str; 12] = [
+    "configs/systems/adafruit-feather-esp32s3-4m.yaml",
+    "configs/systems/adafruit-feather-esp32s3-reverse-tft.yaml",
     "configs/systems/arduino-nano-esp32-bme280.yaml",
     "configs/systems/arduino-nano-esp32.yaml",
     "configs/systems/esp32s3-devkitc-1-n16r8-bme280.yaml",
