@@ -21,7 +21,7 @@ models:
   - crates/core/src/peripherals/i2c.rs
   - crates/core/src/peripherals/timer.rs
   - crates/core/src/peripherals/timer_output.rs
-  - crates/core/src/peripherals/adc.rs
+  - crates/core/src/peripherals/stm32f0_adc.rs
   - crates/core/src/peripherals/dac.rs
   - crates/core/src/peripherals/bxcan.rs
   - crates/core/src/peripherals/crc.rs
