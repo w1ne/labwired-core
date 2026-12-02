@@ -40,6 +40,7 @@ pub(crate) fn run_environment_test(
     args: &TestArgs,
     script: EnvTestScript,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> EnvironmentRunOutcome {
     // Scope the thread-local coverage monitor to this world run. The result
     // path drains it regardless of whether an output directory was requested.
@@ -106,17 +107,19 @@ pub(crate) fn run_environment_test(
     }
 
     let root = environment_path.parent().unwrap_or_else(|| Path::new("."));
-    let mut world = match World::from_manifest_with_plugins(manifest, root, plugins) {
-        Ok(world) => world,
-        Err(error) => {
-            return write_config_error(
-                args,
-                &limits,
-                config,
-                format!("failed to build environment: {error:#}"),
-            );
-        }
-    };
+    let mut world =
+        match World::from_manifest_with_plugins_and_part_packs(manifest, root, plugins, part_packs)
+        {
+            Ok(world) => world,
+            Err(error) => {
+                return write_config_error(
+                    args,
+                    &limits,
+                    config,
+                    format!("failed to build environment: {error:#}"),
+                );
+            }
+        };
 
     let mut uart_sinks = BTreeMap::new();
     for id in sorted_node_ids(&world) {

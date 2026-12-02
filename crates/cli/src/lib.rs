@@ -51,7 +51,10 @@ mod uart_lines;
 mod vcd_trace;
 mod wifi_frames;
 
-pub use dispatch::{check_plugin_versions, run_with_plugins};
+pub use dispatch::{
+    check_plugin_versions, run_with_part_pack_plugins, run_with_plugins,
+    run_with_plugins_and_part_packs,
+};
 pub(crate) use dispatch::{plugin_chip_yaml, Cli};
 pub(crate) use execute::{execute_test_loop, TestExecutionContext};
 pub(crate) use outputs::{
@@ -1303,9 +1306,15 @@ pub(crate) fn resolve_chip_descriptor_path(chip: &str) -> Option<PathBuf> {
     None
 }
 
-fn run_machine(args: MachineArgs, plugins: &[&dyn labwired_core::plugin::ChipPlugin]) -> ExitCode {
+fn run_machine(
+    args: MachineArgs,
+    plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
+) -> ExitCode {
     match args.command {
-        MachineCommands::Load(load_args) => commands::machine::run_machine_load(load_args, plugins),
+        MachineCommands::Load(load_args) => {
+            commands::machine::run_machine_load(load_args, plugins, part_packs)
+        }
     }
 }
 

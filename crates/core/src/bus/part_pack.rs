@@ -51,7 +51,7 @@ use crate::sim_input::SimInput;
 /// Built-in `type:` strings a pack would shadow. Both built-in registries are
 /// consulted, because "already built in" must mean the same thing to a pack
 /// author regardless of which of our two internal paths happens to own the part.
-fn builtin_owns(device_type: &str) -> bool {
+pub(crate) fn builtin_owns(device_type: &str) -> bool {
     crate::peripherals::kit::registry::lookup(device_type).is_some()
         || labwired_config::embedded_device_yaml(device_type).is_some()
 }

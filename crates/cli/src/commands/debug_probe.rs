@@ -524,6 +524,7 @@ fn fault_verdict_of(
 fn build_bus_and_uart(
     system: &Path,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> Result<
     (
         labwired_core::bus::SystemBus,
@@ -532,8 +533,11 @@ fn build_bus_and_uart(
     ),
     String,
 > {
-    let resolved = labwired_config::ResolvedSystem::from_manifest_file(system)
+    let mut resolved = labwired_config::ResolvedSystem::from_manifest_file(system)
         .map_err(|e| format!("failed to load system manifest {}: {e:#}", system.display()))?;
+    part_packs
+        .add_to_system_manifest(&mut resolved.manifest)
+        .map_err(|e| format!("invalid plugin part packs: {e:#}"))?;
 
     let mut bus =
         labwired_core::system::builder::build_system_bus_with_plugins(Some(&resolved), plugins)
@@ -574,7 +578,11 @@ fn build_bus_and_uart(
 }
 
 /// Entry point for `labwired debug-probe`.
-pub fn run(args: DebugProbeArgs, plugins: &[&dyn labwired_core::plugin::ChipPlugin]) -> ExitCode {
+pub fn run(
+    args: DebugProbeArgs,
+    plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
+) -> ExitCode {
     let read = ReadSet::parse(&args.read);
 
     let firmware = match &args.firmware {
@@ -637,7 +645,8 @@ pub fn run(args: DebugProbeArgs, plugins: &[&dyn labwired_core::plugin::ChipPlug
         }
     };
 
-    let (mut bus, uart_tx, _manifest) = match build_bus_and_uart(&args.system, plugins) {
+    let (mut bus, uart_tx, _manifest) = match build_bus_and_uart(&args.system, plugins, part_packs)
+    {
         Ok(v) => v,
         Err(detail) => {
             let mut res = DebugProbeResult::error("SYSTEM_LOAD", &detail);
