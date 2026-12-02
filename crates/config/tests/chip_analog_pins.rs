@@ -324,7 +324,11 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             {
                 problems.push(format!("{chip}: {pad} needs a declared gpioa PL061 port"));
             }
-            match pad.strip_prefix("PA").and_then(|n| n.parse::<u8>().ok()) {
+            match pad
+                .strip_prefix("PA")
+                .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|n| n.parse::<u8>().ok())
+            {
                 Some(bit) if bit < 8 && u64::from(*channel) == u64::from(bit) => {}
                 Some(bit) if bit < 8 => problems.push(format!(
                     "{chip}: {pad} is AIN{bit}, not {peripheral} channel {channel}"
