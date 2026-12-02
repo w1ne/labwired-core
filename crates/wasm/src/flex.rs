@@ -127,7 +127,10 @@ impl WasmFlexRuntime {
     pub fn advance_ns(&mut self, delta_ns: f64) -> Result<(), JsValue> {
         let delta_ns = js_advance_delta(delta_ns)?;
         if self.checks.is_some() {
-            return self.runtime.advance_ns_in_pieces(delta_ns).map_err(js_error);
+            return self
+                .runtime
+                .advance_ns_in_pieces(delta_ns)
+                .map_err(js_error);
         }
         self.runtime.advance_ns(delta_ns).map_err(js_error)
     }
