@@ -601,7 +601,7 @@ element line.
 | `EXP(v1 v2 td1 tau1 td2 tau2)` | `v1` until `td1`, then `v1 + (v2−v1)·(1−exp(−(t−td1)/tau1))`; from `td2` add `(v1−v2)·(1−exp(−(t−td2)/tau2))`. All six values are required: the SPICE defaults depend on the `.tran` step, which this engine does not read |
 | `PWL(t1 v1 [t2 v2 ...])` | straight lines between the points; `v1` before `t1`, the last value after the last point. Times must increase. The ngspice `r=` and `td=` options are rejected |
 | `SFFM(vo va fm mdi fc)` | 0 at `t <= 0`, then `vo + va·sin(2π·fc·t + mdi·sin(2π·fm·t))`. This is the ngspice-43 and later order (native CI runs ngspice-45, the browser ngspice-47); ngspice-42 and earlier swap `fm` and `fc`. All five values are required, and `0 <= mdi <= fc/fm`. The delay and phase values are rejected. The source starts at 0 V, so the operating point does not see `vo` |
-| `AM(...)` | rejected: ngspice-43 changed its argument order, so one deck means two waveforms |
+| `AM(vo vmo vma fm fc)` | 0 at `t <= 0`, then `vo + (vmo + vma·sin(2π·fm·t))·sin(2π·fc·t)`. This is the ngspice-43 and later order and formula; ngspice-42 and earlier read `AM(va vo mf fc td)` with a different formula. All five values are required, and both frequencies must be positive. The delay and phase values are rejected. The source starts at 0 V, as for `SFFM` |
 
 Sources are evaluated at the END of each internal step, which is the point the
 companion models are written about, and is what SPICE does. The operating point
