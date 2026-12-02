@@ -18,10 +18,17 @@ use std::collections::VecDeque;
 /// `console_contains` check cannot see them.
 pub const FLEX_CONSOLE_MAX_BYTES: usize = 1 << 20;
 
-const NOT_MODELED: &[&str] = &[
+const INPUT_NOT_MODELED: &[&str] = &[
     "baud_rate_and_transfer_time",
     "uart_framing_and_tx_pin",
     "usb_enumeration_and_host_polling",
+];
+
+const OUTPUT_ONLY_NOT_MODELED: &[&str] = &[
+    "baud_rate_and_transfer_time",
+    "uart_framing_and_tx_pin",
+    "usb_enumeration_and_host_polling",
+    "input_to_firmware",
 ];
 
 /// What a run report states about the console, including what it leaves out.
@@ -60,6 +67,7 @@ pub(crate) struct Console {
     bytes: u64,
     writes: Vec<FlexConsoleWrite>,
     input: VecDeque<u8>,
+    input_enabled: bool,
 }
 
 impl Console {
@@ -70,27 +78,43 @@ impl Console {
             bytes: 0,
             writes: Vec::new(),
             input: VecDeque::new(),
+            input_enabled: config.input,
+        }
+    }
+
+    fn require_input(&self) -> Result<(), String> {
+        if self.input_enabled {
+            Ok(())
+        } else {
+            Err("Flex console input requires console.input: true".into())
         }
     }
 
     pub(crate) fn inject(&mut self, bytes: &[u8]) -> Result<(), String> {
+        self.require_input()?;
         if self.input.len().saturating_add(bytes.len()) > 4096 {
             return Err("Flex console input exceeds 4096-byte queue".into());
         }
         self.input.extend(bytes.iter().copied());
         Ok(())
     }
-    pub(crate) fn available(&self) -> usize {
-        self.input.len()
+    pub(crate) fn available(&self) -> Result<usize, String> {
+        self.require_input()?;
+        Ok(self.input.len())
     }
-    pub(crate) fn read(&mut self) -> Option<u8> {
-        self.input.pop_front()
+    pub(crate) fn read(&mut self) -> Result<Option<u8>, String> {
+        self.require_input()?;
+        Ok(self.input.pop_front())
     }
 
     pub(crate) fn summary(&self) -> FlexConsoleSummary {
         FlexConsoleSummary {
             name: self.name.clone(),
-            not_modeled: NOT_MODELED,
+            not_modeled: if self.input_enabled {
+                INPUT_NOT_MODELED
+            } else {
+                OUTPUT_ONLY_NOT_MODELED
+            },
         }
     }
 
@@ -127,6 +151,7 @@ mod tests {
     fn console() -> Console {
         Console::new(&FlexConsole {
             name: "usb_serial".to_owned(),
+            input: false,
         })
     }
 

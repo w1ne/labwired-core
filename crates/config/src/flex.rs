@@ -110,6 +110,9 @@ pub struct FlexUartDevice {
 #[serde(deny_unknown_fields)]
 pub struct FlexConsole {
     pub name: String,
+    /// Admit bounded host input. Absent/false keeps the legacy output-only console.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub input: bool,
 }
 
 /// One I2C bus with the firmware as its only controller.

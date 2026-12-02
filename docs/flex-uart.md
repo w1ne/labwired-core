@@ -32,8 +32,13 @@ of the shared Flex clock, independent of how the host partitions its calls. Rece
 echoing a transmitted packet.
 
 The browser binding exposes these methods plus uart_bus_id, uart_trace_snapshot
-and bounded console_inject(bytes). Console input is separate from console output.
-It has no modeled USB latency or UART baud. Injection over the 4,096-byte limit fails
+and bounded console_inject(bytes). Console input requires the explicit manifest
+capability `console: {name: serial, input: true}`. The default is output only:
+`console_inject`, `console_available` and `console_read` all reject with
+`Flex console input requires console.input: true` when `input` is absent or false.
+The false/default field is omitted when a manifest is serialized, and output-only
+run reports retain `input_to_firmware` in their unmodeled scope. Output capture is
+unchanged. Enabled console input has no modeled USB latency or UART baud. Injection over the 4,096-byte limit fails
 atomically.
 
 ## Scope

@@ -163,6 +163,8 @@ pub struct FlexRunReport {
     /// The I2C buses and their catalog device models. Absent without a bus.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub i2c_buses: Vec<FlexI2cBusSummary>,
+    /// The UART buses and their catalog device models. Absent without a bus.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub uart_buses: Vec<FlexUartBusSummary>,
     /// The SPI buses and their catalog device models. Absent without a bus.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -907,15 +909,17 @@ impl FlexRuntime {
         self.ensure_healthy()?;
         self.console
             .as_ref()
-            .map(Console::available)
-            .ok_or_else(|| error("Flex manifest has no console"))
+            .ok_or_else(|| error("Flex manifest has no console"))?
+            .available()
+            .map_err(error)
     }
     pub fn console_read(&mut self) -> SimResult<Option<u8>> {
         self.ensure_healthy()?;
         self.console
             .as_mut()
-            .map(Console::read)
-            .ok_or_else(|| error("Flex manifest has no console"))
+            .ok_or_else(|| error("Flex manifest has no console"))?
+            .read()
+            .map_err(error)
     }
 
     /// Append firmware output to the manifest console at the current virtual

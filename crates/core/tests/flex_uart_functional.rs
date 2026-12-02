@@ -14,7 +14,7 @@ ports:
   - {{name: value1, signal: peer1.command, access: read, kind: number, unit: count}}
   - {{name: value2, signal: peer2.command, access: read, kind: number, unit: count}}
 cosim_models: []
-console: {{name: serial}}
+console: {{name: serial, input: true}}
 uart_buses:
   - name: uart1
     baud_rate: 1000000
@@ -72,6 +72,21 @@ parts:
     }
 
     #[test]
+    fn reports_preserve_legacy_shape_without_hiding_declared_uart_buses() {
+        let legacy = FlexRuntime::from_yaml(
+            "schema_version: 1\nname: no-serial-bus\nports: []\ncosim_models: []\n",
+        )
+        .unwrap();
+        let report = serde_json::to_value(legacy.run_report()).unwrap();
+        assert!(report.get("uart_buses").is_none());
+
+        let serial = FlexRuntime::from_yaml(&manifest(2)).unwrap();
+        let report = serde_json::to_value(serial.run_report()).unwrap();
+        assert_eq!(report["uart_buses"][0]["name"], "uart1");
+        assert_eq!(report["uart_buses"].as_array().unwrap().len(), 1);
+    }
+
+    #[test]
     fn time_partition_does_not_change_byte_stream_or_timestamps() {
         let off_grid = manifest(2).replace("delay_us: 100", "delay_us: 103");
         let mut a = FlexRuntime::from_yaml(&off_grid).unwrap();
@@ -116,8 +131,38 @@ parts:
     }
 
     #[test]
+    fn output_only_console_preserves_legacy_report_and_rejects_input() {
+        let legacy = manifest(2).replace("name: serial, input: true", "name: serial");
+        let config = labwired_config::FlexManifest::from_yaml(&legacy).unwrap();
+        let encoded = serde_json::to_value(&config).unwrap();
+        assert!(encoded["console"].get("input").is_none());
+        let mut runtime = FlexRuntime::from_yaml(&legacy).unwrap();
+        for error in [
+            runtime.console_inject(b"G").unwrap_err(),
+            runtime.console_available().unwrap_err(),
+            runtime.console_read().unwrap_err(),
+        ] {
+            assert!(error.to_string().contains("console.input: true"));
+        }
+        runtime.console_write(b"OUTPUT\n").unwrap();
+        assert_eq!(runtime.console_capture().unwrap().text, "OUTPUT\n");
+        assert!(runtime
+            .run_report()
+            .console
+            .unwrap()
+            .not_modeled
+            .contains(&"input_to_firmware"));
+    }
+
+    #[test]
     fn console_input_is_ordered_bounded_and_independent_of_output() {
         let mut runtime = FlexRuntime::from_yaml(&manifest(2)).unwrap();
+        assert!(!runtime
+            .run_report()
+            .console
+            .unwrap()
+            .not_modeled
+            .contains(&"input_to_firmware"));
         runtime.console_inject(b"GO\n").unwrap();
         runtime.console_write(b"READY\n").unwrap();
         assert_eq!(runtime.console_available().unwrap(), 3);
