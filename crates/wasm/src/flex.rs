@@ -89,6 +89,28 @@ impl WasmFlexRuntime {
 }
 
 impl WasmFlexRuntime {
+    /// A port operation's result, recorded by the checks of a checked run.
+    fn checked<T>(&mut self, result: labwired_core::SimResult<T>) -> Result<T, JsValue> {
+        match &mut self.checks {
+            Some(checks) => checks.record(result),
+            None => result,
+        }
+        .map_err(js_error)
+    }
+
+    /// A checked run (`begin_checks`) is bounded by its program's duration,
+    /// so it advances in pieces like the script runner: `time.sleep(1)` over
+    /// 1 µs model steps is ordinary there. Bus transfers take their time the
+    /// same way.
+    fn advance(&mut self, delta_ns: u64) -> Result<(), JsValue> {
+        let result = if self.checks.is_some() {
+            self.runtime.advance_ns_in_pieces(delta_ns)
+        } else {
+            self.runtime.advance_ns(delta_ns)
+        };
+        self.checked(result)
+    }
+
     #[cfg(test)]
     pub(crate) fn build_for_test(yaml: &str) -> labwired_core::SimResult<WasmFlexRuntime> {
         Self::build(yaml, None)
@@ -109,30 +131,24 @@ impl WasmFlexRuntime {
 
 #[wasm_bindgen]
 impl WasmFlexRuntime {
-    pub fn port_id(&self, name: &str) -> Result<u32, JsValue> {
-        self.runtime.port_id(name).map_err(js_error)
+    pub fn port_id(&mut self, name: &str) -> Result<u32, JsValue> {
+        let id = self.runtime.port_id(name);
+        self.checked(id)
     }
 
-    pub fn read(&self, port: u32) -> Result<f64, JsValue> {
-        self.runtime.read(port).map_err(js_error)
+    pub fn read(&mut self, port: u32) -> Result<f64, JsValue> {
+        let value = self.runtime.read(port);
+        self.checked(value)
     }
 
     pub fn write(&mut self, port: u32, value: f64) -> Result<(), JsValue> {
-        self.runtime.write(port, value).map_err(js_error)
+        let result = self.runtime.write(port, value);
+        self.checked(result)
     }
 
-    /// Advance virtual time. A checked run (`begin_checks`) is bounded by
-    /// its program's duration, so it advances in pieces like the script
-    /// runner: `time.sleep(1)` over 1 µs model steps is ordinary there.
     pub fn advance_ns(&mut self, delta_ns: f64) -> Result<(), JsValue> {
         let delta_ns = js_advance_delta(delta_ns)?;
-        if self.checks.is_some() {
-            return self
-                .runtime
-                .advance_ns_in_pieces(delta_ns)
-                .map_err(js_error);
-        }
-        self.runtime.advance_ns(delta_ns).map_err(js_error)
+        self.advance(delta_ns)
     }
 
     pub fn time_ns(&self) -> Result<f64, JsValue> {
@@ -173,8 +189,9 @@ impl WasmFlexRuntime {
         serde_wasm_bindgen::to_value(&self.runtime.analog_series()).map_err(js_error)
     }
 
-    pub fn i2c_bus_id(&self, name: &str) -> Result<u32, JsValue> {
-        self.runtime.i2c_bus_id(name).map_err(js_error)
+    pub fn i2c_bus_id(&mut self, name: &str) -> Result<u32, JsValue> {
+        let id = self.runtime.i2c_bus_id(name);
+        self.checked(id)
     }
 
     /// One I2C transfer as the bus controller: write `write` to the 7-bit
@@ -190,11 +207,9 @@ impl WasmFlexRuntime {
     ) -> Result<JsValue, JsValue> {
         let transfer = self
             .runtime
-            .i2c_transfer(bus, address, write, read_len as usize)
-            .map_err(js_error)?;
-        self.runtime
-            .advance_ns(transfer.duration_ns)
-            .map_err(js_error)?;
+            .i2c_transfer(bus, address, write, read_len as usize);
+        let transfer = self.checked(transfer)?;
+        self.advance(transfer.duration_ns)?;
         serde_wasm_bindgen::to_value(&transfer).map_err(js_error)
     }
 
@@ -204,8 +219,9 @@ impl WasmFlexRuntime {
         serde_wasm_bindgen::to_value(&self.runtime.i2c_trace_snapshot(cursor)).map_err(js_error)
     }
 
-    pub fn spi_bus_id(&self, name: &str) -> Result<u32, JsValue> {
-        self.runtime.spi_bus_id(name).map_err(js_error)
+    pub fn spi_bus_id(&mut self, name: &str) -> Result<u32, JsValue> {
+        let id = self.runtime.spi_bus_id(name);
+        self.checked(id)
     }
 
     /// One SPI transfer as the bus controller: select `cs`, exchange `mosi`
@@ -213,10 +229,9 @@ impl WasmFlexRuntime {
     /// `duration_ns`) and advances virtual time by its `duration_ns`. A chip
     /// select with no device is `selected: false` with no MISO bytes.
     pub fn spi_transfer(&mut self, bus: u32, cs: u32, mosi: &[u8]) -> Result<JsValue, JsValue> {
-        let transfer = self.runtime.spi_transfer(bus, cs, mosi).map_err(js_error)?;
-        self.runtime
-            .advance_ns(transfer.duration_ns)
-            .map_err(js_error)?;
+        let transfer = self.runtime.spi_transfer(bus, cs, mosi);
+        let transfer = self.checked(transfer)?;
+        self.advance(transfer.duration_ns)?;
         serde_wasm_bindgen::to_value(&transfer).map_err(js_error)
     }
 
@@ -229,7 +244,8 @@ impl WasmFlexRuntime {
     /// Append firmware output to the manifest console at the current virtual
     /// time. An error when the manifest declares no console.
     pub fn console_write(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
-        self.runtime.console_write(bytes).map_err(js_error)
+        let result = self.runtime.console_write(bytes);
+        self.checked(result)
     }
 
     /// The console text and the time of each write; `undefined` without a
@@ -269,21 +285,20 @@ impl WasmFlexRuntime {
     /// and return the same result a `labwired test` script run returns.
     /// `program_error` is how the program ended when it raised; `host_calls`
     /// is reported as `steps_executed`. The runtime moves into the result,
-    /// whose `take_runtime` hands it back to the instruments.
-    pub fn finish_checks(
-        self,
-        program_error: Option<String>,
-        host_calls: f64,
-    ) -> Result<WasmFlexTestRun, JsValue> {
-        let checks = self
-            .checks
-            .ok_or_else(|| js_error("finish_checks needs begin_checks first"))?;
-        let host_calls = js_advance_delta(host_calls)?;
-        let (result, runtime) = checks.finish(self.runtime, program_error, host_calls);
-        Ok(WasmFlexTestRun {
+    /// whose `take_runtime` hands it back to the instruments. It cannot fail,
+    /// so the runtime is never lost: without `begin_checks` it is a
+    /// `config_error` result that still holds the runtime.
+    pub fn finish_checks(self, program_error: Option<String>, host_calls: f64) -> WasmFlexTestRun {
+        // Saturating cast: a count is never negative and never fails here.
+        let host_calls = host_calls.max(0.0) as u64;
+        let (result, runtime) = match self.checks {
+            Some(checks) => checks.finish(self.runtime, program_error, host_calls),
+            None => FlexHostChecks::unchecked(self.runtime),
+        };
+        WasmFlexTestRun {
             result,
             runtime: Some(runtime),
-        })
+        }
     }
 }
 

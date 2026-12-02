@@ -29,6 +29,8 @@ pub struct FlexHostChecks {
     tallies: Vec<Option<usize>>,
     run_report: FlexRunReport,
     config: FlexResultConfig,
+    /// The first port operation the runtime rejected; see [`Self::record`].
+    model_error: Option<String>,
 }
 
 impl FlexHostChecks {
@@ -63,7 +65,37 @@ impl FlexHostChecks {
                     max_time_ns: FLEX_MAX_TIME_NS,
                 },
             },
+            model_error: None,
         })
+    }
+
+    /// Pass a port operation's result through, keeping its first error. A
+    /// rejected operation (an unknown port, a write to a read port, a console
+    /// the manifest lacks) is then the run's `model_error`, as the firmware
+    /// runner reports it, even when the program caught the exception.
+    pub fn record<T>(&mut self, result: crate::SimResult<T>) -> crate::SimResult<T> {
+        if let Err(error) = &result {
+            self.model_error.get_or_insert_with(|| error.to_string());
+        }
+        result
+    }
+
+    /// The result of a host run that never registered checks: a
+    /// `config_error` that still hands the runtime back.
+    pub fn unchecked(runtime: FlexRuntime) -> (FlexTestResult, FlexRuntime) {
+        let config = FlexResultConfig {
+            script: "".into(),
+            flex: "".into(),
+            firmware: "".into(),
+            firmware_sha256: None,
+            sequence: Vec::new(),
+            limits: FlexTestLimits {
+                max_steps: 0,
+                max_time_ns: FLEX_MAX_TIME_NS,
+            },
+        };
+        let message = "finish_checks needs begin_checks before the run".to_owned();
+        (FlexTestResult::config_error(config, message), runtime)
     }
 
     /// Evaluate the assertions on the run's final state. `program_error` is
@@ -77,8 +109,9 @@ impl FlexHostChecks {
         program_error: Option<String>,
         host_calls: u64,
     ) -> (FlexTestResult, FlexRuntime) {
-        let (stop_reason, message) = match (runtime.failure(), program_error) {
-            (Some(failure), _) => (FlexStopReason::ModelError, Some(failure.to_owned())),
+        let model_error = runtime.failure().map(str::to_owned).or(self.model_error);
+        let (stop_reason, message) = match (model_error, program_error) {
+            (Some(error), _) => (FlexStopReason::ModelError, Some(error)),
             (None, Some(message)) => (FlexStopReason::FirmwareTrap, Some(message)),
             (None, None) => (FlexStopReason::Completed, None),
         };
@@ -168,6 +201,16 @@ console: { name: serial0 }
         assert_eq!(result.status, "error");
         assert_eq!(result.stop_reason, FlexStopReason::FirmwareTrap);
         assert!(result.assertions.iter().all(|a| !a.passed));
+    }
+
+    #[test]
+    fn a_rejected_port_operation_is_a_model_error_even_when_caught() {
+        let mut runtime = FlexRuntime::from_yaml(MANIFEST).unwrap();
+        let mut run = checks(&mut runtime, ASSERTIONS).unwrap();
+        assert!(run.record(runtime.port_id("nope")).is_err());
+        let (result, _) = run.finish(runtime, None, 1);
+        assert_eq!(result.stop_reason, FlexStopReason::ModelError);
+        assert!(result.message.unwrap().contains("nope"));
     }
 
     #[test]
