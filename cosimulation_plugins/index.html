@@ -6035,8 +6035,8 @@ element line.</p>
 <td><code>v1</code> until <code>td1</code>, then <code>v1 + (v2−v1)·(1−exp(−(t−td1)/tau1))</code>; from <code>td2</code> add <code>(v1−v2)·(1−exp(−(t−td2)/tau2))</code>. All six values are required: the SPICE defaults depend on the <code>.tran</code> step, which this engine does not read</td>
 </tr>
 <tr>
-<td><code>PWL(t1 v1 [t2 v2 ...])</code></td>
-<td>straight lines between the points; <code>v1</code> before <code>t1</code>, the last value after the last point. Times must increase. The ngspice <code>r=</code> and <code>td=</code> options are rejected</td>
+<td><code>PWL(t1 v1 [t2 v2 ...]) [r=&lt;time&gt;] [td=&lt;shift&gt;]</code></td>
+<td>Straight lines between points with increasing times. The source holds the first value before the first point and the last value after the last point. For voltage sources, <code>td=</code> shifts the table in seconds and <code>r=</code> repeats the span from the named point to the last point. Use a point before the last one or <code>r=-1</code> to disable repetition. Options can appear inside the parentheses.</td>
 </tr>
 <tr>
 <td><code>SFFM(vo va fm mdi fc)</code></td>
