@@ -11,3 +11,28 @@ cargo run -p labwired-core --features event-scheduler --example ieee802154_mixed
 ```
 
 The example emits JSON lines with the actual SRAM mailbox, native cycles and captured MPDUs. The four-case reference executed on 2026-12-01 against a retained core library; that binary is not a qualification of the newly modified World code.
+
+## Connectivity fault / recovery witness
+
+The existing IEEE 802.15.4 medium can now accept a fixed, channel-specific
+interference schedule before the first transmission. A half-open blackout drops
+every overlapping MPDU, including ACKs; a blocked data frame produces no
+automatic ACK. The frame remains visible to carrier sensing and the trace flags
+it. Model-induced drops and pending-buffer evictions are independent counters.
+This is deterministic fault injection, not RF propagation or collision modeling.
+
+Run the exact MAC-level comparison and the native World integration test:
+
+```sh
+cargo test -p labwired-core --lib ten_hour_connectivity_replay_quantifies_retry_tradeoff -- --nocapture
+cargo test -p labwired-core --test ieee802154_mixed_world -- --nocapture
+```
+
+The MAC-level test drives the existing medium for 10 virtual hours across 25
+independent synthetic cells (100 sensors, 25 routers, 300 s sample period). Five
+cells experience a one-hour blackout. The no-retry policy loses 240 of 12,000
+samples; a single fixed 3,601 s retry recovers those samples with 240 additional
+attempts. It checks actual MPDU bytes, ACK sequence, deterministic replay and
+zero simulator buffer evictions. This is a behavioral test driver, not the
+CowManager protocol or a 60,000-node packet-level benchmark. The native test
+independently checks the CC2538 fixture mailbox before and after the blackout.
