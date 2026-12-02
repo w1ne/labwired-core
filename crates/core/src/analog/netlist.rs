@@ -476,6 +476,15 @@ pub enum Waveform {
     /// points, `v1` before the first point and the last value after the last
     /// point. Times are strictly increasing.
     Pwl(Vec<(f64, f64)>),
+    /// Voltage-source PWL with a time shift (`td=`) or a repeating span (`r=`).
+    PwlWithOptions {
+        /// The `(time, value)` points.
+        points: Vec<(f64, f64)>,
+        /// The `td=` delay, seconds.
+        delay: f64,
+        /// Index of the point that `r=` names, where each repeat starts.
+        repeat_from: Option<usize>,
+    },
     /// `SFFM(vo va fm mdi fc)`: a single-frequency FM sine,
     /// `vo + va·sin(2π·fc·t + mdi·sin(2π·fm·t))` for `t > 0` and 0 at
     /// `t <= 0`.
@@ -542,31 +551,12 @@ impl Waveform {
                 }
                 value
             }
-            Self::Pwl(ref points) => {
-                let Some(&(first_time, first_value)) = points.first() else {
-                    return 0.0;
-                };
-                if t <= first_time {
-                    return first_value;
-                }
-                // First point at or after `t`; every earlier point is before it.
-                let next = points.partition_point(|&(time, _)| time < t);
-                let Some(&(t1, v1)) = points.get(next) else {
-                    return points[points.len() - 1].1;
-                };
-                let (t0, v0) = points[next - 1];
-                let fraction = (t - t0) / (t1 - t0);
-                let delta = v1 - v0;
-                if delta.is_finite() {
-                    v0 + delta * fraction
-                } else {
-                    // Finite endpoints with opposite signs can have an
-                    // infinite difference (for example, -1e308 to 1e308),
-                    // even though every interpolated value is representable.
-                    // Use the equivalent weighted form for that case.
-                    v0 * (1.0 - fraction) + v1 * fraction
-                }
-            }
+            Self::Pwl(ref points) => Self::pwl_at(t, points),
+            Self::PwlWithOptions {
+                ref points,
+                delay,
+                repeat_from,
+            } => Self::pwl_at(Self::pwl_phase(t, points, delay, repeat_from).1, points),
             Self::Dc(value) => value,
             Self::Sffm {
                 offset,
@@ -693,12 +683,15 @@ impl Waveform {
                         .iter()
                         .any(|&corner| from < corner && corner <= to)
             }
-            // Every point counts, including one the slope happens to run
-            // straight through: that over-reports one backward-Euler step and
-            // changes no value. A table of one level is constant.
-            Self::Pwl(ref points) => {
-                points.iter().any(|&(_, value)| value != points[0].1)
-                    && points.iter().any(|&(time, _)| from < time && time <= to)
+            Self::Pwl(ref points) => Self::pwl_has_corner(points, from, to, false),
+            Self::PwlWithOptions {
+                ref points,
+                delay,
+                repeat_from,
+            } => {
+                let (from_cycles, from_time) = Self::pwl_phase(from, points, delay, repeat_from);
+                let (to_cycles, to_time) = Self::pwl_phase(to, points, delay, repeat_from);
+                Self::pwl_has_corner(points, from_time, to_time, from_cycles != to_cycles)
             }
             Self::Sin {
                 amplitude, delay, ..
@@ -739,6 +732,65 @@ impl Waveform {
                     .any(|&corner| from_phase < corner && corner <= to_phase)
             }
         }
+    }
+
+    fn pwl_at(t: f64, points: &[(f64, f64)]) -> f64 {
+        let Some(&(first_time, first_value)) = points.first() else {
+            return 0.0;
+        };
+        if t <= first_time {
+            return first_value;
+        }
+        // First point at or after `t`; every earlier point is before it.
+        let next = points.partition_point(|&(time, _)| time < t).max(1);
+        let Some(&(t1, v1)) = points.get(next) else {
+            return points[points.len() - 1].1;
+        };
+        let (t0, v0) = points[next - 1];
+        let fraction = (t - t0) / (t1 - t0);
+        let delta = v1 - v0;
+        if delta.is_finite() {
+            v0 + delta * fraction
+        } else {
+            // Use the weighted form when the difference of two finite
+            // endpoints overflows, such as -1e308 to 1e308.
+            v0 * (1.0 - fraction) + v1 * fraction
+        }
+    }
+
+    fn pwl_has_corner(points: &[(f64, f64)], from: f64, to: f64, crosses_repeat: bool) -> bool {
+        // Every point counts, including points on a straight segment.
+        points.iter().any(|&(_, value)| value != points[0].1)
+            && (crosses_repeat || points.iter().any(|&(time, _)| from < time && time <= to))
+    }
+
+    /// Maps `t` onto the PWL table time, as ngspice's `vsrcload.c` does:
+    /// subtract the delay, then, past the last point of a repeating table,
+    /// fold back into the span from the repeat point to the last point.
+    /// Returns the whole repeats counted and the table time.
+    fn pwl_phase(
+        t: f64,
+        points: &[(f64, f64)],
+        delay: f64,
+        repeat_from: Option<usize>,
+    ) -> (f64, f64) {
+        let t = t - delay;
+        let end = points.last().map_or(0.0, |&(time, _)| time);
+        let Some(start) = repeat_from.and_then(|index| points.get(index)).map(|p| p.0) else {
+            return (0.0, t);
+        };
+        if t <= end || start >= end {
+            return (0.0, t);
+        }
+        let period = end - start;
+        let elapsed = t - start;
+        let cycles = libm::floor(elapsed / period);
+        let phase = if cycles.is_finite() {
+            elapsed - cycles * period
+        } else {
+            libm::fmod(elapsed, period)
+        };
+        (cycles, phase + start)
     }
 
     /// Splits `t` into whole periods after `delay` and the phase inside the
@@ -2545,7 +2597,9 @@ pub fn parse_spice_value(raw: &str) -> Option<f64> {
         None => (&text[..index], 0),
     };
     let mantissa = mantissa.strip_suffix('.').unwrap_or(mantissa);
-    format!("{mantissa}e{}", exponent + power).parse().ok()
+    format!("{mantissa}e{}", exponent.checked_add(power)?)
+        .parse()
+        .ok()
 }
 
 /// Strip a `*` comment line and any `;` / `$` trailing comment.
@@ -2922,7 +2976,7 @@ pub fn parse_netlist(text: &str) -> Result<Circuit, AnalogError> {
                     return Err(ctx.parse_err(format!("expected `{shape}`")));
                 }
                 let (np, nn) = (rest[0], rest[1]);
-                let wave = parse_source(&ctx, &rest[2..], shape)?;
+                let wave = parse_source(&ctx, &rest[2..], shape, letter)?;
                 let dc = wave.at(0.0);
                 let p = circuit.intern(np);
                 let n = circuit.intern(nn);
@@ -4070,7 +4124,12 @@ fn bind_models(
 /// with the parenthesis detached from the keyword (`SIN (0 5 1k)`), so the
 /// tokens are re-joined and split on the punctuation rather than trusted to
 /// arrive one per argument.
-fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Waveform, AnalogError> {
+fn parse_source(
+    ctx: &LineCtx<'_>,
+    tokens: &[&str],
+    shape: &str,
+    letter: char,
+) -> Result<Waveform, AnalogError> {
     let joined = tokens.join(" ");
     let upper = joined.trim().to_ascii_uppercase();
 
@@ -4083,19 +4142,36 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             continue;
         }
         let body = joined.trim()[joined.trim().len() - rest.len()..].trim();
-        let body = body
-            .strip_prefix('(')
-            .and_then(|inner| inner.strip_suffix(')'))
-            .ok_or_else(|| ctx.parse_err(format!("`{keyword}(` is missing its closing `)`")))?;
-        // ngspice takes `r=` (repeat) and `td=` (delay) after a PWL table.
-        // This engine has neither, and reading them as numbers would fail
-        // with a message about a bad value instead of naming the option.
-        if keyword == "PWL" && body.contains('=') {
-            return Err(ctx.parse_err(
-                "PWL options `r=` and `td=` are not supported in-core; write the \
-                 points out, or run the deck on ngspice",
-            ));
-        }
+        let missing_paren = || ctx.parse_err(format!("`{keyword}(` is missing its closing `)`"));
+        let normalized;
+        let (body, options) = if keyword == "PWL" {
+            // ngspice reads the `r=` and `td=` options both inside and after
+            // the parentheses, with or without spaces around `=`.
+            let (inner, after) = body[1..].split_once(')').ok_or_else(missing_paren)?;
+            if inner.contains('(') || after.contains(['(', ')']) {
+                return Err(ctx.parse_err("unexpected parenthesis in PWL source"));
+            }
+            if !after.trim().is_empty() && !after.contains('=') {
+                return Err(ctx.parse_err("expected PWL options after the closing `)`"));
+            }
+            normalized = format!("{inner} {after}")
+                .split('=')
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join("=");
+            let split = normalized.find('=').map_or(normalized.len(), |equals| {
+                normalized[..equals]
+                    .rfind([',', ' ', '\t'])
+                    .map_or(0, |space| space + 1)
+            });
+            normalized.split_at(split)
+        } else {
+            let inner = body
+                .strip_prefix('(')
+                .and_then(|inner| inner.strip_suffix(')'))
+                .ok_or_else(missing_paren)?;
+            (inner, "")
+        };
         let args: Vec<f64> = body
             .split([',', ' ', '\t'])
             .filter(|token| !token.is_empty())
@@ -4119,7 +4195,21 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
                     "PWL times must increase from point to point; draw a step as a short ramp",
                 ));
             }
-            return Ok(Waveform::Pwl(points));
+            if options.is_empty() {
+                return Ok(Waveform::Pwl(points));
+            }
+            if letter == 'I' {
+                return Err(ctx.parse_err("PWL options `r=` and `td=` require a voltage source"));
+            }
+            let (delay, repeat_from) = parse_pwl_options(ctx, options, &points)?;
+            if delay == 0.0 && repeat_from.is_none() {
+                return Ok(Waveform::Pwl(points));
+            }
+            return Ok(Waveform::PwlWithOptions {
+                points,
+                delay,
+                repeat_from,
+            });
         }
         if keyword == "EXP" {
             // SPICE defaults `tau1`, `td2` and `tau2` to the `.tran` print
@@ -4247,7 +4337,7 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
             return Err(ctx.parse_err(format!(
                 "expected `{shape}`, where `<source>` is `[dc] <value>`, \
                  `SIN(vo va freq [td [theta]])`, `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, \
-                 `EXP(v1 v2 td1 tau1 td2 tau2)`, `PWL(t1 v1 [t2 v2 ...])`, \
+                 `EXP(v1 v2 td1 tau1 td2 tau2)`, `PWL(t1 v1 [t2 v2 ...]) [r=t] [td=t]`, \
                  `SFFM(vo va fm mdi fc)` or `AM(vo vmo vma fm fc)`"
             )))
         }
@@ -4257,6 +4347,58 @@ fn parse_source(ctx: &LineCtx<'_>, tokens: &[&str], shape: &str) -> Result<Wavef
         return Err(ctx.parse_err("source value must be finite"));
     }
     Ok(Waveform::Dc(value))
+}
+
+/// Parse the `r=` and `td=` options that follow a PWL table, with the
+/// checks ngspice's `vsrcpar.c` makes: `r` must name a point before the last
+/// one, and `r` below -0.5 (ngspice's `r=-1`) turns repeating off.
+fn parse_pwl_options(
+    ctx: &LineCtx<'_>,
+    options: &str,
+    points: &[(f64, f64)],
+) -> Result<(f64, Option<usize>), AnalogError> {
+    let (mut delay, mut repeat) = (None, None);
+    for option in options.split([',', ' ', '\t']).filter(|s| !s.is_empty()) {
+        let (key, raw) = option.split_once('=').unwrap_or((option, ""));
+        let slot = match key.to_ascii_lowercase().as_str() {
+            "r" => &mut repeat,
+            "td" => &mut delay,
+            _ => {
+                return Err(ctx.parse_err(format!(
+                    "PWL option `{option}` is not `r=<time>` or `td=<delay>`; the \
+                     options follow the points"
+                )))
+            }
+        };
+        if slot.is_some() {
+            return Err(ctx.parse_err(format!("PWL option `{key}=` is given twice")));
+        }
+        if raw.contains('=') {
+            return Err(ctx.parse_err(format!("malformed PWL option `{option}`")));
+        }
+        let value = ctx.value(raw, "PWL option")?;
+        if !value.is_finite() {
+            return Err(ctx.parse_err("PWL parameters must be finite"));
+        }
+        *slot = Some(value);
+    }
+    let delay = delay.unwrap_or(0.0);
+    let repeat_from = match repeat {
+        None => None,
+        Some(r) if r < -0.5 => None,
+        Some(r) => {
+            let last = points[points.len() - 1].0;
+            if r >= last {
+                return Err(ctx.parse_err("PWL r= must be before the last point"));
+            }
+            let index = points
+                .iter()
+                .position(|&(time, _)| time == r)
+                .ok_or_else(|| ctx.parse_err("PWL r= must be the time of one of the points"))?;
+            Some(index)
+        }
+    };
+    Ok((delay, repeat_from))
 }
 
 /// Parse `.model <name> <type>(<param>=<value> ...)`.

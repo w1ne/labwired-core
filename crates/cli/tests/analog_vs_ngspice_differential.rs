@@ -934,6 +934,26 @@ const DIFFERENTIALS: &[Differential] = &[
         nonlinear: false,
     },
     Differential {
+        name: "delayed repeating piecewise-linear drive into an RC",
+        // `td=` holds the table 100 us late and `r=` repeats the span from
+        // 200 us to 600 us, a 400 us sawtooth. The repeat point and the last
+        // point are both 1 V, so the wave has no step for the two engines to
+        // place differently. Ignoring the delay, repeating from the first
+        // point, or holding the last value moves `out`. Every shifted point
+        // and every repeat is on the solver grid.
+        deck: "* repeating PWL into a 100 us RC: PWL r= td= + R + C\n\
+               Vin in 0 PWL(0 0 200u 1 500u 5 600u 1) r=200u td=100u\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 2.5,
+        nonlinear: false,
+    },
+    Differential {
         name: "double-exponential drive into an RC",
         // The rise and the fall overlap from 1 ms on, so dropping the second
         // exponential, or subtracting it from the wrong delay, leaves `out`
