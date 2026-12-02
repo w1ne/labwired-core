@@ -14,8 +14,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **162**
-- Not covered: **284**
+- Covered end to end: **163**
+- Not covered: **283**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -318,7 +318,6 @@ None.
 | `stm32f7-discovery` | `stm32f746` | 0 |
 | `teensy-41` | `imxrt1064` | 0 |
 | `vegaboard-ri5cy` | `vegaboard-ri5cy` | 0 |
-| `weact-bluepill-plus-ch32v203` | `ch32v203c8t6` | 0 |
 
 ## Covered
 
@@ -486,6 +485,7 @@ None.
 | `wch-ch32v003evt-bme280` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 | `wch-ch32v003evt-max31855` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 | `wch-ch32v003evt` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
+| `weact-bluepill-plus-ch32v203` | `ch32v203c8t6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 
 ## How to add a board
 

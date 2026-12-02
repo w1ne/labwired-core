@@ -149,15 +149,33 @@ fn a_pack_that_shadows_a_catalog_part_is_refused_unless_it_says_so() {
 
 #[test]
 fn a_pack_with_a_primitive_flex_does_not_run_is_named() {
+    // Functional UART devices are supported; pad-level transceivers are not.
+    let transceiver = PACKS.replace(
+        "      primitive: i2c_device\n",
+        "      primitive: uart_transceiver\n",
+    );
+    let error = FlexRuntime::from_yaml(&transceiver).err().expect("refuse");
+    assert!(
+        error.to_string().contains("which Flex does not run"),
+        "{error}"
+    );
+    assert!(error.to_string().contains("gen:id-chip"), "{error}");
+    assert!(error.to_string().contains("uart_transceiver"), "{error}");
+}
+
+#[test]
+fn a_uart_pack_without_its_serial_contract_is_refused_and_named() {
     let uart = PACKS.replace(
         "      primitive: i2c_device\n",
         "      primitive: uart_device\n",
     );
     let error = FlexRuntime::from_yaml(&uart).err().expect("refuse");
+    assert!(error.to_string().contains("gen:id-chip"), "{error}");
     assert!(
-        error.to_string().contains("which Flex does not run"),
+        error.to_string().contains("not a valid uart_device"),
         "{error}"
     );
+    assert!(error.to_string().contains("no `uart:` block"), "{error}");
 }
 
 // ── 2. LCD1602 (HD44780 behind a PCF8574) as catalog data ───────────────────

@@ -44,6 +44,19 @@ negative control ([`evidence/template-smoke/negative-control`](evidence/template
 removes the KEY stimuli: PB2 stays at 250 ms, `gpio_edges` fails (6 < 10)
 and the checker fails on the 100 ms side.
 
+## Mixed-signal simulation
+
+The board profile reuses the [WCH thermistor and diode decks](../wch-ch32v003evt/analog-ntc-diode-system.yaml).
+The thermistor divider drives PA2 (ADC1 channel 2) and the diode load line
+drives PA1 (ADC1 channel 1). The integration test checks the solved voltages
+at −20, 25 and 85 °C and reads both as 12-bit samples from ADC1's data
+register. The chip descriptor exposes PA0–PA7 and PB0–PB1 to ADC1. The
+test leaves the PA0 user key out of the analog circuit.
+
+```sh
+cargo test -p labwired-core --test analog weact_bluepill_ch32v203_ntc_and_diode_reach_12_bit_adc1
+```
+
 ## Copy-paste bare-metal C example
 
 ```c

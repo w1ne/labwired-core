@@ -29,6 +29,7 @@ mod flex_parts_tests;
 pub mod flex_script;
 pub mod flex_sinks;
 pub mod flex_spi;
+pub mod flex_uart;
 pub mod hashers;
 pub mod host_time;
 pub mod inspect;
