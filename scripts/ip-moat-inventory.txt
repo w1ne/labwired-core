@@ -1,6 +1,6 @@
 # [V3-IP-MOAT] inventory of public device models and analog fixtures.
 # New Flex/device models go to private w1ne/labwired-ip, never here.
-# Entries may only be REMOVED (regenerate: bash scripts/check-ip-moat.sh --write).
+# Entries may only be REMOVED except the legacy starter migration (see check-ip-moat.sh).
 configs/devices/74cbtlv3257.yaml
 configs/devices/74hc00.yaml
 configs/devices/74hc04.yaml
@@ -64,6 +64,7 @@ configs/devices/ir_remote_nec.yaml
 configs/devices/keypad.yaml
 configs/devices/ldr.yaml
 configs/devices/led_matrix_mux.yaml
+configs/devices/limit-switch.yaml
 configs/devices/lipo_charger.yaml
 configs/devices/lm393_moisture.yaml
 configs/devices/logic_level_shifter_4ch.yaml

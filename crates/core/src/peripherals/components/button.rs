@@ -181,8 +181,7 @@ impl Button {
         (high, changed)
     }
 
-    /// Changed pin levels for every pole of this single actuator. Called at
-    /// attach and at the stimulus boundary, without a per-cycle polling cost.
+    /// Changed pin levels for every pole of this single actuator.
     pub fn pending_inputs(&mut self) -> Vec<(u64, u8, bool)> {
         let mut pending = Vec::new();
         let (level, changed) = self.service();
@@ -234,6 +233,10 @@ impl crate::bus::BusResidentDevice for Button {
     /// store is correctly ignored by the STM32F1 model and the button would
     /// never move its pin.
     fn service(&mut self, pins: &mut dyn crate::bus::DevicePins, _now: u64) {
+        self.flush_pending_input_drives(pins);
+    }
+
+    fn flush_pending_input_drives(&mut self, pins: &mut dyn crate::bus::DevicePins) {
         for (addr, bit, high) in self.pending_inputs() {
             pins.drive_input_bit(addr, bit, high);
         }

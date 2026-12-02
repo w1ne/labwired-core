@@ -130,6 +130,27 @@ fn gpio(config: &FlexSink, descriptor: &DeviceDescriptor) -> SimResult<(Model, V
     let path = format!("sink '{}'", config.id);
     crate::peripherals::components::declarative_gpio::validate_descriptor(descriptor)
         .map_err(|cause| error(format!("{path}: {cause:#}")))?;
+    let specs = descriptor
+        .metadata
+        .as_ref()
+        .map(|metadata| metadata.inputs.as_slice())
+        .unwrap_or(&[]);
+    for key in config.config.keys() {
+        let input_start = specs
+            .iter()
+            .any(|input| input.config_key.as_deref().unwrap_or(&input.key) == key);
+        let bool_var = descriptor
+            .behavior
+            .config_bool_vars
+            .values()
+            .any(|config_key| config_key == key);
+        if !input_start && !bool_var {
+            return Err(error(format!(
+                "{path}: config key '{key}' is not an input start value or mapped Boolean key of '{}'",
+                descriptor.r#type
+            )));
+        }
+    }
     let mut roles = Vec::new();
     for (role, binding) in &descriptor.behavior.pins {
         if !matches!(binding, PinBinding::Scalar(_)) {
@@ -173,20 +194,23 @@ fn gpio(config: &FlexSink, descriptor: &DeviceDescriptor) -> SimResult<(Model, V
         channels,
     )
     .map_err(|cause| error(format!("{path}: {cause:#}")))?;
-    let specs = descriptor
-        .metadata
-        .as_ref()
-        .map(|metadata| metadata.inputs.as_slice())
-        .unwrap_or(&[]);
     let settings = &config.config;
     for (key, value) in labwired_config::seeded_channel_values(specs, |key| {
         settings.get(key).and_then(serde_yaml::Value::as_f64)
     }) {
         device.seed_input(&key, value);
     }
-    let pads = Pads {
+    let mut pads = Pads {
         observed: vec![true; roles.len()],
     };
+    device
+        .initialize(
+            descriptor,
+            |key| settings.get(key).and_then(serde_yaml::Value::as_bool),
+            &mut pads,
+            0,
+        )
+        .map_err(|cause| error(format!("{path}: {cause:#}")))?;
     Ok((
         Model::Gpio {
             device: Box::new(device),
@@ -219,25 +243,7 @@ impl Sinks {
                     strip(config, &descriptor)?,
                     config.pins.keys().cloned().collect(),
                 ),
-                "gpio_device" => {
-                    if !config.config.is_empty() {
-                        for key in config.config.keys() {
-                            let declared = descriptor
-                                .metadata
-                                .as_ref()
-                                .is_some_and(|m| m.inputs.iter().any(|i| {
-                                    i.config_key.as_deref().unwrap_or(&i.key) == key
-                                }));
-                            if !declared {
-                                return Err(error(format!(
-                                    "{path}: config key '{key}' is not an input start value of '{}'",
-                                    descriptor.r#type
-                                )));
-                            }
-                        }
-                    }
-                    gpio(config, &descriptor)?
-                }
+                "gpio_device" => gpio(config, &descriptor)?,
                 other => {
                     return Err(error(format!(
                         "{path}: '{}' is a {other} part; a sink is a listen-only led_strip or gpio_device",

@@ -59,17 +59,20 @@ impl DevicePins for Pads {
         self.observed.get(addr as usize).copied()
     }
 
-    fn drive_idr_bit(&mut self, addr: u64, _bit: u8, high: bool) {
+    fn drive_idr_bit(&mut self, addr: u64, bit: u8, high: bool) {
+        self.drive_input_bit(addr, bit, high);
+    }
+
+    fn drive_input_bit(&mut self, addr: u64, _bit: u8, high: bool) -> bool {
         if let Some(level) = addr
             .checked_sub(DRIVEN_BASE)
             .and_then(|index| self.driven.get_mut(index as usize))
         {
             *level = high;
+            true
+        } else {
+            false
         }
-    }
-
-    fn drive_input_bit(&mut self, _addr: u64, _bit: u8, _high: bool) -> bool {
-        false
     }
 }
 
@@ -93,7 +96,12 @@ impl GpioDeviceAdapter {
         ensure!(config.step_ns > 0, "step_ns must be greater than zero");
         for key in config.config.keys() {
             ensure!(
-                key == "device_type",
+                key == "device_type"
+                    || descriptor
+                        .behavior
+                        .config_bool_vars
+                        .values()
+                        .any(|config_key| config_key == key),
                 "unsupported config key '{key}' for a catalog gpio_device"
             );
         }
@@ -199,7 +207,7 @@ impl GpioDeviceAdapter {
                 (role, routed)
             })
             .collect();
-        let pads = Pads {
+        let mut pads = Pads {
             observed: vec![true; observed_roles.len()],
             driven: driven_roles
                 .iter()
@@ -213,6 +221,12 @@ impl GpioDeviceAdapter {
                 })
                 .collect(),
         };
+        device.initialize(
+            &descriptor,
+            |key| config.config.get(key).and_then(Value::as_bool),
+            &mut pads,
+            0,
+        )?;
         let channel_values = channel_units
             .keys()
             .map(|key| (key.clone(), None))

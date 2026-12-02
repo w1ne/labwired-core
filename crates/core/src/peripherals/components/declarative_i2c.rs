@@ -3244,12 +3244,12 @@ fn validate_spec(spec: &I2cSpec) -> Result<()> {
 pub(crate) fn owned_channels(
     descriptor: &DeviceDescriptor,
 ) -> std::borrow::Cow<'static, [InputChannel]> {
-    let inputs = descriptor
-        .metadata
-        .as_ref()
-        .map(|m| m.inputs.as_slice())
-        .unwrap_or(&[]);
-    let channels: Vec<InputChannel> = inputs
+    let Some(metadata) = &descriptor.metadata else {
+        return std::borrow::Cow::Borrowed(&[]);
+    };
+    let implicit_default = (!metadata.explicit_input_defaults).then_some(0.0);
+    let channels: Vec<InputChannel> = metadata
+        .inputs
         .iter()
         .map(|i| InputChannel {
             key: std::borrow::Cow::Owned(i.key.clone()),
@@ -3257,7 +3257,7 @@ pub(crate) fn owned_channels(
             unit: std::borrow::Cow::Owned(i.unit.clone()),
             min: i.min,
             max: i.max,
-            default: Some(i.default.unwrap_or(0.0)),
+            default: i.default.or(implicit_default),
         })
         .collect();
     std::borrow::Cow::Owned(channels)
