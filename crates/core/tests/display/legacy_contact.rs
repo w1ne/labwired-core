@@ -4,9 +4,10 @@
 
 //! Frozen oracle for the pre-V3 `Button` used by the SPDT parity harness.
 //!
-//! Scope: pin truth tables and channel rejection. The declarative model also
-//! restricts which channels a placement exposes; that narrowing is a caller
-//! concern proven by the board_io tests, not part of this oracle.
+//! Scope: pin truth tables and channel rejection. The oracle pins the legacy
+//! one-channel exposure too (`pressed` is the only discoverable input); choosing
+//! a different exposed subset through `with_exposed_inputs` is a caller concern
+//! covered by the board_io tests, not by this oracle.
 
 use std::borrow::Cow;
 
