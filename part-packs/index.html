@@ -7381,6 +7381,36 @@ porting".</p>
   Startup rules can set initial GPIO levels before firmware executes. A part
   with <code>passive: true</code> ignores <code>config.powered</code> and drives the external pad
   through the GPIO port.</p>
+<p>A pad may carry more than one external driver: two contacts on one input, a
+  button parallelled with a limit switch. The pad's level is therefore a
+  function of the claims on it, not of the order devices are serviced. Each
+  device claims a level at a strength derived from the behaviour model, never
+  from its name:</p>
+<ul>
+<li>A part with an output stage claims <code>hard</code> at every level it drives — it is
+    a connection to a rail.</li>
+<li>A <code>passive: true</code> part is a two-terminal contact with no drive of its own.
+    The level a released contact leaves on the pad is declared by the pack as
+    <code>behavior.open_levels</code>, one boolean expression per output role, evaluated
+    once at attachment after <code>on: start</code> and the placement's variables exist.
+    A stimulus that closes a contact claims that level <code>hard</code>; the declared
+    open level is claimed at <code>resting</code>, the harness pull. The declaration is
+    not derived from what a part drives at <code>on: start</code>: a normally-closed limit
+    switch starts <em>closed</em>, so reading its startup level as the unactuated one
+    would invert every arbitration it takes part in. A pack that declares
+    <code>open_levels</code> must be <code>passive: true</code>, must name one of its
+    <code>behavior.outputs</code>, and its expressions must parse — a part whose open
+    level cannot be predicted fails at pack load instead of contending
+    silently at runtime.</li>
+</ul>
+<p>A <code>hard</code> claim beats any number of <code>resting</code> claims, so a released contact
+  never takes the pad back from a closed one. Two <code>hard</code> claims that agree are
+  not a conflict; two that disagree are a short: the pad keeps the level it had
+  and the conflict is reported through the arbiter's contention list instead of
+  being decided by service order. A contact that releases withdraws its <code>hard</code>
+  claim and presents the declared open level at <code>resting</code>, and withdrawing a
+  claim entirely ([<code>release</code>]) hands the pad back to the remaining claims; the
+  last claim to leave releases the pad.</p>
 <p><code>redrive_on_first_input</code> opts into a one-time GPIO output reassertion. The
   named channel can request it directly. A successful bus-device stimulus
   can also reassert previously delivered levels on another device. Pending
