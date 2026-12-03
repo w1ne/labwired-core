@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: MIT
 # Generic passive contact. The open contact reads the opposing pull.
+#
+# The six inputs below are one closed vocabulary shared by every sensor-shaped
+# contact; the caller exposes exactly one of them (`with_exposed_inputs`), so a
+# plain button is never drivable as an obstacle sensor. `pressed` is the
+# default channel. Adding a channel here needs a caller that pins it, otherwise
+# the descriptor's inventory grows without a consumer.
 type: pushbutton
 behavior:
   primitive: gpio_device
