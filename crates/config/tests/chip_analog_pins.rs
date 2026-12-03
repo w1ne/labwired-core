@@ -986,6 +986,20 @@ fn stm32l031k6_descriptor_carries_the_lqfp32_assignment() {
     assert_eq!(load("stm32l031k6").analog_pins, adc1_map(&pads));
 }
 
+/// STM32L073RZ LQFP64 (ST STM32_open_pin_data `STM32L073RZTx.xml`):
+/// PA0..PA7 = IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 = IN10..IN15. This is
+/// the L0x3 die (RM0367), a different part from the L0x1 L031, but the same
+/// CHSELR converter; the LQFP64 package bonds the six port-C inputs the
+/// 32-pin L031 does not.
+#[test]
+fn stm32l073_descriptor_carries_the_lqfp64_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..8).map(|i| (format!("PA{i}"), i)).collect();
+    pads.extend([("PB0".to_string(), 8), ("PB1".to_string(), 9)]);
+    pads.extend((0..6).map(|i| (format!("PC{i}"), 10 + i)));
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    assert_eq!(load("stm32l073").analog_pins, adc1_map(&pads));
+}
+
 /// STM32F072RBT6 LQFP64 (ST STM32_open_pin_data `STM32F072R(8-B)Tx.xml`):
 /// PA0..PA7 = IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 = IN10..IN15. The F1/F4
 /// map puts the same pads on the same numbers, but the converter is the
