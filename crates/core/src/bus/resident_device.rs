@@ -90,6 +90,31 @@ pub trait DevicePins {
     /// (`set_gpio_input`), for models where IN is read-only to MMIO and a store
     /// is correctly ignored. Returns whether a peripheral claimed the address.
     fn drive_input_bit(&mut self, addr: u64, bit: u8, high: bool) -> bool;
+
+    /// Claim `level` on the pad at `addr`/`bit` on behalf of `driver`, a name
+    /// stable across the life of that device instance, at `strength`.
+    ///
+    /// This is the seam for an externally-driven part that is not necessarily
+    /// the pad's only external driver — two contacts wired to one input, for
+    /// instance. Claims from every driver on a pad are merged
+    /// ([`SharedPads`](crate::pins::SharedPads)) so the pad's level does not
+    /// depend on service order, and a released driver restores only itself.
+    /// Returns whether a peripheral claimed the address.
+    ///
+    /// Defaults to an unconditional [`drive_input_bit`](Self::drive_input_bit):
+    /// the right answer for a device that is the pad's only driver, so a bus
+    /// with no arbitration behind the seam keeps working unchanged.
+    fn present_pad_bit(
+        &mut self,
+        addr: u64,
+        bit: u8,
+        driver: &str,
+        level: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        let _ = (driver, strength);
+        self.drive_input_bit(addr, bit, level)
+    }
 }
 
 /// The bus is the one real port. The devices never learn that.
@@ -155,6 +180,17 @@ impl DevicePins for SystemBus {
 
     fn drive_input_bit(&mut self, addr: u64, bit: u8, high: bool) -> bool {
         SystemBus::drive_input_bit(self, addr, bit, high)
+    }
+
+    fn present_pad_bit(
+        &mut self,
+        addr: u64,
+        bit: u8,
+        driver: &str,
+        level: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        SystemBus::present_pad_bit(self, addr, bit, driver, level, strength)
     }
 }
 

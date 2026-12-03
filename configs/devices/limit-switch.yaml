@@ -7,6 +7,8 @@ behavior:
   output_update: final_level
   redrive_on_first_input: pressed
   outputs: ["NO", NC]
+  # Whichever contact is open reads the pull, i.e. the rail opposite COM.
+  open_levels: {"NO": "!var(common_high)", NC: "!var(common_high)"}
   output_pins: {"NO": no_pin, NC: nc_pin}
   optional_outputs: ["NO", NC]
   vars: {common_high: 0}
