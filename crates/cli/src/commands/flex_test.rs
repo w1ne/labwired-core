@@ -156,6 +156,7 @@ fn vcd_name(text: &str) -> String {
 fn write_flex_vcd(
     digital: &FlexDigitalTraceBatch,
     analog: &FlexAnalogTraceBatch,
+    end_time_ns: u64,
     path: &Path,
 ) -> std::io::Result<()> {
     let mut writer = vcd::Writer::new(std::fs::File::create(path)?);
@@ -232,7 +233,7 @@ fn write_flex_vcd(
         }
     }
     let mut edge_index = 0;
-    let mut last_time = Some(0_u64);
+    let mut last_time = 0;
     loop {
         let next_edge = digital.edges.get(edge_index).map(|edge| edge.time_ns);
         let next_sample = analog
@@ -245,9 +246,9 @@ fn write_flex_vcd(
             (None, Some(sample)) => sample,
             (Some(edge), Some(sample)) => edge.min(sample),
         };
-        if last_time != Some(time) {
+        if last_time != time {
             writer.timestamp(time)?;
-            last_time = Some(time);
+            last_time = time;
         }
         while let Some(edge) = digital.edges.get(edge_index) {
             if edge.time_ns != time {
@@ -275,6 +276,10 @@ fn write_flex_vcd(
             }
             sample_index += 1;
         }
+    }
+    // Keep the quiet tail visible even when the run produced no changes.
+    if end_time_ns > last_time {
+        writer.timestamp(end_time_ns)?;
     }
     Ok(())
 }
@@ -437,7 +442,11 @@ fn write_artifacts(
     let digital = runtime.digital_trace_snapshot(0);
     if let Some(path) = &args.vcd {
         let analog = runtime.analog_trace_snapshot(0);
-        complete &= artifact_written("Flex VCD", path, write_flex_vcd(&digital, &analog, path));
+        complete &= artifact_written(
+            "Flex VCD",
+            path,
+            write_flex_vcd(&digital, &analog, result.time_ns, path),
+        );
     }
     if let Some(path) = trace_path {
         complete &= write_json(&path, &flex_trace_file_with(runtime, digital));
