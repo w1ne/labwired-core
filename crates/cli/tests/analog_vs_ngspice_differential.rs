@@ -1315,6 +1315,56 @@ fn a_bare_relative_script_path_resolves_the_ngspice_model_from_its_directory() {
 }
 
 #[test]
+fn flex_runs_an_ngspice_deck_larger_than_a_linux_process_argument() {
+    use sha2::{Digest, Sha256};
+
+    if !ngspice_available() {
+        return;
+    }
+    let fixture = repo_root().join("crates/wasm/tests/fixtures/flex-mixed-signal");
+    let dir = labwired_cli::test_support::unique_temp_dir("flex-large-ngspice");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in [
+        "ngspice-enable.yaml",
+        "system-ngspice.yaml",
+        "firmware.wasm",
+    ] {
+        std::fs::copy(fixture.join(name), dir.join(name)).unwrap();
+    }
+    let mut deck = format!("*{}\n", "x".repeat(382)).repeat(512);
+    deck.push_str(&std::fs::read_to_string(fixture.join("rc.cir")).unwrap());
+    std::fs::write(dir.join("rc.cir"), &deck).unwrap();
+    let output = Command::new(cli_binary())
+        .current_dir(&dir)
+        .args([
+            "test",
+            "--script",
+            "ngspice-enable.yaml",
+            "--output-dir",
+            ".",
+        ])
+        .arg("--no-uart-stdout")
+        .env_remove("LABWIRED_API_KEY")
+        .output()
+        .expect("run labwired test");
+    let result_file = std::fs::read_to_string(dir.join("result.json"));
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        output.status.success(),
+        "{}\n{}\n{result_file:?}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let result: serde_json::Value = serde_json::from_str(&result_file.unwrap()).unwrap();
+    assert_eq!(result["status"], "pass");
+    assert_eq!(result["entry_result"], 1025);
+    assert_eq!(
+        result["run_report"]["models"][1]["source"]["sha256"],
+        format!("{:x}", Sha256::digest(deck.as_bytes()))
+    );
+}
+
+#[test]
 fn cli_reports_unsupported_model_parameters_before_running() {
     let dir = labwired_cli::test_support::unique_temp_dir("analog-model-omission");
     std::fs::create_dir_all(&dir).unwrap();
