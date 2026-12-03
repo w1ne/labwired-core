@@ -5916,6 +5916,14 @@ internal junction voltage with the same device law as the solver. It includes
 <code>RS</code>, configured reverse breakdown, and <code>GMIN</code>; reverse current is negative.
 Diode observations add no MNA branch unknown and do not make a diode a valid
 <code>F</code>/<code>H</code> control branch. Unknown or unsupported probes fail at construction.</p>
+<p>CPU-free Flex uses this same adapter and probe parser with an inline
+<code>netlist_text</code> and explicit <code>input_sampling: previous_boundary</code>. Its optional
+<code>config.trace</code> accepts at most 16 distinct, nonempty, trimmed expression
+strings. They add read-only oscilloscope channels, named
+<code>&lt;model id&gt;.&lt;expression&gt;</code>, to the existing analog trace and series APIs. They
+do not add routed outputs or firmware ports. The adapter rejects unknown
+nodes and unsupported current targets before the run starts. Flex keeps the
+default trace buffer depth; <code>trace_samples</code> is not an admitted Flex key.</p>
 <h3 id="netlist-subset">Netlist subset</h3>
 <table>
 <thead>
