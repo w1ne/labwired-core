@@ -11,18 +11,24 @@ legacy=crates/core/src/peripherals/components/button.rs
 inventory=scripts/ip-moat-inventory.txt
 # Single source of truth: read the pin from the guard instead of keeping a
 # second copy, so the two cannot drift apart. The pin is checked against the
-# blob recorded when the starter was admitted (immutable history), never against
-# the working tree, so the descriptor stays fixable or migratable without a
-# repin - repinning is only for a new admission.
+# blob recorded by the *first* admission of the starter (immutable history),
+# never against the working tree, so the descriptor stays fixable or migratable
+# without a repin - repinning is only for a new admission. Binding to the oldest
+# addition matters: `git log -1 --diff-filter=A` names the newest one, so a PR
+# that deletes and re-adds the descriptor could repin to its own re-add.
+if [[ "$(git rev-parse --is-shallow-repository)" != "false" ]]; then
+    echo 'test-ip-moat.sh needs full history (actions/checkout fetch-depth: 0)' >&2
+    exit 1
+fi
 mapfile -t pins < <(sed -n 's/^ *local approved_starter="\([0-9a-f]\{40\}\)".*$/\1/p' scripts/check-ip-moat.sh)
 if [[ ${#pins[@]} -ne 1 ]]; then
     printf 'expected exactly one approved_starter pin in scripts/check-ip-moat.sh, found %d\n' "${#pins[@]}" >&2
     exit 1
 fi
 approved_blob="${pins[0]}"
-admitted="$(git log --diff-filter=A --format=%H -1 -- "$starter")"
-if [[ -z "$admitted" ]]; then
-    echo "could not find the commit that added $starter" >&2
+admitted="$(git log --diff-filter=A --format=%H -- "$starter" | tail -n 1)"
+if [[ -z "$admitted" ]] || ! git cat-file -e "$admitted:$starter" 2>/dev/null; then
+    echo "could not resolve the commit that first added $starter" >&2
     exit 1
 fi
 if [[ "$approved_blob" != "$(git rev-parse "$admitted:$starter")" ]]; then
@@ -31,7 +37,7 @@ if [[ "$approved_blob" != "$(git rev-parse "$admitted:$starter")" ]]; then
     printf 'a pin change must accompany a new admission, not an edit of the admitted descriptor\n' >&2
     exit 1
 fi
-if [[ "$approved_blob" != "$(git hash-object --no-filters -- "$starter")" ]]; then
+if [[ -f "$starter" && "$approved_blob" != "$(git hash-object --no-filters -- "$starter")" ]]; then
     echo "note: $starter has moved on since admission; this test replays the historical blob"
 fi
 fixture="$(mktemp -d "$root/.ip-moat-test.XXXXXX")"
