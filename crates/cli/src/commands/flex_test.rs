@@ -98,6 +98,12 @@ fn unsupported_option_message(args: &TestArgs) -> Option<String> {
     if !args.watch_gpio.is_empty() {
         unsupported.push("--watch-gpio");
     }
+    if !args.world_gpio.is_empty() {
+        unsupported.push("--world-gpio");
+    }
+    if args.graph_revision.is_some() {
+        unsupported.push("--graph-revision");
+    }
     (!unsupported.is_empty()).then(|| {
         format!(
             "Flex test scripts do not support {}; these options need the detailed target path (inputs.system or inputs.chip)",

@@ -18,6 +18,7 @@ pub mod snapshot;
 pub mod svd;
 pub mod test;
 pub mod tier1;
+mod world_evidence;
 
 #[cfg(any(feature = "qemu-arm-system", test))]
 mod basket_evidence;
