@@ -3,5 +3,12 @@
 # one says "this descriptor is the format migration of that module, and this
 # exact blob is what was reviewed".
 #
+# The pin is the blob admitted *with the cutover*, not the descriptor's current
+# content: a row is written once and never re-pointed (two rows for one
+# descriptor are rejected as an ambiguous admission). Later edits to an admitted
+# descriptor ride the descriptor's own review, and
+# scripts/ci/test-ip-moat.sh replays the pinned blob to prove the admission
+# itself still reproduces.
+#
 # <descriptor>                      <pinned blob>                              <legacy module it replaced>
 configs/devices/pushbutton.yaml     34a308e288758fcf41de0e3c71376861b750c881  crates/core/src/peripherals/components/button.rs
