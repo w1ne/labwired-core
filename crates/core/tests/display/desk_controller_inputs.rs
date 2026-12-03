@@ -525,61 +525,114 @@ fn limit_switch_flushes_pending_contacts_on_unrelated_stimulus_like_legacy() {
     }
 }
 
+/// Two contacts on one pad must give a level that is a function of the claims on
+/// that pad, not of the order the two devices were attached in.
+///
+/// The legacy contact restored its own relaxed level on the first unrelated
+/// stimulus, so with two contacts the pad came out whichever device the bus
+/// happened to service last: the very same electrical state reads `false` or
+/// `true` below depending only on which contact was attached last. Parity with
+/// that is parity with a race, so the migrated bus is asserted against the
+/// arbitration the descriptors state instead: `PD2` carries the limit switch's
+/// normally-closed `NC` contact (closed to COM, so a real connection to the
+/// ground rail) and the joystick's `sw` contact (open while released, so a wire
+/// that is not connected and only shows the harness pull). A closed contact
+/// always wins against an open one, and two open ones agree on the pull.
 #[test]
-fn limit_switch_shared_pad_flushes_in_attachment_order_like_legacy() {
+fn limit_switch_shared_pad_arbitrates_independently_of_attachment_order() {
     let current = "  - id: current\n    type: acs712\n    connection: adc\n    config: {channel: 0, supply_mv: 5000}\n";
     let joystick =
         "  - id: joy\n    type: joystick\n    connection: adc\n    config: {sw_pin: PD2}\n";
     let switch = switch_placement("nc_pin: PD2");
-    for (placements, joystick_last) in [
-        ([switch.as_str(), joystick], true),
-        ([joystick, switch.as_str()], false),
-    ] {
-        let startup = ("current", "current", 0.5, &[][..], joystick_last);
-        let addressed = ("stop", "pressed", 1.0, &["joy"][..], !joystick_last);
-        let direct = (
-            "current",
-            "current",
-            0.5,
-            &["joy", "stop"][..],
-            !joystick_last,
-        );
-        for stimuli in [&[addressed][..], &[startup, addressed], &[direct]] {
-            let mut migrated = bus(&[current, placements[0], placements[1]].concat());
-            let mut legacy = bus(&[current, joystick].concat());
-            attach_legacy_switch(&mut legacy, &[("PD2", true)]);
-            if joystick_last {
-                // The baseline helper appends the switch's native contact.
-                legacy.gpio_devices.swap(0, 1);
-            }
 
-            for &(component, channel, value, queued_presses, expected) in stimuli {
-                for bus in [&mut legacy, &mut migrated] {
-                    for &id in queued_presses {
-                        bus.gpio_devices
-                            .iter_mut()
-                            .find(|device| device.id() == id)
-                            .unwrap()
-                            .as_sim_input()
-                            .set_input("pressed", 1.0)
-                            .unwrap();
-                    }
-                    assert!(SystemBus::drive_pin_input(bus, "PD2", !expected));
-                    bus.set_input(Some(component), channel, value).unwrap();
-                }
-                assert_eq!(
-                    stop_levels(&legacy)[0],
-                    Some(expected),
-                    "legacy {component}/{channel}, queued={queued_presses:?}, joystick_last={joystick_last}"
-                );
-                assert_eq!(
-                    stop_levels(&migrated)[0],
-                    stop_levels(&legacy)[0],
-                    "{component}/{channel}, queued={queued_presses:?}, joystick_last={joystick_last}"
-                );
+    // (label, queued presses, stimulus, level `PD2` must read)
+    let cases: [(&str, &[&str], &str, f64, bool); 5] = [
+        // `NC` closed to COM (GND) beats the joystick's open contact.
+        ("both contacts released", &[], "current", 0.5, false),
+        // `NC` opens; both contacts are now open wires, so the pull reads high.
+        ("switch pressed", &[], "stop", 1.0, true),
+        // The joystick closes to GND while `NC` is open: still a real connection.
+        ("both pressed", &["joy", "stop"], "current", 0.5, false),
+        // The joystick closes to GND over a closed `NC` — they agree.
+        ("joystick pressed", &["joy"], "current", 0.5, false),
+        // An unrelated stimulus must not disturb the pad.
+        ("unrelated stimulus", &[], "current", 0.5, false),
+    ];
+
+    for (label, queued, component, value, expected) in cases {
+        for (order, placements) in [
+            ("switch first", [switch.as_str(), joystick]),
+            ("joystick first", [joystick, switch.as_str()]),
+        ] {
+            let mut bus = bus(&[current, placements[0], placements[1]].concat());
+            for &id in queued {
+                bus.gpio_devices
+                    .iter_mut()
+                    .find(|device| device.id() == id)
+                    .unwrap()
+                    .as_sim_input()
+                    .set_input("pressed", 1.0)
+                    .unwrap();
             }
+            let channel = if component == "current" {
+                "current"
+            } else {
+                "pressed"
+            };
+            bus.set_input(Some(component), channel, value).unwrap();
+            assert_eq!(stop_levels(&bus)[0], Some(expected), "{label}, {order}");
         }
     }
+
+    // The oracle the previous version of this test used flipped its answer on
+    // attachment order alone, which is why it is not carried forward.
+    let mut observed = Vec::new();
+    for swapped in [false, true] {
+        let mut legacy = bus(&[current, joystick].concat());
+        attach_legacy_switch(&mut legacy, &[("PD2", true)]);
+        if swapped {
+            legacy.gpio_devices.swap(0, 1);
+        }
+        legacy.set_input(Some("current"), "current", 0.5).unwrap();
+        observed.push(stop_levels(&legacy)[0]);
+    }
+    assert_ne!(
+        observed[0], observed[1],
+        "legacy reads one electrical state two ways; that is the race being replaced"
+    );
+}
+
+/// A contact that opens again restores the pad to what the pad's *remaining*
+/// claims say — never to the level it last drove. Here that means the pad falls
+/// back to the harness pull while the other contact is also open, and back to
+/// the switch's ground connection as soon as it closes.
+#[test]
+fn released_contact_restores_the_pad_to_the_remaining_claims() {
+    let mut bus = bus(&[
+        "  - id: current\n    type: acs712\n    connection: adc\n    config: {channel: 0, supply_mv: 5000}\n",
+        &switch_placement("nc_pin: PD2"),
+        "  - id: joy\n    type: joystick\n    connection: adc\n    config: {sw_pin: PD2}\n",
+    ]
+    .concat());
+    let pad = |bus: &SystemBus| stop_levels(bus)[0];
+
+    assert_eq!(pad(&bus), Some(false), "NC holds the pad at ground");
+    bus.set_input(Some("joy"), "pressed", 1.0).unwrap();
+    assert_eq!(pad(&bus), Some(false), "the joystick closes the same way");
+    bus.set_input(Some("stop"), "pressed", 1.0).unwrap();
+    assert_eq!(
+        pad(&bus),
+        Some(false),
+        "NC opens, the joystick still holds it"
+    );
+    bus.set_input(Some("joy"), "pressed", 0.0).unwrap();
+    assert_eq!(
+        pad(&bus),
+        Some(true),
+        "both contacts open: the pad is a pull, not the joystick's last drive"
+    );
+    bus.set_input(Some("stop"), "pressed", 0.0).unwrap();
+    assert_eq!(pad(&bus), Some(false), "NC closes again and owns the pad");
 }
 
 #[test]
