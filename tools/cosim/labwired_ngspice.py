@@ -284,8 +284,8 @@ def serve(
 #
 # The native half of the `adapter: ngspice` contract. LabWired core validates
 # the manifest (`labwired_core::cosim::ngspice::NgspiceModelSpec`), spawns this
-# module with `--bridge-spec <json>`, and exchanges one `external_process`
-# JSONL frame per co-simulation boundary. Each step mirrors the browser
+# module with `--bridge-spec -`, sends the spec on stdin, then exchanges one
+# `external_process` JSONL frame per boundary. Each step mirrors the browser
 # exchange (`createBrowserNgspiceExchange` in the app's ngspice-runtime.ts):
 # alter every mapped source to `value * scale + offset`, run the netlist's own
 # `.tran` to exactly `time_ns`, check the solver time, and read every output
@@ -521,7 +521,8 @@ def _main(argv: Iterable[str]) -> int:  # pragma: no cover - thin CLI
 
     argv = list(argv)
     if argv[:1] == ["--bridge-spec"] and len(argv) == 2:
-        return serve_bridge(json.loads(argv[1]))
+        spec = sys.stdin.buffer.readline() if argv[1] == "-" else argv[1]
+        return serve_bridge(json.loads(spec))
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("netlist", help="SPICE netlist file")
     ap.add_argument("--source", action="append", default=[], metavar="NAME=VSRC",
