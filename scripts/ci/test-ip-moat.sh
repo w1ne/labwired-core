@@ -35,7 +35,11 @@ check_pin_binding() {
     # vanished inside a merged side branch; git log prints newest first, so
     # `tail -n 1` is the original admission.
     admitted="$(git -C "$repo" log --full-history --diff-filter=A --format=%H -- "$starter" | tail -n 1)"
-    if [[ -z "$admitted" ]] || ! git -C "$repo" cat-file -e "$admitted:$starter" 2>/dev/null; then
+    if [[ -z "$admitted" || "$admitted" == *$'\n'* ]]; then
+        echo "could not resolve the commit that first added $starter" >&2
+        return 1
+    fi
+    if ! git -C "$repo" cat-file -e "$admitted:$starter" 2>/dev/null; then
         echo "could not resolve the commit that first added $starter" >&2
         return 1
     fi
@@ -124,4 +128,13 @@ if [[ "$output" != *'does not match the blob recorded when'* ]]; then
     printf 'expected a first-admission mismatch, got:\n%s\n' "$output" >&2
     exit 1
 fi
-echo 'ip-moat: first-admission pin binding rejects a delete/re-add repin'
+# Positive control: the same fixture must accept the blob from its first
+# admission, so the case above fails on the pin value and nothing else.
+printf '    local approved_starter="%s"\n' \
+    "$(git -C "$repin" rev-parse "$(git -C "$repin" rev-list --max-parents=0 HEAD):$starter")" \
+    >"$repin/scripts/check-ip-moat.sh"
+if ! check_pin_binding "$repin"; then
+    echo 'expected the first-admission binding to accept the originally admitted blob' >&2
+    exit 1
+fi
+echo 'ip-moat: first-admission pin binding rejects a delete/re-add repin and accepts the admission'
