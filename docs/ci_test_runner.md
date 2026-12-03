@@ -223,9 +223,13 @@ of a window, or one more than `times_ns` expects if that is larger;
 The analog assertions use the same method. The runner reads each sample when
 the oscilloscope records it, so `analog_sample`, `analog_window` and
 `analog_crossings` are exact for a run of any length. The oscilloscope capture
-keeps the newest 20,000 samples (or the model's `trace_samples`);
-`traces.analog_dropped` is the number of older samples that `flex-trace.json`
-and `--analog-trace` do not hold. `flex-trace.json` also holds `analog_series`,
+keeps the newest 20,000 samples; a model's `trace_samples` may raise that ring
+depth, and every analog model on the run shares the one ring, so a smaller
+value does not shrink it. `traces.analog_dropped` is the number of older
+samples that `flex-trace.json` and `--analog-trace` do not hold. When that
+count is not zero, `--vcd` states it in a comment and writes no analog value
+before the oldest retained sample, so a viewer does not draw a flat line
+through history the run never kept. `flex-trace.json` also holds `analog_series`,
 the run-long change-point series of every channel that the detailed path
 writes to `result.json`: a point is written when a value leaves the series
 deadband (the larger of 0.5 % of the held value and 0.001 in the channel
@@ -276,9 +280,11 @@ its observed value, and `run_report`: the execution path
 named ports, the model configuration, and the manifest's `assumptions` and
 `unsupported_checks`. `config.firmware_sha256` pins the firmware bytes.
 `flex-trace.json` holds the logic-analyzer edges and oscilloscope samples in
-nanoseconds with their port names. `--vcd` writes the digital edges and
-`--analog-trace` writes the analog samples (`.csv` or `.vcd`), both in
-nanoseconds. Options that need a target machine, such as `--system`,
+nanoseconds with their port names. `--vcd` writes one waveform file with both
+instruments: the digital edges under scope `flex` and the analog samples under
+scope `analog`, each variable named for its port and unit. `--analog-trace`
+writes the analog samples alone (`.csv` or `.vcd`). Both use nanoseconds.
+Options that need a target machine, such as `--system`,
 `--breakpoint`, `--max-cycles` and `--trace`, are rejected with a
 configuration error.
 
