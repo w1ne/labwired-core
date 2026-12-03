@@ -222,19 +222,29 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         assert_eq!(result["traces"]["digital_edges"], edges);
         assert_eq!(result["traces"]["analog_samples"], 81);
 
-        // The existing exporters carry the named ports and nanoseconds.
-        let vcd_text = std::fs::read_to_string(&vcd).expect("digital VCD");
+        // The existing exporters carry the named ports and nanoseconds, and
+        // the one VCD holds both instruments: digital edges and the analog
+        // oscilloscope channel under its port name and unit.
+        let vcd_text = std::fs::read_to_string(&vcd).expect("Flex VCD");
         assert!(vcd_text.contains("$timescale 1 ns $end"));
         assert!(vcd_text.contains("user_led_state") && vcd_text.contains("user_led_drive"));
         assert_eq!(vcd_text.contains("#4001000"), case == "bright");
         // Without a drop, every channel keeps the level it had at t=0 and the
         // file carries no gap comment.
         assert!(!vcd_text.contains("edges dropped"), "{vcd_text}");
+        assert!(!vcd_text.contains("samples dropped"), "{vcd_text}");
         let mut parser =
             vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
-        parser.parse_header().unwrap();
+        let header = parser.parse_header().unwrap();
+        assert!(header.find_var(&["flex", "user_led_state"]).is_some());
+        assert!(
+            header.find_var(&["analog", "sensor_v_V"]).is_some(),
+            "{case} VCD has no analog oscilloscope channel: {vcd_text}"
+        );
         let mut time_ns = 0;
         let mut known_at_zero = 0;
+        let mut analog_at_zero = 0;
+        let mut analog_changes = 0;
         for command in parser {
             match command.unwrap() {
                 vcd::Command::Timestamp(time) => time_ns = time,
@@ -242,10 +252,40 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
                     assert_ne!(value, vcd::Value::X, "{case} starts unknown at t=0");
                     known_at_zero += 1;
                 }
+                vcd::Command::ChangeReal(_, value) => {
+                    analog_changes += 1;
+                    if time_ns == 0 {
+                        analog_at_zero += 1;
+                        assert!(
+                            (value - 1.32).abs() < 1e-6,
+                            "{case} analog operating point: {value}"
+                        );
+                    }
+                }
                 _ => {}
             }
         }
         assert_eq!(known_at_zero, 2, "{case} t=0 initial levels");
+        assert_eq!(
+            analog_at_zero, 1,
+            "{case} VCD seeds the operating point of the oscilloscope channel"
+        );
+        assert_eq!(
+            analog_changes,
+            trace["analog"]["samples"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|sample| sample["values"][0].as_f64().unwrap() as f32)
+                .fold(Vec::<f32>::new(), |mut values, value| {
+                    if values.last() != Some(&value) {
+                        values.push(value);
+                    }
+                    values
+                })
+                .len(),
+            "{case} analog change points"
+        );
         let csv = std::fs::read_to_string(&csv).expect("analog CSV");
         assert_eq!(
             csv.lines().next(),
@@ -262,7 +302,7 @@ fn evidence_export_errors_fail_the_command_and_keep_available_artifacts() {
     let script = fixture().join("test-bright.yaml");
     for (blocked, expected_error) in [
         ("analog.csv", "failed to write analog trace"),
-        ("digital.vcd", "failed to write digital VCD"),
+        ("digital.vcd", "failed to write Flex VCD"),
         ("flex-trace.json", "failed to write Flex artifact"),
         ("result.json", "failed to write Flex artifact"),
         ("junit.xml", "failed to write Flex JUnit"),
@@ -1336,13 +1376,11 @@ fn analog_windows_and_crossings_read_every_sample() {
     }
 }
 
-#[test]
-fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
-    // 30,004 thermostat passes of 1,000 ns each: the oscilloscope records
-    // more samples than its 20,000-sample capture holds. The heat arrives at
-    // 2,000 ns and leaves at 15,004,000 ns.
+/// 30,004 thermostat passes of 1,000 ns each: the oscilloscope records more
+/// samples than its 20,000-sample capture holds. The heat arrives at 2,000 ns
+/// and leaves at 15,004,000 ns.
+fn overflow_thermostat_script(dir: &Path) -> PathBuf {
     let fixture = thermostat();
-    let dir = unique_dir("analog-overflow");
     let script = dir.join("overflow.yaml");
     std::fs::write(
         &script,
@@ -1377,6 +1415,13 @@ fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
         ),
     )
     .expect("write script");
+    script
+}
+
+#[test]
+fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
+    let dir = unique_dir("analog-overflow");
+    let script = overflow_thermostat_script(&dir);
     let output = run(&script, &dir, &[]);
     assert_eq!(
         output.status.code(),
@@ -1428,6 +1473,80 @@ fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
             [15005000, 1650.0]
         ])
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn vcd_marks_a_dropped_oscilloscope_capture_unknown_before_its_oldest_sample() {
+    let dir = unique_dir("analog-gap-vcd");
+    let script = overflow_thermostat_script(&dir);
+    let vcd = dir.join("merged.vcd");
+    let output = run(&script, &dir, &["--vcd", vcd.to_str().unwrap()]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "the overflowed run still fails its 1 mV negative control: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let trace = json(&dir.join("flex-trace.json"));
+    let samples = trace["analog"]["samples"].as_array().expect("samples");
+    let dropped = trace["analog"]["dropped"].as_u64().expect("dropped");
+    assert!(dropped > 0, "the capture overflowed");
+    let oldest = samples[0]["time_ns"].as_u64().expect("oldest time");
+    assert_eq!(oldest, 10_005_000);
+    let expected: Vec<f64> = samples
+        .iter()
+        .map(|sample| sample["values"][0].as_f64().expect("value"))
+        .fold(Vec::<f64>::new(), |mut values, value| {
+            if values.last() != Some(&value) {
+                values.push(value);
+            }
+            values
+        });
+
+    let text = std::fs::read_to_string(&vcd).expect("Flex VCD");
+    assert!(
+        text.contains(&format!(
+            "{dropped} samples dropped by the oscilloscope capture"
+        )),
+        "the file states its gap: {text}"
+    );
+    let mut parser = vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+    let header = parser.parse_header().unwrap();
+    assert!(header.find_var(&["flex", "fan_drive"]).is_some());
+    let analog_id = header
+        .find_var(&["analog", "temperature_mv_mV"])
+        .expect("analog channel under its port name and unit")
+        .code;
+    let mut time_ns = 0;
+    let mut changes: Vec<(u64, f64)> = Vec::new();
+    let mut other_real = 0;
+    for command in parser {
+        match command.unwrap() {
+            vcd::Command::Timestamp(time) => time_ns = time,
+            vcd::Command::ChangeReal(id, value) if id == analog_id => {
+                changes.push((time_ns, value))
+            }
+            vcd::Command::ChangeReal(_, _) => other_real += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(other_real, 0, "one oscilloscope channel");
+    assert!(
+        changes.iter().all(|(time, _)| *time > 0),
+        "no analog value is written before the oldest retained sample: {changes:?}"
+    );
+    assert_eq!(changes.first().map(|(time, _)| *time), Some(oldest));
+    let values: Vec<f64> = changes.iter().map(|(_, value)| *value).collect();
+    assert_eq!(values.len(), expected.len());
+    for (written, retained) in values.iter().zip(&expected) {
+        // The ring stores f32; the writer widens the same value to f64.
+        assert!(
+            (written - retained).abs() <= f64::EPSILON,
+            "VCD real {written} vs retained sample {retained}"
+        );
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
