@@ -317,19 +317,26 @@ The Simulation Protocol is designed to be future-proof against upcoming shifts i
 
 Environment `labwired test` results include `can_buses` when the world has a
 CAN interconnect. Timed reports include node/controller identities, frame IDs,
-transmitter node, outcomes, start and end times in world picoseconds, totals,
+transmitter node, completed outcomes, start and end times in world picoseconds, totals,
 and `frames_dropped` for the bounded recent-frame log. An untimed bus has
 `timed: false` and no frame history; absence of a frame is not proof of no
 traffic on such a bus. A successful bus transmission is not by itself proof
-that receiver firmware processed the frame.
+that receiver firmware processed the frame. In-flight attempts are omitted from
+frames and totals until their modeled end. Frame `fd` and `brs` identify CAN-FD
+format and bitrate switching; `timing_approximate` is true for FD frames because
+the model uses a classic-frame approximation at the nominal bitrate. It is also
+true for error and arbitration-loss attempts, whose event times are modeled
+approximately.
 
 Pass `--world-gpio NODE:PERIPHERAL:PIN` once per observed pad to include
 `world_gpio` entries in request order. Each entry contains its initial pad
 level, transitions (node cycles and `t_ps` from that node's clock), the final
-output latch (`level`), and `output_enabled`. Unknown values are null; `error`
+output latch (`level`), and `gpio_output_mode` (general-purpose GPIO output
+mode, false for alternate-function pads even when a peripheral drives them).
+Unknown values are null; `error`
 reports an unresolved observer. Pad transitions describe observed logic levels,
-while the final latch and output direction describe separate model state. Per-pin
-`transitions_dropped` counts the artifact's 65,536-edge limit. The shared
+while the final latch and output direction describe separate model state. Up to 64 distinct channels may be requested; duplicates are rejected. Per-pin
+`transitions_dropped` counts edges omitted by the shared 65,536-edge limit. The shared
 per-node `capture_dropped` and `observer_dropped` counters indicate capture
 loss that can affect any watched pin on that node. A zero count is needed to
 interpret a complete trace. Capture is limited by each peripheral model's

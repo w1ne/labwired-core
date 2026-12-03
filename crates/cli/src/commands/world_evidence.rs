@@ -9,7 +9,8 @@ use labwired_core::world::World;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
-const EDGE_CAP_PER_PIN: usize = 65_536;
+pub(super) const MAX_WORLD_GPIO_CHANNELS: usize = 64;
+const EDGE_CAP_TOTAL: usize = 65_536;
 
 #[derive(Serialize)]
 struct Transition {
@@ -25,9 +26,9 @@ struct PinEvidence {
     initial: Option<bool>,
     error: Option<String>,
     level: Option<bool>,
-    output_enabled: Option<bool>,
+    gpio_output_mode: Option<bool>,
     transitions: Vec<Transition>,
-    /// Per-pin edges omitted by the artifact limit.
+    /// Per-pin edges omitted by the shared artifact limit.
     transitions_dropped: u64,
     /// Shared capture-ring loss for this node, potentially affecting any pin.
     capture_dropped: u64,
@@ -45,6 +46,7 @@ struct NodeCapture {
 pub(super) struct WorldGpioCapture {
     pins: Vec<PinEvidence>,
     nodes: BTreeMap<String, NodeCapture>,
+    transitions_recorded: usize,
 }
 
 impl WorldGpioCapture {
@@ -71,7 +73,7 @@ impl WorldGpioCapture {
                 initial: None,
                 error: None,
                 level: None,
-                output_enabled: None,
+                gpio_output_mode: None,
                 transitions: Vec::new(),
                 transitions_dropped: 0,
                 capture_dropped: 0,
@@ -96,7 +98,11 @@ impl WorldGpioCapture {
                 },
             );
         }
-        Self { pins, nodes }
+        Self {
+            pins,
+            nodes,
+            transitions_recorded: 0,
+        }
     }
 
     pub(super) fn drain(&mut self, world: &mut World) {
@@ -115,16 +121,13 @@ impl WorldGpioCapture {
             capture.capture_dropped = batch.dropped;
             for edge in batch.edges {
                 if let Some(&index) = capture.indices.get(edge.ch as usize) {
-                    let pin = &mut self.pins[index];
-                    if pin.transitions.len() < EDGE_CAP_PER_PIN {
-                        pin.transitions.push(Transition {
-                            cycle: edge.cycle,
-                            t_ps: hz.map(|hz| cycles_to_ps(edge.cycle, hz)),
-                            value: edge.value,
-                        });
-                    } else {
-                        pin.transitions_dropped += 1;
-                    }
+                    record_transition(
+                        &mut self.pins[index],
+                        &mut self.transitions_recorded,
+                        edge.cycle,
+                        hz.map(|hz| cycles_to_ps(edge.cycle, hz)),
+                        edge.value,
+                    );
                 }
             }
         }
@@ -141,12 +144,61 @@ impl WorldGpioCapture {
                 let peripheral = fields.next().unwrap();
                 let number = fields.next().unwrap().parse().unwrap();
                 pin.level = machine.gpio_level(peripheral, number, true);
-                pin.output_enabled = machine.gpio_output_enabled(peripheral, number);
+                pin.gpio_output_mode = machine.gpio_output_enabled(peripheral, number);
                 pin.capture_dropped = capture.capture_dropped;
                 pin.observer_dropped = capture.observer_dropped;
             }
         }
         (!self.pins.is_empty())
             .then(|| serde_json::to_value(self.pins).expect("serialize GPIO evidence"))
+    }
+}
+
+fn record_transition(
+    pin: &mut PinEvidence,
+    recorded: &mut usize,
+    cycle: u64,
+    t_ps: Option<u64>,
+    value: bool,
+) {
+    if *recorded < EDGE_CAP_TOTAL {
+        *recorded += 1;
+        pin.transitions.push(Transition { cycle, t_ps, value });
+    } else {
+        pin.transitions_dropped += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pin() -> PinEvidence {
+        PinEvidence {
+            reference: String::new(),
+            initial: None,
+            error: None,
+            level: None,
+            gpio_output_mode: None,
+            transitions: Vec::new(),
+            transitions_dropped: 0,
+            capture_dropped: 0,
+            observer_dropped: 0,
+        }
+    }
+
+    #[test]
+    fn transition_budget_is_shared_and_counts_each_pins_loss() {
+        let mut a = pin();
+        let mut b = pin();
+        let mut recorded = 0;
+        for cycle in 0..EDGE_CAP_TOTAL as u64 {
+            record_transition(&mut a, &mut recorded, cycle, None, true);
+        }
+        record_transition(&mut b, &mut recorded, 1, None, false);
+        record_transition(&mut a, &mut recorded, 2, None, false);
+        assert_eq!(a.transitions.len(), EDGE_CAP_TOTAL);
+        assert!(b.transitions.is_empty());
+        assert_eq!((a.transitions_dropped, b.transitions_dropped), (1, 1));
     }
 }

@@ -207,7 +207,7 @@ fn environment_observations_keep_revision_and_unknown_gpio() {
     assert!(result["fidelity"].is_array());
     assert_eq!(result["world_gpio"][0]["ref"], "alpha:missing_gpio:1");
     assert!(result["world_gpio"][0]["level"].is_null());
-    assert!(result["world_gpio"][0]["output_enabled"].is_null());
+    assert!(result["world_gpio"][0]["gpio_output_mode"].is_null());
     assert!(result["world_gpio"][0]["initial"].is_null());
     assert!(result["world_gpio"][0]["error"].is_string());
     assert_eq!(
@@ -227,6 +227,31 @@ fn environment_observations_keep_revision_and_unknown_gpio() {
             .status
             .success()
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn world_gpio_rejects_duplicate_and_excess_channels() {
+    let dir = unique_dir("world-gpio-limits");
+    write_two_node_environment(&dir);
+    let script = "schema_version: \"1.0\"\ninputs:\n  env: two-node.yaml\nlimits:\n  max_steps: 20\nassertions: []\n";
+    let duplicate = run_environment_script(
+        &dir,
+        script,
+        &[
+            "--world-gpio",
+            "alpha:gpioa:1",
+            "--world-gpio",
+            "alpha:gpioa:01",
+        ],
+    );
+    assert!(!duplicate.status.success());
+    let mut args = Vec::new();
+    let specs: Vec<String> = (0..65).map(|i| format!("alpha:gpioa:{i}")).collect();
+    for spec in &specs {
+        args.extend(["--world-gpio", spec.as_str()]);
+    }
+    assert!(!run_environment_script(&dir, script, &args).status.success());
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -269,6 +294,8 @@ interconnects:
             "alpha:gpioc:13",
             "--world-gpio",
             "beta:gpioc:13",
+            "--world-gpio",
+            "alpha:gpioa:9",
         ],
     );
     assert!(
@@ -278,6 +305,10 @@ interconnects:
     );
     let result: serde_json::Value =
         serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    let uart_pin = &result["world_gpio"][2];
+    assert_eq!(uart_pin["ref"], "alpha:gpioa:9");
+    assert_eq!(uart_pin["gpio_output_mode"], false);
+    assert!(uart_pin.get("output_enabled").is_none());
     let bus = &result["can_buses"][0];
     assert_eq!(bus["timed"], true);
     assert_eq!(bus["bitrate"], 500000);

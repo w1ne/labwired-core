@@ -137,6 +137,18 @@ pub(crate) fn run_environment_test(
             }
         };
 
+    if args.world_gpio.len() > super::world_evidence::MAX_WORLD_GPIO_CHANNELS {
+        return write_config_error(
+            args,
+            &limits,
+            config,
+            format!(
+                "--world-gpio accepts at most {} channels",
+                super::world_evidence::MAX_WORLD_GPIO_CHANNELS
+            ),
+        );
+    }
+    let mut gpio_refs = std::collections::BTreeSet::new();
     for spec in &args.world_gpio {
         let fields: Vec<_> = spec.split(':').collect();
         if fields.len() != 3
@@ -149,6 +161,15 @@ pub(crate) fn run_environment_test(
                 &limits,
                 config,
                 format!("invalid --world-gpio '{spec}': expected existing NODE:PERIPHERAL:PIN"),
+            );
+        }
+        let identity = (fields[0], fields[1], fields[2].parse::<u8>().unwrap());
+        if !gpio_refs.insert(identity) {
+            return write_config_error(
+                args,
+                &limits,
+                config,
+                format!("duplicate --world-gpio '{spec}'"),
             );
         }
     }

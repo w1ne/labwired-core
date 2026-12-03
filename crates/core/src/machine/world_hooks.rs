@@ -51,6 +51,7 @@ pub(crate) struct ObserverMux {
     /// Set by the first instrument arm; the world's cursors are ignored from
     /// then on, because arming restarts the rings.
     engaged: bool,
+    marker_count: u32,
     level_pulled: u64,
     state_pulled: u64,
     world_levels: Vec<(u32, u64, bool)>,
@@ -62,6 +63,20 @@ pub(crate) struct ObserverMux {
     ui_dropped: u64,
     ui_initial: Vec<Option<PadState>>,
     ui_sources: Vec<Option<LogicSource>>,
+}
+
+impl ObserverMux {
+    fn record_world_level(&mut self, ch: u32, cycle: u64, value: bool) {
+        if ch < self.marker_count {
+            self.world_levels.push((ch, cycle, value));
+        }
+    }
+
+    fn record_world_state(&mut self, ch: u32, cycle: u64, state: PadState) {
+        if ch >= self.marker_count {
+            self.world_states.push((ch, cycle, state));
+        }
+    }
 }
 
 impl<C: Cpu> Machine<C> {
@@ -348,6 +363,7 @@ impl<C: Cpu> Machine<C> {
             }));
         }
         self.observer.world_sources = sources.clone();
+        self.observer.marker_count = markers.len() as u32;
         self.logic_watch(&sources);
         // A push on a net pad ends the CPU batch it happens in, so a run to
         // the next drive change stops on that instruction.
@@ -468,7 +484,7 @@ impl<C: Cpu> Machine<C> {
         self.observer.ui_dropped = levels.dropped;
         for e in levels.edges {
             if e.ch < limit {
-                self.observer.world_levels.push((e.ch, e.cycle, e.value));
+                self.observer.record_world_level(e.ch, e.cycle, e.value);
             } else {
                 self.observer.ui_edge_seq += 1;
                 let seq = self.observer.ui_edge_seq;
@@ -488,7 +504,7 @@ impl<C: Cpu> Machine<C> {
         self.observer.state_pulled = states.cursor;
         for e in states.edges {
             if e.ch < limit {
-                self.observer.world_states.push((e.ch, e.cycle, e.state));
+                self.observer.record_world_state(e.ch, e.cycle, e.state);
             } else {
                 self.observer.ui_state_seq += 1;
                 let seq = self.observer.ui_state_seq;
@@ -656,5 +672,30 @@ impl<C: Cpu> Machine<C> {
     pub fn gpio_output_enabled(&self, name: &str, pin: u8) -> Option<bool> {
         let idx = self.bus.find_peripheral_index_by_name(name)?;
         self.bus.peripherals[idx].dev.read_gpio_is_output(pin)
+    }
+}
+
+#[cfg(test)]
+mod observer_mux_tests {
+    use super::*;
+
+    #[test]
+    fn marker_only_capture_does_not_accumulate_unconsumed_states() {
+        let mut mux = ObserverMux {
+            marker_count: 1,
+            ..Default::default()
+        };
+        for cycle in 0..100_000 {
+            mux.record_world_level(0, cycle, cycle % 2 == 0);
+            mux.record_world_state(0, cycle, PadState::High);
+            // A marker-only world consumes levels every round.
+            mux.world_levels.clear();
+        }
+        assert!(mux.world_states.is_empty());
+        // Net channels retain states and do not accumulate unused levels.
+        mux.record_world_level(1, 1, true);
+        mux.record_world_state(1, 1, PadState::High);
+        assert!(mux.world_levels.is_empty());
+        assert_eq!(mux.world_states.len(), 1);
     }
 }

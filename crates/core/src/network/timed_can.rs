@@ -219,6 +219,10 @@ pub struct CanFrameRecord {
     pub id: u32,
     pub ext: bool,
     pub rtr: bool,
+    pub fd: bool,
+    pub brs: bool,
+    /// FD timing, error detection and arbitration-loss completion are approximated.
+    pub timing_approximate: bool,
     pub dlc: u8,
     /// Payload, lowercase hex.
     pub data: String,
@@ -400,6 +404,7 @@ pub struct TimedCanBus {
     pending: VecDeque<(u64, u64, usize, CanNodeUpdate)>,
     next_seq: u64,
     frames: VecDeque<CanFrameRecord>,
+    pending_frames: VecDeque<CanFrameRecord>,
     frames_dropped: u64,
     next_frame_seq: u64,
     totals: CanBusTotals,
@@ -441,6 +446,7 @@ impl TimedCanBus {
             pending: VecDeque::new(),
             next_seq: 0,
             frames: VecDeque::new(),
+            pending_frames: VecDeque::new(),
             frames_dropped: 0,
             next_frame_seq: 0,
             totals: CanBusTotals::default(),
@@ -530,6 +536,7 @@ impl TimedCanBus {
             };
             self.run_slot(start, &contenders);
         }
+        self.complete_frames(r_ps);
         self.resolved_ps = self.resolved_ps.max(r_ps);
     }
 
@@ -826,22 +833,12 @@ impl TimedCanBus {
         frame: &CanFrame,
         result: CanTxOutcome,
     ) {
-        match result {
-            CanTxOutcome::Ok => self.totals.ok += 1,
-            CanTxOutcome::Error => self.totals.error += 1,
-            CanTxOutcome::NoAck => self.totals.no_ack += 1,
-            CanTxOutcome::LostArbitration => self.totals.lost_arbitration += 1,
-        }
-        if self.frames.len() == FRAME_LOG_CAP {
-            self.frames.pop_front();
-            self.frames_dropped += 1;
-        }
         let data = if frame.remote {
             String::new()
         } else {
             frame.data.iter().map(|b| format!("{b:02x}")).collect()
         };
-        self.frames.push_back(CanFrameRecord {
+        self.pending_frames.push_back(CanFrameRecord {
             seq: self.next_frame_seq,
             t_ps: start,
             end_ps: end,
@@ -849,11 +846,37 @@ impl TimedCanBus {
             id: frame.id,
             ext: frame.extended,
             rtr: frame.remote,
+            fd: frame.fd,
+            brs: frame.bitrate_switch,
+            timing_approximate: frame.fd
+                || matches!(result, CanTxOutcome::Error | CanTxOutcome::LostArbitration),
             dlc: len_to_dlc(frame.data.len()),
             data,
             result,
         });
         self.next_frame_seq += 1;
+    }
+
+    // Outcome records become evidence only after the modeled end of the attempt.
+    fn complete_frames(&mut self, now_ps: u64) {
+        while self
+            .pending_frames
+            .front()
+            .is_some_and(|f| f.end_ps <= now_ps)
+        {
+            let frame = self.pending_frames.pop_front().expect("checked");
+            match frame.result {
+                CanTxOutcome::Ok => self.totals.ok += 1,
+                CanTxOutcome::Error => self.totals.error += 1,
+                CanTxOutcome::NoAck => self.totals.no_ack += 1,
+                CanTxOutcome::LostArbitration => self.totals.lost_arbitration += 1,
+            }
+            if self.frames.len() == FRAME_LOG_CAP {
+                self.frames.pop_front();
+                self.frames_dropped += 1;
+            }
+            self.frames.push_back(frame);
+        }
     }
 
     /// The world time from which bus-off node `idx` counts recovery.
@@ -1603,6 +1626,45 @@ mod tests {
         let tb = drive_story(&mut b, 120 * MS);
         assert_eq!(ta, tb);
         assert_eq!(a.bus.report(a.now), b.bus.report(b.now));
+    }
+
+    #[test]
+    fn report_excludes_attempts_until_their_end() {
+        let mut h = Harness::new(vec![
+            ("a", FakeNode::new(BIT_500K)),
+            ("b", FakeNode::new(BIT_500K)),
+        ]);
+        h.node("a").send(std(0x123, &[1]), 0);
+        h.round();
+        let pending = h.bus.pending_frames.front().unwrap().clone();
+        assert!(pending.t_ps <= h.now && h.now < pending.end_ps);
+        let report = h.bus.report(h.now);
+        assert!(report.frames.is_empty());
+        assert_eq!(report.totals.ok, 0);
+        h.run_until(pending.end_ps);
+        let report = h.bus.report(h.now);
+        assert_eq!(report.frames.len(), 1);
+        assert_eq!(report.frames[0].result, CanTxOutcome::Ok);
+        assert_eq!(report.totals.ok, 1);
+    }
+
+    #[test]
+    fn short_fd_reports_preserve_flags_and_mark_approximate_timing() {
+        for brs in [false, true] {
+            let mut h = Harness::new(vec![
+                ("a", FakeNode::new(BIT_500K)),
+                ("b", FakeNode::new(BIT_500K)),
+            ]);
+            let mut frame = std(0x123, &[1, 2]);
+            frame.fd = true;
+            frame.bitrate_switch = brs;
+            h.node("a").send(frame, 0);
+            h.run_until(MS);
+            let value = serde_json::to_value(h.bus.report(h.now)).unwrap();
+            assert_eq!(value["frames"][0]["fd"], true);
+            assert_eq!(value["frames"][0]["brs"], brs);
+            assert_eq!(value["frames"][0]["timing_approximate"], true);
+        }
     }
 
     #[test]
