@@ -312,3 +312,31 @@ The Simulation Protocol is designed to be future-proof against upcoming shifts i
 *   **Hybrid Co-Simulation (RTL Integration)**: Future protocol additions will allow binding `peripheral.yaml` registers to Verilator/C++ RTL models via high-speed, zero-copy shared memory IPC interfaces.
 *   **Agentic AI API (MAESTRO Framework)**: The simulator will expose a gRPC/WebSocket streaming endpoint synchronized to this protocol's lifecycle (Reset -> Execution -> Halt). This allows external AI agents to read the virtual memory map, evaluate register states, map vulnerabilities, and trigger `AgentIntervention` limits autonomously.
 *   **Multi-Physics & FMI 3.0**: Future revisions will support `board_io` mapping extensions. IO pins will map not just to basic UI components (LEDs), but to external FMU (Functional Mock-up Unit) properties modeling dynamic Battery State-of-Charge and CPU Thermal throttling behavior in time-sync with the Execution Loop.
+
+### World CAN and GPIO evidence
+
+Environment `labwired test` results include `can_buses` when the world has a
+CAN interconnect. Timed reports include node/controller identities, frame IDs,
+transmitter node, outcomes, start and end times in world picoseconds, totals,
+and `frames_dropped` for the bounded recent-frame log. An untimed bus has
+`timed: false` and no frame history; absence of a frame is not proof of no
+traffic on such a bus. A successful bus transmission is not by itself proof
+that receiver firmware processed the frame.
+
+Pass `--world-gpio NODE:PERIPHERAL:PIN` once per observed pad to include
+`world_gpio` entries in request order. Each entry contains its initial pad
+level, transitions (node cycles and `t_ps` from that node's clock), the final
+output latch (`level`), and `output_enabled`. Unknown values are null; `error`
+reports an unresolved observer. Pad transitions describe observed logic levels,
+while the final latch and output direction describe separate model state. Per-pin
+`transitions_dropped` counts the artifact's 65,536-edge limit. The shared
+per-node `capture_dropped` and `observer_dropped` counters indicate capture
+loss that can affect any watched pin on that node. A zero count is needed to
+interpret a complete trace. Capture is limited by each peripheral model's
+observation support and timing resolution.
+
+An optional `--graph-revision sha256:<64 lowercase hex digits>` is copied into
+the environment result to identify the caller's graph revision. It is a
+caller-supplied binding, not a hash calculated or validated against the world.
+The result also emits `fidelity`, including an empty array when no model gaps
+were recorded. These fields are evidence, not new verification assertions.

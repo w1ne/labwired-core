@@ -455,6 +455,11 @@ pub trait MachineTrait: Send {
     fn gpio_level(&self, _peripheral: &str, _pin: u8, _output: bool) -> Option<bool> {
         None
     }
+
+    /// Whether a GPIO output stage is enabled; unavailable is not an input.
+    fn gpio_output_enabled(&self, _peripheral: &str, _pin: u8) -> Option<bool> {
+        None
+    }
     /// Let this node skip idle time (a core parked in WFI or `SLEEP`) when
     /// it advances. Off by default, as for a lone machine.
     fn set_idle_fast_forward(&mut self, _enabled: bool) {}
@@ -917,6 +922,10 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
 
     fn gpio_level(&self, peripheral: &str, pin: u8, output: bool) -> Option<bool> {
         Machine::gpio_level(self, peripheral, pin, output)
+    }
+
+    fn gpio_output_enabled(&self, peripheral: &str, pin: u8) -> Option<bool> {
+        Machine::gpio_output_enabled(self, peripheral, pin)
     }
 
     fn set_input_channel(&mut self, channel: &str, value: f64) -> Result<(), String> {

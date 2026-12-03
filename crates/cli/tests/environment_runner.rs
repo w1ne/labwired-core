@@ -180,6 +180,140 @@ fn run_environment_script_with_env(
     command.output().expect("run labwired environment test")
 }
 
+#[test]
+fn environment_observations_keep_revision_and_unknown_gpio() {
+    let dir = unique_dir("world-evidence");
+    write_two_node_environment(&dir);
+    let script = "schema_version: \"1.0\"\ninputs:\n  env: two-node.yaml\nlimits:\n  max_steps: 20\nassertions: []\n";
+    let revision = format!("sha256:{}", "a".repeat(64));
+    let output = run_environment_script(
+        &dir,
+        script,
+        &[
+            "--graph-revision",
+            &revision,
+            "--world-gpio",
+            "alpha:missing_gpio:1",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["graph_revision"], revision);
+    assert!(result["fidelity"].is_array());
+    assert_eq!(result["world_gpio"][0]["ref"], "alpha:missing_gpio:1");
+    assert!(result["world_gpio"][0]["level"].is_null());
+    assert!(result["world_gpio"][0]["output_enabled"].is_null());
+    assert!(result["world_gpio"][0]["initial"].is_null());
+    assert!(result["world_gpio"][0]["error"].is_string());
+    assert_eq!(
+        result["world_gpio"][0]["transitions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert!(
+        !run_environment_script(&dir, script, &["--graph-revision", "bad"])
+            .status
+            .success()
+    );
+    assert!(
+        !run_environment_script(&dir, script, &["--world-gpio", "ghost:gpioa:1"])
+            .status
+            .success()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn environment_exports_node_gpio_trace_and_timed_can_report() {
+    let dir = unique_dir("world-gpio-can");
+    let root = workspace_root();
+    let system = root.join("configs/systems/stm32f103-bare.yaml");
+    let sensor = root.join("examples/f103-can-dashboard/prebuilt/sensor_500k.elf");
+    let engine = root.join("examples/f103-can-dashboard/prebuilt/engine.elf");
+    let environment = format!(
+        r#"schema_version: "1.0"
+name: evidence
+nodes:
+  - id: alpha
+    system: "{}"
+    firmware: "{}"
+  - id: beta
+    system: "{}"
+    firmware: "{}"
+interconnects:
+  - type: can_bus
+    nodes: [alpha, beta]
+    config:
+      peripheral: bxcan1
+      bitrate: 500000
+"#,
+        system.display(),
+        sensor.display(),
+        system.display(),
+        engine.display()
+    );
+    std::fs::write(dir.join("can.yaml"), environment).unwrap();
+    let script = "schema_version: \"1.0\"\ninputs:\n  env: can.yaml\nlimits:\n  max_steps: 20000\nassertions: []\n";
+    let output = run_environment_script(
+        &dir,
+        script,
+        &[
+            "--world-gpio",
+            "alpha:gpioc:13",
+            "--world-gpio",
+            "beta:gpioc:13",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    let bus = &result["can_buses"][0];
+    assert_eq!(bus["timed"], true);
+    assert_eq!(bus["bitrate"], 500000);
+    assert_eq!(bus["frames_dropped"], 0);
+    assert!(bus["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|frame| frame["from"] == "beta"
+            && frame["id"] == 0x100
+            && frame["result"] == "ok"
+            && frame["t_ps"]
+                .as_u64()
+                .zip(frame["end_ps"].as_u64())
+                .is_some_and(|(start, end)| end > start)));
+    for (index, node) in ["alpha", "beta"].iter().enumerate() {
+        let pin = &result["world_gpio"][index];
+        assert_eq!(pin["ref"], format!("{node}:gpioc:13"));
+        assert!(pin["error"].is_null(), "{pin}");
+        let transitions = pin["transitions"].as_array().unwrap();
+        if *node == "alpha" {
+            assert!(!transitions.is_empty(), "{pin}");
+        } else {
+            assert!(transitions.is_empty(), "{pin}");
+        }
+        assert!(transitions.iter().all(|edge| {
+            let cycle = edge["cycle"].as_u64().unwrap();
+            edge["t_ps"].as_u64() == Some(((cycle as u128 * 1_000_000_000_000) / 72_000_000) as u64)
+        }));
+        assert_eq!(pin["capture_dropped"], 0);
+        assert_eq!(pin["observer_dropped"], 0);
+        assert_eq!(pin["transitions_dropped"], 0);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[derive(Debug)]
 struct CapturedApiRequest {
     path: String,

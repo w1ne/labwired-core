@@ -651,4 +651,10 @@ impl<C: Cpu> Machine<C> {
             dev.read_gpio_input(pin)
         }
     }
+
+    /// GPIO output direction, when exposed by the peripheral model.
+    pub fn gpio_output_enabled(&self, name: &str, pin: u8) -> Option<bool> {
+        let idx = self.bus.find_peripheral_index_by_name(name)?;
+        self.bus.peripherals[idx].dev.read_gpio_is_output(pin)
+    }
 }
