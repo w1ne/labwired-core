@@ -204,7 +204,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "esp32p4_gpio",
     "esp32c5_gpio",
     "esp32c61_gpio",
-    // nRF52 behavioral models (nrf52 factory).
+    // Nordic behavioral models (nrf52 factory).
+    "nrf51_adc",
     "nrf52840_twim",
     "nrf52_saadc",
     "nrf52_qspi",
