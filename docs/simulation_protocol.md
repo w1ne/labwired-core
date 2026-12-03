@@ -322,12 +322,18 @@ and `frames_dropped` for the bounded recent-frame log. An untimed bus has
 `timed: false` and no frame history; absence of a frame is not proof of no
 traffic on such a bus. A successful bus transmission is not by itself proof
 that receiver firmware processed the frame. In-flight attempts are omitted from
-frames and totals until their modeled end. Frame `fd` and `brs` identify CAN-FD
-format and bitrate switching; `timing_approximate` is true for FD frames because
-the model uses a classic-frame approximation at the nominal bitrate. It is also
-true for error and arbitration-loss attempts, whose event times are modeled
-approximately. Classic-only listeners cannot acknowledge FD frames; an active
-incompatible listener destroys the attempt, while a passive one does not.
+frames and totals until their modeled end. A timed bus cannot model FD wire
+format, FDCAN transmit mode, or data-phase timing reliably. On an FD-marked
+request it stops resolving that bus and records `result: "unsupported"` for
+all simultaneous contenders; `halted_on_unsupported_fd` and
+`totals.unsupported` make this explicit even if the bounded frame log drops
+the records. These records are requests, not proof of transmission, failure,
+arbitration, timing, acknowledgement, or delivery. Their `fd` and `brs` fields
+are the requested element flags, and `end_ps` equals `t_ps` because no end time
+was modeled. No controller completion or reception is delivered, and later
+bus traffic is unresolved. A fresh world is required to resume that bus.
+`timing_approximate` also marks error and arbitration-loss attempts, whose
+event times are modeled approximately.
 
 Pass `--world-gpio NODE:PERIPHERAL:PIN` once per observed pad to include
 `world_gpio` entries in request order. Each entry contains its initial pad

@@ -1719,6 +1719,7 @@ impl World {
                     id: id.clone(),
                     bitrate: *bitrate,
                     timed: false,
+                    halted_on_unsupported_fd: false,
                     now_ps: self.round.now_ps,
                     nodes: Vec::new(),
                     frames: Vec::new(),

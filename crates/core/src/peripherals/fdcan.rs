@@ -85,8 +85,8 @@
 //! CCIPR5.FDCANSEL, whose reset value selects HSE, and HSE is taken as
 //! 8 MHz (the NUCLEO-H563ZI, clocked from the ST-LINK MCO). With that clock
 //! the reset NBTP is exactly 500 kbit/s. A PLL-sourced kernel clock is not
-//! modelled. The data-phase bit rate (DBTP) is not used: an FD frame is
-//! timed at the nominal rate.
+//! modelled. The data-phase bit rate (DBTP) is not used. Timed-bus FD
+//! requests are unsupported and halt bus resolution without completion.
 //!
 //! - interrupt line 1 (ILS routing, FDCAN1_IT1) is not modeled; all
 //!   enabled interrupts assert the configured line (FDCAN1_IT0) when
@@ -178,6 +178,7 @@ const CCCR_DAR: u32 = 1 << 6;
 // (LBCK without MON) also delivers the frame to the own receiver, so
 // the model's loopback path is keyed on TEST.LBCK alone.
 const CCCR_TEST: u32 = 1 << 7;
+const CCCR_FDOE: u32 = 1 << 8;
 
 const TEST_LBCK: u32 = 1 << 4;
 
@@ -496,7 +497,7 @@ impl Fdcan {
             bit_ps,
             clock_hz: clock,
             on_bus: self.running() && !self.loopback() && self.cccr & (CCCR_MON | CCCR_CSR) == 0,
-            fd_capable: true,
+            fd_capable: self.cccr & CCCR_FDOE != 0,
             tx,
             recovery_armed_cycle: self.recovery_armed,
             recovery_occurrences: MCAN_RECOVERY_OCCURRENCES,
@@ -552,7 +553,7 @@ impl Fdcan {
                 if outcome == CanTxOutcome::Ok {
                     let (bit, frame) = self.pending_tx.pop_front().expect("checked");
                     self.complete_tx(bit, frame);
-                } else if self.cccr & CCCR_DAR != 0 {
+                } else if outcome != CanTxOutcome::Unsupported && self.cccr & CCCR_DAR != 0 {
                     let (bit, _) = self.pending_tx.pop_front().expect("checked");
                     self.txbrp &= !bit;
                     self.txbcf |= bit;
@@ -1682,7 +1683,7 @@ mod tests {
         let poll = dev.timed_poll();
         assert_eq!(poll.bit_ps, Some(2_000_000));
         assert_eq!(poll.clock_hz, 8_000_000);
-        assert!(poll.on_bus && poll.fd_capable);
+        assert!(poll.on_bus && !poll.fd_capable);
         assert_eq!(poll.recovery_occurrences, 129, "M_CAN waits 129 x 11 bits");
         // CKDIV.PDIV = 1 divides the kernel clock by 2.
         let mut dev = Fdcan::new();
@@ -1692,6 +1693,20 @@ mod tests {
         assert!(!dev.timed_poll().on_bus, "INIT: off the bus");
         wr(&mut dev, REG_CCCR, 0x0);
         assert_eq!(dev.timed_poll().bit_ps, Some(4_000_000));
+    }
+
+    #[test]
+    fn timed_fd_capability_tracks_configured_fdoe() {
+        let mut dev = timed();
+        assert!(!dev.timed_poll().fd_capable);
+        wr(&mut dev, REG_CCCR, CCCR_INIT);
+        wr(&mut dev, REG_CCCR, CCCR_INIT | CCCR_CCE | CCCR_FDOE);
+        wr(&mut dev, REG_CCCR, CCCR_FDOE);
+        assert!(dev.timed_poll().fd_capable);
+        wr(&mut dev, REG_CCCR, CCCR_INIT);
+        wr(&mut dev, REG_CCCR, CCCR_INIT | CCCR_CCE);
+        wr(&mut dev, REG_CCCR, 0);
+        assert!(!dev.timed_poll().fd_capable);
     }
 
     #[test]
