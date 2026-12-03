@@ -103,6 +103,57 @@ const BRIGHT_ASSERTIONS: &str =
     "  - entry_result: { equals: 2974 }\n  - digital_edges: { port: user_led_state, count: 2 }\n";
 
 #[test]
+fn flex_vcd_keeps_the_quiet_end_of_the_capture() {
+    let fixture = fixtures_root().join("flex-heypcb-pomodoro");
+    for (case, expected_edges) in [("idle", 0), ("pulse", 6)] {
+        let dir = unique_dir(case);
+        let vcd = dir.join("waveform.vcd");
+        let output = run(
+            &fixture.join(format!("test-{case}.yaml")),
+            &dir,
+            &["--vcd", vcd.to_str().unwrap()],
+        );
+        assert!(
+            output.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let result = read_result(&dir);
+        let end_ns = result["time_ns"].as_u64().unwrap();
+        assert_eq!(result["traces"]["digital_edges"], expected_edges);
+        assert_eq!(result["traces"]["analog_samples"], 0);
+
+        let file = std::fs::File::open(&vcd).unwrap();
+        let mut parser = vcd::Parser::new(std::io::BufReader::new(file));
+        let header = parser.parse_header().unwrap();
+        let drive = header.find_var(&["flex", "u1_pd6"]).unwrap().code;
+        let mut time_ns = None;
+        let mut last_drive_ns = None;
+        for command in parser {
+            match command.unwrap() {
+                vcd::Command::Timestamp(time) => {
+                    assert!(
+                        time_ns.is_none_or(|last| time > last),
+                        "{case}: VCD time did not advance"
+                    );
+                    time_ns = Some(time);
+                }
+                vcd::Command::ChangeScalar(id, _) if id == drive => last_drive_ns = time_ns,
+                _ => {}
+            }
+        }
+        assert_eq!(last_drive_ns, Some(if case == "idle" { 0 } else { 1000 }));
+        assert!(last_drive_ns.unwrap() < end_ns);
+        assert_eq!(
+            time_ns,
+            Some(end_ns),
+            "{case}: VCD ended before the run did"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
 fn committed_scripts_reproduce_the_pinned_native_reference() {
     let fixture = fixture();
     let native = json(&fixture.join("native.json"));
@@ -228,7 +279,6 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         let vcd_text = std::fs::read_to_string(&vcd).expect("Flex VCD");
         assert!(vcd_text.contains("$timescale 1 ns $end"));
         assert!(vcd_text.contains("user_led_state") && vcd_text.contains("user_led_drive"));
-        assert_eq!(vcd_text.contains("#4001000"), case == "bright");
         // Without a drop, every channel keeps the level it had at t=0 and the
         // file carries no gap comment.
         assert!(!vcd_text.contains("edges dropped"), "{vcd_text}");
@@ -243,6 +293,7 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         );
         let mut time_ns = 0;
         let mut known_at_zero = 0;
+        let mut digital_changes = 0;
         let mut analog_at_zero = 0;
         let mut analog_changes = 0;
         for command in parser {
@@ -252,6 +303,7 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
                     assert_ne!(value, vcd::Value::X, "{case} starts unknown at t=0");
                     known_at_zero += 1;
                 }
+                vcd::Command::ChangeScalar(_, _) => digital_changes += 1,
                 vcd::Command::ChangeReal(_, value) => {
                     analog_changes += 1;
                     if time_ns == 0 {
@@ -265,7 +317,9 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
                 _ => {}
             }
         }
+        assert_eq!(time_ns, result["time_ns"].as_u64().unwrap());
         assert_eq!(known_at_zero, 2, "{case} t=0 initial levels");
+        assert_eq!(digital_changes, edges, "{case} digital changes after t=0");
         assert_eq!(
             analog_at_zero, 1,
             "{case} VCD seeds the operating point of the oscilloscope channel"
