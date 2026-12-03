@@ -9,11 +9,10 @@
 use std::borrow::Cow;
 
 use anyhow::{bail, Context, Result};
+use labwired_config::DeviceDescriptor;
 
-use super::button::Button;
 use super::declarative_analog::{DeclarativeAnalogDevice, POTENTIOMETER_KIT};
 use crate::bus::sim_inputs::AnalogSource;
-use crate::bus::SystemBus;
 use crate::peripherals::kit::{
     AttachCtx, Category, ConfigKey, ConfigType, KitMetadata, PeripheralKit, Transport,
 };
@@ -172,18 +171,20 @@ impl PeripheralKit for JoystickKit {
             attached = true;
         }
         if let Some(pin) = ctx.config_str("sw_pin").map(str::to_string) {
-            let gpio = SystemBus::resolve_pin_idr_pub(ctx.bus, &pin).with_context(|| {
-                format!(
-                    "joystick '{}': unresolved SW input '{pin}'",
-                    ctx.device_id()
-                )
-            })?;
-            ctx.drive_pin_input(&pin, true)?;
-            ctx.bus.gpio_devices.push(Box::new(Button::new(
-                ctx.device_id().to_string(),
-                gpio,
-                false,
-            )));
+            let desc = DeviceDescriptor::embedded("pushbutton")?
+                .context("missing embedded pushbutton descriptor")?;
+            let mut contact = ctx.ext.clone();
+            contact.r#type = desc.r#type.clone();
+            contact.connection = "gpio".into();
+            contact.config = [("pin".into(), serde_yaml::Value::from(pin.clone()))].into();
+            ctx.bus
+                .attach_gpio_device(&contact, &desc, Some(&["pressed"]))
+                .with_context(|| {
+                    format!(
+                        "joystick '{}': could not attach SW input '{pin}'",
+                        ctx.device_id()
+                    )
+                })?;
             attached = true;
         }
         if !attached {

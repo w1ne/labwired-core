@@ -93,6 +93,7 @@ configs/devices/pcf8574.yaml
 configs/devices/pcf8575.yaml
 configs/devices/pmsa003i.yaml
 configs/devices/potentiometer.yaml
+configs/devices/pushbutton.yaml
 configs/devices/pybadge_buttons.yaml
 configs/devices/rain_sensor.yaml
 configs/devices/rc522.yaml

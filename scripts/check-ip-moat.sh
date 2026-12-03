@@ -25,15 +25,15 @@ check_shrinks_vs_base() {
     git rev-parse --verify --quiet "$base^{commit}" >/dev/null \
         || { echo "$tag: --base ref '$base' not found (fetch-depth 0?)" >&2; exit 1; }
     git cat-file -e "$base:$list" 2>/dev/null || return 0   # bootstrap PR
-    local legacy="crates/core/src/peripherals/components/limit_switch.rs"
-    local approved_starter="10bd541660331d54c8ec009b79bc8689b0d59fe9"
+    local legacy="crates/core/src/peripherals/components/button.rs"
+    local approved_starter="34a308e288758fcf41de0e3c71376861b750c881"
     declare -A base_set=()
     while IFS= read -r l; do base_set["$l"]=1; done < <(git show "$base:$list" | sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' || true)
     while IFS= read -r l; do
         if [[ -z "${base_set[$l]:-}" ]]; then
             # The public starter is a format migration of the existing passive
-            # SPDT behavior. Admit only the reviewed blob with the Rust deletion.
-            if [[ "$l" == configs/devices/limit-switch.yaml && -f "$l" && ! -e "$legacy" && ! -L "$legacy" ]] \
+            # contact behavior. Admit only the reviewed blob with the Rust deletion.
+            if [[ "$l" == configs/devices/pushbutton.yaml && -f "$l" && ! -e "$legacy" && ! -L "$legacy" ]] \
                 && git cat-file -e "$base:$legacy" 2>/dev/null; then
                 if [[ "$(git hash-object --no-filters -- "$l")" == "$approved_starter" ]]; then
                     echo "$tag: accepted passive starter descriptor replacing the legacy Rust kit."

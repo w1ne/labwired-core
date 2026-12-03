@@ -258,9 +258,9 @@ impl SystemBus {
     }
 
     /// Address-keyed twin of [`drive_pin_input`](Self::drive_pin_input), for
-    /// callers that already hold a resolved `(IDR address, bit)` — a
-    /// bus-resident device servicing the pin it was attached to, rather than a
-    /// caller starting from a pad label. Same external-world seam
+    /// callers that already hold a resolved `(GPIO address, bit)`, including
+    /// declarative board_io contacts anchored to the owning peripheral's base.
+    /// Same external-world seam
     /// (`set_gpio_input`), so both routes agree on every chip.
     pub fn drive_input_bit(&mut self, addr: u64, bit: u8, level: bool) -> bool {
         // Resolved through the SAME routing an MMIO access uses
@@ -271,8 +271,8 @@ impl SystemBus {
         // BEFORE the real `gpio` twin at 0x6000_4000 — so a first-match scan
         // handed the pin to the stub, whose `set_gpio_input` is the trait
         // default `false`. The caller reads that as "this chip cannot reflect
-        // an external level" and drops the device, so a canvas button on an S3
-        // was never attached even though the GPIO model implements the seam.
+        // an external level" and drops the declarative contact even though
+        // the GPIO model implements the seam.
         let Some(idx) = self.find_peripheral_index(addr) else {
             return false;
         };
