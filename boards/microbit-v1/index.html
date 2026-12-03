@@ -2128,6 +2128,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mixed-signal-simulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mixed-signal simulation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#not-modelled-not-claimed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4951,6 +4962,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mixed-signal-simulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mixed-signal simulation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#not-modelled-not-claimed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4987,7 +5009,7 @@
 as the <strong>application region of an S110 v8 part</strong>: flash from <code>0x18000</code>, the
 MBR/SoftDevice range below it an empty hole that is never loaded. The blocks
 are the shared nRF52 models (UART0 in its legacy personality, 1 KB NVMC pages)
-plus an nRF51 FICR.</p>
+plus an nRF51 FICR and ADC.</p>
 <p>Two ways to run firmware on it:</p>
 <ul>
 <li><strong>Bare firmware at the application base</strong> (this page's gate): no
@@ -5034,9 +5056,16 @@ plus an nRF51 FICR.</p>
 </tr>
 </tbody>
 </table>
+<h2 id="mixed-signal-simulation">Mixed-signal simulation</h2>
+<p>The ADC converts held input voltages against its internal bandgap. The
+integration test drives the P1 and P0 edge rings with the generic Beta NTC
+divider and Shockley diode decks, then reads both ADC results from a Thumb
+polling loop. Run <code>cargo test -p labwired-core --test analog cosim_nrf51_boards_analog</code>.
+Conversion latency, external and supply references, and calibration are outside
+the model. <a href="https://tech.microbit.org/hardware/edge-connector/#pins-and-signals">Micro:bit V1 edge-connector mapping</a></p>
 <h2 id="not-modelled-not-claimed">Not modelled / not claimed</h2>
-<p>The 5x5 LED matrix (charlieplexed), the accelerometer and magnetometer, the
-ADC (nRF51-specific block), LPCOMP, QDEC and the SPI/TWI slaves. Bus
+<p>The 5x5 LED matrix (charlieplexed), the accelerometer and magnetometer,
+LPCOMP, QDEC and the SPI/TWI slaves. Bus
 visibility has no nRF51 legacy UART/TWI bring-up (see
 <a href="../../coverage/bus-visibility/">bus visibility</a>).</p>
 

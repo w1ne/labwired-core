@@ -23,7 +23,7 @@
     
     
       
-        <title>Calliope mini 1.x (Nordic nRF51822) — system manifest only - LabWired docs</title>
+        <title>Calliope mini 1.x (Nordic nRF51822) - LabWired docs</title>
       
     
     
@@ -58,14 +58,14 @@
     
     <meta property="og:type" content="website">
   <meta property="og:site_name" content="LabWired docs">
-  <meta property="og:title" content="Calliope mini 1.x (Nordic nRF51822) — system manifest only - LabWired docs">
+  <meta property="og:title" content="Calliope mini 1.x (Nordic nRF51822) - LabWired docs">
   <meta property="og:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
   <meta property="og:url" content="https://docs.labwired.com/boards/calliope-mini-v1/">
   <meta property="og:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Calliope mini 1.x (Nordic nRF51822) — system manifest only - LabWired docs">
+  <meta name="twitter:title" content="Calliope mini 1.x (Nordic nRF51822) - LabWired docs">
   <meta name="twitter:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
   <meta name="twitter:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
 
@@ -88,7 +88,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#calliope-mini-1x-nordic-nrf51822-system-manifest-only" class="md-skip">
+        <a href="#calliope-mini-1x-nordic-nrf51822" class="md-skip">
           Skip to content
         </a>
       
@@ -124,7 +124,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Calliope mini 1.x (Nordic nRF51822) — system manifest only
+              Calliope mini 1.x (Nordic nRF51822)
             
           </span>
         </div>
@@ -4878,6 +4878,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mixed-signal-simulation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Mixed-signal simulation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#not-modelled-not-claimed" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4908,7 +4919,7 @@
   
 
 
-<h1 id="calliope-mini-1x-nordic-nrf51822-system-manifest-only">Calliope mini 1.x (Nordic nRF51822) — system manifest only</h1>
+<h1 id="calliope-mini-1x-nordic-nrf51822">Calliope mini 1.x (Nordic nRF51822)</h1>
 <p>The <strong>Calliope mini 1.x</strong> uses the same MCU as the BBC micro:bit V1: Nordic
 <strong>nRF51822</strong> — Cortex-M0 at 16 MHz with an S110 SoftDevice below the
 application. LabWired reuses the micro:bit V1 chip descriptor and models the
@@ -4944,16 +4955,21 @@ board as a second system manifest on it.</p>
 LED matrix on the micro:bit V1's row and column lines with the same map. The
 motor driver is not a modelled device: its three inputs (nSLEEP P0.28, IN1
 P0.29, IN2 P0.30) are ordinary GPIO lines a host can watch.</p>
-<p>The pin facts come from the board's open runtime
+<p>The manifest pin assignments come from the board's open runtime
 (<a href="https://github.com/calliope-mini/microbit-dal">calliope-mini/microbit-dal</a>,
-MIT) and its mbed target pin names (Apache-2.0). None was checked against
-hardware or a schematic.</p>
+MIT) and its mbed target pin names (Apache-2.0).</p>
+<h2 id="mixed-signal-simulation">Mixed-signal simulation</h2>
+<p>The shared nRF51 ADC supports single conversions of held pad voltages using the
+internal bandgap. An integration test routes a Beta NTC divider and a Shockley
+diode load line through P0.02 and P0.03 and checks that a guest Thumb polling
+loop reads the expected codes. The two signals are available on the revision
+1.3i expansion header and edge rings. <a href="https://calliope-mini.github.io/assets/v10/img/Calliope%20mini%20rev1.3.pdf#page=1">Calliope mini rev 1.3i schematic</a></p>
+<p>Run <code>cargo test -p labwired-core --test analog cosim_nrf51_boards_analog</code>.</p>
 <h2 id="not-modelled-not-claimed">Not modelled / not claimed</h2>
 <p>The motor driver and any motor, the speaker, the RGB LED, the microphone, the
-accelerometer/magnetometer/gyroscope, the ADC and the Grove connectors. No
-labwired-core lane runs firmware on this manifest, so there is no boot, radio,
-timing or fidelity claim for the board; official MakeCode images additionally
-need the SoftDevice emulation, as on the micro:bit V1.</p>
+accelerometer/magnetometer/gyroscope and the Grove connectors. Boot, radio,
+ADC conversion timing and physical accuracy are unverified. Official MakeCode
+images require SoftDevice emulation, as on the micro:bit V1.</p>
 
 
 
