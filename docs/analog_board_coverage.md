@@ -8,14 +8,15 @@ A profile is **covered** only when an integration test advances a
 `examples/<dir>/analog-*.yaml` decks) and reaches an endpoint route the
 manifest declares: `board.analog.<pad>_volts`, which the chip's
 `analog_pins:` map or the pad's `adc` pin function resolves to an ADC
-channel, or an explicit `adc.<peripheral>.<channel>_volts` route.
+channel, an explicit `adc.<peripheral>.<channel>_volts` route, or a
+`board.gpio_in.<pad>` route driven by a solved circuit voltage.
 Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **163**
-- Not covered: **283**
+- Covered end to end: **164**
+- Not covered: **282**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -35,7 +36,6 @@ None.
 
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
-| `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
 | `calliope-mini-v1` | `nrf51822` | 0 |
 | `ch32v307v-evt-r1` | `ch32v307vct6` | 0 |
 | `ci-fixture-l476-readonly` | `ci-fixture-stm32l476-readonly` | 0 |
@@ -347,6 +347,7 @@ None.
 | `arduino-uno-r4-minima` | `ra4m1` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
 | `arduino-uno` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `arduino-zero` | `atsamd21g18a` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
+| `arty-litex-vexriscv` | `arty-litex-vexriscv` | `crates/core/tests/analog/cosim_arty_litex_analog.rs` |
 | `at32f421g8u7` | `at32f421g8u7` | `crates/core/tests/analog/cosim_at32f421_analog.rs` |
 | `atmega1281` | `atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `atmega2561` | `atmega2561` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |

@@ -43,6 +43,7 @@ mod analog_voltage_switch;
 mod circuit_bldc;
 mod circuit_bldc_topology;
 mod cosim_apollo4p_evb_analog;
+mod cosim_arty_litex_analog;
 mod cosim_at32f421_analog;
 mod cosim_avr_atmega328p_analog;
 mod cosim_avr_atmega32u4_analog;
