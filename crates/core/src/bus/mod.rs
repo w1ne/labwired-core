@@ -28,7 +28,7 @@ mod can_bridge_service;
 mod can_devices;
 mod construct;
 mod debug_watch;
-mod declarative_device;
+pub(crate) mod declarative_device;
 mod declarative_onewire_attach;
 mod device_hooks;
 pub(crate) mod embedded_descriptors;
