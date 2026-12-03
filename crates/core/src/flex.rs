@@ -1395,6 +1395,71 @@ cosim_models:
         );
     }
 
+    const TRACE_ONLY_CIRCUIT: &str = r#"
+schema_version: 1
+name: trace-only current
+ports:
+  - {name: voltage, signal: circuit.voltage, access: read, kind: number, unit: V}
+cosim_models:
+  - id: circuit
+    adapter: analog
+    step_ns: 1000
+    outputs: { voltage: circuit.voltage }
+    config:
+      input_sampling: previous_boundary
+      netlist_text: |
+        Vsrc in 0 dc 5
+        Vsense in out dc 0
+        Rload out 0 10
+      probes: { voltage: 'v(out)' }
+"#;
+
+    #[test]
+    fn analog_trace_only_probes_report_current_without_new_firmware_ports() {
+        let yaml = format!("{TRACE_ONLY_CIRCUIT}      trace: ['i(Vsense)', 'v(in)']\n");
+        let mut traced = FlexRuntime::from_yaml(&yaml).unwrap();
+        let mut baseline = FlexRuntime::from_yaml(TRACE_ONLY_CIRCUIT).unwrap();
+        traced.advance_ns(5_000).unwrap();
+        baseline.advance_ns(5_000).unwrap();
+        let trace = traced.analog_trace_snapshot(0);
+        let original = baseline.analog_trace_snapshot(0);
+        assert_eq!(trace.time_unit, "ns");
+        assert_eq!(trace.channels.len(), 3);
+        assert_eq!(trace.channels[0].name, "circuit.voltage");
+        assert_eq!(trace.channels[0].port_names, ["voltage"]);
+        assert_eq!(trace.channels[1].name, "circuit.i(Vsense)");
+        assert_eq!(trace.channels[1].unit, "A");
+        assert!(trace.channels[1].port_names.is_empty());
+        assert_eq!(trace.channels[2].name, "circuit.v(in)");
+        assert_eq!(trace.channels[2].unit, "V");
+        assert!(trace.channels[2].port_names.is_empty());
+        assert_eq!(trace.dropped, 0);
+        assert_eq!(trace.samples.len(), original.samples.len());
+        for (sample, untraced) in trace.samples.iter().zip(&original.samples) {
+            assert_eq!(sample.time_ns, untraced.time_ns);
+            assert_eq!(sample.values[0], untraced.values[0]);
+            assert!((sample.values[1] - 0.5).abs() < 1e-6);
+            assert!((sample.values[2] - 5.0).abs() < 1e-6);
+        }
+        assert!(traced.port_id("i(Vsense)").is_err());
+        assert!(traced.port_id("circuit.i(Vsense)").is_err());
+        let voltage = traced.port_id("voltage").unwrap();
+        assert!((traced.read(voltage).unwrap() - 5.0).abs() < 1e-6);
+        assert!(traced.write(voltage, 0.0).is_err());
+        assert!(traced
+            .analog_trace_snapshot(trace.next_cursor)
+            .samples
+            .is_empty());
+    }
+
+    #[test]
+    fn analog_trace_only_probe_targets_are_checked_by_the_adapter() {
+        for expression in ["v(missing)", "i(missing)", "i(Rload)"] {
+            let yaml = format!("{TRACE_ONLY_CIRCUIT}      trace: ['{expression}']\n");
+            assert!(FlexRuntime::from_yaml(&yaml).is_err(), "{expression}");
+        }
+    }
+
     #[test]
     fn analog_solver_substeps_are_included_in_the_work_budget() {
         let yaml = r#"
