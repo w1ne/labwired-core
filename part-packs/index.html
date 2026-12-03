@@ -5588,10 +5588,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#the-pin-driven-parts-that-did-not-port-and-why" class="md-nav__link">
+  <a href="#pin-driven-part-migrations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The pin-driven parts that did NOT port, and why
+        Pin-driven part migrations
       
     </span>
   </a>
@@ -7312,40 +7312,23 @@ porting".</p>
   same move <code>sim_input.rs</code> made for the ported I²C parts, and the one that stops
   the accessor answering "no shifter wired" the day a part becomes a descriptor.
   See <code>sn74hc165.yaml</code> and <code>sn74hc165_migration_parity.rs</code>.</p>
-<h3 id="the-pin-driven-parts-that-did-not-port-and-why">The pin-driven parts that did NOT port, and why</h3>
+<h3 id="pin-driven-part-migrations">Pin-driven part migrations</h3>
 <ul>
-<li>
-<p><strong>Push button / contact</strong> — <strong>STAYS RUST, and here is exactly why.</strong> Checked
-  against the resident-device path, which is the thing that would have made it
-  portable: <code>config:</code>/placement cannot supply either of the two per-placement
-  properties, because a button has no <code>external_devices</code> entry to carry them.</p>
-</li>
-<li>
-<p><strong>It is materialised from <code>board_io:</code>, not from <code>external_devices:</code>.</strong>
-     <code>SystemBus::attach_board_io_buttons</code> (<code>bus/from_config.rs</code>) walks
-     <code>manifest.board_io</code> for <code>kind: button, signal: input</code>, resolves the named
-     PERIPHERAL, and builds a <code>Button</code> addressed by <code>(peripheral base, pin
-     index)</code>. A <code>gpio_device</code> descriptor resolves its pads from a <code>config:</code> key
-     holding a PAD LABEL (<code>"PC13"</code>), and a <code>board_io</code> binding has no <code>config:</code>
-     block and no pad label — it has a peripheral name and an integer. Two
-     different addressing schemes, and the descriptor path speaks only one.</p>
-</li>
-<li><strong>The stimulus channel KEY is per placement.</strong> The binding picks one of six
-     words (<code>pressed</code>, <code>obstacle</code>, <code>field</code>, <code>vibration</code>, <code>motion</code>, <code>touch</code>) so a
-     PIR is the same contact under a word an agent can script blind.
-     <code>metadata.inputs</code> is static per descriptor, so one descriptor is one
-     channel name. <code>bits:</code> (above) fans one entry into MANY channels, but they
-     are all present at once — it does not let a placement CHOOSE which one
-     exists, and it should not: a part whose channel list depends on its wiring
-     is not a part, it is six parts.</li>
-<li><strong><code>active_high</code> is derived from the diagram</strong>, not from the part. That one
-     alone would be an ordinary <code>config:</code> key.</li>
-</ul>
-<p>So the port is a change to the <code>board_io</code> attach path first — pads addressed
-  by peripheral + index, and a placement-chosen channel name — and a descriptor
-  second. Neither belongs inside a parity port, and doing (3) alone would ship a
-  descriptor that cannot replace the model.
-- <strong>4×4 keypad</strong> — <strong>PORTED</strong> to <code>gpio_device</code> in <code>configs/devices/keypad.yaml</code>.
+<li><strong>Push button / contact</strong> uses <code>gpio_device</code> in
+  <code>configs/devices/pushbutton.yaml</code>. The <code>board_io</code> attach path binds
+  <code>kind: button, signal: input</code> using the owning peripheral's base address and
+  the binding's pin index. It carries the binding id and <code>active_high</code>
+  polarity into the descriptor placement and settles the released level at
+  attach. An explicit <code>channel</code> exposes one of <code>pressed</code>, <code>obstacle</code>,
+  <code>field</code>, <code>vibration</code>, <code>motion</code>, or <code>touch</code>; with no channel selected the
+  binding answers <code>pressed</code>, and an unrecognised name falls back to
+  <code>pressed</code> with a warning instead of failing the board. All six channels
+  are exposed only when the descriptor is placed directly under
+  <code>external_devices</code>, which bypasses the <code>board_io</code> binding. The most recent
+  stimulus sets the shared pad's level.
+  The released level represents the pull resistor, and the model omits
+  contact bounce. The passive contact needs no per-cycle service.</li>
+<li><strong>4×4 keypad</strong> — <strong>PORTED</strong> to <code>gpio_device</code> in <code>configs/devices/keypad.yaml</code>.
   Its <code>key</code> stimulus still rounds to a linear row*4+column index, with -1
   releasing all columns. Rows use HIGH when the output register is unreadable;
   the pressed column follows its row, and other columns stay HIGH. The device
@@ -7355,7 +7338,8 @@ porting".</p>
   on both input seams. No deliberate electrical or stimulus difference.
   Scheduling improvement: row MMIO writes now reflect columns synchronously
   through the generic pin-event hook; the old model waited for the next tick.
-  Per-cycle service remains enabled, including stimulus-only changes.</p>
+  Per-cycle service remains enabled, including stimulus-only changes.</li>
+</ul>
 <p><code>gpio_device</code> now accepts general list-valued pin roles:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-39-1"><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="nt">pins</span><span class="p">:</span>
 </span><span id="__span-39-2"><a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="w">  </span><span class="nt">clock</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">clock_pin</span><span class="w">                    </span><span class="c1"># existing scalar binding</span>
