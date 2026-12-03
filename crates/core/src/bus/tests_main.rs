@@ -6129,8 +6129,8 @@ fn uds_tester_expect_nrc_negative_response_completes() {
 #[test]
 fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     use crate::bus::resident_device::BusResidentDevice;
-    use crate::peripherals::components::button::Button;
     use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+    use crate::peripherals::gpio::GpioPort;
 
     let mut bus = SystemBus::empty();
     bus.legacy_walk_disabled = true;
@@ -6140,11 +6140,15 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     );
 
     // A button is level-driven on stimulus: the fast path survives.
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    let manifest = SystemManifest::from_yaml(
+        "name: fast-path\nchip: stm32f103\nboard_io:\n  - {id: btn, kind: button, signal: input, peripheral: gpio, pin: 13, active_high: false}",
+    )
+    .unwrap();
+    bus.add_peripheral("gpio", 0x4800_0000, 0x400, None, Box::new(GpioPort::new()));
+    bus.attach_board_io_buttons(&manifest).unwrap();
+    assert_eq!(bus.gpio_devices_of::<DeclarativeGpioDevice>().count(), 1);
+    assert!(!bus.gpio_devices[0].needs_per_cycle_service());
+    assert!(bus.device_pin_pads.is_empty());
     assert!(
         bus.per_cycle_tick_is_trivial(),
         "a button must not cost the bus its walk-free fast path"
@@ -6224,11 +6228,7 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
 
     // Clear keypad so the HX711 half is not confounded; re-seed button.
     bus.gpio_devices.clear();
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    bus.attach_board_io_buttons(&manifest).unwrap();
 
     // HX711 owns a timer: the fast path must yield.
     let hx_desc = labwired_config::DeviceDescriptor::embedded("hx711")

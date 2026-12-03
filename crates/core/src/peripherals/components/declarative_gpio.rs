@@ -73,6 +73,7 @@ impl BoundPin {
 #[derive(Debug)]
 pub struct DeclarativeGpioDevice {
     id: String,
+    descriptor_type: String,
     machine: RuleMachine,
     grid_eligible: bool,
     seed_input_clamp: bool,
@@ -117,6 +118,7 @@ pub struct DeclarativeGpioDevice {
     /// `input()` sees. See [`labwired_config::InputSpec::expr_scale`].
     expr_scale: BTreeMap<String, f64>,
     channels: std::borrow::Cow<'static, [InputChannel]>,
+    exposed_channels: Option<Vec<InputChannel>>,
     cpu_hz: u64,
     cycle_timers: bool,
     input_timer_start_on_service: bool,
@@ -235,6 +237,7 @@ impl DeclarativeGpioDevice {
             .map(|_| Tm1637Trace::new());
         Ok(Self {
             id,
+            descriptor_type: descriptor.r#type.clone(),
             powered: true,
             passive: descriptor.behavior.passive,
             artifact,
@@ -318,6 +321,7 @@ impl DeclarativeGpioDevice {
             slots,
             expr_scale,
             channels,
+            exposed_channels: None,
             cpu_hz: cpu_hz.max(1),
             start_pending: descriptor
                 .behavior
@@ -336,6 +340,26 @@ impl DeclarativeGpioDevice {
     pub fn with_powered(mut self, powered: bool) -> Self {
         self.powered = powered;
         self
+    }
+
+    /// Restrict host discovery and stimulus to a subset of declared inputs.
+    /// Rules and placement values still see every declared input.
+    pub fn with_exposed_inputs(mut self, keys: &[&str]) -> Result<Self> {
+        for key in keys {
+            anyhow::ensure!(
+                self.channels.iter().any(|channel| channel.key == *key),
+                "gpio_device '{}' cannot expose unknown input '{key}'",
+                self.descriptor_type
+            );
+        }
+        self.exposed_channels = Some(
+            self.channels
+                .iter()
+                .filter(|channel| keys.contains(&channel.key.as_ref()))
+                .cloned()
+                .collect(),
+        );
+        Ok(self)
     }
 
     /// True when the module has a supply. See the `powered` field.
@@ -916,7 +940,7 @@ impl crate::inspect::DeviceEvidence for DeclarativeGpioDevice {
 
 impl SimInput for DeclarativeGpioDevice {
     fn input_channels(&self) -> &[InputChannel] {
-        &self.channels
+        self.exposed_channels.as_deref().unwrap_or(&self.channels)
     }
 
     fn set_input(&mut self, key: &str, value: f64) -> Result<(), SimInputError> {

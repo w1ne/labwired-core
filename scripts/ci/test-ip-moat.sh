@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Exercise the one-time admission against the original IP moat inventory.
+# Exercise the one-time admission against the inventory before the button cutover.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$root"
 git_dir="$(git rev-parse --absolute-git-dir)"
-base=4d30089c4f2b2547d27e3b5e0871cdd3ea0b283b
-starter=configs/devices/limit-switch.yaml
-approved_blob=10bd541660331d54c8ec009b79bc8689b0d59fe9
-legacy=crates/core/src/peripherals/components/limit_switch.rs
+base=a4e26ce3eefa7c6a07c22c0d5d7ae293e71dc2c2
+starter=configs/devices/pushbutton.yaml
+approved_blob=34a308e288758fcf41de0e3c71376861b750c881
+legacy=crates/core/src/peripherals/components/button.rs
 inventory=scripts/ip-moat-inventory.txt
 fixture="$(mktemp -d "$root/.ip-moat-test.XXXXXX")"
 trap 'rm -rf -- "$fixture"' EXIT

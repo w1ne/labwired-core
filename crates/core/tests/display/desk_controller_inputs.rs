@@ -14,11 +14,12 @@ use labwired_config::{
 };
 use labwired_core::bus::SystemBus;
 use labwired_core::cpu::Avr;
-use labwired_core::peripherals::components::button::{Button, CHANNELS};
 use labwired_core::peripherals::components::declarative_analog::DeclarativeAnalogKit;
 use labwired_core::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
 use labwired_core::sim_input::SimInput;
 use labwired_core::Machine;
+
+use super::legacy_contact::{LegacyContact, CHANNELS};
 
 fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -182,6 +183,152 @@ fn acs712_ratiometric_transfer_matches_datasheet_across_the_signed_range() {
     }
 }
 
+fn board_button_manifest(active_high: bool, channel: Option<&str>) -> SystemManifest {
+    SystemManifest::from_yaml(&format!(
+        "name: board-button\nchip: atmega328p\nwalk_deleted: true\nboard_io:\n  - \
+         {{id: btn_d2, kind: button, signal: input, peripheral: portd, pin: 2, \
+         active_high: {active_high}, channel: {channel}}}",
+        channel = channel.unwrap_or("null"),
+    ))
+    .unwrap()
+}
+
+fn board_button_level(bus: &SystemBus) -> bool {
+    let port = bus.find_peripheral_index_by_name("portd").unwrap();
+    bus.peripherals[port].dev.read_gpio_input(2).unwrap()
+}
+
+#[test]
+fn board_io_button_starts_released_and_presses_with_both_polarities() {
+    for active_high in [false, true] {
+        let mut bus = build_bus(&board_button_manifest(active_high, None)).unwrap();
+        assert_eq!(board_button_level(&bus), !active_high);
+        for (value, expected) in [(1.0, active_high), (0.49, !active_high), (0.5, active_high)] {
+            bus.set_input(Some("btn_d2"), "pressed", value).unwrap();
+            assert_eq!(board_button_level(&bus), expected);
+        }
+        assert!(bus.set_input(Some("btn_d2"), "pressed", 1.1).is_err());
+        assert_eq!(board_button_level(&bus), active_high);
+    }
+}
+
+#[test]
+fn board_io_button_exposes_only_its_named_channel() {
+    let mut bus = build_bus(&board_button_manifest(false, Some("obstacle"))).unwrap();
+    assert_eq!(
+        bus.list_inputs(),
+        vec![("btn_d2".into(), CHANNELS[1].clone())]
+    );
+    assert!(board_button_level(&bus));
+    bus.set_input(Some("btn_d2"), "obstacle", 1.0).unwrap();
+    assert!(!board_button_level(&bus));
+    assert_eq!(
+        bus.set_input(Some("btn_d2"), "pressed", 0.0)
+            .unwrap_err()
+            .to_string(),
+        "no attached input device exposes channel 'btn_d2/pressed'"
+    );
+    assert!(!board_button_level(&bus));
+    bus.set_input(Some("btn_d2"), "obstacle", 0.0).unwrap();
+    assert!(board_button_level(&bus));
+}
+
+#[test]
+fn board_io_button_without_a_channel_exposes_pressed_only() {
+    // Parity with the pre-V3 `Button`: a binding that names no channel answers
+    // to `pressed` and nothing else, so a plain button cannot be driven as an
+    // obstacle or field sensor just because one descriptor serves them all.
+    let mut bus = build_bus(&board_button_manifest(false, None)).unwrap();
+    assert_eq!(
+        bus.list_inputs(),
+        vec![("btn_d2".to_string(), CHANNELS[0].clone())]
+    );
+    for (value, level) in [(1.0, false), (0.0, true), (1.0, false)] {
+        bus.set_input(Some("btn_d2"), "pressed", value).unwrap();
+        assert_eq!(board_button_level(&bus), level, "pressed={value}");
+    }
+    assert_eq!(
+        bus.set_input(Some("btn_d2"), "obstacle", 1.0)
+            .unwrap_err()
+            .to_string(),
+        "no attached input device exposes channel 'btn_d2/obstacle'"
+    );
+}
+
+#[test]
+fn board_io_button_rejects_unknown_stimulus_channels() {
+    let mut bus = build_bus(&board_button_manifest(false, None)).unwrap();
+    assert_eq!(
+        bus.set_input(Some("btn_d2"), "bogus", 1.0)
+            .unwrap_err()
+            .to_string(),
+        "no attached input device exposes channel 'btn_d2/bogus'"
+    );
+}
+
+#[test]
+fn board_io_button_with_an_unknown_channel_falls_back_to_pressed() {
+    // The deleted `Button` resolved an unrecognised channel name to `pressed`
+    // rather than minting a channel nobody can drive — attach must not fail the
+    // whole board over a stale canvas label.
+    let mut bus = build_bus(&board_button_manifest(false, Some("bogus"))).unwrap();
+    assert_eq!(
+        bus.list_inputs(),
+        vec![("btn_d2".to_string(), CHANNELS[0].clone())]
+    );
+    assert!(board_button_level(&bus));
+    bus.set_input(Some("btn_d2"), "pressed", 1.0).unwrap();
+    assert!(!board_button_level(&bus));
+}
+
+#[test]
+fn board_io_button_attaches_to_a_descriptor_that_renames_its_output_role() {
+    // Attach proves acceptance with the generic initializer, so a pack may name
+    // its output `CONTACT` instead of `SIG` and still reach the binding's pad.
+    let yaml = labwired_config::embedded_device_yaml("pushbutton")
+        .unwrap()
+        .replace("SIG", "CONTACT");
+    let mut renamed = DeviceDescriptor::from_yaml(&yaml).unwrap();
+    assert_eq!(renamed.behavior.outputs, ["CONTACT"]);
+    renamed.schema = Some(PART_PACK_SCHEMA.into());
+    renamed.overrides = Some(renamed.r#type.clone());
+    let mut manifest = board_button_manifest(false, None);
+    manifest.parts.push(PartPack::Inline(Box::new(renamed)));
+    let mut bus = build_bus(&manifest).unwrap();
+    assert!(board_button_level(&bus), "released contact models the pull");
+    for (value, level) in [(1.0, false), (0.0, true)] {
+        bus.set_input(Some("btn_d2"), "pressed", value).unwrap();
+        assert_eq!(board_button_level(&bus), level, "pressed={value}");
+    }
+}
+
+#[test]
+fn push_button_placed_as_a_device_drives_its_own_pad() {
+    // The board_io `kind: button` binding is not the only way in: a system.yaml
+    // can attach the same descriptor directly, and it must still reach the pad
+    // the config names.
+    let mut rig = Rig::new(
+        "  - id: start\n    type: pushbutton\n    connection: gpio\n    config: {pin: PD4, active_high: false}\n",
+    );
+    let portd = rig
+        .machine
+        .bus
+        .find_peripheral_index_by_name("portd")
+        .unwrap();
+    let level = |bus: &SystemBus| bus.peripherals[portd].dev.read_gpio_input(4).unwrap();
+    assert!(level(&rig.machine.bus));
+    rig.machine
+        .bus
+        .set_input(Some("start"), "pressed", 1.0)
+        .unwrap();
+    assert!(!level(&rig.machine.bus));
+    rig.machine
+        .bus
+        .set_input(Some("start"), "pressed", 0.0)
+        .unwrap();
+    assert!(level(&rig.machine.bus));
+}
+
 #[test]
 fn limit_switch_no_nc_share_one_press_and_reach_the_sketch() {
     let mut rig = Rig::new("  - id: upper\n    type: limit-switch\n    connection: gpio\n    config: {no_pin: PD2, nc_pin: PD3, common_high: false}\n");
@@ -295,7 +442,7 @@ fn limit_switch_first_stimulus_redrives_the_pad_once_after_polling() {
     );
 }
 
-// The deleted kit attached this same Button, with NO first when both were
+// The deleted kit attached the contact with NO first when both were
 // present. Run it on a separate MCU bus to compare real pad readback.
 fn legacy_switch(contacts: &[(&str, bool)]) -> SystemBus {
     let mut bus = bus("  []\n");
@@ -306,7 +453,7 @@ fn legacy_switch(contacts: &[(&str, bool)]) -> SystemBus {
 fn attach_legacy_switch(bus: &mut SystemBus, contacts: &[(&str, bool)]) {
     let &(first_pin, first_polarity) = contacts.first().unwrap();
     let first = SystemBus::resolve_pin_idr_pub(bus, first_pin).unwrap();
-    let mut button = Button::new("stop".into(), first, first_polarity);
+    let mut button = LegacyContact::new("stop".into(), first, first_polarity);
     for &(pin, active_high) in &contacts[1..] {
         button.add_contact(
             SystemBus::resolve_pin_idr_pub(bus, pin).unwrap(),

@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: MIT
+# Generic passive contact. The open contact reads the opposing pull.
+type: pushbutton
+behavior:
+  primitive: gpio_device
+  passive: true
+  output_update: final_level
+  redrive_on_first_input: pressed
+  outputs: [SIG]
+  output_pins: {SIG: pin}
+  vars: {active_high: 0}
+  config_bool_vars: {active_high: active_high}
+  rules:
+    - on: start
+      do:
+        - {set_input: pressed, value: 0}
+        - {pin: SIG, level: "!(input(pressed) ^ var(active_high))"}
+    - {on: {input: pressed}, do: [{pin: SIG, level: "!(input(pressed) ^ var(active_high))"}]}
+    - {on: {input: obstacle}, do: [{pin: SIG, level: "!(input(obstacle) ^ var(active_high))"}]}
+    - {on: {input: field}, do: [{pin: SIG, level: "!(input(field) ^ var(active_high))"}]}
+    - {on: {input: vibration}, do: [{pin: SIG, level: "!(input(vibration) ^ var(active_high))"}]}
+    - {on: {input: motion}, do: [{pin: SIG, level: "!(input(motion) ^ var(active_high))"}]}
+    - {on: {input: touch}, do: [{pin: SIG, level: "!(input(touch) ^ var(active_high))"}]}
+
+metadata:
+  label: "Push Button"
+  summary: "Passive momentary contact on one shared GPIO pad."
+  detail: >-
+    The released level models the pull resistor. Contact bounce is not modeled.
+    All channels drive the same pad, and the last applied channel sets its level.
+  category: gpio
+  explicit_input_defaults: true
+  config_keys:
+    - {name: pin, ty: str, doc: "MCU input connected to SIG."}
+    - {name: active_high, ty: bool, doc: "false = contact to GND with pull-up (reads LOW when pressed); true = contact to VCC with pull-down."}
+  inputs:
+    - {key: pressed, label: Pressed, unit: bool, min: 0, max: 1}
+    - {key: obstacle, label: Obstacle detected, unit: bool, min: 0, max: 1}
+    - {key: field, label: Magnetic field, unit: bool, min: 0, max: 1}
+    - {key: vibration, label: Vibration, unit: bool, min: 0, max: 1}
+    - {key: motion, label: Motion detected, unit: bool, min: 0, max: 1}
+    - {key: touch, label: Touched, unit: bool, min: 0, max: 1}
