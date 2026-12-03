@@ -259,6 +259,134 @@ assertions:
 }
 
 #[test]
+fn unfinished_mixed_can_round_is_inconclusive() {
+    let dir = unique_dir("unfinished-can-round");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let sender = root.join("crates/cli/tests/fixtures/can-fd-halt/sender.elf");
+    let receiver = root.join("crates/cli/tests/fixtures/can-fd-halt/receiver.elf");
+    let write_environment = |sender: &Path| {
+        std::fs::write(
+            dir.join("can.yaml"),
+            format!(
+                r#"schema_version: "1.0"
+name: mixed-can
+nodes:
+  - id: sender
+    system: "{system}"
+    firmware: "{sender}"
+  - id: receiver
+    system: "{system}"
+    firmware: "{receiver}"
+interconnects:
+  - type: can_bus
+    nodes: [sender, receiver]
+    config:
+      id: test-bus
+      peripheral: fdcan1
+  - type: egress
+    nodes: [sender]
+    config:
+      uart: uart2
+      url: "127.0.0.1:9"
+"#,
+                system = system.display(),
+                sender = sender.display(),
+                receiver = receiver.display(),
+            ),
+        )
+        .unwrap();
+    };
+    write_environment(&sender);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 1
+assertions:
+  - memory_value:
+      node: sender
+      address: 0x4000a4c8
+      expected_value: 1
+      size: 32
+      mask: 1
+  - memory_value:
+      node: receiver
+      address: 0x4000a490
+      expected_value: 0
+      size: 32
+      mask: 0x7f
+"#,
+        &[],
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], "error");
+    assert!(result["assertions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|a| a["passed"] == true));
+    assert_eq!(result["can_buses"][0]["halted_on_unsupported_fd"], false);
+    assert_eq!(result["can_buses"][0]["now_ps"], 0);
+    let message = result["message"].as_str().unwrap();
+    assert!(message.contains("CAN round unfinished"), "{message}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains(message));
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(snapshot["status"], "error");
+    let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+    assert!(
+        junit.contains("<error") && junit.contains("CAN round unfinished"),
+        "{junit}"
+    );
+
+    // The same mixed topology can still pass when the round completes. An
+    // initially passing assertion must not stop it on the first slice.
+    write_environment(&receiver);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 1000
+  stop_when_assertions_pass: true
+  stop_when_assertions_pass_settle_steps: 0
+assertions:
+  - memory_value:
+      node: receiver
+      address: 0x4000a490
+      expected_value: 0
+      size: 32
+      mask: 0x7f
+"#,
+        &[],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], "pass");
+    assert_eq!(result["stop_reason"], "assertions_passed");
+    assert!(result["steps_executed"].as_u64().unwrap() > 1);
+    assert!(result["can_buses"][0]["now_ps"].as_u64().unwrap() > 0);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn environment_observations_keep_revision_and_unknown_gpio() {
     let dir = unique_dir("world-evidence");
     write_two_node_environment(&dir);

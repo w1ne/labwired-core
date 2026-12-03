@@ -580,7 +580,9 @@ fn run_world(
                 assertions_first_passed_at = None;
             }
             if let Some(first) = assertions_first_passed_at {
-                if rounds.saturating_sub(first) >= limits.stop_when_assertions_pass_settle_steps {
+                if rounds.saturating_sub(first) >= limits.stop_when_assertions_pass_settle_steps
+                    && !world.can_round_unresolved()
+                {
                     stop_reason = StopReason::AssertionsPassed;
                     break;
                 }
@@ -593,6 +595,7 @@ fn run_world(
     let uart_bytes = total_uart_bytes(uart_sinks);
     let assertions = evaluate_assertions(&script.assertions, world, uart_sinks);
     let can_buses = world.can_bus_reports();
+    let can_round_unresolved = world.can_round_unresolved();
     let halted_buses: Vec<_> = can_buses
         .iter()
         .filter(|bus| bus.halted_on_unsupported_fd)
@@ -609,6 +612,14 @@ fn run_world(
             None => diagnostic,
         });
     }
+    if can_round_unresolved {
+        let diagnostic = "inconclusive environment: timed CAN round unfinished; controller requests have not been resolved";
+        eprintln!("error: {diagnostic}");
+        message = Some(match message {
+            Some(existing) => format!("{existing}; {diagnostic}"),
+            None => diagnostic.to_string(),
+        });
+    }
     let all_assertions_passed = assertions.iter().all(|assertion| assertion.passed);
     let safety_stop_requires_failure = matches!(
         stop_reason,
@@ -621,7 +632,7 @@ fn run_world(
     // the ones its execution model cannot observe — a world node has no
     // `simctl` verdict, no stimulus rejection and no fault gate.
     let verdict = crate::verdict::RunFacts {
-        model_inconclusive: !halted_buses.is_empty(),
+        model_inconclusive: !halted_buses.is_empty() || can_round_unresolved,
         assertions_failed: !all_assertions_passed,
         unexpected_safety_stop: safety_stop_requires_failure,
         unrescued_runtime_error: runtime_error,

@@ -335,6 +335,11 @@ bus traffic is unresolved. A fresh world is required to resume that bus.
 An environment test that observes this halt has an inconclusive model result:
 it returns status `error` and a nonzero exit code, even if its assertions pass.
 The result message identifies the halted bus or buses.
+If execution stops during a timed CAN round, controller requests from that
+round have not been resolved. The environment result is inconclusive (status
+`error` and a nonzero exit), even when its assertions pass. Assertion-based
+early completion waits for the current timed CAN round to resolve, subject to
+the configured run limits.
 Frame `dlc` values are derived from the modeled payload length; the original
 classic transmit-element DLC is not preserved when it is greater than eight.
 `timing_approximate` also marks error and arbitration-loss attempts, whose
