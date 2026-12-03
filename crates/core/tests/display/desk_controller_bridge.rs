@@ -70,6 +70,13 @@ fn effort(bus: &SystemBus) -> f32 {
     bus.observed_of::<HBridgeMotor>().next().unwrap().effort()
 }
 
+fn average_effort(bus: &SystemBus) -> f32 {
+    bus.observed_of::<HBridgeMotor>()
+        .next()
+        .unwrap()
+        .average_effort_at(bus.current_cycle())
+}
+
 fn run_motor(bus: &mut SystemBus, start: u64, cycles: u64) {
     for cycle in (start..start + cycles).step_by(1000) {
         bus.set_current_cycle(cycle);
@@ -151,6 +158,11 @@ fn arduino_timer0_pwm_reaches_the_bts_observer_and_physical_motor() {
     assert!(
         drive && stopped,
         "the observer must see both phases of analogWrite(5,128)"
+    );
+    let average = average_effort(&machine.bus);
+    assert!(
+        (average - 129.0 / 256.0).abs() < 0.01,
+        "analogWrite(5,128) is a 129/256 Timer0 duty, got average effort {average}"
     );
     let motor = &machine.bus.motor_snapshots()[0];
     assert!(
@@ -258,6 +270,11 @@ external_devices:
         "the observer must see autonomous AF edges"
     );
     assert!(machine.bus.motor_snapshots()[0].speed_rpm > 0.0);
+    let average = average_effort(&machine.bus);
+    assert!(
+        (average - 0.25).abs() < 0.01,
+        "CCR1 25/100 on RPWM, got average effort {average}"
+    );
 
     machine.bus.write_u32(0x4000_0034, 0).unwrap();
     machine.bus.write_u32(0x4000_0038, 75).unwrap(); // reverse on the other PWM input
@@ -268,6 +285,11 @@ external_devices:
         saw_reverse |= bus.motor_snapshots()[0].control_state == "reverse" && effort(bus) == -1.0;
     }
     assert!(saw_reverse, "LPWM must reach both the observer and plant");
+    let average = average_effort(&machine.bus);
+    assert!(
+        (average + 0.75).abs() < 0.01,
+        "CCR2 75/100 on LPWM, got average effort {average}"
+    );
 
     machine.bus.write_u32(0x4000_0020, 0).unwrap(); // disable both channel outputs
     machine.bus.write_u32(0x4000_0000, 0).unwrap();
@@ -279,6 +301,12 @@ external_devices:
         "a released AF pad cannot use stale ODR"
     );
     assert_eq!(machine.bus.motor_snapshots()[0].control_state, "brake");
+    // Once the stopped PWM is stale the average is the held level, not the
+    // last measured duty.
+    for _ in 0..1000 {
+        machine.run(Some(1)).unwrap();
+    }
+    assert_eq!(average_effort(&machine.bus), 0.0);
 
     // A high enable latch also stops driving once its pin becomes an input.
     machine.bus.write_u32(0x4001_0800, 0x4444_34bb).unwrap();
