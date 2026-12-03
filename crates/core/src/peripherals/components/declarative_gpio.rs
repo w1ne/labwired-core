@@ -60,8 +60,15 @@ pub struct BoundPin {
 }
 
 impl BoundPin {
-    fn drive(&self, pins: &mut dyn DevicePins, level: bool, write_idr: bool) -> bool {
-        let accepted = pins.drive_input_bit(self.addr, self.bit, level);
+    fn drive(
+        &self,
+        pins: &mut dyn DevicePins,
+        driver: &str,
+        level: bool,
+        write_idr: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        let accepted = pins.present_pad_bit(self.addr, self.bit, driver, level, strength);
         if write_idr {
             pins.drive_idr_bit(self.addr, self.bit, level);
         }
@@ -154,6 +161,9 @@ pub struct DeclarativeGpioDevice {
     powered: bool,
     /// Passive contacts act on the external pad, never through an MMIO write.
     passive: bool,
+    /// Per driven role, the level this part presents while unactuated — see
+    /// [`Self::claim_strength`]. Captured from the `Start` pass.
+    rest_levels: BTreeMap<String, bool>,
     /// Output-register addresses this device must be serviced on SYNCHRONOUSLY,
     /// from the MMIO write hook rather than the peripheral tick. Non-empty when
     /// a rule listens for a pin EDGE — see
@@ -240,6 +250,7 @@ impl DeclarativeGpioDevice {
             descriptor_type: descriptor.r#type.clone(),
             powered: true,
             passive: descriptor.behavior.passive,
+            rest_levels: BTreeMap::new(),
             artifact,
             tm1637_trace,
             listens_for_pin_sets,
@@ -445,11 +456,34 @@ impl DeclarativeGpioDevice {
             return true;
         }
         let legacy_idr_write = allow_legacy_idr_write && !self.passive;
-        let accepted = self.driven[i].drive(pins, level, legacy_idr_write);
+        let strength = self.claim_strength(role, level);
+        let accepted = self.driven[i].drive(pins, &self.id, level, legacy_idr_write, strength);
         if accepted || legacy_idr_write {
             self.last_driven[i] = Some(level);
         }
         accepted
+    }
+
+    /// The strength with which this part claims `level` on `role`.
+    ///
+    /// A part with an output stage forces every level it drives
+    /// ([`DriveStrength::Hard`]). A passive part (`passive: true`) is a
+    /// two-terminal contact with no drive of its own, so only one of its two
+    /// levels is a real connection to a rail; the other is the level it presents
+    /// while unactuated, which models the harness pull and must yield to any
+    /// closed contact sharing the pad.
+    ///
+    /// Which is which is derived from the behaviour model, never from the part:
+    /// a descriptor's `Start` rules describe the unactuated state (both contact
+    /// packs state the actuator always starts released, independently of
+    /// placement values), so the level a role presents out of that pass is its
+    /// resting claim. See `rest_levels`.
+    fn claim_strength(&self, role: &str, level: bool) -> crate::pins::DriveStrength {
+        if self.passive && self.rest_levels.get(role) == Some(&level) {
+            crate::pins::DriveStrength::Resting
+        } else {
+            crate::pins::DriveStrength::Hard
+        }
     }
 
     pub(crate) fn seed_config_bools(
@@ -484,6 +518,17 @@ impl DeclarativeGpioDevice {
                 "gpio_device '{}' output '{role}' could not be driven as a GPIO input",
                 self.id,
             );
+        }
+        // A passive part presents its unactuated level for the rest of the run
+        // until a stimulus closes it; that level is its resting claim, the one
+        // another closed contact on the same pad overrides. See `claim_strength`.
+        if self.passive {
+            self.rest_levels = self
+                .driven
+                .iter()
+                .zip(&self.last_driven)
+                .filter_map(|(pin, level)| level.map(|level| (pin.role.clone(), level)))
+                .collect();
         }
         Ok(())
     }
@@ -789,7 +834,8 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         // Reassert delivered levels without sampling pins or advancing the clock.
         for (pin, level) in self.driven.iter().zip(&self.last_driven) {
             if let Some(level) = *level {
-                pin.drive(pins, level, !self.passive);
+                let strength = self.claim_strength(&pin.role, level);
+                pin.drive(pins, &self.id, level, !self.passive, strength);
             }
         }
     }

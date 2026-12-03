@@ -1784,6 +1784,29 @@ Three more were looked at in the register-shell round that ported `vl53l1x`,
   with `passive: true` ignores `config.powered` and drives the external pad
   through the GPIO port.
 
+  A pad may carry more than one external driver: two contacts on one input, a
+  button parallelled with a limit switch. The pad's level is therefore a
+  function of the claims on it, not of the order devices are serviced. Each
+  device claims a level at a strength derived from the behaviour model, never
+  from its name:
+
+  - A part with an output stage claims `hard` at every level it drives — it is
+    a connection to a rail.
+  - A `passive: true` part is a two-terminal contact with no drive of its own.
+    The level its `on: start` rules present is its *unactuated* level (every
+    contact pack states the actuator starts released), so that one level is
+    claimed at `resting` — the harness pull — and its opposite, the level a
+    stimulus drives, is claimed `hard`.
+
+  A `hard` claim beats any number of `resting` claims, so a released contact
+  never takes the pad back from a closed one. Two `hard` claims that agree are
+  not a conflict; two that disagree are a short: the pad keeps the level it had
+  and the conflict is reported through the arbiter's contention list instead of
+  being decided by service order. A contact that releases re-presents its
+  unactuated level as a `resting` claim, and withdrawing a claim entirely
+  ([`release`]) hands the pad back to the remaining claims; the last claim to
+  leave releases the pad.
+
   `redrive_on_first_input` opts into a one-time GPIO output reassertion. The
   named channel can request it directly. A successful bus-device stimulus
   can also reassert previously delivered levels on another device. Pending

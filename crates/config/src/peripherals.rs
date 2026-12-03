@@ -2650,6 +2650,12 @@ pub struct DeviceBehavior {
     pub config_bool_vars: BTreeMap<String, String>,
     /// Passive GPIO parts remain active without a module supply and drive only
     /// the external GPIO pad, without writing the MCU's input register.
+    ///
+    /// A passive part's [`rules`](Self::rules) `start` pass describes its
+    /// unactuated state, so the level a passive role presents there is claimed
+    /// as a resting (harness-pull) level and its opposite as a hard one — see
+    /// `crate::pins::DriveStrength` and `docs/part-packs.md`. That is what lets
+    /// two passive contacts share one pad deterministically.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub passive: bool,
     /// Message framing for a command-shell part (see [`FrameSpec`]).

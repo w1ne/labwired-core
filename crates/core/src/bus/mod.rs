@@ -686,6 +686,9 @@ pub struct SystemBus {
     /// assigned when the port is attached (`rebuild_peripheral_ranges`). Edge
     /// sinks are addressed by it; `None` for everything else.
     pub(crate) pin_port_ids: Vec<Option<crate::pins::PortId>>,
+    /// The claims of every externally-driven part on a pad, for the pads where
+    /// more than one part can drive. See [`crate::pins::SharedPads`].
+    pub(crate) shared_pads: crate::pins::SharedPads,
     /// Cached index of the "rcc" peripheral, if one is registered. Recomputed in
     /// `rebuild_peripheral_ranges` (same staleness contract as `dport_idx`). Lets
     /// the clock-gate check on the hot read/write path resolve the RCC peripheral
