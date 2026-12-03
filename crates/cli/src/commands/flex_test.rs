@@ -398,15 +398,19 @@ pub(crate) fn run_flex_test(
         result,
         mut runtime,
     } = match inputs {
-        Ok((manifest, firmware)) => {
+        Ok((source, firmware)) => {
             let prepared = (|| -> Result<String, String> {
-                let mut manifest = serde_yaml::from_str::<labwired_config::FlexManifest>(&manifest)
+                let mut manifest = serde_yaml::from_str::<labwired_config::FlexManifest>(&source)
                     .map_err(|error| {
-                        format!("failed to parse Flex manifest {flex_path:?}: {error}")
-                    })?;
+                    format!("failed to parse Flex manifest {flex_path:?}: {error}")
+                })?;
                 part_packs
                     .add_to_flex_manifest(&mut manifest)
                     .map_err(|error| format!("invalid plugin part packs: {error:#}"))?;
+                // With no plugin content, the run report should pin the input file's bytes.
+                if part_packs.is_empty() {
+                    return Ok(source);
+                }
                 serde_yaml::to_string(&manifest).map_err(|error| {
                     format!("failed to serialize Flex manifest with plugin packs: {error}")
                 })
