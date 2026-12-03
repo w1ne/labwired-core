@@ -15,6 +15,7 @@ Claims, evidence, and what is explicitly **not** claimed yet.
 | CAS `Switches` / `ButtonsStatus` levels | smoke-tested | `sw=0000000f btn=0000000f` (released active-low inputs read high) |
 | CAS `ButtonsPending` W1C + `ButtonsEnabled` | smoke-tested | `pend=00000000 en=0000000f` after the clear/enable sequence |
 | board_io bindings (4 LEDs, 4 switches, 4 buttons) | wired | attached at bus build; the button attach proves the driven level with `read_gpio_input` |
+| LD4 indicator and SW0 slide-switch circuit | co-simulated | `cosim_arty_litex_analog` checks the LED load line and the solved SW0 voltage against the CAS switch bit |
 | Determinism (same inputs → same output) | smoke-tested | two runs, identical UART streams (`diff` clean) |
 | Instruction support for this firmware | audited | `unsupported_instruction_audit.sh`: 200,000 instructions, 0 unsupported |
 | Button press → pending/IRQ path under stimulus | **not exercised by the CLI smoke** | modelled and unit-tested (`active_low` press edge latches; `ButtonsEnabled` gates the level); a session-driven stimulus is a follow-up |
@@ -60,6 +61,20 @@ cargo build -p firmware-arty-litex-smoke --release --target riscv32im-unknown-no
 cargo test -p labwired-core --lib litex_control_status     # 6 passed
 cargo test -p labwired-core --test gates firmware_survival::test_arty_litex_smoke_survival
 ```
+
+## Mixed-signal co-simulation
+
+```bash
+cargo test -p labwired-core --test analog cosim_arty_litex_analog
+```
+
+The test checks the LD4 and SW0 circuits from schematic sheets 1 and 2, using
+the Artix-7 LVCMOS33 thresholds for the firmware-visible SW0 register bit.
+It sweeps the switch source through both thresholds and checks that the
+modeled input retains its previous level between them.
+The LED junction uses a generic approximation. XADC coverage is still open.
+[Arty A7 E.2 schematic](https://digilent.com/reference/_media/programmable-logic/arty-a7/arty-a7-e2-sch.pdf),
+[Artix-7 DS181](https://docs.amd.com/v/u/en-US/ds181_Artix_7_Data_Sheet).
 
 ## Notes
 

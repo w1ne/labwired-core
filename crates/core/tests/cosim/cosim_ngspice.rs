@@ -532,6 +532,8 @@ fn native_host_ignores_modules_in_its_working_directory() {
     let spec = NgspiceModelSpec::from_config(&rc_model("./rc.cir", 1000), &dir)
         .unwrap()
         .host_json();
+    let step = r#"{"time_ns": 1000, "dt_ns": 1000, "inputs": {"gpio": true}}"#;
+    let frames = format!("{spec}\n{step}\n");
     let run = |args: &[&str]| {
         let mut child = Command::new(NATIVE_HOST_PROGRAM)
             .args(args)
@@ -545,12 +547,12 @@ fn native_host_ignores_modules_in_its_working_directory() {
             .stdin
             .take()
             .unwrap()
-            .write_all(b"{\"time_ns\": 1000, \"dt_ns\": 1000, \"inputs\": {\"gpio\": true}}\n")
+            .write_all(frames.as_bytes())
             .unwrap();
         child.wait_with_output().unwrap()
     };
 
-    let isolated = run(&native_host_args(&spec));
+    let isolated = run(&native_host_args("-"));
     let stdout = String::from_utf8_lossy(&isolated.stdout);
     assert!(
         isolated.status.success() && stdout.contains("\"outputs\""),
@@ -559,7 +561,7 @@ fn native_host_ignores_modules_in_its_working_directory() {
     );
     assert!(!marker.exists(), "the isolated host imported the poison");
 
-    let open = run(&native_host_args(&spec)[1..]);
+    let open = run(&native_host_args("-")[1..]);
     assert!(!open.status.success(), "without -I the poison must load");
     assert!(marker.exists(), "without -I the poison must load");
 }

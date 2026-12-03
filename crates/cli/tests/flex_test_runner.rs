@@ -223,10 +223,29 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         assert_eq!(result["traces"]["analog_samples"], 81);
 
         // The existing exporters carry the named ports and nanoseconds.
-        let vcd = std::fs::read_to_string(&vcd).expect("digital VCD");
-        assert!(vcd.contains("$timescale 1 ns $end"));
-        assert!(vcd.contains("user_led_state") && vcd.contains("user_led_drive"));
-        assert_eq!(vcd.contains("#4001000"), case == "bright");
+        let vcd_text = std::fs::read_to_string(&vcd).expect("digital VCD");
+        assert!(vcd_text.contains("$timescale 1 ns $end"));
+        assert!(vcd_text.contains("user_led_state") && vcd_text.contains("user_led_drive"));
+        assert_eq!(vcd_text.contains("#4001000"), case == "bright");
+        // Without a drop, every channel keeps the level it had at t=0 and the
+        // file carries no gap comment.
+        assert!(!vcd_text.contains("edges dropped"), "{vcd_text}");
+        let mut parser =
+            vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+        parser.parse_header().unwrap();
+        let mut time_ns = 0;
+        let mut known_at_zero = 0;
+        for command in parser {
+            match command.unwrap() {
+                vcd::Command::Timestamp(time) => time_ns = time,
+                vcd::Command::ChangeScalar(_, value) if time_ns == 0 => {
+                    assert_ne!(value, vcd::Value::X, "{case} starts unknown at t=0");
+                    known_at_zero += 1;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(known_at_zero, 2, "{case} t=0 initial levels");
         let csv = std::fs::read_to_string(&csv).expect("analog CSV");
         assert_eq!(
             csv.lines().next(),
@@ -234,6 +253,54 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
             "analog CSV header"
         );
         assert_eq!(csv.lines().count(), 82);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn evidence_export_errors_fail_the_command_and_keep_available_artifacts() {
+    let script = fixture().join("test-bright.yaml");
+    for (blocked, expected_error) in [
+        ("analog.csv", "failed to write analog trace"),
+        ("digital.vcd", "failed to write digital VCD"),
+        ("flex-trace.json", "failed to write Flex artifact"),
+        ("result.json", "failed to write Flex artifact"),
+        ("junit.xml", "failed to write Flex JUnit"),
+    ] {
+        let dir = unique_dir("evidence-export");
+        std::fs::create_dir(dir.join(blocked)).expect("block one artifact destination");
+        let analog = dir.join("analog.csv");
+        let digital = dir.join("digital.vcd");
+        let output = run(
+            &script,
+            &dir,
+            &[
+                "--analog-trace",
+                analog.to_str().unwrap(),
+                "--vcd",
+                digital.to_str().unwrap(),
+            ],
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(3), "{blocked}: {stderr}");
+        assert!(stderr.contains(expected_error), "{stderr}");
+        assert!(stderr.contains(blocked), "{stderr}");
+        if blocked != "result.json" {
+            let result = read_result(&dir);
+            assert_eq!(result["status"], "pass");
+            assert_eq!(result["entry_result"], 2974);
+        }
+        for path in [
+            "analog.csv",
+            "digital.vcd",
+            "flex-trace.json",
+            "result.json",
+            "junit.xml",
+        ] {
+            if path != blocked {
+                assert!(dir.join(path).is_file(), "missing {path} after {blocked}");
+            }
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }
@@ -1059,7 +1126,8 @@ fn edge_assertions_stay_exact_after_the_logic_capture_overflows() {
         ),
     )
     .expect("write script");
-    let output = run(&script, &dir, &[]);
+    let vcd = dir.join("digital.vcd");
+    let output = run(&script, &dir, &["--vcd", vcd.to_str().unwrap()]);
     assert_eq!(
         output.status.code(),
         Some(1),
@@ -1097,6 +1165,61 @@ fn edge_assertions_stay_exact_after_the_logic_capture_overflows() {
     let trace = json(&dir.join("flex-trace.json"));
     assert_eq!(trace["digital"]["dropped"], dropped);
     assert_eq!(trace["digital"]["edges"].as_array().unwrap().len(), 65_536);
+
+    // Load the exported waveform as a viewer would. A channel with a gap
+    // must stay unknown until a retained edge establishes its level again.
+    let mut parser = vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+    let header = parser.parse_header().unwrap();
+    assert_eq!(header.timescale, Some((1, vcd::TimescaleUnit::NS)));
+    let min0 = header.find_var(&["flex", "min0"]).unwrap().code;
+    let buzz = header.find_var(&["flex", "buzz"]).unwrap().code;
+    let mut time_ns = 0;
+    let mut waveform = Vec::new();
+    let mut chirp = Vec::new();
+    for command in parser {
+        match command.unwrap() {
+            vcd::Command::Timestamp(time) => time_ns = time,
+            vcd::Command::ChangeScalar(id, value) if id == min0 => waveform.push((time_ns, value)),
+            vcd::Command::ChangeScalar(id, value) if id == buzz => chirp.push((time_ns, value)),
+            _ => {}
+        }
+    }
+    assert_eq!(waveform[0], (0, vcd::Value::X));
+    // Every chirp edge of `buzz` fell into the dropped prefix. It has no
+    // retained edge to establish a level, so the whole waveform stays
+    // unknown rather than claiming the buzzer held its t=0 level.
+    assert_eq!(chirp, [(0, vcd::Value::X)]);
+    // The file itself states why the trace starts unknown.
+    let text = std::fs::read_to_string(&vcd).unwrap();
+    assert!(
+        text.contains(&format!("{} edges dropped", dropped)),
+        "{text}"
+    );
+    let min0_channel = trace["digital"]["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|channel| {
+            channel["port_names"]
+                .as_array()
+                .unwrap()
+                .contains(&Value::from("min0"))
+        })
+        .unwrap();
+    let retained: Vec<_> = trace["digital"]["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|edge| edge["ch"] == min0_channel["id"])
+        .map(|edge| {
+            (
+                edge["time_ns"].as_u64().unwrap(),
+                vcd::Value::from(edge["value"] == 1),
+            )
+        })
+        .collect();
+    assert!(retained[0].0 > 0);
+    assert_eq!(waveform[1..], retained);
     let _ = std::fs::remove_dir_all(dir);
 }
 

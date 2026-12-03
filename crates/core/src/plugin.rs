@@ -119,6 +119,11 @@ impl PartPackRegistry {
         Self::default()
     }
 
+    /// Whether this registry has any part packs or macro-models to apply.
+    pub fn is_empty(&self) -> bool {
+        self.packs.is_empty() && self.macro_models.is_empty()
+    }
+
     /// Look up a parsed plugin pack by its public type id.
     pub fn resolve_part(&self, type_id: &str) -> Option<&DeviceDescriptor> {
         self.packs.get(type_id)

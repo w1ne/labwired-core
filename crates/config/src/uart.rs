@@ -1362,7 +1362,10 @@ responses:
     #[test]
     fn binary_keys_need_silence_framing_and_declared_names() {
         let e = bad("baud: 9600\nresponses: [{ match: { bytes: \"0x01\" }, respond: x }]");
-        assert!(e.contains("framing: silence"), "{e}");
+        assert!(
+            e.contains("uart.frames.framing") && e.contains("silence"),
+            "binary match must be told which framing it needs: {e}"
+        );
         let e = bad("baud: 9600\nframes: { framing: silence, gap_us: 10 }\nresponses: [{ match: any, respond_bytes: [\"regs(0,1)\"] }]");
         assert!(e.contains("regs"), "{e}");
         let e = bad("baud: 9600\nframes: { framing: silence, gap_us: 10 }\nregs: [{ reg: 0, input: nope }]\nresponses: [{ match: any, respond: x }]");

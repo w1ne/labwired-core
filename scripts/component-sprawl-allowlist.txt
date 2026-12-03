@@ -18,7 +18,6 @@ bg770a/at/sockets.rs
 bmi270_spi.rs
 bt201.rs
 bt201_tests.rs
-button.rs
 can_testers.rs
 cyw43439.rs
 cyw43439_tests.rs

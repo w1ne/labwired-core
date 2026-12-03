@@ -50,6 +50,9 @@ fn every_analog_pin_names_a_real_adc_and_a_real_port() {
     );
 }
 
+const NRF51_AIN_PADS: [u8; 8] = [26, 27, 1, 2, 3, 4, 5, 6];
+const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
+
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
     let mut seen: BTreeMap<(String, u8), String> = BTreeMap::new();
@@ -69,6 +72,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 if !matches!(
                     p.r#type.as_str(),
                     "adc"
+                        | "nrf51_adc"
                         | "nrf52840_saadc"
                         | "avr_adc"
                         | "ra_adc12"
@@ -93,10 +97,16 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
         }
         // Validate BOTH alphaport STM32 pads and Nordic P<port>.<bit>.
         // Numeric labels are only accepted for the actual Nordic ADC IP.
-        let nordic = desc
+        let nordic_ain_pads = desc
             .peripherals
             .iter()
-            .any(|p| &p.id == peripheral && p.r#type == "nrf52840_saadc");
+            .find(|p| &p.id == peripheral)
+            .and_then(|p| match p.r#type.as_str() {
+                "nrf51_adc" => Some(&NRF51_AIN_PADS),
+                "nrf52840_saadc" => Some(&NRF52_AIN_PADS),
+                _ => None,
+            });
+        let nordic = nordic_ain_pads.is_some();
         let avr = desc
             .peripherals
             .iter()
@@ -458,11 +468,9 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                                     "{chip}: {pad} is outside {port}'s {count} pins"
                                 ));
                             }
-                            if nordic
-                                && (port != "gpio0"
-                                    || [2, 3, 4, 5, 28, 29, 30, 31].get(*channel as usize)
-                                        != Some(&bit))
-                            {
+                            if nordic_ain_pads.is_some_and(|pads| {
+                                port != "gpio0" || pads.get(usize::from(*channel)) != Some(&bit)
+                            }) {
                                 problems.push(format!(
                                     "{chip}: {pad} is not Nordic AIN{channel}'s physical pad"
                                 ));
@@ -755,14 +763,19 @@ fn ch32v203_lqfp48_analog_pins_match_the_datasheet() {
 
 #[test]
 fn nordic_analog_pins_match_physical_ain_assignment() {
-    let desc = load("nrf52833");
-    assert_eq!(desc.analog_pins.len(), 8);
-    for (channel, pin) in [2, 3, 4, 5, 28, 29, 30, 31].into_iter().enumerate() {
-        let mapping = &desc.analog_pins[&format!("P0.{pin:02}")];
-        assert_eq!(mapping.peripheral, "saadc");
-        assert_eq!(usize::from(mapping.channel), channel);
+    for (chip, peripheral, pads) in [
+        ("nrf51822", "adc", NRF51_AIN_PADS),
+        ("nrf52833", "saadc", NRF52_AIN_PADS),
+    ] {
+        let desc = load(chip);
+        assert_eq!(desc.analog_pins.len(), pads.len(), "{chip}");
+        for (channel, pin) in pads.into_iter().enumerate() {
+            let mapping = &desc.analog_pins[&format!("P0.{pin:02}")];
+            assert_eq!(mapping.peripheral, peripheral, "{chip}");
+            assert_eq!(usize::from(mapping.channel), channel, "{chip}");
+        }
+        assert!(analog_pin_problems(chip, &desc).is_empty());
     }
-    assert!(analog_pin_problems("nrf52833", &desc).is_empty());
 }
 
 #[test]
