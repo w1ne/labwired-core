@@ -365,7 +365,8 @@ impl DeclarativeGpioDevice {
         for key in keys {
             anyhow::ensure!(
                 self.channels.iter().any(|channel| channel.key == *key),
-                "gpio_device '{}' cannot expose unknown input '{key}'",
+                "gpio_device '{}' (model '{}') cannot expose unknown input '{key}'",
+                self.id,
                 self.descriptor_type
             );
         }
@@ -386,6 +387,12 @@ impl DeclarativeGpioDevice {
 
     /// Seed a measurement slot from a `config:` override, like every other
     /// declarative primitive does.
+    ///
+    /// Seeds are deliberately keyed by every *declared* input, not by the
+    /// exposed subset: rules and placement config legitimately seed channels
+    /// that host discovery must not offer (a contact's closed vocabulary is
+    /// seeded through its own model). `with_exposed_inputs` therefore gates
+    /// host discovery and stimulus only — it is not a write barrier.
     pub fn seed_input(&mut self, key: &str, value: f64) {
         if self.channels.iter().any(|c| c.key == key) {
             let channel = self.channels.iter().find(|c| c.key == key).unwrap();

@@ -1883,7 +1883,8 @@ impl SystemBus {
             // model that cannot accept an external level still drops the button.
             let level = !binding.active_high;
             let now = self.current_cycle;
-            let accepted = device.initialize(self, now).is_ok();
+            let init_error = device.initialize(self, now).err();
+            let accepted = init_error.is_none();
             let reads_back = self.peripherals[idx].dev.read_gpio_input(binding.pin) == Some(level);
             let waits_for_digital_mode = self.peripherals[idx]
                 .dev
@@ -1891,10 +1892,14 @@ impl SystemBus {
                 .is_some_and(|route| route.mode == GpioMode::Analog);
             let landed = accepted && (reads_back || waits_for_digital_mode);
             if !landed {
+                let cause = match &init_error {
+                    Some(err) => format!("; the model rejected its startup drive: {err:#}"),
+                    None => String::new(),
+                };
                 tracing::warn!(
                     "board_io button '{}' on '{}' pin {}: this GPIO model does not reflect an \
-                     externally driven input level, so the button is not attached and cannot be \
-                     driven by a stimulus",
+                     externally driven input level{cause}, so the button is not attached and \
+                     cannot be driven by a stimulus",
                     binding.id,
                     binding.peripheral,
                     binding.pin

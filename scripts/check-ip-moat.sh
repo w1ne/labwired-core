@@ -26,6 +26,11 @@ check_shrinks_vs_base() {
         || { echo "$tag: --base ref '$base' not found (fetch-depth 0?)" >&2; exit 1; }
     git cat-file -e "$base:$list" 2>/dev/null || return 0   # bootstrap PR
     local legacy="crates/core/src/peripherals/components/button.rs"
+    # Every starter migration pins its own reviewed blob, and every admission is
+    # bound to the same cutover (`$legacy` present in the base, gone in the PR),
+    # so an already-admitted starter cannot be reused to smuggle in a second
+    # YAML later. Changing a pin here without a matching legacy deletion showing
+    # up in the diff is a review stop, not a maintenance edit.
     local approved_starter="34a308e288758fcf41de0e3c71376861b750c881"
     declare -A base_set=()
     while IFS= read -r l; do base_set["$l"]=1; done < <(git show "$base:$list" | sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' || true)
