@@ -129,6 +129,7 @@ fn flex_vcd_keeps_the_quiet_end_of_the_capture() {
         let drive = header.find_var(&["flex", "u1_pd6"]).unwrap().code;
         let mut time_ns = None;
         let mut last_drive_ns = None;
+        let mut last_digital_ns = None;
         for command in parser {
             match command.unwrap() {
                 vcd::Command::Timestamp(time) => {
@@ -138,12 +139,21 @@ fn flex_vcd_keeps_the_quiet_end_of_the_capture() {
                     );
                     time_ns = Some(time);
                 }
-                vcd::Command::ChangeScalar(id, _) if id == drive => last_drive_ns = time_ns,
+                vcd::Command::ChangeScalar(id, _) => {
+                    last_digital_ns = time_ns;
+                    if id == drive {
+                        last_drive_ns = time_ns;
+                    }
+                }
                 _ => {}
             }
         }
         assert_eq!(last_drive_ns, Some(if case == "idle" { 0 } else { 1000 }));
         assert!(last_drive_ns.unwrap() < end_ns);
+        assert_eq!(
+            last_digital_ns,
+            Some(if case == "idle" { 0 } else { end_ns })
+        );
         assert_eq!(
             time_ns,
             Some(end_ns),
@@ -293,7 +303,7 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         );
         let mut time_ns = 0;
         let mut known_at_zero = 0;
-        let mut digital_changes = 0;
+        let mut digital_change_times = Vec::new();
         let mut analog_at_zero = 0;
         let mut analog_changes = 0;
         for command in parser {
@@ -303,7 +313,7 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
                     assert_ne!(value, vcd::Value::X, "{case} starts unknown at t=0");
                     known_at_zero += 1;
                 }
-                vcd::Command::ChangeScalar(_, _) => digital_changes += 1,
+                vcd::Command::ChangeScalar(_, _) => digital_change_times.push(time_ns),
                 vcd::Command::ChangeReal(_, value) => {
                     analog_changes += 1;
                     if time_ns == 0 {
@@ -319,7 +329,12 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         }
         assert_eq!(time_ns, result["time_ns"].as_u64().unwrap());
         assert_eq!(known_at_zero, 2, "{case} t=0 initial levels");
-        assert_eq!(digital_changes, edges, "{case} digital changes after t=0");
+        let expected_times: &[u64] = if case == "bright" {
+            &[4_000_000, 4_001_000, 4_001_000, 4_002_000]
+        } else {
+            &[]
+        };
+        assert_eq!(digital_change_times, expected_times, "{case} digital edges");
         assert_eq!(
             analog_at_zero, 1,
             "{case} VCD seeds the operating point of the oscilloscope channel"
