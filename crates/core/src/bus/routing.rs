@@ -319,11 +319,15 @@ impl SystemBus {
         let Some((idx, pad)) = self.resolve_input_pad(addr, bit) else {
             return false;
         };
+        let previous = self.shared_pads.claim((idx, pad), driver);
         let resolution = self
             .shared_pads
             .present((idx, pad), driver, level, strength);
-        self.apply_pad_resolution(idx, pad, resolution);
-        true
+        if self.apply_pad_resolution(idx, pad, resolution) {
+            return true;
+        }
+        self.restore_pad_claim((idx, pad), driver, previous);
+        false
     }
 
     /// Withdraw `driver`'s claim on the pad at `addr`/`bit` and apply the
@@ -334,24 +338,50 @@ impl SystemBus {
         let Some((idx, pad)) = self.resolve_input_pad(addr, bit) else {
             return false;
         };
+        let previous = self.shared_pads.claim((idx, pad), driver);
         let resolution = self.shared_pads.release((idx, pad), driver);
-        self.apply_pad_resolution(idx, pad, resolution);
-        true
+        if self.apply_pad_resolution(idx, pad, resolution) {
+            return true;
+        }
+        self.restore_pad_claim((idx, pad), driver, previous);
+        false
+    }
+
+    /// A rejected physical pad operation must not leave a phantom driver.
+    fn restore_pad_claim(
+        &mut self,
+        pad: (usize, u8),
+        driver: &str,
+        previous: Option<crate::pins::shared_pad::Contribution>,
+    ) {
+        match previous {
+            Some(claim) => {
+                self.shared_pads
+                    .present(pad, driver, claim.level, claim.strength);
+            }
+            None => {
+                self.shared_pads.release(pad, driver);
+            }
+        }
     }
 
     /// Hand the arbitrated answer to the pad's own external seam.
-    fn apply_pad_resolution(&mut self, idx: usize, pad: u8, resolution: crate::pins::Resolution) {
+    fn apply_pad_resolution(
+        &mut self,
+        idx: usize,
+        pad: u8,
+        resolution: crate::pins::Resolution,
+    ) -> bool {
         match resolution {
             crate::pins::Resolution::Drive(level) => {
-                self.set_pad_external(idx, pad, crate::pins::External::Level(level));
+                self.set_peripheral_gpio_input(idx, pad, level)
             }
-            crate::pins::Resolution::Released => {
-                self.set_pad_external(idx, pad, crate::pins::External::Released);
-            }
-            // A short is not a level: leave the pad where it is and let
-            // [`SharedPads::contentions`](crate::pins::SharedPads::contentions)
-            // report it.
-            crate::pins::Resolution::Contended => {}
+            crate::pins::Resolution::Released => self
+                .set_pad_external(idx, pad, crate::pins::External::Released)
+                .is_some(),
+            // Existing accepted claims disagree. Preserve the contention for
+            // reporting; no physical level is asserted by this operation.
+            crate::pins::Resolution::Contended => true,
         }
     }
 
