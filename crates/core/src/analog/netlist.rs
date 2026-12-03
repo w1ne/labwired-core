@@ -1176,31 +1176,37 @@ pub enum RegulatorKind {
 ///                 − VSET − VDO) of line regulation). An adjustable BUCK
 ///                 instead drives a with an error amplifier:
 ///                 AOL/Ra · (VREF − (v(fb) − v(ref))).
-///   dropout:      D  a → hd,  hd = max(DMAX·(v(in) − v(ref)) − VDO, 0)
-///                 (the max: 1 kΩ and a clamp to ground, buffered by an E)
+///   command:      d = clamp(v(a), 0, max(DMAX·(v(in) − v(ref)) − VDO, 0))
+///                 (an exact piecewise-linear voltage source in MNA)
+///   conditioning  D  a → headroom (bounds the internal error amplifier;
+///                 its diode drop does not shift the exact output command)
 ///   current limit D  a → a + K·(ILIM − I(out)),  K = 100 V/A
-///   output:       E  oi = v(ref) + v(a),  then ROUT from oi to out
+///   output:       E  oi = v(ref) + max(d, v(out) − v(ref)), then ROUT to out
+///                 (source-only: the output cannot discharge into the part)
 ///   input:        LDO/LDOADJ: F draws the output current from in into ref
 ///                 (a pass element: I(in) = I(out));
 ///                 BUCK: a power-balance sink draws
-///                 (v(out) − v(ref)) · I(out) / (EFF · max(v(in) − v(ref), 0.1 V))
+///                 max(v(out) − v(ref), 0) · max(I(out), 0)
+///                 / (EFF · max(v(in) − v(ref), 0.1 V))
 ///                 from in into ref.
 ///   quiescent:    IQ from in to ref (IADJ from in out of the adj pin), scaled
-///                 by the set point, so it is IQ while regulating and zero with
-///                 no input.
+///                 by the bounded command (bounded feedback for an adjustable
+///                 BUCK), so it vanishes when there is no positive headroom.
 /// ```
 ///
-/// So `v(out) = min(VSET, DMAX·v(in) − VDO) − ROUT·I(out)` while the output
-/// current is under `ILIM`, and the current is held at `ILIM` past it. The
-/// dropout clamps are the op-amp macro's clamp diode ([`MACRO_CLAMP_DIODE`]),
-/// the current-limit clamp a softer one ([`REGULATOR_LIMIT_DIODE`]): in
-/// dropout the output sits one clamp drop (≈ 8 mV at the set-point node's
-/// 3 µA) above `v(in) − VDO`.
+/// With a passive load below `ILIM`, the output relative to `ref` is the
+/// bounded command minus `ROUT·I(out)`. Past `ILIM`, the current-limit diode
+/// ([`REGULATOR_LIMIT_DIODE`]) holds current within its few-milliamp soft knee.
+/// An unpowered part has zero command and does not sink an externally charged
+/// output; the external circuit discharges its capacitor. This is an explicit
+/// source-only assumption of these averaged models, not a statement that all
+/// physical LDOs or converters block reverse current. The output branch and
+/// input power sink retain their ordinary current/probe sign conventions.
 ///
-/// What it does not model: dropout that grows with load current, ripple and
-/// switching (the buck is averaged: no inductor current, no loop dynamics),
-/// the LM317's minimum load current, thermal shutdown, and reverse current
-/// from the output into the input.
+/// What it does not model: reverse leakage or back-power paths, dropout that
+/// grows with load current, ripple and switching (the buck is averaged: no
+/// inductor current or loop dynamics), the LM317's minimum load current, and
+/// thermal shutdown.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RegulatorModel {
     /// Topology.
@@ -1324,7 +1330,8 @@ pub const REGULATOR_LIMIT_DIODE: DiodeModel = DiodeModel {
 pub const POWER_SINK_VMIN: f64 = 0.1;
 
 /// The averaged buck's input: a current
-/// `(v(op) − v(on)) · I / (eff · max(v(p) − v(n), POWER_SINK_VMIN))` flows from
+/// `max(v(op) − v(on), 0) · max(I, 0)` divided by
+/// `eff · max(v(p) − v(n), POWER_SINK_VMIN)` flows from
 /// `p` through the element to `n`, where `I` is the output current, i.e. minus
 /// the branch current of `control` (an `E` sourcing the output).
 ///
@@ -2003,6 +2010,32 @@ pub struct Vcvs {
     pub cn: NodeRef,
     /// Voltage gain, V/V.
     pub gain: f64,
+    /// Internal regulator constraint. Ordinary netlist `E` sources have none.
+    pub limit: Option<VcvsLimit>,
+}
+
+/// Exact internal voltage constraints used by the averaged regulator models.
+/// Each active piece is affine and is stamped with its analytic Jacobian.
+/// There is no additional netlist syntax or separate solver for these sources.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum VcvsLimit {
+    /// Bound the controlling voltage between zero and available headroom.
+    RegulatorCommand {
+        /// Input pin.
+        input: NodeRef,
+        /// Ground or adjustable-reference pin.
+        reference: NodeRef,
+        /// Maximum duty cycle (one for a linear regulator).
+        dmax: f64,
+        /// Headroom subtracted from the scaled input, volts.
+        vdo: f64,
+    },
+    /// Do not drive below the external output, measured against the source's
+    /// negative terminal. Behind ROUT this prevents reverse output current.
+    SourceOnly {
+        /// External output pin.
+        output: NodeRef,
+    },
 }
 
 /// `G<name> n+ n- nc+ nc- <gm>` — voltage-controlled current source. A current
@@ -2510,6 +2543,7 @@ impl Circuit {
             || !self.mosfets.is_empty()
             || !self.jfets.is_empty()
             || !self.power_sinks.is_empty()
+            || self.vcvs.iter().any(|source| source.limit.is_some())
             || !self.output_current_limits.is_empty()
             || !self.slew_limited_vccs.is_empty()
     }
@@ -3106,6 +3140,7 @@ pub fn parse_netlist(text: &str) -> Result<Circuit, AnalogError> {
                         cp,
                         cn,
                         gain: value,
+                        limit: None,
                     });
                 } else {
                     circuit.vccs.push(Vccs {
@@ -4865,6 +4900,7 @@ impl Lowering<'_> {
             cp,
             cn,
             gain,
+            limit: None,
         });
     }
 
@@ -5365,24 +5401,33 @@ fn lower_regulator(
         }
     }
 
-    // Dropout: a ≤ hd = max(DMAX·(v(in) − v(ref)) − VDO, 0). The max is a
-    // clamp diode holding hf at ground through 1 kΩ when the headroom is
-    // negative; an E buffers it into hd, so the set point's clamp current
-    // never flows through that 1 kΩ.
-    let h0 = lower.node("h0");
-    lower.vcvs("eh", h0, None, input, reference, model.dmax);
-    let h1 = lower.node("h1");
-    lower.voltage("vh", h0, h1, model.vdo);
-    let hf = lower.node("hf");
-    lower.resistor("rh", h1, hf, 1e3);
-    lower.clamp("dhz", None, hf);
+    // Exact headroom bounds have no diode offset at zero input. Keep the
+    // raw setpoint for the current-limit loop, but use its bounded command
+    // for the output and quiescent current.
+    let command = lower.node("command");
+    let command_limit = VcvsLimit::RegulatorCommand {
+        input,
+        reference,
+        dmax: model.dmax,
+        vdo: model.vdo,
+    };
+    // Keep the macro's auxiliary amplifier clamp. It conditions the error
+    // amplifier during a saturated-to-regulating transition; its diode drop
+    // cannot change the exactly bounded external command or supply off-state
+    // power. Unlike the former diode approximation, hd itself is exact zero
+    // when there is no positive headroom.
     let hd = lower.node("hd");
-    lower.vcvs("ehd", hd, None, hf, None, 1.0);
+    lower.vcvs("ehd", hd, None, input, reference, model.dmax);
+    lower.circuit.vcvs.last_mut().unwrap().limit = Some(command_limit);
     lower.clamp("dh", a, hd);
+    lower.vcvs("ed", command, None, a, None, 1.0);
+    lower.circuit.vcvs.last_mut().unwrap().limit = Some(command_limit);
 
-    // Output: v(oi) = v(ref) + v(a), behind ROUT.
+    // Source-only averaged output. When an external capacitor is above the
+    // command, oi follows out exactly and ROUT carries no reverse current.
     let oi = lower.node("oi");
-    lower.vcvs("eo", oi, reference, a, None, 1.0);
+    lower.vcvs("eo", oi, reference, command, None, 1.0);
+    lower.circuit.vcvs.last_mut().unwrap().limit = Some(VcvsLimit::SourceOnly { output: out });
     lower.resistor("ro", oi, out, model.rout);
     let eo = lower.name("eo");
 
@@ -5440,13 +5485,20 @@ fn lower_regulator(
         });
     }
 
-    // Quiescent (or adjust-pin) current, from in into ref, in proportion to
-    // how far the part is into regulation.
+    // Quiescent (or adjust-pin) current is bounded by available headroom,
+    // including exact zero with no input. An adjustable buck scales IQ by
+    // its feedback fraction, not by its larger output command.
     if model.iq > 0.0 {
-        match feedback {
-            Some(fb) => lower.vccs("gq", input, reference, fb, reference, model.iq / model.vref),
-            None => lower.vccs("gq", input, reference, a, None, model.iq / setpoint),
-        }
+        let (control, nominal) = match feedback {
+            Some(fb) => {
+                let bounded_feedback = lower.node("q");
+                lower.vcvs("eq", bounded_feedback, None, fb, reference, 1.0);
+                lower.circuit.vcvs.last_mut().unwrap().limit = Some(command_limit);
+                (bounded_feedback, model.vref)
+            }
+            None => (command, setpoint),
+        };
+        lower.vccs("gq", input, reference, control, None, model.iq / nominal);
     }
     Ok(())
 }
