@@ -259,6 +259,95 @@ assertions:
 }
 
 #[test]
+fn busy_can_bus_pending_fd_is_inconclusive_but_classic_is_valid() {
+    let dir = unique_dir("busy-can-pending");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let fixture = root.join("crates/cli/tests/fixtures/can-busy-pending");
+    for (variant, fd) in [("delayed-fd.elf", true), ("delayed-classic.elf", false)] {
+        std::fs::write(
+            dir.join("can.yaml"),
+            format!(
+                r#"schema_version: "1.0"
+name: busy-can
+nodes:
+  - id: starter
+    system: "{system}"
+    firmware: "{starter}"
+  - id: delayed
+    system: "{system}"
+    firmware: "{delayed}"
+interconnects:
+  - type: can_bus
+    nodes: [starter, delayed]
+    config:
+      id: test-bus
+      peripheral: fdcan1
+"#,
+                system = system.display(),
+                starter = fixture.join("starter.elf").display(),
+                delayed = fixture.join(variant).display(),
+            ),
+        )
+        .unwrap();
+        let output = run_environment_script(
+            &dir,
+            r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 2
+assertions:
+  - memory_value:
+      node: starter
+      address: 0x4000a4c8
+      expected_value: 1
+      size: 32
+      mask: 1
+  - memory_value:
+      node: delayed
+      address: 0x4000a4c8
+      expected_value: 1
+      size: 32
+      mask: 1
+"#,
+            &[],
+        );
+        let result: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(if fd { 3 } else { 0 }),
+            "{result}"
+        );
+        assert!(
+            result["assertions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["passed"] == true),
+            "{result}"
+        );
+        assert_eq!(result["can_buses"][0]["pending_unsupported_fd"], fd);
+        assert_eq!(result["can_buses"][0]["halted_on_unsupported_fd"], false);
+        assert_eq!(result["can_buses"][0]["totals"]["ok"], 0);
+        if fd {
+            assert_eq!(result["status"], "error");
+            assert!(result["message"]
+                .as_str()
+                .unwrap()
+                .contains("pending unsupported CAN FD"));
+            let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+            assert!(junit.contains("<error") && junit.contains("pending unsupported CAN FD"));
+        } else {
+            assert_eq!(result["status"], "pass");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn unfinished_mixed_can_round_is_inconclusive() {
     let dir = unique_dir("unfinished-can-round");
     let root = workspace_root();

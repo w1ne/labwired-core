@@ -335,6 +335,9 @@ bus traffic is unresolved. A fresh world is required to resume that bus.
 An environment test that observes this halt has an inconclusive model result:
 it returns status `error` and a nonzero exit code, even if its assertions pass.
 The result message identifies the halted bus or buses.
+An observed FD request waiting for a busy bus is reported as
+`pending_unsupported_fd` and also makes the environment result inconclusive;
+ordinary pending classic requests do not.
 If execution stops during a timed CAN round, controller requests from that
 round have not been resolved. The environment result is inconclusive (status
 `error` and a nonzero exit), even when its assertions pass. Assertion-based

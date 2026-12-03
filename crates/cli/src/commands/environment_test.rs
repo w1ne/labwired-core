@@ -601,6 +601,11 @@ fn run_world(
         .filter(|bus| bus.halted_on_unsupported_fd)
         .map(|bus| bus.id.as_str())
         .collect();
+    let pending_fd_buses: Vec<_> = can_buses
+        .iter()
+        .filter(|bus| bus.pending_unsupported_fd)
+        .map(|bus| bus.id.as_str())
+        .collect();
     if !halted_buses.is_empty() {
         let diagnostic = format!(
             "inconclusive environment: CAN bus(es) {} halted on unsupported CAN FD; subsequent traffic was not resolved",
@@ -620,6 +625,17 @@ fn run_world(
             None => diagnostic.to_string(),
         });
     }
+    if !pending_fd_buses.is_empty() {
+        let diagnostic = format!(
+            "inconclusive environment: CAN bus(es) {} have a pending unsupported CAN FD request",
+            pending_fd_buses.join(", ")
+        );
+        eprintln!("error: {diagnostic}");
+        message = Some(match message {
+            Some(existing) => format!("{existing}; {diagnostic}"),
+            None => diagnostic,
+        });
+    }
     let all_assertions_passed = assertions.iter().all(|assertion| assertion.passed);
     let safety_stop_requires_failure = matches!(
         stop_reason,
@@ -632,7 +648,9 @@ fn run_world(
     // the ones its execution model cannot observe — a world node has no
     // `simctl` verdict, no stimulus rejection and no fault gate.
     let verdict = crate::verdict::RunFacts {
-        model_inconclusive: !halted_buses.is_empty() || can_round_unresolved,
+        model_inconclusive: !halted_buses.is_empty()
+            || !pending_fd_buses.is_empty()
+            || can_round_unresolved,
         assertions_failed: !all_assertions_passed,
         unexpected_safety_stop: safety_stop_requires_failure,
         unrescued_runtime_error: runtime_error,

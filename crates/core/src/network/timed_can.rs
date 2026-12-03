@@ -266,6 +266,8 @@ pub struct CanBusReport {
     pub timed: bool,
     /// The bus stopped resolving traffic because an FD request is unsupported.
     pub halted_on_unsupported_fd: bool,
+    /// An observed FD request is waiting for a future transmission slot.
+    pub pending_unsupported_fd: bool,
     pub now_ps: u64,
     pub nodes: Vec<CanNodeReport>,
     pub frames: Vec<CanFrameRecord>,
@@ -995,6 +997,19 @@ impl TimedCanBus {
             bitrate: self.bitrate,
             timed: true,
             halted_on_unsupported_fd: self.halted_on_unsupported_fd,
+            pending_unsupported_fd: !self.halted_on_unsupported_fd
+                && self.nodes.iter().any(|node| {
+                    !node.in_flight
+                        && node.on_bus()
+                        && node
+                            .poll
+                            .as_ref()
+                            .and_then(|p| p.tx.as_ref())
+                            .is_some_and(|tx| {
+                                tx.frame.fd
+                                    && cycles_to_ps(tx.requested_cycle, node.cpu_hz) <= now_ps
+                            })
+                }),
             now_ps,
             nodes: self
                 .nodes
@@ -1678,6 +1693,30 @@ mod tests {
         assert_eq!(report.frames.len(), 1);
         assert_eq!(report.frames[0].result, CanTxOutcome::Ok);
         assert_eq!(report.totals.ok, 1);
+    }
+
+    #[test]
+    fn pending_fd_on_busy_bus_is_reported_without_claiming_a_transmission() {
+        for fd in [false, true] {
+            let mut h = Harness::new(vec![
+                ("a", FakeNode::new(BIT_500K)),
+                ("b", FakeNode::new(BIT_500K)),
+            ]);
+            h.node("a").send(std(0x123, &[1; 8]), 0);
+            h.round();
+            assert!(h.now < h.bus.bus_idle_ps);
+            let mut pending = std(0x456, &[2]);
+            pending.fd = fd;
+            let request_cycle = ps_to_cycles(h.now);
+            h.node("b").send(pending, request_cycle);
+            h.round();
+            assert!(h.now < h.bus.bus_idle_ps);
+            let report = h.bus.report(h.now);
+            assert_eq!(report.pending_unsupported_fd, fd);
+            assert!(!report.halted_on_unsupported_fd);
+            assert_eq!(report.totals.unsupported, 0);
+            assert!(h.node("b").outcomes.is_empty());
+        }
     }
 
     #[test]
