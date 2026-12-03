@@ -6338,7 +6338,7 @@ frames.</p>
 (<code>labwired_core::cosim::ngspice::NgspiceModelSpec</code>; <code>labwired validate</code>
 reports the same issues), then starts the libngspice host from
 <code>tools/cosim/labwired_ngspice.py</code> (embedded in <code>labwired-core</code>, run as
-<code>python3 -I -c ... --bridge-spec &lt;json&gt;</code>) over the <code>external_process</code> JSONL
+<code>python3 -I -c ... --bridge-spec -</code>) over the <code>external_process</code> JSONL
 transport: one process per model, a 20 s bound per exchange, and the process
 group is killed on failure. A host failure is one <code>{"error": "..."}</code> frame;
 the transport reports it and the adapter is terminally failed. Requirements:
@@ -6359,9 +6359,10 @@ each boundary: on ngspice-42, <code>stop when time = t</code> alone stepped past
   checked and could carry a control block or read any file). The check is
   case-insensitive, after leading whitespace. Put device models in the
   netlist itself. The browser host has no host file system to include from.</li>
-<li>Core sends the validated netlist text in the <code>--bridge-spec</code> JSON
-  (<code>"netlist"</code>); the host does not read the path again, repeats the directive
-  check, and does not change its working directory.</li>
+<li>Core sends the model specification, including the validated <code>"netlist"</code>
+  text, as the first JSON line on stdin before the boundary requests. This
+  supports decks up to the manifest limit of 256 KiB independently of OS
+  argument-size limits. The host repeats the directive check on those bytes.</li>
 <li>Python runs isolated (<code>-I</code>): the working directory, <code>PYTHONPATH</code> and the
   user site directory add no module to the host, so a <code>json.py</code> or <code>ctypes/</code>
   beside the manifest cannot replace the standard library.</li>
