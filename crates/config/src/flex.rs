@@ -657,6 +657,7 @@ fn validate_analog(model: &CosimModelConfig) -> Result<()> {
                 "substeps",
                 "integration",
                 "input_sampling",
+                "trace_samples",
                 "thermistors",
                 "photoresistors"
             ]
@@ -694,6 +695,18 @@ fn validate_analog(model: &CosimModelConfig) -> Result<()> {
         ensure!(
             steps > 0 && steps <= u64::from(u32::MAX),
             "{path} config.substeps must be a positive u32"
+        );
+    }
+    if let Some(value) = model.config.get("trace_samples") {
+        // The analog adapter keeps this many oscilloscope rows; the same
+        // positive-u32 bound the other numeric keys use keeps the manifest
+        // and the engine's own check in agreement.
+        let samples = value
+            .as_u64()
+            .with_context(|| format!("{path} config.trace_samples must be a positive u32"))?;
+        ensure!(
+            samples > 0 && samples <= u64::from(u32::MAX),
+            "{path} config.trace_samples must be a positive u32"
         );
     }
     if let Some(value) = model.config.get("integration") {
@@ -2344,6 +2357,16 @@ cosim_models:
                     .config
                     .insert("substeps".into(), (u64::from(u32::MAX) + 1).into());
             }),
+            ("zero trace samples", |m| {
+                m.cosim_models[0]
+                    .config
+                    .insert("trace_samples".into(), 0.into());
+            }),
+            ("wide trace samples", |m| {
+                m.cosim_models[0]
+                    .config
+                    .insert("trace_samples".into(), (u64::from(u32::MAX) + 1).into());
+            }),
             ("unsupported integration", |m| {
                 m.cosim_models[0]
                     .config
@@ -2361,6 +2384,18 @@ cosim_models:
             change(&mut m);
             assert!(m.validate().is_err(), "accepted {label}");
         }
+    }
+
+    #[test]
+    fn analog_contract_accepts_a_deeper_trace_samples_depth() {
+        // `trace_samples` is a documented oscilloscope depth, applied by the
+        // analog adapter. Flex must pass it through instead of refusing it as
+        // a key it does not know.
+        let mut m = manifest();
+        m.cosim_models[0]
+            .config
+            .insert("trace_samples".into(), 50_000.into());
+        m.validate().expect("trace_samples accepted");
     }
 
     const SINK: &str = r#"
