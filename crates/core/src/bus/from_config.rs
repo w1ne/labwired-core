@@ -1893,13 +1893,13 @@ impl SystemBus {
             let landed = accepted && (reads_back || waits_for_digital_mode);
             if !landed {
                 let cause = match &init_error {
-                    Some(err) => format!("; the model rejected its startup drive: {err:#}"),
+                    Some(err) => format!(" The model rejected its startup drive: {err:#}"),
                     None => String::new(),
                 };
                 tracing::warn!(
                     "board_io button '{}' on '{}' pin {}: this GPIO model does not reflect an \
-                     externally driven input level{cause}, so the button is not attached and \
-                     cannot be driven by a stimulus",
+                     externally driven input level, so the button is not attached and cannot \
+                     be driven by a stimulus.{cause}",
                     binding.id,
                     binding.peripheral,
                     binding.pin

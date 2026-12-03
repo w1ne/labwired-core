@@ -1494,6 +1494,22 @@ data_ready:
         (dev, FakePads::default())
     }
 
+    #[test]
+    fn exposure_error_names_the_placement_and_its_model() {
+        let (dev, _) = device();
+        let error = format!(
+            "{:#}",
+            dev.with_exposed_inputs(&["nope"])
+                .expect_err("an undeclared input must be rejected")
+        );
+        assert!(error.contains("gpio_device 'scale'"), "{error}");
+        assert!(error.contains("model 'test_gpio_device'"), "{error}");
+        assert!(
+            !error.contains("gpio_device 'test_gpio_device'"),
+            "the placement id slot must not be filled with the model type: {error}"
+        );
+    }
+
     fn sensor(kind: &str, hz: u64) -> (DeclarativeGpioDevice, FakePads) {
         let desc = DeviceDescriptor::embedded(kind).unwrap().unwrap();
         validate_descriptor(&desc).unwrap();
