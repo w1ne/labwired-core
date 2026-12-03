@@ -223,10 +223,29 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         assert_eq!(result["traces"]["analog_samples"], 81);
 
         // The existing exporters carry the named ports and nanoseconds.
-        let vcd = std::fs::read_to_string(&vcd).expect("digital VCD");
-        assert!(vcd.contains("$timescale 1 ns $end"));
-        assert!(vcd.contains("user_led_state") && vcd.contains("user_led_drive"));
-        assert_eq!(vcd.contains("#4001000"), case == "bright");
+        let vcd_text = std::fs::read_to_string(&vcd).expect("digital VCD");
+        assert!(vcd_text.contains("$timescale 1 ns $end"));
+        assert!(vcd_text.contains("user_led_state") && vcd_text.contains("user_led_drive"));
+        assert_eq!(vcd_text.contains("#4001000"), case == "bright");
+        // Without a drop, every channel keeps the level it had at t=0 and the
+        // file carries no gap comment.
+        assert!(!vcd_text.contains("edges dropped"), "{vcd_text}");
+        let mut parser =
+            vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+        parser.parse_header().unwrap();
+        let mut time_ns = 0;
+        let mut known_at_zero = 0;
+        for command in parser {
+            match command.unwrap() {
+                vcd::Command::Timestamp(time) => time_ns = time,
+                vcd::Command::ChangeScalar(_, value) if time_ns == 0 => {
+                    assert_ne!(value, vcd::Value::X, "{case} starts unknown at t=0");
+                    known_at_zero += 1;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(known_at_zero, 2, "{case} t=0 initial levels");
         let csv = std::fs::read_to_string(&csv).expect("analog CSV");
         assert_eq!(
             csv.lines().next(),
@@ -1153,16 +1172,23 @@ fn edge_assertions_stay_exact_after_the_logic_capture_overflows() {
     let header = parser.parse_header().unwrap();
     assert_eq!(header.timescale, Some((1, vcd::TimescaleUnit::NS)));
     let min0 = header.find_var(&["flex", "min0"]).unwrap().code;
+    let buzz = header.find_var(&["flex", "buzz"]).unwrap().code;
     let mut time_ns = 0;
     let mut waveform = Vec::new();
+    let mut chirp = Vec::new();
     for command in parser {
         match command.unwrap() {
             vcd::Command::Timestamp(time) => time_ns = time,
             vcd::Command::ChangeScalar(id, value) if id == min0 => waveform.push((time_ns, value)),
+            vcd::Command::ChangeScalar(id, value) if id == buzz => chirp.push((time_ns, value)),
             _ => {}
         }
     }
     assert_eq!(waveform[0], (0, vcd::Value::X));
+    // Every chirp edge of `buzz` fell into the dropped prefix. It has no
+    // retained edge to establish a level, so the whole waveform stays
+    // unknown rather than claiming the buzzer held its t=0 level.
+    assert_eq!(chirp, [(0, vcd::Value::X)]);
     // The file itself states why the trace starts unknown.
     let text = std::fs::read_to_string(&vcd).unwrap();
     assert!(
