@@ -173,15 +173,19 @@ impl PeripheralKit for JoystickKit {
         if let Some(pin) = ctx.config_str("sw_pin").map(str::to_string) {
             let desc = DeviceDescriptor::embedded("pushbutton")?
                 .context("missing embedded pushbutton descriptor")?;
-            let mut contact = ctx.ext.clone();
-            contact.r#type = desc.r#type.clone();
-            contact.connection = "gpio".into();
-            contact.config = [("pin".into(), serde_yaml::Value::from(pin.clone()))].into();
+            let contact = labwired_config::ExternalDevice {
+                id: ctx.device_id().to_string(),
+                r#type: desc.r#type.clone(),
+                connection: "gpio".into(),
+                channel: None,
+                route: Default::default(),
+                config: [("pin".into(), serde_yaml::Value::from(pin.clone()))].into(),
+            };
             ctx.bus
                 .attach_gpio_device(&contact, &desc, Some(&["pressed"]))
-                .with_context(|| {
-                    format!(
-                        "joystick '{}': could not attach SW input '{pin}'",
+                .map_err(|err| {
+                    anyhow::anyhow!(
+                        "joystick '{}': could not attach SW input '{pin}': {err:#}",
                         ctx.device_id()
                     )
                 })?;
