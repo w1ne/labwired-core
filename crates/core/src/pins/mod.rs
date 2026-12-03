@@ -35,8 +35,12 @@ use crate::logic_capture::{LogicTap, PadDrive};
 #[cfg(test)]
 mod conformance;
 mod pad_control;
+pub mod shared_pad;
+#[cfg(test)]
+mod shared_pad_fixture;
 
 pub use pad_control::PadControl;
+pub use shared_pad::{DriveStrength, PadContention, Resolution, SharedPads};
 
 /// What a chip's output stage does with a pad.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

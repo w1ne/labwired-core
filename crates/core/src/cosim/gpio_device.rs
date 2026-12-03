@@ -207,7 +207,7 @@ impl GpioDeviceAdapter {
                 (role, routed)
             })
             .collect();
-        let mut pads = Pads {
+        let pads = Pads {
             observed: vec![true; observed_roles.len()],
             driven: driven_roles
                 .iter()
@@ -221,12 +221,9 @@ impl GpioDeviceAdapter {
                 })
                 .collect(),
         };
-        device.initialize(
-            &descriptor,
-            |key| config.config.get(key).and_then(Value::as_bool),
-            &mut pads,
-            0,
-        )?;
+        device.seed_config_bools(&descriptor, |key| {
+            config.config.get(key).and_then(Value::as_bool)
+        });
         let channel_values = channel_units
             .keys()
             .map(|key| (key.clone(), None))
@@ -256,6 +253,15 @@ fn number(alias: &str, value: &CosimSignalValue) -> SimResult<f64> {
 
 impl CosimAdapter for GpioDeviceAdapter {
     fn step(&mut self, step: CosimStep) -> SimResult<CosimStepResult> {
+        // Validate the entire step before consuming the one-shot startup.
+        let mut observed = Vec::with_capacity(self.observed_roles.len());
+        for role in &self.observed_roles {
+            let value = step.inputs.get(role).ok_or_else(|| {
+                SimulationError::Other(format!("missing gpio-device pin '{role}'"))
+            })?;
+            observed.push(number(role, value)? != 0.0);
+        }
+        let mut changed_inputs = Vec::new();
         for (alias, last) in &mut self.channel_values {
             let value = number(
                 alias,
@@ -264,17 +270,24 @@ impl CosimAdapter for GpioDeviceAdapter {
                 })?,
             )?;
             if *last != Some(value) {
-                self.device.set_input(alias, value).map_err(|error| {
+                self.device.require_channel(alias, value).map_err(|error| {
                     SimulationError::Other(format!("gpio-device input '{alias}': {error}"))
                 })?;
-                *last = Some(value);
+                changed_inputs.push((alias, last, value));
             }
         }
-        for (index, role) in self.observed_roles.iter().enumerate() {
-            let value = step.inputs.get(role).ok_or_else(|| {
-                SimulationError::Other(format!("missing gpio-device pin '{role}'"))
+
+        // The first step supplies the routed levels. Keep the startup clock
+        // at zero even if a standalone caller skips priming.
+        self.pads.observed = observed;
+        self.device
+            .initialize(&mut self.pads, 0)
+            .map_err(|error| SimulationError::Other(format!("gpio-device startup: {error:#}")))?;
+        for (alias, last, value) in changed_inputs {
+            self.device.set_input(alias, value).map_err(|error| {
+                SimulationError::Other(format!("gpio-device input '{alias}': {error}"))
             })?;
-            self.pads.observed[index] = number(role, value)? != 0.0;
+            *last = Some(value);
         }
         self.device.service(&mut self.pads, step.time_ns);
         if let Some(fault) = self.device.schedule_fault() {
@@ -417,6 +430,47 @@ mod tests {
         let mut adapter = dht11("").unwrap();
         assert!(step(adapter.as_mut(), 0, true, 24.0, 55.0));
         assert!(!step(adapter.as_mut(), 1, false, 24.0, 55.0));
+    }
+
+    #[test]
+    fn startup_reads_the_retried_pin_after_an_invalid_numeric_input() {
+        let descriptor = DeviceDescriptor::from_yaml(
+            r#"
+type: startup-test
+behavior:
+  primitive: gpio_device
+  pins: { IN: in_pin }
+  outputs: [OUT]
+  pin_defaults: { OUT: true }
+  rules:
+    - on: start
+      do: [{ pin: OUT, level: "pin(IN)" }]
+metadata:
+  inputs:
+    - { key: stimulus, label: Stimulus, unit: V, min: 0, max: 5, default: 0 }
+"#,
+        )
+        .unwrap();
+        let config: CosimModelConfig = serde_yaml::from_str(
+            "id: probe\nadapter: behavior\nstep_ns: 1000\n\
+             inputs: { IN: host, stimulus: voltage }\noutputs: { OUT: boot }\n",
+        )
+        .unwrap();
+        let mut adapter = build_gpio_device_adapter(&config, descriptor).unwrap();
+        let step = |high, stimulus| CosimStep {
+            time_ns: 0,
+            dt_ns: 1000,
+            inputs: [
+                ("IN".to_owned(), CosimSignalValue::Bool(high)),
+                ("stimulus".to_owned(), CosimSignalValue::F64(stimulus)),
+            ]
+            .into(),
+        };
+
+        let error = adapter.step(step(true, 6.0)).unwrap_err();
+        assert!(error.to_string().contains("out of range"), "{error}");
+        let retry = adapter.step(step(false, 3.0)).unwrap();
+        assert_eq!(retry.outputs["OUT"], CosimSignalValue::Bool(false));
     }
 
     #[test]

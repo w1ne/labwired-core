@@ -1,6 +1,7 @@
-[2m2026-11-19T23:08:30.475108Z[0m [32m INFO[0m [2mlabwired_core::system::builder[0m[2m:[0m Loading chip descriptor: ../../chips/onboarding/msp430f2619.yaml
-[2m2026-11-19T23:08:30.476548Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x2218
+sccache: warning: The server looks like it shut down unexpectedly, compiling locally instead
+[2m2026-12-03T05:35:43.206834Z[0m [32m INFO[0m [2mlabwired_core::system::builder[0m[2m:[0m Loading chip descriptor: ../../chips/onboarding/msp430f2619.yaml
+[2m2026-12-03T05:35:43.208286Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x2218
 labwired-cli test: idle_ff=on (event_scheduler=on)
-[2m2026-11-19T23:08:30.490981Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m uart_injection: 1 byte(s) delivered to 'usci_a0'
+[2m2026-12-03T05:35:43.222901Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m uart_injection: 1 byte(s) delivered to 'usci_a0'
 labwired-cli test: idle_ff skipped 38 of 400038 device cycles (400000 interpreted)
-PASS  3/3 checks · msp430f2619-uart-smoke · 400000 steps · 0.05s
+PASS  3/3 checks · msp430f2619-uart-smoke · 400000 steps · 0.06s

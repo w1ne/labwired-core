@@ -375,6 +375,55 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
             pack.r#type
         );
     }
+    // `open_levels` is the descriptor half of shared-pad arbitration: an open
+    // contact presents the harness pull, so the engine can tell a claim from a
+    // non-connection. Validate it where the pack is loaded so a pack that would
+    // arbitrate unpredictably fails with a pointed message instead of a silent
+    // contention at runtime.
+    for (role, expr) in &pack.behavior.open_levels {
+        anyhow::ensure!(
+            pack.behavior.passive,
+            "part pack '{}' ({origin}) declares `behavior.open_levels.{role}` but not \
+             `behavior.passive: true` — a part with an output stage forces every level it \
+             drives, so it has no open level to declare",
+            pack.r#type
+        );
+        anyhow::ensure!(
+            pack.behavior.outputs.iter().any(|o| o == role),
+            "part pack '{}' ({origin}) declares `behavior.open_levels.{role}`, but `{role}` \
+             is not one of its `behavior.outputs` {:?} — an open level belongs to a pad the \
+             part drives",
+            pack.r#type,
+            pack.behavior.outputs
+        );
+        crate::expr::Expr::parse(expr).map_err(|e| {
+            anyhow::anyhow!(
+                "part pack '{}' ({origin}) has an invalid `behavior.open_levels.{role}` \
+                 expression: {e} — in `{expr}`",
+                pack.r#type
+            )
+        })?;
+    }
+    if pack.behavior.passive {
+        let undeclared: Vec<&str> = pack
+            .behavior
+            .outputs
+            .iter()
+            .map(String::as_str)
+            .filter(|role| !pack.behavior.open_levels.contains_key(*role))
+            .collect();
+        anyhow::ensure!(
+            undeclared.is_empty(),
+            "part pack '{}' ({origin}) drives {:?} as a passive contact but declares no \
+             `behavior.open_levels` for them. An open contact is a wire that is not \
+             connected, and the level it then presents belongs to the harness pull, not to \
+             the part: without that level the engine cannot tell a contact's claim from its \
+             non-connection, so two of them on one pad would have no defined winner. Declare \
+             each role's open level, e.g. `open_levels: {{SIG: \"!var(active_high)\"}}`.",
+            pack.r#type,
+            undeclared
+        );
+    }
     Ok(())
 }
 
@@ -382,6 +431,18 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
 /// consumed by the engine today; the display fields document phase-2 intent.
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct DeviceMetadata {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
     #[serde(default)]
     pub label: Option<String>,
     #[serde(default)]
@@ -2577,6 +2638,9 @@ pub struct DeviceBehavior {
     /// primitives.
     #[serde(default)]
     pub analog: Option<AnalogSpec>,
+    /// Temperature-to-resistance law. Absent for every other primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resistance: Option<ResistanceSpec>,
     /// For the `display` primitive: the datasheet-shaped description of a
     /// framebuffer panel — geometry, pixel format, RAM layout, command/data
     /// framing and the command table. Absent for non-display primitives.
@@ -2614,6 +2678,10 @@ pub struct DeviceBehavior {
     /// other primitive.
     #[serde(default)]
     pub analog_mux: Option<AnalogMuxSpec>,
+    /// For the `part_group` primitive: the analog sources and GPIO contacts
+    /// that share one public component (see [`PartGroupEntry`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<PartGroupEntry>>,
 
     // ── Tier 2 (`crates/config/src/rules.rs`) ──────────────────────────────
     //
@@ -2650,8 +2718,32 @@ pub struct DeviceBehavior {
     pub config_bool_vars: BTreeMap<String, String>,
     /// Passive GPIO parts remain active without a module supply and drive only
     /// the external GPIO pad, without writing the MCU's input register.
+    ///
+    /// See [`open_levels`](Self::open_levels) for the electrical fact that makes
+    /// two passive contacts share one pad deterministically, and
+    /// `crate::pins::DriveStrength` for how the engine arbitrates.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub passive: bool,
+    /// **The level each passive role presents while its contact is OPEN** — the
+    /// harness pull level, not a connection the part is asserting. Role → a
+    /// boolean expression over `var()`/`input()`, evaluated once after the
+    /// `start` pass.
+    ///
+    /// This is the descriptor form of the one electrical fact arbitration needs:
+    /// an open contact is a wire that is not connected, so its level belongs to
+    /// the pull resistor and any other contact on the pad wins. A closed contact
+    /// presents whatever the connection forces, which is a claim.
+    ///
+    /// A normally-closed limit switch is why the level cannot be inferred from
+    /// the `start` pass: pressed is CLOSED (a claim, held against the pull), and
+    /// released is OPEN (the pull). Declaring `NC: !var(common_high)` says which
+    /// of the two levels its open state is, for both states alike.
+    ///
+    /// A passive part that presents a role without declaring its open level can
+    /// only ever claim it hard, so contention between two such parts on one pad
+    /// has no defined winner — declare the level (see `docs/part-packs.md`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub open_levels: BTreeMap<String, String>,
     /// Message framing for a command-shell part (see [`FrameSpec`]).
     #[serde(default)]
     pub frames: Option<FrameSpec>,
@@ -3247,6 +3339,47 @@ pub struct TimerStartOnWrite {
     pub mask: Option<u32>,
 }
 
+/// One sub-part of a `part_group` composite.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PartGroupEntry {
+    /// Public input channel, declared exactly once in `metadata.inputs`.
+    pub input: String,
+    /// Child descriptor type from the embedded catalog or a part pack.
+    /// Supports one owned `analog_source` or one shared-pad `gpio_device`.
+    pub part: String,
+    /// Placement config key holding the analog child's ADC channel.
+    /// If this key is absent from the placement, the child is unwired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_key: Option<String>,
+    /// Placement config key holding the GPIO child's pad label.
+    /// If this key is absent from the placement, the child is unwired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin_key: Option<String>,
+    /// Placement config key overriding the analog child's connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_key: Option<String>,
+    /// Literal child connection. Defaults to the parent connection for an
+    /// analog source or `gpio` for a contact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
+    /// Child input channel. Defaults to `input` and must match it for GPIO.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_input: Option<String>,
+    /// Affine map from the public input's units into the analog child's units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<AnalogMap>,
+    /// Analog child config pass-through: child config key to placement config key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub config: BTreeMap<String, String>,
+}
+
+/// Endpoints of an affine conversion from the public domain to child units.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+pub struct AnalogMap {
+    pub from: [f64; 2],
+    pub to: [f64; 2],
+}
+
 /// The `analog_mux` primitive: a 74HC4051-class analog multiplexer.
 ///
 /// The select pads (MCU outputs) pick one of `channels` analog inputs and
@@ -3298,6 +3431,22 @@ pub struct AnalogMuxEnable {
     /// Level that ENABLES the switches (default `low`: the 74HC4051 `E`).
     #[serde(default)]
     pub active: ActiveLevel,
+}
+
+/// Coefficients and valid temperature range for an `analog_resistance` part.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ResistanceSpec {
+    pub r_ref_ohms: f32,
+    pub beta_kelvin: f32,
+    #[serde(default = "resistance_reference_c")]
+    pub reference_c: f32,
+    pub min_c: f32,
+    pub max_c: f32,
+}
+
+fn resistance_reference_c() -> f32 {
+    25.0
 }
 
 /// The `behavior.analog` section of a declarative `analog_source` — a

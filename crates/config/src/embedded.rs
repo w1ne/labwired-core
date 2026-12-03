@@ -71,6 +71,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         include_str!("../../../configs/devices/keypad.yaml"),
     ),
     (
+        &["joystick"],
+        include_str!("../../../configs/devices/joystick.yaml"),
+    ),
+    (
         &["limit-switch"],
         include_str!("../../../configs/devices/limit-switch.yaml"),
     ),
@@ -141,6 +145,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
     (
         &["lsm303agr_mag"],
         include_str!("../../../configs/devices/lsm303agr_mag.yaml"),
+    ),
+    (
+        &["pushbutton"],
+        include_str!("../../../configs/devices/pushbutton.yaml"),
     ),
     (
         &["pybadge_buttons"],

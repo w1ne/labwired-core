@@ -535,6 +535,7 @@ canonical `type:`; the table below is rendered from that file by
 | `lm393-moisture` | GPIO | Resistive soil/moisture module with LM393 comparator DOUT (LOW=wet, HIGH=dry) |
 | `logic_level_shifter_4ch` | GPIO | BSS138-class 4-channel bidirectional shifter; DIR is a sim strap (not on the PCB) |
 | `neopixel` | GPIO | Addressable RGB LED strip on one data pin (edge-timed bit stream) |
+| `pushbutton` | GPIO | Passive momentary contact on one shared GPIO pad |
 | `pybadge_buttons` | GPIO | Eight active-low buttons through the board's SN74HC165 |
 | `rotary_encoder` | GPIO | Incremental quadrature knob (EC11) |
 | `segment-display-mux` | GPIO | N-digit 7/14/16-segment LED display, multiplexed by GPIO segment and digit-select lines |
@@ -667,6 +668,7 @@ top-level keys (`crates/config/src/peripherals.rs` `DeviceDescriptor`):
 | `segment_display` | Multiplexed 7/14/16-segment display. |
 | `led_matrix` | Row/column multiplexed LED matrix. |
 | `analog_mux` | Analog multiplexer: select pins, channel count, enable. |
+| `part_group` | Composes existing analog sources and GPIO contacts under one public component ID. |
 | `dc_motor` / `bldc_motor` | Motor plants — converted to the typed plants at the loader boundary. |
 
 The wire-level detail (register encoding keys, schedules, artifacts, rules)

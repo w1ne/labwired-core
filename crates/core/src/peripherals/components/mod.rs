@@ -7,7 +7,6 @@
 pub mod atecc608a;
 pub mod bg770a;
 pub mod bt201;
-pub mod button;
 pub mod can_testers;
 pub mod cyw43439;
 pub mod declarative_analog;
@@ -23,7 +22,9 @@ pub mod declarative_led_matrix;
 pub mod declarative_led_strip;
 pub mod declarative_logic;
 pub mod declarative_onewire;
+pub mod declarative_part_group;
 pub mod declarative_regs;
+pub mod declarative_resistance;
 pub mod declarative_segment_display;
 pub mod declarative_spi;
 pub mod declarative_transceiver;
@@ -41,7 +42,6 @@ pub mod iolink_master;
 #[cfg(feature = "iolink-native")]
 pub mod iolink_native;
 pub mod iolink_station;
-pub mod joystick;
 pub mod lcd1602;
 pub mod max30102;
 pub mod mcp2515;

@@ -653,10 +653,12 @@ fn validate_analog(model: &CosimModelConfig) -> Result<()> {
                 "netlist_text",
                 "vdd",
                 "probes",
+                "trace",
                 "sources",
                 "substeps",
                 "integration",
                 "input_sampling",
+                "trace_samples",
                 "thermistors",
                 "photoresistors"
             ]
@@ -696,6 +698,18 @@ fn validate_analog(model: &CosimModelConfig) -> Result<()> {
             "{path} config.substeps must be a positive u32"
         );
     }
+    if let Some(value) = model.config.get("trace_samples") {
+        // The analog adapter keeps this many oscilloscope rows; the same
+        // positive-u32 bound the other numeric keys use keeps the manifest
+        // and the engine's own check in agreement.
+        let samples = value
+            .as_u64()
+            .with_context(|| format!("{path} config.trace_samples must be a positive u32"))?;
+        ensure!(
+            samples > 0 && samples <= u64::from(u32::MAX),
+            "{path} config.trace_samples must be a positive u32"
+        );
+    }
     if let Some(value) = model.config.get("integration") {
         let integration = value
             .as_str()
@@ -707,6 +721,31 @@ fn validate_analog(model: &CosimModelConfig) -> Result<()> {
             ),
             "{path} config.integration must be be or trap"
         );
+    }
+    if let Some(value) = model.config.get("trace") {
+        let expressions = value
+            .as_sequence()
+            .with_context(|| format!("{path} config.trace must be a list of expressions"))?;
+        ensure!(
+            expressions.len() <= 16,
+            "{path} config.trace supports at most 16 trace-only probes"
+        );
+        let mut seen = HashSet::new();
+        for (index, value) in expressions.iter().enumerate() {
+            let expression = value
+                .as_str()
+                .with_context(|| format!("{path} config.trace[{index}] must be a string"))?;
+            ensure!(
+                !expression.trim().is_empty() && expression == expression.trim(),
+                "{path} config.trace[{index}] must be nonempty and trimmed"
+            );
+            ensure!(
+                seen.insert(expression),
+                "{path} config.trace contains duplicate expression '{expression}'"
+            );
+        }
+        // The existing analog adapter resolves expression syntax and netlist
+        // targets. Trace-only probes do not create signals or firmware ports.
     }
     // A thermistor or photoresistor entry binds its input by key, in place of
     // a `sources` entry. The analog adapter validates the model parameters
@@ -2124,6 +2163,62 @@ cosim_models:
     }
 
     #[test]
+    fn analog_trace_only_probes_round_trip_without_new_routes() {
+        for trace in ["[]", r#"["v(in)", "i(Vdrive)"]"#] {
+            let yaml = RC.replace(
+                "      substeps: 10",
+                &format!("      substeps: 10\n      trace: {trace}"),
+            );
+            let manifest = FlexManifest::from_yaml(&yaml).unwrap();
+            assert_eq!(manifest.ports.len(), 2);
+            assert_eq!(manifest.cosim_models[0].outputs.len(), 1);
+            let loaded =
+                FlexManifest::from_yaml(&serde_yaml::to_string(&manifest).unwrap()).unwrap();
+            assert_eq!(
+                loaded.cosim_models[0].config["trace"],
+                manifest.cosim_models[0].config["trace"]
+            );
+        }
+        let mut manifest = manifest();
+        let probes: Vec<Value> = (0..16).map(|i| format!("v(node{i})").into()).collect();
+        manifest.cosim_models[0]
+            .config
+            .insert("trace".into(), Value::Sequence(probes));
+        // The adapter, not manifest validation, resolves the netlist nodes.
+        manifest.validate().unwrap();
+    }
+
+    #[test]
+    fn analog_trace_only_probe_contract_is_bounded_and_explicit() {
+        for trace in [
+            "null",
+            "v(in)",
+            "{probe: 'v(in)'}",
+            "[1]",
+            "[null]",
+            "[['v(in)']]",
+            "['']",
+            "[' v(in)']",
+            "['v(in) ']",
+            "['v(in)', 'v(in)']",
+        ] {
+            let yaml = RC.replace(
+                "      substeps: 10",
+                &format!("      substeps: 10\n      trace: {trace}"),
+            );
+            let error = format!("{:#}", FlexManifest::from_yaml(&yaml).unwrap_err());
+            assert!(error.contains("config.trace"), "{trace}: {error}");
+        }
+        let mut manifest = manifest();
+        let probes: Vec<Value> = (0..17).map(|i| format!("v(node{i})").into()).collect();
+        manifest.cosim_models[0]
+            .config
+            .insert("trace".into(), Value::Sequence(probes));
+        let error = manifest.validate().unwrap_err().to_string();
+        assert!(error.contains("at most 16 trace-only probes"), "{error}");
+    }
+
+    #[test]
     fn analog_sampling_contract_is_required_with_a_specific_error() {
         for yaml in [
             RC.replace("      input_sampling: previous_boundary\n", ""),
@@ -2344,6 +2439,16 @@ cosim_models:
                     .config
                     .insert("substeps".into(), (u64::from(u32::MAX) + 1).into());
             }),
+            ("zero trace samples", |m| {
+                m.cosim_models[0]
+                    .config
+                    .insert("trace_samples".into(), 0.into());
+            }),
+            ("wide trace samples", |m| {
+                m.cosim_models[0]
+                    .config
+                    .insert("trace_samples".into(), (u64::from(u32::MAX) + 1).into());
+            }),
             ("unsupported integration", |m| {
                 m.cosim_models[0]
                     .config
@@ -2361,6 +2466,18 @@ cosim_models:
             change(&mut m);
             assert!(m.validate().is_err(), "accepted {label}");
         }
+    }
+
+    #[test]
+    fn analog_contract_accepts_a_deeper_trace_samples_depth() {
+        // `trace_samples` is a documented oscilloscope depth, applied by the
+        // analog adapter. Flex must pass it through instead of refusing it as
+        // a key it does not know.
+        let mut m = manifest();
+        m.cosim_models[0]
+            .config
+            .insert("trace_samples".into(), 50_000.into());
+        m.validate().expect("trace_samples accepted");
     }
 
     const SINK: &str = r#"
