@@ -7,8 +7,9 @@
 //! ATmega328P external interrupts (INT0/INT1) and pin-change interrupts
 //! (PCINT0..2), plus the `SLEEP` instruction they wake the core from.
 //! The ATmega328PB adds PCINT3 on port E (PE0..PE3, DS40001906C section
-//! 17.4.11-13 and Table 15-1): `PCMSK3` at 0x73, `PCICR.PCIE3`, and vector 27
-//! (byte 0x6C, this core's pending bit 28).
+//! 17.4.11-13): `PCMSK3` at 0x73, `PCICR.PCIE3`, and Table 15-1 Vector No. 28
+//! (byte 0x6C, this core's pending bit 28). avr-libc numbers the same vector
+//! from 0 as `PCINT3_vect` 27.
 //!
 //! Registers (data-space addresses, datasheet section 13):
 //!
@@ -63,7 +64,8 @@ pub const VEC_PCINT0: u32 = 4;
 pub const VEC_PCINT1: u32 = 5;
 /// `PCINT2_vect` (`__vector_5`, byte 0x014): port D.
 pub const VEC_PCINT2: u32 = 6;
-/// `PCINT3_vect` (`__vector_27`, byte 0x06C): port E, ATmega328PB only.
+/// `PCINT3_vect` (`__vector_27` in avr-libc numbering, byte 0x06C):
+/// port E, ATmega328PB only.
 pub const VEC_PCINT3: u32 = 28;
 
 pub(super) const ADDR_PCIFR: u16 = 0x3B;
@@ -89,9 +91,8 @@ const PORT_E: usize = 3;
 /// PE0..PE3 are the only bonded pins on the 328PB's port E.
 const PCMSK3_PINS: u8 = 0x0F;
 const INT_PAD_SHIFT: u32 = 2;
-/// `pending_irq` bits this module owns: `VEC_INT0..=VEC_PCINT2` plus the
-/// 328PB's `VEC_PCINT3`, which is not adjacent to the others.
-const EXT_PENDING_MASK: u64 = 0b111_1100 | (1u64 << VEC_PCINT3);
+/// `pending_irq` bits this module owns on every part: `VEC_INT0..=VEC_PCINT2`.
+const EXT_PENDING_BASE: u64 = 0b111_1100;
 /// `SMCR.SE`.
 const SMCR_SE: u8 = 1 << 0;
 
@@ -100,6 +101,18 @@ impl Avr {
     #[inline]
     fn has_pcint3(&self) -> bool {
         self.model == AvrModel::Atmega328pb
+    }
+
+    /// `pending_irq` bits this module owns. `VEC_PCINT3` is bit 28 only on the
+    /// 328PB: the same bit is `usb::VEC_USB_COM` on the ATmega32U4, so it must
+    /// not be cleared by an ext sync there.
+    #[inline]
+    fn ext_pending_mask(&self) -> u64 {
+        if self.has_pcint3() {
+            EXT_PENDING_BASE | (1u64 << VEC_PCINT3)
+        } else {
+            EXT_PENDING_BASE
+        }
     }
 
     /// Pin-change groups this part bonds: B, C, D, and E on the 328PB.
@@ -245,8 +258,9 @@ impl Avr {
         })
     }
 
-    /// Recompute the pending bits of `VEC_INT0..=VEC_PCINT2` from flags, enables and
-    /// (for a low-level INTn) the pad level.
+    /// Recompute the pending bits of `VEC_INT0..=VEC_PCINT2` (and `VEC_PCINT3`
+    /// on the 328PB) from flags, enables and (for a low-level INTn) the pad
+    /// level.
     pub(super) fn sync_ext_pending(&mut self) {
         let mut want = 0u64;
         for n in 0..2 {
@@ -270,7 +284,7 @@ impl Avr {
         if self.has_pcint3() && self.pcicr & self.pcifr & (1 << PORT_E) != 0 {
             want |= 1u64 << VEC_PCINT3;
         }
-        self.pending_irq = (self.pending_irq & !EXT_PENDING_MASK) | want;
+        self.pending_irq = (self.pending_irq & !self.ext_pending_mask()) | want;
     }
 
     /// Hardware clears the flag of the vector it enters.
@@ -279,7 +293,7 @@ impl Avr {
         match vec {
             VEC_INT0 | VEC_INT1 => self.eifr &= !(1 << (vec - VEC_INT0)),
             VEC_PCINT0..=VEC_PCINT2 => self.pcifr &= !(1 << (vec - VEC_PCINT0)),
-            VEC_PCINT3 => self.pcifr &= !(1 << PORT_E),
+            VEC_PCINT3 if self.has_pcint3() => self.pcifr &= !(1 << PORT_E),
             _ => {}
         }
     }
@@ -463,6 +477,7 @@ mod tests {
             (VEC_PCINT0, 0x0C),
             (VEC_PCINT1, 0x10),
             (VEC_PCINT2, 0x14),
+            (VEC_PCINT3, 0x6C),
         ] {
             assert_eq!((vec - 1) * 4, byte);
         }
@@ -932,5 +947,32 @@ mod tests {
         assert_eq!(cpu.r[26], 0, "no PCINT3 entry");
         assert_eq!(cpu.pcifr & 0x08, 0, "no PCIF3");
         assert_eq!(read(&cpu, &bus, ADDR_PCMSK3), 0x00, "0x73 is not PCMSK3");
+    }
+
+    /// `VEC_PCINT3` is bit 28, the same bit as `VEC_USB_COM` on the
+    /// ATmega32U4. An ext sync on the 32U4 must leave a pending USB COM
+    /// interrupt alone; on the 328PB the same bit is this module's and a
+    /// stale one is cleared.
+    #[test]
+    fn bit_28_belongs_to_usb_on_the_32u4_and_to_pcint3_on_the_328pb() {
+        let (mut cpu, bus) = rig_model(Avr::for_chip_name("ATmega32U4"));
+        assert_eq!(cpu.model, AvrModel::Atmega32u4);
+        assert!(!cpu.is_mega(), "the 32U4 runs the 328P ext path");
+        cpu.pending_irq |= 1u64 << 28; // usb::VEC_USB_COM
+        cpu.ext_config_changed(&bus);
+        assert_ne!(
+            cpu.pending_irq & (1u64 << 28),
+            0,
+            "VEC_USB_COM survives an ext sync on the 32U4"
+        );
+
+        let (mut pb, pb_bus) = rig_328pb();
+        pb.pending_irq |= 1u64 << VEC_PCINT3;
+        pb.ext_config_changed(&pb_bus);
+        assert_eq!(
+            pb.pending_irq & (1u64 << VEC_PCINT3),
+            0,
+            "the 328PB owns bit 28 and clears a stale PCINT3"
+        );
     }
 }
