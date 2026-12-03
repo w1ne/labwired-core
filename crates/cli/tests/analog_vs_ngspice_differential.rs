@@ -1315,9 +1315,10 @@ fn a_bare_relative_script_path_resolves_the_ngspice_model_from_its_directory() {
 }
 
 #[test]
-fn flex_runs_an_ngspice_deck_larger_than_a_linux_process_argument() {
+fn flex_runs_an_ngspice_deck_at_the_validated_byte_limit() {
     use sha2::{Digest, Sha256};
 
+    const DECK_LIMIT: usize = 256 * 1024;
     if !ngspice_available() {
         return;
     }
@@ -1331,23 +1332,36 @@ fn flex_runs_an_ngspice_deck_larger_than_a_linux_process_argument() {
     ] {
         std::fs::copy(fixture.join(name), dir.join(name)).unwrap();
     }
-    let mut deck = format!("*{}\n", "x".repeat(382)).repeat(512);
-    deck.push_str(&std::fs::read_to_string(fixture.join("rc.cir")).unwrap());
-    std::fs::write(dir.join("rc.cir"), &deck).unwrap();
-    let output = Command::new(cli_binary())
-        .current_dir(&dir)
-        .args([
-            "test",
-            "--script",
-            "ngspice-enable.yaml",
-            "--output-dir",
-            ".",
-        ])
-        .arg("--no-uart-stdout")
-        .env_remove("LABWIRED_API_KEY")
-        .output()
-        .expect("run labwired test");
-    let result_file = std::fs::read_to_string(dir.join("result.json"));
+    let circuit = std::fs::read_to_string(fixture.join("rc.cir")).unwrap();
+    // Keep individual comment lines short while crossing Linux's argv limit.
+    let comment = format!("*{}\n", "x".repeat(510));
+    let padding = DECK_LIMIT - circuit.len();
+    let mut deck = comment.repeat((padding - 2) / comment.len());
+    deck.push_str(&format!("*{}\n", "x".repeat(padding - deck.len() - 2)));
+    deck.push_str(&circuit);
+    assert_eq!(deck.len(), DECK_LIMIT);
+    let digest = format!("{:x}", Sha256::digest(deck.as_bytes()));
+    let run = |case, deck: &str| {
+        std::fs::write(dir.join("rc.cir"), deck).unwrap();
+        let output = Command::new(cli_binary())
+            .current_dir(&dir)
+            .args([
+                "test",
+                "--script",
+                "ngspice-enable.yaml",
+                "--output-dir",
+                case,
+            ])
+            .arg("--no-uart-stdout")
+            .env_remove("LABWIRED_API_KEY")
+            .output()
+            .expect("run labwired test");
+        let result_file = std::fs::read_to_string(dir.join(case).join("result.json"));
+        (output, result_file)
+    };
+    let (output, result_file) = run("at-limit", &deck);
+    deck.insert(1, 'x');
+    let (rejected, rejection_file) = run("above-limit", &deck);
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
         output.status.success(),
@@ -1360,8 +1374,16 @@ fn flex_runs_an_ngspice_deck_larger_than_a_linux_process_argument() {
     assert_eq!(result["entry_result"], 1025);
     assert_eq!(
         result["run_report"]["models"][1]["source"]["sha256"],
-        format!("{:x}", Sha256::digest(deck.as_bytes()))
+        digest
     );
+    assert_eq!(rejected.status.code(), Some(2), "{rejection_file:?}");
+    let rejection: serde_json::Value = serde_json::from_str(&rejection_file.unwrap()).unwrap();
+    assert_eq!(rejection["stop_reason"], "config_error");
+    assert_eq!(rejection["steps_executed"], 0);
+    assert!(rejection["message"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("netlist exceeds {DECK_LIMIT} bytes")));
 }
 
 #[test]
