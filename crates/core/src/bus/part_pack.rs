@@ -169,7 +169,12 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
     let transport = match pack.behavior.primitive.as_str() {
         "i2c_device" => Transport::I2c,
         "spi_device" => Transport::Spi,
-        "analog_source" | "part_group" => Transport::Analog,
+        "analog_source" => Transport::Analog,
+        "part_group" => {
+            return Ok(Some(Box::new(DeclarativePartGroupKit::from_descriptor(
+                pack.clone(),
+            ))))
+        }
         "analog_resistance" => Transport::AnalogResistance,
         // A display is bus-resident too, but which bus it hangs off is decided
         // by its FRAMING (a D/C pad means SPI, a control byte means I²C), not by
@@ -196,9 +201,6 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
             Transport::Spi => Box::new(DeclarativeSpiKit::from_yaml(&key).with_context(|| {
                 format!("part pack '{}' is not a valid spi_device", pack.r#type)
             })?),
-            Transport::Analog if pack.behavior.primitive == "part_group" => {
-                Box::new(DeclarativePartGroupKit::from_descriptor(pack.clone()))
-            }
             Transport::Analog => {
                 Box::new(DeclarativeAnalogKit::from_yaml(&key).with_context(|| {
                     format!("part pack '{}' is not a valid analog_source", pack.r#type)
