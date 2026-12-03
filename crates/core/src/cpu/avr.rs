@@ -826,17 +826,17 @@ pub struct Avr {
     pub eicra: u8,
     pub eimsk: u8,
     pub eifr: u8,
-    /// Pin-change interrupts: `PCICR`, `PCIFR`, `PCMSK0..2`.
+    /// Pin-change interrupts: `PCICR`, `PCIFR`, `PCMSK0..3` (3 = 328PB).
     pub pcicr: u8,
     pub pcifr: u8,
-    pub pcmsk: [u8; 3],
+    pub pcmsk: [u8; 4],
     /// `SMCR`: sleep mode and sleep enable.
     pub smcr: u8,
     /// Stopped by `SLEEP` until an enabled interrupt wakes it.
     pub sleeping: bool,
-    /// Pad levels of ports B, C, D at the last boundary sample
+    /// Pad levels of ports B, C, D (and E on the 328PB) at the last sample
     /// (see `avr/ext_int.rs`). Only the watched ports are kept current.
-    ext_last: [u8; 3],
+    ext_last: [u8; 4],
     /// Set by `SEI` and `RETI`: the next instruction runs before any pending
     /// interrupt is taken. This is what makes `sei(); sleep_cpu();` atomic.
     irq_shadow: bool,
@@ -900,6 +900,8 @@ pub const AVR_PINB: u16 = 0x0023;
 pub const AVR_PINC: u16 = 0x0026;
 /// `PIND` data-space address; `DDRD`/`PORTD` follow it.
 pub const AVR_PIND: u16 = 0x0029;
+/// `PINE` data-space address (ATmega328PB only); `DDRE`/`PORTE` follow it.
+pub const AVR_PINE: u16 = 0x002C;
 /// Bus base of the `avr_adc` input window: two bytes of millivolts per channel.
 pub const AVR_ADC_INPUT_BASE: u64 = 0x0001_0030;
 /// Bus base of the ATmega2560's 16-channel `avr_adc` input window.
@@ -1200,10 +1202,10 @@ impl Avr {
             eifr: 0,
             pcicr: 0,
             pcifr: 0,
-            pcmsk: [0; 3],
+            pcmsk: [0; 4],
             smcr: 0,
             sleeping: false,
-            ext_last: [0; 3],
+            ext_last: [0; 4],
             ext_watch: 0,
             xt: avrxt::XtState::default(),
             irq_shadow: false,
@@ -1824,6 +1826,9 @@ impl Avr {
             0x0079 => Ok(self.adch),
             0x007A => Ok(self.adcsra),
             0x007C => Ok(self.admux),
+            ext_int::ADDR_PCMSK3 if self.model == AvrModel::Atmega328pb => {
+                Ok(self.ext_read(addr).unwrap_or_default())
+            }
             ext_int::ADDR_PCIFR..=ext_int::ADDR_EIMSK
             | ext_int::ADDR_SMCR
             | ext_int::ADDR_PCICR
@@ -2170,6 +2175,10 @@ impl Avr {
             }
             0x007C => {
                 self.admux = value;
+                Ok(())
+            }
+            ext_int::ADDR_PCMSK3 if self.model == AvrModel::Atmega328pb => {
+                self.ext_write(addr, value, bus);
                 Ok(())
             }
             ext_int::ADDR_PCIFR..=ext_int::ADDR_EIMSK
