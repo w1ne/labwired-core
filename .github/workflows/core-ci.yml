@@ -1734,6 +1734,12 @@ jobs:
           --test cortex_m_jit_nrf_differential
           --test cortex_m_loop_trace_differential
 
+      - name: ESP32-C3 OLED controller routing
+        run: >
+          scripts/ci/cargo-test-nonvacuous.sh
+          -p labwired-core --features event-scheduler,jit
+          --test riscv_jit_c3_oled_differential -- --exact c3_oled_i2c_physical_route_control
+
   # ── Optional sharded workspace test diagnostics ───────────────────────────
   #
   # `core-full` runs the complete workspace suite nightly. The shards are an
