@@ -3,6 +3,10 @@
 // SPDX-License-Identifier: MIT
 
 //! Frozen oracle for the pre-V3 `Button` used by the SPDT parity harness.
+//!
+//! Scope: pin truth tables and channel rejection. The declarative model also
+//! restricts which channels a placement exposes; that narrowing is a caller
+//! concern proven by the board_io tests, not part of this oracle.
 
 use std::borrow::Cow;
 

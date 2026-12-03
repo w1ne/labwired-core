@@ -7,9 +7,19 @@ cd "$root"
 git_dir="$(git rev-parse --absolute-git-dir)"
 base=a4e26ce3eefa7c6a07c22c0d5d7ae293e71dc2c2
 starter=configs/devices/pushbutton.yaml
-approved_blob=34a308e288758fcf41de0e3c71376861b750c881
 legacy=crates/core/src/peripherals/components/button.rs
 inventory=scripts/ip-moat-inventory.txt
+# Single source of truth: read the pin from the guard and require it to match
+# the committed descriptor, so a repin can never leave this test stale.
+approved_blob="$(sed -n 's/^ *local approved_starter="\([0-9a-f]\{40\}\)".*$/\1/p' scripts/check-ip-moat.sh)"
+if [[ -z "$approved_blob" ]]; then
+    echo "could not read the approved starter pin from scripts/check-ip-moat.sh" >&2
+    exit 1
+fi
+if [[ "$approved_blob" != "$(git hash-object -- "$starter")" ]]; then
+    printf 'guard pin %s does not match committed %s\n' "$approved_blob" "$starter" >&2
+    exit 1
+fi
 fixture="$(mktemp -d "$root/.ip-moat-test.XXXXXX")"
 trap 'rm -rf -- "$fixture"' EXIT
 
