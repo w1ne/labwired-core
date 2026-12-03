@@ -1698,6 +1698,7 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     // read below — they cannot disagree because there is nothing left to
     // disagree with. Do not reintroduce a second chain here.
     let verdict = crate::verdict::RunFacts {
+        model_inconclusive: false,
         stimuli_rejected: stimuli_rejected > 0,
         uart_injections_rejected: !uart_injection_errors.is_empty(),
         firmware_declared_failure,

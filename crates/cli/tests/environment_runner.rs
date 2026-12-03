@@ -181,6 +181,84 @@ fn run_environment_script_with_env(
 }
 
 #[test]
+fn unsupported_fd_halt_invalidates_passing_environment_assertion() {
+    let dir = unique_dir("unsupported-fd");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let sender = root.join("crates/cli/tests/fixtures/can-fd-halt/sender.elf");
+    let receiver = root.join("crates/cli/tests/fixtures/can-fd-halt/receiver.elf");
+    std::fs::write(
+        dir.join("can.yaml"),
+        format!(
+            r#"schema_version: "1.0"
+name: unsupported-fd
+nodes:
+  - id: sender
+    system: "{system}"
+    firmware: "{sender}"
+  - id: receiver
+    system: "{system}"
+    firmware: "{receiver}"
+interconnects:
+  - type: can_bus
+    nodes: [sender, receiver]
+    config:
+      id: test-bus
+      peripheral: fdcan1
+"#,
+            system = system.display(),
+            sender = sender.display(),
+            receiver = receiver.display()
+        ),
+    )
+    .unwrap();
+    let script = r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 1000
+assertions:
+  - memory_value:
+      node: receiver
+      address: 0x4000a490
+      expected_value: 0
+      size: 32
+      mask: 0x7f
+"#;
+    let output = run_environment_script(&dir, script, &[]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["assertions"][0]["passed"], true);
+    assert_eq!(result["status"], "error");
+    assert_eq!(result["can_buses"][0]["halted_on_unsupported_fd"], true);
+    assert_eq!(result["can_buses"][0]["totals"]["ok"], 0);
+    let message = result["message"].as_str().unwrap();
+    assert!(
+        message.contains("test-bus") && message.contains("unsupported CAN FD"),
+        "{message}"
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains(message));
+    let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+    assert!(
+        junit.contains("<error")
+            && junit.contains("test-bus")
+            && junit.contains("unsupported CAN FD"),
+        "{junit}"
+    );
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(snapshot["status"], "error");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn environment_observations_keep_revision_and_unknown_gpio() {
     let dir = unique_dir("world-evidence");
     write_two_node_environment(&dir);

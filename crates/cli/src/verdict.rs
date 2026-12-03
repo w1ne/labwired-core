@@ -103,6 +103,8 @@ impl Verdict {
 /// fault gate, and says so by omission rather than by keeping its own chain.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RunFacts {
+    /// The model could not resolve an observed operation, invalidating the run.
+    pub model_inconclusive: bool,
     /// A declared stimulus was refused by the engine, so nothing the run
     /// observed can be attributed to it. Dominates every other reason: a
     /// "fail" from a run whose inputs never arrived is not a trustworthy fail
@@ -131,6 +133,8 @@ impl RunFacts {
     pub fn verdict(&self) -> Verdict {
         if self.stimuli_rejected || self.uart_injections_rejected {
             Verdict::ConfigError
+        } else if self.model_inconclusive {
+            Verdict::RuntimeError
         } else if self.firmware_declared_failure
             || self.assertions_failed
             || self.fault_gate_failed
@@ -160,12 +164,13 @@ mod tests {
     /// | 3    | `EXIT_RUNTIME_ERROR` | `"error"` |
     #[test]
     fn the_two_views_agree_for_every_reachable_run() {
-        // Exhaustive over the fact space: 2^7 = 128 runs, every combination of
+        // Exhaustive over the fact space: 2^8 = 256 runs, every combination of
         // reasons a run might not be a pass. No sampling, no representative
         // cases — if any combination could produce a status and an exit code
         // that tell different stories, it is in here.
-        for bits in 0u8..128 {
+        for bits in 0u16..256 {
             let facts = RunFacts {
+                model_inconclusive: bits & 128 != 0,
                 stimuli_rejected: bits & 1 != 0,
                 uart_injections_rejected: bits & 64 != 0,
                 firmware_declared_failure: bits & 2 != 0,
@@ -207,6 +212,16 @@ mod tests {
     fn a_clean_run_passes() {
         assert_eq!(RunFacts::default().verdict(), Verdict::Pass);
         assert_eq!(RunFacts::default().verdict().exit_status(), 0);
+    }
+
+    #[test]
+    fn an_inconclusive_model_invalidates_even_a_failed_assertion() {
+        let facts = RunFacts {
+            model_inconclusive: true,
+            assertions_failed: true,
+            ..RunFacts::default()
+        };
+        assert_eq!(facts.verdict(), Verdict::RuntimeError);
     }
 
     /// The first half of the drift this module removed: the firmware's own
