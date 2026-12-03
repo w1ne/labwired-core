@@ -726,7 +726,7 @@ impl TimedCanBus {
     }
 
     /// The winning frame on the bus: destroyed by an error-active receiver
-    /// that cannot sample it, unacknowledged, or received.
+    /// that cannot receive it, unacknowledged, or received.
     fn run_frame(
         &mut self,
         start: u64,
@@ -738,18 +738,21 @@ impl TimedCanBus {
     ) -> u64 {
         let bit = self.bit_ps;
         let timing = frame_timing(frame);
+        // A classic-only controller cannot acknowledge an FD frame. As with
+        // other reception errors, an active listener destroys the attempt;
+        // a passive listener's error flag does not disturb the bus.
+        let accepts = |i: usize| {
+            self.matched(i)
+                && (!frame.fd || self.nodes[i].poll.as_ref().is_some_and(|p| p.fd_capable))
+        };
         let destroyers: Vec<usize> = listeners
             .iter()
             .copied()
-            .filter(|&i| !self.matched(i) && self.nodes[i].state == CanErrorState::Active)
+            .filter(|&i| !accepts(i) && self.nodes[i].state == CanErrorState::Active)
             .collect();
-        let correct: Vec<usize> = listeners
-            .iter()
-            .copied()
-            .filter(|&i| self.matched(i))
-            .collect();
+        let correct: Vec<usize> = listeners.iter().copied().filter(|&i| accepts(i)).collect();
         if !destroyers.is_empty() {
-            // The mismatched receiver's active error flag destroys the frame.
+            // An incompatible receiver's active error flag destroys the frame.
             // The transmitter reads dominant where it sent recessive (rule
             // c); the other receivers see six dominant bits, a stuff error
             // (rule a); the destroyer then reads the others' flags as
@@ -784,8 +787,8 @@ impl TimedCanBus {
                 rows.push((i, CanTxOutcome::NoAck));
             }
             for &i in listeners {
-                // Error-passive and on the wrong bit rate: it detects an
-                // error, but its passive flag disturbs nobody.
+                // An incompatible passive listener cannot acknowledge and
+                // its passive error flag disturbs nobody.
                 self.nodes[i].rx_error(false);
                 updates[i] = Some(self.nodes[i].update(None, None, Some(lec::STUFF)));
             }
@@ -804,10 +807,8 @@ impl TimedCanBus {
         for &i in listeners {
             if correct.contains(&i) {
                 self.nodes[i].rx_ok();
-                // A classic controller does not store a CAN-FD frame.
-                let fd_ok = !frame.fd || self.nodes[i].poll.as_ref().is_some_and(|p| p.fd_capable);
-                let rx = fd_ok.then(|| frame.clone());
-                updates[i] = Some(self.nodes[i].update(None, rx, Some(lec::NO_ERROR)));
+                updates[i] =
+                    Some(self.nodes[i].update(None, Some(frame.clone()), Some(lec::NO_ERROR)));
             } else {
                 self.nodes[i].rx_error(false);
                 updates[i] = Some(self.nodes[i].update(None, None, Some(lec::STUFF)));
@@ -1113,6 +1114,7 @@ mod tests {
     struct FakeNode {
         bit_ps: u64,
         on_bus: bool,
+        fd_capable: bool,
         queue: VecDeque<(u32, CanFrame, u64)>,
         next_tag: u32,
         rx: Vec<(u64, CanFrame)>,
@@ -1142,7 +1144,7 @@ mod tests {
                 bit_ps: Some(self.bit_ps),
                 clock_hz: 36_000_000,
                 on_bus: self.on_bus,
-                fd_capable: false,
+                fd_capable: self.fd_capable,
                 tx: self.queue.front().map(|(tag, f, c)| CanTxRequest {
                     tag: *tag,
                     frame: f.clone(),
@@ -1651,10 +1653,9 @@ mod tests {
     #[test]
     fn short_fd_reports_preserve_flags_and_mark_approximate_timing() {
         for brs in [false, true] {
-            let mut h = Harness::new(vec![
-                ("a", FakeNode::new(BIT_500K)),
-                ("b", FakeNode::new(BIT_500K)),
-            ]);
+            let mut receiver = FakeNode::new(BIT_500K);
+            receiver.fd_capable = true;
+            let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K)), ("b", receiver)]);
             let mut frame = std(0x123, &[1, 2]);
             frame.fd = true;
             frame.bitrate_switch = brs;
@@ -1664,7 +1665,57 @@ mod tests {
             assert_eq!(value["frames"][0]["fd"], true);
             assert_eq!(value["frames"][0]["brs"], brs);
             assert_eq!(value["frames"][0]["timing_approximate"], true);
+            assert_eq!(value["frames"][0]["result"], "ok");
+            assert_eq!(h.node("b").rx.len(), 1);
         }
+    }
+
+    #[test]
+    fn fd_classic_listeners_cannot_acknowledge_or_receive() {
+        for with_fd_receiver in [false, true] {
+            let mut sender = FakeNode::new(BIT_500K);
+            sender.fd_capable = true;
+            let mut nodes = vec![("a", sender), ("b", FakeNode::new(BIT_500K))];
+            if with_fd_receiver {
+                let mut receiver = FakeNode::new(BIT_500K);
+                receiver.fd_capable = true;
+                nodes.push(("c", receiver));
+            }
+            let mut h = Harness::new(nodes);
+            let mut frame = std(0x123, &[1, 2]);
+            frame.fd = true;
+            h.node("a").send(frame, 0);
+            h.run_until(100_000_000);
+            let report = h.bus.report(h.now);
+            assert_eq!(report.frames[0].result, CanTxOutcome::Error);
+            assert_eq!(report.totals.ok, 0);
+            assert!(h.node("b").rx.is_empty());
+            if with_fd_receiver {
+                assert!(h.node("c").rx.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn passive_classic_listener_does_not_ack_fd() {
+        let mut sender = FakeNode::new(BIT_500K);
+        sender.fd_capable = true;
+        let mut listener = FakeNode::new(BIT_500K);
+        listener.state = CanErrorState::Passive;
+        listener.rec = 128;
+        let mut h = Harness::new(vec![("a", sender), ("b", listener)]);
+        // The medium maintains its own error state, independent of the fake.
+        let idx = h.idx("b");
+        h.bus.nodes[idx].state = CanErrorState::Passive;
+        h.bus.nodes[idx].rec = 128;
+        let mut frame = std(0x123, &[1]);
+        frame.fd = true;
+        h.node("a").send(frame, 0);
+        h.run_until(MS);
+        let report = h.bus.report(h.now);
+        assert_eq!(report.frames[0].result, CanTxOutcome::NoAck);
+        assert_eq!(report.totals.ok, 0);
+        assert!(h.node("b").rx.is_empty());
     }
 
     #[test]

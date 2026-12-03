@@ -656,7 +656,7 @@ impl<C: Cpu> Machine<C> {
             .collect()
     }
 
-    /// A GPIO pin's output latch (`output`) or input level, for board LEDs and
+    /// A GPIO pin's output value (`output`) or input level, for board LEDs and
     /// buttons.
     pub fn gpio_level(&self, name: &str, pin: u8, output: bool) -> Option<bool> {
         let idx = self.bus.find_peripheral_index_by_name(name)?;
@@ -666,6 +666,12 @@ impl<C: Cpu> Machine<C> {
         } else {
             dev.read_gpio_input(pin)
         }
+    }
+
+    /// Stored GPIO output latch, when explicitly supported by the model.
+    pub fn gpio_latch(&self, name: &str, pin: u8) -> Option<bool> {
+        let idx = self.bus.find_peripheral_index_by_name(name)?;
+        self.bus.peripherals[idx].dev.read_gpio_latch(pin)
     }
 
     /// GPIO output direction, when exposed by the peripheral model.

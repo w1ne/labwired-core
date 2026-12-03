@@ -451,8 +451,13 @@ pub trait MachineTrait: Send {
     ) -> Vec<Option<bool>> {
         vec![None; refs.len()]
     }
-    /// A GPIO pin's output latch (`output`) or input level.
+    /// A GPIO pin's output value (`output`) or input level.
     fn gpio_level(&self, _peripheral: &str, _pin: u8, _output: bool) -> Option<bool> {
+        None
+    }
+
+    /// Stored GPIO output latch, when explicitly supported by the model.
+    fn gpio_latch(&self, _peripheral: &str, _pin: u8) -> Option<bool> {
         None
     }
 
@@ -922,6 +927,10 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
 
     fn gpio_level(&self, peripheral: &str, pin: u8, output: bool) -> Option<bool> {
         Machine::gpio_level(self, peripheral, pin, output)
+    }
+
+    fn gpio_latch(&self, peripheral: &str, pin: u8) -> Option<bool> {
+        Machine::gpio_latch(self, peripheral, pin)
     }
 
     fn gpio_output_enabled(&self, peripheral: &str, pin: u8) -> Option<bool> {

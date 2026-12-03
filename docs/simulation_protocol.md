@@ -326,14 +326,16 @@ frames and totals until their modeled end. Frame `fd` and `brs` identify CAN-FD
 format and bitrate switching; `timing_approximate` is true for FD frames because
 the model uses a classic-frame approximation at the nominal bitrate. It is also
 true for error and arbitration-loss attempts, whose event times are modeled
-approximately.
+approximately. Classic-only listeners cannot acknowledge FD frames; an active
+incompatible listener destroys the attempt, while a passive one does not.
 
 Pass `--world-gpio NODE:PERIPHERAL:PIN` once per observed pad to include
 `world_gpio` entries in request order. Each entry contains its initial pad
 level, transitions (node cycles and `t_ps` from that node's clock), the final
 output latch (`level`), and `gpio_output_mode` (general-purpose GPIO output
 mode, false for alternate-function pads even when a peripheral drives them).
-Unknown values are null; `error`
+Models without an explicit latch capability report null for `level`, even if
+they expose a direction-gated output value elsewhere. Unknown values are null; `error`
 reports an unresolved observer. Pad transitions describe observed logic levels,
 while the final latch and output direction describe separate model state. Up to 64 distinct channels may be requested; duplicates are rejected. Per-pin
 `transitions_dropped` counts edges omitted by the shared 65,536-edge limit. The shared

@@ -143,7 +143,7 @@ impl WorldGpioCapture {
                 fields.next();
                 let peripheral = fields.next().unwrap();
                 let number = fields.next().unwrap().parse().unwrap();
-                pin.level = machine.gpio_level(peripheral, number, true);
+                pin.level = machine.gpio_latch(peripheral, number);
                 pin.gpio_output_mode = machine.gpio_output_enabled(peripheral, number);
                 pin.capture_dropped = capture.capture_dropped;
                 pin.observer_dropped = capture.observer_dropped;
@@ -172,6 +172,57 @@ fn record_transition(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct LatchMachine;
+
+    impl labwired_core::world::MachineTrait for LatchMachine {
+        fn name(&self) -> &str {
+            "node"
+        }
+        fn step(&mut self) -> labwired_core::SimResult<()> {
+            Ok(())
+        }
+        fn reset(&mut self) -> labwired_core::SimResult<()> {
+            Ok(())
+        }
+        fn total_cycles(&self) -> u64 {
+            0
+        }
+        fn read_u8(&self, _: u64) -> labwired_core::SimResult<u8> {
+            Ok(0)
+        }
+        fn write_u8(&mut self, _: u64, _: u8) -> labwired_core::SimResult<()> {
+            Ok(())
+        }
+        fn attach_uart_stream(
+            &mut self,
+            _: &str,
+            _: Box<dyn labwired_core::peripherals::uart::UartStreamDevice>,
+        ) -> anyhow::Result<()> {
+            Ok(())
+        }
+        fn gpio_level(&self, _: &str, _: u8, _: bool) -> Option<bool> {
+            Some(false)
+        }
+        fn gpio_latch(&self, _: &str, pin: u8) -> Option<bool> {
+            (pin == 1).then_some(true)
+        }
+        fn gpio_output_enabled(&self, _: &str, _: u8) -> Option<bool> {
+            Some(false)
+        }
+    }
+
+    #[test]
+    fn evidence_uses_explicit_latch_and_preserves_unknown() {
+        let mut world = World::new("test".into());
+        world.machines.insert("node".into(), Box::new(LatchMachine));
+        let specs = vec!["node:gpio:1".into(), "node:gpio:2".into()];
+        let capture = WorldGpioCapture::arm(&mut world, &specs);
+        let result = capture.finish(&mut world).unwrap();
+        assert_eq!(result[0]["level"], true);
+        assert_eq!(result[0]["gpio_output_mode"], false);
+        assert!(result[1]["level"].is_null());
+    }
 
     fn pin() -> PinEvidence {
         PinEvidence {
