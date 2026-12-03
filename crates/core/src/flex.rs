@@ -449,16 +449,22 @@ impl FlexRuntime {
             }
         }
         for model in &manifest.cosim_models {
-            let analog_source = model_device_type(model).is_some_and(|device_type| {
+            let output_unit = model_device_type(model).and_then(|device_type| {
                 match crate::flex_parts::descriptor(&manifest.parts, device_type) {
-                    Ok(Some(descriptor)) => descriptor.behavior.primitive == "analog_source",
+                    Ok(Some(descriptor)) => match descriptor.behavior.primitive.as_str() {
+                        "analog_source" => Some("mV"),
+                        "analog_resistance" => Some("ohm"),
+                        _ => None,
+                    },
                     // A registered Rust analog-source kit has no descriptor.
-                    _ => true,
+                    _ => Some("mV"),
                 }
             });
-            if model.adapter == CosimAdapter::Behavior && analog_source {
-                for signal in model.outputs.values() {
-                    units.insert(signal.clone(), "mV".to_owned());
+            if model.adapter == CosimAdapter::Behavior {
+                if let Some(unit) = output_unit {
+                    for signal in model.outputs.values() {
+                        units.insert(signal.clone(), unit.to_owned());
+                    }
                 }
             }
         }
