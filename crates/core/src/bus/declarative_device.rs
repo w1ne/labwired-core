@@ -64,6 +64,9 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
     if desc.behavior.primitive == "analog_mux" {
         return crate::peripherals::components::declarative_analog_mux::validate_descriptor(desc);
     }
+    if desc.behavior.primitive == "part_group" {
+        return crate::peripherals::components::declarative_part_group::validate_descriptor(desc);
+    }
     if desc.behavior.primitive == "onewire_device" {
         return crate::peripherals::components::declarative_onewire::validate_descriptor(desc);
     }
@@ -83,13 +86,17 @@ impl SystemBus {
         ext: &ExternalDevice,
         desc: &DeviceDescriptor,
     ) -> Result<()> {
-        validate_descriptor(desc)?;
+        // A group resolves and validates its children with the placement id.
+        if desc.behavior.primitive != "part_group" {
+            validate_descriptor(desc)?;
+        }
         match desc.behavior.primitive.as_str() {
             "gpio_device" => self.attach_gpio_device(ext, desc, None),
             "logic_gate" => self.attach_logic_gate(ext, desc),
             "segment_display" => self.attach_segment_display(ext, desc),
             "led_matrix" => self.attach_led_matrix(ext, desc),
             "analog_mux" => self.attach_analog_mux_device(ext, desc),
+            "part_group" => self.attach_part_group(ext, desc),
             "onewire_device" => self.attach_onewire_device(ext, desc),
             other => Err(anyhow!(
                 "declarative device '{}' names unknown primitive '{}'",

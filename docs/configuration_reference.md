@@ -668,6 +668,7 @@ top-level keys (`crates/config/src/peripherals.rs` `DeviceDescriptor`):
 | `segment_display` | Multiplexed 7/14/16-segment display. |
 | `led_matrix` | Row/column multiplexed LED matrix. |
 | `analog_mux` | Analog multiplexer: select pins, channel count, enable. |
+| `part_group` | Composes existing analog sources and GPIO contacts under one public component ID. |
 | `dc_motor` / `bldc_motor` | Motor plants — converted to the typed plants at the loader boundary. |
 
 The wire-level detail (register encoding keys, schedules, artifacts, rules)

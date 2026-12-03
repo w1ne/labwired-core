@@ -2663,6 +2663,10 @@ pub struct DeviceBehavior {
     /// other primitive.
     #[serde(default)]
     pub analog_mux: Option<AnalogMuxSpec>,
+    /// For the `part_group` primitive: the analog sources and GPIO contacts
+    /// that share one public component (see [`PartGroupEntry`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<PartGroupEntry>>,
 
     // ── Tier 2 (`crates/config/src/rules.rs`) ──────────────────────────────
     //
@@ -3318,6 +3322,47 @@ pub struct TimerStartOnWrite {
     /// the register starts it, which is the "write anything to trigger" idiom.
     #[serde(default)]
     pub mask: Option<u32>,
+}
+
+/// One sub-part of a `part_group` composite.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PartGroupEntry {
+    /// Public input channel, declared exactly once in `metadata.inputs`.
+    pub input: String,
+    /// Child descriptor type from the embedded catalog or a part pack.
+    /// Supports one owned `analog_source` or one shared-pad `gpio_device`.
+    pub part: String,
+    /// Placement config key holding the analog child's ADC channel.
+    /// If this key is absent from the placement, the child is unwired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_key: Option<String>,
+    /// Placement config key holding the GPIO child's pad label.
+    /// If this key is absent from the placement, the child is unwired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin_key: Option<String>,
+    /// Placement config key overriding the analog child's connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_key: Option<String>,
+    /// Literal child connection. Defaults to the parent connection for an
+    /// analog source or `gpio` for a contact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
+    /// Child input channel. Defaults to `input` and must match it for GPIO.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_input: Option<String>,
+    /// Affine map from the public input's units into the analog child's units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<AnalogMap>,
+    /// Analog child config pass-through: child config key to placement config key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub config: BTreeMap<String, String>,
+}
+
+/// Endpoints of an affine conversion from the public domain to child units.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+pub struct AnalogMap {
+    pub from: [f64; 2],
+    pub to: [f64; 2],
 }
 
 /// The `analog_mux` primitive: a 74HC4051-class analog multiplexer.
