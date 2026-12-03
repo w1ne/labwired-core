@@ -170,6 +170,13 @@ const PROFILES: &[Profile] = &[
         "configs/systems/stm32f103-blue-pill-bme280.yaml",
         Family::F1,
     ),
+    // The narrow NUCLEO-F103RB + BME280 descriptor declares the same two pads;
+    // its dedicated test also checks the BME280 stays on I2C1.
+    pa0_pa1(
+        "nucleo-f103rb-bme280",
+        "configs/systems/nucleo-f103rb-bme280.yaml",
+        Family::F1,
+    ),
     // ── F103 exact-part catalog: x4/x6 low density, x8 medium density ──────
     pa0_pa1(
         "stm32f103c4-smoke",
