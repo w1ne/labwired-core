@@ -22,6 +22,7 @@ pub mod declarative_led_matrix;
 pub mod declarative_led_strip;
 pub mod declarative_logic;
 pub mod declarative_onewire;
+pub mod declarative_part_group;
 pub mod declarative_regs;
 pub mod declarative_segment_display;
 pub mod declarative_spi;
@@ -40,7 +41,6 @@ pub mod iolink_master;
 #[cfg(feature = "iolink-native")]
 pub mod iolink_native;
 pub mod iolink_station;
-pub mod joystick;
 pub mod lcd1602;
 pub mod max30102;
 pub mod mcp2515;

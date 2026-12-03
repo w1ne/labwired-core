@@ -33,7 +33,6 @@ inmp441.rs
 iolink_master.rs
 iolink_native.rs
 iolink_station.rs
-joystick.rs
 lcd1602.rs
 max30102.rs
 mcp2515.rs
