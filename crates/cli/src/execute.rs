@@ -766,9 +766,13 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     // Drain the shared 64k edge ring into a per-channel-fair accumulator as
     // the run goes, so a fast bus line cannot evict a slow line's history
     // (e.g. a 50 Hz servo PWM next to an SPI reader over a multi-second run).
-    let mut logic_accumulator = labwired_core::logic_capture::LogicEdgeAccumulator::new(
-        labwired_core::logic_capture::LOGIC_RING_CAPACITY,
-    );
+    // A 2.5 s, 20 kHz signal produces 100,000 edges. Keep that normal
+    // observation window in full while retaining a finite per-channel bound;
+    // longer/faster captures still report every eviction as lost evidence.
+    const CLI_LOGIC_EDGES_PER_CHANNEL: usize =
+        2 * labwired_core::logic_capture::LOGIC_RING_CAPACITY;
+    let mut logic_accumulator =
+        labwired_core::logic_capture::LogicEdgeAccumulator::new(CLI_LOGIC_EDGES_PER_CHANNEL);
     'run: while step < max_steps {
         if logic_capture_armed
             && ctx.machine.logic_retained_edges()
@@ -1737,7 +1741,7 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     // Drain the deterministic logic-analyzer edge capture for THIS run and shape
     // it into the shared per-channel series form. The run loop has been draining the
     // ring into `logic_accumulator`; `dropped` (surfaced in the block) is non-zero
-    // only if a channel overflowed its own 64k budget (or the ring between drains), which the oracle treats as fail-loud. This is the
+    // only if a channel overflowed its own budget (or the ring between drains), which the oracle treats as fail-loud. This is the
     // SAME `logic_read_edges` drain the wasm `read_logic_edges` accessor uses, so
     // the CLI `result.json` edges and the browser edges are edge-for-edge equal.
     let (logic_edges, gpio_pins) = if logic_capture_armed {
@@ -1756,7 +1760,7 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
         let states = ctx.machine.logic_read_states(0);
         let initial_states = ctx.machine.logic_initial_states().to_vec();
         labwired_core::logic_capture::attach_logic_states(&mut result, &initial_states, &states);
-        // Exact per-pad totals: the retained `transitions` are a 64k window.
+        // Exact per-pad totals include transitions evicted from the retained window.
         labwired_core::logic_capture::attach_logic_edge_counts(
             &mut result,
             ctx.machine.logic_channel_edge_counts(),

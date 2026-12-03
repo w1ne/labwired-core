@@ -979,6 +979,11 @@ pub(crate) fn run_test(
         }
     };
 
+    if !args.world_gpio.is_empty() || args.graph_revision.is_some() {
+        eprintln!("error: --world-gpio and --graph-revision require an environment test script");
+        return ExitCode::from(EXIT_CONFIG_ERROR);
+    }
+
     // Fault injection (schema_version 1.1): the verdict's safe_when entries are
     // evaluated as ordinary assertions; require_fault_fired gates the run on the
     // faults actually taking effect.

@@ -69,6 +69,22 @@ pub(crate) fn run_environment_test(
     };
     let config = environment_config(args, &environment_path, &manifest);
 
+    if let Some(revision) = &args.graph_revision {
+        if revision.len() != 71
+            || !revision.starts_with("sha256:")
+            || !revision[7..]
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return write_config_error(
+                args,
+                &limits,
+                config,
+                "invalid --graph-revision: expected sha256:<64 lowercase hex digits>".into(),
+            );
+        }
+    }
+
     if let Some(message) = unsupported_option_message(args) {
         return write_config_error(args, &limits, config, message);
     }
@@ -120,6 +136,43 @@ pub(crate) fn run_environment_test(
                 );
             }
         };
+
+    if args.world_gpio.len() > super::world_evidence::MAX_WORLD_GPIO_CHANNELS {
+        return write_config_error(
+            args,
+            &limits,
+            config,
+            format!(
+                "--world-gpio accepts at most {} channels",
+                super::world_evidence::MAX_WORLD_GPIO_CHANNELS
+            ),
+        );
+    }
+    let mut gpio_refs = std::collections::BTreeSet::new();
+    for spec in &args.world_gpio {
+        let fields: Vec<_> = spec.split(':').collect();
+        if fields.len() != 3
+            || !world.machines.contains_key(fields[0])
+            || fields[1].is_empty()
+            || fields[2].parse::<u8>().is_err()
+        {
+            return write_config_error(
+                args,
+                &limits,
+                config,
+                format!("invalid --world-gpio '{spec}': expected existing NODE:PERIPHERAL:PIN"),
+            );
+        }
+        let identity = (fields[0], fields[1], fields[2].parse::<u8>().unwrap());
+        if !gpio_refs.insert(identity) {
+            return write_config_error(
+                args,
+                &limits,
+                config,
+                format!("duplicate --world-gpio '{spec}'"),
+            );
+        }
+    }
 
     let mut uart_sinks = BTreeMap::new();
     for id in sorted_node_ids(&world) {
@@ -457,6 +510,7 @@ fn run_world(
     uart_sinks: &BTreeMap<String, Arc<Mutex<Vec<u8>>>>,
     start: Instant,
 ) -> EnvironmentRunOutcome {
+    let mut gpio_capture = super::world_evidence::WorldGpioCapture::arm(world, &args.world_gpio);
     let mut stop_reason = StopReason::MaxSteps;
     let mut message = None;
     let mut runtime_error = false;
@@ -481,6 +535,7 @@ fn run_world(
         }
 
         world.step_all_into(&mut outcomes);
+        gpio_capture.drain(world);
         rounds += 1;
         // `instructions` is the total number of successful individual machine
         // steps, not the number of world rounds. This makes a heterogeneous
@@ -598,6 +653,11 @@ fn run_world(
         gpio_nets: Some(world.gpio_net_reports())
             .filter(|nets| !nets.is_empty())
             .and_then(|nets| serde_json::to_value(nets).ok()),
+        can_buses: Some(world.can_bus_reports())
+            .filter(|buses| !buses.is_empty())
+            .and_then(|buses| serde_json::to_value(buses).ok()),
+        world_gpio: gpio_capture.finish(world),
+        graph_revision: args.graph_revision.clone(),
     };
     // Silent-path census (measurement only; empty fn without the
     // `silent-census` feature). The multi-node environment runner has its own
@@ -927,6 +987,9 @@ fn write_config_error(
         config: config.clone(),
         uart_network: None,
         gpio_nets: None,
+        can_buses: None,
+        world_gpio: None,
+        graph_revision: None,
         cosim: None,
         analog_series: None,
         node_motors: Default::default(),
