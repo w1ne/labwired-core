@@ -53,7 +53,8 @@ pub struct BoardIoBinding {
     /// the wrong word for motion or a magnetic field. The canvas catalog already
     /// names each one (`obstacle`, `field`, `vibration`), so the compiler stamps
     /// that name here rather than the engine keeping a second copy of the
-    /// vocabulary. Absent means `pressed`.
+    /// vocabulary. Absent means `pressed`; a name the contact does not declare
+    /// also falls back to `pressed`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channel: Option<String>,
     /// Visible light this output gives off while it is asserted. Any output
