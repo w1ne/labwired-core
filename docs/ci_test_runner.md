@@ -213,7 +213,10 @@ analyzer records them. The count and the `times_ns` comparison are exact for a
 run of any length. The capture itself keeps the newest 65,536 edges of all
 channels: after a longer run, `flex-trace.json` and `--vcd` hold those edges,
 and `traces.digital_dropped` in `result.json` is the number of older edges
-they do not hold. `observed_times_ns` lists at most the first 4,096 edge times
+they do not hold. When `digital_dropped` is not zero, the `--vcd` file starts
+every channel as unknown (`x`) until its first retained edge, and carries a
+comment with the drop count; it never draws the pre-run level through the gap.
+`observed_times_ns` lists at most the first 4,096 edge times
 of a window, or one more than `times_ns` expects if that is larger;
 `observed_times_truncated: true` marks a shortened list.
 

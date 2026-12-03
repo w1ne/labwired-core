@@ -1107,7 +1107,8 @@ fn edge_assertions_stay_exact_after_the_logic_capture_overflows() {
         ),
     )
     .expect("write script");
-    let output = run(&script, &dir, &[]);
+    let vcd = dir.join("digital.vcd");
+    let output = run(&script, &dir, &["--vcd", vcd.to_str().unwrap()]);
     assert_eq!(
         output.status.code(),
         Some(1),
@@ -1145,6 +1146,54 @@ fn edge_assertions_stay_exact_after_the_logic_capture_overflows() {
     let trace = json(&dir.join("flex-trace.json"));
     assert_eq!(trace["digital"]["dropped"], dropped);
     assert_eq!(trace["digital"]["edges"].as_array().unwrap().len(), 65_536);
+
+    // Load the exported waveform as a viewer would. A channel with a gap
+    // must stay unknown until a retained edge establishes its level again.
+    let mut parser = vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+    let header = parser.parse_header().unwrap();
+    assert_eq!(header.timescale, Some((1, vcd::TimescaleUnit::NS)));
+    let min0 = header.find_var(&["flex", "min0"]).unwrap().code;
+    let mut time_ns = 0;
+    let mut waveform = Vec::new();
+    for command in parser {
+        match command.unwrap() {
+            vcd::Command::Timestamp(time) => time_ns = time,
+            vcd::Command::ChangeScalar(id, value) if id == min0 => waveform.push((time_ns, value)),
+            _ => {}
+        }
+    }
+    assert_eq!(waveform[0], (0, vcd::Value::X));
+    // The file itself states why the trace starts unknown.
+    let text = std::fs::read_to_string(&vcd).unwrap();
+    assert!(
+        text.contains(&format!("{} edges dropped", dropped)),
+        "{text}"
+    );
+    let min0_channel = trace["digital"]["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|channel| {
+            channel["port_names"]
+                .as_array()
+                .unwrap()
+                .contains(&Value::from("min0"))
+        })
+        .unwrap();
+    let retained: Vec<_> = trace["digital"]["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|edge| edge["ch"] == min0_channel["id"])
+        .map(|edge| {
+            (
+                edge["time_ns"].as_u64().unwrap(),
+                vcd::Value::from(edge["value"] == 1),
+            )
+        })
+        .collect();
+    assert!(retained[0].0 > 0);
+    assert_eq!(waveform[1..], retained);
     let _ = std::fs::remove_dir_all(dir);
 }
 

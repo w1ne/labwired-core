@@ -153,12 +153,28 @@ fn write_digital_vcd(batch: &FlexDigitalTraceBatch, path: &Path) -> std::io::Res
         ids.push((channel.id, writer.add_wire(1, &name)?));
     }
     writer.upscope()?;
+    if batch.dropped > 0 {
+        writer.comment(&format!(
+            "{} edges dropped by the bounded logic capture; channel levels before the oldest retained edge are unknown",
+            batch.dropped
+        ))?;
+    }
     writer.enddefinitions()?;
     let id_of = |ch: u32| ids.iter().find(|(id, _)| *id == ch).map(|(_, code)| *code);
     writer.timestamp(0)?;
     for channel in &batch.channels {
         if let Some(id) = id_of(channel.id) {
-            writer.change_scalar(id, channel.initial)?;
+            // `dropped` counts edges the bounded capture evicted, so the level
+            // before the oldest retained edge is unknown. Seeding the viewer
+            // with the install-time level would draw a flat line through a gap
+            // that never existed; start every channel unknown instead and let
+            // the first retained edge establish its level.
+            let level = if batch.dropped > 0 {
+                vcd::Value::X
+            } else {
+                vcd::Value::from(channel.initial)
+            };
+            writer.change_scalar(id, level)?;
         }
     }
     let mut time = 0;
