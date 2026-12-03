@@ -103,6 +103,73 @@ const BRIGHT_ASSERTIONS: &str =
     "  - entry_result: { equals: 2974 }\n  - digital_edges: { port: user_led_state, count: 2 }\n";
 
 #[test]
+fn flex_vcd_keeps_distinct_waveforms_when_port_names_normalize_the_same_way() {
+    let dir = unique_dir("vcd-port-names");
+    let fixture = fixture();
+    for file in ["system.yaml", "test-bright.yaml"] {
+        let source = std::fs::read_to_string(fixture.join(file)).unwrap();
+        std::fs::write(
+            dir.join(file),
+            source
+                .replace("user_led_state", "user_led")
+                .replace("user_led_drive", "user-led"),
+        )
+        .unwrap();
+    }
+    std::fs::copy(fixture.join("firmware.wasm"), dir.join("firmware.wasm")).unwrap();
+
+    let vcd = dir.join("waveform.vcd");
+    let output = run(
+        &dir.join("test-bright.yaml"),
+        &dir,
+        &["--vcd", vcd.to_str().unwrap()],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let file = std::fs::File::open(&vcd).unwrap();
+    let mut parser = vcd::Parser::new(std::io::BufReader::new(file));
+    let header = parser.parse_header().unwrap();
+    let state = header.find_var(&["flex", "user_led"]).unwrap().code;
+    let drive = header
+        .find_var(&["flex", "user_led_2"])
+        .expect("the LED drive needs its own VCD reference")
+        .code;
+    assert_ne!(state, drive);
+    assert!(header
+        .find_scope(&["flex"])
+        .unwrap()
+        .items
+        .contains(&vcd::ScopeItem::Comment(
+            r#"user_led_2 is channel "user-led""#.to_owned()
+        )));
+    assert!(header.find_var(&["analog", "sensor_v_V"]).is_some());
+
+    let mut time_ns = 0;
+    let mut drive_changes = Vec::new();
+    let mut state_changes = Vec::new();
+    for command in parser {
+        match command.unwrap() {
+            vcd::Command::Timestamp(time) => time_ns = time,
+            vcd::Command::ChangeScalar(id, value) if id == drive => {
+                drive_changes.push((time_ns, value));
+            }
+            vcd::Command::ChangeScalar(id, value) if id == state => {
+                state_changes.push((time_ns, value));
+            }
+            _ => {}
+        }
+    }
+    use vcd::Value::{V0, V1};
+    assert_eq!(drive_changes, [(0, V0), (4_000_000, V1), (4_001_000, V0)]);
+    assert_eq!(state_changes, [(0, V0), (4_001_000, V1), (4_002_000, V0)]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn flex_vcd_keeps_the_quiet_end_of_the_capture() {
     let fixture = fixtures_root().join("flex-heypcb-pomodoro");
     for (case, expected_edges) in [("idle", 0), ("pulse", 6)] {

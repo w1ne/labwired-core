@@ -12,6 +12,7 @@
 //! falls back to a target CPU: a script that wants target instructions names
 //! `inputs.system`.
 
+use crate::analog_trace::declare_vcd_channels;
 use crate::{TestArgs, EXIT_ASSERT_FAIL, EXIT_CONFIG_ERROR, EXIT_PASS, EXIT_RUNTIME_ERROR};
 use labwired_config::{FlexAssertion, FlexStep, FlexTestLimits, FlexTestScript};
 use labwired_core::flex::{FlexAnalogTraceBatch, FlexDigitalTraceBatch, FlexRuntime};
@@ -130,20 +131,6 @@ fn resolve_script_path(script: &Path, value: &str) -> PathBuf {
     }
 }
 
-/// The VCD identifier a named port or signal gets in the file. VCD reference
-/// names cannot carry spaces, `.`, `(` or a unit symbol such as `°`.
-fn vcd_name(text: &str) -> String {
-    text.chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '_' {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect()
-}
-
 /// One VCD for both Flex instruments: the logic-analyzer edges in scope
 /// `flex`, the oscilloscope samples in scope `analog`. One file is what a
 /// viewer opens to see a firmware command and the circuit response on one
@@ -162,25 +149,26 @@ fn write_flex_vcd(
     let mut writer = vcd::Writer::new(std::fs::File::create(path)?);
     writer.timescale(1, vcd::TimescaleUnit::NS)?;
     writer.add_module("flex")?;
-    let mut ids = Vec::with_capacity(digital.channels.len());
-    for channel in &digital.channels {
-        // Prefer the firmware-facing port name; internal signals keep their path.
-        let name = vcd_name(channel.port_names.first().unwrap_or(&channel.signal));
-        ids.push((channel.id, writer.add_wire(1, &name)?));
-    }
+    let digital_labels = digital.channels.iter().map(|channel| {
+        channel
+            .port_names
+            .first()
+            .unwrap_or(&channel.signal)
+            .clone()
+    });
+    let digital_ids = declare_vcd_channels(&mut writer, digital_labels, vcd::VarType::Wire, 1)?;
     writer.upscope()?;
     writer.add_module("analog")?;
-    let mut analog_ids = Vec::with_capacity(analog.channels.len());
-    for channel in &analog.channels {
+    let analog_labels = analog.channels.iter().map(|channel| {
         // The unit rides in the name because VCD has nowhere else to put it.
         // Prefer the port name so the file matches the oscilloscope view.
-        let name = vcd_name(&format!(
+        format!(
             "{}_{}",
             channel.port_names.first().unwrap_or(&channel.name),
             channel.unit
-        ));
-        analog_ids.push(writer.add_var(vcd::VarType::Real, 64, &name, None)?);
-    }
+        )
+    });
+    let analog_ids = declare_vcd_channels(&mut writer, analog_labels, vcd::VarType::Real, 64)?;
     writer.upscope()?;
     if digital.dropped > 0 {
         writer.comment(&format!(
@@ -195,22 +183,22 @@ fn write_flex_vcd(
         ))?;
     }
     writer.enddefinitions()?;
-    let id_of = |ch: u32| ids.iter().find(|(id, _)| *id == ch).map(|(_, code)| *code);
+    let id_of = |ch: u32| {
+        digital
+            .channels
+            .iter()
+            .position(|channel| channel.id == ch)
+            .map(|index| digital_ids[index])
+    };
     writer.timestamp(0)?;
-    for channel in &digital.channels {
-        if let Some(id) = id_of(channel.id) {
-            // `dropped` counts edges the bounded capture evicted, so the level
-            // before the oldest retained edge is unknown. Seeding the viewer
-            // with the install-time level would draw a flat line through a gap
-            // that never existed; start every channel unknown instead and let
-            // the first retained edge establish its level.
-            let level = if digital.dropped > 0 {
-                vcd::Value::X
-            } else {
-                vcd::Value::from(channel.initial)
-            };
-            writer.change_scalar(id, level)?;
-        }
+    for (channel, &id) in digital.channels.iter().zip(&digital_ids) {
+        // After eviction, the first retained edge establishes the level.
+        let level = if digital.dropped > 0 {
+            vcd::Value::X
+        } else {
+            vcd::Value::from(channel.initial)
+        };
+        writer.change_scalar(id, level)?;
     }
     let mut previous: Vec<Option<f32>> = vec![None; analog.channels.len()];
     let mut sample_index = 0;
