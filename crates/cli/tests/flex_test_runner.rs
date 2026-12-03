@@ -239,6 +239,54 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
 }
 
 #[test]
+fn evidence_export_errors_fail_the_command_and_keep_available_artifacts() {
+    let script = fixture().join("test-bright.yaml");
+    for (blocked, expected_error) in [
+        ("analog.csv", "failed to write analog trace"),
+        ("digital.vcd", "failed to write digital VCD"),
+        ("flex-trace.json", "failed to write Flex artifact"),
+        ("result.json", "failed to write Flex artifact"),
+        ("junit.xml", "failed to write Flex JUnit"),
+    ] {
+        let dir = unique_dir("evidence-export");
+        std::fs::create_dir(dir.join(blocked)).expect("block one artifact destination");
+        let analog = dir.join("analog.csv");
+        let digital = dir.join("digital.vcd");
+        let output = run(
+            &script,
+            &dir,
+            &[
+                "--analog-trace",
+                analog.to_str().unwrap(),
+                "--vcd",
+                digital.to_str().unwrap(),
+            ],
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(3), "{blocked}: {stderr}");
+        assert!(stderr.contains(expected_error), "{stderr}");
+        assert!(stderr.contains(blocked), "{stderr}");
+        if blocked != "result.json" {
+            let result = read_result(&dir);
+            assert_eq!(result["status"], "pass");
+            assert_eq!(result["entry_result"], 2974);
+        }
+        for path in [
+            "analog.csv",
+            "digital.vcd",
+            "flex-trace.json",
+            "result.json",
+            "junit.xml",
+        ] {
+            if path != blocked {
+                assert!(dir.join(path).is_file(), "missing {path} after {blocked}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
 fn bright_expectations_fail_in_dim_light() {
     let dir = unique_dir("negative");
     let script = ldr_script(&dir, "dim.yaml", "1", LIMITS, BRIGHT_ASSERTIONS);

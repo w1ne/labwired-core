@@ -267,15 +267,18 @@ fn write_junit(path: &Path, result: &FlexTestResult, duration: Duration) -> std:
     )
 }
 
-pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) {
-    let written = std::fs::File::create(path)
-        .map_err(|error| error.to_string())
-        .and_then(|file| {
-            serde_json::to_writer_pretty(file, value).map_err(|error| error.to_string())
-        });
-    if let Err(error) = written {
-        tracing::error!("failed to write Flex artifact {:?}: {error}", path);
+fn artifact_written(kind: &str, path: &Path, result: std::io::Result<()>) -> bool {
+    if let Err(error) = result {
+        tracing::error!("failed to write {kind} {path:?}: {error}");
+        return false;
     }
+    true
+}
+
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> bool {
+    let written = std::fs::File::create(path)
+        .and_then(|file| serde_json::to_writer_pretty(file, value).map_err(Into::into));
+    artifact_written("Flex artifact", path, written)
 }
 
 fn write_artifacts(
@@ -283,24 +286,29 @@ fn write_artifacts(
     result: &FlexTestResult,
     runtime: Option<&mut FlexRuntime>,
     duration: Duration,
-) {
+) -> bool {
+    // Export independent artifacts even after one destination fails.
+    let mut complete = true;
     let mut junit_paths: Vec<PathBuf> = args.junit.iter().cloned().collect();
     let mut trace_path = None;
     if let Some(output_dir) = &args.output_dir {
         match std::fs::create_dir_all(output_dir) {
             Ok(()) => {
-                write_json(&output_dir.join("result.json"), result);
+                complete &= write_json(&output_dir.join("result.json"), result);
                 if let Some(console) = &result.console {
                     let path = output_dir.join("console.log");
-                    if let Err(error) = std::fs::write(&path, console.text.as_bytes()) {
-                        tracing::error!("failed to write Flex console {path:?}: {error}");
-                    }
+                    complete &= artifact_written(
+                        "Flex console",
+                        &path,
+                        std::fs::write(&path, console.text.as_bytes()),
+                    );
                 }
                 junit_paths.push(output_dir.join("junit.xml"));
                 trace_path = Some(output_dir.join("flex-trace.json"));
             }
             Err(error) => {
-                tracing::error!("failed to create Flex output directory {output_dir:?}: {error}")
+                tracing::error!("failed to create Flex output directory {output_dir:?}: {error}");
+                complete = false;
             }
         }
     }
@@ -308,26 +316,27 @@ fn write_artifacts(
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Err(error) = write_junit(&path, result, duration) {
-            tracing::error!("failed to write Flex JUnit {path:?}: {error}");
-        }
+        complete &= artifact_written("Flex JUnit", &path, write_junit(&path, result, duration));
     }
-    let Some(runtime) = runtime else { return };
+    let Some(runtime) = runtime else {
+        return complete;
+    };
     if let Some(path) = &args.analog_trace {
         let batch = runtime.analog_engine_trace(0);
-        if let Err(error) = crate::analog_trace::write_analog_trace(&batch, path) {
-            tracing::error!("failed to write analog trace {path:?}: {error}");
-        }
+        complete &= artifact_written(
+            "analog trace",
+            path,
+            crate::analog_trace::write_analog_trace(&batch, path),
+        );
     }
     let digital = runtime.digital_trace_snapshot(0);
     if let Some(path) = &args.vcd {
-        if let Err(error) = write_digital_vcd(&digital, path) {
-            tracing::error!("failed to write digital VCD {path:?}: {error}");
-        }
+        complete &= artifact_written("digital VCD", path, write_digital_vcd(&digital, path));
     }
     if let Some(path) = trace_path {
-        write_json(&path, &flex_trace_file_with(runtime, digital));
+        complete &= write_json(&path, &flex_trace_file_with(runtime, digital));
     }
+    complete
 }
 
 /// `flex-trace.json` of a runtime: every instrument from the start of the run.
@@ -425,15 +434,14 @@ pub(crate) fn run_flex_test(
     };
     let firmware_hash = result.config.firmware_sha256.clone().unwrap_or_default();
 
-    let exit = match (result.stop_reason, result.status) {
-        (FlexStopReason::ConfigError, _) => EXIT_CONFIG_ERROR,
-        (_, "pass") => EXIT_PASS,
-        (_, "fail") => EXIT_ASSERT_FAIL,
+    let duration = started.elapsed();
+    let exports_complete = write_artifacts(args, &result, runtime.as_mut(), duration);
+    let exit = match (result.stop_reason, result.status, exports_complete) {
+        (FlexStopReason::ConfigError, _, _) => EXIT_CONFIG_ERROR,
+        (_, "pass", true) => EXIT_PASS,
+        (_, "fail", _) => EXIT_ASSERT_FAIL,
         _ => EXIT_RUNTIME_ERROR,
     };
-
-    let duration = started.elapsed();
-    write_artifacts(args, &result, runtime.as_mut(), duration);
 
     println!(
         "Flex portable run (no target CPU emulated): status={} stop_reason={:?} time_ns={} steps_executed={}",
