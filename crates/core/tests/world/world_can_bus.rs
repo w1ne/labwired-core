@@ -305,6 +305,35 @@ fn manifest_can_bus_routes_a_known_fdcan_frame_without_sender_echo() {
 }
 
 #[test]
+fn classic_fdcan_large_dlc_reports_and_delivers_only_eight_bytes() {
+    let mut world = World::from_manifest(
+        quiet_can_environment(can_bus(&["tester", "ecu"], Some("fdcan1"))),
+        &repo_root(),
+    )
+    .unwrap();
+    for id in ["tester", "ecu"] {
+        start_fdcan(world.machines.get_mut(id).unwrap().as_mut());
+    }
+    let sender = world.machines.get_mut("tester").unwrap().as_mut();
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x278, 0x321 << 18);
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x27C, 15 << 16);
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x280, 0x0403_0201);
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x284, 0x0807_0605);
+    write_u32(sender, FDCAN_BASE + FDCAN_TXBAR, 1);
+    run_world(&mut world);
+    let bus = &world.can_bus_reports()[0];
+    let frame = &bus.frames[0];
+    assert_eq!(
+        frame.result,
+        labwired_core::network::timed_can::CanTxOutcome::Ok
+    );
+    assert!(!frame.fd);
+    assert_eq!(frame.dlc, 8);
+    assert_eq!(frame.data, "0102030405060708");
+    assert_eq!(received(&world, "ecu"), vec![(0x321, 1)]);
+}
+
+#[test]
 fn real_fdcan_configuration_never_certifies_unsupported_fd_requests() {
     // Exercise sender and receiver FDOE, BRSE, and both matching and
     // mismatching data-phase timing through the real H563 register path.

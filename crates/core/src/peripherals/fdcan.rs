@@ -966,7 +966,14 @@ impl Fdcan {
         } else {
             (word0 >> 18) & 0x7FF
         };
-        let len = dlc_to_len(((word1 >> 16) & 0xF) as u8);
+        let fd = word1 & (1 << 21) != 0;
+        let dlc = ((word1 >> 16) & 0xF) as u8;
+        // M_CAN transmit elements encode 9..=15 as eight bytes in classic CAN.
+        let len = if fd {
+            dlc_to_len(dlc)
+        } else {
+            usize::from(dlc.min(8))
+        };
         let mut data = Vec::with_capacity(len);
         for byte_idx in 0..len {
             let word = self.message_ram.get(base + 2 + byte_idx / 4).copied()?;
@@ -976,7 +983,7 @@ impl Fdcan {
             id,
             data,
             extended,
-            fd: word1 & (1 << 21) != 0,             // T1.FDF
+            fd,                                     // T1.FDF
             bitrate_switch: word1 & (1 << 20) != 0, // T1.BRS
             remote: word0 & (1 << 29) != 0,         // T0.RTR
         })
@@ -1290,6 +1297,23 @@ mod tests {
         wr(dev, RAM_BASE + 0x280, 0xDEAD_BEEF);
         wr(dev, RAM_BASE + 0x284, 0xCAFE_BABE);
         wr(dev, REG_CCCR, 0xA2); // leave INIT, keep TEST | MON
+    }
+
+    #[test]
+    fn classic_tx_dlc_above_eight_uses_eight_bytes() {
+        let mut dev = Fdcan::new();
+        enter_loopback(&mut dev);
+        for dlc in 9..=15 {
+            wr(&mut dev, RAM_BASE + 0x27C, dlc << 16);
+            let frame = dev.decode_tx_element(0).unwrap();
+            assert!(!frame.fd);
+            assert_eq!(frame.data, [0xef, 0xbe, 0xad, 0xde, 0xbe, 0xba, 0xfe, 0xca]);
+            wr(&mut dev, RAM_BASE + 0x27C, (dlc << 16) | (1 << 21));
+            assert_eq!(
+                dev.decode_tx_element(0).unwrap().data.len(),
+                dlc_to_len(dlc as u8)
+            );
+        }
     }
 
     #[test]
