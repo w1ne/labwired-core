@@ -95,6 +95,10 @@ fn resolve_parts<'a>(
         .metadata
         .as_ref()
         .map_or(&[][..], |metadata| metadata.inputs.as_slice());
+    let explicit_input_defaults = desc
+        .metadata
+        .as_ref()
+        .is_some_and(|metadata| metadata.explicit_input_defaults);
     let mut declared = HashMap::with_capacity(inputs.len());
     for input in inputs {
         ensure!(
@@ -114,7 +118,10 @@ fn resolve_parts<'a>(
             .take()
             .context("input is used more than once in behavior.parts")
             .with_context(context)?;
-        resolved.push(ResolvedPart::resolve(entry, public, packs).with_context(context)?);
+        resolved.push(
+            ResolvedPart::resolve(entry, public, explicit_input_defaults, packs)
+                .with_context(context)?,
+        );
     }
     if let Some(input) = inputs
         .iter()
@@ -154,31 +161,19 @@ fn validate_axis_range(
     child_type: &str,
     input: &InputSpec,
 ) -> Result<()> {
-    if let Some(map) = map {
-        ensure!(
-            map.from.into_iter().all(f64::is_finite),
-            "map.from endpoints must be finite"
-        );
-        ensure!(
-            map.to.into_iter().all(f64::is_finite),
-            "map.to endpoints must be finite"
-        );
-        ensure!(map.to[0] != map.to[1], "map.to endpoints must differ");
-    }
-
-    const RANGE_EPSILON: f64 = 1e-9;
     let range = if map.is_some() {
         "map sends the public range"
     } else {
         "public range"
     };
-    let accepted = (input.min - RANGE_EPSILON)..=(input.max + RANGE_EPSILON);
+    let tolerance = |bound: f64| 1e-15 * bound.abs().max(1.0);
+    let accepted = (input.min - tolerance(input.min))..=(input.max + tolerance(input.max));
+    let [mapped_min, mapped_max] = [public.min, public.max].map(|value| translate_axis(map, value));
     ensure!(
         input.min <= input.max
-            && [public.min, public.max].into_iter().all(|value| {
-                let mapped = translate_axis(map, value);
-                mapped.is_finite() && accepted.contains(&mapped)
-            }),
+            && [mapped_min, mapped_max]
+                .into_iter()
+                .all(|mapped| mapped.is_finite() && accepted.contains(&mapped)),
         "{range} [{}, {}] outside child '{child_type}' input '{}' range [{}, {}]",
         public.min,
         public.max,
@@ -186,23 +181,33 @@ fn validate_axis_range(
         input.min,
         input.max
     );
+    ensure!(
+        public.max <= public.min || mapped_max > mapped_min,
+        "map must send the public range [{}, {}] to an increasing range, got [{mapped_min}, {mapped_max}] for child '{child_type}' input '{}'",
+        public.min,
+        public.max,
+        input.key
+    );
     Ok(())
 }
 
-fn validate_contact_input(public: &InputSpec, child_type: &str, input: &InputSpec) -> Result<()> {
+fn validate_contact_input(
+    public: &InputSpec,
+    explicit_group_defaults: bool,
+    child_type: &str,
+    input: &InputSpec,
+    explicit_child_defaults: bool,
+) -> Result<()> {
     macro_rules! require_match {
-        ($field:ident, $group_value:expr, $child_value:expr) => {
+        ($field:ident) => {
             ensure!(
-                $group_value == $child_value,
+                public.$field == input.$field,
                 "public input '{}' {} '{}' differs from contact child '{child_type}' '{}'",
                 public.key,
                 stringify!($field),
-                $group_value,
-                $child_value
+                public.$field,
+                input.$field
             );
-        };
-        ($field:ident) => {
-            require_match!($field, public.$field, input.$field);
         };
     }
 
@@ -210,11 +215,18 @@ fn validate_contact_input(public: &InputSpec, child_type: &str, input: &InputSpe
     require_match!(unit);
     require_match!(min);
     require_match!(max);
-    // An omitted InputSpec default seeds the same zero as an explicit default of 0.
-    require_match!(
-        default,
-        public.default.unwrap_or(0.0),
-        input.default.unwrap_or(0.0)
+    let advertised_default =
+        |input: &InputSpec, explicit: bool| input.default.or((!explicit).then_some(0.0));
+    let group_default = advertised_default(public, explicit_group_defaults);
+    let child_default = advertised_default(input, explicit_child_defaults);
+    // Legacy group metadata can advertise the implicit zero for a contact.
+    // Runtime discovery still uses the child's own default policy.
+    let legacy_zero =
+        !explicit_group_defaults && group_default == Some(0.0) && child_default.is_none();
+    ensure!(
+        group_default == child_default || legacy_zero,
+        "public input '{}' default {group_default:?} differs from contact child '{child_type}' {child_default:?}",
+        public.key
     );
     Ok(())
 }
@@ -263,6 +275,7 @@ impl<'a> ResolvedPart<'a> {
     fn resolve(
         entry: &'a PartGroupEntry,
         public: &'a InputSpec,
+        explicit_group_defaults: bool,
         packs: &'a [PartPack],
     ) -> Result<Self> {
         let child = resolve_child(&entry.part, packs)?;
@@ -279,8 +292,19 @@ impl<'a> ResolvedPart<'a> {
                     )
                 })
         };
-        if let Some(map) = &entry.map {
-            ensure!(map.from[0] != map.from[1], "map.from endpoints must differ");
+        if let Some(map) = entry.map {
+            for (name, [start, end]) in [("from", map.from), ("to", map.to)] {
+                ensure!(
+                    start.is_finite() && end.is_finite(),
+                    "map.{name} endpoints must be finite"
+                );
+                let span = end - start;
+                ensure!(
+                    span.is_finite(),
+                    "map.{name} span must be finite (end minus start), got {span}"
+                );
+                ensure!(span != 0.0, "map.{name} endpoints must differ");
+            }
         }
         let mount = match child.behavior.primitive.as_str() {
             "analog_source" => {
@@ -299,15 +323,22 @@ impl<'a> ResolvedPart<'a> {
                     entry.part
                 );
                 let behavior = &child.behavior;
+                let bindings = || behavior.outputs.iter().map(|role| {
+                    (role, behavior.output_pins.get(role).unwrap_or(role))
+                });
                 ensure!(
-                    behavior.output_pins.iter().any(|(role, key)| {
-                        key == "pin" && behavior.outputs.contains(role)
-                    }),
-                    "contact child '{}' must bind its pad from the 'pin' config key (output_pins: {:?})",
+                    bindings().any(|(_, key)| key == "pin"),
+                    "contact child '{}' must bind its pad from the 'pin' config key (output role bindings: {:?})",
                     entry.part,
-                    behavior.output_pins
+                    bindings().collect::<Vec<_>>()
                 );
-                validate_contact_input(public, &entry.part, input_spec()?)?;
+                validate_contact_input(
+                    public,
+                    explicit_group_defaults,
+                    &entry.part,
+                    input_spec()?,
+                    child.metadata.as_ref().is_some_and(|metadata| metadata.explicit_input_defaults),
+                )?;
                 crate::bus::declarative_device::validate_descriptor(&child)?;
                 Mount::Gpio(key)
             }
@@ -388,8 +419,7 @@ impl<'a> ResolvedPart<'a> {
                     route: Default::default(),
                     config: [("pin".into(), serde_yaml::Value::from(pin))].into(),
                 };
-                let channel = declarative_analog::owned_channel(self.public);
-                bus.attach_gpio_device(&placement, &self.child, Some(channel))
+                bus.attach_gpio_device(&placement, &self.child, Some(&[entry.input.as_str()]))
             }
         }
     }
@@ -531,7 +561,7 @@ external_devices:
     }
 
     #[test]
-    fn rejects_degenerate_map() {
+    fn rejects_invalid_map_spans_and_endpoints() {
         for (from, to, expected) in [
             ([1.0; 2], [0.0, 100.0], "map.from endpoints must differ"),
             ([2.0, 6.0], [1.0; 2], "map.to endpoints must differ"),
@@ -545,10 +575,59 @@ external_devices:
                 [0.0, f64::NAN],
                 "map.to endpoints must be finite",
             ),
+            (
+                [-1e308, 1e308],
+                [0.0, 100.0],
+                "map.from span must be finite",
+            ),
+            ([2.0, 6.0], [-1e308, 1e308], "map.to span must be finite"),
         ] {
             assert_invalid(
                 |desc| desc.behavior.parts.as_mut().unwrap()[0].map = Some(AnalogMap { from, to }),
                 expected,
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_clipping_on_a_small_range() {
+        let mut group = descriptor();
+        let travel = &mut group.metadata.as_mut().unwrap().inputs[0];
+        travel.min = 0.0;
+        travel.max = 1e-10;
+        travel.default = Some(0.0);
+        let mut child = DeviceDescriptor::embedded("potentiometer")
+            .unwrap()
+            .unwrap();
+        child.r#type = "test-divider".into();
+        child.schema = Some(PART_PACK_SCHEMA.into());
+        child.metadata.as_mut().unwrap().inputs[0].max = 1e-12;
+        let entry = &mut group.behavior.parts.as_mut().unwrap()[0];
+        entry.part = child.r#type.clone();
+        entry.map = None;
+
+        let packs = [PartPack::Inline(Box::new(child))];
+        let error = validate_descriptor_with_packs(&group, &packs).unwrap_err();
+        assert!(format!("{error:#}").contains(
+            "public range [0, 0.0000000001] outside child 'test-divider' input 'position' range [0, 0.000000000001]"
+        ), "{error:#}");
+    }
+
+    #[test]
+    fn rejects_maps_that_collapse_or_reverse_the_axis() {
+        for map in [
+            AnalogMap {
+                from: [0.0, 1e308],
+                to: [50.0, 100.0],
+            },
+            AnalogMap {
+                from: [2.0, 6.0],
+                to: [100.0, 0.0],
+            },
+        ] {
+            assert_invalid(
+                |desc| desc.behavior.parts.as_mut().unwrap()[0].map = Some(map),
+                "map must send the public range [2, 6] to an increasing range",
             );
         }
     }
@@ -604,8 +683,41 @@ external_devices:
         let packs = [PartPack::Inline(Box::new(child))];
         let error = validate_descriptor_with_packs(&group, &packs).unwrap_err();
         assert!(format!("{error:#}").contains(
-            "part 'pressed': contact child 'test-contact' must bind its pad from the 'pin' config key (output_pins: {\"SIG\": \"signal\"})"
+            "part 'pressed': contact child 'test-contact' must bind its pad from the 'pin' config key (output role bindings: [(\"SIG\", \"signal\")])"
         ), "{error:#}");
+    }
+
+    #[test]
+    fn contact_with_implicit_pin_binding_drives_the_configured_pad() {
+        let mut group = descriptor();
+        let child = DeviceDescriptor::from_yaml(
+            "
+type: test-contact
+schema: labwired.part/v1
+metadata:
+  inputs:
+    - {key: pressed, label: Pressed, unit: bool, min: 0, max: 1}
+behavior:
+  primitive: gpio_device
+  outputs: [pin]
+  rules:
+    - {on: {input: pressed}, do: [{pin: pin, level: 'input(pressed)'}]}
+",
+        )
+        .unwrap();
+        group.behavior.parts.as_mut().unwrap()[1].part = child.r#type.clone();
+        let mut manifest = manifest("test-group", "{switch_pad: PD2}");
+        manifest.parts = vec![
+            PartPack::Inline(Box::new(group)),
+            PartPack::Inline(Box::new(child)),
+        ];
+        let mut bus = SystemBus::from_config(&chip(), &manifest).unwrap();
+        let portd = bus.find_peripheral_index_by_name("portd").unwrap();
+        for (pressed, level) in [(1.0, true), (0.0, false)] {
+            bus.set_input(Some("wired-group"), "pressed", pressed)
+                .unwrap();
+            assert_eq!(bus.peripherals[portd].dev.read_gpio_input(2), Some(level));
+        }
     }
 
     #[test]
@@ -616,8 +728,34 @@ external_devices:
         );
         assert_invalid(
             |desc| desc.metadata.as_mut().unwrap().inputs[1].default = Some(1.0),
-            "part 'pressed': public input 'pressed' default '1' differs from contact child 'pushbutton' '0'",
+            "part 'pressed': public input 'pressed' default Some(1.0) differs from contact child 'pushbutton' None",
         );
+    }
+
+    #[test]
+    fn contact_discovery_preserves_explicit_input_defaults() {
+        let mut group = descriptor();
+        group.metadata.as_mut().unwrap().explicit_input_defaults = true;
+        let mut child = private_contact(&mut group);
+        child.metadata.as_mut().unwrap().explicit_input_defaults = true;
+        let mut manifest = manifest("test-group", "{switch_pad: PD2}");
+        manifest.parts = vec![
+            PartPack::Inline(Box::new(group.clone())),
+            PartPack::Inline(Box::new(child.clone())),
+        ];
+        let mut bus = SystemBus::from_config(&chip(), &manifest).unwrap();
+        let inputs = bus.list_inputs();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].0, "wired-group");
+        assert_eq!(inputs[0].1.key, "pressed");
+        assert_eq!(inputs[0].1.default, None);
+
+        child.metadata.as_mut().unwrap().explicit_input_defaults = false;
+        let packs = [PartPack::Inline(Box::new(child))];
+        let error = validate_descriptor_with_packs(&group, &packs).unwrap_err();
+        assert!(format!("{error:#}").contains(
+            "public input 'pressed' default None differs from contact child 'test-contact' Some(0.0)"
+        ), "{error:#}");
     }
 
     #[test]
@@ -669,7 +807,7 @@ external_devices:
         assert_eq!(inputs.len(), 1);
         assert_eq!(inputs[0].0, "wired-group");
         assert_eq!(inputs[0].1.key, "pressed");
-        assert_eq!(inputs[0].1.default, Some(0.0));
+        assert_eq!(inputs[0].1.default, None);
     }
 
     #[test]
@@ -695,7 +833,7 @@ external_devices:
 
     #[test]
     fn translates_affinely_and_forwards_to_child() {
-        let mut desc = descriptor();
+        let desc = descriptor();
         let part = &resolve_parts(&desc, &[], "test-group").unwrap()[0];
         let child = DeclarativeAnalogKit::from_descriptor(part.child.as_ref().clone())
             .unwrap()
@@ -718,18 +856,26 @@ external_devices:
         }
         axis.map = None;
         assert_eq!(axis.translate(4.0), 4.0);
+    }
 
+    #[test]
+    fn accepts_float_rounding_at_child_range_bound() {
+        let mut group = descriptor();
+        let travel = &mut group.metadata.as_mut().unwrap().inputs[0];
+        travel.min = 0.0;
+        travel.max = 1.0;
+        travel.default = Some(0.0);
         let map = AnalogMap {
-            from: [2.0, 6.0],
-            to: [100.0 + 1e-10, -1e-10],
+            from: [0.0, 91.0],
+            to: [0.0, 9100.0],
         };
-        desc.behavior.parts.as_mut().unwrap()[0].map = Some(map);
-        validate_descriptor(&desc).unwrap();
-        axis.map = Some(map);
-        for (value, mv) in [(2.0, 3300), (6.0, 0)] {
-            axis.set_input("travel", value).unwrap();
-            assert_eq!(axis.output_mv(), mv);
-        }
+        assert!(translate_axis(Some(map), travel.max) > 100.0);
+        group.behavior.parts.as_mut().unwrap()[0].map = Some(map);
+        let mut manifest = manifest("test-group", "{travel_adc: 0}");
+        manifest.parts.push(PartPack::Inline(Box::new(group)));
+        let mut bus = SystemBus::from_config(&chip(), &manifest).unwrap();
+        bus.set_input(Some("wired-group"), "travel", 1.0).unwrap();
+        assert_eq!(bus.analog_inputs[0].source.output_mv(), 3300);
     }
 
     #[test]

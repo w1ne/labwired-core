@@ -19,7 +19,6 @@
 
 use super::SystemBus;
 use crate::peripherals::components::declarative_gpio::{BoundPin, DeclarativeGpioDevice};
-use crate::sim_input::InputChannel;
 use anyhow::{anyhow, Result};
 use labwired_config::{DeviceDescriptor, ExternalDevice, PinBinding};
 
@@ -126,12 +125,12 @@ impl SystemBus {
         &mut self,
         ext: &ExternalDevice,
         desc: &DeviceDescriptor,
-        public_input: Option<InputChannel>,
+        exposed_inputs: Option<&[&str]>,
     ) -> Result<()> {
         let mut device =
             self.build_gpio_device(ext, desc, |label| Self::resolve_pin_idr(self, label))?;
-        if let Some(channel) = public_input {
-            device = device.with_public_input(channel);
+        if let Some(keys) = exposed_inputs {
+            device = device.with_exposed_inputs(keys)?;
         }
         let now = self.current_cycle;
         device.initialize(self, now)?;

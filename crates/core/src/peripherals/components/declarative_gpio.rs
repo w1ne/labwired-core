@@ -380,13 +380,6 @@ impl DeclarativeGpioDevice {
         Ok(self)
     }
 
-    /// Expose the public channel of a part group after it has verified the
-    /// channel against this descriptor. Rules still see every declared input.
-    pub(crate) fn with_public_input(mut self, channel: InputChannel) -> Self {
-        self.exposed_channels = Some(vec![channel]);
-        self
-    }
-
     /// True when the module has a supply. See the `powered` field.
     pub fn powered(&self) -> bool {
         self.powered
