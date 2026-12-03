@@ -653,6 +653,7 @@ fn validate_analog(model: &CosimModelConfig) -> Result<()> {
                 "netlist_text",
                 "vdd",
                 "probes",
+                "trace",
                 "sources",
                 "substeps",
                 "integration",
@@ -707,6 +708,31 @@ fn validate_analog(model: &CosimModelConfig) -> Result<()> {
             ),
             "{path} config.integration must be be or trap"
         );
+    }
+    if let Some(value) = model.config.get("trace") {
+        let expressions = value
+            .as_sequence()
+            .with_context(|| format!("{path} config.trace must be a list of expressions"))?;
+        ensure!(
+            expressions.len() <= 16,
+            "{path} config.trace supports at most 16 trace-only probes"
+        );
+        let mut seen = HashSet::new();
+        for (index, value) in expressions.iter().enumerate() {
+            let expression = value
+                .as_str()
+                .with_context(|| format!("{path} config.trace[{index}] must be a string"))?;
+            ensure!(
+                !expression.trim().is_empty() && expression == expression.trim(),
+                "{path} config.trace[{index}] must be nonempty and trimmed"
+            );
+            ensure!(
+                seen.insert(expression),
+                "{path} config.trace contains duplicate expression '{expression}'"
+            );
+        }
+        // The existing analog adapter resolves expression syntax and netlist
+        // targets. Trace-only probes do not create signals or firmware ports.
     }
     // A thermistor or photoresistor entry binds its input by key, in place of
     // a `sources` entry. The analog adapter validates the model parameters
@@ -2121,6 +2147,62 @@ cosim_models:
             .unwrap_err()
             .to_string()
             .contains("unsupported_checks entries"));
+    }
+
+    #[test]
+    fn analog_trace_only_probes_round_trip_without_new_routes() {
+        for trace in ["[]", r#"["v(in)", "i(Vdrive)"]"#] {
+            let yaml = RC.replace(
+                "      substeps: 10",
+                &format!("      substeps: 10\n      trace: {trace}"),
+            );
+            let manifest = FlexManifest::from_yaml(&yaml).unwrap();
+            assert_eq!(manifest.ports.len(), 2);
+            assert_eq!(manifest.cosim_models[0].outputs.len(), 1);
+            let loaded =
+                FlexManifest::from_yaml(&serde_yaml::to_string(&manifest).unwrap()).unwrap();
+            assert_eq!(
+                loaded.cosim_models[0].config["trace"],
+                manifest.cosim_models[0].config["trace"]
+            );
+        }
+        let mut manifest = manifest();
+        let probes: Vec<Value> = (0..16).map(|i| format!("v(node{i})").into()).collect();
+        manifest.cosim_models[0]
+            .config
+            .insert("trace".into(), Value::Sequence(probes));
+        // The adapter, not manifest validation, resolves the netlist nodes.
+        manifest.validate().unwrap();
+    }
+
+    #[test]
+    fn analog_trace_only_probe_contract_is_bounded_and_explicit() {
+        for trace in [
+            "null",
+            "v(in)",
+            "{probe: 'v(in)'}",
+            "[1]",
+            "[null]",
+            "[['v(in)']]",
+            "['']",
+            "[' v(in)']",
+            "['v(in) ']",
+            "['v(in)', 'v(in)']",
+        ] {
+            let yaml = RC.replace(
+                "      substeps: 10",
+                &format!("      substeps: 10\n      trace: {trace}"),
+            );
+            let error = format!("{:#}", FlexManifest::from_yaml(&yaml).unwrap_err());
+            assert!(error.contains("config.trace"), "{trace}: {error}");
+        }
+        let mut manifest = manifest();
+        let probes: Vec<Value> = (0..17).map(|i| format!("v(node{i})").into()).collect();
+        manifest.cosim_models[0]
+            .config
+            .insert("trace".into(), Value::Sequence(probes));
+        let error = manifest.validate().unwrap_err().to_string();
+        assert!(error.contains("at most 16 trace-only probes"), "{error}");
     }
 
     #[test]
