@@ -9,16 +9,30 @@ base=a4e26ce3eefa7c6a07c22c0d5d7ae293e71dc2c2
 starter=configs/devices/pushbutton.yaml
 legacy=crates/core/src/peripherals/components/button.rs
 inventory=scripts/ip-moat-inventory.txt
-# Single source of truth: read the pin from the guard and require it to match
-# the committed descriptor, so a repin can never leave this test stale.
-approved_blob="$(sed -n 's/^ *local approved_starter="\([0-9a-f]\{40\}\)".*$/\1/p' scripts/check-ip-moat.sh)"
-if [[ -z "$approved_blob" ]]; then
-    echo "could not read the approved starter pin from scripts/check-ip-moat.sh" >&2
+# Single source of truth: read the pin from the guard instead of keeping a
+# second copy, so the two cannot drift apart. The pin is checked against the
+# blob recorded when the starter was admitted (immutable history), never against
+# the working tree, so the descriptor stays fixable or migratable without a
+# repin - repinning is only for a new admission.
+mapfile -t pins < <(sed -n 's/^ *local approved_starter="\([0-9a-f]\{40\}\)".*$/\1/p' scripts/check-ip-moat.sh)
+if [[ ${#pins[@]} -ne 1 ]]; then
+    printf 'expected exactly one approved_starter pin in scripts/check-ip-moat.sh, found %d\n' "${#pins[@]}" >&2
     exit 1
 fi
-if [[ "$approved_blob" != "$(git hash-object -- "$starter")" ]]; then
-    printf 'guard pin %s does not match committed %s\n' "$approved_blob" "$starter" >&2
+approved_blob="${pins[0]}"
+admitted="$(git log --diff-filter=A --format=%H -1 -- "$starter")"
+if [[ -z "$admitted" ]]; then
+    echo "could not find the commit that added $starter" >&2
     exit 1
+fi
+if [[ "$approved_blob" != "$(git rev-parse "$admitted:$starter")" ]]; then
+    printf 'guard pin %s does not match the blob recorded when %s was admitted (%s)\n' \
+        "$approved_blob" "$starter" "$admitted" >&2
+    printf 'a pin change must accompany a new admission, not an edit of the admitted descriptor\n' >&2
+    exit 1
+fi
+if [[ "$approved_blob" != "$(git hash-object --no-filters -- "$starter")" ]]; then
+    echo "note: $starter has moved on since admission; this test replays the historical blob"
 fi
 fixture="$(mktemp -d "$root/.ip-moat-test.XXXXXX")"
 trap 'rm -rf -- "$fixture"' EXIT
