@@ -9,7 +9,9 @@
 //! and the STM32F1 descriptor's `analog_pins:` map selects the ADC channel.
 //!
 //! Two profiles share the run: the bare NUCLEO-F103RB and the same board with
-//! a Waveshare SSD1680 e-paper on SPI1. The panel occupies PA4/PA5/PA7/PA9,
+//! a Waveshare SSD1680 e-paper on SPI1. A third, the narrow
+//! `nucleo-f103rb-bme280` descriptor, adds the same two pads to prove the pad
+//! map scales down as well as up. The panel occupies PA4/PA5/PA7/PA9,
 //! PB0 and PC7; the generic decks drive PA0/PA1, so an attached display does
 //! not disturb the analog front end and no engine code changes per board.
 
@@ -272,5 +274,43 @@ fn nucleo_f103rb_epaper_ntc_and_diode_netlists_reach_pa0_pa1_adc1_end_to_end() {
     run_board(
         "nucleo-f103rb-epaper",
         "configs/systems/nucleo-f103rb-epaper.yaml",
+    );
+}
+
+/// The NUCLEO-F103RB with an external BME280 on I2C1 (PB8/PB9 remap). The
+/// narrow `stm32f103rb-nucleo-bme280-smoke` descriptor declares only the board
+/// paths this profile used to exercise; PA0/PA1 now reach ADC1 as well, so the
+/// same generic decks run here without touching the I2C1 sensor. This proves
+/// the generic mechanism on a descriptor whose pad map is deliberately smaller
+/// than the full STM32F103RB: a board gains mixed-signal coverage by declaring
+/// the pads it bonds out, not by adding a per-part code path.
+#[test]
+fn nucleo_f103rb_bme280_ntc_and_diode_netlists_reach_pa0_pa1_adc1_end_to_end() {
+    let system_path = root("configs/systems/nucleo-f103rb-bme280.yaml");
+    let profile =
+        SystemManifest::from_file(&system_path).expect("load NUCLEO-F103RB-BME280 profile");
+    assert_eq!(profile.name, "nucleo-f103rb-bme280");
+    assert!(
+        profile
+            .external_devices
+            .iter()
+            .any(|device| device.id == "bme280"),
+        "the mixed-signal run keeps the BME280 on I2C1"
+    );
+    // The narrow descriptor must expose the two Arduino analog pads and nothing
+    // it does not bond out; a wider map here would let a deck route to an
+    // undeclared pin.
+    let chip_path = system_path.parent().unwrap().join(&profile.chip);
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load the narrow F103RB descriptor");
+    assert_eq!(
+        chip.analog_pins.len(),
+        2,
+        "the narrow descriptor publishes PA0/PA1 only"
+    );
+    assert_eq!(chip.analog_pins["PA0"].channel, 0);
+    assert_eq!(chip.analog_pins["PA1"].channel, 1);
+    run_board(
+        "nucleo-f103rb-bme280",
+        "configs/systems/nucleo-f103rb-bme280.yaml",
     );
 }
