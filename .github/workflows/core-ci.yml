@@ -2291,6 +2291,14 @@ jobs:
           cargo test --release -p labwired-core --features event-scheduler --test world -- world_can_perf:: &&
           cargo test --release -p labwired-physics --lib
 
+      # Use the same release/event-scheduler build as the other C3 ROM boots.
+      - name: ESP32-C3 OLED real firmware routing (ROM boot)
+        if: ${{ !cancelled() }}
+        run: >
+          scripts/ci/cargo-test-nonvacuous.sh
+          -p labwired-core --features event-scheduler --release
+          --test esp32c3_oled_firmware_route -- --ignored --exact real_firmware_obeys_oled_sda_route
+
       # `esp32_classic_walk_differential` is BOTH arms here, and both arms are
       # covered pre-merge as well — do not read this step as their only lane.
       # `pr-gate` runs the structural arm under default features, and
