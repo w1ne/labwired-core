@@ -44,8 +44,8 @@ ram:
   base: 0x20000000
   size: "20KB"
 
-# ADC1 inputs of the LQFP64 package (NUCLEO-L073RZ), from ST
-# STM32_open_pin_data `STM32L073RZTx.xml` and DS10685 Table 16: PA0-PA7 =
+# ADC1 inputs of the LQFP64 package (NUCLEO-L073RZ), from the LQFP64 column
+# of ST DS10685 Table 16: PA0-PA7 =
 # IN0-IN7, PB0/PB1 = IN8/IN9, PC0-PC5 = IN10-IN15. Each channel is a `CHSELR`
 # bit of the `stm32l0` converter already instantiated as `adc1`. Consumed by
 # co-simulation `board.analog.<pad>_volts`; pads not listed are refused

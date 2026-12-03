@@ -21,7 +21,7 @@
 //! a map copied from another family fails that comparison.
 //!
 //! The conversion uses each model's register map: the WB55 and G4 select
-//! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L031 and F072 set a `CHSELR`
+//! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L0 and F072 set a `CHSELR`
 //! bit behind `RCC_APB2ENR` bit 9. The F072 has no ADC regulator, so its
 //! sequence never writes `ADVREGEN`: `ADEN` alone must raise `ADRDY`. It is
 //! not a silicon bring-up sequence (it skips the ADC clock source, regulator
@@ -370,7 +370,7 @@ fn bench(
 }
 
 #[test]
-fn wb55_g4_l031_and_f072_boards_solve_generic_decks_and_convert() {
+fn boards_solve_generic_decks_and_convert() {
     let expected_diode_v = diode_load_line_voltage();
     for board in BOARDS {
         let name = board.profile;

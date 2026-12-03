@@ -130,46 +130,80 @@ fn resolve_script_path(script: &Path, value: &str) -> PathBuf {
     }
 }
 
-fn write_digital_vcd(batch: &FlexDigitalTraceBatch, path: &Path) -> std::io::Result<()> {
+/// The VCD identifier a named port or signal gets in the file. VCD reference
+/// names cannot carry spaces, `.`, `(` or a unit symbol such as `°`.
+fn vcd_name(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// One VCD for both Flex instruments: the logic-analyzer edges in scope
+/// `flex`, the oscilloscope samples in scope `analog`. One file is what a
+/// viewer opens to see a firmware command and the circuit response on one
+/// time axis; `--analog-trace` still writes the analog-only export.
+///
+/// The two captures have independent bounded rings, so each carries its own
+/// gap into the file: digital channels start as `x` and analog channels have
+/// no value until the oldest retained sample when their capture dropped
+/// history.
+fn write_flex_vcd(
+    digital: &FlexDigitalTraceBatch,
+    analog: &FlexAnalogTraceBatch,
+    path: &Path,
+) -> std::io::Result<()> {
     let mut writer = vcd::Writer::new(std::fs::File::create(path)?);
     writer.timescale(1, vcd::TimescaleUnit::NS)?;
     writer.add_module("flex")?;
-    let mut ids = Vec::with_capacity(batch.channels.len());
-    for channel in &batch.channels {
+    let mut ids = Vec::with_capacity(digital.channels.len());
+    for channel in &digital.channels {
         // Prefer the firmware-facing port name; internal signals keep their path.
-        let name: String = channel
-            .port_names
-            .first()
-            .unwrap_or(&channel.signal)
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
+        let name = vcd_name(channel.port_names.first().unwrap_or(&channel.signal));
         ids.push((channel.id, writer.add_wire(1, &name)?));
     }
     writer.upscope()?;
-    if batch.dropped > 0 {
+    writer.add_module("analog")?;
+    let mut analog_ids = Vec::with_capacity(analog.channels.len());
+    for channel in &analog.channels {
+        // The unit rides in the name because VCD has nowhere else to put it.
+        // Prefer the port name so the file matches the oscilloscope view.
+        let name = vcd_name(&format!(
+            "{}_{}",
+            channel.port_names.first().unwrap_or(&channel.name),
+            channel.unit
+        ));
+        analog_ids.push(writer.add_var(vcd::VarType::Real, 64, &name, None)?);
+    }
+    writer.upscope()?;
+    if digital.dropped > 0 {
         writer.comment(&format!(
             "{} edges dropped by the bounded logic capture; channel levels before the oldest retained edge are unknown",
-            batch.dropped
+            digital.dropped
+        ))?;
+    }
+    if analog.dropped > 0 {
+        writer.comment(&format!(
+            "{} samples dropped by the oscilloscope capture; channel values before the oldest retained sample are unknown",
+            analog.dropped
         ))?;
     }
     writer.enddefinitions()?;
     let id_of = |ch: u32| ids.iter().find(|(id, _)| *id == ch).map(|(_, code)| *code);
     writer.timestamp(0)?;
-    for channel in &batch.channels {
+    for channel in &digital.channels {
         if let Some(id) = id_of(channel.id) {
             // `dropped` counts edges the bounded capture evicted, so the level
             // before the oldest retained edge is unknown. Seeding the viewer
             // with the install-time level would draw a flat line through a gap
             // that never existed; start every channel unknown instead and let
             // the first retained edge establish its level.
-            let level = if batch.dropped > 0 {
+            let level = if digital.dropped > 0 {
                 vcd::Value::X
             } else {
                 vcd::Value::from(channel.initial)
@@ -177,14 +211,69 @@ fn write_digital_vcd(batch: &FlexDigitalTraceBatch, path: &Path) -> std::io::Res
             writer.change_scalar(id, level)?;
         }
     }
-    let mut time = 0;
-    for edge in &batch.edges {
-        if edge.time_ns != time {
-            time = edge.time_ns;
-            writer.timestamp(time)?;
+    let mut previous: Vec<Option<f32>> = vec![None; analog.channels.len()];
+    let mut sample_index = 0;
+    // A sample at 0 ns is the operating point. Seed it in the t=0 block, but
+    // only when the capture holds the start; after a drop the oldest retained
+    // sample comes later and stands on its own timestamp.
+    if analog.dropped == 0 {
+        if let Some(sample) = analog.samples.first() {
+            if sample.time_ns == 0 {
+                for (index, value) in sample.values.iter().enumerate() {
+                    if let Some(id) = analog_ids.get(index) {
+                        writer.change_real(*id, f64::from(*value))?;
+                    }
+                    if let Some(slot) = previous.get_mut(index) {
+                        *slot = Some(*value);
+                    }
+                }
+                sample_index = 1;
+            }
         }
-        if let Some(id) = id_of(edge.ch) {
-            writer.change_scalar(id, edge.value != 0)?;
+    }
+    let mut edge_index = 0;
+    let mut last_time = Some(0_u64);
+    loop {
+        let next_edge = digital.edges.get(edge_index).map(|edge| edge.time_ns);
+        let next_sample = analog
+            .samples
+            .get(sample_index)
+            .map(|sample| sample.time_ns);
+        let time = match (next_edge, next_sample) {
+            (None, None) => break,
+            (Some(edge), None) => edge,
+            (None, Some(sample)) => sample,
+            (Some(edge), Some(sample)) => edge.min(sample),
+        };
+        if last_time != Some(time) {
+            writer.timestamp(time)?;
+            last_time = Some(time);
+        }
+        while let Some(edge) = digital.edges.get(edge_index) {
+            if edge.time_ns != time {
+                break;
+            }
+            if let Some(id) = id_of(edge.ch) {
+                writer.change_scalar(id, edge.value != 0)?;
+            }
+            edge_index += 1;
+        }
+        while let Some(sample) = analog.samples.get(sample_index) {
+            if sample.time_ns != time {
+                break;
+            }
+            for (index, value) in sample.values.iter().enumerate() {
+                if previous.get(index).copied().flatten() == Some(*value) {
+                    continue;
+                }
+                if let Some(id) = analog_ids.get(index) {
+                    writer.change_real(*id, f64::from(*value))?;
+                }
+                if let Some(slot) = previous.get_mut(index) {
+                    *slot = Some(*value);
+                }
+            }
+            sample_index += 1;
         }
     }
     Ok(())
@@ -347,7 +436,8 @@ fn write_artifacts(
     }
     let digital = runtime.digital_trace_snapshot(0);
     if let Some(path) = &args.vcd {
-        complete &= artifact_written("digital VCD", path, write_digital_vcd(&digital, path));
+        let analog = runtime.analog_trace_snapshot(0);
+        complete &= artifact_written("Flex VCD", path, write_flex_vcd(&digital, &analog, path));
     }
     if let Some(path) = trace_path {
         complete &= write_json(&path, &flex_trace_file_with(runtime, digital));
