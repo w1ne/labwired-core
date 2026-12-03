@@ -181,9 +181,16 @@ fn validate_axis_range(
         input.min,
         input.max
     );
+    // A span of one ulp is not a range: clamping at the child's bounds would
+    // deliver a single value for every public stimulus. Require the mapped span
+    // to be a meaningful fraction of the child's own range (1e-9 of it), which
+    // still accepts ordinary curves and the float noise at a range bound.
+    let child_span = input.max - input.min;
+    let minimum_span = 1e-9 * child_span.max(f64::MIN_POSITIVE);
     ensure!(
-        public.max <= public.min || mapped_max > mapped_min,
-        "map must send the public range [{}, {}] to an increasing range, got [{mapped_min}, {mapped_max}] for child '{child_type}' input '{}'",
+        public.max <= public.min || mapped_max - mapped_min >= minimum_span,
+        "map must send the public range [{}, {}] to an increasing range of at least {minimum_span}, \
+         got [{mapped_min}, {mapped_max}] for child '{child_type}' input '{}'",
         public.min,
         public.max,
         input.key
@@ -623,6 +630,12 @@ external_devices:
             AnalogMap {
                 from: [2.0, 6.0],
                 to: [100.0, 0.0],
+            },
+            // One ulp of span is not a range: clamping would deliver 100 for
+            // every public stimulus, so it must be refused like a collapse.
+            AnalogMap {
+                from: [2.0, 6.0],
+                to: [100.0, 100.00000000000001],
             },
         ] {
             assert_invalid(
