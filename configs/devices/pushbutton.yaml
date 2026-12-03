@@ -7,6 +7,8 @@ behavior:
   output_update: final_level
   redrive_on_first_input: pressed
   outputs: [SIG]
+  # The released contact is an OPEN wire: its level is the harness pull.
+  open_levels: {SIG: "!var(active_high)"}
   output_pins: {SIG: pin}
   vars: {active_high: 0}
   config_bool_vars: {active_high: active_high}

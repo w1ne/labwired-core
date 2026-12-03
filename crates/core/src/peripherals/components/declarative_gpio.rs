@@ -161,9 +161,14 @@ pub struct DeclarativeGpioDevice {
     powered: bool,
     /// Passive contacts act on the external pad, never through an MMIO write.
     passive: bool,
-    /// Per driven role, the level this part presents while unactuated — see
-    /// [`Self::claim_strength`]. Captured from the `Start` pass.
-    rest_levels: BTreeMap<String, bool>,
+    /// `behavior.open_levels` as declared, held until `Start` has seeded the
+    /// config vars and inputs its expressions read, then resolved into
+    /// [`Self::open_levels`].
+    open_level_specs: BTreeMap<String, String>,
+    /// Per driven role, the level this part presents while its contact is OPEN —
+    /// the harness pull level. Evaluated from `behavior.open_levels` once after
+    /// the `Start` pass; see [`Self::claim_strength`].
+    open_levels: BTreeMap<String, bool>,
     /// Output-register addresses this device must be serviced on SYNCHRONOUSLY,
     /// from the MMIO write hook rather than the peripheral tick. Non-empty when
     /// a rule listens for a pin EDGE — see
@@ -250,7 +255,8 @@ impl DeclarativeGpioDevice {
             descriptor_type: descriptor.r#type.clone(),
             powered: true,
             passive: descriptor.behavior.passive,
-            rest_levels: BTreeMap::new(),
+            open_level_specs: descriptor.behavior.open_levels.clone(),
+            open_levels: BTreeMap::new(),
             artifact,
             tm1637_trace,
             listens_for_pin_sets,
@@ -468,18 +474,21 @@ impl DeclarativeGpioDevice {
     ///
     /// A part with an output stage forces every level it drives
     /// ([`DriveStrength::Hard`]). A passive part (`passive: true`) is a
-    /// two-terminal contact with no drive of its own, so only one of its two
-    /// levels is a real connection to a rail; the other is the level it presents
-    /// while unactuated, which models the harness pull and must yield to any
-    /// closed contact sharing the pad.
+    /// two-terminal contact with no drive of its own, so exactly one of its two
+    /// levels is a real connection to a rail and the other is the level the pad
+    /// shows while its contact is OPEN — the harness pull, which any closed
+    /// contact sharing that pad must win against
+    /// ([`DriveStrength::Resting`]).
     ///
-    /// Which is which is derived from the behaviour model, never from the part:
-    /// a descriptor's `Start` rules describe the unactuated state (both contact
-    /// packs state the actuator always starts released, independently of
-    /// placement values), so the level a role presents out of that pass is its
-    /// resting claim. See `rest_levels`.
+    /// Which level is which is a property of the part, so the descriptor states
+    /// it once in `behavior.open_levels` (role → level its open contact
+    /// presents). It is deliberately NOT derived from the level a role happens
+    /// to present at `Start`: a normally-closed contact STARTS closed, so its
+    /// start level is the connection it holds against the pull, and reading that
+    /// as a resting claim inverts the arbitration for the one contact shape that
+    /// needs it most. See `open_levels`.
     fn claim_strength(&self, role: &str, level: bool) -> crate::pins::DriveStrength {
-        if self.passive && self.rest_levels.get(role) == Some(&level) {
+        if self.passive && self.open_levels.get(role) == Some(&level) {
             crate::pins::DriveStrength::Resting
         } else {
             crate::pins::DriveStrength::Hard
@@ -512,23 +521,36 @@ impl DeclarativeGpioDevice {
         self.fire(Event::Start);
         self.drain_timer_requests();
         self.drain_schedule_requests(now);
+        // Resolve the level each role presents while its contact is OPEN — the
+        // harness pull it must yield from, which `claim_strength` needs before
+        // the `Start` outputs are presented. Both packs state the actuator starts
+        // released, so `Start` has just put every input and config var in the
+        // state these expressions describe. See `behavior.open_levels`.
+        if self.passive && !self.open_level_specs.is_empty() {
+            let specs = std::mem::take(&mut self.open_level_specs);
+            let mut resolved = BTreeMap::new();
+            for (role, src) in &specs {
+                let expr = labwired_config::expr::Expr::parse(src).map_err(|e| {
+                    anyhow!(
+                        "gpio_device '{}' behavior.open_levels.{role}: {e} — in `{src}`",
+                        self.id
+                    )
+                })?;
+                let ctx = PinOnlyCtx {
+                    slots: &mut self.slots,
+                    expr_scale: &self.expr_scale,
+                    expr_precision: &self.expr_precision,
+                };
+                resolved.insert(role.clone(), self.machine.eval_expr(&expr, &ctx) != 0);
+            }
+            self.open_levels = resolved;
+        }
         for (role, level) in self.take_pin_drives(false) {
             anyhow::ensure!(
                 self.drive_output(pins, &role, level, false),
                 "gpio_device '{}' output '{role}' could not be driven as a GPIO input",
                 self.id,
             );
-        }
-        // A passive part presents its unactuated level for the rest of the run
-        // until a stimulus closes it; that level is its resting claim, the one
-        // another closed contact on the same pad overrides. See `claim_strength`.
-        if self.passive {
-            self.rest_levels = self
-                .driven
-                .iter()
-                .zip(&self.last_driven)
-                .filter_map(|(pin, level)| level.map(|level| (pin.role.clone(), level)))
-                .collect();
         }
         Ok(())
     }

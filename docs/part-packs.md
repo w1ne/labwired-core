@@ -1793,19 +1793,27 @@ Three more were looked at in the register-shell round that ported `vl53l1x`,
   - A part with an output stage claims `hard` at every level it drives — it is
     a connection to a rail.
   - A `passive: true` part is a two-terminal contact with no drive of its own.
-    The level its `on: start` rules present is its *unactuated* level (every
-    contact pack states the actuator starts released), so that one level is
-    claimed at `resting` — the harness pull — and its opposite, the level a
-    stimulus drives, is claimed `hard`.
+    The level a released contact leaves on the pad is declared by the pack as
+    `behavior.open_levels`, one boolean expression per output role, evaluated
+    once at attachment after `on: start` and the placement's variables exist.
+    A stimulus that closes a contact claims that level `hard`; the declared
+    open level is claimed at `resting`, the harness pull. The declaration is
+    not derived from what a part drives at `on: start`: a normally-closed limit
+    switch starts *closed*, so reading its startup level as the unactuated one
+    would invert every arbitration it takes part in. A pack that declares
+    `open_levels` must be `passive: true`, must name one of its
+    `behavior.outputs`, and its expressions must parse — a part whose open
+    level cannot be predicted fails at pack load instead of contending
+    silently at runtime.
 
   A `hard` claim beats any number of `resting` claims, so a released contact
   never takes the pad back from a closed one. Two `hard` claims that agree are
   not a conflict; two that disagree are a short: the pad keeps the level it had
   and the conflict is reported through the arbiter's contention list instead of
-  being decided by service order. A contact that releases re-presents its
-  unactuated level as a `resting` claim, and withdrawing a claim entirely
-  ([`release`]) hands the pad back to the remaining claims; the last claim to
-  leave releases the pad.
+  being decided by service order. A contact that releases withdraws its `hard`
+  claim and presents the declared open level at `resting`, and withdrawing a
+  claim entirely ([`release`]) hands the pad back to the remaining claims; the
+  last claim to leave releases the pad.
 
   `redrive_on_first_input` opts into a one-time GPIO output reassertion. The
   named channel can request it directly. A successful bus-device stimulus
