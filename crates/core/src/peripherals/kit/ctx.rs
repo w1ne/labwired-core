@@ -24,11 +24,21 @@ use crate::peripherals::uart::Uart;
 pub struct AttachCtx<'a> {
     pub bus: &'a mut SystemBus,
     pub ext: &'a ExternalDevice,
+    pub(crate) part_packs: &'a [labwired_config::PartPack],
 }
 
 impl<'a> AttachCtx<'a> {
     pub fn new(bus: &'a mut SystemBus, ext: &'a ExternalDevice) -> Self {
-        Self { bus, ext }
+        Self {
+            bus,
+            ext,
+            part_packs: &[],
+        }
+    }
+
+    pub(crate) fn with_part_packs(mut self, parts: &'a [labwired_config::PartPack]) -> Self {
+        self.part_packs = parts;
+        self
     }
 
     pub fn device_type(&self) -> &str {

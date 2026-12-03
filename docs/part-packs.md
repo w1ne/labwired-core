@@ -632,6 +632,54 @@ It also brought SPI config seeding into existence at all — until that port
 `GenericSpiDevice` had no `seed_from_config`, so ANY starting value in an SPI
 part's `config:` was silently ignored.
 
+## Composite `part_group` parts
+
+A `part_group` places existing `analog_source` and `gpio_device` descriptors
+under one component ID. The descriptor defines the group's public inputs,
+wiring, and unit conversions. Each child keeps its own electrical model, so a
+composite whose behavior comes from existing parts can be defined in YAML.
+
+```yaml
+behavior:
+  primitive: part_group
+  parts:
+    - input: travel
+      part: potentiometer
+      channel_key: travel_adc
+      connection_key: travel_controller
+      child_input: position
+      map: {from: [-1.0, 1.0], to: [0.0, 100.0]}
+      config: {supply_mv: rail_mv}
+    - input: pressed
+      part: pushbutton
+      pin_key: switch_pad
+      connection: gpio
+```
+
+Declare each `input` exactly once in `metadata.inputs` and use it in exactly
+one entry of `behavior.parts`. Each `part` names a descriptor in the system's
+part packs or the embedded catalog. Nested groups are unsupported. Children
+attach in declaration order under the placement's `id`.
+
+- An `analog_source` entry reads the ADC channel from `channel_key` in the
+  placement's `config`. The integer must be in `0..=255`. The connection comes
+  from the placement key named by `connection_key`, then the entry's literal
+  `connection`, then the group's connection.
+- An analog `child_input` defaults to `input`. The optional `map` maps the
+  two `from` endpoints to the corresponding `to` endpoints. The `from`
+  endpoints must differ. The placement can seed the public input by name.
+  Otherwise it starts at the declared input default, or zero if omitted.
+  An entry's `config` maps child config keys to placement config keys. For
+  example, `rail_mv` can set a ratiometric child's `supply_mv`.
+- A `gpio_device` entry reads the pad label from `pin_key` in the placement
+  and binds it to the child's `pin` config. The connection defaults to
+  `gpio`. The child exposes only the input named in the entry, and any
+  `child_input` must match that name.
+
+An absent wiring key leaves that child unwired, so its input is omitted from
+runtime discovery. At least one child must be wired. The first shipped group
+uses two potentiometers and a push contact. See [the joystick descriptor](../configs/devices/joystick.yaml).
+
 ## Edge-driven `gpio_device` parts
 
 A `gpio_device` is serviced on the peripheral tick. That is right for a part
@@ -1978,10 +2026,10 @@ because that is an outside event.
 
 ## What a pack cannot do
 
-A pack is data interpreted by a **primitive** — `i2c_device`, `spi_device`,
-`analog_source`, `display`, `led_strip`, `gpio_device`, `uart_device`.
-Those primitives are the irreducible timing algorithms, and they live in Rust in
-this repository.
+A pack is data interpreted by an engine primitive such as `i2c_device`,
+`spi_device`, `analog_source`, `display`, `led_strip`, `gpio_device`, or
+`uart_device`. The `part_group` primitive mounts existing analog and GPIO parts
+together. The engine implements each primitive in Rust.
 
 `analog_source` is the primitive for parts whose whole interface is one
 analogue voltage (a Sharp IR ranger's `Vo`, an MQ-x module's `AOUT`): the
