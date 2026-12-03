@@ -60,8 +60,15 @@ pub struct BoundPin {
 }
 
 impl BoundPin {
-    fn drive(&self, pins: &mut dyn DevicePins, level: bool, write_idr: bool) -> bool {
-        let accepted = pins.drive_input_bit(self.addr, self.bit, level);
+    fn drive(
+        &self,
+        pins: &mut dyn DevicePins,
+        driver: &str,
+        level: bool,
+        write_idr: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        let accepted = pins.present_pad_bit(self.addr, self.bit, driver, level, strength);
         if write_idr {
             pins.drive_idr_bit(self.addr, self.bit, level);
         }
@@ -73,6 +80,7 @@ impl BoundPin {
 #[derive(Debug)]
 pub struct DeclarativeGpioDevice {
     id: String,
+    descriptor_type: String,
     machine: RuleMachine,
     grid_eligible: bool,
     seed_input_clamp: bool,
@@ -92,7 +100,7 @@ pub struct DeclarativeGpioDevice {
     timers: TimerBank,
     /// Pads the MCU drives and this device observes (ODR).
     observed: Vec<BoundPin>,
-    /// Last level seen on each observed pad; `None` until the first service.
+    /// Event baseline, optionally seeded by the descriptor before first service.
     last_seen: Vec<Option<bool>>,
     /// Declared fallback for unreadable pads, resolved once at construction.
     observed_defaults: Vec<bool>,
@@ -117,11 +125,13 @@ pub struct DeclarativeGpioDevice {
     /// `input()` sees. See [`labwired_config::InputSpec::expr_scale`].
     expr_scale: BTreeMap<String, f64>,
     channels: std::borrow::Cow<'static, [InputChannel]>,
+    exposed_channels: Option<Vec<InputChannel>>,
     cpu_hz: u64,
     cycle_timers: bool,
     input_timer_start_on_service: bool,
     pending_input_timers: BTreeMap<String, bool>,
     elapsed_cycles: u64,
+    start_pending: bool,
     /// Simulated cycle at the previous service, for the derived clock.
     last_cycle: Option<u64>,
     /// Remainder of cycles × 1,000,000 divided by cpu_hz. Retaining this
@@ -151,6 +161,14 @@ pub struct DeclarativeGpioDevice {
     powered: bool,
     /// Passive contacts act on the external pad, never through an MMIO write.
     passive: bool,
+    /// `behavior.open_levels` as declared, held until `Start` has seeded the
+    /// config vars and inputs its expressions read, then resolved into
+    /// [`Self::open_levels`].
+    open_level_specs: BTreeMap<String, String>,
+    /// Per driven role, the level this part presents while its contact is OPEN —
+    /// the harness pull level. Evaluated from `behavior.open_levels` once after
+    /// the `Start` pass; see [`Self::claim_strength`].
+    open_levels: BTreeMap<String, bool>,
     /// Output-register addresses this device must be serviced on SYNCHRONOUSLY,
     /// from the MMIO write hook rather than the peripheral tick. Non-empty when
     /// a rule listens for a pin EDGE — see
@@ -234,8 +252,11 @@ impl DeclarativeGpioDevice {
             .map(|_| Tm1637Trace::new());
         Ok(Self {
             id,
+            descriptor_type: descriptor.r#type.clone(),
             powered: true,
             passive: descriptor.behavior.passive,
+            open_level_specs: descriptor.behavior.open_levels.clone(),
+            open_levels: BTreeMap::new(),
             artifact,
             tm1637_trace,
             listens_for_pin_sets,
@@ -317,7 +338,13 @@ impl DeclarativeGpioDevice {
             slots,
             expr_scale,
             channels,
+            exposed_channels: None,
             cpu_hz: cpu_hz.max(1),
+            start_pending: descriptor
+                .behavior
+                .rules
+                .iter()
+                .any(|rule| rule.on == Event::Start),
             last_cycle: None,
             cycle_remainder: 0,
             elapsed_us: 0,
@@ -332,6 +359,27 @@ impl DeclarativeGpioDevice {
         self
     }
 
+    /// Restrict host discovery and stimulus to a subset of declared inputs.
+    /// Rules and placement values still see every declared input.
+    pub fn with_exposed_inputs(mut self, keys: &[&str]) -> Result<Self> {
+        for key in keys {
+            anyhow::ensure!(
+                self.channels.iter().any(|channel| channel.key == *key),
+                "gpio_device '{}' (model '{}') cannot expose unknown input '{key}'",
+                self.id,
+                self.descriptor_type
+            );
+        }
+        self.exposed_channels = Some(
+            self.channels
+                .iter()
+                .filter(|channel| keys.contains(&channel.key.as_ref()))
+                .cloned()
+                .collect(),
+        );
+        Ok(self)
+    }
+
     /// True when the module has a supply. See the `powered` field.
     pub fn powered(&self) -> bool {
         self.powered
@@ -339,6 +387,12 @@ impl DeclarativeGpioDevice {
 
     /// Seed a measurement slot from a `config:` override, like every other
     /// declarative primitive does.
+    ///
+    /// Seeds are deliberately keyed by every *declared* input, not by the
+    /// exposed subset: rules and placement config legitimately seed channels
+    /// that host discovery must not offer (a contact's closed vocabulary is
+    /// seeded through its own model). `with_exposed_inputs` therefore gates
+    /// host discovery and stimulus only — it is not a write barrier.
     pub fn seed_input(&mut self, key: &str, value: f64) {
         if self.channels.iter().any(|c| c.key == key) {
             let channel = self.channels.iter().find(|c| c.key == key).unwrap();
@@ -404,54 +458,123 @@ impl DeclarativeGpioDevice {
         let mut level = sensor_level;
         if self.pin_sampling.get(role) == Some(&labwired_config::PinSampling::OpenDrainRelease) {
             if let Some(j) = self.observed.iter().position(|p| p.role == role) {
-                level &= self.last_seen[j].unwrap_or(self.observed_defaults[j]);
+                level &= self
+                    .machine
+                    .observed_level(role)
+                    .or(self.last_seen[j])
+                    .unwrap_or(self.observed_defaults[j]);
             }
         }
         if self.last_driven[i] == Some(level) {
             return true;
         }
         let legacy_idr_write = allow_legacy_idr_write && !self.passive;
-        let accepted = self.driven[i].drive(pins, level, legacy_idr_write);
+        let strength = self.claim_strength(role, level);
+        let accepted = self.driven[i].drive(pins, &self.id, level, legacy_idr_write, strength);
         if accepted || legacy_idr_write {
             self.last_driven[i] = Some(level);
         }
         accepted
     }
 
-    /// Run declared startup rules after placement values are seeded. Drive
-    /// their outputs before the first guest instruction can sample the pads.
-    pub(crate) fn initialize(
+    /// The strength with which this part claims `level` on `role`.
+    ///
+    /// A part with an output stage forces every level it drives
+    /// ([`DriveStrength::Hard`]). A passive part (`passive: true`) is a
+    /// two-terminal contact with no drive of its own, so exactly one of its two
+    /// levels is a real connection to a rail and the other is the level the pad
+    /// shows while its contact is OPEN — the harness pull, which any closed
+    /// contact sharing that pad must win against
+    /// ([`DriveStrength::Resting`]).
+    ///
+    /// Which level is which is a property of the part, so the descriptor states
+    /// it once in `behavior.open_levels` (role → level its open contact
+    /// presents). It is deliberately NOT derived from the level a role happens
+    /// to present at `Start`: a normally-closed contact STARTS closed, so its
+    /// start level is the connection it holds against the pull, and reading that
+    /// as a resting claim inverts the arbitration for the one contact shape that
+    /// needs it most. See `open_levels`.
+    fn claim_strength(&self, role: &str, level: bool) -> crate::pins::DriveStrength {
+        if self.passive && self.open_levels.get(role) == Some(&level) {
+            crate::pins::DriveStrength::Resting
+        } else {
+            crate::pins::DriveStrength::Hard
+        }
+    }
+
+    pub(crate) fn seed_config_bools(
         &mut self,
         descriptor: &DeviceDescriptor,
         config_bool: impl Fn(&str) -> Option<bool>,
-        pins: &mut dyn DevicePins,
-        now: u64,
-    ) -> Result<()> {
+    ) {
         for (var, key) in &descriptor.behavior.config_bool_vars {
             if let Some(value) = config_bool(key) {
                 self.machine.set_var(var, i64::from(value));
             }
         }
-        if self.powered
-            && descriptor
-                .behavior
-                .rules
-                .iter()
-                .any(|rule| rule.on == Event::Start)
-        {
-            self.last_cycle = Some(now);
-            self.fire(Event::Start);
-            self.drain_timer_requests();
-            self.drain_schedule_requests(now);
-            for (role, level) in self.take_pin_drives(false) {
-                anyhow::ensure!(
-                    self.drive_output(pins, &role, level, false),
-                    "gpio_device '{}' output '{role}' could not be driven as a GPIO input",
-                    self.id,
-                );
+    }
+
+    /// Run startup rules once, after placement values and bound pads are ready.
+    pub(crate) fn initialize(&mut self, pins: &mut dyn DevicePins, now: u64) -> Result<()> {
+        if !self.powered || !std::mem::take(&mut self.start_pending) {
+            return Ok(());
+        }
+        // Give Start a complete pin snapshot while leaving edge and pin-set
+        // detection to the first service pass.
+        for i in 0..self.observed.len() {
+            self.sample_observed_level(pins, i);
+        }
+        self.last_cycle = Some(now);
+        self.fire(Event::Start);
+        self.drain_timer_requests();
+        self.drain_schedule_requests(now);
+        // Resolve the level each role presents while its contact is OPEN — the
+        // harness pull it must yield from, which `claim_strength` needs before
+        // the `Start` outputs are presented. Both packs state the actuator starts
+        // released, so `Start` has just put every input and config var in the
+        // state these expressions describe. See `behavior.open_levels`.
+        if self.passive && !self.open_level_specs.is_empty() {
+            let specs = std::mem::take(&mut self.open_level_specs);
+            let mut resolved = BTreeMap::new();
+            for (role, src) in &specs {
+                let expr = labwired_config::expr::Expr::parse(src).map_err(|e| {
+                    anyhow!(
+                        "gpio_device '{}' behavior.open_levels.{role}: {e} — in `{src}`",
+                        self.id
+                    )
+                })?;
+                let ctx = PinOnlyCtx {
+                    slots: &mut self.slots,
+                    expr_scale: &self.expr_scale,
+                    expr_precision: &self.expr_precision,
+                };
+                resolved.insert(role.clone(), self.machine.eval_expr(&expr, &ctx) != 0);
             }
+            self.open_levels = resolved;
+        }
+        for (role, level) in self.take_pin_drives(false) {
+            anyhow::ensure!(
+                self.drive_output(pins, &role, level, false),
+                "gpio_device '{}' output '{role}' could not be driven as a GPIO input",
+                self.id,
+            );
         }
         Ok(())
+    }
+
+    fn sample_observed_level(&mut self, pins: &dyn DevicePins, i: usize) -> bool {
+        // Unreadable pads use the descriptor's pull level, low by default.
+        let pin = &self.observed[i];
+        let level = if self.pin_sampling.get(&pin.role)
+            == Some(&labwired_config::PinSampling::OpenDrainRelease)
+        {
+            pins.released_output_bit(pin.addr, pin.bit)
+        } else {
+            pins.output_bit(pin.addr, pin.bit)
+        }
+        .unwrap_or(self.observed_defaults[i]);
+        self.machine.set_observed_level(&pin.role, level);
+        level
     }
 
     fn take_pin_drives(&mut self, redrive: bool) -> Vec<(String, bool)> {
@@ -617,18 +740,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         self.moved.clear();
         let mut changed_any = false;
         for i in 0..self.observed.len() {
-            // An address that does not read back means the MCU is driving
-            // nothing there; a declared fallback represents its pull-up/down.
-            // Existing descriptors keep their default LOW.
-            let pin = &self.observed[i];
-            let level = if self.pin_sampling.get(&pin.role)
-                == Some(&labwired_config::PinSampling::OpenDrainRelease)
-            {
-                pins.released_output_bit(pin.addr, pin.bit)
-            } else {
-                pins.output_bit(pin.addr, pin.bit)
-            }
-            .unwrap_or(self.observed_defaults[i]);
+            let level = self.sample_observed_level(pins, i);
             let was = self.last_seen[i].replace(level);
             self.preceding_hold[i] = None;
             if was.is_some() && was != Some(level) {
@@ -636,8 +748,6 @@ impl BusResidentDevice for DeclarativeGpioDevice {
                     self.observed_since[i].map(|start| now.saturating_sub(start));
                 self.observed_since[i] = Some(now);
             }
-            self.machine
-                .set_observed_level(&self.observed[i].role, level);
             // ⚠️ THE TWO PAD EVENTS DIFFER ON THE FIRST SAMPLE, AND THEY MUST.
             //
             // `on: { pin: X, edge: … }` is an EDGE event: it needs a previous
@@ -753,7 +863,8 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         // Reassert delivered levels without sampling pins or advancing the clock.
         for (pin, level) in self.driven.iter().zip(&self.last_driven) {
             if let Some(level) = *level {
-                pin.drive(pins, level, !self.passive);
+                let strength = self.claim_strength(&pin.role, level);
+                pin.drive(pins, &self.id, level, !self.passive, strength);
             }
         }
     }
@@ -904,7 +1015,7 @@ impl crate::inspect::DeviceEvidence for DeclarativeGpioDevice {
 
 impl SimInput for DeclarativeGpioDevice {
     fn input_channels(&self) -> &[InputChannel] {
-        &self.channels
+        self.exposed_channels.as_deref().unwrap_or(&self.channels)
     }
 
     fn set_input(&mut self, key: &str, value: f64) -> Result<(), SimInputError> {
@@ -1381,6 +1492,22 @@ data_ready:
         )
         .expect("constructs");
         (dev, FakePads::default())
+    }
+
+    #[test]
+    fn exposure_error_names_the_placement_and_its_model() {
+        let (dev, _) = device();
+        let error = format!(
+            "{:#}",
+            dev.with_exposed_inputs(&["nope"])
+                .expect_err("an undeclared input must be rejected")
+        );
+        assert!(error.contains("gpio_device 'scale'"), "{error}");
+        assert!(error.contains("model 'test_gpio_device'"), "{error}");
+        assert!(
+            !error.contains("gpio_device 'test_gpio_device'"),
+            "the placement id slot must not be filled with the model type: {error}"
+        );
     }
 
     fn sensor(kind: &str, hz: u64) -> (DeclarativeGpioDevice, FakePads) {

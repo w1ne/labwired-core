@@ -8,14 +8,15 @@ A profile is **covered** only when an integration test advances a
 `examples/<dir>/analog-*.yaml` decks) and reaches an endpoint route the
 manifest declares: `board.analog.<pad>_volts`, which the chip's
 `analog_pins:` map or the pad's `adc` pin function resolves to an ADC
-channel, or an explicit `adc.<peripheral>.<channel>_volts` route.
+channel, an explicit `adc.<peripheral>.<channel>_volts` route, or a
+`board.gpio_in.<pad>` route driven by a solved circuit voltage.
 Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **163**
-- Not covered: **283**
+- Covered end to end: **167**
+- Not covered: **279**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -35,8 +36,6 @@ None.
 
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
-| `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
-| `calliope-mini-v1` | `nrf51822` | 0 |
 | `ch32v307v-evt-r1` | `ch32v307vct6` | 0 |
 | `ci-fixture-l476-readonly` | `ci-fixture-stm32l476-readonly` | 0 |
 | `ci-fixture-riscv-uart1` | `ci-fixture-riscv` | 0 |
@@ -60,7 +59,6 @@ None.
 | `litex-vexriscv` | `litex-vexriscv` | 0 |
 | `lp-mspm0g3507` | `mspm0g3507` | 0 |
 | `luckfox-pico-mini-a` | `rv1103` | 0 |
-| `microbit-v1` | `nrf51822` | 0 |
 | `mimxrt595-evk` | `mimxrt595s` | 0 |
 | `mpfs-disco-kit` | `mpfs095t` | 0 |
 | `nano-33-iot` | `atsamd21` | 0 |
@@ -73,7 +71,6 @@ None.
 | `nucleo-h533re-bme280` | `stm32h533re` | 0 |
 | `nucleo-h533re` | `stm32h533re` | 0 |
 | `nucleo-h563zi-demo` | `stm32h563` | 0 |
-| `nucleo-l073rz` | `stm32l073` | 0 |
 | `nucleo-l552ze-q` | `stm32l552` | 0 |
 | `nucleo_wba52cg` | `stm32wba52` | 0 |
 | `A2_CV32E40P` | `A2_CV32E40P` | 0 |
@@ -347,10 +344,12 @@ None.
 | `arduino-uno-r4-minima` | `ra4m1` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
 | `arduino-uno` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `arduino-zero` | `atsamd21g18a` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
+| `arty-litex-vexriscv` | `arty-litex-vexriscv` | `crates/core/tests/analog/cosim_arty_litex_analog.rs` |
 | `at32f421g8u7` | `at32f421g8u7` | `crates/core/tests/analog/cosim_at32f421_analog.rs` |
 | `atmega1281` | `atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `atmega2561` | `atmega2561` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `brd2709a` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `calliope-mini-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
 | `cc2538dk` | `cc2538sf53` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
 | `controllino-mini` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `ek-ra6m5` | `r7fa6m5bh` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
@@ -391,6 +390,7 @@ None.
 | `lilygo-t-display-esp32` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `mb1355c` | `stm32wb55` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `metro-m4` | `atsamd51` | `crates/core/tests/analog/cosim_samd51_boards_analog.rs` |
+| `microbit-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
 | `microbit-v2` | `nrf52833` | `crates/core/tests/analog/cosim_microbit_v2_analog.rs` |
 | `mimxrt1062-teensy41` | `mimxrt1062-teensy41` | `crates/core/tests/analog/cosim_teensy41_analog.rs` |
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
@@ -409,6 +409,7 @@ None.
 | `nucleo-h723zg` | `stm32h723zg` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-h753zi` | `stm32h753zi` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-l031k6` | `stm32l031k6` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `nucleo-l073rz` | `stm32l073` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `nucleo-l432kc` | `stm32l432kc` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo-l476rg` | `stm32l476` | `crates/core/tests/analog/cosim_stm32l476_analog.rs` |
 | `nucleo-u545re` | `stm32u545` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |

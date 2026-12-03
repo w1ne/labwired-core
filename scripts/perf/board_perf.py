@@ -43,12 +43,13 @@ WHY TWO MODES AND NOT ONE
 
     Closed-form CPU fast paths make `batch` cheap enough that a fixed absolute
     noise of about ±0.5 Ir/step is no longer a small percentage. Batch
-    measurements therefore use the median of three independent slopes. A batch
-    change has to clear both the 3% relative tolerance and that 0.5 Ir/step
-    floor, in either direction. Step costs stay a single slope. A baseline
-    that sits far above the measurement still fails the gate: the slack is how
-    far the board can regress before anyone is told, so an improvement is
-    locked in with `--update`.
+    measurements use the median of three independent slopes over a longer
+    interval so that variation in startup allocations contributes less to
+    each slope. A batch change has to clear both the 3% relative tolerance
+    and the 0.5 Ir/step floor in either direction. Step mode uses a single slope.
+    A baseline that sits far above the measurement still fails the gate: the
+    slack is how far the board can regress before anyone is told, so an
+    improvement is locked in with `--update`.
 
     Note that batching engaged is not the same as batching WIDE. A bus that
     still pins the quantum to one instruction reports `steps_per_batch=1.00`
@@ -589,6 +590,10 @@ CHIP_EXCLUDE_PREFIX = "ci-fixture-"
 
 STEPS_LOW = 200_000
 STEPS_HIGH = 1_200_000
+# Around one million extra startup instructions can come from allocator copies
+# between identical runs. Over four million guest steps that contributes about
+# 0.25 Ir/step, below the batch floor.
+BATCH_STEPS_HIGH = 4_200_000
 BATCH_REPEATS = 3
 
 # Ir/step is reproducible to well under 1% for a fixed binary; 3% leaves room
@@ -1090,7 +1095,7 @@ def measure_once(cli: Path, chip_arg: str, firmware: Path, steps: int, mode: str
         )
     instructions = int(proof.group(1))
     if instructions != steps:
-        # The slope's denominator is (STEPS_HIGH - STEPS_LOW). That is only the
+        # The slope divides by the difference in step budgets. That is only the
         # simulated work done if each run retired exactly what it was asked for
         # — a run that halted early, or that spent fuel on idle fast-forward
         # rather than instructions, would silently inflate Ir/step.
@@ -1115,13 +1120,15 @@ def measure_board(cli: Path, board: str, firmware: Path, mode: str) -> Measureme
         raise FileNotFoundError(f"no chip descriptor for board '{board}': {chip}")
     chip_arg = board if USE_CHIP_NAME else str(chip)
     samples: list[Measurement] = []
-    repeats = BATCH_REPEATS if mode == MODE_BATCH else 1
+    repeats, steps_high = (
+        (BATCH_REPEATS, BATCH_STEPS_HIGH) if mode == MODE_BATCH else (1, STEPS_HIGH)
+    )
     for _ in range(repeats):
         low = measure_once(cli, chip_arg, firmware, STEPS_LOW, mode)
-        high = measure_once(cli, chip_arg, firmware, STEPS_HIGH, mode)
+        high = measure_once(cli, chip_arg, firmware, steps_high, mode)
         samples.append(
             Measurement(
-                (high.irefs - low.irefs) / (STEPS_HIGH - STEPS_LOW),
+                (high.irefs - low.irefs) / (steps_high - STEPS_LOW),
                 high.steps_per_batch,
                 high.tick_interval,
             )

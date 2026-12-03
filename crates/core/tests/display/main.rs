@@ -35,6 +35,7 @@ mod esp32s3_lcd_i80_pixels;
 mod esp32s3_oled_profile;
 mod esp32s3_ssd1306_differential;
 mod everyday_display_set;
+mod legacy_contact;
 mod leo_oled_i2c_readback;
 mod nokia5110_pcd8544_differential;
 mod panel_artifact_evidence;

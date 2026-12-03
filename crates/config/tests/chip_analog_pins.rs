@@ -50,6 +50,9 @@ fn every_analog_pin_names_a_real_adc_and_a_real_port() {
     );
 }
 
+const NRF51_AIN_PADS: [u8; 8] = [26, 27, 1, 2, 3, 4, 5, 6];
+const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
+
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
     let mut seen: BTreeMap<(String, u8), String> = BTreeMap::new();
@@ -69,6 +72,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 if !matches!(
                     p.r#type.as_str(),
                     "adc"
+                        | "nrf51_adc"
                         | "nrf52840_saadc"
                         | "avr_adc"
                         | "ra_adc12"
@@ -93,10 +97,16 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
         }
         // Validate BOTH alphaport STM32 pads and Nordic P<port>.<bit>.
         // Numeric labels are only accepted for the actual Nordic ADC IP.
-        let nordic = desc
+        let nordic_ain_pads = desc
             .peripherals
             .iter()
-            .any(|p| &p.id == peripheral && p.r#type == "nrf52840_saadc");
+            .find(|p| &p.id == peripheral)
+            .and_then(|p| match p.r#type.as_str() {
+                "nrf51_adc" => Some(&NRF51_AIN_PADS),
+                "nrf52840_saadc" => Some(&NRF52_AIN_PADS),
+                _ => None,
+            });
+        let nordic = nordic_ain_pads.is_some();
         let avr = desc
             .peripherals
             .iter()
@@ -458,11 +468,9 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                                     "{chip}: {pad} is outside {port}'s {count} pins"
                                 ));
                             }
-                            if nordic
-                                && (port != "gpio0"
-                                    || [2, 3, 4, 5, 28, 29, 30, 31].get(*channel as usize)
-                                        != Some(&bit))
-                            {
+                            if nordic_ain_pads.is_some_and(|pads| {
+                                port != "gpio0" || pads.get(usize::from(*channel)) != Some(&bit)
+                            }) {
                                 problems.push(format!(
                                     "{chip}: {pad} is not Nordic AIN{channel}'s physical pad"
                                 ));
@@ -755,14 +763,19 @@ fn ch32v203_lqfp48_analog_pins_match_the_datasheet() {
 
 #[test]
 fn nordic_analog_pins_match_physical_ain_assignment() {
-    let desc = load("nrf52833");
-    assert_eq!(desc.analog_pins.len(), 8);
-    for (channel, pin) in [2, 3, 4, 5, 28, 29, 30, 31].into_iter().enumerate() {
-        let mapping = &desc.analog_pins[&format!("P0.{pin:02}")];
-        assert_eq!(mapping.peripheral, "saadc");
-        assert_eq!(usize::from(mapping.channel), channel);
+    for (chip, peripheral, pads) in [
+        ("nrf51822", "adc", NRF51_AIN_PADS),
+        ("nrf52833", "saadc", NRF52_AIN_PADS),
+    ] {
+        let desc = load(chip);
+        assert_eq!(desc.analog_pins.len(), pads.len(), "{chip}");
+        for (channel, pin) in pads.into_iter().enumerate() {
+            let mapping = &desc.analog_pins[&format!("P0.{pin:02}")];
+            assert_eq!(mapping.peripheral, peripheral, "{chip}");
+            assert_eq!(usize::from(mapping.channel), channel, "{chip}");
+        }
+        assert!(analog_pin_problems(chip, &desc).is_empty());
     }
-    assert!(analog_pin_problems("nrf52833", &desc).is_empty());
 }
 
 #[test]
@@ -971,6 +984,20 @@ fn stm32l031k6_descriptor_carries_the_lqfp32_assignment() {
     pads.extend([("PB0".to_string(), 8), ("PB1".to_string(), 9)]);
     let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
     assert_eq!(load("stm32l031k6").analog_pins, adc1_map(&pads));
+}
+
+/// STM32L073RZ LQFP64 (ST STM32_open_pin_data `STM32L073RZTx.xml`):
+/// PA0..PA7 = IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 = IN10..IN15. This is
+/// the L0x3 die (RM0367), a different part from the L0x1 L031, but the same
+/// CHSELR converter; the LQFP64 package bonds the six port-C inputs the
+/// 32-pin L031 does not.
+#[test]
+fn stm32l073_descriptor_carries_the_lqfp64_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..8).map(|i| (format!("PA{i}"), i)).collect();
+    pads.extend([("PB0".to_string(), 8), ("PB1".to_string(), 9)]);
+    pads.extend((0..6).map(|i| (format!("PC{i}"), 10 + i)));
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    assert_eq!(load("stm32l073").analog_pins, adc1_map(&pads));
 }
 
 /// STM32F072RBT6 LQFP64 (ST STM32_open_pin_data `STM32F072R(8-B)Tx.xml`):

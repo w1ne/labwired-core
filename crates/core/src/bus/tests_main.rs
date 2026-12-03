@@ -4122,6 +4122,7 @@ fn test_flash_boot_alias_read_and_write() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4280,6 +4281,7 @@ fn h5_flash_bus(gate: bool) -> SystemBus {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4591,6 +4593,7 @@ fn h5_rww_bus(gate: bool) -> SystemBus {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4898,6 +4901,7 @@ fn test_peripheral_range_index_lookup() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -5061,6 +5065,7 @@ fn test_dma_tick_executes_copy_and_raises_irq() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -6129,8 +6134,8 @@ fn uds_tester_expect_nrc_negative_response_completes() {
 #[test]
 fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     use crate::bus::resident_device::BusResidentDevice;
-    use crate::peripherals::components::button::Button;
     use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+    use crate::peripherals::gpio::GpioPort;
 
     let mut bus = SystemBus::empty();
     bus.legacy_walk_disabled = true;
@@ -6140,11 +6145,15 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     );
 
     // A button is level-driven on stimulus: the fast path survives.
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    let manifest = SystemManifest::from_yaml(
+        "name: fast-path\nchip: stm32f103\nboard_io:\n  - {id: btn, kind: button, signal: input, peripheral: gpio, pin: 13, active_high: false}",
+    )
+    .unwrap();
+    bus.add_peripheral("gpio", 0x4800_0000, 0x400, None, Box::new(GpioPort::new()));
+    bus.attach_board_io_buttons(&manifest).unwrap();
+    assert_eq!(bus.gpio_devices_of::<DeclarativeGpioDevice>().count(), 1);
+    assert!(!bus.gpio_devices[0].needs_per_cycle_service());
+    assert!(bus.device_pin_pads.is_empty());
     assert!(
         bus.per_cycle_tick_is_trivial(),
         "a button must not cost the bus its walk-free fast path"
@@ -6224,11 +6233,7 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
 
     // Clear keypad so the HX711 half is not confounded; re-seed button.
     bus.gpio_devices.clear();
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    bus.attach_board_io_buttons(&manifest).unwrap();
 
     // HX711 owns a timer: the fast path must yield.
     let hx_desc = labwired_config::DeviceDescriptor::embedded("hx711")
@@ -6256,6 +6261,48 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
         !bus.per_cycle_tick_is_trivial(),
         "a device needing the per-tick service pass makes the tick non-trivial"
     );
+}
+
+#[test]
+fn gpio_device_startup_reads_native_open_drain_level() {
+    use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let chip = ChipDescriptor::from_file(root.join("../../configs/chips/stm32f103.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml("name: startup-test\nchip: stm32f103").unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    bus.write_u32(0x4002_1018, 1 << 2).unwrap(); // Enable GPIOA.
+    bus.write_u32(0x4001_0800, 0x4444_4442).unwrap(); // PA0 is an output.
+    bus.write_u32(0x4001_080c, 1).unwrap(); // PA0 is high before attachment.
+
+    let desc = labwired_config::DeviceDescriptor::from_yaml(
+        r#"
+type: startup-test
+behavior:
+  primitive: gpio_device
+  pins: { DIO: host_pin }
+  outputs: [DIO]
+  pin_sampling: { DIO: open_drain_release }
+  vars: { boot: -1 }
+  rules:
+    - on: start
+      do:
+        - { var: { name: boot, value: "pin(DIO)" } }
+        - { pin: DIO, level: "1" }
+"#,
+    )
+    .unwrap();
+    let ext = serde_yaml::from_str(
+        "id: startup-test\ntype: startup-test\nconnection: gpio\nconfig: { host_pin: PA0, DIO: PA1 }",
+    )
+    .unwrap();
+    bus.attach_declarative_device(&ext, &desc).unwrap();
+    let device = bus
+        .gpio_devices_of::<DeclarativeGpioDevice>()
+        .next()
+        .unwrap();
+    assert_eq!(device.rule_machine().var("boot"), 1);
+    assert_ne!(bus.read_u32(0x4001_0808).unwrap() & (1 << 1), 0);
 }
 
 #[test]

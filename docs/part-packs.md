@@ -1707,36 +1707,22 @@ Three more were looked at in the register-shell round that ported `vl53l1x`,
   the accessor answering "no shifter wired" the day a part becomes a descriptor.
   See `sn74hc165.yaml` and `sn74hc165_migration_parity.rs`.
 
-### The pin-driven parts that did NOT port, and why
+### Pin-driven part migrations
 
-- **Push button / contact** — **STAYS RUST, and here is exactly why.** Checked
-  against the resident-device path, which is the thing that would have made it
-  portable: `config:`/placement cannot supply either of the two per-placement
-  properties, because a button has no `external_devices` entry to carry them.
-
-  1. **It is materialised from `board_io:`, not from `external_devices:`.**
-     `SystemBus::attach_board_io_buttons` (`bus/from_config.rs`) walks
-     `manifest.board_io` for `kind: button, signal: input`, resolves the named
-     PERIPHERAL, and builds a `Button` addressed by `(peripheral base, pin
-     index)`. A `gpio_device` descriptor resolves its pads from a `config:` key
-     holding a PAD LABEL (`"PC13"`), and a `board_io` binding has no `config:`
-     block and no pad label — it has a peripheral name and an integer. Two
-     different addressing schemes, and the descriptor path speaks only one.
-  2. **The stimulus channel KEY is per placement.** The binding picks one of six
-     words (`pressed`, `obstacle`, `field`, `vibration`, `motion`, `touch`) so a
-     PIR is the same contact under a word an agent can script blind.
-     `metadata.inputs` is static per descriptor, so one descriptor is one
-     channel name. `bits:` (above) fans one entry into MANY channels, but they
-     are all present at once — it does not let a placement CHOOSE which one
-     exists, and it should not: a part whose channel list depends on its wiring
-     is not a part, it is six parts.
-  3. **`active_high` is derived from the diagram**, not from the part. That one
-     alone would be an ordinary `config:` key.
-
-  So the port is a change to the `board_io` attach path first — pads addressed
-  by peripheral + index, and a placement-chosen channel name — and a descriptor
-  second. Neither belongs inside a parity port, and doing (3) alone would ship a
-  descriptor that cannot replace the model.
+- **Push button / contact** uses `gpio_device` in
+  `configs/devices/pushbutton.yaml`. The `board_io` attach path binds
+  `kind: button, signal: input` using the owning peripheral's base address and
+  the binding's pin index. It carries the binding id and `active_high`
+  polarity into the descriptor placement and settles the released level at
+  attach. An explicit `channel` exposes one of `pressed`, `obstacle`,
+  `field`, `vibration`, `motion`, or `touch`; with no channel selected the
+  binding answers `pressed`, and an unrecognised name falls back to
+  `pressed` with a warning instead of failing the board. All six channels
+  are exposed only when the descriptor is placed directly under
+  `external_devices`, which bypasses the `board_io` binding. The most recent
+  stimulus sets the shared pad's level.
+  The released level represents the pull resistor, and the model omits
+  contact bounce. The passive contact needs no per-cycle service.
 - **4×4 keypad** — **PORTED** to `gpio_device` in `configs/devices/keypad.yaml`.
   Its `key` stimulus still rounds to a linear row*4+column index, with -1
   releasing all columns. Rows use HIGH when the output register is unreadable;
@@ -1797,6 +1783,37 @@ Three more were looked at in the register-shell round that ported `vl53l1x`,
   Startup rules can set initial GPIO levels before firmware executes. A part
   with `passive: true` ignores `config.powered` and drives the external pad
   through the GPIO port.
+
+  A pad may carry more than one external driver: two contacts on one input, a
+  button parallelled with a limit switch. The pad's level is therefore a
+  function of the claims on it, not of the order devices are serviced. Each
+  device claims a level at a strength derived from the behaviour model, never
+  from its name:
+
+  - A part with an output stage claims `hard` at every level it drives — it is
+    a connection to a rail.
+  - A `passive: true` part is a two-terminal contact with no drive of its own.
+    The level a released contact leaves on the pad is declared by the pack as
+    `behavior.open_levels`, one boolean expression per output role, evaluated
+    once at attachment after `on: start` and the placement's variables exist.
+    A stimulus that closes a contact claims that level `hard`; the declared
+    open level is claimed at `resting`, the harness pull. The declaration is
+    not derived from what a part drives at `on: start`: a normally-closed limit
+    switch starts *closed*, so reading its startup level as the unactuated one
+    would invert every arbitration it takes part in. A pack that declares
+    `open_levels` must be `passive: true`, must name one of its
+    `behavior.outputs`, and its expressions must parse — a part whose open
+    level cannot be predicted fails at pack load instead of contending
+    silently at runtime.
+
+  A `hard` claim beats any number of `resting` claims, so a released contact
+  never takes the pad back from a closed one. Two `hard` claims that agree are
+  not a conflict; two that disagree are a short: the pad keeps the level it had
+  and the conflict is reported through the arbiter's contention list instead of
+  being decided by service order. A contact that releases withdraws its `hard`
+  claim and presents the declared open level at `resting`, and withdrawing a
+  claim entirely ([`release`]) hands the pad back to the remaining claims; the
+  last claim to leave releases the pad.
 
   `redrive_on_first_input` opts into a one-time GPIO output reassertion. The
   named channel can request it directly. A successful bus-device stimulus
