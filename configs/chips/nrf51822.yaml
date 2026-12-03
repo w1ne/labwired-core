@@ -21,12 +21,23 @@
 # The register blocks reuse the nRF52 models where the nRF51 block is the
 # same IP at the same address: UART (legacy personality, ENABLE=4), GPIO
 # (P0 at 0x50000000, OUT @+0x504), TIMER, RTC, RNG, TEMP, ECB, CLOCK/POWER,
-# RADIO, GPIOTE, PPI, WDT. Not modelled: ADC (0x40007000, nRF51-specific),
-# LPCOMP, QDEC, SPI/TWI slaves.
+# RADIO, GPIOTE, PPI, WDT. The nRF51 ADC keeps its own register layout.
+# LPCOMP, QDEC and SPI/TWI slave modes are unmodelled.
 name: "nrf51822"
 arch: "arm"
 core: "cortex-m0"
 cpu_hz: 16_000_000
+
+# Nordic nRF51822 Product Specification v3.4, section 2.2.1 (QFN48).
+analog_pins:
+  P0.26: { peripheral: "adc", channel: 0 }
+  P0.27: { peripheral: "adc", channel: 1 }
+  P0.01: { peripheral: "adc", channel: 2 }
+  P0.02: { peripheral: "adc", channel: 3 }
+  P0.03: { peripheral: "adc", channel: 4 }
+  P0.04: { peripheral: "adc", channel: 5 }
+  P0.05: { peripheral: "adc", channel: 6 }
+  P0.06: { peripheral: "adc", channel: 7 }
 
 flash:
   base: 0x00018000
@@ -83,6 +94,11 @@ peripherals:
     base_address: 0x40006000
     size: "4KB"
     irq: 6
+  - id: "adc"
+    type: "nrf51_adc"
+    base_address: 0x40007000
+    size: "4KB"
+    irq: 7
   - id: "timer0"
     type: "nrf52840_timer"
     base_address: 0x40008000

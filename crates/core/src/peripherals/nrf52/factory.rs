@@ -80,6 +80,7 @@ pub fn try_build(
         "nrf52840_temp" | "nrf52_temp" => {
             Box::new(crate::peripherals::nrf52::temp::Nrf52Temp::new())
         }
+        "nrf51_adc" => Box::new(super::nrf51_adc::Nrf51Adc::default()),
         "nrf52840_adc" | "nrf52840_saadc" | "nrf52_saadc" => {
             let mut saadc = crate::peripherals::nrf52::saadc::Nrf52Saadc::new();
             // Board-level static input voltages: `input_mv: { <AIN 0..7>: <mV> }`.
