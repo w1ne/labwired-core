@@ -279,6 +279,10 @@ nanoseconds. Options that need a target machine, such as `--system`,
 `--breakpoint`, `--max-cycles` and `--trace`, are rejected with a
 configuration error.
 
+If the run passes and a requested artifact cannot be written, the CLI reports
+the failed path and exits `3`. It still writes the artifacts it can, and
+`result.json`, when available, records the simulation verdict.
+
 A pass shows that this firmware module satisfied the assertions against the
 declared model. It is not evidence for original target firmware, MCU
 instruction or peripheral fidelity, full-board coverage, or chip parity.
