@@ -4,6 +4,7 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 
+mod analog_resistance;
 mod analog_source;
 mod behavior;
 mod external_process;

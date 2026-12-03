@@ -136,7 +136,7 @@ pub struct ThermistorConfig {
 }
 
 impl ThermistorConfig {
-    fn validate(&self) -> Result<(), AnalogError> {
+    pub fn validate(&self) -> Result<(), AnalogError> {
         if self.resistor.trim().is_empty()
             || !self.r_ref_ohms.is_finite()
             || self.r_ref_ohms <= 0.0
@@ -156,7 +156,7 @@ impl ThermistorConfig {
         Ok(())
     }
 
-    fn resistance(&self, temperature_c: f64) -> Result<f64, AnalogError> {
+    pub fn resistance(&self, temperature_c: f64) -> Result<f64, AnalogError> {
         if !temperature_c.is_finite() || temperature_c < self.min_c || temperature_c > self.max_c {
             return Err(AnalogError::Config(format!(
                 "thermistor temperature must be within {}..{} C",

@@ -24,6 +24,7 @@ pub mod declarative_logic;
 pub mod declarative_onewire;
 pub mod declarative_part_group;
 pub mod declarative_regs;
+pub mod declarative_resistance;
 pub mod declarative_segment_display;
 pub mod declarative_spi;
 pub mod declarative_transceiver;
