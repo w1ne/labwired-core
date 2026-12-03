@@ -16,7 +16,7 @@
 //! is the one we exercise every day rather than a side door that rots.
 //!
 //! What is NOT here is any new modelling. A pack names one of the irreducible
-//! primitives (`i2c_device`, `spi_device`, `analog_source`,
+//! primitives (`i2c_device`, `spi_device`, `analog_source`, `analog_resistance`,
 //! `gpio_device`, `onewire_device`, `part_group`) and this module routes it to the same
 //! construction the built-in parts use. A part with a genuinely new wire protocol needs a new primitive,
 //! which is a change to this crate — that boundary is real and worth being
@@ -134,6 +134,9 @@ fn validate_runtime_descriptor_with_packs(
             crate::peripherals::components::declarative_analog::validate_descriptor(pack)
         }
         "part_group" => declarative_part_group::validate_descriptor_with_packs(pack, parts),
+        "analog_resistance" => {
+            crate::peripherals::components::declarative_resistance::validate_descriptor(pack)
+        }
         "display" => crate::peripherals::components::declarative_display::validate_descriptor(pack),
         "gpio_device" | "onewire_device" => super::declarative_device::validate_descriptor(pack),
         "uart_device" => {
@@ -144,7 +147,7 @@ fn validate_runtime_descriptor_with_packs(
         }
         primitive => anyhow::bail!(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
-             i2c_device, spi_device, analog_source, display, \
+             i2c_device, spi_device, analog_source, analog_resistance, display, \
              gpio_device, onewire_device, uart_device, uart_transceiver, part_group",
             pack.r#type,
             primitive
@@ -172,6 +175,7 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
                 pack.clone(),
             ))))
         }
+        "analog_resistance" => Transport::AnalogResistance,
         // A display is bus-resident too, but which bus it hangs off is decided
         // by its FRAMING (a D/C pad means SPI, a control byte means I²C), not by
         // the primitive name — so the one kit covers both.
@@ -202,6 +206,7 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
                     format!("part pack '{}' is not a valid analog_source", pack.r#type)
                 })?)
             }
+            Transport::AnalogResistance => Box::new(crate::peripherals::components::declarative_resistance::DeclarativeResistanceKit::from_yaml(&key)?),
             Transport::Uart => Box::new(
                 crate::peripherals::components::declarative_uart::DeclarativeUartKit::from_yaml(
                     &key,
@@ -230,6 +235,7 @@ enum Transport {
     I2c,
     Spi,
     Analog,
+    AnalogResistance,
     Display,
     Uart,
     Transceiver,

@@ -431,6 +431,18 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
 /// consumed by the engine today; the display fields document phase-2 intent.
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct DeviceMetadata {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
     #[serde(default)]
     pub label: Option<String>,
     #[serde(default)]
@@ -2626,6 +2638,9 @@ pub struct DeviceBehavior {
     /// primitives.
     #[serde(default)]
     pub analog: Option<AnalogSpec>,
+    /// Temperature-to-resistance law. Absent for every other primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resistance: Option<ResistanceSpec>,
     /// For the `display` primitive: the datasheet-shaped description of a
     /// framebuffer panel — geometry, pixel format, RAM layout, command/data
     /// framing and the command table. Absent for non-display primitives.
@@ -3416,6 +3431,22 @@ pub struct AnalogMuxEnable {
     /// Level that ENABLES the switches (default `low`: the 74HC4051 `E`).
     #[serde(default)]
     pub active: ActiveLevel,
+}
+
+/// Coefficients and valid temperature range for an `analog_resistance` part.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ResistanceSpec {
+    pub r_ref_ohms: f32,
+    pub beta_kelvin: f32,
+    #[serde(default = "resistance_reference_c")]
+    pub reference_c: f32,
+    pub min_c: f32,
+    pub max_c: f32,
+}
+
+fn resistance_reference_c() -> f32 {
+    25.0
 }
 
 /// The `behavior.analog` section of a declarative `analog_source` — a

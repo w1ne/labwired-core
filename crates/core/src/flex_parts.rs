@@ -27,6 +27,7 @@ const FLEX_PRIMITIVES: &[&str] = &[
     "uart_device",
     "display",
     "analog_source",
+    "analog_resistance",
     "gpio_device",
     "onewire_device",
     "led_strip",

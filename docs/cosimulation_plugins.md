@@ -530,6 +530,15 @@ internal junction voltage with the same device law as the solver. It includes
 Diode observations add no MNA branch unknown and do not make a diode a valid
 `F`/`H` control branch. Unknown or unsupported probes fail at construction.
 
+CPU-free Flex uses this same adapter and probe parser with an inline
+`netlist_text` and explicit `input_sampling: previous_boundary`. Its optional
+`config.trace` accepts at most 16 distinct, nonempty, trimmed expression
+strings. They add read-only oscilloscope channels, named
+`<model id>.<expression>`, to the existing analog trace and series APIs. They
+do not add routed outputs or firmware ports. The adapter rejects unknown
+nodes and unsupported current targets before the run starts. Flex keeps the
+default trace buffer depth; `trace_samples` is not an admitted Flex key.
+
 ### Netlist subset
 
 | Element | Line |
