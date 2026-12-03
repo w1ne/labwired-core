@@ -7,7 +7,6 @@
 pub mod atecc608a;
 pub mod bg770a;
 pub mod bt201;
-pub mod button;
 pub mod can_testers;
 pub mod cyw43439;
 pub mod declarative_analog;

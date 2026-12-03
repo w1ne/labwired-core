@@ -14,8 +14,8 @@
 - pass_depth_unknown: `0/231`
 - pass_claimed_peripherals_total: `1711`
 - pass_claimed_peripherals_median: `4`
-- median_elapsed_ms: `1903`
-- median_elapsed_seconds: `1.903`
+- median_elapsed_ms: `1904`
+- median_elapsed_seconds: `1.904`
 - threshold_seconds: `3600`
 - threshold_met: `231/231`
 
@@ -132,7 +132,7 @@
 | `miv_rv32` | `pass` | `True` | `yes` | `yes` | `1520` | `1.52` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `n/a` | n/a | n/a |
 | `mpc5567` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `5` | n/a | 3: `fec:fastethernetcontroller`, `emios:emios`, `fmpllSynsr:pythonperipheral` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no PowerPC e200z6 CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `mpfs-icicle-kit` | `pass` | `True` | `yes` | `yes` | `804` | `0.804` | `True` | `observable` | `8` | `uart_contains`, `memory_value` | 0 | `n/a` | n/a | n/a |
-| `msp430f2619` | `pass` | `True` | `yes` | `yes` | `981` | `0.981` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `n/a` | n/a | n/a |
+| `msp430f2619` | `pass` | `True` | `yes` | `yes` | `522901` | `522.901` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `n/a` | n/a | n/a |
 | `mspsim-msp430f149` | `pass` | `True` | `yes` | `yes` | `1358` | `1.358` | `True` | `observable` | `6` | `uart_ordered`, `uart_contains` | 0 | `n/a` | n/a | n/a |
 | `mspsim-msp430f1611` | `pass` | `True` | `yes` | `yes` | `3923` | `3.923` | `True` | `observable` | `6` | `uart_ordered`, `uart_contains` | 0 | `n/a` | n/a | n/a |
 | `mspsim-msp430f2617` | `pass` | `True` | `yes` | `yes` | `766` | `0.766` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `n/a` | n/a | n/a |

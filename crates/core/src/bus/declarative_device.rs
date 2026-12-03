@@ -14,9 +14,11 @@
 //!
 //! GPIO descriptors use generic rules and finite edge schedules; logic devices
 //! use truth tables. Attachment resolves physical pads and seeds inputs from
-//! descriptor metadata. No protocol-specific Rust model is constructed here.
+//! descriptor metadata. The same primitive builds board_io contacts whose GPIO
+//! peripheral and pin index have already been resolved.
 
 use super::SystemBus;
+use crate::peripherals::components::declarative_gpio::{BoundPin, DeclarativeGpioDevice};
 use anyhow::{anyhow, Result};
 use labwired_config::{DeviceDescriptor, ExternalDevice, PinBinding};
 
@@ -83,7 +85,7 @@ impl SystemBus {
     ) -> Result<()> {
         validate_descriptor(desc)?;
         match desc.behavior.primitive.as_str() {
-            "gpio_device" => self.attach_gpio_device(ext, desc),
+            "gpio_device" => self.attach_gpio_device(ext, desc, None),
             "logic_gate" => self.attach_logic_gate(ext, desc),
             "segment_display" => self.attach_segment_display(ext, desc),
             "led_matrix" => self.attach_led_matrix(ext, desc),
@@ -112,9 +114,29 @@ impl SystemBus {
     ///   resolve to the input register (IDR).
     ///
     /// Optional default pads belong to `pin_config_defaults` in the descriptor.
-    fn attach_gpio_device(&mut self, ext: &ExternalDevice, desc: &DeviceDescriptor) -> Result<()> {
-        use crate::peripherals::components::declarative_gpio::{BoundPin, DeclarativeGpioDevice};
+    pub(crate) fn attach_gpio_device(
+        &mut self,
+        ext: &ExternalDevice,
+        desc: &DeviceDescriptor,
+        exposed_inputs: Option<&[&str]>,
+    ) -> Result<()> {
+        let mut device =
+            self.build_gpio_device(ext, desc, |label| Self::resolve_pin_idr(self, label))?;
+        if let Some(keys) = exposed_inputs {
+            device = device.with_exposed_inputs(keys)?;
+        }
+        let now = self.current_cycle;
+        device.initialize(self, now)?;
+        self.gpio_devices.push(Box::new(device));
+        Ok(())
+    }
 
+    pub(super) fn build_gpio_device(
+        &self,
+        ext: &ExternalDevice,
+        desc: &DeviceDescriptor,
+        resolve_output: impl Fn(&str) -> Option<(u64, u8)>,
+    ) -> Result<DeclarativeGpioDevice> {
         let cpu_hz = param_cpu_hz(desc, ext, self.cpu_hz);
         let pad = |role: &str, key: &str| -> Result<String> {
             ext.config
@@ -211,7 +233,7 @@ impl SystemBus {
                     _ => pad(role, key)?,
                 }
             };
-            let (addr, bit) = Self::resolve_pin_idr(self, &label).ok_or_else(|| {
+            let (addr, bit) = resolve_output(&label).ok_or_else(|| {
                 anyhow!(
                     "gpio_device '{}' output '{role}' ({key}: {label}) could not be resolved to a GPIO input",
                     ext.id,
@@ -238,18 +260,12 @@ impl SystemBus {
         let channels = crate::peripherals::components::declarative_i2c::owned_channels(desc);
         // Supply state. `Some(false)` is the only value that changes anything;
         // an absent key means powered. See `components::supply`.
-        let mut device = DeclarativeGpioDevice::new(
-            ext.id.clone(),
-            desc,
-            observed,
-            driven,
-            cpu_hz,
-            channels.clone(),
-        )?
-        .with_powered(
-            desc.behavior.passive
-                || crate::peripherals::components::supply::powered_from_placement(ext),
-        );
+        let mut device =
+            DeclarativeGpioDevice::new(ext.id.clone(), desc, observed, driven, cpu_hz, channels)?
+                .with_powered(
+                    desc.behavior.passive
+                        || crate::peripherals::components::supply::powered_from_placement(ext),
+                );
         let specs = desc
             .metadata
             .as_ref()
@@ -261,10 +277,7 @@ impl SystemBus {
             device.seed_input(&key, value);
         }
         device.seed_config_bools(desc, |key| ext.config.get(key).and_then(|v| v.as_bool()));
-        let now = self.current_cycle;
-        device.initialize(self, now)?;
-        self.gpio_devices.push(Box::new(device));
-        Ok(())
+        Ok(device)
     }
 
     /// `logic_gate` primitive → [`DeclarativeLogicDevice`]. A 74-series part

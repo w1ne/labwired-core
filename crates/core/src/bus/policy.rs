@@ -214,10 +214,8 @@ impl SystemBus {
     /// — i.e. skipping [`service_gpio_devices`](Self::service_gpio_devices)
     /// changes nothing observable.
     ///
-    /// A [`Button`](crate::peripherals::components::button::Button) is exempt:
-    /// its level is applied when the contact is driven, not per cycle, so a
-    /// canvas that adds a push button keeps the walk-free fast path. Every
-    /// other device is scanned or sampled per tick and does need it.
+    /// Declarative passive contacts apply their levels at the stimulus point.
+    /// Adding a push button to a canvas keeps the walk-free fast path.
     ///
     /// Vacuously true on an empty list, which is what preserves the fast path
     /// for the overwhelmingly common bus that hosts no such device at all.

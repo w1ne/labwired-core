@@ -5351,6 +5351,71 @@
       ]
     },
     {
+      "device_type": "pushbutton",
+      "label": "Push Button",
+      "summary": "Passive momentary contact on one shared GPIO pad.",
+      "detail": "The released level models the pull resistor. Contact bounce is not modeled. All channels drive the same pad, and the last applied channel sets its level.",
+      "transport": "gpio_group",
+      "category": "gpio",
+      "config_keys": [
+        {
+          "name": "pin",
+          "ty": "str",
+          "doc": "MCU input connected to SIG."
+        },
+        {
+          "name": "active_high",
+          "ty": "bool",
+          "doc": "false = contact to GND with pull-up (reads LOW when pressed); true = contact to VCC with pull-down."
+        }
+      ],
+      "labs": [],
+      "inputs": [
+        {
+          "key": "pressed",
+          "label": "Pressed",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "obstacle",
+          "label": "Obstacle detected",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "field",
+          "label": "Magnetic field",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "vibration",
+          "label": "Vibration",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "motion",
+          "label": "Motion detected",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "touch",
+          "label": "Touched",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        }
+      ]
+    },
+    {
       "device_type": "pybadge_buttons",
       "label": "PyBadge buttons",
       "summary": "Eight active-low buttons through the board's SN74HC165.",

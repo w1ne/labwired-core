@@ -1608,9 +1608,9 @@ impl SystemBus {
         // external_devices entry (a passive contact needs no device block), so
         // without this pass a button on the canvas is inert in a headless run:
         // it drives no pin and exposes no `pressed` channel, and every stimulus
-        // naming it is rejected as an unknown channel. Ranges must already be
-        // rebuilt — the IDR address is resolved through the registered GPIO.
-        bus.attach_board_io_buttons(manifest);
+        // naming it is rejected as an unknown channel. The contact is anchored
+        // to the registered GPIO's base address.
+        bus.attach_board_io_buttons(manifest)?;
         // ESP32-C3: share IO_MUX pad controls with GPIO so an Arduino
         // `INPUT_PULLUP` changes the floating input level. No-op for every
         // other chip.
@@ -1768,8 +1768,8 @@ impl SystemBus {
         Ok(bus)
     }
 
-    /// Materialise every `board_io` button/switch binding as a bus-resident
-    /// [`Button`](crate::peripherals::components::button::Button).
+    /// Materialise every `board_io` button/switch input as a declarative
+    /// bus-resident contact.
     ///
     /// `board_io` is the canvas compiler's existing output for passive contacts
     /// — it already carries the owning GPIO peripheral, the pin index, and the
@@ -1793,14 +1793,27 @@ impl SystemBus {
     /// Rust and never run `from_config`'s loop — `attach_esp32_external_devices`
     /// is their manifest seam and calls this pass itself, so a canvas button is
     /// attached by ONE implementation on every chip family.
-    pub(crate) fn attach_board_io_buttons(&mut self, manifest: &SystemManifest) {
+    pub(crate) fn attach_board_io_buttons(
+        &mut self,
+        manifest: &SystemManifest,
+    ) -> anyhow::Result<()> {
         use crate::peripherals::gpio::GpioMode;
-        use labwired_config::{BoardIoKind, BoardIoSignal};
+        use labwired_config::{BoardIoKind, BoardIoSignal, DeviceDescriptor, ExternalDevice};
 
-        for binding in &manifest.board_io {
-            if binding.kind != BoardIoKind::Button || binding.signal != BoardIoSignal::Input {
-                continue;
-            }
+        let mut bindings = manifest
+            .board_io
+            .iter()
+            .filter(|binding| {
+                binding.kind == BoardIoKind::Button && binding.signal == BoardIoSignal::Input
+            })
+            .peekable();
+        if bindings.peek().is_none() {
+            return Ok(());
+        }
+        let desc = DeviceDescriptor::embedded("pushbutton")?
+            .context("missing embedded pushbutton descriptor")?;
+        super::declarative_device::validate_descriptor(&desc)?;
+        for binding in bindings {
             let Some(idx) = self.find_peripheral_index_by_name(&binding.peripheral) else {
                 tracing::warn!(
                     "board_io button '{}' names unregistered peripheral '{}'; \
@@ -1811,25 +1824,65 @@ impl SystemBus {
                 continue;
             };
             let anchor = self.peripherals[idx].base;
-            let mut button = crate::peripherals::components::button::Button::with_channel(
-                binding.id.clone(),
-                (anchor, binding.pin),
-                binding.active_high,
-                binding.channel.as_deref(),
-            );
+            let placement = ExternalDevice {
+                id: binding.id.clone(),
+                r#type: desc.r#type.clone(),
+                connection: "gpio".into(),
+                channel: None,
+                route: Default::default(),
+                config: [
+                    ("pin".into(), serde_yaml::Value::from(binding.pin)),
+                    (
+                        "active_high".into(),
+                        serde_yaml::Value::from(binding.active_high),
+                    ),
+                ]
+                .into(),
+            };
+            let mut device = self.build_gpio_device(&placement, &desc, |pin| {
+                pin.parse().ok().map(|bit| (anchor, bit))
+            })?;
+            // A board_io contact answers exactly ONE stimulus channel, the one
+            // the canvas stamped on the binding. The descriptor declares the
+            // whole closed vocabulary (`pressed`, `obstacle`, `field`, ...) so a
+            // single model serves every sensor-shaped contact, but exposing all
+            // of them here would make a plain button drivable as an obstacle
+            // sensor. Absent means `pressed`; an unknown name falls back to
+            // `pressed` with a warning instead of failing the whole board.
+            use crate::sim_input::SimInput;
+            let wanted = binding.channel.as_deref().unwrap_or("pressed");
+            let channel = if device
+                .input_channels()
+                .iter()
+                .any(|declared| declared.key == wanted)
+            {
+                wanted
+            } else {
+                tracing::warn!(
+                    "board_io button '{}' names channel '{wanted}', which the contact does not \
+                     declare; falling back to 'pressed'",
+                    binding.id
+                );
+                "pressed"
+            };
+            device = device.with_exposed_inputs(&[channel])?;
 
             // Settle the released level NOW, before the firmware's first sample:
             // an active-low button whose pin is left at the input register's
             // reset value of 0 reads as a press that is never released, so a
             // sketch waiting on the button fires immediately at boot.
             //
-            // Then PROVE the GPIO model accepted the outside level. An analog
-            // reset pin correctly reads zero from IDR, so keep the button
-            // attached when the model accepts its drive even though firmware
-            // must first select digital input mode to observe it. A model that
-            // cannot accept an external level still drops the button.
-            let (level, _) = button.service();
-            let accepted = self.drive_input_bit(anchor, binding.pin, level);
+            // Then PROVE the GPIO model accepted the outside level. The generic
+            // initializer delivers the descriptor's startup drive and fails when
+            // the model refuses it, so its `Ok` is the acceptance proof; it never
+            // names a pin role, and a descriptor that renames its output keeps
+            // working. An analog reset pin correctly reads zero from IDR, so keep
+            // the button attached when the model accepts its drive even though
+            // firmware must first select digital input mode to observe it. A
+            // model that cannot accept an external level still drops the button.
+            let level = !binding.active_high;
+            let now = self.current_cycle;
+            let accepted = device.initialize(self, now).is_ok();
             let reads_back = self.peripherals[idx].dev.read_gpio_input(binding.pin) == Some(level);
             let waits_for_digital_mode = self.peripherals[idx]
                 .dev
@@ -1847,8 +1900,9 @@ impl SystemBus {
                 );
                 continue;
             }
-            self.gpio_devices.push(Box::new(button));
+            self.gpio_devices.push(Box::new(device));
         }
+        Ok(())
     }
 
     /// Install a GPIO edge observer on supported ESP32-family GPIO models.
