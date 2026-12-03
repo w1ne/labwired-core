@@ -5730,9 +5730,13 @@ of a window, or one more than <code>times_ns</code> expects if that is larger;
 <p>The analog assertions use the same method. The runner reads each sample when
 the oscilloscope records it, so <code>analog_sample</code>, <code>analog_window</code> and
 <code>analog_crossings</code> are exact for a run of any length. The oscilloscope capture
-keeps the newest 20,000 samples (or the model's <code>trace_samples</code>);
-<code>traces.analog_dropped</code> is the number of older samples that <code>flex-trace.json</code>
-and <code>--analog-trace</code> do not hold. <code>flex-trace.json</code> also holds <code>analog_series</code>,
+keeps the newest 20,000 samples; a model's <code>trace_samples</code> may raise that ring
+depth, and every analog model on the run shares the one ring, so a smaller
+value does not shrink it. <code>traces.analog_dropped</code> is the number of older
+samples that <code>flex-trace.json</code> and <code>--analog-trace</code> do not hold. When that
+count is not zero, <code>--vcd</code> states it in a comment and writes no analog value
+before the oldest retained sample, so a viewer does not draw a flat line
+through history the run never kept. <code>flex-trace.json</code> also holds <code>analog_series</code>,
 the run-long change-point series of every channel that the detailed path
 writes to <code>result.json</code>: a point is written when a value leaves the series
 deadband (the larger of 0.5 % of the held value and 0.001 in the channel
@@ -5817,9 +5821,11 @@ its observed value, and <code>run_report</code>: the execution path
 named ports, the model configuration, and the manifest's <code>assumptions</code> and
 <code>unsupported_checks</code>. <code>config.firmware_sha256</code> pins the firmware bytes.
 <code>flex-trace.json</code> holds the logic-analyzer edges and oscilloscope samples in
-nanoseconds with their port names. <code>--vcd</code> writes the digital edges and
-<code>--analog-trace</code> writes the analog samples (<code>.csv</code> or <code>.vcd</code>), both in
-nanoseconds. Options that need a target machine, such as <code>--system</code>,
+nanoseconds with their port names. <code>--vcd</code> writes one waveform file with both
+instruments: the digital edges under scope <code>flex</code> and the analog samples under
+scope <code>analog</code>, each variable named for its port and unit. <code>--analog-trace</code>
+writes the analog samples alone (<code>.csv</code> or <code>.vcd</code>). Both use nanoseconds.
+Options that need a target machine, such as <code>--system</code>,
 <code>--breakpoint</code>, <code>--max-cycles</code> and <code>--trace</code>, are rejected with a
 configuration error.</p>
 <p>If the run passes and a requested artifact cannot be written, the CLI reports
