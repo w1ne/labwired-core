@@ -40,7 +40,6 @@ struct Channel {
 struct Control {
     keys: Vec<String>,
     default: Option<String>,
-    fallback_id: Option<u8>,
 }
 fn spec(desc: &DeviceDescriptor) -> Result<Spec> {
     let value = desc
@@ -151,30 +150,6 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
                     .and_then(parse_device_output_ref)
             })
             .collect();
-        let native = labels.iter().zip(&refs).all(|(l, r)| {
-            l.is_none() || r.is_some() || l.as_deref().and_then(|s| ctx.parse_gpio_pin(s)).is_some()
-        });
-        if !native && !mode.pad_fallback {
-            let bad = labels
-                .iter()
-                .zip(&refs)
-                .find(|(l, r)| {
-                    l.is_some()
-                        && r.is_none()
-                        && l.as_deref().and_then(|s| ctx.parse_gpio_pin(s)).is_none()
-                })
-                .unwrap()
-                .0
-                .as_deref()
-                .unwrap();
-            return Err(anyhow!(
-                "{} '{}': control '{}' is neither a GPIO pad nor a {}<device>/<role> reference",
-                ctx.device_type(),
-                ctx.device_id(),
-                bad,
-                DEVICE_OUTPUT_PREFIX
-            ));
-        }
         if !mode.device_output {
             if let Some(reference) = labels
                 .iter()
@@ -190,22 +165,13 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
                 ));
             }
         }
-        // Fallback indices follow the descriptor's control ordering, which may
-        // differ from electrical direction ordering.
+        // A terminal ID belongs to this bridge, not to an MCU register or
+        // parser namespace. Each terminal is sampled independently, including
+        // multiple terminals wired to the same physical pad or output role.
         let ids: Vec<Option<u8>> = labels
             .iter()
             .enumerate()
-            .map(|(i, l)| {
-                l.as_ref().map(|label| {
-                    if refs[i].is_some() {
-                        240 + i as u8
-                    } else if native {
-                        ctx.parse_gpio_pin(label).unwrap()
-                    } else {
-                        channel.controls[i].fallback_id.unwrap_or(i as u8)
-                    }
-                })
-            })
+            .map(|(i, label)| label.as_ref().map(|_| i as u8))
             .collect();
         let motor = Arc::new(
             HBridge::new_with_enables(
@@ -222,56 +188,38 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
             .with_declared_id(ctx.device_id())
             .with_powered(super::super::supply::powered_from_config(ctx)),
         );
-        let gpio = labels
-            .iter()
-            .zip(&refs)
-            .any(|(l, r)| l.is_some() && r.is_none());
-        let installed = native && gpio && ctx.install_gpio_observer(motor.clone());
-        // A mode accepting device-output references can also use MCU pads.
-        // If this MCU lacks native observer registration, sample those pads
-        // while leaving reference delivery to the device-output bindings.
-        if (mode.pad_fallback && !native) || (gpio && !installed) {
-            let mut pads = Vec::new();
-            let mut addrs = Vec::new();
-            for (i, label) in labels.iter().enumerate() {
-                let Some(label) = label else { continue };
-                if refs[i].is_some() {
-                    continue;
-                }
-                let id = ids[i].unwrap();
+        let mut pads = Vec::new();
+        for (i, label) in labels.iter().enumerate() {
+            let Some(label) = label else { continue };
+            if refs[i].is_some() {
+                continue;
+            }
+            let id = ids[i].unwrap();
+            if mode.pad_fallback {
                 if let Some(high) = crate::bus::classify_logic_rail(label) {
                     motor.on_gpio_edge(id, high, 0);
                     continue;
                 }
-                let (addr, bit) = ctx.resolve_pin_odr(label).ok_or_else(|| {
-                    anyhow!(
-                        "{} '{}': control pin '{label}' is not a resolvable MCU pad",
-                        ctx.device_type(),
-                        ctx.device_id()
-                    )
-                })?;
-                let supported = ctx.bus.find_peripheral_index(addr).is_some_and(|idx| {
-                    ctx.bus.peripherals[idx]
-                        .dev
-                        .read_gpio_pad_drive(bit)
-                        .is_some()
-                });
-                ensure!(
-                    supported,
-                    "{} '{}': control pin '{label}' cannot be observed on this MCU",
-                    ctx.device_type(),
-                    ctx.device_id()
-                );
-                pads.push((id, addr, bit, None));
-                if !addrs.contains(&addr) {
-                    addrs.push(addr);
-                }
             }
+            let (peripheral, pad) = ctx.bus.resolve_physical_pad(label).ok_or_else(|| {
+                anyhow!(
+                    "{} '{}': control pin '{label}' is not a resolvable MCU pad{}",
+                    ctx.device_type(),
+                    ctx.device_id(),
+                    if mode.device_output {
+                        " or device-output reference"
+                    } else {
+                        ""
+                    }
+                )
+            })?;
+            pads.push((id, peripheral, pad, None, false));
+        }
+        if !pads.is_empty() {
             let mut watch = BridgePadWatch {
                 id: ctx.device_id().to_string(),
                 motor: motor.clone(),
                 pads,
-                addrs,
             };
             crate::bus::BusResidentDevice::service(&mut watch, ctx.bus, 0);
             ctx.bus.gpio_devices.push(Box::new(watch));
@@ -290,24 +238,28 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
 struct BridgePadWatch {
     id: String,
     motor: Arc<HBridge>,
-    pads: Vec<(u8, u64, u8, Option<bool>)>,
-    addrs: Vec<u64>,
+    pads: Vec<(u8, usize, u8, Option<bool>, bool)>,
 }
 impl crate::bus::BusResidentDevice for BridgePadWatch {
-    fn service(&mut self, pins: &mut dyn crate::bus::DevicePins, now: u64) {
-        for (id, addr, bit, previous) in &mut self.pads {
-            let high = pins.known_pad_bit(*addr, *bit).unwrap_or(false);
-            if *previous != Some(high) {
-                *previous = Some(high);
-                self.motor.on_gpio_edge(*id, high, now);
+    fn service(&mut self, pins: &mut dyn crate::bus::DevicePins, _now: u64) {
+        for (id, peripheral, pad, previous, previously_driven) in &mut self.pads {
+            let level = pins.resolved_pad_bit(*peripheral, *pad);
+            let driven = pins.resolved_pad_driven(*peripheral, *pad);
+            if *previous != level || (driven && !*previously_driven) {
+                // A released or contended terminal fails low, but an initially
+                // floating pad is not a command and must not generate an edge.
+                self.motor
+                    .on_gpio_sample(*id, level.unwrap_or(false), driven);
+                *previous = level;
             }
+            *previously_driven = driven;
         }
     }
     fn needs_per_cycle_service(&self) -> bool {
         true
     }
-    fn edge_service_addrs(&self) -> &[u64] {
-        &self.addrs
+    fn service_on_any_peripheral_write(&self) -> bool {
+        true
     }
     fn is_attached_device(&self) -> bool {
         false
@@ -362,8 +314,6 @@ mod tests {
         assert!(alternate.types.iter().any(|t| t == "ibt2"));
         assert_eq!(alternate.channels[0].controls[0].keys[0], "rpwm_pin");
         assert_eq!(alternate.channels[0].controls[1].keys[0], "lpwm_pin");
-        assert_eq!(alternate.channels[0].controls[0].fallback_id, Some(1));
-        assert_eq!(alternate.channels[0].controls[1].fallback_id, Some(0));
         assert_eq!(
             alternate.channels[0].controls[2].default.as_deref(),
             Some("GND")

@@ -27,8 +27,8 @@ behavior:
         channels:
           - suffix: a
             controls:
-              - {keys: [rpwm_pin, RPWM, rpwm], default: GPIO17, fallback_id: 1}
-              - {keys: [lpwm_pin, LPWM, lpwm], default: GPIO16, fallback_id: 0}
+              - {keys: [rpwm_pin, RPWM, rpwm], default: GPIO17}
+              - {keys: [lpwm_pin, LPWM, lpwm], default: GPIO16}
               - {keys: [l_en_pin, L_EN, LEN, len_pin], default: GND}
               - {keys: [r_en_pin, R_EN, REN, ren_pin], default: GND}
       # Legacy IN1/IN2 mode is the only mode that also accepts
