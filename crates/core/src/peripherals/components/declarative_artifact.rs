@@ -51,8 +51,8 @@
 use anyhow::{Context, Result};
 use labwired_config::{expr::Expr, ArtifactFont, ArtifactMetaType, ArtifactSpec, DeviceDescriptor};
 
+use super::declarative_segment_display::decode_seven_segment;
 use super::rule_machine::{RuleCtx, RuleMachine};
-use super::seven_seg_font;
 use crate::inspect::{artifact_bytes, artifact_generation, Artifact, InspectOpts};
 
 /// A declared artifact with every expression parsed once, at load.
@@ -208,7 +208,7 @@ impl CompiledArtifact {
             let digits = self.digits.unwrap_or(ram.len()).min(ram.len());
             let text: String = ram[..digits]
                 .iter()
-                .map(|b| seven_seg_font::decode(*b))
+                .map(|b| decode_seven_segment(*b))
                 .collect();
             meta.insert("text".to_string(), serde_json::Value::String(text));
         }

@@ -43,7 +43,6 @@ pub mod inmp441;
 pub mod iolink_master;
 #[cfg(feature = "iolink-native")]
 pub mod iolink_native;
-pub mod iolink_station;
 pub mod lcd1602;
 pub mod max30102;
 pub mod mcp2515;
@@ -60,7 +59,6 @@ pub mod ov3660;
 pub mod pn532;
 pub mod rc522;
 pub mod rule_machine;
-pub mod seven_seg_font;
 pub mod shm_i2c;
 pub mod st7735_color;
 pub mod st7920;

@@ -66,7 +66,6 @@ use std::collections::VecDeque;
 
 use anyhow::{anyhow, bail, Result};
 
-use super::seven_seg_font;
 use crate::bus::{BusResidentDevice, DevicePins};
 use crate::inspect::{artifact_generation, Artifact, DeviceEvidence, InspectOpts};
 use crate::peripheral_log::PeripheralLog;
@@ -82,7 +81,7 @@ const TEXTS_SEEN_CAP: usize = 32;
 pub const MAX_LINES: usize = 32;
 
 /// Segment names of the built-in 7-segment font, in the bit order of
-/// [`seven_seg_font`] (`a` = bit 0 .. `g` = bit 6, `dp` = bit 7).
+/// [`SEVEN_SEGMENT_FONT`] (`a` = bit 0 .. `g` = bit 6, `dp` = bit 7).
 pub const SEVEN_SEGMENT_NAMES: &[&str] = &["a", "b", "c", "d", "e", "f", "g", "dp"];
 
 /// Segment names of the built-in 14-segment font.
@@ -178,7 +177,7 @@ impl BaseFont {
     fn glyphs(self) -> Vec<(char, Vec<String>)> {
         match self {
             Self::None => Vec::new(),
-            Self::SevenSegment => seven_seg_font::FONT
+            Self::SevenSegment => SEVEN_SEGMENT_FONT
                 .iter()
                 .filter(|(pattern, _)| *pattern != 0)
                 .map(|(pattern, ch)| {
@@ -1032,5 +1031,87 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("twice"), "{err}");
+    }
+}
+
+// ─── the built-in 7-segment character font ─────────────────────────────────
+//
+// The segment-pattern → character table lives here, in the primitive that
+// renders it, rather than in a standalone `components/` module: one table
+// serves the direct-drive displays, the 74HC595 modules, the TM1637 and the
+// artifact renderer, so forking it per driver is how the renderings silently
+// drift apart.
+
+/// The standard 7-segment character font, shared by every module that renders
+/// a segment byte back to the character a human reads off the panel.
+///
+/// Bit layout is `0b0gfedcba` — segment `a` = bit 0 … segment `g` = bit 6 —
+/// with the decimal point on bit 7. This is the near-universal ordering used by
+/// the 74HC595 display modules, the TM1637, and bare direct-drive digits, so
+/// one table serves them all.
+pub const SEVEN_SEGMENT_FONT: &[(u8, char)] = &[
+    (0x3F, '0'),
+    (0x06, '1'),
+    (0x5B, '2'),
+    (0x4F, '3'),
+    (0x66, '4'),
+    (0x6D, '5'),
+    (0x7D, '6'),
+    (0x07, '7'),
+    (0x7F, '8'),
+    (0x6F, '9'),
+    (0x77, 'A'),
+    (0x7C, 'b'),
+    (0x39, 'C'),
+    (0x5E, 'd'),
+    (0x79, 'E'),
+    (0x71, 'F'),
+    (0x40, '-'),
+    (0x00, ' '),
+];
+
+/// Decode a segment byte to the character it displays.
+///
+/// The decimal point (bit 7) is masked off before the glyph match — callers
+/// that care about it read the bit themselves. Unknown patterns render as `?`
+/// so a mis-driven panel is visible rather than silently blank.
+pub fn decode_seven_segment(seg: u8) -> char {
+    let glyph = seg & 0x7F;
+    SEVEN_SEGMENT_FONT
+        .iter()
+        .find(|(pattern, _)| *pattern == glyph)
+        .map(|(_, ch)| *ch)
+        .unwrap_or('?')
+}
+
+#[cfg(test)]
+mod seven_segment_font_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_digits_and_hex_letters() {
+        assert_eq!(decode_seven_segment(0x3F), '0');
+        assert_eq!(decode_seven_segment(0x7F), '8');
+        assert_eq!(decode_seven_segment(0x77), 'A');
+        assert_eq!(decode_seven_segment(0x71), 'F');
+    }
+
+    #[test]
+    fn blank_pattern_is_space_and_dash_is_g_only() {
+        assert_eq!(decode_seven_segment(0x00), ' ');
+        assert_eq!(decode_seven_segment(0x40), '-');
+    }
+
+    #[test]
+    fn decimal_point_is_masked_off_before_matching() {
+        // dp set must not change the glyph.
+        assert_eq!(decode_seven_segment(0x3F | 0x80), '0');
+        // Blank glyph + dp only.
+        assert_eq!(decode_seven_segment(0x80), ' ');
+    }
+
+    #[test]
+    fn unknown_pattern_renders_as_question_mark() {
+        assert_eq!(decode_seven_segment(0x01 | 0x08), '?');
     }
 }
