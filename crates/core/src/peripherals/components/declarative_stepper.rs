@@ -398,6 +398,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn pin_list_bindings_are_rejected() {
+        let yaml = labwired_config::embedded_device_yaml("stepper")
+            .expect("embedded stepper")
+            .replace("step: step_pin", "step: [first_step]");
+        assert!(
+            yaml.contains("step: [first_step]"),
+            "fixture must bind a list"
+        );
+        let kit = DeclarativeStepperKit::from_yaml(&yaml).expect("descriptor parses");
+        let err = attach_test(&kit, "stepper", "{first_step: PB4, dir_pin: PB5}")
+            .err()
+            .expect("a list binding for a single-pad role must be rejected")
+            .to_string();
+        assert!(
+            err.contains("pin role 'step' must be a single config key"),
+            "{err}"
+        );
+        // The shipped descriptor declares only scalar roles.
+        attach_test(&STEPPER_KIT, "stepper", "{step_pin: PB4, dir_pin: PB5}")
+            .expect("scalar roles");
+    }
+
     fn spec_for(kind: &str, config: &str) -> Result<StepperSpec> {
         let manifest = SystemManifest::from_yaml(&format!("name: test\nchip: esp32\nexternal_devices:\n  - id: motor\n    type: {kind}\n    connection: gpio\n    config: {config}\n"))?;
         let mut bus = crate::bus::SystemBus::new();

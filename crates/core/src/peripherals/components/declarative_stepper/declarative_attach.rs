@@ -70,6 +70,27 @@ impl DeclarativeStepperKit {
         Ok(s)
     }
 }
+/// Reject a pin role that is declared as a list: the generic engine drives one
+/// pad per role, so a list binding cannot be honoured and must not silently fall
+/// back to the role's default pad.
+fn ensure_scalar_roles(
+    descriptor: &labwired_config::DeviceDescriptor,
+    device_id: &str,
+) -> Result<()> {
+    for role in [
+        "coil_1", "coil_2", "coil_3", "coil_4", "step", "dir", "enable",
+    ] {
+        if let Some(pin) = descriptor.behavior.pins.get(role) {
+            ensure!(
+                pin.scalar().is_some(),
+                "stepper '{}' pin role '{}' must be a single config key, not a pin list",
+                device_id,
+                role
+            );
+        }
+    }
+    Ok(())
+}
 pub static STEPPER_KIT: LazyLock<DeclarativeStepperKit> = LazyLock::new(|| {
     DeclarativeStepperKit::from_yaml(
         labwired_config::embedded_device_yaml("stepper").expect("embedded stepper"),
@@ -102,6 +123,11 @@ impl PeripheralKit for DeclarativeStepperKit {
         let step_label = |role: &str, alt: &str| {
             binding(role).and_then(|key| ctx.config_str(key).or_else(|| ctx.config_str(alt)))
         };
+        // An absent role falls back to its family default pad, but a role that is
+        // declared with a pin *list* (`[first_step]`, `{config: first_step, count: 1}`)
+        // cannot be a single control pad: reject it instead of silently driving the
+        // default and discarding the declared wiring.
+        ensure_scalar_roles(&self.descriptor, ctx.device_id())?;
         let coils = ["coil_1", "coil_2", "coil_3", "coil_4"];
         let alts = ["IN1", "IN2", "IN3", "IN4"];
         let coil_bound = coils
