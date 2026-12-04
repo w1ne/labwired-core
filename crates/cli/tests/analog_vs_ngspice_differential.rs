@@ -1190,14 +1190,28 @@ fn deck_for_ngspice(deck: &str, major: Option<u32>) -> String {
         return deck.to_string();
     }
     deck.lines()
-        .map(|line| match line.split_once("SFFM(") {
-            Some((head, rest)) => {
-                let (args, tail) = rest.split_once(')').expect("SFFM( has its `)`");
-                let mut args: Vec<&str> = args.split_whitespace().collect();
-                args.swap(2, 4);
-                format!("{head}SFFM({}){tail}\n", args.join(" "))
-            }
-            None => format!("{line}\n"),
+        .map(|line| {
+            // Any spelling `uses_ngspice43_source_form` finds: any case, a
+            // space before `(`, commas between values. ASCII upper-casing
+            // keeps the byte offsets.
+            let upper = line.to_ascii_uppercase();
+            let open = upper.find("SFFM").and_then(|at| {
+                let rest = &upper[at + 4..];
+                rest.trim_start()
+                    .starts_with('(')
+                    .then(|| at + 4 + rest.len() - rest.trim_start().len())
+            });
+            let Some(open) = open else {
+                return format!("{line}\n");
+            };
+            let close = open + line[open..].find(')').expect("SFFM( has its `)`");
+            let mut args: Vec<&str> = line[open + 1..close]
+                .split([',', ' ', '\t'])
+                .filter(|arg| !arg.is_empty())
+                .collect();
+            args.swap(2, 4);
+            let (head, tail) = (&line[..=open], &line[close..]);
+            format!("{head}{}{tail}\n", args.join(" "))
         })
         .collect()
 }
@@ -1212,6 +1226,10 @@ fn ngspice_43_to_45_get_the_sffm_carrier_and_signal_swapped() {
     for major in [Some(42), Some(46), Some(47), None] {
         assert_eq!(deck_for_ngspice(deck, major), deck, "{major:?}");
     }
+    assert_eq!(
+        deck_for_ngspice("V1 a 0 sffm (0, 2, 2k, 3, 250)\n", Some(45)),
+        "V1 a 0 sffm (0 2 250 3 2k)\n"
+    );
 }
 
 /// True when `deck` drives a source with `SFFM(...)` or `AM(...)`, in any

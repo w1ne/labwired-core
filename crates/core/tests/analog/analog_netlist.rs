@@ -1357,8 +1357,8 @@ C1 out 0 100n $ dollar comment
                 "V1 a 0 SFFM(0 1 1k 2 -100)\n",
                 "frequencies must be positive",
             ),
-            ("V1 a 0 SFFM(0 1 100 11 1k)\n", "0 <= mdi <= fc/fm"),
-            ("V1 a 0 SFFM(0 1 100 -1 1k)\n", "0 <= mdi <= fc/fm"),
+            ("V1 a 0 SFFM(0 1 1k 11 100)\n", "0 <= mdi <= fc/fm"),
+            ("V1 a 0 SFFM(0 1 1k -1 100)\n", "0 <= mdi <= fc/fm"),
             (
                 "V1 a 0 SFFM(0 1 1k 2 1e999)\n",
                 "SFFM parameters must be finite",
@@ -1367,6 +1367,7 @@ C1 out 0 100n $ dollar comment
             let err = parse_netlist(deck).expect_err(deck);
             assert!(err.to_string().contains(needle), "{deck}: {err}");
         }
+        parse_netlist("V1 a 0 SFFM(0 1 1k 10 100)\n").expect("mdi = fc/fm is in range");
     }
 
     /// `AM` follows the ngspice-43 order and formula, including the 0 V
