@@ -380,6 +380,7 @@ impl BxCan {
                 && self.btr & (BTR_LBKM | BTR_SILM) == 0,
             fd_capable: false,
             tx,
+            pending_unsupported_fd_cycle: None,
             recovery_armed_cycle: self.recovery_armed,
             recovery_occurrences: ISO_RECOVERY_OCCURRENCES,
         }

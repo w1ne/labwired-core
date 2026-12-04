@@ -172,6 +172,10 @@ pub struct CanNodePoll {
     pub fd_capable: bool,
     /// Highest-priority pending transmission.
     pub tx: Option<CanTxRequest>,
+    /// Earliest request cycle among all pending frames the timed medium cannot
+    /// resolve. Includes requests behind the one exposed in `tx` and any
+    /// request currently in flight.
+    pub pending_unsupported_fd_cycle: Option<u64>,
     /// The node cycle from which a bus-off controller may count recovery
     /// (bxCAN: normal mode after an `INRQ` cycle, or at once with `ABOM`;
     /// FDCAN: after firmware clears `CCCR.INIT`).
@@ -999,16 +1003,12 @@ impl TimedCanBus {
             halted_on_unsupported_fd: self.halted_on_unsupported_fd,
             pending_unsupported_fd: !self.halted_on_unsupported_fd
                 && self.nodes.iter().any(|node| {
-                    !node.in_flight
-                        && node.on_bus()
+                    node.on_bus()
                         && node
                             .poll
                             .as_ref()
-                            .and_then(|p| p.tx.as_ref())
-                            .is_some_and(|tx| {
-                                tx.frame.fd
-                                    && cycles_to_ps(tx.requested_cycle, node.cpu_hz) <= now_ps
-                            })
+                            .and_then(|p| p.pending_unsupported_fd_cycle)
+                            .is_some_and(|cycle| cycles_to_ps(cycle, node.cpu_hz) <= now_ps)
                 }),
             now_ps,
             nodes: self
@@ -1195,6 +1195,12 @@ mod tests {
                     frame: f.clone(),
                     requested_cycle: *c,
                 }),
+                pending_unsupported_fd_cycle: self
+                    .queue
+                    .iter()
+                    .filter(|(_, f, _)| f.fd)
+                    .map(|(_, _, c)| *c)
+                    .min(),
                 recovery_armed_cycle: self.armed,
                 recovery_occurrences: ISO_RECOVERY_OCCURRENCES,
             }
@@ -1716,6 +1722,26 @@ mod tests {
             assert!(!report.halted_on_unsupported_fd);
             assert_eq!(report.totals.unsupported, 0);
             assert!(h.node("b").outcomes.is_empty());
+        }
+    }
+
+    #[test]
+    fn queued_fd_behind_in_flight_classic_is_reported_at_request_time() {
+        for fd in [false, true] {
+            let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K))]);
+            h.node("a").send(std(0x123, &[1; 8]), 0);
+            h.round();
+            assert!(h.bus.nodes[0].in_flight);
+            let mut queued = std(0x456, &[2]);
+            queued.fd = fd;
+            let request_cycle = ps_to_cycles(h.now) + 10;
+            h.node("a").send(queued, request_cycle);
+            h.bus.set_poll(0, Some(h.nodes[0].poll()));
+            assert!(!h.bus.report(h.now).pending_unsupported_fd);
+            let request_ps = cycles_to_ps(request_cycle, HZ);
+            assert_eq!(h.bus.report(request_ps).pending_unsupported_fd, fd);
+            assert!(!h.bus.report(request_ps).halted_on_unsupported_fd);
+            assert_eq!(h.bus.report(request_ps).totals.unsupported, 0);
         }
     }
 

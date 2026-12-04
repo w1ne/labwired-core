@@ -499,6 +499,12 @@ impl Fdcan {
             on_bus: self.running() && !self.loopback() && self.cccr & (CCCR_MON | CCCR_CSR) == 0,
             fd_capable: self.cccr & CCCR_FDOE != 0,
             tx,
+            pending_unsupported_fd_cycle: self
+                .pending_tx
+                .iter()
+                .filter(|(_, frame)| frame.fd)
+                .map(|(bit, _)| self.tx_requested[bit.trailing_zeros() as usize % 3])
+                .min(),
             recovery_armed_cycle: self.recovery_armed,
             recovery_occurrences: MCAN_RECOVERY_OCCURRENCES,
         }
