@@ -31,7 +31,6 @@ ili9341_parallel.rs
 inmp441.rs
 iolink_master.rs
 iolink_native.rs
-iolink_station.rs
 lcd1602.rs
 max30102.rs
 mcp2515.rs
@@ -44,7 +43,6 @@ ov3660.rs
 pn532.rs
 rc522.rs
 rc522_tests.rs
-seven_seg_font.rs
 shm_i2c.rs
 st7735_color.rs
 st7920.rs

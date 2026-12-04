@@ -19,8 +19,8 @@ use std::collections::VecDeque;
 
 use serde_json::{json, Value};
 
+use super::declarative_segment_display::decode_seven_segment;
 use super::rule_machine::RuleMachine;
-use super::seven_seg_font;
 
 /// Cap on each history ring (oldest dropped). Enough for a multi-step Acc
 /// prove without ballooning the artifact.
@@ -118,7 +118,7 @@ impl Tm1637Trace {
                     || display_on != self.last_display_on
                     || bright != self.last_bright
                 {
-                    let text: String = grids.iter().map(|b| seven_seg_font::decode(*b)).collect();
+                    let text: String = grids.iter().map(|b| decode_seven_segment(*b)).collect();
                     self.push_frame(json!({
                         "t_us": t_us,
                         "grids": grids.to_vec(),

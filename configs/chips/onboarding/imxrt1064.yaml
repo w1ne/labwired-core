@@ -53,3 +53,26 @@ peripherals:
   bus: sysbus
   base_address: 0x400C4000
   size: 16KB
+  irq: 67
+
+# ADC1 pads of the MIMXRT1064 196-ball package (IMXRT1064RM External Signals:
+# GPIO_AD_B1_00..10 = IN5..IN15, GPIO_AD_B1_11 = IN0, GPIO_AD_B0_12..15 =
+# IN1..IN4). ADC2 is not instantiated, so its only-ADC2 pads
+# GPIO_AD_B1_12..15 are not listed.
+analog_pins:
+  GPIO_AD_B1_11: { peripheral: adc1, channel: 0 }
+  GPIO_AD_B0_12: { peripheral: adc1, channel: 1 }
+  GPIO_AD_B0_13: { peripheral: adc1, channel: 2 }
+  GPIO_AD_B0_14: { peripheral: adc1, channel: 3 }
+  GPIO_AD_B0_15: { peripheral: adc1, channel: 4 }
+  GPIO_AD_B1_00: { peripheral: adc1, channel: 5 }
+  GPIO_AD_B1_01: { peripheral: adc1, channel: 6 }
+  GPIO_AD_B1_02: { peripheral: adc1, channel: 7 }
+  GPIO_AD_B1_03: { peripheral: adc1, channel: 8 }
+  GPIO_AD_B1_04: { peripheral: adc1, channel: 9 }
+  GPIO_AD_B1_05: { peripheral: adc1, channel: 10 }
+  GPIO_AD_B1_06: { peripheral: adc1, channel: 11 }
+  GPIO_AD_B1_07: { peripheral: adc1, channel: 12 }
+  GPIO_AD_B1_08: { peripheral: adc1, channel: 13 }
+  GPIO_AD_B1_09: { peripheral: adc1, channel: 14 }
+  GPIO_AD_B1_10: { peripheral: adc1, channel: 15 }
