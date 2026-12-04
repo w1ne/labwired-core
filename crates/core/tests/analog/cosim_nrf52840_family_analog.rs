@@ -24,6 +24,12 @@
 //! AIN pads (nRF52832 PS v1.4). It passes the same assertions through its own
 //! `analog_pins:` map, so the deck pair is not tied to one part number.
 //!
+//! The three imported Renode platforms (`nrf52840`, `nrf52840dk_nrf52840`,
+//! `arduino_nano_33_ble`) use the onboarding nRF52840 descriptor, not the
+//! top-level one, and pass the same assertions through its pad map. The bare
+//! `nrf52840` import carries a potentiometer fixture on SAADC AIN3; the deck's
+//! routed P0.05 voltage must still be the value AIN3 converts.
+//!
 //! The pads are deliberately AIN2/AIN3 rather than the AIN0/AIN1 pair the
 //! micro:bit v2 test already covers: this proves the SAADC PSELP selector and
 //! the descriptor channel index agree for a non-zero input.
@@ -91,6 +97,21 @@ const BOARDS: &[Board] = &[
     Board {
         profile: "nrf52-dk",
         system: "configs/systems/nrf52-dk.yaml",
+    },
+    // The imported Renode nRF52840 platforms. They load
+    // configs/chips/onboarding/nrf52840.yaml (directly or by include), a
+    // descriptor separate from configs/chips/nrf52840.yaml.
+    Board {
+        profile: "nrf52840",
+        system: "configs/systems/onboarding/nrf52840.yaml",
+    },
+    Board {
+        profile: "nrf52840dk_nrf52840",
+        system: "configs/systems/onboarding/nrf52840dk_nrf52840.yaml",
+    },
+    Board {
+        profile: "arduino_nano_33_ble",
+        system: "configs/systems/onboarding/arduino_nano_33_ble.yaml",
     },
 ];
 
