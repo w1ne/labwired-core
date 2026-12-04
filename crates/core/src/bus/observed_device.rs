@@ -21,7 +21,7 @@
 //! ```text
 //! pub ws2812:            Vec<Arc<Ws2812>>,
 //! pub servos:            Vec<Arc<Servo>>,
-//! pub h_bridge_motors:   Vec<Arc<HBridgeMotor>>,
+//! pub h_bridge_motors:   Vec<Arc<HBridge>>,
 //! pub ili9341_parallel:  Vec<Arc<Ili9341Parallel>>,
 //! ```
 //!

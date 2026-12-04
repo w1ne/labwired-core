@@ -1184,7 +1184,9 @@ impl ExternalDeviceDecl {
                 .config
                 .values()
                 .filter_map(|v| v.as_str())
-                .filter_map(crate::peripherals::components::h_bridge_motor::parse_device_output_ref)
+                .filter_map(
+                    crate::peripherals::components::declarative_h_bridge::parse_device_output_ref,
+                )
                 .collect(),
         }
     }

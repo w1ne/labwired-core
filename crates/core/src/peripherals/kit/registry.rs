@@ -157,7 +157,6 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     &components::servo::SERVO_KIT,
     &components::declarative_led_strip::WS2812_KIT,
     &components::declarative_stepper::STEPPER_KIT,
-    &components::h_bridge_motor::H_BRIDGE_MOTOR_KIT,
     // Host-side CAN tools (were residual from_config arms).
     // ams-OSRAM TCS3200 programmable color light-to-frequency converter.
     &components::tcs3200::TCS3200_KIT,

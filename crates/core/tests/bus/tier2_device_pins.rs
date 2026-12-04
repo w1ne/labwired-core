@@ -31,8 +31,8 @@
 //! interrupt line here is the honest hard case, not the easy one.
 
 use labwired_config::{ChipDescriptor, ExternalDevice, SystemManifest};
+use labwired_core::peripherals::components::declarative_h_bridge::HBridge;
 use labwired_core::peripherals::components::declarative_i2c::GenericI2cDevice;
-use labwired_core::peripherals::components::h_bridge_motor::HBridgeMotor;
 use labwired_core::peripherals::i2c::I2cDevice;
 use labwired_core::snapshot::{ArmCpuSnapshot, CpuSnapshot};
 use labwired_core::{
@@ -352,7 +352,7 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     write_bytes(&mut m, &[0b0000_0001]); // P0 high, P1 low
     run(&mut m, 10);
     assert_eq!(
-        m.bus.observed_of::<HBridgeMotor>().next().unwrap().effort(),
+        m.bus.observed_of::<HBridge>().next().unwrap().effort(),
         1.0,
         "PCF8574 P0/P1 = 10 must command TB6612 channel A forward",
     );
@@ -360,7 +360,7 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     write_bytes(&mut m, &[0b0000_0010]); // P0 low, P1 high
     run(&mut m, 10);
     assert_eq!(
-        m.bus.observed_of::<HBridgeMotor>().next().unwrap().effort(),
+        m.bus.observed_of::<HBridge>().next().unwrap().effort(),
         -1.0,
         "PCF8574 P0/P1 = 01 must command TB6612 channel A reverse",
     );
@@ -368,10 +368,48 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     write_bytes(&mut m, &[0]);
     run(&mut m, 10);
     assert_eq!(
-        m.bus.observed_of::<HBridgeMotor>().next().unwrap().effort(),
+        m.bus.observed_of::<HBridge>().next().unwrap().effort(),
         0.0,
         "PCF8574 P0/P1 = 00 must release the channel",
     );
+}
+
+/// Alternate bridge controls can also be fed directly by device outputs.
+#[test]
+fn a_pcf8574_directly_drives_a_two_enable_bridge() {
+    let expander = placed("expander", "pcf8574", &[]);
+    let mut bridge = placed(
+        "drive",
+        "ibt2",
+        &[
+            (
+                "rpwm_pin",
+                serde_yaml::Value::from("device-output://expander/P0"),
+            ),
+            (
+                "lpwm_pin",
+                serde_yaml::Value::from("device-output://expander/P1"),
+            ),
+            (
+                "l_en_pin",
+                serde_yaml::Value::from("device-output://expander/P2"),
+            ),
+            (
+                "r_en_pin",
+                serde_yaml::Value::from("device-output://expander/P3"),
+            ),
+        ],
+    );
+    bridge.connection = "gpio".into();
+    let mut m = machine_with_devices(vec![expander, bridge], None);
+    for (levels, expected) in [(0b1101, 1.0), (0b1110, -1.0), (0b0110, 0.0)] {
+        write_bytes(&mut m, &[levels]);
+        run(&mut m, 10);
+        assert_eq!(
+            m.bus.observed_of::<HBridge>().next().unwrap().effort(),
+            expected
+        );
+    }
 }
 
 /// Two roles on one opted-in pad must retain their individual drive states.
