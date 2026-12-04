@@ -75,6 +75,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         include_str!("../../../configs/devices/joystick.yaml"),
     ),
     (
+        &["l298n"],
+        include_str!("../../../configs/devices/l298n.yaml"),
+    ),
+    (
         &["stepper"],
         include_str!("../../../configs/devices/stepper.yaml"),
     ),

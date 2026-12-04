@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use labwired_config::{ChipDescriptor, SystemManifest};
 use labwired_core::bus::SystemBus;
 use labwired_core::cpu::Avr;
-use labwired_core::peripherals::components::h_bridge_motor::HBridgeMotor;
+use labwired_core::peripherals::components::declarative_h_bridge::HBridge;
 use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{Bus, DebugControl, Machine};
 
@@ -66,8 +66,8 @@ external_devices:
     SystemBus::from_config(&chip, &manifest).unwrap()
 }
 
-fn effort(bus: &SystemBus) -> f32 {
-    bus.observed_of::<HBridgeMotor>().next().unwrap().effort()
+fn effort(bus: &SystemBus) -> f64 {
+    bus.observed_of::<HBridge>().next().unwrap().effort()
 }
 
 fn run_motor(bus: &mut SystemBus, start: u64, cycles: u64) {
@@ -79,7 +79,7 @@ fn run_motor(bus: &mut SystemBus, start: u64, cycles: u64) {
 
 #[test]
 fn shared_gpio_changes_both_bts_enable_terminals() {
-    let bridge = HBridgeMotor::new_ibt2("bridge", 1, 2, Some(3), Some(3));
+    let bridge = HBridge::new_ibt2("bridge", 1, 2, Some(3), Some(3));
     bridge.on_gpio_edge(3, true, 0); // L_EN and R_EN are wired together.
     bridge.on_gpio_edge(2, true, 1); // RPWM drives M+.
     assert_eq!(bridge.effort(), 1.0);
@@ -92,7 +92,7 @@ fn shared_gpio_changes_both_bts_enable_terminals() {
 
     // Equal PWM terminals cannot produce a differential motor voltage,
     // including when they are physically tied to the same output pad.
-    let tied_pwm = HBridgeMotor::new_ibt2("tied-pwm", 1, 1, Some(3), Some(3));
+    let tied_pwm = HBridge::new_ibt2("tied-pwm", 1, 1, Some(3), Some(3));
     tied_pwm.on_gpio_edge(3, true, 0);
     tied_pwm.on_gpio_edge(1, true, 1);
     assert_eq!(tied_pwm.effort(), 0.0);

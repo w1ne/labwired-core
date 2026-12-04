@@ -6350,92 +6350,92 @@
         {
           "name": "in1_pin",
           "ty": "str",
-          "doc": "First coil control pin."
+          "doc": "First coil control pin (coil mode); may also be placed as the IN1 alias."
         },
         {
           "name": "in2_pin",
           "ty": "str",
-          "doc": "Second coil control pin."
+          "doc": "Second coil control pin (coil mode); may also be placed as the IN2 alias."
         },
         {
           "name": "in3_pin",
           "ty": "str",
-          "doc": "Third coil control pin."
+          "doc": "Third coil control pin (coil mode); may also be placed as the IN3 alias."
         },
         {
           "name": "in4_pin",
           "ty": "str",
-          "doc": "Fourth coil control pin."
+          "doc": "Fourth coil control pin (coil mode); may also be placed as the IN4 alias."
         },
         {
           "name": "step_pin",
           "ty": "str",
-          "doc": "Step pulse pin."
+          "doc": "Step pulse pin (step_dir mode); may also be placed as the STEP alias."
         },
         {
           "name": "dir_pin",
           "ty": "str",
-          "doc": "Direction pin."
+          "doc": "Direction pin (step_dir mode); may also be placed as the DIR alias."
         },
         {
           "name": "en_pin",
           "ty": "str",
-          "doc": "Optional enable pin."
+          "doc": "Optional enable pin (step_dir mode); may also be placed as the EN alias."
         },
         {
           "name": "mode",
           "ty": "str",
-          "doc": "Winding family: 'coil' for a four-coil unipolar motor or 'step_dir' for a step/direction driver. Overrides the family inferred from the alias; when omitted it is inferred from the pins that are wired."
+          "doc": "Winding family: 'coil' for a four-coil unipolar motor or 'step_dir' for a step/direction driver. Takes precedence over the family implied by the wired pins. When omitted the device alias decides first (a4988, drv8825, tmc2209 and nema17 are step_dir; uln2003 and stepper-28byj48 are coil); only an unaliased placement infers from the pins, where any of in1_pin..in4_pin selects coil, step_pin or dir_pin selects step_dir, en_pin never counts, and wiring both families or neither is an error."
         },
         {
           "name": "initial_steps",
           "ty": "int",
-          "doc": "Initial step position."
+          "doc": "Initial step position; coil mode always starts at zero."
         },
         {
           "name": "min_steps",
           "ty": "int",
-          "doc": "Optional lower travel stop."
+          "doc": "Optional lower travel stop (step_dir mode)."
         },
         {
           "name": "max_steps",
           "ty": "int",
-          "doc": "Optional upper travel stop."
+          "doc": "Optional upper travel stop (step_dir mode)."
         },
         {
           "name": "microsteps",
           "ty": "float",
-          "doc": "Microsteps per full step."
+          "doc": "Microsteps per full step (step_dir mode)."
         },
         {
           "name": "steps_per_rev",
           "ty": "float",
-          "doc": "Coil sequence steps per revolution."
+          "doc": "Coil sequence steps per revolution (coil mode)."
         },
         {
           "name": "full_steps_per_rev",
           "ty": "float",
-          "doc": "Full steps per revolution."
+          "doc": "Full steps per revolution (step_dir mode)."
         },
         {
           "name": "enable_active_low",
           "ty": "bool",
-          "doc": "Enable is active low."
+          "doc": "Enable is active low (step_dir mode)."
         },
         {
           "name": "min_limit_pin",
           "ty": "str",
-          "doc": "Optional lower limit output."
+          "doc": "Optional lower limit output (step_dir mode); requires min_steps and must resolve to an MCU input."
         },
         {
           "name": "max_limit_pin",
           "ty": "str",
-          "doc": "Optional upper limit output."
+          "doc": "Optional upper limit output (step_dir mode); requires max_steps and must resolve to an MCU input."
         },
         {
           "name": "limit_active_high",
           "ty": "bool",
-          "doc": "Limit output is active high."
+          "doc": "Limit output is active high (step_dir mode); defaults to active low."
         },
         {
           "name": "powered",

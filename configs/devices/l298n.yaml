@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+type: l298n
+metadata:
+  label: H-bridge motor driver
+  summary: L298N/TB6612/L293D-class dual H-bridge twin (direction + enable effort).
+  detail: "Channel A from IN1/IN2/ENA (or AIN1/AIN2/PWMA). Optional channel B when IN3/IN4 or BIN* keys are present. IBT-2 / BTS7960 boards use LPWM/RPWM plus L_EN/R_EN: RPWM drives M+, LPWM drives M-, both enables must be high, and unwired enables are low. Digital on/off effort ±1; PWM duty is not observed. Aliases: tb6612, l293d, bts7960, ibt-2, ibt2."
+  transport: gpio_group
+  category: gpio
+  config_keys:
+    - {name: in1_pin, ty: str, doc: "Channel A input 1 (or ain1_pin)."}
+    - {name: in2_pin, ty: str, doc: "Channel A input 2 (or ain2_pin)."}
+    - {name: en_pin, ty: str, doc: "Channel A enable (or pwma_pin)."}
+    - {name: lpwm_pin, ty: str, doc: "IBT-2 LPWM controls M- (negative terminal voltage); synonym LPWM."}
+    - {name: rpwm_pin, ty: str, doc: "IBT-2 RPWM controls M+ (positive terminal voltage); synonym RPWM."}
+    - {name: l_en_pin, ty: str, doc: "IBT-2 L_EN enable; synonym LEN."}
+    - {name: r_en_pin, ty: str, doc: "IBT-2 R_EN enable; synonym REN."}
+    - {name: powered, ty: bool, doc: "Whether the module's supply pins (VCC, GND) are connected. Omit for a powered part -- ABSENT MEANS POWERED, because curated labs state signals and leave the rails implicit. Only an explicit `false`, which the diagram compiler emits when it can see the supply pins are on no net, changes anything: the part then ignores its bus entirely and reports the dark/idle state it has on a bench."}
+behavior:
+  primitive: h_bridge
+  h_bridge:
+    device_output_prefix: 'device-output://'
+    absent_enable_high: true
+    modes:
+      - types: [bts7960, ibt-2, ibt2]
+        trigger_keys: [lpwm_pin, LPWM, rpwm_pin, RPWM]
+        pad_fallback: true
+        channels:
+          - suffix: a
+            controls:
+              - {keys: [rpwm_pin, RPWM, rpwm], default: GPIO17, fallback_id: 1}
+              - {keys: [lpwm_pin, LPWM, lpwm], default: GPIO16, fallback_id: 0}
+              - {keys: [l_en_pin, L_EN, LEN, len_pin], default: GND}
+              - {keys: [r_en_pin, R_EN, REN, ren_pin], default: GND}
+      - channels:
+          - suffix: a
+            controls:
+              - {keys: [in1_pin, AIN1, ain1_pin, IN1], default: GPIO16}
+              - {keys: [in2_pin, AIN2, ain2_pin, IN2], default: GPIO17}
+              - {keys: [en_pin, ENA, pwma_pin, PWMA]}
+          - suffix: b
+            trigger_keys: [in3_pin, IN3, bin1_pin, BIN1]
+            controls:
+              - {keys: [in3_pin, BIN1, bin1_pin, IN3], default: GPIO18}
+              - {keys: [in4_pin, BIN2, bin2_pin, IN4], default: GPIO19}
+              - {keys: [enb_pin, ENB, pwmb_pin, PWMB]}
