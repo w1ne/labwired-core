@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const INVALID_ENVIRONMENT_INPUT_PLACEHOLDER: &str = "__labwired_invalid_inputs_env__.yaml";
-const WORLD_FIRMWARE_HASH_DOMAIN: &[u8] = b"labwired.environment.world-firmware.v1\0";
+const WORLD_FIRMWARE_HASH_DOMAIN: &[u8] = b"labwired.environment.world-firmware.v2\0";
 const ENVIRONMENT_RESULT_SCHEMA_VERSION: &str = "1.0-environment";
 const ENVIRONMENT_RUN_TYPE: &str = "environment";
 
@@ -942,7 +942,6 @@ fn environment_config(
     nodes.sort_by(|left, right| {
         left.id
             .cmp(&right.id)
-            .then_with(|| left.firmware.cmp(&right.firmware))
             .then_with(|| left.firmware_hash.cmp(&right.firmware_hash))
     });
     EnvironmentConfig {
@@ -959,13 +958,45 @@ fn aggregate_world_firmware_hash(nodes: &[EnvironmentNodeProvenance]) -> String 
     hash.update((nodes.len() as u64).to_be_bytes());
     for node in nodes {
         hash_framed(&mut hash, node.id.as_bytes());
-        hash_framed(&mut hash, node.firmware.to_string_lossy().as_bytes());
-        hash_framed(
-            &mut hash,
-            &std::fs::read(&node.firmware).unwrap_or_default(),
-        );
+        hash_framed(&mut hash, node.firmware_hash.as_bytes());
     }
     format!("{:x}", hash.finalize())
+}
+
+#[cfg(test)]
+mod world_firmware_identity_tests {
+    use super::*;
+
+    #[test]
+    fn firmware_identity_uses_node_and_content_not_temporary_path() {
+        let dir =
+            std::env::temp_dir().join(format!("labwired-firmware-identity-{}", std::process::id()));
+        let first = dir.join("first/firmware.elf");
+        let second = dir.join("second/firmware.elf");
+        std::fs::create_dir_all(first.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
+        std::fs::write(&first, b"firmware").unwrap();
+        std::fs::write(&second, b"firmware").unwrap();
+        let node = |id: &str, firmware: PathBuf| EnvironmentNodeProvenance {
+            id: id.into(),
+            system: PathBuf::new(),
+            system_hash: String::new(),
+            firmware_hash: file_hash(&firmware),
+            firmware,
+        };
+        let initial = aggregate_world_firmware_hash(&[node("a", first)]);
+        assert_eq!(
+            initial,
+            aggregate_world_firmware_hash(&[node("a", second.clone())])
+        );
+        assert_ne!(
+            initial,
+            aggregate_world_firmware_hash(&[node("b", second.clone())])
+        );
+        std::fs::write(&second, b"different").unwrap();
+        assert_ne!(initial, aggregate_world_firmware_hash(&[node("a", second)]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
 
 fn hash_framed(hash: &mut Sha256, value: &[u8]) {

@@ -1573,8 +1573,21 @@ assertions: []
 fn environment_runner_world_firmware_hash_is_order_independent() {
     let first_dir = unique_dir("world-firmware-hash-first");
     let second_dir = unique_dir("world-firmware-hash-second");
-    write_two_node_environment_in_order(&first_dir, &["beta", "alpha"]);
-    write_two_node_environment_in_order(&second_dir, &["alpha", "beta"]);
+    let (_, first_firmware, _) =
+        write_two_node_environment_in_order(&first_dir, &["beta", "alpha"]);
+    let (_, second_firmware, _) =
+        write_two_node_environment_in_order(&second_dir, &["alpha", "beta"]);
+    for (dir, source) in [(&first_dir, first_firmware), (&second_dir, second_firmware)] {
+        let copied = dir.join("firmware.elf");
+        std::fs::copy(&source, &copied).expect("copy firmware into temporary world");
+        let manifest = dir.join("two-node.yaml");
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        std::fs::write(
+            &manifest,
+            text.replace(&source.display().to_string(), &copied.display().to_string()),
+        )
+        .unwrap();
+    }
     let script = r#"schema_version: "1.0"
 inputs:
   env: "two-node.yaml"
@@ -1614,7 +1627,7 @@ assertions:
     assert_sha256(&second["config"]["world_firmware_hash"]);
     assert_eq!(
         first["config"]["world_firmware_hash"], second["config"]["world_firmware_hash"],
-        "manifest declaration order must not change the world firmware identity"
+        "manifest order and temporary firmware paths must not change the world firmware identity"
     );
 
     let _ = std::fs::remove_dir_all(&first_dir);
