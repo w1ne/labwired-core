@@ -15,13 +15,13 @@
 # Register bases: MIMXRT1062 SVD / Teensy imxrt.h. IRQ numbers: RM Table 4-2.
 #
 # Modelled: CCM, CCM_ANALOG/PMU/TEMPMON (`imxrt_anadig`), DCDC, ADC1/2,
-# GPT1/2, LPUART1-8, LPI2C1, FlexSPI (NOR at 0x6000_0000), FlexSPI2 (no
+# GPT1/2, PIT, LPUART1-8, LPI2C1, FlexSPI (NOR at 0x6000_0000), FlexSPI2 (no
 # PSRAM fitted), USB1 + USBPHY1 (device mode, scripted host that opens the
 # CDC port; GP timers), GPIO1-9, SysTick on the 100 kHz reference and the
 # Cortex-M7 L1 cache maintenance window.
 #
 # Declared stubs (reads 0, writes dropped): IOMUXC_GPR, IOMUXC_SNVS(_GPR),
-# FlexRAM, SNVS, PIT, OCOTP, SRC, GPC, QuadTimer1-4, eFlexPWM1-4 and the
+# FlexRAM, SNVS, OCOTP, SRC, GPC, QuadTimer1-4, eFlexPWM1-4 and the
 # CoreDebug block (DHCSR..DEMCR). Every other block is NOT mapped: firmware
 # that touches it faults.
 
@@ -235,10 +235,16 @@ peripherals:
     type: "stub"
     base_address: 0x400D4000
     size: "16KB"
+  # PIT (IMXRT1060RM §53): 4 channels, one NVIC line (Teensy imxrt.h
+  # IRQ_PIT 122). Teensyduino clocks it from the 24 MHz oscillator (PERCLK)
+  # and IntervalTimer computes LDVAL from 24 MHz.
   - id: "pit"
-    type: "stub"
+    type: "imxrt_pit"
     base_address: 0x40084000
     size: "16KB"
+    irq: 122
+    config:
+      clock_hz: 24000000
   - id: "ocotp"
     type: "stub"
     base_address: 0x401F4000
