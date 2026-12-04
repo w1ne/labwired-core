@@ -6184,6 +6184,10 @@ node-qualified <code>memory_value</code> assertion and support <code>max_steps</
 <code>stop_when_assertions_pass_min_steps</code> limits. They reject
 <code>limits.no_progress_steps</code> and single-machine-only controls such as
 <code>--breakpoint</code>.</p>
+<p>In a world, <code>max_steps</code> counts world rounds. It may be at most 50,000,000
+(500,000,000 when a node boots a ROM from a flash image), unless the script sets
+<code>limits.wall_time_ms</code>; then up to 20,000,000,000 rounds are allowed, as for a
+single-machine script, and the wall-clock cap bounds the run.</p>
 <h3 id="deprecated-legacy-schema-v1">Deprecated Legacy Schema (v1)</h3>
 <p>For backward compatibility, <code>schema_version: 1</code> is still accepted, but is deprecated and will be removed in a future release.</p>
 <p>Legacy shape:</p>
