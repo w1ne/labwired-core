@@ -46,6 +46,16 @@ pub enum PadControl {
         /// Offset of pin 0's `SW_PAD_CTL_PAD` register in the IOMUXC window.
         base: u64,
     },
+    /// The same IOMUXC `SW_PAD_CTL_PAD_*` encoding for a port whose pads are
+    /// not contiguous in IOMUXC: one offset per pin, [`Self::NO_PAD`] for a
+    /// pin with no pad. i.MX RT1060 GPIO3 (and its fast alias GPIO8) is
+    /// `GPIO_SD_B1_00..11` (IO00–11), `GPIO_SD_B0_00..05` (IO12–17) and
+    /// `GPIO_EMC_32..41` (IO18–27) (IMXRT1060RM, IOMUXC chapter; Teensyduino
+    /// `imxrt.h` / `core_pins.h`).
+    ImxrtPadTable {
+        /// `SW_PAD_CTL_PAD` offset in the IOMUXC window, per pin.
+        offsets: [u16; 32],
+    },
     /// Raspberry Pi RP2040 / RP2350 PADS_BANK0 `GPIOn` at `4 + 4·n`
     /// (`VOLTAGE_SELECT` sits at 0; RP2040 datasheet §2.19.6.3, RP2350
     /// §9.11.3): PUE (bit 3) pulls up, PDE (bit 2) pulls down, and both set
@@ -55,15 +65,30 @@ pub enum PadControl {
 }
 
 impl PadControl {
-    /// Offset of the register holding `pin`'s pull in the pad-control block.
-    pub fn offset(self, pin: u8) -> u64 {
-        let pin = u64::from(pin);
+    /// [`Self::ImxrtPadTable`] entry of a pin that has no pad.
+    pub const NO_PAD: u16 = 0xFFFF;
+
+    /// Offset of the register holding `pin`'s pull in the pad-control block,
+    /// or `None` for a pin the block has no register for.
+    pub fn try_offset(self, pin: u8) -> Option<u64> {
+        let n = u64::from(pin);
         match self {
-            Self::KinetisPcr => 4 * pin,
-            Self::RaPfs { port } => 0x40 * u64::from(port) + 4 * pin,
-            Self::ImxrtPadCtl { base } => base + 4 * pin,
-            Self::RpPadsBank0 => 4 + 4 * pin,
+            Self::KinetisPcr => Some(4 * n),
+            Self::RaPfs { port } => Some(0x40 * u64::from(port) + 4 * n),
+            Self::ImxrtPadCtl { base } => Some(base + 4 * n),
+            Self::ImxrtPadTable { offsets } => match offsets.get(usize::from(pin)) {
+                Some(&o) if o != Self::NO_PAD => Some(u64::from(o)),
+                _ => None,
+            },
+            Self::RpPadsBank0 => Some(4 + 4 * n),
         }
+    }
+
+    /// Offset of the register holding `pin`'s pull in the pad-control block.
+    /// A pin with no pad ([`Self::ImxrtPadTable`]) gives `u64::MAX`; use
+    /// [`Self::try_offset`] where that matters.
+    pub fn offset(self, pin: u8) -> u64 {
+        self.try_offset(pin).unwrap_or(u64::MAX)
     }
 
     /// The pull one register word configures.
@@ -85,7 +110,7 @@ impl PadControl {
                     Pull::None
                 }
             }
-            Self::ImxrtPadCtl { .. } => {
+            Self::ImxrtPadCtl { .. } | Self::ImxrtPadTable { .. } => {
                 let pke = word & (1 << 12) != 0;
                 let pue = word & (1 << 13) != 0;
                 if !(pke && pue) {
@@ -148,14 +173,19 @@ impl PadControl {
     /// The peripheral function `pin`'s register selects, read from `block`.
     pub fn function(self, block: &dyn Peripheral, pin: u8) -> Option<u8> {
         block
-            .read_u32(self.offset(pin))
+            .read_u32(self.try_offset(pin)?)
             .ok()
             .and_then(|word| self.decode_function(word))
     }
 
+    /// The pull `block` holds for `pin`; no pull for a pin without a pad
+    /// register or a register the block cannot read.
     pub fn pull(self, block: &dyn Peripheral, pin: u8) -> Pull {
+        let Some(offset) = self.try_offset(pin) else {
+            return Pull::None;
+        };
         block
-            .read_u32(self.offset(pin))
+            .read_u32(offset)
             .map(|word| self.decode(word))
             .unwrap_or(Pull::None)
     }
@@ -214,6 +244,27 @@ mod tests {
         assert_eq!(pad.decode(0x7000), Pull::Up, "PUS 01: 47k up");
         assert_eq!(pad.decode(0xF000), Pull::Up, "PUS 11: 22k up");
         assert_eq!(pad.decode(0xD000), Pull::None, "PUE without PKE");
+    }
+
+    #[test]
+    fn imxrt_pad_table_maps_each_pin_and_skips_missing_pads() {
+        let mut offsets = [PadControl::NO_PAD; 32];
+        offsets[12] = 0x3AC; // GPIO3_IO12 = GPIO_SD_B0_00
+        offsets[22] = 0x294; // GPIO3_IO22 = GPIO_EMC_36 (Teensy 4.1 D31)
+        let pad = PadControl::ImxrtPadTable { offsets };
+        assert_eq!(pad.try_offset(12), Some(0x3AC));
+        assert_eq!(pad.try_offset(22), Some(0x294));
+        assert_eq!(pad.try_offset(28), None, "no pad");
+        assert_eq!(pad.try_offset(40), None, "past the port");
+        assert_eq!(
+            pad.decode(0x3000),
+            Pull::Down,
+            "same encoding as ImxrtPadCtl"
+        );
+        assert_eq!(pad.decode(0xB000), Pull::Up);
+        assert_eq!(pad.decode(0x10B0), Pull::None);
+        assert_eq!(pad.output_write(0x294, 4), None);
+        assert_eq!(pad.decode_function(0xFFFF_FFFF), None);
     }
 
     #[test]
