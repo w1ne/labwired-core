@@ -381,6 +381,7 @@ impl BxCan {
             fd_capable: false,
             tx,
             pending_unsupported_fd_cycle: None,
+            active_unsupported_fd_cycle: None,
             recovery_armed_cycle: self.recovery_armed,
             recovery_occurrences: ISO_RECOVERY_OCCURRENCES,
         }

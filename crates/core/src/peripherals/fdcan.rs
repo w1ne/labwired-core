@@ -313,6 +313,10 @@ pub struct Fdcan {
     /// Timed mode: the cycle each TX buffer's request was made at.
     #[serde(skip)]
     tx_requested: [u64; 3],
+    /// Earliest unsupported request exposed to the timed bus. Retained when
+    /// mode changes hide the queue from the bus at a round boundary.
+    #[serde(skip)]
+    active_unsupported_fd_cycle: Option<u64>,
     /// Timed mode: kernel clock before CKDIV, Hz.
     #[serde(skip)]
     kernel_clock_hz: u64,
@@ -377,6 +381,7 @@ impl Fdcan {
             timed: false,
             clock: None,
             tx_requested: [0; 3],
+            active_unsupported_fd_cycle: None,
             kernel_clock_hz: DEFAULT_KERNEL_CLOCK_HZ,
             timed_lec: 0,
             error_warning: false,
@@ -505,6 +510,7 @@ impl Fdcan {
                 .filter(|(_, frame)| frame.fd)
                 .map(|(bit, _)| self.tx_requested[bit.trailing_zeros() as usize % 3])
                 .min(),
+            active_unsupported_fd_cycle: self.active_unsupported_fd_cycle,
             recovery_armed_cycle: self.recovery_armed,
             recovery_occurrences: MCAN_RECOVERY_OCCURRENCES,
         }
@@ -655,6 +661,7 @@ impl Fdcan {
     /// stay pending (TXBRP set) and are sent after recovery. Firmware
     /// recovers by clearing CCCR.INIT.
     pub fn enter_bus_off(&mut self) {
+        self.remember_active_fd();
         self.bus_off = true;
         let cel = ((self.ecr >> 16) & 0xFF).saturating_add(1).min(0xFF);
         self.ecr = (cel << 16) | 0xFF;
@@ -723,7 +730,11 @@ impl Fdcan {
         match offset {
             REG_DBTP if self.config_unlocked() => self.dbtp = value,
             // TEST is writable only in test mode (CCCR.TEST set).
-            REG_TEST if self.cccr & CCCR_TEST != 0 => self.test = value,
+            REG_TEST if self.cccr & CCCR_TEST != 0 => {
+                self.remember_active_fd();
+                self.test = value;
+                self.remember_active_fd();
+            }
             REG_RWD if self.config_unlocked() => self.rwd = value,
             REG_CCCR => self.write_cccr(value),
             REG_NBTP if self.config_unlocked() => self.nbtp = value,
@@ -756,6 +767,7 @@ impl Fdcan {
     }
 
     fn write_cccr(&mut self, value: u32) {
+        self.remember_active_fd();
         let allowed = 0x0000_F3FF; // through NISO; reserved bits stay 0
         let mut next = value & allowed;
         // CCE can only be set while INIT is set, and clearing INIT
@@ -780,6 +792,24 @@ impl Fdcan {
             self.recovery_armed = None;
         }
         self.cccr = next;
+        self.remember_active_fd();
+    }
+
+    /// Preserve evidence across mode changes within one world round.
+    fn remember_active_fd(&mut self) {
+        if self.timed
+            && !self.bus_off
+            && self.running()
+            && !self.loopback()
+            && self.cccr & (CCCR_MON | CCCR_CSR) == 0
+            && self.pending_tx.iter().any(|(_, frame)| frame.fd)
+        {
+            let now = self.now();
+            self.active_unsupported_fd_cycle = Some(
+                self.active_unsupported_fd_cycle
+                    .map_or(now, |previous| previous.min(now)),
+            );
+        }
     }
 
     fn ack_rx_fifo1(&mut self, value: u32) {
@@ -915,6 +945,7 @@ impl Fdcan {
             self.tx_requested[idx as usize] = self.now();
             self.pending_tx.push_back((bit, frame));
         }
+        self.remember_active_fd();
     }
 
     /// Complete all queued TX frames: deliver each frame to the bus or
@@ -1318,6 +1349,42 @@ mod tests {
             assert_eq!(
                 dev.decode_tx_element(0).unwrap().data.len(),
                 dlc_to_len(dlc as u8)
+            );
+        }
+    }
+
+    #[test]
+    fn timed_fd_evidence_tracks_mode_transitions() {
+        for (fd, initially_active, become_active) in [
+            (true, true, false),
+            (true, false, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let mut dev = Fdcan::new();
+            dev.attach_timed().unwrap();
+            wr(&mut dev, RAM_BASE + 0x278, 0x123 << 18);
+            wr(
+                &mut dev,
+                RAM_BASE + 0x27c,
+                (8 << 16) | (u32::from(fd) << 21),
+            );
+            if initially_active {
+                wr(&mut dev, REG_CCCR, 0);
+            } else {
+                wr(&mut dev, REG_CCCR, CCCR_MON);
+            }
+            wr(&mut dev, REG_TXBAR, 1);
+            if become_active {
+                wr(&mut dev, REG_CCCR, 0);
+            }
+            wr(&mut dev, REG_CCCR, CCCR_INIT);
+            let poll = dev.timed_poll();
+            assert!(!poll.on_bus);
+            assert_eq!(poll.pending_unsupported_fd_cycle.is_some(), fd);
+            assert_eq!(
+                poll.active_unsupported_fd_cycle.is_some(),
+                fd && (initially_active || become_active)
             );
         }
     }

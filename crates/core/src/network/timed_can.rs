@@ -176,6 +176,10 @@ pub struct CanNodePoll {
     /// resolve. Includes requests behind the one exposed in `tx` and any
     /// request currently in flight.
     pub pending_unsupported_fd_cycle: Option<u64>,
+    /// Earliest cycle at which an unsupported request was eligible on the
+    /// bus, retained even if the controller later leaves normal mode. This
+    /// evidence must survive until the world can observe it at a boundary.
+    pub active_unsupported_fd_cycle: Option<u64>,
     /// The node cycle from which a bus-off controller may count recovery
     /// (bxCAN: normal mode after an `INRQ` cycle, or at once with `ABOM`;
     /// FDCAN: after firmware clears `CCCR.INIT`).
@@ -270,7 +274,8 @@ pub struct CanBusReport {
     pub timed: bool,
     /// The bus stopped resolving traffic because an FD request is unsupported.
     pub halted_on_unsupported_fd: bool,
-    /// An observed FD request is waiting for a future transmission slot.
+    /// An unsupported FD request is pending or was exposed on the bus before
+    /// a mode transition hid it from round-boundary resolution.
     pub pending_unsupported_fd: bool,
     pub now_ps: u64,
     pub nodes: Vec<CanNodeReport>,
@@ -1003,12 +1008,11 @@ impl TimedCanBus {
             halted_on_unsupported_fd: self.halted_on_unsupported_fd,
             pending_unsupported_fd: !self.halted_on_unsupported_fd
                 && self.nodes.iter().any(|node| {
-                    node.on_bus()
-                        && node
-                            .poll
-                            .as_ref()
-                            .and_then(|p| p.pending_unsupported_fd_cycle)
-                            .is_some_and(|cycle| cycles_to_ps(cycle, node.cpu_hz) <= now_ps)
+                    node.poll.as_ref().is_some_and(|poll| {
+                        let due = |cycle| cycles_to_ps(cycle, node.cpu_hz) <= now_ps;
+                        poll.active_unsupported_fd_cycle.is_some_and(due)
+                            || (node.on_bus() && poll.pending_unsupported_fd_cycle.is_some_and(due))
+                    })
                 }),
             now_ps,
             nodes: self
@@ -1201,6 +1205,7 @@ mod tests {
                     .filter(|(_, f, _)| f.fd)
                     .map(|(_, _, c)| *c)
                     .min(),
+                active_unsupported_fd_cycle: None,
                 recovery_armed_cycle: self.armed,
                 recovery_occurrences: ISO_RECOVERY_OCCURRENCES,
             }
@@ -1743,6 +1748,19 @@ mod tests {
             assert!(!h.bus.report(request_ps).halted_on_unsupported_fd);
             assert_eq!(h.bus.report(request_ps).totals.unsupported, 0);
         }
+    }
+
+    #[test]
+    fn controller_evidence_survives_leaving_the_bus() {
+        let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K))]);
+        let mut poll = h.nodes[0].poll();
+        poll.on_bus = false;
+        poll.active_unsupported_fd_cycle = Some(10);
+        h.bus.set_poll(0, Some(poll));
+        let eligible_ps = cycles_to_ps(10, HZ);
+        assert!(!h.bus.report(eligible_ps - 1).pending_unsupported_fd);
+        assert!(h.bus.report(eligible_ps).pending_unsupported_fd);
+        assert!(!h.bus.report(eligible_ps).halted_on_unsupported_fd);
     }
 
     #[test]

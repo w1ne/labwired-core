@@ -339,6 +339,9 @@ An observed FD request waiting for a busy bus, including one queued behind
 an in-flight classic frame on the same controller, is reported as
 `pending_unsupported_fd` and also makes the environment result inconclusive;
 ordinary pending classic requests do not.
+An FD request exposed while a controller is on the bus remains inconclusive
+if the controller enters INIT or another off-bus mode before the round ends.
+An FD request confined to an off-bus mode does not imply bus activity.
 If execution stops during a timed CAN round, controller requests from that
 round have not been resolved. The environment result is inconclusive (status
 `error` and a nonzero exit), even when its assertions pass. Assertion-based
