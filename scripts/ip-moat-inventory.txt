@@ -116,14 +116,15 @@ configs/devices/sim800l.yaml
 configs/devices/sk6812.yaml
 configs/devices/sn74hc165.yaml
 configs/devices/soil_moisture.yaml
-configs/devices/stepper.yaml
 configs/devices/sound_sensor.yaml
+configs/devices/sps30.yaml
 configs/devices/ssd1306.yaml
 configs/devices/ssd1306_128x32.yaml
 configs/devices/ssd1309.yaml
 configs/devices/ssd1680_tricolor_290.yaml
 configs/devices/st7735.yaml
 configs/devices/st7789.yaml
+configs/devices/stepper.yaml
 configs/devices/sx1262.yaml
 configs/devices/sx1276.yaml
 configs/devices/tm1637_7seg.yaml

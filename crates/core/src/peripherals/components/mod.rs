@@ -60,10 +60,8 @@ pub mod ov3660;
 pub mod pn532;
 pub mod rc522;
 pub mod rule_machine;
-pub mod sensirion;
 pub mod seven_seg_font;
 pub mod shm_i2c;
-pub mod sps30;
 pub mod st7735_color;
 pub mod st7920;
 pub mod supply;
@@ -107,7 +105,6 @@ pub use nau88l21::Nau88l21;
 pub use ov3660::{Ov3660, Ov3660Sccb, OV3660_PID, OV3660_SCCB_ADDR};
 pub use rule_machine::{RuleCtx, RuleMachine};
 pub use shm_i2c::ShmI2c;
-pub use sps30::{Sps30, SPS30_ADDR};
 pub use tca9548a::Tca9548a;
 
 pub mod bmi270_spi;

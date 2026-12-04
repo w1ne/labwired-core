@@ -582,6 +582,22 @@ pub struct InputSpec {
     /// this schema refuses elsewhere.
     #[serde(default)]
     pub config_key: Option<String>,
+    /// **This channel's value FOLLOWS another channel instead of standing
+    /// alone.** Absent ⇒ the channel is independent.
+    ///
+    /// A part whose datasheet defines one bin as a ratio of another (the SPS30
+    /// reports PM1.0 / PM4.0 / PM10 at 0.78 / 1.10 / 1.18 × its PM2.5) has a
+    /// coupling the per-channel [`config_key`](Self::config_key) cannot express:
+    /// a placement that sets only `pm2_5` would leave the other three channels
+    /// at their declared defaults, so the shipped `pm2_5: 12` would report
+    /// 4.68 / 12 / 6.6 / 7.08 instead of the part's 9.36 / 12 / 13.2 / 14.16.
+    ///
+    /// The follow is applied by [`seeded_channel_values`] and is one level
+    /// deep: an explicit `config:` value for the following channel still wins,
+    /// and the base is the base channel's own seeded value (or its `default:`
+    /// when the placement sets nothing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_from: Option<SeedFrom>,
     /// **One entry that FANS OUT into `count` one-bit channels.** See
     /// [`InputBits`]. Absent ⇒ this entry is one ordinary channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -613,6 +629,11 @@ pub struct InputSpec {
 ///
 /// A key the placement does not set seeds nothing and the channel keeps its
 /// declared `default:` — the same contract every descriptor has had.
+///
+/// A [`seed_from`](InputSpec::seed_from) channel is the third shape: a
+/// placement that sets its base channel (and not it) seeds it to
+/// `scale × base`, so a part whose datasheet couples two measurements keeps
+/// that coupling for placements written before the channel existed.
 pub fn seeded_channel_values(
     inputs: &[InputSpec],
     get: impl Fn(&str) -> Option<f64>,
@@ -640,6 +661,31 @@ pub fn seeded_channel_values(
                     out.push((input.key.clone(), v));
                 }
             }
+        }
+    }
+    // A following channel is resolved AFTER the loop, against what the base
+    // channel actually ended up seeded to — an explicit `pm2_5:` in the
+    // placement, or the base's own `default:` when the placement is silent.
+    for input in inputs {
+        let Some(seed) = &input.seed_from else {
+            continue;
+        };
+        if out.iter().any(|(key, _)| *key == input.key) {
+            continue; // the placement sets this channel itself: it wins
+        }
+        let base = out
+            .iter()
+            .find(|(key, _)| *key == seed.key)
+            .map(|(_, value)| *value)
+            .or_else(|| {
+                inputs
+                    .iter()
+                    .find(|candidate| candidate.key == seed.key)
+                    .and_then(|candidate| candidate.default)
+            });
+        if let Some(base) = base {
+            let value = (base * seed.scale).clamp(input.min, input.max);
+            out.push((input.key.clone(), value));
         }
     }
     out
@@ -688,6 +734,20 @@ pub struct InputBits {
     /// `inputs: 0xA5` and then override one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_key: Option<String>,
+}
+
+/// A channel's value as a ratio of another channel's — see
+/// [`InputSpec::seed_from`].
+///
+/// Deliberately tiny and one level deep: `key` may not itself be a
+/// `seed_from` channel (the seeder reads the base channel's *seeded* value, so
+/// a chain would have to be ordered, and no real part has one).
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct SeedFrom {
+    /// The channel this one follows, by its [`InputSpec::key`].
+    pub key: String,
+    /// `this = scale × base`.
+    pub scale: f64,
 }
 
 impl InputSpec {
@@ -767,6 +827,14 @@ pub struct I2cSpec {
     /// Command set. Present ⇒ this is a command device.
     #[serde(default)]
     pub commands: Vec<I2cCommand>,
+    /// **State variables the command set latches** (each with its power-on
+    /// value). A command can write one (`set_state:`) and can answer
+    /// differently depending on one (`response_when:`), which is how a part
+    /// whose RESPONSE SHAPE follows a mode it was put in is described without a
+    /// per-part branch anywhere in the engine. Empty ⇒ no state, and every
+    /// device written before this existed is untouched.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state: Vec<I2cStateVar>,
     /// **Register-pointer width in bytes**: how many bytes after START the
     /// master writes to select an address, big-endian (high byte first — the
     /// order every 16-bit-addressed I²C part on the market uses). `1` (the
@@ -2288,6 +2356,18 @@ pub struct SourceFrom {
     pub table: std::collections::BTreeMap<u32, String>,
 }
 
+/// One declared state variable of a command device (see [`I2cSpec::state`]).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct I2cStateVar {
+    /// Name used by `set_state:` / `response_when:`.
+    pub name: String,
+    /// Power-on value. A command that never runs leaves the part here, which is
+    /// the state its datasheet defaults to.
+    #[serde(default)]
+    pub default: u16,
+}
+
 /// One command in a command device's command set.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct I2cCommand {
@@ -2312,6 +2392,77 @@ pub struct I2cCommand {
     /// the response is latched at dispatch, as for a one-shot measurement.
     #[serde(default)]
     pub continuous: bool,
+    /// **Declared state this command moves the part into.** Absent ⇒ the
+    /// command answers the same way for ever, which is what every descriptor
+    /// written before this key does.
+    ///
+    /// A part that answers with one SHAPE in one mode and a different shape in
+    /// another — the SPS30 measures in `float` words until the master starts a
+    /// `uint16` measurement, then answers half as many bytes — cannot say that
+    /// with a single static `response:` list. The mode is not a measurement, so
+    /// it is not an input channel; it is a latch the last command set, which is
+    /// exactly what a state variable is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub set_state: Vec<StateAssignment>,
+    /// **Response used while the part is in a declared state.** The first
+    /// branch whose conditions ALL hold wins; with none holding, `response:`
+    /// applies. Same framing (`crc8`, `delay_us`, `continuous`) as `response:`
+    /// — only the word list is selected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub response_when: Vec<StateBranch>,
+}
+
+/// One `set_state:` entry: a command writes a declared state variable.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct StateAssignment {
+    /// Declared state variable (see [`I2cSpec::state`]).
+    pub name: String,
+    /// Literal value to store.
+    #[serde(default)]
+    pub to: Option<u16>,
+    /// Store the **parameter word** the master writes after the command code
+    /// instead of a literal (the SPS30's `0x0010` start_measurement takes its
+    /// measurement mode that way: `0x0300` float, `0x0500` uint16).
+    #[serde(default)]
+    pub param: bool,
+    /// With [`param`](Self::param): the value to store when the master writes
+    /// the command and NO parameter word — the two-byte form the SPS30
+    /// datasheet also allows. Absent ⇒ a parameterless write stores nothing
+    /// and the state keeps its previous value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absent: Option<u16>,
+    /// With [`param`](Self::param): a bit mask ANDed with the parameter word
+    /// before it is stored. Absent ⇒ the whole word is stored.
+    ///
+    /// For a part that decodes only PART of the word: the SPS30's old model
+    /// selected its encoding from the high byte alone, so a firmware writing
+    /// `0x0501` (or any `0x05xx`) got the uint16 frame. `mask: 0xFF00` keeps
+    /// that decode, which is what unmodified drivers on the wire actually send.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<u16>,
+}
+
+/// One `response_when:` branch: a word list plus the state it applies in.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct StateBranch {
+    /// Conditions that must ALL hold for this branch to be selected.
+    #[serde(default)]
+    pub when: Vec<StateCondition>,
+    /// Response words, in clock-out order.
+    #[serde(default)]
+    pub response: Vec<ResponseWord>,
+}
+
+/// One `when:` condition: `name` equals `equals`.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct StateCondition {
+    /// Declared state variable (see [`I2cSpec::state`]).
+    pub name: String,
+    /// Value the variable must hold.
+    pub equals: u16,
 }
 
 /// One word of a command response — either a live measurement (`source`) or a
@@ -2337,6 +2488,17 @@ pub struct ResponseWord {
     /// would produce a word whose two halves are a different measurement.
     #[serde(default = "default_response_endian")]
     pub endian: Endian,
+    /// **IEEE-754 binary32, sent as the four bytes of the float itself.** A
+    /// `source` word whose register is a floating-point measurement rather than
+    /// a scaled integer (the SPS30's float measurement mode). `width` must be
+    /// 4 and `encode:` does not apply — the value on the channel IS the number
+    /// the part reports, so scaling it would be a different measurement.
+    ///
+    /// Big-endian sends the float's own bytes MSB first; little-endian
+    /// reverses them. Both are byte orders of the same float, not a
+    /// reinterpretation of its bits.
+    #[serde(default)]
+    pub float32: bool,
     /// Linear encoding for a `source` word.
     #[serde(default)]
     pub encode: Option<Encode>,
@@ -5121,5 +5283,93 @@ mod register_crc_tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("0x30") && err.contains("width 5"), "{err}");
+    }
+}
+
+/// Seeding a channel that FOLLOWS another: the SPS30's four bins, whose
+/// PM1.0 / PM4.0 / PM10 follow PM2.5 at the datasheet's 0.78 / 1.10 / 1.18×.
+#[cfg(test)]
+mod seed_from_tests {
+    use super::*;
+
+    /// The SPS30's four bins, each with its own default.
+    fn sps30_bins() -> Vec<InputSpec> {
+        serde_yaml::from_str(
+            "
+- {key: pm1_0, label: PM1.0, unit: ug/m3, min: 0, max: 1000, default: 4.68, seed_from: {key: pm2_5, scale: 0.78}}
+- {key: pm2_5, label: PM2.5, unit: ug/m3, min: 0, max: 1000, default: 6.0}
+- {key: pm4_0, label: PM4.0, unit: ug/m3, min: 0, max: 1000, default: 6.6, seed_from: {key: pm2_5, scale: 1.10}}
+- {key: pm10, label: PM10, unit: ug/m3, min: 0, max: 1000, default: 7.08, seed_from: {key: pm2_5, scale: 1.18}}
+",
+        )
+        .unwrap()
+    }
+
+    fn seeded(inputs: &[InputSpec], config: &[(&str, f64)]) -> Vec<(String, f64)> {
+        let mut pairs = seeded_channel_values(inputs, |key| {
+            config
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, value)| *value)
+        });
+        pairs.sort_by(|a, b| a.0.cmp(&b.0));
+        pairs
+    }
+
+    /// Compare seeded pairs by key with a tolerance: the ratios are decimal
+    /// fractions of f64s, so `12.0 × 1.10` is 13.200000000000001.
+    fn assert_seeded(got: &[(String, f64)], expected: &[(&str, f64)]) {
+        assert_eq!(got.len(), expected.len(), "seeded {got:?}");
+        for (key, want) in expected {
+            let (_, have) = got
+                .iter()
+                .find(|(k, _)| k == key)
+                .unwrap_or_else(|| panic!("{key} not seeded; got {got:?}"));
+            assert!(
+                (have - want).abs() < 1e-9,
+                "{key}: seeded {have}, want {want}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_channel_follows_its_base_channel() {
+        // A placement that sets only `pm2_5` gets the coupling, not the
+        // descriptor's defaults for the other three.
+        let got = seeded(&sps30_bins(), &[("pm2_5", 12.0)]);
+        assert_seeded(
+            &got,
+            &[
+                ("pm1_0", 9.36),
+                ("pm2_5", 12.0),
+                ("pm4_0", 13.2),
+                ("pm10", 14.16),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_silent_placement_follows_the_base_default() {
+        // Nothing set at all: the base falls back to its own `default:`, so a
+        // silent placement still matches the numbers the part shipped with.
+        let got = seeded(&sps30_bins(), &[]);
+        assert_seeded(&got, &[("pm1_0", 4.68), ("pm4_0", 6.6), ("pm10", 7.08)]);
+    }
+
+    #[test]
+    fn an_explicit_value_on_the_following_channel_wins() {
+        let got = seeded(&sps30_bins(), &[("pm2_5", 12.0), ("pm10", 3.0)]);
+        assert_eq!(got[0], ("pm10".to_string(), 3.0));
+        assert_eq!(got[1], ("pm1_0".to_string(), 9.36));
+    }
+
+    #[test]
+    fn a_followed_value_is_clamped_to_the_channel_range() {
+        let got = seeded(&sps30_bins(), &[("pm2_5", 900.0)]);
+        assert_eq!(
+            got[0],
+            ("pm10".to_string(), 1000.0),
+            "1.18 × 900 = 1062 is clamped to the datasheet's 1000"
+        );
     }
 }
