@@ -359,6 +359,16 @@ impl DeclarativeGpioDevice {
         self
     }
 
+    /// Fix the level of pads the placement straps to a supply or ground rail.
+    /// Such a pad has no MCU register behind it, so it is never sampled and
+    /// never raises an edge; `pin()` reads the rail level for the whole run.
+    pub fn with_tied_levels(mut self, tied: &[(String, bool)]) -> Self {
+        for (role, level) in tied {
+            self.machine.set_observed_level(role, *level);
+        }
+        self
+    }
+
     /// Restrict host discovery and stimulus to a subset of declared inputs.
     /// Rules and placement values still see every declared input.
     pub fn with_exposed_inputs(mut self, keys: &[&str]) -> Result<Self> {
