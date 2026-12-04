@@ -290,3 +290,25 @@ peripherals:
   clock: { reg: apb2enr, bit: 9 }
   config:
     profile: stm32f0
+# ADC inputs, the same map as configs/chips/stm32f072.yaml (ST
+# STM32_open_pin_data `STM32F072R(8-B)Tx.xml`; DS9826 Table 14): PA0..PA7 =
+# ADC_IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 = IN10..IN15. The peripheral id is
+# this descriptor's `adc`. Co-simulation `board.analog.<pad>_volts` resolves
+# through this map; pads not listed are refused.
+analog_pins:
+  PA0: { peripheral: "adc", channel: 0 }
+  PA1: { peripheral: "adc", channel: 1 }
+  PA2: { peripheral: "adc", channel: 2 }
+  PA3: { peripheral: "adc", channel: 3 }
+  PA4: { peripheral: "adc", channel: 4 }
+  PA5: { peripheral: "adc", channel: 5 }
+  PA6: { peripheral: "adc", channel: 6 }
+  PA7: { peripheral: "adc", channel: 7 }
+  PB0: { peripheral: "adc", channel: 8 }
+  PB1: { peripheral: "adc", channel: 9 }
+  PC0: { peripheral: "adc", channel: 10 }
+  PC1: { peripheral: "adc", channel: 11 }
+  PC2: { peripheral: "adc", channel: 12 }
+  PC3: { peripheral: "adc", channel: 13 }
+  PC4: { peripheral: "adc", channel: 14 }
+  PC5: { peripheral: "adc", channel: 15 }

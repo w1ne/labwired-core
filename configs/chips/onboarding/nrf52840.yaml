@@ -307,3 +307,17 @@ peripherals:
   bus: sysbus
   base_address: 1342349312  # 0x5002A000
   irq: 42
+# Physical AIN inputs, the same map as configs/chips/nrf52840.yaml. Nordic
+# nRF52840 Product Specification v1.11 (4413_417), "GPIO — Analog inputs":
+# AIN0..AIN7 are P0.02, P0.03, P0.04, P0.05, P0.28, P0.29, P0.30, P0.31.
+# Co-simulation `board.analog.<pad>_volts` resolves through this map; the
+# nrf52840dk_nrf52840 and arduino_nano_33_ble imports inherit it by include.
+analog_pins:
+  P0.02: { peripheral: "saadc", channel: 0 }
+  P0.03: { peripheral: "saadc", channel: 1 }
+  P0.04: { peripheral: "saadc", channel: 2 }
+  P0.05: { peripheral: "saadc", channel: 3 }
+  P0.28: { peripheral: "saadc", channel: 4 }
+  P0.29: { peripheral: "saadc", channel: 5 }
+  P0.30: { peripheral: "saadc", channel: 6 }
+  P0.31: { peripheral: "saadc", channel: 7 }
