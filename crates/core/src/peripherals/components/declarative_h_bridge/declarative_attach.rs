@@ -70,6 +70,19 @@ fn spec(desc: &DeviceDescriptor) -> Result<Spec> {
                     && channel.controls[..2].iter().all(|c| c.default.is_some()),
                 "h_bridge channel requires two defaulted inputs and up to two enables"
             );
+            for control in &channel.controls {
+                let Some(default) = control.default.as_deref() else {
+                    continue;
+                };
+                ensure!(
+                    parse_device_output_ref(default).is_none(),
+                    "h_bridge control default '{default}' cannot be a {DEVICE_OUTPUT_PREFIX} \
+                     reference: the bus discovers those links from placement config, so a \
+                     descriptor-only default would bind an observer that no role ever is \
+                     delivered to and the terminal would stay low -- wire the reference in the \
+                     placement instead"
+                );
+            }
         }
     }
     Ok(spec)
@@ -162,6 +175,21 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
                 DEVICE_OUTPUT_PREFIX
             ));
         }
+        if !mode.device_output {
+            if let Some(reference) = labels
+                .iter()
+                .flatten()
+                .find(|label| parse_device_output_ref(label).is_some())
+            {
+                return Err(anyhow!(
+                    "{} '{}': control '{reference}' is a device-output reference, but this \
+                     mode binds MCU pads only (the hand-written kit resolved these terminals \
+                     from the MCU ODR); use a mode that declares device_output: true",
+                    ctx.device_type(),
+                    ctx.device_id()
+                ));
+            }
+        }
         // Fallback indices follow the descriptor's control ordering, which may
         // differ from electrical direction ordering.
         let ids: Vec<Option<u8>> = labels
@@ -187,7 +215,10 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
                 ids[2],
                 ids[3],
             )
-            .with_absent_enable_high(spec.absent_enable_high)
+            .with_absent_enable_high(
+                spec.absent_enable_high,
+                channel.controls.len().saturating_sub(2),
+            )
             .with_declared_id(ctx.device_id())
             .with_powered(super::super::supply::powered_from_config(ctx)),
         );
@@ -349,6 +380,22 @@ mod tests {
         desc.behavior.h_bridge = Some(value);
         let error = validate_descriptor(&desc).unwrap_err().to_string();
         assert!(error.contains(DEVICE_OUTPUT_PREFIX), "{error}");
+    }
+
+    /// The bus discovers `device-output://` links from placement config, so a
+    /// reference that only exists as a descriptor default would bind an
+    /// observer nobody feeds: the control would sit low forever. Such a
+    /// descriptor is refused rather than attached.
+    #[test]
+    fn a_reference_valued_control_default_is_rejected_at_validation() {
+        let mut desc = DeviceDescriptor::embedded("l298n").unwrap().unwrap();
+        let mut value = desc.behavior.h_bridge.clone().unwrap();
+        value["modes"][1]["channels"][0]["controls"][2]["default"] =
+            serde_yaml::Value::String("device-output://expander/P0".into());
+        desc.behavior.h_bridge = Some(value);
+        let error = validate_descriptor(&desc).unwrap_err().to_string();
+        assert!(error.contains("device-output://expander/P0"), "{error}");
+        assert!(error.contains("placement config"), "{error}");
     }
 
     /// A fallback mode samples the MCU pads it binds, so it cannot also claim

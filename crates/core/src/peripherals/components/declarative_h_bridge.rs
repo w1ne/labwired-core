@@ -84,13 +84,21 @@ impl HBridge {
         }
     }
 
-    fn with_absent_enable_high(self, high: bool) -> Self {
+    /// Policy for enable terminals the placement left unwired.
+    ///
+    /// `declared` is how many enable slots the descriptor actually declared —
+    /// its control list beyond the two direction inputs. A declared-but-unwired
+    /// terminal follows `high` (a board whose enable is strapped low stays off,
+    /// as the hand-written kits did). A slot past `declared` is padding for a
+    /// channel the pack never meant to gate, so it keeps the always-on default:
+    /// reading it off would hold the outputs disabled for the whole run.
+    fn with_absent_enable_high(self, high: bool, declared: usize) -> Self {
         {
             let mut state = self.state.lock().unwrap();
-            if self.en_pin.is_none() {
+            if declared >= 1 && self.en_pin.is_none() {
                 state.en = high;
             }
-            if self.en2_pin.is_none() {
+            if declared >= 2 && self.en2_pin.is_none() {
                 state.en2 = high;
             }
         }
@@ -223,6 +231,24 @@ mod tests {
         m.on_gpio_edge(1, true, 1);
         m.on_gpio_edge(2, false, 2);
         assert_eq!(m.effort(), 1.0);
+    }
+
+    /// An enable slot the descriptor never declared is padding for an ungated
+    /// channel and must stay high, or the bridge would look disabled for the
+    /// whole run. A declared-but-unwired enable does follow the board strap.
+    #[test]
+    fn padding_enable_slots_stay_on_and_declared_unwired_ones_follow_the_strap() {
+        let padded = HBridge::new("a", 1, 2, None).with_absent_enable_high(false, 0);
+        padded.on_gpio_edge(1, true, 0);
+        assert_eq!(padded.effort(), 1.0);
+
+        let strapped_low = HBridge::new("b", 1, 2, None).with_absent_enable_high(false, 1);
+        strapped_low.on_gpio_edge(1, true, 0);
+        assert_eq!(strapped_low.effort(), 0.0);
+
+        let two_declared = HBridge::new("c", 1, 2, None).with_absent_enable_high(true, 2);
+        two_declared.on_gpio_edge(1, true, 0);
+        assert_eq!(two_declared.effort(), 1.0);
     }
 
     #[test]
