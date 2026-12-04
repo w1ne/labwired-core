@@ -48,6 +48,20 @@ impl SystemBus {
         (*pad < port.pin_count()).then_some((index, *pad))
     }
 
+    /// Resolve a label to the owning peripheral and its physical pad number.
+    /// Register-local bits may differ from pad numbers (packed output words
+    /// and banked GPIO blocks), so use the input mapping when no named pad is
+    /// available.
+    pub(crate) fn resolve_physical_pad(&self, label: &str) -> Option<(usize, u8)> {
+        if let Some(pad) = self.resolve_named_pad(label) {
+            return Some(pad);
+        }
+        let (addr, bit) = Self::resolve_pin_idr(self, label)?;
+        let (index, pad) = self.resolve_input_pad(addr, bit)?;
+        let port = self.peripherals[index].dev.pins()?;
+        (pad < port.pin_count()).then_some((index, pad))
+    }
+
     /// Parse a pin label into `(gpio peripheral id, bit)`. Accepts the STM32
     /// form "PC7" -> `("gpioc", 7)` and the Nordic form "P0.04" / "P1.15" ->
     /// `("gpio0", 4)` / `("gpio1", 15)`.

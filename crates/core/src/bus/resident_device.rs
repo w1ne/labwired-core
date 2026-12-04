@@ -43,8 +43,8 @@ use super::SystemBus;
 /// ([`drive_input_bit`](Self::drive_input_bit), the ESP32 GPIO case). Both
 /// writers are transition-only at the bus, so an idle device costs nothing.
 ///
-/// The port stays primitive on purpose: every argument and return is a `u64`,
-/// `u8` or `bool`. Handing back a `&mut SystemBus` — or any other engine type —
+/// The port stays primitive on purpose: its arguments and returns are scalar
+/// values. Handing back a `&mut SystemBus` — or any other engine type —
 /// through a new method would undo the narrowing without breaking a single
 /// build, so `resident_device_port_stays_narrow` in
 /// `crates/core/tests/bus_resident_device_port.rs` reads this trait's body and
@@ -75,6 +75,17 @@ pub trait DevicePins {
     fn known_pad_bit(&self, addr: u64, bit: u8) -> Option<bool> {
         let _ = (addr, bit);
         None
+    }
+
+    /// Resolved electrical level of a physical pad, including pulls and
+    /// external drivers. Floating or contended pads have no known level.
+    fn resolved_pad_bit(&self, _peripheral: usize, _pad: u8) -> Option<bool> {
+        None
+    }
+
+    /// Whether a physical pad has an active, uncontended driver.
+    fn resolved_pad_driven(&self, _peripheral: usize, _pad: u8) -> bool {
+        false
     }
 
     /// Configured waveform grid, independent of coalesced tick accounting.
@@ -166,6 +177,30 @@ impl DevicePins for SystemBus {
             return None;
         }
         port.read_gpio_pad(bit)
+    }
+
+    fn resolved_pad_bit(&self, peripheral: usize, pad: u8) -> Option<bool> {
+        let port = self.peripherals.get(peripheral)?.dev.pins()?;
+        if pad >= port.pin_count() {
+            return None;
+        }
+        let external = port.external(pad);
+        match port.driver(pad) {
+            Some(driver) => {
+                let resolved = crate::pins::resolve(driver, external);
+                (resolved.drive != crate::logic_capture::PadDrive::Contention)
+                    .then_some(resolved.level)
+                    .flatten()
+            }
+            None => external.level(),
+        }
+    }
+
+    fn resolved_pad_driven(&self, peripheral: usize, pad: u8) -> bool {
+        self.peripherals
+            .get(peripheral)
+            .and_then(|entry| entry.dev.read_gpio_pad_drive(pad))
+            == Some(crate::logic_capture::PadDrive::Driven)
     }
 
     fn peripheral_tick_interval(&self) -> u64 {
@@ -366,6 +401,12 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
     /// cost the whole engine pays for one part's wiring.
     fn edge_service_addrs(&self) -> &[u64] {
         &[]
+    }
+
+    /// A pad may also change on writes to a separate mux or pad-control
+    /// peripheral. Opt in when those dependencies cannot be enumerated here.
+    fn service_on_any_peripheral_write(&self) -> bool {
+        false
     }
 
     /// The service the write hook runs, after a store to a peripheral that

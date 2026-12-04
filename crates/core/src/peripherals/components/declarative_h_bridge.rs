@@ -157,24 +157,30 @@ impl HBridge {
     }
 
     pub fn on_gpio_edge(&self, pin: u8, to: bool, _sim_cycle: u64) {
+        self.on_gpio_sample(pin, to, true);
+    }
+
+    /// Update the electrical level without treating a passive pull as a
+    /// command. Active GPIO and device-output edges still mark it commanded.
+    fn on_gpio_sample(&self, pin: u8, to: bool, commanded: bool) {
         let mut s = self.state.lock().unwrap();
         // Several bridge terminals can share one MCU pad (commonly L_EN and
         // R_EN). An edge changes every connected terminal, not only the first.
         if pin == self.in1_pin {
             s.in1 = to;
-            s.commanded = true;
+            s.commanded |= commanded;
         }
         if pin == self.in2_pin {
             s.in2 = to;
-            s.commanded = true;
+            s.commanded |= commanded;
         }
         if self.en_pin == Some(pin) {
             s.en = to;
-            s.commanded = true;
+            s.commanded |= commanded;
         }
         if self.en2_pin == Some(pin) {
             s.en2 = to;
-            s.commanded = true;
+            s.commanded |= commanded;
         }
     }
 }
