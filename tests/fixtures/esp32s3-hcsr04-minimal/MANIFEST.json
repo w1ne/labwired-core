@@ -11,6 +11,6 @@
   "source_sha256": {
     "examples/esp32s3-hcsr04-minimal/firmware/src/main.cpp": "39ff9bb5d01a7f613db2389f6b16eb311c4bac0e31755d6cee7321c2445b0ac2",
     "examples/esp32s3-hcsr04-minimal/firmware/platformio.ini": "d0c47f7b1659cf0876338753c6b1474f7c3ce33e57866a84eeac9c3bd25818dc",
-    "examples/esp32s3-hcsr04-minimal/firmware/reproducible.py": "f864910d5adb909ba4adfff4210c157116c1ec268c963447b27933e30d36bbc4"
+    "examples/esp32s3-hcsr04-minimal/firmware/reproducible.py": "59bf446cb27e152f37ced78de031a53fb27b2a907395787196522acc3f6688f9"
   }
 }
