@@ -21,10 +21,8 @@
 //! ```text
 //! pub ws2812:            Vec<Arc<Ws2812>>,
 //! pub servos:            Vec<Arc<Servo>>,
-//! pub step_dir_motors:   Vec<Arc<StepDirMotor>>,
 //! pub h_bridge_motors:   Vec<Arc<HBridgeMotor>>,
 //! pub ili9341_parallel:  Vec<Arc<Ili9341Parallel>>,
-//! pub unipolar_steppers: Vec<Arc<UnipolarStepper>>,
 //! ```
 //!
 //! — six public fields naming six concrete off-chip parts, each with a matching

@@ -592,13 +592,7 @@ impl<'a> AttachCtx<'a> {
     /// number. Shared by every `GpioGroup` kit so pin parsing is not re-copied
     /// per device.
     pub fn config_gpio_pin(&self, key: &str, alt_key: &str, default: &str) -> Result<u8> {
-        let label = self
-            .ext
-            .config
-            .get(key)
-            .or_else(|| self.ext.config.get(alt_key))
-            .and_then(|v| v.as_str())
-            .unwrap_or(default);
+        let label = self.config_gpio_label(key, alt_key).unwrap_or(default);
         self.parse_gpio_pin(label).ok_or_else(|| {
             anyhow!(
                 "{} '{}': pin '{}' (config {}/{}) is not a parseable GPIO pad label",
@@ -609,6 +603,15 @@ impl<'a> AttachCtx<'a> {
                 alt_key
             )
         })
+    }
+
+    /// Select a label with the same canonical-key precedence as `config_gpio_pin`.
+    pub(crate) fn config_gpio_label(&self, key: &str, alt_key: &str) -> Option<&str> {
+        self.ext
+            .config
+            .get(key)
+            .or_else(|| self.ext.config.get(alt_key))
+            .and_then(|v| v.as_str())
     }
 
     /// Subscribe `observer` to GPIO edge notifications on the bus GPIO block

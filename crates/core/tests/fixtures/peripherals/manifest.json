@@ -672,68 +672,6 @@
       "inputs": []
     },
     {
-      "device_type": "a4988",
-      "label": "STEP/DIR stepper driver",
-      "summary": "A4988/DRV8825/TMC2209-class STEP/DIR twin (step count + angle).",
-      "detail": "Counts rising STEP edges while EN is active (low); DIR selects direction. Type aliases drv8825, tmc2209, and nema17 map here (tmc2209 uses 1/16 microstep cal).",
-      "transport": "gpio_group",
-      "category": "gpio",
-      "config_keys": [
-        {
-          "name": "step_pin",
-          "ty": "str",
-          "doc": "STEP pin (default GPIO16)."
-        },
-        {
-          "name": "dir_pin",
-          "ty": "str",
-          "doc": "DIR pin (default GPIO17)."
-        },
-        {
-          "name": "en_pin",
-          "ty": "str",
-          "doc": "Optional EN pin."
-        },
-        {
-          "name": "initial_steps",
-          "ty": "int",
-          "doc": "Signed shaft position at reset, in configured steps."
-        },
-        {
-          "name": "min_steps",
-          "ty": "int",
-          "doc": "Optional lower travel stop in signed steps."
-        },
-        {
-          "name": "max_steps",
-          "ty": "int",
-          "doc": "Optional upper travel stop in signed steps."
-        },
-        {
-          "name": "min_limit_pin",
-          "ty": "str",
-          "doc": "Optional MCU input asserted at min_steps."
-        },
-        {
-          "name": "max_limit_pin",
-          "ty": "str",
-          "doc": "Optional MCU input asserted at max_steps."
-        },
-        {
-          "name": "limit_active_high",
-          "ty": "bool",
-          "doc": "Limit output polarity; false is active-low (default)."
-        },
-        {
-          "name": "powered",
-          "ty": "bool",
-          "doc": "Whether the module's supply pins (VCC, GND) are connected. Omit for a powered part -- ABSENT MEANS POWERED, because curated labs state signals and leave the rails implicit. Only an explicit `false`, which the diagram compiler emits when it can see the supply pins are on no net, changes anything: the part then ignores its bus entirely and reports the dark/idle state it has on a bench."
-        }
-      ],
-      "labs": [],
-      "inputs": []
-    },
-    {
       "device_type": "acs712",
       "label": "ACS712 Current Sensor (5 A)",
       "summary": "Ratiometric Hall current sensor, 185 mV/A and VCC/2 at zero current.",
@@ -6402,6 +6340,108 @@
       "inputs": []
     },
     {
+      "device_type": "stepper",
+      "label": "Stepper motor",
+      "summary": "GPIO coil or step and direction motor.",
+      "detail": "Counts coil sequence changes or step pulses and reports shaft position. Mechanical dynamics are not modeled.",
+      "transport": "gpio_group",
+      "category": "gpio",
+      "config_keys": [
+        {
+          "name": "in1_pin",
+          "ty": "str",
+          "doc": "First coil control pin."
+        },
+        {
+          "name": "in2_pin",
+          "ty": "str",
+          "doc": "Second coil control pin."
+        },
+        {
+          "name": "in3_pin",
+          "ty": "str",
+          "doc": "Third coil control pin."
+        },
+        {
+          "name": "in4_pin",
+          "ty": "str",
+          "doc": "Fourth coil control pin."
+        },
+        {
+          "name": "step_pin",
+          "ty": "str",
+          "doc": "Step pulse pin."
+        },
+        {
+          "name": "dir_pin",
+          "ty": "str",
+          "doc": "Direction pin."
+        },
+        {
+          "name": "en_pin",
+          "ty": "str",
+          "doc": "Optional enable pin."
+        },
+        {
+          "name": "initial_steps",
+          "ty": "int",
+          "doc": "Initial step position."
+        },
+        {
+          "name": "min_steps",
+          "ty": "int",
+          "doc": "Optional lower travel stop."
+        },
+        {
+          "name": "max_steps",
+          "ty": "int",
+          "doc": "Optional upper travel stop."
+        },
+        {
+          "name": "microsteps",
+          "ty": "float",
+          "doc": "Microsteps per full step."
+        },
+        {
+          "name": "steps_per_rev",
+          "ty": "float",
+          "doc": "Coil sequence steps per revolution."
+        },
+        {
+          "name": "full_steps_per_rev",
+          "ty": "float",
+          "doc": "Full steps per revolution."
+        },
+        {
+          "name": "enable_active_low",
+          "ty": "bool",
+          "doc": "Enable is active low."
+        },
+        {
+          "name": "min_limit_pin",
+          "ty": "str",
+          "doc": "Optional lower limit output."
+        },
+        {
+          "name": "max_limit_pin",
+          "ty": "str",
+          "doc": "Optional upper limit output."
+        },
+        {
+          "name": "limit_active_high",
+          "ty": "bool",
+          "doc": "Limit output is active high."
+        },
+        {
+          "name": "powered",
+          "ty": "bool",
+          "doc": "Whether the motor has power."
+        }
+      ],
+      "labs": [],
+      "inputs": []
+    },
+    {
       "device_type": "sx1262",
       "label": "Semtech SX1262 LoRa",
       "summary": "Semtech SX1262 LoRa transceiver, SPI command interface (status, standby/RX/TX, registers, IRQ) — no RF air link.",
@@ -6867,38 +6907,6 @@
           "name": "retries",
           "ty": "int",
           "doc": "Times a timed-out request is sent again before the tester fails (default 0)."
-        }
-      ],
-      "labs": [],
-      "inputs": []
-    },
-    {
-      "device_type": "uln2003",
-      "label": "ULN2003 / 28BYJ-48 stepper",
-      "summary": "Four-phase unipolar stepper twin (IN1..IN4).",
-      "detail": "Alias stepper-28byj48 maps to this kit. Half-step sequencing from GPIO edges.",
-      "transport": "gpio_group",
-      "category": "gpio",
-      "config_keys": [
-        {
-          "name": "in1_pin",
-          "ty": "str",
-          "doc": "Phase 1 pin (default GPIO16)."
-        },
-        {
-          "name": "in2_pin",
-          "ty": "str",
-          "doc": "Phase 2 pin (default GPIO17)."
-        },
-        {
-          "name": "in3_pin",
-          "ty": "str",
-          "doc": "Phase 3 pin (default GPIO18)."
-        },
-        {
-          "name": "in4_pin",
-          "ty": "str",
-          "doc": "Phase 4 pin (default GPIO19)."
         }
       ],
       "labs": [],

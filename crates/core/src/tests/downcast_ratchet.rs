@@ -51,8 +51,8 @@ use std::path::{Path, PathBuf};
 /// could declare `clock:` gates that silently never resolved.
 /// 193 → 194 / 207 → 208: `SystemBus::observed_of` — ONE generic accessor over
 /// the readback-only device registry, which replaced six typed
-/// `Vec<Arc<Concrete>>` fields (ws2812 / servos / step_dir_motors /
-/// h_bridge_motors / ili9341_parallel / unipolar_steppers) and their six arms
+/// `Vec<Arc<Concrete>>` fields (ws2812 / servos / steppers /
+/// h_bridge_motors / ili9341_parallel) and their arms
 /// in the attached-device walk. This is a deliberate trade and it goes the way
 /// the row wants: the debt row 6.5 is about is `as_any()` spread over ~60
 /// concrete types, one site per type. What this adds is a single
