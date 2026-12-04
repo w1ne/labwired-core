@@ -277,7 +277,9 @@ with open(os.environ["FAKE_LIST_CALLS"], "a") as fh:
     fh.write(json.dumps(sys.argv[1:]) + "\n")
 count = int(os.environ["FAKE_IGNORED"] if "--ignored" in sys.argv else os.environ["FAKE_DECLARED"])
 for index in range(count):
-    print(f"fixture_{index}: test")
+    name = f"fixture_{index}"
+    if "--exact" not in sys.argv or name in sys.argv:
+        print(f"{name}: test")
 ''')
     exe.chmod(0o700)
     cargo = bin_dir / "cargo"
@@ -347,6 +349,21 @@ def test_nonvacuous_success_preserves_enumeration_roster_and_final_argv(nonvacuo
     assert "2 declared, 2 executed by this invocation (0 ignored, run mode: default)" in result.stdout
     assert "fake real test execution" in result.stdout
     assert result.stderr == "original cargo stderr\n"
+
+
+def test_nonvacuous_exact_filter_rejects_a_prefix_only_match(nonvacuous_fixture):
+    result, calls, lists, _, _ = nonvacuous_fixture(harness=("--exact", "fixture_0_missing"))
+    assert result.returncode == 1
+    assert len(calls) == 1
+    assert all("--exact" in args for args in lists)
+    assert "contain ZERO tests" in result.stderr
+
+
+def test_nonvacuous_exact_filter_accepts_the_named_test(nonvacuous_fixture):
+    result, calls, _, _, _ = nonvacuous_fixture(harness=("--exact", "fixture_0"))
+    assert result.returncode == 0
+    assert len(calls) == 2
+    assert "1 declared, 1 executed" in result.stdout
 
 
 @pytest.mark.parametrize("declared,ignored,phrase", [(0, 0, "contain ZERO tests"), (2, 2, "EXECUTE NONE")])

@@ -1166,15 +1166,34 @@ jobs:
       contents: read
     uses: ./.github/workflows/core-perf-pr.yml
 
-  # Preserve the existing protected context. always() prevents a failed,
-  # cancelled, or skipped prerequisite from turning this gate into a skip.
-  # Both library feature configurations, ngspice differential coverage and
-  # scoped performance admission must succeed.
+  # Keep the release ROM boot out of the time-constrained pr-gate job.
+  pr-oled-routing:
+    if: >
+      !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Controller register routing
+        run: >
+          scripts/ci/cargo-test-nonvacuous.sh --release
+          -p labwired-core --features event-scheduler,jit
+          --test riscv_jit_c3_oled_differential -- --exact c3_oled_i2c_physical_route_control
+      - name: Real firmware routing through ROM boot
+        run: >
+          scripts/ci/cargo-test-nonvacuous.sh --release
+          -p labwired-core --features event-scheduler,jit
+          --test esp32c3_oled_firmware_route -- --ignored --exact real_firmware_obeys_oled_sda_route
+
+  # Preserve the protected context: always() makes failed, cancelled or
+  # skipped prerequisites fail this required gate instead of skipping it.
   pr-core-feature-off:
     # Skipped on drafts (both test jobs it aggregates are skipped there); the
     # name differs so no draft run ever reports the required context.
     name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.draft) && 'pr-core-feature-off (draft-light)' || 'pr-core-feature-off' }}
-    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance]
+    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance, pr-oled-routing]
     if: >
       always() &&
       !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
@@ -1182,15 +1201,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Both library feature graphs and performance admission must pass
+      - name: Required library, ngspice, performance and OLED jobs must pass
         env:
           DEFAULT_MEMBERS_RESULT: ${{ needs.pr-default-members-lib.result }}
           FEATURE_OFF_RESULT: ${{ needs.pr-core-feature-off-tests.result }}
           NGSPICE_RESULT: ${{ needs.pr-ngspice-differential.result }}
           PERF_RESULT: ${{ needs.pr-performance.result }}
+          OLED_RESULT: ${{ needs.pr-oled-routing.result }}
         run: |
-          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ]; then
-            echo "::error::Required library/ngspice/performance jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT"
+          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ] || [ "$OLED_RESULT" != success ]; then
+            echo "::error::Required jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT oled=$OLED_RESULT"
             exit 1
           fi
 
@@ -1733,6 +1753,12 @@ jobs:
           -p labwired-core --features event-scheduler,jit
           --test cortex_m_jit_nrf_differential
           --test cortex_m_loop_trace_differential
+
+      - name: ESP32-C3 OLED controller routing
+        run: >
+          scripts/ci/cargo-test-nonvacuous.sh
+          -p labwired-core --features event-scheduler,jit
+          --test riscv_jit_c3_oled_differential -- --exact c3_oled_i2c_physical_route_control
 
   # ── Optional sharded workspace test diagnostics ───────────────────────────
   #
@@ -2284,6 +2310,14 @@ jobs:
           cargo test --release -p labwired-core --features event-scheduler --test gates -- event_scheduler:: release_only_cfg_ratchet:: &&
           cargo test --release -p labwired-core --features event-scheduler --test world -- world_can_perf:: &&
           cargo test --release -p labwired-physics --lib
+
+      # Use the same release/event-scheduler build as the other C3 ROM boots.
+      - name: ESP32-C3 OLED real firmware routing (ROM boot)
+        if: ${{ !cancelled() }}
+        run: >
+          scripts/ci/cargo-test-nonvacuous.sh
+          -p labwired-core --features event-scheduler --release
+          --test esp32c3_oled_firmware_route -- --ignored --exact real_firmware_obeys_oled_sda_route
 
       # `esp32_classic_walk_differential` is BOTH arms here, and both arms are
       # covered pre-merge as well — do not read this step as their only lane.

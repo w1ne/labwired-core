@@ -104,11 +104,6 @@ const NIGHTLY_ONLY: &[(&str, &str)] = &[
          step in core-nightly.yml rather than left here: until it is, NOTHING runs it. \
          See bench_walk_free_kw41z.",
     ),
-    (
-        "riscv_jit_c3_oled_differential",
-        "Every test in the file is #[ignore]d, AND it needs `jit` as well as \
-         `event-scheduler`; see bench_walk_free_kw41z.",
-    ),
 ];
 
 fn repo_root() -> PathBuf {
