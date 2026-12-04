@@ -38,7 +38,10 @@ examples/esp32s3-hcsr04-minimal/ci/build-firmware.sh
 ```
 
 The build starts clean, fixes the build timestamp, normalizes source paths and
-omits debug information while retaining symbols needed by the simulator.
+omits debug information while retaining symbols needed by the simulator. CI
+rebuilds with the pinned toolchain and byte-compares both artifacts and the
+manifest against the committed fixture. Run the same check locally with
+`examples/esp32s3-hcsr04-minimal/ci/verify-rebuild.sh`.
 
 The sensor placement explicitly sets 240 MHz, matching the firmware's clock;
 this regression does not test propagation of the system clock to devices.
@@ -48,7 +51,7 @@ image so a host environment override cannot change the dependency.
 The positive test checks that a 90 cm stimulus was applied and parses the
 firmware's timestamped UART measurements within 1 cm: the 25 cm reading must
 precede the stimulus and the 90 cm reading must follow it. The negative control
-asserts the firmware's `SONAR_TIMEOUT` line when
+requires multiple `SONAR_TIMEOUT` lines and no `SONAR_CM` output when
 the sensor's TRIG is miswired. This is regression evidence for the simulator's
 generic HC-SR04 attachment and GPIO timing path; it does not measure a physical
 sensor or establish real-board distance accuracy.
