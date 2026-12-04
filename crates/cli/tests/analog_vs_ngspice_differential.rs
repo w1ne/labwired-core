@@ -1011,8 +1011,8 @@ const DIFFERENTIALS: &[Differential] = &[
         name: "delayed frequency-modulated sine into an RC",
         // `SFFM(vo va fc mdi fm td phasem phasec)`: the source holds 0 V for
         // 200 us. The signal and the carrier both start at 180 degrees, so
-        // the waveform leaves 0 V without a step (the solver then needs no
-        // breakpoint that ngspice does not set). A dropped delay starts the
+        // the waveform leaves 0 V without a step (the in-core corner at `td`,
+        // which ngspice does not set, then changes nothing). A dropped delay starts the
         // sweep 200 us early; a dropped phase inverts the carrier or the
         // sweep.
         deck: "* delayed SFFM into a 10 us RC: SFFM + R + C\n\
@@ -1194,21 +1194,30 @@ fn deck_for_ngspice(deck: &str, major: Option<u32>) -> String {
             // Any spelling `uses_ngspice43_source_form` finds: any case, a
             // space before `(`, commas between values. ASCII upper-casing
             // keeps the byte offsets.
+            // The first `SFFM` can be part of the source name (`Vsffm`), so
+            // every match is tried. Comment lines stay as they are.
             let upper = line.to_ascii_uppercase();
-            let open = upper.find("SFFM").and_then(|at| {
-                let rest = &upper[at + 4..];
-                rest.trim_start()
-                    .starts_with('(')
-                    .then(|| at + 4 + rest.len() - rest.trim_start().len())
-            });
+            let open = upper
+                .match_indices("SFFM")
+                .filter(|_| !line.trim_start().starts_with('*'))
+                .find_map(|(at, _)| {
+                    let rest = &upper[at + 4..];
+                    rest.trim_start()
+                        .starts_with('(')
+                        .then(|| at + 4 + rest.len() - rest.trim_start().len())
+                });
             let Some(open) = open else {
                 return format!("{line}\n");
             };
-            let close = open + line[open..].find(')').expect("SFFM( has its `)`");
+            let close = open
+                + line[open..]
+                    .find(')')
+                    .expect("SFFM( has its `)` on the same line");
             let mut args: Vec<&str> = line[open + 1..close]
                 .split([',', ' ', '\t'])
                 .filter(|arg| !arg.is_empty())
                 .collect();
+            assert!(args.len() >= 5, "SFFM needs five values: {line}");
             args.swap(2, 4);
             let (head, tail) = (&line[..=open], &line[close..]);
             format!("{head}{}{tail}\n", args.join(" "))
@@ -1229,6 +1238,10 @@ fn ngspice_43_to_45_get_the_sffm_carrier_and_signal_swapped() {
     assert_eq!(
         deck_for_ngspice("V1 a 0 sffm (0, 2, 2k, 3, 250)\n", Some(45)),
         "V1 a 0 sffm (0 2 250 3 2k)\n"
+    );
+    assert_eq!(
+        deck_for_ngspice("* SFFM (fm)\nVsffm a 0 SFFM(0 2 2k 3 250)\n", Some(45)),
+        "* SFFM (fm)\nVsffm a 0 SFFM(0 2 250 3 2k)\n"
     );
 }
 
