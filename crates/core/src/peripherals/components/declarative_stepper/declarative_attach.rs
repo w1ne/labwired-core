@@ -63,12 +63,6 @@ impl DeclarativeStepperKit {
             .map(str::to_owned)
             .or(s.max_limit_pin);
         ensure!(
-            [s.steps_per_rev, s.full_steps_per_rev, s.microsteps]
-                .iter()
-                .all(|v| v.is_finite() && *v > 0.0),
-            "stepper calibration must be finite and positive"
-        );
-        ensure!(
             matches!(s.sequence.as_str(), "half" | "full" | "wave"),
             "unknown stepper sequence '{}'",
             s.sequence
@@ -103,15 +97,24 @@ impl PeripheralKit for DeclarativeStepperKit {
                 .get(role)
                 .and_then(|p| p.scalar())
         };
-        let label =
+        let coil_label =
             |role: &str, alt: &str| binding(role).and_then(|key| ctx.config_gpio_label(key, alt));
+        let step_label = |role: &str, alt: &str| {
+            binding(role).and_then(|key| ctx.config_str(key).or_else(|| ctx.config_str(alt)))
+        };
         let coils = ["coil_1", "coil_2", "coil_3", "coil_4"];
         let alts = ["IN1", "IN2", "IN3", "IN4"];
         let coil_bound = coils
             .iter()
             .zip(alts)
-            .any(|(role, alt)| label(role, alt).is_some());
-        let step_mode = label("step", "STEP").is_some() || label("dir", "DIR").is_some();
+            .any(|(role, alt)| coil_label(role, alt).is_some());
+        let step_mode = step_label("step", "STEP").is_some() || step_label("dir", "DIR").is_some();
+        // Explicit mode accepts only the strings "coil" and "step_dir".
+        ensure!(
+            !ctx.ext.config.contains_key("mode") || ctx.config_str("mode").is_some(),
+            "stepper '{}' config mode must be 'coil' or 'step_dir'",
+            ctx.device_id()
+        );
         let family = ctx.config_str("mode").or_else(|| {
             crate::peripherals::kit::registry::alias_param_default(ctx.device_type(), "mode")
         });
@@ -119,7 +122,11 @@ impl PeripheralKit for DeclarativeStepperKit {
             Some("coil") => true,
             Some("step_dir") => false,
             Some(other) => {
-                anyhow::bail!("stepper '{}' has unknown mode '{}'", ctx.device_id(), other)
+                anyhow::bail!(
+                    "stepper '{}' has unknown mode '{}'; expected 'coil' or 'step_dir'",
+                    ctx.device_id(),
+                    other
+                )
             }
             None if coil_bound && step_mode => anyhow::bail!(
                 "stepper '{}' has conflicting coil and step/dir pins",
@@ -132,6 +139,15 @@ impl PeripheralKit for DeclarativeStepperKit {
                 ctx.device_id()
             ),
         };
+        let calibration: &[f64] = if coil_mode {
+            std::slice::from_ref(&spec.steps_per_rev)
+        } else {
+            &[spec.full_steps_per_rev, spec.microsteps]
+        };
+        ensure!(
+            calibration.iter().all(|v| v.is_finite() && *v > 0.0),
+            "stepper calibration must be finite and positive"
+        );
         if !coil_mode {
             ensure!(
                 spec.min_steps
@@ -158,7 +174,7 @@ impl PeripheralKit for DeclarativeStepperKit {
                 .enumerate()
                 .map(|(i, (role, alt))| {
                     Some(
-                        label(role, alt)
+                        coil_label(role, alt)
                             .map(str::to_owned)
                             .unwrap_or_else(|| format!("GPIO{}", 16 + i)),
                     )
@@ -166,9 +182,9 @@ impl PeripheralKit for DeclarativeStepperKit {
                 .collect()
         } else {
             vec![
-                Some(label("step", "STEP").unwrap_or("GPIO16").into()),
-                Some(label("dir", "DIR").unwrap_or("GPIO17").into()),
-                label("enable", "EN").map(str::to_owned),
+                Some(step_label("step", "STEP").unwrap_or("GPIO16").into()),
+                Some(step_label("dir", "DIR").unwrap_or("GPIO17").into()),
+                step_label("enable", "EN").map(str::to_owned),
             ]
         };
         let parsed: Vec<Option<u8>> = if coil_mode {
@@ -177,28 +193,27 @@ impl PeripheralKit for DeclarativeStepperKit {
                 .zip(alts)
                 .enumerate()
                 .map(|(i, (role, alt))| {
-                    let key = binding(role).context("missing coil pin binding")?;
-                    ctx.config_gpio_pin(key, alt, &format!("GPIO{}", 16 + i))
-                        .map(Some)
+                    let default = format!("GPIO{}", 16 + i);
+                    match binding(role) {
+                        Some(key) => ctx.config_gpio_pin(key, alt, &default).map(Some),
+                        None => ctx.parse_gpio_pin(&default).map(Some).with_context(|| {
+                            format!(
+                                "stepper '{}' default pin '{}' is not a parseable GPIO pad label",
+                                ctx.device_id(),
+                                default
+                            )
+                        }),
+                    }
                 })
                 .collect::<Result<_>>()?
         } else {
-            [
-                ("step", "STEP", "GPIO16"),
-                ("dir", "DIR", "GPIO17"),
-                ("enable", "EN", ""),
-            ]
-            .iter()
-            .enumerate()
-            .map(|(i, (role, alt, default))| {
-                if labels[i].is_none() {
-                    return Ok(None);
-                }
-                let key = binding(role).context("missing step/dir pin binding")?;
-                // Off-MCU labels may still be resolved by the STEP/DIR pad watch.
-                Ok(ctx.config_gpio_pin(key, alt, default).ok())
-            })
-            .collect::<Result<_>>()?
+            labels
+                .iter()
+                .map(|label| {
+                    // Off-MCU labels may still be resolved by the STEP/DIR pad watch.
+                    label.as_deref().and_then(|label| ctx.parse_gpio_pin(label))
+                })
+                .collect()
         };
         let native = labels
             .iter()
