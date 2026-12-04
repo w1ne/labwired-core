@@ -566,6 +566,17 @@ pub trait UartStreamHost {
     /// seams should use `try_attach_stream_device` instead.
     fn attach_stream_device(&mut self, dev: Box<dyn UartStreamDevice>);
 
+    /// Wire an RS-485 transceiver (`uart_transceiver` primitive) between this
+    /// UART and its stream peers. The default refuses: only a model that gates
+    /// its TX and peer RX through [`crate::peripherals::rs485::Rs485Gate`] can
+    /// honour DE and /RE.
+    fn try_set_rs485_gate(
+        &mut self,
+        _gate: crate::peripherals::rs485::Rs485Gate,
+    ) -> Result<(), String> {
+        Err("this UART model has no RS-485 transceiver gate".into())
+    }
+
     /// Stop mirroring TX to the console/capture sink. A cross-linked UART
     /// carries raw protocol octets, not console text, and letting those into
     /// the serial monitor floods it with binary that looks identical on both

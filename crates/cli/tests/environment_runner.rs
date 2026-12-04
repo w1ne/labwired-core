@@ -1709,6 +1709,58 @@ assertions:
 }
 
 #[test]
+fn environment_runner_reports_the_value_a_memory_assertion_read() {
+    // A world prints no "expected/got" line: result.json carries what each
+    // node's memory held, as `evidence.observed`, pass or fail.
+    let dir = unique_dir("memory-evidence");
+    let (_environment, _firmware, _system) = write_two_node_environment(&dir);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: "two-node.yaml"
+limits:
+  max_steps: 100
+assertions:
+  - memory_value:
+      node: alpha
+      address: 0x20000000
+      expected_value: 0
+      size: 8
+      mask: 0xff
+  - memory_value:
+      node: beta
+      address: 0x20000000
+      expected_value: 0x5a
+      size: 8
+      mask: 0xff
+  - memory_value:
+      node: beta
+      address: 0xfffffff0
+      expected_value: 0
+      size: 32
+"#,
+        &[],
+    );
+
+    assert_eq!(output.status.code(), Some(1));
+    let result: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("artifacts").join("result.json"))
+            .expect("read result.json"),
+    )
+    .expect("parse result.json");
+    let assertions = result["assertions"].as_array().expect("assertions");
+    assert_eq!(assertions[0]["passed"], true);
+    assert_eq!(assertions[0]["evidence"]["type"], "memory_value");
+    assert_eq!(assertions[0]["evidence"]["observed"], 0);
+    assert_eq!(assertions[1]["passed"], false);
+    assert_eq!(assertions[1]["evidence"]["observed"], 0);
+    assert_eq!(assertions[2]["passed"], false);
+    assert!(assertions[2]["evidence"]["observed"].is_null());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn environment_runner_rejects_explicit_default_trace_max() {
     let dir = unique_dir("explicit-trace-max");
     let (_environment, _firmware, _system) = write_two_node_environment(&dir);
