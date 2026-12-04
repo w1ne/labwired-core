@@ -471,6 +471,11 @@ pub(crate) enum AssertionEvidence {
         limit: u64,
         method: String,
     },
+    /// The value an environment-world `memory_value` assertion read from its
+    /// node (before the mask), or `None` when the address could not be read.
+    /// A world prints no per-assertion "expected/got" line, so this is where
+    /// a failing assertion says what the memory held.
+    MemoryValue { observed: Option<u64> },
 }
 
 #[derive(Debug, Serialize, Deserialize)]

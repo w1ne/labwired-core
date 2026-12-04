@@ -3104,6 +3104,14 @@ impl UartStreamHost for Uart {
         self.attach_stream(dev);
     }
 
+    fn try_set_rs485_gate(
+        &mut self,
+        gate: crate::peripherals::rs485::Rs485Gate,
+    ) -> Result<(), String> {
+        self.set_rs485_gate(gate);
+        Ok(())
+    }
+
     fn detach_console_sink(&mut self) {
         self.set_sink(None, false);
     }
