@@ -637,10 +637,9 @@ jobs:
       # exactly the silence that hid it.
       #
       # `--no-fail-fast` so one red target does not hide the other four.
-      # `riscv_jit_combined_bench` and `riscv_jit_c3_oled_differential` are
-      # excluded: every test in them is `#[ignore]`d (a micro-benchmark and a
-      # ~30M-step release-only differential), so a step naming them would report
-      # a green tick for zero executed tests.
+      # `riscv_jit_combined_bench` is ignored. The OLED firmware differential is
+      # ignored too, while its controller routing control runs in core-ci with
+      # jit,event-scheduler; neither belongs in this jit-framework lane.
       #
       # The frontend now compiles blocks again (root-caused: the ESP32 XIP
       # perf floor `MIN_PROFITABLE_BLOCK_INSTRS` was a hardcoded blanket

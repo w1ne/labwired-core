@@ -25,7 +25,6 @@ drv2605.rs
 dvp_sensor.rs
 esp32c3_esp_at.rs
 gpio_schedule.rs
-h_bridge_motor.rs
 i2c_factory.rs
 i80_panel.rs
 ili9341_parallel.rs
@@ -52,7 +51,6 @@ shm_i2c.rs
 sps30.rs
 st7735_color.rs
 st7920.rs
-step_dir_motor.rs
 supply.rs
 supply_domain.rs
 supply_domain/spi.rs
@@ -60,5 +58,4 @@ tca9548a.rs
 tcs3200.rs
 tiol112.rs
 tm1637_trace.rs
-unipolar_stepper.rs
 ydlidar.rs

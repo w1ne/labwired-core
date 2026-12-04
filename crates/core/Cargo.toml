@@ -450,6 +450,10 @@ required-features = ["jit", "jit-framework"]
 name = "riscv_jit_c3_oled_differential"
 required-features = ["event-scheduler", "jit"]
 
+[[test]]
+name = "esp32c3_oled_firmware_route"
+required-features = ["event-scheduler"]
+
 # #![cfg(all(feature = "jit-framework", feature = "jit"))]
 [[test]]
 name = "riscv_jit_combined_bench"

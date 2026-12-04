@@ -364,6 +364,15 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
     if pack.r#type.trim().is_empty() {
         anyhow::bail!("part pack {origin} has an empty `type:`");
     }
+    for reg in pack
+        .behavior
+        .i2c
+        .iter()
+        .flat_map(|s| &s.registers)
+        .chain(pack.behavior.spi.iter().flat_map(|s| &s.registers))
+    {
+        reg.validate_crc()?;
+    }
     if let Some(power) = &pack.behavior.power {
         power
             .validate()
@@ -753,7 +762,7 @@ pub struct I2cSpec {
     #[serde(default)]
     pub crc8: Option<Crc8Spec>,
     /// Pointer-addressable registers. Present ⇒ this is a register device.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_registers")]
     pub registers: Vec<RegisterSpec>,
     /// Command set. Present ⇒ this is a command device.
     #[serde(default)]
@@ -1376,7 +1385,7 @@ pub struct SpiSpec {
     #[serde(default)]
     pub framing: SpiFraming,
     /// Register map addressed by the command byte.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_registers")]
     pub registers: Vec<RegisterSpec>,
     /// **Flat RAM behind the declared map.** Present ⇒ every command-byte
     /// address that no [`registers`](Self::registers) entry covers is one byte
@@ -1740,6 +1749,9 @@ pub struct RegisterSpec {
     /// MAX31855 whose 32-bit frame packs temperature + status sub-fields.
     #[serde(default)]
     pub fields: Vec<FieldSpec>,
+    /// Optional checksum embedded in the assembled word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crc: Option<RegisterCrcSpec>,
     /// Register bank this register decodes in, for a device that declares
     /// [`I2cSpec::page_register`]. Absent ⇒ the register decodes in EVERY bank
     /// (the flat core map). Present ⇒ it decodes only while the bank select
@@ -1873,6 +1885,79 @@ pub struct RegisterSpec {
     /// DS3231 model used, so the port reproduces its transcript.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calendar: Option<CalendarField>,
+}
+
+/// MSB-first checksum embedded in a register word (e.g. 7 bits above 17 data bits).
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct RegisterCrcSpec {
+    pub width: u32,
+    pub poly: u32,
+    pub init: u32,
+    pub shift: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_bits: Option<u32>,
+}
+
+impl RegisterSpec {
+    /// Check the checksum parameters against this register's u32 word.
+    pub fn validate_crc(&self) -> Result<()> {
+        let Some(c) = self.crc else { return Ok(()) };
+        anyhow::ensure!(
+            (1..=8).contains(&c.width),
+            "register {:#x} crc width {} must be in 1..=8",
+            self.addr,
+            c.width
+        );
+        anyhow::ensure!(
+            self.width <= 4,
+            "register {:#x} width {} bytes exceeds the 4-byte word",
+            self.addr,
+            self.width
+        );
+        anyhow::ensure!(
+            u64::from(c.shift) + u64::from(c.width) <= u64::from(self.width) * 8,
+            "register {:#x} crc shift {} + width {} exceeds register width {} bits",
+            self.addr,
+            c.shift,
+            c.width,
+            u32::from(self.width) * 8
+        );
+        let over = c.over_bits.unwrap_or(c.shift);
+        anyhow::ensure!(
+            over <= c.shift,
+            "register {:#x} crc over_bits {} exceeds shift {}",
+            self.addr,
+            over,
+            c.shift
+        );
+        let limit = 1u32 << c.width;
+        anyhow::ensure!(
+            c.poly < limit,
+            "register {:#x} crc poly {} must be less than {}",
+            self.addr,
+            c.poly,
+            limit
+        );
+        anyhow::ensure!(
+            c.init < limit,
+            "register {:#x} crc init {} must be less than {}",
+            self.addr,
+            c.init,
+            limit
+        );
+        Ok(())
+    }
+}
+
+fn de_registers<'de, D>(de: D) -> std::result::Result<Vec<RegisterSpec>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let registers = Vec::<RegisterSpec>::deserialize(de)?;
+    for reg in &registers {
+        reg.validate_crc().map_err(serde::de::Error::custom)?;
+    }
+    Ok(registers)
 }
 
 /// One field of a civil calendar instant (see [`RegisterSpec::calendar`]).
@@ -2678,6 +2763,12 @@ pub struct DeviceBehavior {
     /// other primitive.
     #[serde(default)]
     pub analog_mux: Option<AnalogMuxSpec>,
+    /// Descriptor-defined modes and pin roles for a bridge primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h_bridge: Option<serde_yaml::Value>,
+    /// Configuration for the generic stepper primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stepper: Option<StepperSpec>,
     /// For the `part_group` primitive: the analog sources and GPIO contacts
     /// that share one public component (see [`PartGroupEntry`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3378,6 +3469,43 @@ pub struct PartGroupEntry {
 pub struct AnalogMap {
     pub from: [f64; 2],
     pub to: [f64; 2],
+}
+
+/// Calibration and controls shared by the generic stepper modes.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct StepperSpec {
+    /// `half` alternates one and two coils; `full` uses paired coils and
+    /// `wave` energizes one coil at a time.
+    pub sequence: String,
+    pub steps_per_rev: f64,
+    pub full_steps_per_rev: f64,
+    pub microsteps: f64,
+    pub enable_active_low: bool,
+    pub initial_steps: i64,
+    pub min_steps: Option<i64>,
+    pub max_steps: Option<i64>,
+    pub limit_active_high: bool,
+    pub min_limit_pin: Option<String>,
+    pub max_limit_pin: Option<String>,
+}
+
+impl Default for StepperSpec {
+    fn default() -> Self {
+        Self {
+            sequence: "half".into(),
+            steps_per_rev: 2048.0,
+            full_steps_per_rev: 200.0,
+            microsteps: 1.0,
+            enable_active_low: true,
+            initial_steps: 0,
+            min_steps: None,
+            max_steps: None,
+            limit_active_high: false,
+            min_limit_pin: None,
+            max_limit_pin: None,
+        }
+    }
 }
 
 /// The `analog_mux` primitive: a 74HC4051-class analog multiplexer.
@@ -4903,5 +5031,55 @@ behavior:
         crate::compile_rules(&rules).unwrap();
         let value = serde_yaml::to_value(&rules).unwrap();
         assert_eq!(value[0]["min_hold_us"].as_u64(), Some(1000));
+    }
+}
+
+#[cfg(test)]
+mod register_crc_tests {
+    use super::*;
+
+    #[test]
+    fn register_crc_validation_and_serde() {
+        let cases = [
+            ("width: 0, poly: 0, init: 0, shift: 0", "width 0"),
+            ("width: 9, poly: 0, init: 0, shift: 0", "width 9"),
+            ("width: 7, poly: 9, init: 0, shift: 18", "shift 18"),
+            (
+                "width: 7, poly: 9, init: 0, shift: 4294967295",
+                "shift 4294967295",
+            ),
+            (
+                "width: 7, poly: 9, init: 0, shift: 17, over_bits: 18",
+                "over_bits 18",
+            ),
+            ("width: 7, poly: 128, init: 0, shift: 17", "poly 128"),
+            ("width: 7, poly: 9, init: 128, shift: 17", "init 128"),
+        ];
+        for (crc, expected) in cases {
+            for prefix in ["default_address: 65\n", ""] {
+                let yaml = format!("{prefix}registers:\n  - {{name: VALUE, addr: 0x30, width: 3, endian: be, access: r, crc: {{{crc}}}}}\n");
+                let err = if prefix.is_empty() {
+                    serde_yaml::from_str::<SpiSpec>(&yaml).unwrap_err()
+                } else {
+                    serde_yaml::from_str::<I2cSpec>(&yaml).unwrap_err()
+                };
+                let message = err.to_string();
+                assert!(
+                    message.contains("0x30") && message.contains(expected),
+                    "{message}"
+                );
+            }
+        }
+        let yaml = "registers:\n  - {name: VALUE, addr: 0x30, width: 3, endian: be, access: r, crc: {width: 7, poly: 9, init: 127, shift: 17}}\n";
+        let spec: SpiSpec = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(spec.registers[0].crc.unwrap().over_bits, None);
+        let roundtrip: SpiSpec =
+            serde_yaml::from_str(&serde_yaml::to_string(&spec).unwrap()).unwrap();
+        assert_eq!(roundtrip.registers[0].crc, spec.registers[0].crc);
+        let too_wide = yaml.replace("width: 3", "width: 5");
+        let err = serde_yaml::from_str::<SpiSpec>(&too_wide)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("0x30") && err.contains("width 5"), "{err}");
     }
 }

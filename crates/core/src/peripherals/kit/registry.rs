@@ -156,9 +156,7 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     // GPIO-group actuators migrated off from_config residual arms.
     &components::servo::SERVO_KIT,
     &components::declarative_led_strip::WS2812_KIT,
-    &components::step_dir_motor::STEP_DIR_MOTOR_KIT,
-    &components::h_bridge_motor::H_BRIDGE_MOTOR_KIT,
-    &components::unipolar_stepper::UNIPOLAR_STEPPER_KIT,
+    &components::declarative_stepper::STEPPER_KIT,
     // Host-side CAN tools (were residual from_config arms).
     // ams-OSRAM TCS3200 programmable color light-to-frequency converter.
     &components::tcs3200::TCS3200_KIT,
@@ -265,11 +263,13 @@ const TYPE_ALIASES: &[(&str, &str)] = &[
     ("mg90s", "servo"),
     // WS2812 synonym for neopixel kit.
     ("ws2812", "neopixel"),
-    // STEP/DIR driver family.
-    ("drv8825", "a4988"),
-    ("tmc2209", "a4988"),
-    // Bipolar NEMA17 plant behind an A4988-class driver (same StepDirMotor).
-    ("nema17", "a4988"),
+    // Stepper family aliases share a generic pin-driven primitive.
+    ("a4988", "stepper"),
+    ("drv8825", "stepper"),
+    ("tmc2209", "stepper"),
+    ("nema17", "stepper"),
+    ("uln2003", "stepper"),
+    ("stepper-28byj48", "stepper"),
     // H-bridge family.
     ("tb6612", "l298n"),
     ("l293d", "l298n"),
@@ -284,11 +284,26 @@ const TYPE_ALIASES: &[(&str, &str)] = &[
     // 240x240 glass on the same ST7789 kit as the 170x320 catalog module;
     // crop comes from twin config (col_offset/row_offset/cols/rows).
     ("st7789-240x240", "st7789-170x320"),
-    // Unipolar stepper.
-    ("stepper-28byj48", "uln2003"),
     // CAN diagnostic one-shot injector alias.
     ("uds-diagnostic-tester", "can-diagnostic-tester"),
 ];
+
+/// Calibration defaults for aliases; explicit placement values take precedence.
+const ALIAS_PARAM_DEFAULTS: &[(&str, &str, &str)] = &[
+    ("tmc2209", "microsteps", "16"),
+    ("a4988", "mode", "step_dir"),
+    ("drv8825", "mode", "step_dir"),
+    ("tmc2209", "mode", "step_dir"),
+    ("nema17", "mode", "step_dir"),
+    ("uln2003", "mode", "coil"),
+    ("stepper-28byj48", "mode", "coil"),
+];
+pub(crate) fn alias_param_default(alias: &str, key: &str) -> Option<&'static str> {
+    ALIAS_PARAM_DEFAULTS
+        .iter()
+        .find(|(a, k, _)| *a == alias && *k == key)
+        .map(|(_, _, v)| *v)
+}
 
 /// Resolve a `device_type` spelling to its canonical form.
 ///
