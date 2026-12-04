@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: MIT
+//! Descriptor-driven bridge pin binding and pad sampling.
+use super::HBridge;
+use crate::peripherals::kit::AttachCtx;
+use anyhow::{anyhow, ensure, Result};
+use labwired_config::DeviceDescriptor;
+use serde::Deserialize;
+use std::sync::Arc;
+
+#[derive(Deserialize)]
+struct Spec {
+    device_output_prefix: String,
+    absent_enable_high: bool,
+    modes: Vec<Mode>,
+}
+#[derive(Deserialize)]
+struct Mode {
+    #[serde(default)]
+    types: Vec<String>,
+    #[serde(default)]
+    trigger_keys: Vec<String>,
+    #[serde(default)]
+    pad_fallback: bool,
+    channels: Vec<Channel>,
+}
+#[derive(Deserialize)]
+struct Channel {
+    suffix: String,
+    #[serde(default)]
+    trigger_keys: Vec<String>,
+    controls: Vec<Control>,
+}
+#[derive(Deserialize)]
+struct Control {
+    keys: Vec<String>,
+    default: Option<String>,
+    fallback_id: Option<u8>,
+}
+fn spec(desc: &DeviceDescriptor) -> Result<Spec> {
+    let value = desc
+        .behavior
+        .h_bridge
+        .clone()
+        .ok_or_else(|| anyhow!("h_bridge requires behavior.h_bridge"))?;
+    let spec: Spec = serde_yaml::from_value(value)?;
+    ensure!(
+        !spec.device_output_prefix.is_empty() && !spec.modes.is_empty(),
+        "h_bridge requires a reference prefix and modes"
+    );
+    for mode in &spec.modes {
+        ensure!(!mode.channels.is_empty(), "h_bridge mode requires channels");
+        for channel in &mode.channels {
+            ensure!(
+                (2..=4).contains(&channel.controls.len())
+                    && channel.controls.iter().all(|c| !c.keys.is_empty())
+                    && channel.controls[..2].iter().all(|c| c.default.is_some()),
+                "h_bridge channel requires two defaulted inputs and up to two enables"
+            );
+        }
+    }
+    Ok(spec)
+}
+pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
+    spec(desc).map(|_| ())
+}
+
+const DEVICE_OUTPUT_PREFIX: &str = "device-output://";
+fn parse_reference(label: &str, prefix: &str) -> Option<(String, String)> {
+    let (device, role) = label.strip_prefix(prefix)?.rsplit_once('/')?;
+    if device.is_empty() || role.is_empty() {
+        return None;
+    }
+    Some((device.to_string(), role.to_string()))
+}
+pub(crate) fn parse_device_output_ref(label: &str) -> Option<(String, String)> {
+    parse_reference(label, DEVICE_OUTPUT_PREFIX)
+}
+
+pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result<()> {
+    let spec = spec(desc)?;
+    let mode = spec
+        .modes
+        .iter()
+        .find(|mode| {
+            mode.types.iter().any(|t| t == ctx.device_type())
+                || mode
+                    .trigger_keys
+                    .iter()
+                    .any(|k| ctx.ext.config.contains_key(k))
+        })
+        .or_else(|| {
+            spec.modes
+                .iter()
+                .find(|m| m.types.is_empty() && m.trigger_keys.is_empty())
+        })
+        .ok_or_else(|| anyhow!("h_bridge '{}' has no matching mode", ctx.device_id()))?;
+    for channel in &mode.channels {
+        if !channel.trigger_keys.is_empty()
+            && !channel
+                .trigger_keys
+                .iter()
+                .any(|k| ctx.ext.config.contains_key(k))
+        {
+            continue;
+        }
+        let labels: Vec<Option<String>> = channel
+            .controls
+            .iter()
+            .map(|c| {
+                c.keys
+                    .iter()
+                    .find_map(|k| ctx.config_str(k))
+                    .map(str::to_owned)
+                    .or_else(|| c.default.clone())
+            })
+            .collect();
+        let mut labels = labels;
+        labels.resize(4, None);
+        let refs: Vec<_> = labels
+            .iter()
+            .map(|l| {
+                l.as_deref()
+                    .and_then(|s| parse_reference(s, &spec.device_output_prefix))
+            })
+            .collect();
+        let native = labels.iter().zip(&refs).all(|(l, r)| {
+            l.is_none() || r.is_some() || l.as_deref().and_then(|s| ctx.parse_gpio_pin(s)).is_some()
+        });
+        if !native && !mode.pad_fallback {
+            let bad = labels
+                .iter()
+                .zip(&refs)
+                .find(|(l, r)| {
+                    l.is_some()
+                        && r.is_none()
+                        && l.as_deref().and_then(|s| ctx.parse_gpio_pin(s)).is_none()
+                })
+                .unwrap()
+                .0
+                .as_deref()
+                .unwrap();
+            return Err(anyhow!(
+                "{} '{}': control '{}' is neither a GPIO pad nor a {}<device>/<role> reference",
+                ctx.device_type(),
+                ctx.device_id(),
+                bad,
+                spec.device_output_prefix
+            ));
+        }
+        // Fallback indices follow the descriptor's control ordering, which may
+        // differ from electrical direction ordering.
+        let ids: Vec<Option<u8>> = labels
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                l.as_ref().map(|label| {
+                    if refs[i].is_some() {
+                        240 + i as u8
+                    } else if native {
+                        ctx.parse_gpio_pin(label).unwrap()
+                    } else {
+                        channel.controls[i].fallback_id.unwrap_or(i as u8)
+                    }
+                })
+            })
+            .collect();
+        let motor = Arc::new(
+            HBridge::new_with_enables(
+                format!("{}-{}", ctx.device_id(), channel.suffix),
+                ids[0].unwrap(),
+                ids[1].unwrap(),
+                ids[2],
+                ids[3],
+            )
+            .with_absent_enable_high(spec.absent_enable_high)
+            .with_declared_id(ctx.device_id())
+            .with_powered(super::super::supply::powered_from_config(ctx)),
+        );
+        let gpio = labels
+            .iter()
+            .zip(&refs)
+            .any(|(l, r)| l.is_some() && r.is_none());
+        let installed = native && gpio && ctx.install_gpio_observer(motor.clone());
+        if mode.pad_fallback && (!native || (gpio && !installed)) {
+            let mut pads = Vec::new();
+            let mut addrs = Vec::new();
+            for (i, label) in labels.iter().enumerate() {
+                let Some(label) = label else { continue };
+                if refs[i].is_some() {
+                    continue;
+                }
+                let id = ids[i].unwrap();
+                if let Some(high) = crate::bus::classify_logic_rail(label) {
+                    motor.on_gpio_edge(id, high, 0);
+                    continue;
+                }
+                let (addr, bit) = ctx.resolve_pin_odr(label).ok_or_else(|| {
+                    anyhow!(
+                        "{} '{}': control pin '{label}' is not a resolvable MCU pad",
+                        ctx.device_type(),
+                        ctx.device_id()
+                    )
+                })?;
+                pads.push((id, addr, bit, None));
+                if !addrs.contains(&addr) {
+                    addrs.push(addr);
+                }
+            }
+            let mut watch = BridgePadWatch {
+                id: ctx.device_id().to_string(),
+                motor: motor.clone(),
+                pads,
+                addrs,
+            };
+            crate::bus::BusResidentDevice::service(&mut watch, ctx.bus, 0);
+            ctx.bus.gpio_devices.push(Box::new(watch));
+        }
+        for (i, reference) in refs.into_iter().enumerate() {
+            if let Some((device, role)) = reference {
+                ctx.bind_device_output_observer(device, role, motor.clone(), ids[i].unwrap());
+            }
+        }
+        ctx.bus.observe_device(motor);
+    }
+    Ok(())
+}
+
+#[derive(Debug)]
+struct BridgePadWatch {
+    id: String,
+    motor: Arc<HBridge>,
+    pads: Vec<(u8, u64, u8, Option<bool>)>,
+    addrs: Vec<u64>,
+}
+impl crate::bus::BusResidentDevice for BridgePadWatch {
+    fn service(&mut self, pins: &mut dyn crate::bus::DevicePins, now: u64) {
+        for (id, addr, bit, previous) in &mut self.pads {
+            let high = pins.known_pad_bit(*addr, *bit).unwrap_or(false);
+            if *previous != Some(high) {
+                *previous = Some(high);
+                self.motor.on_gpio_edge(*id, high, now);
+            }
+        }
+    }
+    fn needs_per_cycle_service(&self) -> bool {
+        true
+    }
+    fn edge_service_addrs(&self) -> &[u64] {
+        &self.addrs
+    }
+    fn is_attached_device(&self) -> bool {
+        false
+    }
+    fn as_sim_input(&mut self) -> &mut dyn crate::sim_input::SimInput {
+        self
+    }
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+    fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+        self
+    }
+}
+impl crate::sim_input::SimInput for BridgePadWatch {
+    fn input_channels(&self) -> &[crate::sim_input::InputChannel] {
+        &[]
+    }
+    fn set_input(&mut self, key: &str, value: f64) -> Result<(), crate::sim_input::SimInputError> {
+        self.require_channel(key, value).map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reference_parser_requires_nonempty_device_and_role() {
+        assert_eq!(
+            parse_device_output_ref("device-output://bank/nested/P0"),
+            Some(("bank/nested".into(), "P0".into()))
+        );
+        for label in [
+            "device-output://",
+            "device-output:///P0",
+            "device-output://bank/",
+            "GPIO2",
+        ] {
+            assert_eq!(parse_device_output_ref(label), None);
+        }
+    }
+
+    #[test]
+    fn descriptor_drives_mode_and_electrical_role_order() {
+        let desc = DeviceDescriptor::embedded("l298n").unwrap().unwrap();
+        let spec = spec(&desc).unwrap();
+        let alternate = &spec.modes[0];
+        assert!(alternate.types.iter().any(|t| t == "ibt2"));
+        assert_eq!(alternate.channels[0].controls[0].keys[0], "rpwm_pin");
+        assert_eq!(alternate.channels[0].controls[1].keys[0], "lpwm_pin");
+        assert_eq!(alternate.channels[0].controls[0].fallback_id, Some(1));
+        assert_eq!(alternate.channels[0].controls[1].fallback_id, Some(0));
+        assert_eq!(
+            alternate.channels[0].controls[2].default.as_deref(),
+            Some("GND")
+        );
+        assert_eq!(
+            alternate.channels[0].controls[3].default.as_deref(),
+            Some("GND")
+        );
+        assert!(spec.absent_enable_high);
+    }
+}

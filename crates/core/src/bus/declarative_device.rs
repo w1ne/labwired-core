@@ -70,6 +70,9 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
     if desc.behavior.primitive == "onewire_device" {
         return crate::peripherals::components::declarative_onewire::validate_descriptor(desc);
     }
+    if desc.behavior.primitive == "h_bridge" {
+        return crate::peripherals::components::declarative_h_bridge::validate_descriptor(desc);
+    }
     Err(anyhow!(
         "declarative device '{}' names unknown primitive '{}'",
         desc.r#type,
@@ -91,6 +94,10 @@ impl SystemBus {
             validate_descriptor(desc)?;
         }
         match desc.behavior.primitive.as_str() {
+            "h_bridge" => crate::peripherals::components::declarative_h_bridge::attach(
+                &mut crate::peripherals::kit::AttachCtx::new(self, ext),
+                desc,
+            ),
             "gpio_device" => self.attach_gpio_device(ext, desc, None),
             "logic_gate" => self.attach_logic_gate(ext, desc),
             "segment_display" => self.attach_segment_display(ext, desc),

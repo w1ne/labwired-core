@@ -2678,6 +2678,9 @@ pub struct DeviceBehavior {
     /// other primitive.
     #[serde(default)]
     pub analog_mux: Option<AnalogMuxSpec>,
+    /// Descriptor-defined modes and pin roles for a bridge primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h_bridge: Option<serde_yaml::Value>,
     /// Configuration for the generic stepper primitive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stepper: Option<StepperSpec>,
