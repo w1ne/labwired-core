@@ -1314,11 +1314,11 @@ C1 out 0 100n $ dollar comment
         }
     }
 
-    /// `SFFM` follows the ngspice-43 five-value formula, including the 0 V
+    /// `SFFM` follows the ngspice-46 order and formula, including the 0 V
     /// start; the forms the engine cannot reproduce are refused.
     #[test]
     fn an_sffm_source_follows_the_spice_formula() {
-        let circuit = parse_netlist("Vfm a 0 SFFM(0.5 2 1k 3 10k)\n").expect("SFFM parses");
+        let circuit = parse_netlist("Vfm a 0 SFFM(0.5 2 10k 3 1k)\n").expect("SFFM parses");
         let wave = &circuit.voltage_sources[0].wave;
         assert_eq!(circuit.voltage_sources[0].dc, 0.0, "SFFM starts at 0 V");
         assert_eq!(wave.at(-1e-6), 0.0);
@@ -1329,9 +1329,29 @@ C1 out 0 100n $ dollar comment
         }
         assert!(!wave.has_corner_between(0.0, 1.0));
 
+        // `td`, then `phasem` and `phasec` in degrees, as ngspice-46 reads
+        // them: the source holds 0 until `td`.
+        let circuit =
+            parse_netlist("Vfm a 0 SFFM(0.5 2 10k 3 1k 100u 90 -30)\n").expect("SFFM parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(circuit.voltage_sources[0].dc, 0.0);
+        assert_eq!(wave.at(100e-6), 0.0);
+        for t in [113e-6, 350e-6, 877e-6] {
+            let t0 = t - 100e-6;
+            let (phasem, phasec) = (90f64.to_radians(), (-30f64).to_radians());
+            let expected = 0.5
+                + 2.0 * (tau * 10e3 * t0 + phasec + 3.0 * (tau * 1e3 * t0 + phasem).sin()).sin();
+            assert!((wave.at(t) - expected).abs() < 1e-12, "{t}: {}", wave.at(t));
+        }
+        assert!(wave.has_corner_between(50e-6, 100e-6));
+        assert!(!wave.has_corner_between(100e-6, 1.0));
+
         for (deck, needle) in [
-            ("V1 a 0 SFFM(0 1 1k 2)\n", "all five values"),
-            ("V1 a 0 SFFM(0 1 100 2 1k 0)\n", "delay and phase"),
+            ("V1 a 0 SFFM(0 1 1k 2)\n", "at least the first five values"),
+            (
+                "V1 a 0 SFFM(0 1 1k 2 100 0 0 0 1)\n",
+                "at least the first five values",
+            ),
             ("V1 a 0 SFFM(0 1 0 2 100)\n", "frequencies must be positive"),
             (
                 "V1 a 0 SFFM(0 1 1k 2 -100)\n",
@@ -1349,7 +1369,7 @@ C1 out 0 100n $ dollar comment
         }
     }
 
-    /// `AM` follows the ngspice-43 five-value formula, including the 0 V
+    /// `AM` follows the ngspice-43 order and formula, including the 0 V
     /// start; the forms the engine cannot reproduce are refused.
     #[test]
     fn an_am_source_follows_the_spice_formula() {
@@ -1364,9 +1384,28 @@ C1 out 0 100n $ dollar comment
         }
         assert!(!wave.has_corner_between(0.0, 1.0));
 
+        let circuit =
+            parse_netlist("Vam a 0 AM(0.5 1 0.4 1k 10k 100u 45 180)\n").expect("AM parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(wave.at(100e-6), 0.0);
+        for t in [113e-6, 350e-6, 877e-6] {
+            let t0 = t - 100e-6;
+            let (phasem, phasec) = (45f64.to_radians(), 180f64.to_radians());
+            let expected = 0.5
+                + (1.0 + 0.4 * (tau * 1e3 * t0 + phasem).sin()) * (tau * 10e3 * t0 + phasec).sin();
+            assert!((wave.at(t) - expected).abs() < 1e-12, "{t}: {}", wave.at(t));
+        }
+        assert!(wave.has_corner_between(50e-6, 100e-6));
+
         for (deck, needle) in [
-            ("V1 a 0 AM(1 0.5 100 1k)\n", "all five values"),
-            ("V1 a 0 AM(1 0.5 0.2 100 1k 0)\n", "delay and phase"),
+            (
+                "V1 a 0 AM(1 0.5 100 1k)\n",
+                "at least the first five values",
+            ),
+            (
+                "V1 a 0 AM(1 0.5 0.2 100 1k 0 0 0 1)\n",
+                "at least the first five values",
+            ),
             (
                 "V1 a 0 AM(1 0.5 0.2 0 1k)\n",
                 "frequencies must be positive",

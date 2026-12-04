@@ -973,12 +973,12 @@ const DIFFERENTIALS: &[Differential] = &[
     Differential {
         name: "frequency-modulated sine into an RC",
         // A 2 kHz carrier swept by a 250 Hz signal with index 3, in the
-        // ngspice-43 order `SFFM(vo va fm mdi fc)`; the RC
-        // passes the low instantaneous frequencies and cuts the high ones,
-        // so a dropped offset, a swapped carrier and signal, or an index
-        // applied to the wrong sine reshapes the envelope at `out`.
+        // ngspice-46 order `SFFM(vo va fc mdi fm)`; the RC passes the low
+        // instantaneous frequencies and cuts the high ones, so a dropped
+        // offset, a swapped carrier and signal, or an index applied to the
+        // wrong sine reshapes the envelope at `out`.
         deck: "* SFFM into a 10 us RC: SFFM + R + C\n\
-               Vin in 0 SFFM(0.5 2 250 3 2k)\n\
+               Vin in 0 SFFM(0.5 2 2k 3 250)\n\
                R1 in out 1k\n\
                C1 out 0 10n\n",
         node: "out",
@@ -1004,6 +1004,44 @@ const DIFFERENTIALS: &[Differential] = &[
         substeps: 10,
         samples: 800,
         full_scale: 3.0,
+        minimum_swing: 3.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "delayed frequency-modulated sine into an RC",
+        // `SFFM(vo va fc mdi fm td phasem phasec)`: the source holds 0 V for
+        // 200 us. The signal and the carrier both start at 180 degrees, so
+        // the waveform leaves 0 V without a step (the solver then needs no
+        // breakpoint that ngspice does not set). A dropped delay starts the
+        // sweep 200 us early; a dropped phase inverts the carrier or the
+        // sweep.
+        deck: "* delayed SFFM into a 10 us RC: SFFM + R + C\n\
+               Vin in 0 SFFM(0 2 2k 3 250 200u 180 180)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 2.0,
+        minimum_swing: 3.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "delayed amplitude-modulated sine into an RC",
+        // `AM(vo vmo vma fm fc td phasem phasec)`: as for the delayed SFFM
+        // row, 0 V for 200 us, and a carrier at 180 degrees leaves 0 V
+        // without a step. The signal starts at 60 degrees, so a dropped or
+        // swapped phase changes the envelope.
+        deck: "* delayed AM into a 10 us RC: AM + R + C\n\
+               Vin in 0 AM(0 1.5 1 250 2k 200u 60 180)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 2.5,
         minimum_swing: 3.0,
         nonlinear: false,
     },
@@ -1068,7 +1106,7 @@ fn ngspice_series(case: &Differential) -> Vec<f64> {
              wrdata {data} v({node})\n\
              .endc\n\
              .end\n",
-            deck = case.deck,
+            deck = deck_for_ngspice(case.deck, ngspice_major()),
             sample = case.sample,
             tstop = tstop,
             tmax = tmax,
@@ -1135,10 +1173,46 @@ fn ngspice_major() -> Option<u32> {
     digits.parse().ok()
 }
 
-/// ngspice-43 swapped the third and fifth `SFFM` values and rewrote `AM`. The
+/// ngspice-43 added the `SFFM` delay and `mdi` clamp and rewrote `AM`. The
 /// in-core engine follows ngspice-43 and later, so an SFFM or AM row only
 /// means something against those releases.
 const NGSPICE43_SOURCE_FORMS_SINCE: u32 = 43;
+
+/// ngspice-43 to 45 read the third and fifth `SFFM` values the other way
+/// round; ngspice-46 (upstream commit `b5112b18e5`) put them back, and the
+/// in-core engine follows ngspice-46. For those releases the reference deck
+/// gets the two values swapped, so it is the same source.
+const NGSPICE_SFFM_SWAPPED: std::ops::RangeInclusive<u32> = 43..=45;
+
+/// `deck` as the ngspice on PATH must read it to drive the same sources.
+fn deck_for_ngspice(deck: &str, major: Option<u32>) -> String {
+    if !major.is_some_and(|major| NGSPICE_SFFM_SWAPPED.contains(&major)) {
+        return deck.to_string();
+    }
+    deck.lines()
+        .map(|line| match line.split_once("SFFM(") {
+            Some((head, rest)) => {
+                let (args, tail) = rest.split_once(')').expect("SFFM( has its `)`");
+                let mut args: Vec<&str> = args.split_whitespace().collect();
+                args.swap(2, 4);
+                format!("{head}SFFM({}){tail}\n", args.join(" "))
+            }
+            None => format!("{line}\n"),
+        })
+        .collect()
+}
+
+#[test]
+fn ngspice_43_to_45_get_the_sffm_carrier_and_signal_swapped() {
+    let deck = "* t\nV1 a 0 SFFM(0 2 2k 3 250 1u 60 -45) ; x\nR1 a 0 1k\n";
+    let swapped = "* t\nV1 a 0 SFFM(0 2 250 3 2k 1u 60 -45) ; x\nR1 a 0 1k\n";
+    for major in [43, 44, 45] {
+        assert_eq!(deck_for_ngspice(deck, Some(major)), swapped, "{major}");
+    }
+    for major in [Some(42), Some(46), Some(47), None] {
+        assert_eq!(deck_for_ngspice(deck, major), deck, "{major:?}");
+    }
+}
 
 /// True when `deck` drives a source with `SFFM(...)` or `AM(...)`, in any
 /// spelling the in-core parser accepts (any case, space before `(`).

@@ -55,7 +55,8 @@
 //!
 //! `<source>` is `[dc] <value>`, `SIN(vo va freq [td [theta]])`,
 //! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, `EXP(v1 v2 td1 tau1 td2 tau2)`,
-//! `PWL(t1 v1 [t2 v2 ...])`, `SFFM(vo va fm mdi fc)` or `AM(vo vmo vma fm fc)`,
+//! `PWL(t1 v1 [t2 v2 ...])`, `SFFM(vo va fc mdi fm [td [phasem [phasec]]])` or
+//! `AM(vo vmo vma fm fc [td [phasem [phasec]]])`,
 //! spelled as in SPICE. A source that
 //! carries a function is driven by the clock, so it cannot also be a routed
 //! input — [`super::adapter`] rejects a manifest that wires one.
@@ -485,14 +486,15 @@ pub enum Waveform {
         /// Index of the point that `r=` names, where each repeat starts.
         repeat_from: Option<usize>,
     },
-    /// `SFFM(vo va fm mdi fc)`: a single-frequency FM sine,
-    /// `vo + va·sin(2π·fc·t + mdi·sin(2π·fm·t))` for `t > 0` and 0 at
-    /// `t <= 0`.
+    /// `SFFM(vo va fc mdi fm [td [phasem [phasec]]])`: a single-frequency FM
+    /// sine, `vo + va·sin(2π·fc·τ + phasec + mdi·sin(2π·fm·τ + phasem))` with
+    /// `τ = t - td`, for `τ > 0`, and 0 at `τ <= 0`. The phases are in
+    /// degrees.
     ///
-    /// This is the ngspice-43 and later order, which the native CI
-    /// (ngspice-45) and the browser (ngspice-47) both run. ngspice-42 and
-    /// earlier read the third and fifth values the other way round. Only the
-    /// five-value form is accepted, with `0 <= mdi <= fc/fm`, the range
+    /// This is the ngspice-46 and later order, which the browser
+    /// (ngspice-47) runs. ngspice-43 to 45 read the third and fifth values
+    /// the other way round (upstream commit `b5112b18e5` put them back). The
+    /// first five values are required, with `0 <= mdi <= fc/fm`, the range
     /// ngspice clamps `mdi` into.
     Sffm {
         /// Offset, volts or amps.
@@ -505,14 +507,21 @@ pub enum Waveform {
         index: f64,
         /// Modulating frequency in hertz.
         signal: f64,
+        /// `td`: seconds at 0 before the waveform starts.
+        delay: f64,
+        /// `phasem`: phase of the modulating sine, degrees.
+        signal_phase: f64,
+        /// `phasec`: phase of the carrier, degrees.
+        carrier_phase: f64,
     },
-    /// `AM(vo vmo vma fm fc)`: an amplitude-modulated sine,
-    /// `vo + (vmo + vma·sin(2π·fm·t))·sin(2π·fc·t)` for `t > 0` and 0 at
-    /// `t <= 0`.
+    /// `AM(vo vmo vma fm fc [td [phasem [phasec]]])`: an amplitude-modulated
+    /// sine, `vo + (vmo + vma·sin(2π·fm·τ + phasem))·sin(2π·fc·τ + phasec)`
+    /// with `τ = t - td`, for `τ > 0`, and 0 at `τ <= 0`. The phases are in
+    /// degrees.
     ///
     /// This is the ngspice-43 and later order and formula. ngspice-42 and
-    /// earlier read `AM(va vo mf fc td)` with a different formula. Only the
-    /// five-value form is accepted.
+    /// earlier read `AM(va vo mf fc td)` with a different formula. The first
+    /// five values are required.
     Am {
         /// Offset, volts or amps.
         offset: f64,
@@ -524,7 +533,18 @@ pub enum Waveform {
         signal: f64,
         /// Carrier frequency in hertz.
         carrier: f64,
+        /// `td`: seconds at 0 before the waveform starts.
+        delay: f64,
+        /// `phasem`: phase of the modulating sine, degrees.
+        signal_phase: f64,
+        /// `phasec`: phase of the carrier, degrees.
+        carrier_phase: f64,
     },
+}
+
+/// A SPICE phase in degrees, in radians, with ngspice's arithmetic.
+fn radians(degrees: f64) -> f64 {
+    degrees * core::f64::consts::PI / 180.0
 }
 
 impl Waveform {
@@ -564,15 +584,24 @@ impl Waveform {
                 carrier,
                 index,
                 signal,
+                delay,
+                signal_phase,
+                carrier_phase,
             } => {
-                // ngspice holds the source at 0 until the (zero) delay has
-                // passed, so the operating point sees 0 even when `vo` is not.
+                // ngspice holds the source at 0 until the delay has passed,
+                // so the operating point sees 0 even when `vo` is not.
+                let t = t - delay;
                 if t <= 0.0 {
                     return 0.0;
                 }
                 let tau = 2.0 * core::f64::consts::PI;
+                let (phasem, phasec) = (radians(signal_phase), radians(carrier_phase));
                 offset
-                    + amplitude * libm::sin(tau * carrier * t + index * libm::sin(tau * signal * t))
+                    + amplitude
+                        * libm::sin(
+                            (tau * carrier * t + phasec)
+                                + index * libm::sin(tau * signal * t + phasem),
+                        )
             }
             Self::Am {
                 offset,
@@ -580,15 +609,20 @@ impl Waveform {
                 modulation,
                 signal,
                 carrier,
+                delay,
+                signal_phase,
+                carrier_phase,
             } => {
                 // The same 0 V start as SFFM.
+                let t = t - delay;
                 if t <= 0.0 {
                     return 0.0;
                 }
                 let tau = 2.0 * core::f64::consts::PI;
+                let (phasem, phasec) = (radians(signal_phase), radians(carrier_phase));
                 offset
-                    + (amplitude + modulation * libm::sin(tau * signal * t))
-                        * libm::sin(tau * carrier * t)
+                    + (amplitude + modulation * libm::sin(tau * signal * t + phasem))
+                        * libm::sin(tau * carrier * t + phasec)
             }
             Self::Sin {
                 offset,
@@ -668,9 +702,13 @@ impl Waveform {
             return false;
         }
         match *self {
-            // Smooth for `t > 0`. ngspice sets no breakpoint at the step
-            // from the operating point to `vo`, so neither does this engine.
-            Self::Dc(_) | Self::Sffm { .. } | Self::Am { .. } => false,
+            Self::Dc(_) => false,
+            // Smooth for `t > td`. ngspice sets no breakpoint at the step
+            // from the operating point to `vo` at `td = 0`, so neither does
+            // this engine. A later start is a corner, as for a delayed sine.
+            Self::Sffm { delay, .. } | Self::Am { delay, .. } => {
+                delay > 0.0 && from < delay && to >= delay
+            }
             Self::Exp {
                 v1,
                 v2,
@@ -4239,18 +4277,18 @@ fn parse_source(
         }
 
         if keyword == "SFFM" {
-            // SPICE defaults `fm` and `fc` from the `.tran` stop time, which
-            // this engine does not read, so exactly five values are required.
-            // ngspice-42 and earlier read the third and fifth values the other
-            // way round; this follows ngspice-43 and later.
-            if args.len() != 5 {
+            // SPICE defaults `fc` and `fm` from the `.tran` stop time, which
+            // this engine does not read, so the first five values are
+            // required. ngspice-43 to 45 read the third and fifth values the
+            // other way round; this follows ngspice-46 and later.
+            if !(5..=8).contains(&args.len()) {
                 return Err(ctx.parse_err(
-                    "expected `SFFM(vo va fm mdi fc)` (ngspice-43 order) with all five \
-                     values; the SPICE defaults depend on the `.tran` stop time, and the \
-                     delay and phase values are not supported in-core",
+                    "expected `SFFM(vo va fc mdi fm [td [phasem [phasec]]])` (ngspice-46 \
+                     order) with at least the first five values; the SPICE defaults depend \
+                     on the `.tran` stop time",
                 ));
             }
-            let (signal, index, carrier) = (args[2], args[3], args[4]);
+            let (carrier, index, signal) = (args[2], args[3], args[4]);
             if carrier <= 0.0 || signal <= 0.0 {
                 return Err(ctx.parse_err("SFFM frequencies must be positive"));
             }
@@ -4266,17 +4304,20 @@ fn parse_source(
                 carrier,
                 index,
                 signal,
+                delay: arg(5, 0.0),
+                signal_phase: arg(6, 0.0),
+                carrier_phase: arg(7, 0.0),
             });
         }
         if keyword == "AM" {
             // ngspice-43 changed the `AM` argument list and formula outright;
             // this follows ngspice-43 and later. As for SFFM, the SPICE
             // defaults for `fm` and `fc` depend on the `.tran` stop time.
-            if args.len() != 5 {
+            if !(5..=8).contains(&args.len()) {
                 return Err(ctx.parse_err(
-                    "expected `AM(vo vmo vma fm fc)` (ngspice-43 order) with all five \
-                     values; the SPICE defaults depend on the `.tran` stop time, and the \
-                     delay and phase values are not supported in-core",
+                    "expected `AM(vo vmo vma fm fc [td [phasem [phasec]]])` (ngspice-43 \
+                     order) with at least the first five values; the SPICE defaults depend \
+                     on the `.tran` stop time",
                 ));
             }
             let (signal, carrier) = (args[3], args[4]);
@@ -4289,6 +4330,9 @@ fn parse_source(
                 modulation: args[2],
                 signal,
                 carrier,
+                delay: arg(5, 0.0),
+                signal_phase: arg(6, 0.0),
+                carrier_phase: arg(7, 0.0),
             });
         }
         if keyword == "SIN" {
