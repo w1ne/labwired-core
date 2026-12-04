@@ -14,6 +14,9 @@
 # array by IOMUXC_GPR17; the linker's split always fits inside this).
 # Register bases: MIMXRT1062 SVD / Teensy imxrt.h. IRQ numbers: RM Table 4-2.
 #
+# GPIO pulls: each port names IOMUXC (`pad_control`), so Teensyduino's pinMode
+# INPUT_PULLUP / INPUT_PULLDOWN (SW_PAD_CTL PKE|PUE|PUS) reach PSR and world nets.
+#
 # Modelled: CCM, CCM_ANALOG/PMU/TEMPMON (`imxrt_anadig`), DCDC, ADC1/2,
 # GPT1/2, PIT, LPUART1-8, LPI2C1, FlexSPI (NOR at 0x6000_0000), FlexSPI2 (no
 # PSRAM fitted), USB1 + USBPHY1 (device mode, scripted host that opens the
@@ -170,22 +173,27 @@ peripherals:
     type: "gpio"
     base_address: 0x401B8000
     size: "16KB"
-    config: { profile: "imxrt" }
+    config: { profile: "imxrt", pad_control: "iomuxc", pad_control_offset: 0x2AC }   # pulls: SW_PAD_CTL of GPIO_AD_B0_00..AD_B1_15
   - id: "gpio2"
     type: "gpio"
     base_address: 0x401BC000
     size: "16KB"
-    config: { profile: "imxrt" }
+    config: { profile: "imxrt", pad_control: "iomuxc", pad_control_offset: 0x32C }   # pulls: SW_PAD_CTL of GPIO_B0_00..B1_15
   - id: "gpio3"
     type: "gpio"
     base_address: 0x401C0000
     size: "16KB"
-    config: { profile: "imxrt" }
+    # pulls: GPIO3 pads are not contiguous in IOMUXC: IO00-11 GPIO_SD_B1_00..11,
+    # IO12-17 GPIO_SD_B0_00..05, IO18-27 GPIO_EMC_32..41 (Teensyduino imxrt.h offsets)
+    config:
+      profile: "imxrt"
+      pad_control: "iomuxc"
+      pad_control_offsets: [0x3C4, 0x3C8, 0x3CC, 0x3D0, 0x3D4, 0x3D8, 0x3DC, 0x3E0, 0x3E4, 0x3E8, 0x3EC, 0x3F0, 0x3AC, 0x3B0, 0x3B4, 0x3B8, 0x3BC, 0x3C0, 0x284, 0x288, 0x28C, 0x290, 0x294, 0x298, 0x29C, 0x2A0, 0x2A4, 0x2A8, null, null, null, null]
   - id: "gpio4"
     type: "gpio"
     base_address: 0x401C4000
     size: "16KB"
-    config: { profile: "imxrt" }
+    config: { profile: "imxrt", pad_control: "iomuxc", pad_control_offset: 0x204 }   # pulls: SW_PAD_CTL of GPIO_EMC_00..31
   - id: "gpio5"
     type: "gpio"
     base_address: 0x400C0000
@@ -195,22 +203,27 @@ peripherals:
     type: "gpio"
     base_address: 0x42000000
     size: "16KB"
-    config: { profile: "imxrt" }
+    config: { profile: "imxrt", pad_control: "iomuxc", pad_control_offset: 0x2AC }   # pulls: SW_PAD_CTL of GPIO_AD_B0_00..AD_B1_15 (fast alias of GPIO1)
   - id: "gpio7"
     type: "gpio"
     base_address: 0x42004000
     size: "16KB"
-    config: { profile: "imxrt" }
+    config: { profile: "imxrt", pad_control: "iomuxc", pad_control_offset: 0x32C }   # pulls: SW_PAD_CTL of GPIO_B0_00..B1_15 (fast alias of GPIO2)
   - id: "gpio8"
     type: "gpio"
     base_address: 0x42008000
     size: "16KB"
-    config: { profile: "imxrt" }
+    # pulls: GPIO8 (fast alias of GPIO3): its pads are not contiguous in IOMUXC: IO00-11 GPIO_SD_B1_00..11,
+    # IO12-17 GPIO_SD_B0_00..05, IO18-27 GPIO_EMC_32..41 (Teensyduino imxrt.h offsets)
+    config:
+      profile: "imxrt"
+      pad_control: "iomuxc"
+      pad_control_offsets: [0x3C4, 0x3C8, 0x3CC, 0x3D0, 0x3D4, 0x3D8, 0x3DC, 0x3E0, 0x3E4, 0x3E8, 0x3EC, 0x3F0, 0x3AC, 0x3B0, 0x3B4, 0x3B8, 0x3BC, 0x3C0, 0x284, 0x288, 0x28C, 0x290, 0x294, 0x298, 0x29C, 0x2A0, 0x2A4, 0x2A8, null, null, null, null]
   - id: "gpio9"
     type: "gpio"
     base_address: 0x4200C000
     size: "16KB"
-    config: { profile: "imxrt" }
+    config: { profile: "imxrt", pad_control: "iomuxc", pad_control_offset: 0x204 }   # pulls: SW_PAD_CTL of GPIO_EMC_00..31 (fast alias of GPIO4)
   - id: "iomuxc"
     type: "imx_iomuxc"
     base_address: 0x401F8000
