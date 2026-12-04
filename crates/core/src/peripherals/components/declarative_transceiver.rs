@@ -141,13 +141,15 @@ impl PeripheralKit for DeclarativeTransceiverKit {
         let driver = sense(ctx, spec.driver_enable.as_ref(), false)?;
         let receiver = sense(ctx, spec.receiver_enable.as_ref(), true)?;
         let id = ctx.device_id().to_string();
+        let (ty, connection) = (ctx.device_type().to_string(), ctx.connection().to_string());
         // The gate stores the receiver as an active-low /RE level.
-        ctx.uart()?.set_rs485_gate(Rs485Gate::new(
-            id,
-            driver,
-            PinSense::Not(Box::new(receiver)),
-        ));
-        Ok(())
+        ctx.uart_stream_host()?
+            .try_set_rs485_gate(Rs485Gate::new(
+                id.clone(),
+                driver,
+                PinSense::Not(Box::new(receiver)),
+            ))
+            .map_err(|e| anyhow!("{ty} '{id}': UART '{connection}': {e}"))
     }
 }
 

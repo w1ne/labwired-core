@@ -100,7 +100,11 @@ interconnects:
       peripheral: can1
 ```
 
-An environment assertion must be a node-qualified `memory_value` assertion.
+An environment assertion must be a node-qualified `memory_value` assertion. In
+`result.json` each one carries `evidence: {"type": "memory_value", "observed": N}`:
+the value read from that node before the mask, or `null` when the address
+could not be read. A world prints no per-assertion "expected/got" line, so
+this is where a failing assertion says what the memory held.
 v0.19 environment worlds are Cortex-M-only: each resolved node chip must
 resolve to `arch: arm` and explicitly declare `core: cortex-m*`. Its firmware
 must be an `EM_ARM` ELF with a valid Cortex-M Thumb reset vector at
