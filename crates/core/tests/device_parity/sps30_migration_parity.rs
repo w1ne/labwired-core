@@ -26,9 +26,12 @@
 //!     answering nothing, i.e. 0xFF.
 //!
 //! Deliberately DIFFERENT:
-//!   * `set_input("pm10", 1180.0)` is rejected at the input boundary (the
-//!     datasheet's 0..=1000 µg/m³ range); the old model framed it anyway. See
-//!     `bins_above_the_mass_range_are_rejected_not_reported`.
+//!   * an explicit `set_input("pm10", 1180.0)` is rejected at the input
+//!     boundary (the descriptor's declared 0..=1000 µg/m³ mass range); the old
+//!     model framed whatever it was handed. The *derived* bins are a different
+//!     story: `seed_from` ratios are not clamped, so `pm2_5: 1000` still frames
+//!     `pm10 = 1180`, exactly as the old model did — the sweep covers it. See
+//!     `an_explicit_placement_above_the_mass_range_is_rejected`.
 //!
 //! Scripts are driven through Phase A's shared harness
 //! (`tests/common/transcript.rs`), the same one the byte-parity ratchet uses.
@@ -264,17 +267,20 @@ mod legacy {
 
 // ─── the descriptor ────────────────────────────────────────────────────────
 
-/// Build the YAML model with the same seeded bins `Sps30::new` starts from:
-/// `pm1_0` / `pm4_0` / `pm10` are independent channels in the descriptor, so a
-/// parity run has to drive all four explicitly.
+/// Build the YAML model the way a placement does: one `pm2_5` value, with
+/// `pm1_0` / `pm4_0` / `pm10` following it through the descriptor's `seed_from:`
+/// coupling — the same rule `Sps30::new` applies. Driving the followers through
+/// `set_input` instead would test the descriptor's range validation rather than
+/// its seeding, and would refuse the out-of-range derivatives the legacy model
+/// happily framed.
 fn declarative(pm2_5: f64) -> GenericI2cDevice {
     let yaml = labwired_config::embedded_device_yaml("sps30")
         .expect("sps30 descriptor is not embedded — check embedded_device_yaml");
     let mut dev = GenericI2cDevice::from_yaml(yaml, ADDR).expect("sps30.yaml does not build");
-    for (key, value) in seeded(pm2_5) {
-        dev.set_input(key, value)
-            .unwrap_or_else(|e| panic!("set_input({key}, {value}): {e}"));
-    }
+    dev.seed_from_config(move |key| match key {
+        "pm2_5" => Some(pm2_5),
+        _ => None,
+    });
     dev
 }
 
@@ -360,11 +366,13 @@ fn uint16_frame_script() -> Vec<Step<'static>> {
     ])
 }
 
-/// µg/m³. `set_input` accepts the datasheet's 0..=1000 mass range, and the
-/// legacy seeding puts `pm10` at `1.18 × pm2_5`, so a PM2.5 sweep that keeps
-/// every bin legal tops out near 847 — 800 here, plus both ends of the
-/// reachable part of the range and a value whose bins are not integers.
-const SWEEP: [f64; 7] = [0.0, 1.0, 6.0, 12.5, 100.0, 250.75, 800.0];
+/// µg/m³, the datasheet's full PM2.5 range. The derived bins are NOT clamped
+/// to their own `max:` — `seed_from` ratios distribute a base measurement — so
+/// the sweep runs all the way to 1000 and lets `pm4_0` (1100) and `pm10` (1180)
+/// go past the 0..=1000 mass range the way the legacy model's did. That
+/// out-of-range derivative is the exact case the old model framed, so covering
+/// 1000 is what keeps the "byte identical over the stimulus range" claim honest.
+const SWEEP: [f64; 8] = [0.0, 1.0, 6.0, 12.5, 100.0, 250.75, 800.0, 1000.0];
 
 /// Decode the `value`-th (0-based) IEEE-754 value out of a float-mode frame.
 fn frame_float(frame: &[u8], value: usize) -> f32 {
@@ -614,10 +622,13 @@ fn a_placement_that_names_a_bin_overrides_the_coupling() {
     );
 }
 #[test]
-fn bins_above_the_mass_range_are_rejected_not_reported() {
-    // The descriptor validates against the datasheet's 0..=1000 µg/m³ mass
-    // range at the input boundary; the old model had no such check and would
-    // happily frame a PM10 of 1180.0 that no SPS30 can report.
+fn an_explicit_placement_above_the_mass_range_is_rejected() {
+    // The descriptor declares the datasheet's 0..=1000 µg/m³ mass range on
+    // every bin, and a placement may only set what the part can report. The old
+    // model took any value it was handed. This is the ONE deliberate divergence,
+    // and it is on the *explicit* route only: a `seed_from` ratio is not
+    // clamped, so the derived `pm10 = 1180` of `pm2_5: 1000` still frames
+    // identically — that is the last SWEEP case, not this test.
     let mut dev = declarative(6.0);
     let err = dev
         .set_input("pm10", 1180.0)
@@ -627,8 +638,10 @@ fn bins_above_the_mass_range_are_rejected_not_reported() {
         "the rejection names the range: {err}"
     );
 
+    // The same value is reachable through the coupling, and there it PARITYs:
+    // the legacy model seeds pm10 at 1.18 × pm2_5 and so does the descriptor.
     let mut old = legacy::Sps30::new(DEFAULT_ADDRESS, 1000.0);
-    let frame = run_i2c(
+    let old_frame = run_i2c(
         &mut old,
         &script([
             start_measurement(0x0300),
@@ -638,9 +651,28 @@ fn bins_above_the_mass_range_are_rejected_not_reported() {
     )
     .bytes;
     assert_eq!(
-        frame_float(&frame, 3),
+        frame_float(&old_frame, 3),
         1180.0_f32,
         "the old model reported a distance-bin mass far above the specified range"
+    );
+
+    let mut new = raw_declarative();
+    new.seed_from_config(|key| match key {
+        "pm2_5" => Some(1000.0),
+        _ => None,
+    });
+    let new_frame = run_i2c(
+        &mut new,
+        &script([
+            start_measurement(0x0300),
+            send_cmd16(CMD_READ_MEASURED_VALUES),
+            read_stream(60),
+        ]),
+    )
+    .bytes;
+    assert_eq!(
+        new_frame, old_frame,
+        "a derived pm10 past the mass range must frame exactly as the legacy model did"
     );
 }
 
@@ -670,6 +702,37 @@ fn a_bare_start_restarts_in_float_on_both() {
         new,
         float[..30].to_vec(),
         "the descriptor fell back to float"
+    );
+}
+
+#[test]
+fn a_truncated_parameter_word_still_starts_in_float() {
+    // A driver that writes the opcode and only ONE byte of the mode word (a
+    // bus error, or a tool slicing the message wrong) never completes the
+    // parameter. The old model switched to float on the opcode alone, so the
+    // descriptor must fall back to the declared `absent` value instead of
+    // staying in whatever mode the previous measurement used.
+    let steps = script([
+        start_measurement(0x0500),
+        vec![
+            Step::Start,
+            Step::Write((CMD_START_MEASUREMENT >> 8) as u8),
+            Step::Write((CMD_START_MEASUREMENT & 0xFF) as u8),
+            Step::Write(0x05),
+            Step::Stop,
+        ],
+        send_cmd16(CMD_READ_MEASURED_VALUES),
+        read_stream(60),
+    ]);
+    let (old, new) = both(6.0, &steps);
+    assert_eq!(
+        old, new,
+        "a truncated mode word means float for both models"
+    );
+    assert_ne!(
+        new,
+        both(6.0, &uint16_frame_script()).1,
+        "the descriptor never left uint16 mode"
     );
 }
 
