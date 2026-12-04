@@ -475,7 +475,8 @@ pub enum Waveform {
     },
     /// `PWL(t1 v1 [t2 v2 ...])`: straight lines between `(time, value)`
     /// points, `v1` before the first point and the last value after the last
-    /// point. Times are strictly increasing.
+    /// point. Times do not decrease; a time given twice is a step that holds
+    /// the earlier value at that time.
     Pwl(Vec<(f64, f64)>),
     /// Voltage-source PWL with a time shift (`td=`) or a repeating span (`r=`).
     PwlWithOptions {
@@ -772,10 +773,27 @@ impl Waveform {
         }
     }
 
+    /// True when `t` is `time` to within the rounding a sum of solver steps
+    /// collects. ngspice lands on a table time exactly, with a breakpoint; a
+    /// fixed-step clock arrives a few ulps to either side, which at a step
+    /// would pick the value one solver step early or late.
+    fn pwl_on_step(t: f64, time: f64) -> bool {
+        (t - time).abs() <= time.abs() * 1e-9
+    }
+
+    /// `t`, or the time of the step (a time given twice) that `t` is on.
+    fn pwl_snap(t: f64, points: &[(f64, f64)]) -> f64 {
+        points
+            .windows(2)
+            .find(|pair| pair[0].0 == pair[1].0 && Self::pwl_on_step(t, pair[0].0))
+            .map_or(t, |pair| pair[0].0)
+    }
+
     fn pwl_at(t: f64, points: &[(f64, f64)]) -> f64 {
         let Some(&(first_time, first_value)) = points.first() else {
             return 0.0;
         };
+        let t = Self::pwl_snap(t, points);
         if t <= first_time {
             return first_value;
         }
@@ -797,9 +815,17 @@ impl Waveform {
     }
 
     fn pwl_has_corner(points: &[(f64, f64)], from: f64, to: f64, crosses_repeat: bool) -> bool {
+        let (from, to) = (Self::pwl_snap(from, points), Self::pwl_snap(to, points));
         // Every point counts, including points on a straight segment.
         points.iter().any(|&(_, value)| value != points[0].1)
-            && (crosses_repeat || points.iter().any(|&(time, _)| from < time && time <= to))
+            && (crosses_repeat
+                || points.iter().any(|&(time, _)| from < time && time <= to)
+                // A time given twice is a step. `pwl_at` holds the earlier
+                // value at that time, as ngspice does, so the jump is inside
+                // the step that leaves it.
+                || points
+                    .windows(2)
+                    .any(|pair| pair[0].0 == pair[1].0 && from <= pair[0].0 && pair[0].0 < to))
     }
 
     /// Maps `t` onto the PWL table time, as ngspice's `vsrcload.c` does:
@@ -828,6 +854,16 @@ impl Waveform {
         } else {
             libm::fmod(elapsed, period)
         };
+        // The table has a step at each repeat when it ends on another value
+        // than the one it repeats from. A time on that step is still the end
+        // of the span, which holds the last value.
+        let steps = repeat_from.is_some_and(|index| points[index].1 != points[points.len() - 1].1);
+        if steps && Self::pwl_on_step(t - phase, t) {
+            return (cycles - 1.0, end);
+        }
+        if steps && Self::pwl_on_step(t - phase + period, t) {
+            return (cycles, end);
+        }
         (cycles, phase + start)
     }
 
@@ -4228,9 +4264,9 @@ fn parse_source(
             if points[0].0 < 0.0 {
                 return Err(ctx.parse_err("PWL times must not be negative"));
             }
-            if points.windows(2).any(|pair| pair[1].0 <= pair[0].0) {
+            if points.windows(2).any(|pair| pair[1].0 < pair[0].0) {
                 return Err(ctx.parse_err(
-                    "PWL times must increase from point to point; draw a step as a short ramp",
+                    "PWL times must not decrease from point to point; give a time twice to draw a step",
                 ));
             }
             if options.is_empty() {
