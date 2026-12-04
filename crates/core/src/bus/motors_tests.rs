@@ -604,11 +604,11 @@ external_devices:
 
 #[test]
 fn step_dir_folded_into_motor_snapshots() {
-    use crate::peripherals::components::step_dir_motor::StepDirMotor;
+    use crate::peripherals::components::declarative_stepper::test_stepper;
     use std::sync::Arc;
 
     let mut bus = SystemBus::new();
-    let motor = Arc::new(StepDirMotor::new("nema17", 3, 4, Some(8)).with_device_type("nema17"));
+    let motor = Arc::new(test_stepper("nema17", Some([3, 4, 8, 0]), false));
     // EN low, DIR high, 50 full steps → 90 deg
     motor.on_gpio_edge(8, false, 0);
     motor.on_gpio_edge(4, true, 1);
@@ -636,12 +636,12 @@ fn step_dir_folded_into_motor_snapshots() {
 }
 
 #[test]
-fn unipolar_stepper_folded_into_motor_snapshots() {
-    use crate::peripherals::components::unipolar_stepper::UnipolarStepper;
+fn coil_stepper_folded_into_motor_snapshots() {
+    use crate::peripherals::components::declarative_stepper::test_stepper;
     use std::sync::Arc;
 
     let mut bus = SystemBus::new();
-    let motor = Arc::new(UnipolarStepper::new_28byj48("m1", [23, 25, 26, 27]));
+    let motor = Arc::new(test_stepper("m1", Some([23, 25, 26, 27]), true));
     bus.observe_device(motor.clone());
 
     // No coil change yet → idle at 0 deg.

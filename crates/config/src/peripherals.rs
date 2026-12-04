@@ -2678,6 +2678,9 @@ pub struct DeviceBehavior {
     /// other primitive.
     #[serde(default)]
     pub analog_mux: Option<AnalogMuxSpec>,
+    /// Configuration for the generic stepper primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stepper: Option<StepperSpec>,
     /// For the `part_group` primitive: the analog sources and GPIO contacts
     /// that share one public component (see [`PartGroupEntry`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3378,6 +3381,41 @@ pub struct PartGroupEntry {
 pub struct AnalogMap {
     pub from: [f64; 2],
     pub to: [f64; 2],
+}
+
+/// Calibration and controls shared by the generic stepper modes.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct StepperSpec {
+    pub sequence: String,
+    pub steps_per_rev: f64,
+    pub full_steps_per_rev: f64,
+    pub microsteps: f64,
+    pub enable_active_low: bool,
+    pub initial_steps: i64,
+    pub min_steps: Option<i64>,
+    pub max_steps: Option<i64>,
+    pub limit_active_high: bool,
+    pub min_limit_pin: Option<String>,
+    pub max_limit_pin: Option<String>,
+}
+
+impl Default for StepperSpec {
+    fn default() -> Self {
+        Self {
+            sequence: "half".into(),
+            steps_per_rev: 2048.0,
+            full_steps_per_rev: 200.0,
+            microsteps: 1.0,
+            enable_active_low: true,
+            initial_steps: 0,
+            min_steps: None,
+            max_steps: None,
+            limit_active_high: false,
+            min_limit_pin: None,
+            max_limit_pin: None,
+        }
+    }
 }
 
 /// The `analog_mux` primitive: a 74HC4051-class analog multiplexer.

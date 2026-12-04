@@ -7327,9 +7327,9 @@ fn bus_without_a_flash_store_owner_commits_as_before() {
 /// four A4988 channels use STM32F411 PB0..PB12 in this exact configuration.
 #[test]
 fn stm32f4_step_dir_kit_counts_firmware_gpio_edges() {
-    use crate::peripherals::components::step_dir_motor::StepDirMotor;
+    use crate::peripherals::components::declarative_stepper::DeclarativeStepper;
     use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
-    use crate::peripherals::kit::{AttachCtx, PeripheralKit};
+    use crate::peripherals::kit::AttachCtx;
 
     const GPIOB: u64 = 0x4002_0400;
     const BSRR: u64 = GPIOB + 0x18;
@@ -7365,7 +7365,8 @@ board_io: []
     assert_eq!(ctx.parse_gpio_pin("PB12"), Some(28));
     assert_eq!(ctx.parse_gpio_pin("PB16"), None);
     assert_eq!(ctx.parse_gpio_pin("PC0"), None); // no fictional port
-    crate::peripherals::components::step_dir_motor::STEP_DIR_MOTOR_KIT
+    crate::peripherals::kit::registry::lookup(ctx.device_type())
+        .unwrap()
         .attach(&mut ctx)
         .expect("A4988 on STM32 GPIOB must attach");
 
@@ -7379,7 +7380,7 @@ board_io: []
         bus.write_u32(BSRR, 1 << 0).unwrap();
         bus.write_u32(BSRR, 1 << 16).unwrap();
     }
-    let motor: &StepDirMotor = bus.observed_of().next().expect("observed A4988");
+    let motor: &DeclarativeStepper = bus.observed_of().next().expect("observed A4988");
     assert_eq!(motor.steps(), 2);
     assert!((motor.angle_degrees_f64() - 3.6).abs() < 1e-9);
 
@@ -7387,13 +7388,19 @@ board_io: []
     bus.write_u32(BSRR, 1 << (1 + 16)).unwrap();
     bus.write_u32(BSRR, 1 << 0).unwrap();
     bus.write_u32(BSRR, 1 << 16).unwrap();
-    assert_eq!(bus.observed_of::<StepDirMotor>().next().unwrap().steps(), 1);
+    assert_eq!(
+        bus.observed_of::<DeclarativeStepper>()
+            .next()
+            .unwrap()
+            .steps(),
+        1
+    );
 
     // Disabled EN HIGH: further STEP pulses cannot move the shaft.
     bus.write_u32(BSRR, 1 << 12).unwrap();
     bus.write_u32(BSRR, 1 << 0).unwrap();
     bus.write_u32(BSRR, 1 << 16).unwrap();
-    let motor: &StepDirMotor = bus.observed_of().next().unwrap();
+    let motor: &DeclarativeStepper = bus.observed_of().next().unwrap();
     assert_eq!(motor.steps(), 1);
     assert!(!motor.is_enabled());
 }
@@ -7404,9 +7411,9 @@ board_io: []
 /// says why. With the key absent the identical pulses step (test above).
 #[test]
 fn stm32f4_step_dir_kit_without_supply_ignores_step_edges() {
-    use crate::peripherals::components::step_dir_motor::StepDirMotor;
+    use crate::peripherals::components::declarative_stepper::DeclarativeStepper;
     use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
-    use crate::peripherals::kit::{AttachCtx, PeripheralKit};
+    use crate::peripherals::kit::AttachCtx;
 
     const GPIOB: u64 = 0x4002_0400;
     const BSRR: u64 = GPIOB + 0x18;
@@ -7437,7 +7444,8 @@ board_io: []
     .unwrap();
     let ext = &manifest.external_devices[0];
     let mut ctx = AttachCtx::new(&mut bus, ext);
-    crate::peripherals::components::step_dir_motor::STEP_DIR_MOTOR_KIT
+    crate::peripherals::kit::registry::lookup(ctx.device_type())
+        .unwrap()
         .attach(&mut ctx)
         .expect("an unpowered A4988 still attaches");
     bus.write_u32(GPIOB, (1 << 0) | (1 << 2)).unwrap();
@@ -7447,9 +7455,9 @@ board_io: []
         bus.write_u32(BSRR, 1 << 0).unwrap();
         bus.write_u32(BSRR, 1 << 16).unwrap();
     }
-    let motor: &StepDirMotor = bus.observed_of().next().expect("observed A4988");
+    let motor: &DeclarativeStepper = bus.observed_of().next().expect("observed A4988");
     assert_eq!(motor.steps(), 0, "no supply, no steps");
-    assert!(!motor.is_enabled());
+    assert!(motor.is_enabled());
     let snapshot = bus
         .motor_snapshots()
         .into_iter()

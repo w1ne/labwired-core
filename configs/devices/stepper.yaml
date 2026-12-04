@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: MIT
+type: stepper
+metadata:
+  label: Stepper motor
+  summary: GPIO coil or step and direction motor.
+  detail: Counts coil sequence changes or step pulses and reports shaft position. Mechanical dynamics are not modeled.
+  transport: gpio_group
+  category: gpio
+  config_keys:
+    - {name: in1_pin, ty: str, doc: "First coil control pin."}
+    - {name: in2_pin, ty: str, doc: "Second coil control pin."}
+    - {name: in3_pin, ty: str, doc: "Third coil control pin."}
+    - {name: in4_pin, ty: str, doc: "Fourth coil control pin."}
+    - {name: step_pin, ty: str, doc: "Step pulse pin."}
+    - {name: dir_pin, ty: str, doc: "Direction pin."}
+    - {name: en_pin, ty: str, doc: "Optional enable pin."}
+    - {name: initial_steps, ty: int, doc: "Initial step position."}
+    - {name: min_steps, ty: int, doc: "Optional lower travel stop."}
+    - {name: max_steps, ty: int, doc: "Optional upper travel stop."}
+    - {name: microsteps, ty: float, doc: "Microsteps per full step."}
+    - {name: steps_per_rev, ty: float, doc: "Coil sequence steps per revolution."}
+    - {name: full_steps_per_rev, ty: float, doc: "Full steps per revolution."}
+    - {name: enable_active_low, ty: bool, doc: "Enable is active low."}
+    - {name: min_limit_pin, ty: str, doc: "Optional lower limit output."}
+    - {name: max_limit_pin, ty: str, doc: "Optional upper limit output."}
+    - {name: limit_active_high, ty: bool, doc: "Limit output is active high."}
+    - {name: powered, ty: bool, doc: "Whether the motor has power."}
+behavior:
+  primitive: stepper
+  pins: {coil_1: in1_pin, coil_2: in2_pin, coil_3: in3_pin, coil_4: in4_pin, step: step_pin, dir: dir_pin, enable: en_pin}
+  stepper:
+    sequence: half
+    steps_per_rev: 2048
+    full_steps_per_rev: 200
+    microsteps: 1
+    enable_active_low: true
+    initial_steps: 0
+    min_steps: null
+    max_steps: null
+    limit_active_high: false
+emit:
+  connection: gpio
+  config:
+    - {key: in1_pin, from_part_pin: [IN1], required: false}
+    - {key: in2_pin, from_part_pin: [IN2], required: false}
+    - {key: in3_pin, from_part_pin: [IN3], required: false}
+    - {key: in4_pin, from_part_pin: [IN4], required: false}
+    - {key: step_pin, from_part_pin: [STEP], required: false}
+    - {key: dir_pin, from_part_pin: [DIR], required: false}
+    - {key: en_pin, from_part_pin: [EN], required: false}

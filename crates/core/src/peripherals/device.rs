@@ -23,8 +23,8 @@
 //! produced the duplication directly: a component that wanted to watch pad
 //! edges on both ESP32 families had to write the same `impl` twice, because
 //! the two families each owned a private copy of the same three-line contract.
-//! Six components did (`servo`, `ws2812`, `step_dir_motor`, `h_bridge_motor`,
-//! `unipolar_stepper`, `ili9341_parallel`) and every call site that accepted
+//! Six components did (`servo`, `ws2812`, `stepper`, `h_bridge_motor`,
+//! `coil stepper`, `ili9341_parallel`) and every call site that accepted
 //! an observer carried a two-trait bound (`SystemBus::install_gpio_observer`,
 //! `AttachCtx::install_gpio_observer`) that no third family could satisfy
 //! without a third declaration and a third `impl` on all six.

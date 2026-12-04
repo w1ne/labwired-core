@@ -134,6 +134,7 @@ fn validate_runtime_descriptor_with_packs(
             crate::peripherals::components::declarative_analog::validate_descriptor(pack)
         }
         "part_group" => declarative_part_group::validate_descriptor_with_packs(pack, parts),
+        "stepper" => crate::peripherals::components::declarative_stepper::DeclarativeStepperKit::from_descriptor(pack.clone()).map(|_| ()),
         "analog_resistance" => {
             crate::peripherals::components::declarative_resistance::validate_descriptor(pack)
         }
@@ -148,7 +149,7 @@ fn validate_runtime_descriptor_with_packs(
         primitive => anyhow::bail!(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
              i2c_device, spi_device, analog_source, analog_resistance, display, \
-             gpio_device, onewire_device, uart_device, uart_transceiver, part_group",
+             gpio_device, onewire_device, uart_device, uart_transceiver, part_group, stepper",
             pack.r#type,
             primitive
         ),
@@ -175,6 +176,7 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
                 pack.clone(),
             ))))
         }
+        "stepper" => return Ok(Some(Box::new(crate::peripherals::components::declarative_stepper::DeclarativeStepperKit::from_descriptor(pack.clone())?))),
         "analog_resistance" => Transport::AnalogResistance,
         // A display is bus-resident too, but which bus it hangs off is decided
         // by its FRAMING (a D/C pad means SPI, a control byte means I²C), not by

@@ -569,3 +569,8 @@ required-features = ["qemu-arm-system"]
 [[test]]
 name = "rv1103_linux_boot"
 required-features = ["qemu-arm-system", "event-scheduler"]
+
+# Keep the registry gate independently runnable for descriptor migrations.
+[[test]]
+name = "peripheral_kit_gate"
+path = "tests/bus/peripheral_kit_gate.rs"
