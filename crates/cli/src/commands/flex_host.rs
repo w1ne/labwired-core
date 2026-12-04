@@ -21,7 +21,7 @@ use super::flex_test::{artifact_written, flex_trace_file, write_json};
 use crate::{EXIT_ASSERT_FAIL, EXIT_CONFIG_ERROR, EXIT_PASS, EXIT_RUNTIME_ERROR};
 use clap::Args;
 use labwired_core::flex::FlexRuntime;
-use labwired_core::flex_host::FlexHostChecks;
+use labwired_core::flex_host::{host_config, FlexHostChecks};
 use labwired_core::flex_script::{FlexStopReason, FlexTestResult};
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -218,6 +218,23 @@ pub fn run(args: FlexHostArgs) -> ExitCode {
     let (mut runtime, mut checks) = match begin(&args) {
         Ok(started) => started,
         Err(message) => {
+            // As in `labwired test`, a rejected configuration still leaves
+            // its `result.json`, so no earlier run's result stays behind.
+            let program = std::fs::read(&args.program).ok();
+            let config = host_config(
+                &args.program.to_string_lossy(),
+                program.as_deref(),
+                &args.flex.to_string_lossy(),
+            );
+            let result = FlexTestResult::config_error(config, message.clone());
+            if std::fs::create_dir_all(&args.output_dir).is_err()
+                || !write_json(&args.output_dir.join("result.json"), &result)
+            {
+                tracing::error!(
+                    "failed to write the Flex config error to {:?}",
+                    args.output_dir
+                );
+            }
             reply(&mut out, json!({ "error": message, "config_error": true }));
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
