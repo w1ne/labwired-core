@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **171**
-- Not covered: **275**
+- Covered end to end: **181**
+- Not covered: **265**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -88,14 +88,7 @@ None.
 | `atsamd51g19a` | `atsamd51g19a` | 0 |
 | `beaglev-fire` | `beaglev-fire` | 0 |
 | `beaglev_starlight` | `beaglev_starlight` | 0 |
-| `brd4116a` | `brd4116a` | 0 |
-| `brd4117a` | `brd4117a` | 0 |
-| `brd4118a` | `brd4118a` | 0 |
-| `brd4120a` | `brd4120a` | 0 |
-| `brd4121a` | `brd4121a` | 0 |
 | `brd4162a` | `brd4162a` | 0 |
-| `brd4186c` | `brd4186c` | 0 |
-| `brd4402a` | `brd4402a` | 0 |
 | `colibri-vf61` | `colibri-vf61` | 0 |
 | `core-v-mcu` | `core-v-mcu` | 0 |
 | `cortex-a53-gicv2` | `cortex-a53-gicv2` | 0 |
@@ -128,9 +121,6 @@ None.
 | `efr32mg1` | `efr32mg1` | 0 |
 | `efr32mg12` | `efr32mg12` | 0 |
 | `efr32mg13` | `efr32mg13` | 0 |
-| `efr32mg24` | `efr32mg24` | 0 |
-| `efr32mg26` | `efr32mg26` | 0 |
-| `efr32xg22` | `efr32xg22` | 0 |
 | `egis_et171` | `egis_et171` | 0 |
 | `eos-s3-qomu` | `eos-s3-qomu` | 0 |
 | `eos-s3-quickfeather` | `eos-s3-quickfeather` | 0 |
@@ -413,7 +403,17 @@ None.
 | `nucleo-u5a5zj` | `stm32u5a5zj` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo_g474re` | `stm32g474re` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `arduino_nano_33_ble` | `arduino_nano_33_ble` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
+| `brd4116a` | `brd4116a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4117a` | `brd4117a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4118a` | `brd4118a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4120a` | `brd4120a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4121a` | `brd4121a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4186c` | `brd4186c` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4402a` | `brd4402a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `cc2538` | `cc2538sf53` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
+| `efr32mg24` | `efr32mg24` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `efr32mg26` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `efr32xg22` | `efr32xg22` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `nrf52840` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
