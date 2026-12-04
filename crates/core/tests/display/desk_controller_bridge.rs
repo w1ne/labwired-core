@@ -67,7 +67,7 @@ external_devices:
 }
 
 fn effort(bus: &SystemBus) -> f64 {
-    bus.observed_of::<HBridge>().next().unwrap().effort()
+    f64::from(bus.observed_of::<HBridge>().next().unwrap().effort())
 }
 
 fn run_motor(bus: &mut SystemBus, start: u64, cycles: u64) {

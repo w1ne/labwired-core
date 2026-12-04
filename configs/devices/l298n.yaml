@@ -3,7 +3,7 @@ type: l298n
 metadata:
   label: H-bridge motor driver
   summary: L298N/TB6612/L293D-class dual H-bridge twin (direction + enable effort).
-  detail: "Channel A from IN1/IN2/ENA (or AIN1/AIN2/PWMA). Optional channel B when IN3/IN4 or BIN* keys are present. IBT-2 / BTS7960 boards use LPWM/RPWM plus L_EN/R_EN: RPWM drives M+, LPWM drives M-, both enables must be high, and unwired enables are low. Digital on/off effort ±1; PWM duty is not observed. Aliases: tb6612, l293d, bts7960, ibt-2, ibt2."
+  detail: "Channel A from IN1/IN2/ENA (also AIN1/AIN2/PWMA, or in1_pin/in2_pin/en_pin). Optional channel B when in3_pin/IN3 or BIN1 keys are present, driving IN3/IN4/ENB (also BIN2/bin2_pin and ENB/pwmb_pin). IBT-2 / BTS7960 boards use LPWM/RPWM plus L_EN/R_EN (also lpwm/rpwm and len_pin/ren_pin): RPWM drives M+, LPWM drives M-, both enables must be high, and unwired enables are low. Digital on/off effort 1/-1; PWM duty is not observed. Aliases: tb6612, l293d, bts7960, ibt-2, ibt2."
   transport: gpio_group
   category: gpio
   config_keys:
@@ -14,7 +14,7 @@ metadata:
     - {name: rpwm_pin, ty: str, doc: "IBT-2 RPWM controls M+ (positive terminal voltage); synonym RPWM."}
     - {name: l_en_pin, ty: str, doc: "IBT-2 L_EN enable; synonym LEN."}
     - {name: r_en_pin, ty: str, doc: "IBT-2 R_EN enable; synonym REN."}
-    - {name: powered, ty: bool, doc: "Whether the module's supply pins (VCC, GND) are connected. Omit for a powered part -- ABSENT MEANS POWERED, because curated labs state signals and leave the rails implicit. Only an explicit `false`, which the diagram compiler emits when it can see the supply pins are on no net, changes anything: the part then ignores its bus entirely and reports the dark/idle state it has on a bench."}
+    - {name: powered, ty: bool, doc: "Whether the module's supply pins (VCC, GND) are connected. Omit for a powered part -- ABSENT MEANS POWERED, because curated labs state signals and leave the rails implicit. Only an explicit `false`, which the diagram compiler emits when it can see the supply pins are on no net, changes anything: both outputs then stay off and effort reads zero, while GPIO edges still update the observer like a dark board's do on a bench."}
 behavior:
   primitive: h_bridge
   h_bridge:
@@ -31,7 +31,11 @@ behavior:
               - {keys: [lpwm_pin, LPWM, lpwm], default: GPIO16, fallback_id: 0}
               - {keys: [l_en_pin, L_EN, LEN, len_pin], default: GND}
               - {keys: [r_en_pin, R_EN, REN, ren_pin], default: GND}
-      - channels:
+      # Legacy IN1/IN2 mode is the only mode that also accepts
+      # `device-output://<device>/<role>` references; the IBT-2 mode above
+      # requires resolvable MCU pads, as the hand-written kit did.
+      - device_output: true
+        channels:
           - suffix: a
             controls:
               - {keys: [in1_pin, AIN1, ain1_pin, IN1], default: GPIO16}
