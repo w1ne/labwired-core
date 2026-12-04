@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Chunk H MERGE GATE: the RV32IMC wasm-JIT, wired into `Machine<RiscV>`'s
+//! Chunk H differential oracle: the RV32IMC wasm-JIT, wired into `Machine<RiscV>`'s
 //! production dispatch, must be **byte-identical** to the interpreter on a
 //! REAL ESP32-C3 firmware run.
 //!
@@ -27,9 +27,11 @@
 //! true statement that enabling the JIT changes nothing observable.
 //!
 //! Heavy (~30M instructions × 2 runs): `#[ignore]`d like the sibling real-C3
-//! gates; run as the merge bar with
+//! gates; run explicitly with
 //! `cargo test -p labwired-core --features jit,event-scheduler --release
-//!  --ignored jit_vs_interpreter`.
+//!  --test riscv_jit_c3_oled_differential -- --ignored jit_vs_interpreter`.
+//! The merge-gating lane runs only `c3_oled_i2c_physical_route_control`, not
+//! this ignored JIT/interpreter differential.
 
 #![cfg(all(feature = "jit", feature = "event-scheduler"))]
 
