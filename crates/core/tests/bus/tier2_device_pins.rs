@@ -427,7 +427,146 @@ behavior:
     }
 }
 
-/// The IBT-2/BTS7960 control set is MCU-pad-only. The hand-written kit drove
+#[test]
+fn rp2040_bridge_observes_gpio_and_device_output_controls() {
+    use labwired_core::bus::{DevicePins, SystemBus};
+
+    let chip = ChipDescriptor::from_file(repo_root().join("configs/chips/rp2040.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml(
+        r#"
+name: pico-bridge
+chip: rp2040
+external_devices:
+  - id: expander
+    type: pcf8574
+    connection: i2c0
+  - id: drive
+    type: l298n
+    connection: gpio
+    config:
+      in1_pin: GP2
+      in2_pin: GP3
+      en_pin: device-output://expander/P0
+"#,
+    )
+    .unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    let effort = |bus: &SystemBus| bus.observed_of::<HBridge>().next().unwrap().effort();
+
+    for pin in 2..=3 {
+        bus.write_u32(0x4001_4004 + 8 * pin, 5).unwrap(); // SIO function
+    }
+    bus.write_u32(0xd000_0020, 0b1100).unwrap(); // output enable
+    bus.write_u32(0xd000_0010, 0b0100).unwrap();
+    assert_eq!(bus.known_pad_bit(0xd000_0010, 2), Some(true));
+    assert_eq!(bus.known_pad_bit(0xd000_0010, 3), Some(false));
+
+    bus.write_u32(0x4004_4004, 0x20).unwrap(); // PCF8574 address
+    bus.write_u32(0x4004_406c, 1).unwrap(); // enable I2C0
+    bus.write_u32(0x4004_4010, 0x201).unwrap(); // P0 high, STOP
+    bus.tick_peripherals_fully();
+    assert_eq!(effort(&bus), 1.0);
+
+    bus.write_u32(0xd000_0010, 0b1000).unwrap();
+    assert_eq!(effort(&bus), -1.0, "GPIO transitions reach the bridge");
+    bus.write_u32(0x4004_4010, 0x200).unwrap(); // P0 low, STOP
+    bus.tick_peripherals_fully();
+    assert_eq!(effort(&bus), 0.0, "device output gates the GPIO inputs");
+    bus.write_u32(0x4004_4010, 0x201).unwrap();
+    bus.tick_peripherals_fully();
+    assert_eq!(effort(&bus), -1.0);
+    bus.write_u32(0xd000_0020, 0b0100).unwrap(); // GP3 high impedance
+    assert_eq!(
+        effort(&bus),
+        0.0,
+        "an undriven pad does not retain its old level"
+    );
+}
+
+#[test]
+fn rp2040_bridge_enable_tracks_a_real_gpio_pad() {
+    use labwired_core::bus::SystemBus;
+
+    let chip = ChipDescriptor::from_file(repo_root().join("configs/chips/rp2040.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml(
+        r#"
+name: pico-gpio-bridge
+chip: rp2040
+external_devices:
+  - id: drive
+    type: l298n
+    connection: gpio
+    config: {in1_pin: GP2, in2_pin: GP3, en_pin: GP4}
+"#,
+    )
+    .unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    let effort = |bus: &SystemBus| bus.observed_of::<HBridge>().next().unwrap().effort();
+    for pin in 2..=4 {
+        bus.write_u32(0x4001_4004 + 8 * pin, 5).unwrap();
+    }
+    bus.write_u32(0xd000_0020, 0b11100).unwrap();
+    bus.write_u32(0xd000_0010, 0b00100).unwrap();
+    assert_eq!(effort(&bus), 0.0);
+    bus.write_u32(0xd000_0010, 0b10100).unwrap();
+    assert_eq!(effort(&bus), 1.0);
+    bus.write_u32(0xd000_0010, 0b11000).unwrap();
+    assert_eq!(effort(&bus), -1.0);
+    bus.write_u32(0xd000_0010, 0b01000).unwrap();
+    assert_eq!(effort(&bus), 0.0);
+}
+
+#[test]
+fn lowercase_pwm_keys_select_alternate_bridge_mode() {
+    for (forward, reverse) in [("rpwm", "lpwm"), ("RPWM", "LPWM")] {
+        let config = [
+            (forward, serde_yaml::Value::from("VCC")),
+            (reverse, serde_yaml::Value::from("GND")),
+            ("LEN", serde_yaml::Value::from("VCC")),
+            ("REN", serde_yaml::Value::from("VCC")),
+        ];
+        let mut bridge = placed("drive", "l298n", &config);
+        bridge.connection = "gpio".into();
+        let m = machine(bridge, None);
+        assert_eq!(m.bus.observed_of::<HBridge>().next().unwrap().effort(), 1.0);
+    }
+}
+
+#[test]
+fn either_lowercase_pwm_key_alone_selects_the_alternate_mode() {
+    use labwired_core::bus::SystemBus;
+
+    let chip = ChipDescriptor::from_file(repo_root().join("configs/chips/rp2040.yaml")).unwrap();
+    for (key, value) in [("rpwm", "VCC"), ("lpwm", "GND")] {
+        let manifest = SystemManifest::from_yaml(&format!(
+            r#"
+name: pico-pwm-alias
+chip: rp2040
+external_devices:
+  - id: drive
+    type: l298n
+    connection: gpio
+    config: {{{key}: {value}, LEN: VCC, REN: VCC}}
+"#
+        ))
+        .unwrap();
+        let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+        // The unspecified PWM input uses its descriptor default (GP16/GP17).
+        for pin in 16..=17 {
+            bus.write_u32(0x4001_4004 + 8 * pin, 5).unwrap();
+        }
+        bus.write_u32(0xd000_0020, (1 << 16) | (1 << 17)).unwrap();
+        bus.write_u32(0xd000_0010, 1 << 17).unwrap();
+        bus.tick_peripherals_fully();
+        assert_eq!(
+            bus.observed_of::<HBridge>().next().unwrap().effort(),
+            1.0,
+            "{key} alone must select the alternate mode"
+        );
+    }
+}
+
+/// The IBT-2/BTS7960 control set accepts MCU pads and rails. The hand-written kit drove
 /// those terminals from `parse_gpio_pin`/`resolve_pin_odr` (or classified them
 /// as logic rails) and refused anything else, so a `device-output://` reference
 /// there is a placement error rather than a silently-late-low terminal. Only
@@ -459,8 +598,8 @@ fn an_ibt2_placement_rejects_device_output_references_on_every_control() {
             "{control}: the error must name the rejected reference, got: {error}"
         );
         assert!(
-            error.contains("MCU pads only"),
-            "{control}: the IBT-2 mode binds pads, so the rejection must say so, got: {error}"
+            error.contains("MCU pads or logic rails"),
+            "{control}: the rejection must name the supported controls, got: {error}"
         );
     }
 }

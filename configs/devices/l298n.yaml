@@ -22,7 +22,7 @@ behavior:
     absent_enable_high: true
     modes:
       - types: [bts7960, ibt-2, ibt2]
-        trigger_keys: [lpwm_pin, LPWM, rpwm_pin, RPWM]
+        trigger_keys: [lpwm_pin, LPWM, lpwm, rpwm_pin, RPWM, rpwm]
         pad_fallback: true
         channels:
           - suffix: a
@@ -33,7 +33,7 @@ behavior:
               - {keys: [r_en_pin, R_EN, REN, ren_pin], default: GND}
       # Legacy IN1/IN2 mode is the only mode that also accepts
       # `device-output://<device>/<role>` references; the IBT-2 mode above
-      # requires resolvable MCU pads, as the hand-written kit did.
+      # accepts resolvable MCU pads or logic rails, as the hand-written kit did.
       - device_output: true
         channels:
           - suffix: a

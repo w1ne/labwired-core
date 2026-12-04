@@ -23,8 +23,8 @@ struct Mode {
     pad_fallback: bool,
     /// Whether this mode may drive its terminals from
     /// `device-output://<device>/<role>` references. Opt-in, because the
-    /// hand-written IBT-2 path required resolvable MCU pads and rejected a
-    /// reference there; only the IN1/IN2 mode ever accepted one.
+    /// hand-written IBT-2 path accepted MCU pads or logic rails and rejected
+    /// a reference there; only the IN1/IN2 mode ever accepted one.
     #[serde(default)]
     device_output: bool,
     channels: Vec<Channel>,
@@ -183,7 +183,7 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
             {
                 return Err(anyhow!(
                     "{} '{}': control '{reference}' is a device-output reference, but this \
-                     mode binds MCU pads only (the hand-written kit resolved these terminals \
+                     mode binds MCU pads or logic rails (the hand-written kit resolved these terminals \
                      from the MCU ODR); use a mode that declares device_output: true",
                     ctx.device_type(),
                     ctx.device_id()
@@ -227,7 +227,10 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
             .zip(&refs)
             .any(|(l, r)| l.is_some() && r.is_none());
         let installed = native && gpio && ctx.install_gpio_observer(motor.clone());
-        if mode.pad_fallback && (!native || (gpio && !installed)) {
+        // A mode accepting device-output references can also use MCU pads.
+        // If this MCU lacks native observer registration, sample those pads
+        // while leaving reference delivery to the device-output bindings.
+        if (mode.pad_fallback && !native) || (gpio && !installed) {
             let mut pads = Vec::new();
             let mut addrs = Vec::new();
             for (i, label) in labels.iter().enumerate() {
@@ -247,6 +250,18 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
                         ctx.device_id()
                     )
                 })?;
+                let supported = ctx.bus.find_peripheral_index(addr).is_some_and(|idx| {
+                    ctx.bus.peripherals[idx]
+                        .dev
+                        .read_gpio_pad_drive(bit)
+                        .is_some()
+                });
+                ensure!(
+                    supported,
+                    "{} '{}': control pin '{label}' cannot be observed on this MCU",
+                    ctx.device_type(),
+                    ctx.device_id()
+                );
                 pads.push((id, addr, bit, None));
                 if !addrs.contains(&addr) {
                     addrs.push(addr);
@@ -361,12 +376,15 @@ mod tests {
     }
 
     /// Only the IN1/IN2 mode takes `device-output://` references; the IBT-2
-    /// mode must resolve MCU pads, exactly as the hand-written kit did.
+    /// mode accepts MCU pads or logic rails, as the hand-written kit did.
     #[test]
     fn only_the_pad_mode_opts_into_device_output_references() {
         let desc = DeviceDescriptor::embedded("l298n").unwrap().unwrap();
         let spec = spec(&desc).unwrap();
-        assert!(!spec.modes[0].device_output, "IBT-2 mode is pad-only");
+        assert!(
+            !spec.modes[0].device_output,
+            "IBT-2 mode rejects references"
+        );
         assert!(spec.modes[1].device_output, "IN1/IN2 mode takes references");
     }
 
