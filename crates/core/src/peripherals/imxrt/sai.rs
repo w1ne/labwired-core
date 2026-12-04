@@ -109,6 +109,10 @@ impl Side {
     fn slots(&self) -> u32 {
         ((self.cr[3] >> 16) & 0x1F) + 1
     }
+    /// Width of the first word of a frame (`xCR5.W0W` + 1), in bits.
+    fn word0_bits(&self) -> u32 {
+        ((self.cr[4] >> 16) & 0x1F) + 1
+    }
     fn first_line(&self) -> usize {
         (0..LINES)
             .find(|&l| self.lines() & (1 << l) != 0)
@@ -468,10 +472,21 @@ impl ImxrtSai {
                             if i.rx.lines() & (1 << l) == 0 {
                                 continue;
                             }
+                            let generated = l == 0 && (i.rx_wav.is_some() || i.rx_amp != 0);
                             let w = match (l, &i.rx_wav) {
                                 (0, Some(wav)) if slot == 0 => wav_sample(wav),
                                 (0, Some(_)) => 0,
                                 _ => rx_sample(i, cpu_hz, fc, l, slot),
+                            };
+                            // A generated sample (tone or WAV) is 16-bit audio. In a
+                            // wider word it arrives MSB first, so it fills the upper
+                            // bits, as a 16-bit codec's sample does in a 32-bit slot;
+                            // Teensyduino's AudioInputI2S reads it at RDR + 2. Queued
+                            // words are passed through as given.
+                            let w = if generated {
+                                msb_align(w, i.rx.word0_bits())
+                            } else {
+                                w
                             };
                             i.rx_words += 1;
                             if i.rx.fifo[l].len() >= FIFO {
@@ -772,6 +787,16 @@ impl Peripheral for ImxrtSai {
 }
 
 /// The `rx_wav` sample at the current position (linear interpolation).
+/// Left-justify a 16-bit sample word in a `bits`-wide word (16 or narrower:
+/// unchanged).
+fn msb_align(w: u32, bits: u32) -> u32 {
+    if bits > 16 {
+        (w & 0xFFFF) << (bits - 16)
+    } else {
+        w
+    }
+}
+
 fn wav_sample(w: &RxWav) -> u32 {
     let k = w.pos.floor() as usize;
     let Some(&a) = w.samples.get(k) else {
@@ -891,7 +916,8 @@ mod tests {
         enable_rx(&mut s);
         let fc = 64 * 600_000_000 / (DEFAULT_MCLK_HZ / 4);
         c.publish(fc);
-        assert_eq!(s.read_reg(0xA0), 1000);
+        // 32-bit words: the 16-bit sample sits in the upper half.
+        assert_eq!(s.read_reg(0xA0), 1000 << 16);
         assert_eq!(s.read_reg(0xA0), 0);
         let logs = s.logs();
         assert_eq!(logs.len(), 2);
@@ -911,7 +937,7 @@ mod tests {
         c.publish(fc * 8);
         let mut words = Vec::new();
         for _ in 0..8 {
-            words.push(s.read_reg(0xA0) as u16 as i16);
+            words.push((s.read_reg(0xA0) >> 16) as u16 as i16);
             let silent = s.read_reg(0xA0);
             assert_eq!(silent, 0);
         }
@@ -950,11 +976,13 @@ mod tests {
         s.set_input("rx_amp", -300.0).unwrap();
         enable_rx(&mut s);
         c.publish(2 * fc);
-        assert_eq!(s.read_u16(0xA0).unwrap() as i16, -300);
+        // 32-bit words: the sample is the upper half, read at RDR + 2 as
+        // Teensyduino's AudioInputI2S DMA does.
+        assert_eq!(s.read_u16(0xA2).unwrap() as i16, -300);
         assert_eq!(
-            s.read_u16(0xA0).unwrap(),
+            s.read_u16(0xA2).unwrap(),
             0,
-            "slot 1, not the sample's high byte"
+            "slot 1, not the sample's low half"
         );
     }
 
