@@ -592,6 +592,23 @@ fn run_world(
     let cycles = max_cycles(world);
     let uart_bytes = total_uart_bytes(uart_sinks);
     let assertions = evaluate_assertions(&script.assertions, world, uart_sinks);
+    let can_buses = world.can_bus_reports();
+    let halted_buses: Vec<_> = can_buses
+        .iter()
+        .filter(|bus| bus.halted_on_unsupported_fd)
+        .map(|bus| bus.id.as_str())
+        .collect();
+    if !halted_buses.is_empty() {
+        let diagnostic = format!(
+            "inconclusive environment: CAN bus(es) {} halted on unsupported CAN FD; subsequent traffic was not resolved",
+            halted_buses.join(", ")
+        );
+        eprintln!("error: {diagnostic}");
+        message = Some(match message {
+            Some(existing) => format!("{existing}; {diagnostic}"),
+            None => diagnostic,
+        });
+    }
     let all_assertions_passed = assertions.iter().all(|assertion| assertion.passed);
     let safety_stop_requires_failure = matches!(
         stop_reason,
@@ -604,6 +621,7 @@ fn run_world(
     // the ones its execution model cannot observe — a world node has no
     // `simctl` verdict, no stimulus rejection and no fault gate.
     let verdict = crate::verdict::RunFacts {
+        model_inconclusive: !halted_buses.is_empty(),
         assertions_failed: !all_assertions_passed,
         unexpected_safety_stop: safety_stop_requires_failure,
         unrescued_runtime_error: runtime_error,
@@ -653,7 +671,7 @@ fn run_world(
         gpio_nets: Some(world.gpio_net_reports())
             .filter(|nets| !nets.is_empty())
             .and_then(|nets| serde_json::to_value(nets).ok()),
-        can_buses: Some(world.can_bus_reports())
+        can_buses: Some(can_buses)
             .filter(|buses| !buses.is_empty())
             .and_then(|buses| serde_json::to_value(buses).ok()),
         world_gpio: gpio_capture.finish(world),

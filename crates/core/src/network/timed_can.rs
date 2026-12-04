@@ -137,6 +137,8 @@ pub enum CanErrorState {
 #[serde(rename_all = "snake_case")]
 pub enum CanTxOutcome {
     Ok,
+    /// The model cannot determine the outcome; this is not a transmission.
+    Unsupported,
     /// An error frame ended the attempt (bit, stuff or form error).
     Error,
     /// No other node acknowledged the frame.
@@ -221,7 +223,7 @@ pub struct CanFrameRecord {
     pub rtr: bool,
     pub fd: bool,
     pub brs: bool,
-    /// FD timing, error detection and arbitration-loss completion are approximated.
+    /// Timing is approximate or, for an unsupported request, not modeled.
     pub timing_approximate: bool,
     pub dlc: u8,
     /// Payload, lowercase hex.
@@ -248,6 +250,7 @@ pub struct CanNodeReport {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct CanBusTotals {
     pub ok: u64,
+    pub unsupported: u64,
     pub error: u64,
     pub no_ack: u64,
     pub lost_arbitration: u64,
@@ -261,6 +264,8 @@ pub struct CanBusReport {
     /// `false` for a bus left on the untimed fan-out because one of its
     /// endpoints has no timed mode; its nodes and frames are then empty.
     pub timed: bool,
+    /// The bus stopped resolving traffic because an FD request is unsupported.
+    pub halted_on_unsupported_fd: bool,
     pub now_ps: u64,
     pub nodes: Vec<CanNodeReport>,
     pub frames: Vec<CanFrameRecord>,
@@ -408,6 +413,7 @@ pub struct TimedCanBus {
     frames_dropped: u64,
     next_frame_seq: u64,
     totals: CanBusTotals,
+    halted_on_unsupported_fd: bool,
 }
 
 impl TimedCanBus {
@@ -450,6 +456,7 @@ impl TimedCanBus {
             frames_dropped: 0,
             next_frame_seq: 0,
             totals: CanBusTotals::default(),
+            halted_on_unsupported_fd: false,
         }
     }
 
@@ -473,6 +480,9 @@ impl TimedCanBus {
     /// completes if the bus stays idle.
     pub fn next_event_ps(&self) -> Option<u64> {
         let pending = self.pending.front().map(|(t, ..)| *t);
+        if self.halted_on_unsupported_fd {
+            return pending;
+        }
         let recovery = (0..self.nodes.len())
             .filter_map(|i| self.recovery_due_ps(i))
             .min();
@@ -526,6 +536,9 @@ impl TimedCanBus {
     /// Resolve the bus up to world time `r_ps`, which every node has reached:
     /// start the frames due by then and schedule what they cause.
     pub fn advance_to(&mut self, r_ps: u64) {
+        if self.halted_on_unsupported_fd {
+            return;
+        }
         let floor = self.resolved_ps;
         loop {
             let slot = self.next_slot(floor).filter(|(s, _)| *s <= r_ps);
@@ -535,6 +548,9 @@ impl TimedCanBus {
                 break;
             };
             self.run_slot(start, &contenders);
+            if self.halted_on_unsupported_fd {
+                break;
+            }
         }
         self.complete_frames(r_ps);
         self.resolved_ps = self.resolved_ps.max(r_ps);
@@ -589,6 +605,17 @@ impl TimedCanBus {
 
     /// Run the frame (or collision) that starts at `start`.
     fn run_slot(&mut self, start: u64, contenders: &[usize]) {
+        // FD wire format, controller mode, and data-phase timing are not
+        // modeled. Stop before arbitration, including concurrent classic
+        // requests; do not fabricate controller updates or completion times.
+        if contenders.iter().any(|&i| self.tx_frame(i).1.fd) {
+            self.halted_on_unsupported_fd = true;
+            for &i in contenders {
+                let frame = self.tx_frame(i).1;
+                self.log_frame(start, start, i, &frame, CanTxOutcome::Unsupported);
+            }
+            return;
+        }
         let bit = self.bit_ps;
         let receivers: Vec<usize> = (0..self.nodes.len())
             .filter(|i| !contenders.contains(i) && self.nodes[*i].on_bus())
@@ -850,7 +877,10 @@ impl TimedCanBus {
             fd: frame.fd,
             brs: frame.bitrate_switch,
             timing_approximate: frame.fd
-                || matches!(result, CanTxOutcome::Error | CanTxOutcome::LostArbitration),
+                || matches!(
+                    result,
+                    CanTxOutcome::Error | CanTxOutcome::LostArbitration | CanTxOutcome::Unsupported
+                ),
             dlc: len_to_dlc(frame.data.len()),
             data,
             result,
@@ -868,6 +898,7 @@ impl TimedCanBus {
             let frame = self.pending_frames.pop_front().expect("checked");
             match frame.result {
                 CanTxOutcome::Ok => self.totals.ok += 1,
+                CanTxOutcome::Unsupported => self.totals.unsupported += 1,
                 CanTxOutcome::Error => self.totals.error += 1,
                 CanTxOutcome::NoAck => self.totals.no_ack += 1,
                 CanTxOutcome::LostArbitration => self.totals.lost_arbitration += 1,
@@ -963,6 +994,7 @@ impl TimedCanBus {
             id: self.id.clone(),
             bitrate: self.bitrate,
             timed: true,
+            halted_on_unsupported_fd: self.halted_on_unsupported_fd,
             now_ps,
             nodes: self
                 .nodes
@@ -993,10 +1025,8 @@ impl TimedCanBus {
 
 /// The frame's layout on the wire: the real stuff bits of its real bits.
 ///
-/// A CAN-FD frame is laid out as a classic frame with the same payload at the
-/// nominal bit rate: the FD control bits, the CRC-17/21 and the data-phase
-/// bit rate are not modelled, so an FD frame takes longer here than on a bus
-/// that switches bit rate.
+/// For an FD frame this helper returns only a classic-frame approximation;
+/// the timed bus does not use it to resolve FD traffic.
 pub fn frame_timing(frame: &CanFrame) -> FrameTiming {
     let mut bits: Vec<bool> = Vec::with_capacity(160);
     let push = |bits: &mut Vec<bool>, value: u32, n: u32| {
@@ -1651,7 +1681,7 @@ mod tests {
     }
 
     #[test]
-    fn short_fd_reports_preserve_flags_and_mark_approximate_timing() {
+    fn fd_requests_halt_the_bus_without_claiming_an_outcome() {
         for brs in [false, true] {
             let mut receiver = FakeNode::new(BIT_500K);
             receiver.fd_capable = true;
@@ -1661,61 +1691,42 @@ mod tests {
             frame.bitrate_switch = brs;
             h.node("a").send(frame, 0);
             h.run_until(MS);
-            let value = serde_json::to_value(h.bus.report(h.now)).unwrap();
+            let report = h.bus.report(h.now);
+            let value = serde_json::to_value(&report).unwrap();
             assert_eq!(value["frames"][0]["fd"], true);
             assert_eq!(value["frames"][0]["brs"], brs);
-            assert_eq!(value["frames"][0]["timing_approximate"], true);
-            assert_eq!(value["frames"][0]["result"], "ok");
-            assert_eq!(h.node("b").rx.len(), 1);
-        }
-    }
-
-    #[test]
-    fn fd_classic_listeners_cannot_acknowledge_or_receive() {
-        for with_fd_receiver in [false, true] {
-            let mut sender = FakeNode::new(BIT_500K);
-            sender.fd_capable = true;
-            let mut nodes = vec![("a", sender), ("b", FakeNode::new(BIT_500K))];
-            if with_fd_receiver {
-                let mut receiver = FakeNode::new(BIT_500K);
-                receiver.fd_capable = true;
-                nodes.push(("c", receiver));
-            }
-            let mut h = Harness::new(nodes);
-            let mut frame = std(0x123, &[1, 2]);
-            frame.fd = true;
-            h.node("a").send(frame, 0);
-            h.run_until(100_000_000);
-            let report = h.bus.report(h.now);
-            assert_eq!(report.frames[0].result, CanTxOutcome::Error);
+            assert_eq!(value["frames"][0]["result"], "unsupported");
+            assert_eq!(report.frames[0].t_ps, report.frames[0].end_ps);
+            assert!(report.halted_on_unsupported_fd);
+            assert_eq!(report.totals.unsupported, 1);
             assert_eq!(report.totals.ok, 0);
+            assert!(h.node("a").outcomes.is_empty());
             assert!(h.node("b").rx.is_empty());
-            if with_fd_receiver {
-                assert!(h.node("c").rx.is_empty());
-            }
+            h.node("b").send(std(0x456, &[3]), 0);
+            h.run_until(2 * MS);
+            assert_eq!(h.bus.report(h.now).frames.len(), 1);
         }
     }
 
     #[test]
-    fn passive_classic_listener_does_not_ack_fd() {
-        let mut sender = FakeNode::new(BIT_500K);
-        sender.fd_capable = true;
-        let mut listener = FakeNode::new(BIT_500K);
-        listener.state = CanErrorState::Passive;
-        listener.rec = 128;
-        let mut h = Harness::new(vec![("a", sender), ("b", listener)]);
-        // The medium maintains its own error state, independent of the fake.
-        let idx = h.idx("b");
-        h.bus.nodes[idx].state = CanErrorState::Passive;
-        h.bus.nodes[idx].rec = 128;
-        let mut frame = std(0x123, &[1]);
-        frame.fd = true;
-        h.node("a").send(frame, 0);
+    fn concurrent_classic_and_fd_requests_are_both_unsupported() {
+        let mut h = Harness::new(vec![
+            ("a", FakeNode::new(BIT_500K)),
+            ("b", FakeNode::new(BIT_500K)),
+        ]);
+        let mut fd = std(0x123, &[1]);
+        fd.fd = true;
+        h.node("a").send(fd, 0);
+        h.node("b").send(std(0x456, &[2]), 0);
         h.run_until(MS);
         let report = h.bus.report(h.now);
-        assert_eq!(report.frames[0].result, CanTxOutcome::NoAck);
-        assert_eq!(report.totals.ok, 0);
-        assert!(h.node("b").rx.is_empty());
+        assert_eq!(report.totals.unsupported, 2);
+        assert!(report
+            .frames
+            .iter()
+            .all(|f| f.result == CanTxOutcome::Unsupported));
+        assert!(h.node("a").outcomes.is_empty());
+        assert!(h.node("b").outcomes.is_empty());
     }
 
     #[test]

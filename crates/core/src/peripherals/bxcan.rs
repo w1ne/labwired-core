@@ -428,7 +428,7 @@ impl BxCan {
         self.bus_off = off;
         if let Some((tag, outcome)) = update.tx {
             let mb = tag as usize;
-            if mb < 3 && self.mailbox_pending(mb) {
+            if outcome != CanTxOutcome::Unsupported && mb < 3 && self.mailbox_pending(mb) {
                 let shift = mb as u32 * 8;
                 self.tsr &= !((TSR_TXOK | TSR_ALST | TSR_TERR) << shift);
                 let done = match outcome {
@@ -447,6 +447,7 @@ impl BxCan {
                         self.tsr |= TSR_TERR << shift;
                         self.mcr & MCR_NART != 0
                     }
+                    CanTxOutcome::Unsupported => false,
                 };
                 if done {
                     self.tx_mb[mb * 4] &= !TI_TXRQ;
