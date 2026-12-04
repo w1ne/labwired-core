@@ -1,0 +1,14 @@
+schema_version: "1.2"
+inputs:
+  profile: "arduino-esp32"
+  firmware: "../../tests/fixtures/esp32s3-hcsr04-minimal/firmware.elf"
+  system: "./system.yaml"
+limits:
+  max_steps: 17000000
+  max_uart_bytes: 4096
+stimuli:
+  - target: { component: "sonar", channel: "distance" }
+    trigger: !after_cycles { cycles: 2000000 }
+    value: 90.0
+assertions:
+  - uart_contains: "SONAR_READY"
