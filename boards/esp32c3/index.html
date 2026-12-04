@@ -5420,6 +5420,19 @@
 <p>Do not assume a single <code>0x0800_0000</code> ELF like Cortex-M. C3 apps use <strong>IROM/DROM/IRAM</strong> windows and often a <strong>flash image</strong>. See chip yaml <code>memory_regions</code> and <a href="../../getting_started_firmware/">Running firmware</a>.</p>
 </div>
 <p><strong>ROM dumps (optional):</strong> mask ROM via <code>LABWIRED_ESP32C3_ROM</code> / <code>LABWIRED_ESP32C3_ROM_DATA</code> (see <code>esp32c3.yaml</code>). Without them those windows stay zero; many user apps still boot.</p>
+<p>The standard ESP32-C3 ROM-boot builder disables instruction batching because
+batched stepping delays the interrupt-driven FreeRTOS tick. With the event
+scheduler, the full ROM-boot bus still requires the legacy per-cycle peripheral
+walk because of the Wi-Fi MAC. These are product defaults, with a corresponding
+performance cost; replacing them with generic machine defaults changes the
+behavior being tested. The ROM-boot OLED routing gate uses those settings and
+the committed firmware, starting at the mask-ROM reset vector. It checks a
+rendered panel and a wrong-SDA route that NACKs and leaves the panel blank. The
+route check is digital; it does not validate analog pull-ups or silicon timing.</p>
+<p>The ignored <code>jit_vs_interpreter_c3_oled_is_byte_identical_and_non_vacuous</code>
+differential still fails and is not established by this routing gate. It uses
+the separate fast-start setup and compares architectural state across JIT and
+interpreter runs. Passing the ROM-boot route test is not evidence of JIT parity.</p>
 <hr />
 <h2 id="pins-super-mini-common-playground-mapping">Pins (Super Mini / common playground mapping)</h2>
 <p>Canonical playground MCU: <strong>ESP32-C3 Super Mini</strong> (<code>esp32-c3-supermini</code>). Silkscreen <strong>D0–D10</strong> map to GPIO; firmware should use the <strong>GPIO matrix</strong>.</p>
