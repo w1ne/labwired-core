@@ -48,6 +48,7 @@ mod sht30_migration_parity;
 mod sn74hc165_migration_parity;
 mod spi_frame_migration_parity;
 mod spi_shell_migration_parity;
+mod sps30_migration_parity;
 mod stepper_parity;
 mod tmp117_migration_parity;
 mod uart_migration_parity;

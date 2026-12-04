@@ -91,7 +91,7 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     // Leo air-quality board sensors (ESP32-C3 I²C).
     &components::declarative_i2c::SCD41_KIT,
     &components::declarative_i2c::SGP41_KIT,
-    &components::sps30::SPS30_KIT,
+    &components::declarative_i2c::SPS30_KIT,
     &components::declarative_i2c::LSM303AGR_ACCEL_KIT,
     &components::declarative_i2c::LSM303AGR_MAG_KIT,
     &components::declarative_spi::MAX7219_KIT,

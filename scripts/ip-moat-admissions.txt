@@ -17,3 +17,7 @@ configs/devices/joystick.yaml       d8c607fbe7051d6543cb0c0a1538950b6bc46df8  cr
 configs/devices/stepper.yaml b856f81a1e1348e6d0627675f3342f8780f83f5c crates/core/src/peripherals/components/step_dir_motor.rs
 configs/devices/l298n.yaml bc79639253446769817a251a23e681fcef3a5c4a crates/core/src/peripherals/components/h_bridge_motor.rs
 configs/devices/servo.yaml fa77793a532cac89f972101d1d3484f81f96484c crates/core/src/peripherals/components/servo.rs
+# Also absorbs crates/core/src/peripherals/components/sensirion.rs, whose CRC-8
+# (poly 0x31, init 0xFF) and 16-bit word framing became generic declarative_i2c
+# primitives; the file had no other consumer.
+configs/devices/sps30.yaml 8a6f60b4d5e6f781f3794a137994a4ea21c82da5 crates/core/src/peripherals/components/sps30.rs
