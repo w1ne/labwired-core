@@ -216,9 +216,9 @@ fn attached_device_walk_covers_every_bus_collection() {
 
     for known in [
         "gpio_devices",
-        // The readback-only registry: six typed `Vec<Arc<Concrete>>` fields
+        // The readback-only registry: the typed `Vec<Arc<Concrete>>` fields
         // (ws2812 / servos / steppers / h_bridge_motors /
-        // ili9341_parallel / coil steppers) collapsed into ONE list of
+        // ili9341_parallel) collapsed into ONE list of
         // `dyn ObservedDevice`, walked by ONE arm.
         "observed",
         // `hx711`, `tm1637`, `seven_segment` and `hcsr04` were each one of
