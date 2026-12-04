@@ -440,6 +440,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         include_str!("../../../configs/devices/sgp41.yaml"),
     ),
     (
+        &["sps30"],
+        include_str!("../../../configs/devices/sps30.yaml"),
+    ),
+    (
         &["bmi270"],
         include_str!("../../../configs/devices/bmi270.yaml"),
     ),
