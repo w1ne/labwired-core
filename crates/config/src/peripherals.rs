@@ -3512,30 +3512,23 @@ impl Default for StepperSpec {
 }
 
 /// Default calibration and named overrides for the PWM servo primitive.
+///
+/// `defaults` is required: a descriptor must state the pulse endpoints it
+/// drives, so an empty or misspelled block cannot silently fall back to the
+/// `ServoCalibration` defaults. Unknown keys are rejected for the same reason.
+/// `presets` may be omitted, and a preset may omit any field it does not
+/// override.
 #[derive(Debug, Serialize, Deserialize, Clone)]
-#[serde(default)]
+#[serde(deny_unknown_fields)]
 pub struct PwmServoSpec {
     pub defaults: ServoCalibration,
+    #[serde(default)]
     pub presets: BTreeMap<String, PartialServoCalibration>,
-}
-
-impl Default for PwmServoSpec {
-    fn default() -> Self {
-        Self {
-            defaults: ServoCalibration {
-                min_us: 1000.0,
-                max_us: 2000.0,
-                min_angle: 0.0,
-                max_angle: 180.0,
-                frame_hz: 50.0,
-            },
-            presets: BTreeMap::new(),
-        }
-    }
 }
 
 /// Pulse endpoints in microseconds, shaft angles in degrees, and nominal frame rate.
 #[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
 pub struct ServoCalibration {
     pub min_us: f32,
     pub max_us: f32,
@@ -3546,6 +3539,7 @@ pub struct ServoCalibration {
 
 /// Omitted calibration fields inherit the corresponding descriptor defaults.
 #[derive(Debug, Default, Serialize, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
 pub struct PartialServoCalibration {
     pub min_us: Option<f32>,
     pub max_us: Option<f32>,
