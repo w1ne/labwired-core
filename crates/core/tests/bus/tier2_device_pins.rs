@@ -374,41 +374,40 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     );
 }
 
-/// Alternate bridge controls can also be fed directly by device outputs.
+/// The IBT-2/BTS7960 control set is MCU-pad-only. The hand-written kit drove
+/// those terminals from `parse_gpio_pin`/`resolve_pin_odr` and refused anything
+/// else, so a `device-output://` reference there is a placement error, not a
+/// silently-late-low terminal. Only the IN1/IN2 mode accepts references.
 #[test]
-fn a_pcf8574_directly_drives_a_two_enable_bridge() {
+fn an_ibt2_placement_rejects_device_output_references() {
     let expander = placed("expander", "pcf8574", &[]);
     let mut bridge = placed(
         "drive",
         "ibt2",
-        &[
-            (
-                "rpwm_pin",
-                serde_yaml::Value::from("device-output://expander/P0"),
-            ),
-            (
-                "lpwm_pin",
-                serde_yaml::Value::from("device-output://expander/P1"),
-            ),
-            (
-                "l_en_pin",
-                serde_yaml::Value::from("device-output://expander/P2"),
-            ),
-            (
-                "r_en_pin",
-                serde_yaml::Value::from("device-output://expander/P3"),
-            ),
-        ],
+        &[(
+            "rpwm_pin",
+            serde_yaml::Value::from("device-output://expander/P0"),
+        )],
     );
     bridge.connection = "gpio".into();
-    let mut m = machine_with_devices(vec![expander, bridge], None);
-    for (levels, expected) in [(0b1101, 1.0), (0b1110, -1.0), (0b0110, 0.0)] {
-        write_bytes(&mut m, &[levels]);
-        run(&mut m, 10);
-        assert_eq!(
-            m.bus.observed_of::<HBridge>().next().unwrap().effort(),
-            expected
-        );
+    let error = attach_error(vec![expander, bridge]);
+    assert!(
+        error.contains("device-output"),
+        "IBT-2 must name the rejected reference, got: {error}"
+    );
+}
+
+/// Build the same manifest `machine_with_devices` uses and return the attach
+/// failure instead of panicking on it.
+fn attach_error(external_devices: Vec<ExternalDevice>) -> String {
+    let system_path = repo_root().join("configs/systems/nucleo-l476rg.yaml");
+    let mut manifest = SystemManifest::from_file(&system_path).expect("load nucleo-l476rg.yaml");
+    let chip_path = system_path.parent().unwrap().join(&manifest.chip);
+    manifest.external_devices.extend(external_devices);
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load stm32l476");
+    match labwired_core::bus::SystemBus::from_config(&chip, &manifest) {
+        Ok(_) => panic!("IBT-2 placement with a device-output reference must not attach"),
+        Err(error) => format!("{error:#}"),
     }
 }
 

@@ -139,6 +139,9 @@ fn validate_runtime_descriptor_with_packs(
             crate::peripherals::components::declarative_resistance::validate_descriptor(pack)
         }
         "display" => crate::peripherals::components::declarative_display::validate_descriptor(pack),
+        "h_bridge" => {
+            crate::peripherals::components::declarative_h_bridge::validate_descriptor(pack)
+        }
         "gpio_device" | "onewire_device" => super::declarative_device::validate_descriptor(pack),
         "uart_device" => {
             crate::peripherals::components::declarative_uart::validate_descriptor(pack)
@@ -149,7 +152,8 @@ fn validate_runtime_descriptor_with_packs(
         primitive => anyhow::bail!(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
              i2c_device, spi_device, analog_source, analog_resistance, display, \
-             gpio_device, onewire_device, uart_device, uart_transceiver, part_group, stepper",
+             gpio_device, onewire_device, uart_device, uart_transceiver, part_group, stepper, \
+             h_bridge",
             pack.r#type,
             primitive
         ),
