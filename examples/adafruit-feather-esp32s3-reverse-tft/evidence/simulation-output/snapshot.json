@@ -1,0 +1,55 @@
+{
+  "type": "standard",
+  "cpu": {
+    "type": "xtensa_lx7",
+    "registers": [
+      0,
+      1070464976,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1070464976,
+      2181047864,
+      1070464912,
+      1006829856,
+      0,
+      0,
+      0,
+      10,
+      1070464912
+    ],
+    "pc": 1107306040,
+    "ps": 262144,
+    "window_base": 1,
+    "window_start": 3,
+    "vecbase": 1073741824
+  },
+  "steps_executed": 1010000,
+  "cycles": 1010000,
+  "instructions": 1010000,
+  "stop_reason": "assertions_passed",
+  "stop_reason_details": {
+    "triggered_stop_condition": "assertions_passed",
+    "triggered_limit": null,
+    "observed": null
+  },
+  "limits": {
+    "max_steps": 12000000,
+    "max_cycles": null,
+    "max_uart_bytes": null,
+    "no_progress_steps": null,
+    "wall_time_ms": null,
+    "max_vcd_bytes": null,
+    "stop_when_assertions_pass": true,
+    "stop_when_assertions_pass_settle_steps": 100000,
+    "stop_when_assertions_pass_min_steps": 0
+  },
+  "firmware_hash": "5c7035877b20d01c78f8223df3230d2e8b4f3c8269f21810b4ca0da1ec9d2238",
+  "config": {
+    "firmware": "examples/adafruit-feather-esp32s3-reverse-tft/../../tests/fixtures/tier1/adafruit-feather-esp32s3-reverse-tft.elf",
+    "system": "examples/adafruit-feather-esp32s3-reverse-tft/../../configs/systems/adafruit-feather-esp32s3-reverse-tft.yaml",
+    "script": "examples/adafruit-feather-esp32s3-reverse-tft/smoke.yaml"
+  }
+}

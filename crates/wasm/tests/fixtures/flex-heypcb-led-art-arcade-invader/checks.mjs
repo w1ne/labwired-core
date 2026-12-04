@@ -21,9 +21,29 @@ export async function runLedArtChecks(_WasmFlexRuntime, manifest, firmwareBytes,
     return response.text();
   };
   const source = expected.source;
+  const sourceMap = JSON.parse(await loadText('source-map.json'));
+  const importReceiptText = await loadText('mcp-import.json');
+  const importReceipt = JSON.parse(importReceiptText);
+  const importReceiptDigest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(importReceiptText));
+  const importReceiptSha256 = Array.from(new Uint8Array(importReceiptDigest), (byte) => byte.toString(16).padStart(2, '0')).join('');
   check(source.repository === 'HeyPCB/led-art', 'unexpected source repository');
   check(source.revision === 'b0830dcfa3f71c409e9784fa784b9c6864a6ff12', 'unexpected pinned revision');
   check(source.asset === 'boards/arcade-invader' && source.license_spdx === 'CERN-OHL-S-2.0', 'unexpected source identity or license');
+  check(importReceipt.source.repository === source.repository && importReceipt.source.revision === source.revision, 'generic import receipt source differs from native reference');
+  check(importReceipt.source.license_spdx === source.license_spdx, 'generic import receipt license differs from native reference');
+  check(importReceiptSha256 === source.import_receipt_sha256, 'generic import receipt differs from native reference');
+  check(importReceipt.imports.schematic.mode === 'twin_ready' && importReceipt.imports.schematic.twin_buildable === true, 'generic schematic import is not twin-ready');
+  check(importReceipt.imports.pcb.mode === 'twin_ready' && importReceipt.imports.pcb.twin_buildable === true, 'generic PCB import is not twin-ready');
+  check(importReceipt.imports.schematic.mapping_count === 54 && importReceipt.imports.pcb.mapping_count === 54, 'generic import mapping count changed');
+  check(importReceipt.discovery.describe.runnable === false && importReceipt.discovery.describe.toolchains.length === 0, 'import receipt overstates original MCU execution support');
+  check(importReceipt.part_knowledge.outcome === 'NOT_FOUND' && importReceipt.part_knowledge.catalogPart === null, 'generic LED model mapping is presented as exact part knowledge');
+  check(importReceipt.imports.schematic.selected_mapping.U1.catalog_type === 'ch32v003f4p6', 'generic schematic import changed the MCU mapping');
+  check(importReceipt.imports.schematic.selected_mapping.D1.value === 'XL-2020RGBC-2812B' && importReceipt.imports.schematic.selected_mapping.D1.catalog_type === 'neopixel', 'generic schematic import changed the LED mapping');
+  const dataPath = importReceipt.imports.schematic.data_path;
+  check(JSON.stringify(dataPath) === JSON.stringify(['U1.PC6', 'R3.1', 'R3.2', 'D1.DIN']), 'generic importer route changed');
+  check(JSON.stringify(sourceMap.import_handoff.imported_data_path) === JSON.stringify(dataPath), 'Flex source map differs from generic import route');
+  const dataSignal = `source.${dataPath[0]}`;
+  check(sourceMap.flex_binding.port_signal === dataSignal && sourceMap.flex_binding.sink_signal === dataSignal, 'Flex binding does not use the imported data endpoint');
   check(firmwareBytes.length > 0, 'portable firmware is empty');
 
   const cases = {};
@@ -44,8 +64,8 @@ export async function runLedArtChecks(_WasmFlexRuntime, manifest, firmwareBytes,
       check(report.execution_scope.detailed_target_execution_selected === false, `${name} selected detailed target execution`);
       check(report.execution_scope.full_board_coverage === 'not_established' && report.execution_scope.chip_parity === 'not_established', `${name} overstates coverage`);
       check(report.scope_notes_complete === true && report.assumptions.length > 0 && report.unsupported_checks.length > 0, `${name} omits model limits`);
-      check(report.ports.some((port) => port.name === 'led_data' && port.signal === 'source.U1.PC6'), `${name} named port does not map to imported PC6`);
-      check(report.sinks.some((sink) => sink.id === 'strip_d1' && sink.model_type === 'neopixel' && sink.pins.DIN === 'source.U1.PC6'), `${name} generic sink is not bound to imported PC6`);
+      check(report.ports.some((port) => port.name === 'led_data' && port.signal === dataSignal), `${name} named port does not map to imported PC6`);
+      check(report.sinks.some((sink) => sink.id === 'strip_d1' && sink.model_type === 'neopixel' && sink.pins.DIN === dataSignal), `${name} generic sink is not bound to imported PC6`);
       equal(result.traces.digital_edges, reference.digital_edges, `${name} edge count differs from native`);
       equal(result.traces.digital_dropped, 0, `${name} dropped trace edges`);
       equal(result.traces.time_unit, 'ns', `${name} trace time unit`);
@@ -73,7 +93,7 @@ export async function runLedArtChecks(_WasmFlexRuntime, manifest, firmwareBytes,
         check(batch.edges.length === reference.digital_edges, `${name} instrument capture edge count`);
         check(batch.channels.length === 1, `${name} instrument channel count`);
         const channel = channelById.get(batch.channels[0].id);
-        check(channel.signal === 'source.U1.PC6' && channel.port_names.includes('led_data'), `${name} trace channel lost its named imported net`);
+        check(channel.signal === dataSignal && channel.port_names.includes('led_data'), `${name} trace channel lost its named imported signal`);
         cases[name] = {
           status: result.status,
           entry_result: result.entry_result,
@@ -102,10 +122,12 @@ export async function runLedArtChecks(_WasmFlexRuntime, manifest, firmwareBytes,
       revision: source.revision,
       asset: source.asset,
       license_spdx: source.license_spdx,
+      import_receipt_sha256: importReceiptSha256,
+      imported_data_path: dataPath,
     },
     native_reference_equality: true,
     cases,
-    checks: ['portable-test-runner', 'source-and-license-pin', 'named-imported-port', 'nanosecond-logic-analyzer',
+    checks: ['portable-test-runner', 'source-and-license-pin', 'generic-import-handoff', 'named-imported-port', 'nanosecond-logic-analyzer',
       'neopixel-frame-decode', 'assumptions-and-unsupported-scope', 'positive-output', 'negative-control'],
   };
 }

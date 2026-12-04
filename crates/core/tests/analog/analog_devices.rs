@@ -5569,9 +5569,10 @@ mod analog {
     }
 
     #[test]
-    fn nonconvergence_reports_the_last_iteration_residual() {
-        // A stiff, poorly conditioned network remains inconclusive; its error
-        // must name the actual last change, not a fabricated zero residual.
+    fn a_stiff_floating_network_retains_its_zero_current_operating_point() {
+        // Absolute-variable stamping previously stalled in this network.
+        // Centering the solve preserves its zero-current equilibrium instead
+        // of rejecting it because milliohm terms cancel at a common voltage.
         let netlist = r#"V1 n1 0 dc 3.7
 R2 n2 n3 23.7943m
 R3 n4 n5 98.295m
@@ -5602,14 +5603,61 @@ R26 n7 n36 100k
 S27 n37 n4 n38 ron=25 roff=1e12
 "#;
         let circuit = parse_netlist(netlist).expect("network parses");
-        match Solver::new(circuit, Integration::BackwardEuler) {
-            Err(AnalogError::NoConvergence { delta, .. }) => {
+        let solver = Solver::new(circuit, Integration::BackwardEuler)
+            .expect("the zero-current equilibrium satisfies the circuit equations");
+        for name in ["n1", "n6", "n7", "n12", "n13", "n14", "n36"] {
+            let value = solver.node_voltage(solver.circuit().node(name).unwrap());
+            assert!((value - 3.7).abs() < 1e-12, "{name}: {value:.17e}");
+        }
+        assert!(source_current(&solver, "V1").abs() < 1e-15);
+        for resistor in &solver.circuit().resistors {
+            let current = (solver.node_voltage(resistor.a) - solver.node_voltage(resistor.b))
+                / resistor.resistance_ohms();
+            assert!(
+                current.is_finite() && current.abs() < 1e-15,
+                "{}: {current:.17e}",
+                resistor.name
+            );
+        }
+        assert!(solver.diode_current(0).abs() < 1e-15);
+    }
+
+    #[test]
+    fn nonconvergence_reports_the_last_iteration_residual() {
+        // A clipped feedback output cycles between its two current limits
+        // after leaving saturation. This remains genuinely inconclusive for
+        // Newton, even when matrix cancellation is removed.
+        let mut circuit =
+            parse_netlist("Vbias in 0 dc 2\nEdrive drive 0 in out 100\nRload out 0 1k\n").unwrap();
+        circuit
+            .output_current_limits
+            .push(labwired_core::analog::netlist::OutputCurrentLimit {
+                name: "limit".into(),
+                drive: circuit.node("drive").unwrap(),
+                output: circuit.node("out").unwrap(),
+                rout: 1.0,
+                ilim: 0.001,
+            });
+        let mut solver = Solver::new(circuit, Integration::BackwardEuler).unwrap();
+        let bias = solver.voltage_source_index("Vbias").unwrap();
+        solver.set_voltage_source(bias, 0.1);
+        match solver.advance(1e-6) {
+            Err(AnalogError::NoConvergence {
+                step,
+                iterations,
+                unknown,
+                delta,
+                ..
+            }) => {
+                assert_eq!(step, Some(0));
+                assert_eq!(iterations, 100);
+                assert_eq!(unknown, "v(out)");
                 assert!(
-                    delta.is_finite() && delta > 0.0,
-                    "last Newton residual: {delta}"
+                    (delta - 2.0).abs() < 1e-12,
+                    "last actual Newton change: {delta}"
                 );
             }
-            other => panic!("expected nonconvergence, got {other:?}"),
+            other => panic!("expected inconclusive clipped feedback, got {other:?}"),
         }
     }
 

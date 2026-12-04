@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MIT
+# Generic, debounced SPDT contact. An open contact reads the opposing pull.
+type: limit-switch
+behavior:
+  primitive: gpio_device
+  passive: true
+  output_update: final_level
+  redrive_on_first_input: pressed
+  outputs: ["NO", NC]
+  # Whichever contact is open reads the pull, i.e. the rail opposite COM.
+  open_levels: {"NO": "!var(common_high)", NC: "!var(common_high)"}
+  output_pins: {"NO": no_pin, NC: nc_pin}
+  optional_outputs: ["NO", NC]
+  vars: {common_high: 0}
+  config_bool_vars: {common_high: common_high}
+  rules:
+    # The actuator always starts released, independently of placement values.
+    - on: start
+      do: [{set_input: pressed, value: 0}]
+    - on: start
+      do: &contacts
+        - {pin: "NO", level: "!(input(pressed) ^ var(common_high))"}
+        - {pin: NC, level: "input(pressed) ^ var(common_high)"}
+    - {on: {input: pressed}, do: *contacts}
+
+metadata:
+  label: "Limit Switch (SPDT)"
+  summary: "Mechanical end-stop with common, normally-open and normally-closed contacts."
+  detail: >-
+    Pressed=0 connects COM to NC; pressed=1 connects COM to NO.
+    Wire one or both contacts to pulled MCU inputs. common_high reflects
+    the COM rail. Bounce and contact resistance are not modeled.
+  category: gpio
+  explicit_input_defaults: true
+  config_keys:
+    - {name: no_pin, ty: str, doc: "MCU input connected to NO; optional when NC is wired."}
+    - {name: nc_pin, ty: str, doc: "MCU input connected to NC; optional when NO is wired."}
+    - {name: common_high, ty: bool, doc: "COM rail: false=GND with input pull-ups, true=VCC with pull-downs."}
+  inputs:
+    - {key: pressed, label: Pressed, unit: bool, min: 0, max: 1}

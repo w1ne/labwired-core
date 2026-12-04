@@ -686,7 +686,10 @@ fn run_firmware_riscv_batched(
 /// `configure_xtensa_esp32` + ELF load + set_pc(entry) + set_sp + step loop.
 /// UART0 (0x3FF4_0000, STM32F1 layout, echo_stdout=true) carries the TIER1
 /// protocol lines to the tier1 harness via stdout.
-pub(crate) fn run_firmware_esp32(args: &RunArgs) -> ExitCode {
+pub(crate) fn run_firmware_esp32(
+    args: &RunArgs,
+    part_packs: &labwired_core::plugin::PartPackRegistry,
+) -> ExitCode {
     use labwired_core::bus::SystemBus;
     use labwired_core::system::xtensa::configure_xtensa_esp32;
     use labwired_core::SimulationError;
@@ -713,6 +716,34 @@ pub(crate) fn run_firmware_esp32(args: &RunArgs) -> ExitCode {
 
     let mut bus = SystemBus::new();
     let mut cpu = configure_xtensa_esp32(&mut bus);
+
+    // Manifest-declared board devices (`--system`), attached through the same
+    // resolver as the ESP32-S3 path. Without this the LX6 path dropped the
+    // manifest silently and `--display-out` found no panel.
+    if let Some(sys_path) = &args.system {
+        let mut manifest = match labwired_config::SystemManifest::from_file(sys_path) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
+                return ExitCode::from(EXIT_CONFIG_ERROR);
+            }
+        };
+        if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
+            eprintln!("error: invalid plugin part packs: {e:#}");
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+        if let Err(e) =
+            labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, &manifest)
+        {
+            eprintln!("error: cannot attach external devices from {sys_path:?}: {e:#}");
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+        eprintln!(
+            "labwired-cli run: attached {} external device(s) from {:?}",
+            manifest.external_devices.len(),
+            sys_path
+        );
+    }
 
     // Load ELF segments into bus memory (IRAM/DRAM/flash windows).
     for segment in &image.segments {
@@ -840,6 +871,7 @@ fn run_firmware_xtensa_batched(
 pub(crate) fn run_firmware(
     args: RunArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
     json: bool,
 ) -> ExitCode {
     use labwired_core::boot::esp32s3::{fast_boot, BootOpts};
@@ -851,7 +883,7 @@ pub(crate) fn run_firmware(
     // guarantees --system). With --chip present, `--system` keeps its
     // attach-the-manifest meaning for the chip paths (ESP32-S3).
     if args.chip.is_none() {
-        return super::run_system::run_firmware_with_system(&args, plugins, json);
+        return super::run_system::run_firmware_with_system(&args, plugins, part_packs, json);
     }
 
     if !args.stimulus.is_empty() {
@@ -932,7 +964,7 @@ pub(crate) fn run_firmware(
     // that never executed. It is lifted only because the path is real, and
     // only for this chip.
     if chip_yaml.contains("xtensa-lx6") {
-        return run_firmware_esp32(&args);
+        return run_firmware_esp32(&args, part_packs);
     }
 
     if !chip_yaml.contains("xtensa-lx7") {
@@ -1012,13 +1044,17 @@ pub(crate) fn run_firmware(
     // peripheral loop, so the external devices are attached here through the
     // same canonical resolver every other family uses.
     if let Some(sys_path) = &args.system {
-        let manifest = match labwired_config::SystemManifest::from_file(sys_path) {
+        let mut manifest = match labwired_config::SystemManifest::from_file(sys_path) {
             Ok(m) => m,
             Err(e) => {
                 eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
                 return ExitCode::from(EXIT_CONFIG_ERROR);
             }
         };
+        if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
+            eprintln!("error: invalid plugin part packs: {e:#}");
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
         if let Err(e) =
             labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, &manifest)
         {
@@ -1741,6 +1777,7 @@ fn run_firmware_pic24(
 pub(crate) fn run_interactive(
     cli: Cli,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> ExitCode {
     info!("Starting LabWired Simulator");
 
@@ -1756,7 +1793,7 @@ pub(crate) fn run_interactive(
     };
 
     let system_path = cli.system.clone();
-    let resolved_system = match system_path
+    let mut resolved_system = match system_path
         .as_deref()
         .map(labwired_config::ResolvedSystem::from_manifest_file)
         .transpose()
@@ -1773,6 +1810,18 @@ pub(crate) fn run_interactive(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
+    if let Some(system) = &mut resolved_system {
+        if let Err(error) = part_packs.add_to_system_manifest(&mut system.manifest) {
+            emit_error(
+                cli.json,
+                "ConfigError",
+                format!("invalid plugin part packs: {error:#}"),
+                None,
+                EXIT_CONFIG_ERROR,
+            );
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+    }
     let bus = match labwired_core::system::builder::build_system_bus_with_plugins(
         resolved_system.as_ref(),
         plugins,

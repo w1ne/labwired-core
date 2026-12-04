@@ -1,0 +1,10 @@
+# The fast-boot fixture sends ST7789 commands and RGB565 pixels on SPI2/FSPI.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/tier1/adafruit-feather-esp32s3-reverse-tft.elf"
+  system: "../../configs/systems/adafruit-feather-esp32s3-reverse-tft.yaml"
+limits:
+  max_steps: 12000000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "FEATHER_S3_REVERSE_TFT_PIXELS_OK"

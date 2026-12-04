@@ -24,11 +24,21 @@ use crate::peripherals::uart::Uart;
 pub struct AttachCtx<'a> {
     pub bus: &'a mut SystemBus,
     pub ext: &'a ExternalDevice,
+    pub(crate) part_packs: &'a [labwired_config::PartPack],
 }
 
 impl<'a> AttachCtx<'a> {
     pub fn new(bus: &'a mut SystemBus, ext: &'a ExternalDevice) -> Self {
-        Self { bus, ext }
+        Self {
+            bus,
+            ext,
+            part_packs: &[],
+        }
+    }
+
+    pub(crate) fn with_part_packs(mut self, parts: &'a [labwired_config::PartPack]) -> Self {
+        self.part_packs = parts;
+        self
     }
 
     pub fn device_type(&self) -> &str {
@@ -582,13 +592,7 @@ impl<'a> AttachCtx<'a> {
     /// number. Shared by every `GpioGroup` kit so pin parsing is not re-copied
     /// per device.
     pub fn config_gpio_pin(&self, key: &str, alt_key: &str, default: &str) -> Result<u8> {
-        let label = self
-            .ext
-            .config
-            .get(key)
-            .or_else(|| self.ext.config.get(alt_key))
-            .and_then(|v| v.as_str())
-            .unwrap_or(default);
+        let label = self.config_gpio_label(key, alt_key).unwrap_or(default);
         self.parse_gpio_pin(label).ok_or_else(|| {
             anyhow!(
                 "{} '{}': pin '{}' (config {}/{}) is not a parseable GPIO pad label",
@@ -599,6 +603,15 @@ impl<'a> AttachCtx<'a> {
                 alt_key
             )
         })
+    }
+
+    /// Select a label with the same canonical-key precedence as `config_gpio_pin`.
+    pub(crate) fn config_gpio_label(&self, key: &str, alt_key: &str) -> Option<&str> {
+        self.ext
+            .config
+            .get(key)
+            .or_else(|| self.ext.config.get(alt_key))
+            .and_then(|v| v.as_str())
     }
 
     /// Subscribe `observer` to GPIO edge notifications on the bus GPIO block

@@ -87,8 +87,11 @@ fn signal_to_json(value: &CosimSignalValue) -> serde_json::Value {
     }
 }
 
-pub fn run_cosim_step(args: CosimStepArgs) -> ExitCode {
-    let manifest = match SystemManifest::from_file(&args.system) {
+pub fn run_cosim_step(
+    args: CosimStepArgs,
+    part_packs: &labwired_core::plugin::PartPackRegistry,
+) -> ExitCode {
+    let mut manifest = match SystemManifest::from_file(&args.system) {
         Ok(manifest) => manifest,
         Err(err) => {
             eprintln!(
@@ -98,6 +101,10 @@ pub fn run_cosim_step(args: CosimStepArgs) -> ExitCode {
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
+    if let Err(error) = part_packs.add_to_system_manifest(&mut manifest) {
+        eprintln!("error: invalid plugin part packs: {error:#}");
+        return ExitCode::from(EXIT_CONFIG_ERROR);
+    }
 
     let issues = manifest.validate_cosim_models();
     if !issues.is_empty() {
@@ -123,15 +130,22 @@ pub fn run_cosim_step(args: CosimStepArgs) -> ExitCode {
     // The netlist of an `adapter: analog` model is parsed by the core crate,
     // so an unsupported element is a manifest error reported here rather than
     // a surprise mid-run.
-    let analog_issues =
-        labwired_core::cosim::validate_analog_models(&manifest.cosim_models, &base_dir);
+    let analog_issues = labwired_core::cosim::validate_analog_models_with_registry(
+        &manifest.cosim_models,
+        &base_dir,
+        part_packs,
+    );
     if !analog_issues.is_empty() {
         for issue in analog_issues {
             eprintln!("error: {issue}");
         }
         return ExitCode::from(EXIT_CONFIG_ERROR);
     }
-    let mut runner = match CosimRunner::from_configs_with_base(&manifest.cosim_models, &base_dir) {
+    let mut runner = match CosimRunner::from_configs_with_base_and_registry(
+        &manifest.cosim_models,
+        &base_dir,
+        part_packs,
+    ) {
         Ok(runner) => runner,
         Err(err) => {
             eprintln!("error: failed to build co-sim runner: {err}");

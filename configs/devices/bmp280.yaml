@@ -2,8 +2,8 @@
 # device with byte-wise auto-increment.
 #
 # Migrated from `peripherals/components/bmp280.rs`, which is deleted with this
-# descriptor; `tests/bmp280_migration_parity.rs` drives that model and this one
-# through the same I²C script.
+# descriptor; `tests/device_parity/bmp280_migration_parity.rs` pins this one to
+# that model's transcripts.
 #
 # ── Stimulus: pressure and temperature, through Bosch's own compensation ──
 #

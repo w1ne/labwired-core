@@ -171,6 +171,11 @@ impl VirtualAirBus {
         }
     }
 
+    /// Whether these handles observe the same physical-model trace buffer.
+    pub fn shares_trace_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
     /// Most-recent-first snapshot of the TX trace, for the playground's BLE-air
     /// visualization.
     pub fn trace_snapshot(&self) -> Vec<AirFrameTrace> {
@@ -836,6 +841,10 @@ impl PacketDescriptor {
 }
 
 impl Peripheral for Nrf52Radio {
+    fn nrf_air(&self) -> Option<&VirtualAirBus> {
+        Some(self.air())
+    }
+
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
     }
@@ -1892,6 +1901,92 @@ mod tests {
         assert_eq!(bus_rx.read_u8(0x2000_3003).unwrap(), 0xAD);
         assert_eq!(bus_rx.read_u8(0x2000_3004).unwrap(), 0xBE);
         assert_eq!(bus_rx.read_u8(0x2000_3005).unwrap(), 0xEF);
+    }
+
+    #[test]
+    fn air_trace_follows_lab_binding_without_cross_lab_frames_or_duplicates() {
+        use crate::bus::SystemBus;
+        use crate::cpu::CortexM;
+        use crate::network::SimMqttFabric;
+        use crate::peripherals::ble_air::BleAirBus;
+        use crate::world::World;
+        use crate::{Bus, Machine};
+
+        fn transmit(air: VirtualAirBus, channel: u32) {
+            let mut bus = SystemBus::new();
+            for (i, byte) in [0xAAu8, 1, 0xDE].into_iter().enumerate() {
+                bus.write_u8(0x2000_0000 + i as u64, byte).unwrap();
+            }
+            let mut radio = Nrf52Radio::with_air(air);
+            for (register, value) in [
+                (OFF_PCNF0, 8 | (1 << 8)),
+                (OFF_PCNF1, 0xFF),
+                (OFF_PACKETPTR, 0x2000_0000),
+                (OFF_FREQUENCY, channel),
+                (OFF_MODE, 3),
+                (OFF_CRCINIT, 0x555555),
+                (OFF_BASE0, 0xCAFE_BA00),
+                (OFF_PREFIX0, 0xBE),
+                (OFF_TXADDRESS, 0),
+                (OFF_TASKS_TXEN, 1),
+            ] {
+                radio.write_u32(register, value).unwrap();
+            }
+            radio.tick();
+            radio.write_u32(OFF_TASKS_START, 1).unwrap();
+            radio.tick();
+            radio.tick_with_bus(&mut bus);
+        }
+
+        let lab = VirtualAirBus::new();
+        let other = VirtualAirBus::new();
+        transmit(lab.clone(), 42);
+        transmit(other.clone(), 73);
+        let member = |air: VirtualAirBus, radio: bool| {
+            let mut bus = SystemBus::new();
+            if radio {
+                bus.add_peripheral(
+                    "radio",
+                    0x4000_1000,
+                    0x1000,
+                    None,
+                    Box::new(Nrf52Radio::new()),
+                );
+            }
+            bus.attach_lab_air("node", air, BleAirBus::new(), SimMqttFabric::new());
+            bus
+        };
+        let radio = member(lab.clone(), true);
+        let observer = member(lab.clone(), false);
+        let isolated = member(other, true);
+        assert!(SystemBus::new().nrf_air().is_none());
+        for bus in [&radio, &observer] {
+            let frames = bus.nrf_air().unwrap().trace_snapshot();
+            assert_eq!(frames.len(), 1);
+            assert_eq!(frames[0].channel, 42);
+        }
+        assert_eq!(isolated.nrf_air().unwrap().trace_snapshot()[0].channel, 73);
+        let mut world = World::new("trace".into());
+        world.add_machine(
+            "radio".into(),
+            Box::new(Machine::new(CortexM::new(), radio)),
+        );
+        world.add_machine(
+            "observer".into(),
+            Box::new(Machine::new(CortexM::new(), observer)),
+        );
+        let frames = world.nrf_air_trace_snapshot();
+        assert_eq!(frames.len(), 1, "shared medium must not be duplicated");
+        assert_eq!(frames[0].channel, 42, "other lab must not leak into world");
+        world.add_machine(
+            "isolated".into(),
+            Box::new(Machine::new(CortexM::new(), isolated)),
+        );
+        let frames = world.nrf_air_trace_snapshot();
+        assert_eq!(
+            frames.iter().map(|frame| frame.channel).collect::<Vec<_>>(),
+            vec![73, 42]
+        );
     }
 
     #[test]

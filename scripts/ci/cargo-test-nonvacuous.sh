@@ -118,6 +118,7 @@ for arg in ${harness_args[@]+"${harness_args[@]}"}; do
         continue
     fi
     case "$arg" in
+        --exact) filters+=("$arg") ;;
         --test-threads|--skip|--format|--color|--logfile|--report-time|--shuffle-seed|-Z)
             skip_next=1 ;;
         -*) ;;

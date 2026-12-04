@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="labwired" tests="2" failures="0" errors="0" time="0.311576">
+  <properties>
+    <property name="result_schema_version" value="1.0"/>
+    <property name="stop_reason" value="AssertionsPassed"/>
+    <property name="firmware_hash" value="2870ca0231553cd493008a181d0c6e755f54f872bf1528f95ad07763d41c22fa"/>
+  </properties>
+  <testcase classname="labwired" name="run" time="0.311576">
+  </testcase>
+  <testcase classname="labwired" name="assertion 1: uart_contains: T_DISPLAY_ST7789_PIXELS_OK" time="0.000000">
+  </testcase>
+</testsuite>

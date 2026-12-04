@@ -498,8 +498,8 @@ pub(crate) struct EnvironmentNodeProvenance {
 pub(crate) struct EnvironmentConfig {
     pub(crate) script: PathBuf,
     pub(crate) environment: PathBuf,
-    /// SHA-256 identity of the sorted `(node id, firmware path, firmware
-    /// content)` world topology. This lets CI compare a whole environment
+    /// SHA-256 identity of the sorted `(node id, firmware content hash)`
+    /// world topology, independent of temporary firmware paths. This lets CI compare a whole environment
     /// without inventing a misleading single-firmware field.
     pub(crate) world_firmware_hash: String,
     /// Sorted lexically by `id`, independent of manifest declaration order.
@@ -529,8 +529,9 @@ pub(crate) struct EnvironmentTestResult {
     pub(crate) assertions: Vec<AssertionResult>,
     /// Structured model-fidelity gaps observed across the world run. The
     /// monitor is thread-local, so the environment runner drains it before it
-    /// writes artifacts just as the single-machine runner does.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// writes artifacts just as the single-machine runner does. Always emit it
+    /// so consumers can distinguish a clean report from missing evidence.
+    #[serde(default)]
     pub(crate) fidelity: Vec<labwired_core::fidelity::FidelityGap>,
     pub(crate) config: EnvironmentConfig,
     /// A timed `uart_network`'s link statistics, tagged-message latencies
@@ -541,6 +542,14 @@ pub(crate) struct EnvironmentTestResult {
     /// diagnostics (`GPIO_NET_CONTENTION`, `GPIO_NET_FLOATING`), times in ps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) gpio_nets: Option<serde_json::Value>,
+    /// Timed CAN frames, including their world-time start and end and ring loss.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) can_buses: Option<serde_json::Value>,
+    /// Requested node-qualified GPIO pad traces and final output latches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) world_gpio: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) graph_revision: Option<String>,
     /// Actual interval, completed shared boundary, route/reset state and failures.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) cosim: Option<serde_json::Value>,

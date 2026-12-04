@@ -14,6 +14,34 @@ This board is a held-out workload. The catalog `ntc-thermistor` descriptor is a 
 - Part: Murata catalog R44E, *NTC Thermistors* (Dec.17,2012), as LCSC serves it for C13564, sha256 `64c596ad…e59ef5` (full value in the source map). NCP18XH103F03RB row (PDF page 12): R25 = 10 kΩ ±1 %, B25/50 = 3380 K ±1 %, B25/85 = 3434 K (reference), operating range -40..125 °C, dissipation constant 1 mW/°C. Center-value table for NCPppXH103 (PDF page 17).
 - The source README states that the board was not fabricated, assembled, or powered. The board folder contains no firmware.
 
+## Generic MCP discovery and import
+
+[`mcp-import.json`](mcp-import.json) records live `labwired_list`,
+`labwired_describe`, and `labwired_import` calls against the same pinned
+revision. Discovery finds `esp32-s3-devkitc-1-n16r8` as runnable, compilable,
+and simulator-runnable; its detailed I²C alternative is GPIO8/GPIO9. The
+schematic and PCB imports both return `twin_ready` / `twin_buildable`, with 21
+parts mapped, none dropped, and USB-C ignored as a connector. Both preserve
+`SNS_AN1` (`C7.1`, `R6.2`, `U3.39`, `U4.1`) and `IO48` (`R4.1`, `U3.25`).
+The source board hint is N16R8, while the import maps U3 to the generic
+`esp32-s3-devkitc-1` component type; the detailed N16R8 target is not selected
+by this portable Flex run.
+
+The schematic maps U4 to `ntc-thermistor`; the PCB-only projection maps it to a
+resistor. The schematic's generated analog projection is partial: it includes
+R6/C7 but omits U4 and has no independent test source. Passing that exact
+returned object to `labwired_run` stops before simulation with
+`INVALID_ARGS: Requested probe 3V3 is not a declared circuit node`. The
+source-derived Flex model below is therefore an explicit reusable model built
+from the pinned schematic/PCB nets; it is not a model emitted by the importer.
+Its native and browser results remain separate evidence from the partial
+import projection.
+
+The shared Library launch project remains the pinned TMP117 asset recorded in
+issue [#3024](https://github.com/w1ne/labwired/issues/3024). This NTC board is
+additional core runtime evidence; this fixture does not claim a public Library
+launch or replace the TMP117 handoff.
+
 ## Model
 
 ```yaml
@@ -107,10 +135,31 @@ LABWIRED_REQUIRE_NGSPICE=1 cargo test -p labwired-cli --test cosim_pin_routing l
 
 The regression test runs all three scripts on both engines and requires equal
 `entry_result`, console and instrument counts, the netlist pin, and both range
-stops. The browser keeps the in-core manifest: the committed browser receipt
-has no ngspice host, and a page must supply the ngspice WASM callback before
-this deck can run there. This is not a chip-parity claim and does not prove the
-part's tolerance or a physical board.
+stops.
+
+The browser receipt, [`browser-ngspice.json`](browser-ngspice.json), was
+captured on 2026-11-30 with Chromium 149.0.7827.55, the existing browser host
+exchange, and ngspice WASM. All four cases passed: over-temperature, a
+below-threshold negative control, the 10/60 °C range endpoints, and an
+explicit 61 °C refusal. The alarm run returned `103600`, retained all 4,001
+oscilloscope samples, measured 1.160648 V at 110 ms, and recorded LED edges at
+110,000,000 / 110,001,000 / 310,000,000 / 310,001,000 ns. The negative control
+returned `103990`, retained 3,001 samples, and had no LED edges. The endpoint
+run returned `103330` with 4,001 samples. The unsupported input stopped at
+100 ms with `stop_reason: model_error` and the declared 10..60 °C range in the
+message.
+
+The browser report identifies the Core commit, host module SHA-256, and both
+ngspice asset hashes. The report also pins `./ntc.cir` (899 bytes,
+`b15ddb894162700d78f46e5635b376e08667926f26ca546492851380acc693c8`). To
+exercise that report path, the browser harness adds the version-1
+`labwiredSourcePinsJson` metadata to the existing host callback from the
+exchange's model list. The Library-owned app exchange still needs to attach
+the same metadata for a public project run to include its deck pin; that
+handoff is coordinated in issue #3024. This receipt proves the generic
+portable Flex runtime and its existing instruments in Chromium, not the
+Library import or browser launch flow. It is not a chip-parity claim and does
+not prove the part's tolerance or a physical board.
 
 ## Onboarding effort
 

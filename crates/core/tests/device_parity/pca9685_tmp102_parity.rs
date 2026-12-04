@@ -2,23 +2,23 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! **Byte-parity harness: the declarative PCA9685 / TMP102 vs the hand-written
-//! oracles.**
+//! **Byte-parity harness: the declarative PCA9685 / TMP102.**
 //!
-//! The shipping PCA9685 and TMP102 are now the declarative descriptors
+//! The shipping PCA9685 and TMP102 are the declarative descriptors
 //! `configs/devices/pca9685.yaml` / `configs/devices/tmp102.yaml`, interpreted by
-//! [`GenericI2cDevice`]. The hand-written [`Pca9685`] / [`Tmp102`] models are
-//! retained *only* as the reference this file proves the declarative devices
-//! byte-identical against: every test drives the OLD and NEW devices through the
-//! exact same I²C script and asserts byte-equal reads (and, for PCA9685, equal
-//! `servo_angle` observables).
+//! [`GenericI2cDevice`].
 //!
-//! This is the declarative-vs-hand-written gate, and now the sole such gate:
-//! the former IR component engine (and its `ir_component_equivalence.rs`) was
-//! retired in Phase B, leaving one declarative stack.
+//! * PCA9685: the hand-written `components/pca9685.rs` oracle was deleted in
+//!   V3 Phase 0. Every script below is pinned to the read bytes and
+//!   `servo_angle` observables that oracle produced (captured while the oracle
+//!   and the descriptor were still asserted identical), so the descriptor stays
+//!   byte-identical to it.
+//! * TMP102: the hand-written [`Tmp102`] model is retained as the reference,
+//!   and every TMP102 test drives the OLD and NEW devices through the exact
+//!   same I²C script and asserts byte-equal reads.
 
 use labwired_core::inspect::InspectOpts;
-use labwired_core::peripherals::components::{GenericI2cDevice, Pca9685};
+use labwired_core::peripherals::components::GenericI2cDevice;
 use labwired_core::peripherals::esp32s3::tmp102::Tmp102;
 use labwired_core::peripherals::i2c::I2cDevice;
 
@@ -62,10 +62,37 @@ fn drive_both(oracle: &mut dyn I2cDevice, decl: &mut dyn I2cDevice, ops: &[Op]) 
     }
 }
 
-// ─── PCA9685 power-on state (ABSOLUTE, not a parity mirror) ─────────────────
+/// Drive one device through `ops` and return every byte it read.
+fn drive(dev: &mut dyn I2cDevice, ops: &[Op]) -> Vec<u8> {
+    let mut reads = Vec::new();
+    for op in ops {
+        match op {
+            Op::Start => dev.start(),
+            Op::Stop => dev.stop(),
+            Op::Write(b) => dev.write(*b),
+            Op::Read => reads.push(dev.read()),
+        }
+    }
+    reads
+}
+
+/// Drive a fresh declarative PCA9685 through `ops`, assert its reads equal the
+/// captured oracle golden, and return the device for observable checks.
+#[track_caller]
+fn drive_golden(ops: &[Op], golden: &[u8]) -> GenericI2cDevice {
+    let mut decl = declarative("pca9685");
+    assert_eq!(decl.address(), PCA9685_ADDR, "address");
+    assert_eq!(drive(&mut decl, ops), golden, "read transcript diverged");
+    decl
+}
+
+// ─── PCA9685 power-on state (ABSOLUTE) ─────────────────────────────────────
+
+/// The address the deleted oracle answered at.
+const PCA9685_ADDR: u8 = 0x40;
 
 /// Point at `addr` and read one byte, with auto-increment off so the pointer
-/// does not walk. Works on either model.
+/// does not walk.
 fn read_reg8(d: &mut dyn I2cDevice, addr: u8) -> u8 {
     d.start();
     d.write(addr);
@@ -75,15 +102,13 @@ fn read_reg8(d: &mut dyn I2cDevice, addr: u8) -> u8 {
     b
 }
 
-/// **This is not a parity test.** `drive_both` only proves the two models
-/// agree, and they agreed for months on an all-zero power-up that no PCA9685
-/// has ever had. So this asserts the values the DOCUMENT gives, against each
-/// model independently — if either regresses, this fails, even though parity
-/// would stay green if both regressed together.
+/// Asserts the values the DOCUMENT gives. The oracle and the descriptor
+/// agreed for months on an all-zero power-up that no PCA9685 has ever had, so
+/// this is checked against the datasheet, not against any model.
 ///
 /// NXP PCA9685 datasheet Rev. 4 (16 April 2015); page cited per row.
 #[test]
-fn pca9685_power_on_registers_match_the_datasheet_on_both_models() {
+fn pca9685_power_on_registers_match_the_datasheet() {
     // (addr, value, what it is / where the datasheet says so)
     let mut expected: Vec<(u8, u8, &str)> = vec![
         (0x00, 0x11, "MODE1 SLEEP|ALLCALL (p16)"),
@@ -108,14 +133,8 @@ fn pca9685_power_on_registers_match_the_datasheet_on_both_models() {
         "LED15_OFF_H must be 0x45 (register summary Table 4, p13)"
     );
 
-    let mut oracle = Pca9685::new();
     let mut decl = declarative("pca9685");
     for (addr, want, why) in &expected {
-        assert_eq!(
-            read_reg8(&mut oracle, *addr),
-            *want,
-            "oracle: reg {addr:#04x} power-on must be {want:#04x} — {why}"
-        );
         assert_eq!(
             read_reg8(&mut decl, *addr),
             *want,
@@ -129,11 +148,6 @@ fn pca9685_power_on_registers_match_the_datasheet_on_both_models() {
     // itself; we do not resolve it for them. This asserts the CHOICE so a
     // future edit has to argue with it rather than drift past it.
     for addr in [0xFBu8, 0xFD] {
-        assert_eq!(
-            read_reg8(&mut oracle, addr),
-            0x00,
-            "oracle: reg {addr:#04x} is a documented contradiction — left at 0"
-        );
         assert_eq!(
             read_reg8(&mut decl, addr),
             0x00,
@@ -149,11 +163,6 @@ fn pca9685_power_on_registers_match_the_datasheet_on_both_models() {
             continue;
         }
         assert_eq!(
-            read_reg8(&mut oracle, addr),
-            0x00,
-            "oracle: reg {addr:#04x} has an undocumented non-zero reset"
-        );
-        assert_eq!(
             read_reg8(&mut decl, addr),
             0x00,
             "declarative: reg {addr:#04x} has an undocumented non-zero reset"
@@ -164,8 +173,7 @@ fn pca9685_power_on_registers_match_the_datasheet_on_both_models() {
 /// The `LEDn_OFF_H = 0x10` reset must NOT make an untouched channel look like a
 /// commanded servo position. The observable composes its 12-bit count with
 /// `hi_mask: 0x0F`, so bit 4 is masked away and the raw count is still 0 —
-/// `none_when_raw_zero` then reports no angle. Confirmed here rather than
-/// assumed, on both models.
+/// `none_when_raw_zero` then reports no angle.
 ///
 /// This is the mask coinciding with the right answer, NOT full-OFF being
 /// honoured: the second half of this test pins the gap. A channel whose OFF_H
@@ -174,14 +182,8 @@ fn pca9685_power_on_registers_match_the_datasheet_on_both_models() {
 /// is the one that must change — deliberately.
 #[test]
 fn pca9685_full_off_reset_reports_no_angle_but_is_not_actually_honoured() {
-    let oracle = Pca9685::new();
     let decl = declarative("pca9685");
     for ch in 0..16u8 {
-        assert_eq!(
-            oracle.channel_angle_deg(ch),
-            None,
-            "oracle ch {ch}: untouched channel must report no angle despite OFF_H = 0x10"
-        );
         assert_eq!(
             decl.observable("servo_angle", ch),
             None,
@@ -191,23 +193,10 @@ fn pca9685_full_off_reset_reports_no_angle_but_is_not_actually_honoured() {
 
     // KNOWN GAP, pinned rather than hidden: full OFF (OFF_H bit 4) is not
     // honoured by the observable path. Write channel 0 with the full-OFF bit
-    // set AND a nonzero 12-bit count; silicon holds the output fully off, both
-    // models report an angle.
-    let mut oracle = Pca9685::new();
-    let mut decl = declarative("pca9685");
-    let ops = vec![
-        Op::Start,
-        Op::Write(0x00),
-        Op::Write(0xA1), // AI on
-        Op::Start,
-        Op::Write(0x06), // LED0_ON_L
-        Op::Write(0x00), // ON_L
-        Op::Write(0x00), // ON_H
-        Op::Write(0x29), // OFF_L
-        Op::Write(0x11), // OFF_H: full OFF (bit 4) + count high nibble 0x1
-    ];
-    drive_both(&mut oracle, &mut decl, &ops);
-    assert_observables_equal(&oracle, &decl);
+    // set AND a nonzero 12-bit count; silicon holds the output fully off, the
+    // model reports an angle (as the deleted oracle did).
+    let decl = drive_golden(&full_off_ops(), FULL_OFF_READS);
+    assert_observables_golden(&decl, FULL_OFF_ANGLES);
     let angle = decl
         .observable("servo_angle", 0)
         .expect("GAP: full OFF is ignored, so an angle is still reported");
@@ -217,7 +206,7 @@ fn pca9685_full_off_reset_reports_no_angle_but_is_not_actually_honoured() {
     );
 }
 
-// ─── PCA9685 ────────────────────────────────────────────────────────────────
+// ─── PCA9685 scripts ────────────────────────────────────────────────────────
 
 fn set_angle_ops(ops: &mut Vec<Op>, ch: u8, deg: f64) {
     let us = 500.0 + (deg / 180.0) * 1900.0;
@@ -230,29 +219,21 @@ fn set_angle_ops(ops: &mut Vec<Op>, ch: u8, deg: f64) {
     ops.push(Op::Write(((ticks >> 8) & 0x0F) as u8));
 }
 
-/// After driving `ops` into a fresh declarative PCA9685, assert every channel's
-/// `servo_angle` observable equals the hand-written oracle's `channel_angle_deg`
-/// (presence and value, within the IR-gate tolerance of 0.01°).
-#[track_caller]
-fn assert_observables_equal(oracle: &Pca9685, decl: &GenericI2cDevice) {
-    for ch in 0..16u8 {
-        let a = oracle.channel_angle_deg(ch);
-        let b = decl.observable("servo_angle", ch);
-        match (a, b) {
-            (None, None) => {}
-            (Some(x), Some(y)) => assert!(
-                (x as f64 - y).abs() < 0.01,
-                "ch {ch}: oracle {x} vs declarative {y}"
-            ),
-            _ => panic!("ch {ch}: presence mismatch oracle={a:?} declarative={b:?}"),
-        }
-    }
+fn full_off_ops() -> Vec<Op> {
+    vec![
+        Op::Start,
+        Op::Write(0x00),
+        Op::Write(0xA1), // AI on
+        Op::Start,
+        Op::Write(0x06), // LED0_ON_L
+        Op::Write(0x00), // ON_L
+        Op::Write(0x00), // ON_H
+        Op::Write(0x29), // OFF_L
+        Op::Write(0x11), // OFF_H: full OFF (bit 4) + count high nibble 0x1
+    ]
 }
 
-#[test]
-fn pca9685_dispense_sequence_is_byte_equivalent_with_observables() {
-    let mut oracle = Pca9685::new();
-    let mut decl = declarative("pca9685");
+fn dispense_ops() -> Vec<Op> {
     let mut ops = vec![Op::Start, Op::Write(0x00), Op::Write(0xA1)]; // AI on
     set_angle_ops(&mut ops, 8, 15.0); // revolver → compartment 1
     set_angle_ops(&mut ops, 12, 20.0); // shutter closed
@@ -264,15 +245,13 @@ fn pca9685_dispense_sequence_is_byte_equivalent_with_observables() {
     for _ in 0..4 {
         ops.push(Op::Read);
     }
-    drive_both(&mut oracle, &mut decl, &ops);
-    assert_observables_equal(&oracle, &decl);
+    ops
 }
 
-#[test]
-fn pca9685_pointer_semantics_without_ai_are_byte_equivalent() {
+fn pointer_without_ai_ops() -> Vec<Op> {
     // AI off (power-on MODE1=0x11): repeated reads hit the same register; data
     // writes overwrite the same register.
-    let ops = vec![
+    vec![
         Op::Start,
         Op::Write(0x00), // pointer = MODE1
         Op::Read,
@@ -284,14 +263,12 @@ fn pca9685_pointer_semantics_without_ai_are_byte_equivalent() {
         Op::Start,
         Op::Write(0x06),
         Op::Read,
-    ];
-    drive_both(&mut Pca9685::new(), &mut declarative("pca9685"), &ops);
+    ]
 }
 
-#[test]
-fn pca9685_full_255_byte_ai_sweep_is_byte_equivalent() {
+fn full_sweep_ops() -> Vec<Op> {
     // Walk every register: write a deterministic pattern with AI on, then read
-    // the whole file back and compare byte-for-byte.
+    // the whole file back.
     let mut ops = vec![Op::Start, Op::Write(0x00), Op::Write(0xA1)];
     ops.push(Op::Start);
     ops.push(Op::Write(0x01)); // start after MODE1 to keep AI set
@@ -303,41 +280,34 @@ fn pca9685_full_255_byte_ai_sweep_is_byte_equivalent() {
     for _ in 0..=255 {
         ops.push(Op::Read);
     }
-    drive_both(&mut Pca9685::new(), &mut declarative("pca9685"), &ops);
+    ops
 }
 
-#[test]
-fn pca9685_b2_ai_enable_timing_is_byte_equivalent() {
+fn ai_enable_timing_ops() -> Vec<Op> {
     // The Write(0xA1) that sets AI is checked *after* it is stored, so the AI
     // bit is visible for the auto-increment check on the same write: the pointer
     // advances 0→1 on the enabling write, and the first Read returns regs[1].
-    let ops = vec![
+    vec![
         Op::Start,
         Op::Write(0x00), // pointer = MODE1
         Op::Write(0xA1), // stores 0xA1 into regs[0]; AI now visible → pointer → 1
         Op::Read,        // reads regs[1] = 0x04 (MODE2 reset, OUTDRV); pointer → 2
         Op::Read,        // reads regs[2] = 0xE2 (SUBADR1 reset); pointer → 3
-    ];
-    drive_both(&mut Pca9685::new(), &mut declarative("pca9685"), &ops);
+    ]
 }
 
-#[test]
-fn pca9685_b3_double_start_is_byte_equivalent() {
-    let ops = vec![
+fn double_start_ops() -> Vec<Op> {
+    vec![
         Op::Start,
         Op::Start,       // second consecutive START — must be a no-op
         Op::Write(0x00), // pointer = MODE1
         Op::Read,        // returns reset 0x11
-    ];
-    drive_both(&mut Pca9685::new(), &mut declarative("pca9685"), &ops);
+    ]
 }
 
-#[test]
-fn pca9685_servo_angle_observable_matches_across_duties_including_raw_zero() {
+fn servo_duty_ops() -> Vec<Op> {
     // Several duty values across the range, plus a clamp-at-0 (small raw) and a
-    // never-written channel (raw 0 → None on both).
-    let mut oracle = Pca9685::new();
-    let mut decl = declarative("pca9685");
+    // never-written channel (raw 0 → None).
     let mut ops = vec![Op::Start, Op::Write(0x00), Op::Write(0xA1)]; // AI on
     set_angle_ops(&mut ops, 0, 0.0);
     set_angle_ops(&mut ops, 1, 45.0);
@@ -351,13 +321,142 @@ fn pca9685_servo_angle_observable_matches_across_duties_including_raw_zero() {
     ops.push(Op::Write(0x00));
     ops.push(Op::Write(50)); // OFF_L = 50
     ops.push(Op::Write(0x00)); // OFF_H = 0 → raw = 50
-    drive_both(&mut oracle, &mut decl, &ops);
-    assert_observables_equal(&oracle, &decl);
+    ops
+}
+
+// ─── PCA9685 goldens, captured from the deleted hand-written oracle ────────
+
+const FULL_OFF_READS: &[u8] = &[];
+const FULL_OFF_ANGLES: [Option<f32>; 16] = [
+    Some(90.01851),
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+];
+const DISPENSE_READS: &[u8] = &[0x00, 0x00, 0x8A, 0x01];
+const DISPENSE_ANGLES: [Option<f32>; 16] = [
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    Some(134.88898),
+    None,
+    None,
+    None,
+    Some(89.55592),
+    None,
+    None,
+    None,
+];
+const POINTER_WITHOUT_AI_READS: &[u8] = &[0x11, 0x11, 0x66];
+const FULL_SWEEP_READS: &[u8] = &[
+    0xA1, 0x25, 0x4A, 0x6F, 0x94, 0xB9, 0xDE, 0x03, 0x28, 0x4D, 0x72, 0x97, 0xBC, 0xE1, 0x06, 0x2B,
+    0x50, 0x75, 0x9A, 0xBF, 0xE4, 0x09, 0x2E, 0x53, 0x78, 0x9D, 0xC2, 0xE7, 0x0C, 0x31, 0x56, 0x7B,
+    0xA0, 0xC5, 0xEA, 0x0F, 0x34, 0x59, 0x7E, 0xA3, 0xC8, 0xED, 0x12, 0x37, 0x5C, 0x81, 0xA6, 0xCB,
+    0xF0, 0x15, 0x3A, 0x5F, 0x84, 0xA9, 0xCE, 0xF3, 0x18, 0x3D, 0x62, 0x87, 0xAC, 0xD1, 0xF6, 0x1B,
+    0x40, 0x65, 0x8A, 0xAF, 0xD4, 0xF9, 0x1E, 0x43, 0x68, 0x8D, 0xB2, 0xD7, 0xFC, 0x21, 0x46, 0x6B,
+    0x90, 0xB5, 0xDA, 0xFF, 0x24, 0x49, 0x6E, 0x93, 0xB8, 0xDD, 0x02, 0x27, 0x4C, 0x71, 0x96, 0xBB,
+    0xE0, 0x05, 0x2A, 0x4F, 0x74, 0x99, 0xBE, 0xE3, 0x08, 0x2D, 0x52, 0x77, 0x9C, 0xC1, 0xE6, 0x0B,
+    0x30, 0x55, 0x7A, 0x9F, 0xC4, 0xE9, 0x0E, 0x33, 0x58, 0x7D, 0xA2, 0xC7, 0xEC, 0x11, 0x36, 0x5B,
+    0x80, 0xA5, 0xCA, 0xEF, 0x14, 0x39, 0x5E, 0x83, 0xA8, 0xCD, 0xF2, 0x17, 0x3C, 0x61, 0x86, 0xAB,
+    0xD0, 0xF5, 0x1A, 0x3F, 0x64, 0x89, 0xAE, 0xD3, 0xF8, 0x1D, 0x42, 0x67, 0x8C, 0xB1, 0xD6, 0xFB,
+    0x20, 0x45, 0x6A, 0x8F, 0xB4, 0xD9, 0xFE, 0x23, 0x48, 0x6D, 0x92, 0xB7, 0xDC, 0x01, 0x26, 0x4B,
+    0x70, 0x95, 0xBA, 0xDF, 0x04, 0x29, 0x4E, 0x73, 0x98, 0xBD, 0xE2, 0x07, 0x2C, 0x51, 0x76, 0x9B,
+    0xC0, 0xE5, 0x0A, 0x2F, 0x54, 0x79, 0x9E, 0xC3, 0xE8, 0x0D, 0x32, 0x57, 0x7C, 0xA1, 0xC6, 0xEB,
+    0x10, 0x35, 0x5A, 0x7F, 0xA4, 0xC9, 0xEE, 0x13, 0x38, 0x5D, 0x82, 0xA7, 0xCC, 0xF1, 0x16, 0x3B,
+    0x60, 0x85, 0xAA, 0xCF, 0xF4, 0x19, 0x3E, 0x63, 0x88, 0xAD, 0xD2, 0xF7, 0x1C, 0x41, 0x66, 0x8B,
+    0xB0, 0xD5, 0xFA, 0x1F, 0x44, 0x69, 0x8E, 0xB3, 0xD8, 0xFD, 0x22, 0x47, 0x6C, 0x91, 0xB6, 0xDB,
+];
+const AI_ENABLE_TIMING_READS: &[u8] = &[0x04, 0xE2];
+const DOUBLE_START_READS: &[u8] = &[0x11];
+const SERVO_DUTY_READS: &[u8] = &[];
+const SERVO_DUTY_ANGLES: [Option<f32>; 16] = [
+    Some(0.0),
+    Some(44.685444),
+    Some(89.55592),
+    Some(0.0),
+    Some(134.88898),
+    Some(179.75946),
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+    None,
+];
+
+/// Assert every channel's `servo_angle` observable equals the captured oracle
+/// `channel_angle_deg` (presence and value, within 0.01°).
+#[track_caller]
+fn assert_observables_golden(decl: &GenericI2cDevice, golden: [Option<f32>; 16]) {
+    for (ch, want) in golden.into_iter().enumerate() {
+        let got = decl.observable("servo_angle", ch as u8);
+        match (want, got) {
+            (None, None) => {}
+            (Some(x), Some(y)) => assert!(
+                (f64::from(x) - y).abs() < 0.01,
+                "ch {ch}: oracle golden {x} vs declarative {y}"
+            ),
+            _ => panic!("ch {ch}: presence mismatch golden={want:?} declarative={got:?}"),
+        }
+    }
+}
+
+// ─── PCA9685 ────────────────────────────────────────────────────────────────
+
+#[test]
+fn pca9685_dispense_sequence_is_byte_equivalent_with_observables() {
+    let decl = drive_golden(&dispense_ops(), DISPENSE_READS);
+    assert_observables_golden(&decl, DISPENSE_ANGLES);
+}
+
+#[test]
+fn pca9685_pointer_semantics_without_ai_are_byte_equivalent() {
+    drive_golden(&pointer_without_ai_ops(), POINTER_WITHOUT_AI_READS);
+}
+
+#[test]
+fn pca9685_full_255_byte_ai_sweep_is_byte_equivalent() {
+    drive_golden(&full_sweep_ops(), FULL_SWEEP_READS);
+}
+
+#[test]
+fn pca9685_b2_ai_enable_timing_is_byte_equivalent() {
+    drive_golden(&ai_enable_timing_ops(), AI_ENABLE_TIMING_READS);
+}
+
+#[test]
+fn pca9685_b3_double_start_is_byte_equivalent() {
+    drive_golden(&double_start_ops(), DOUBLE_START_READS);
+}
+
+#[test]
+fn pca9685_servo_angle_observable_matches_across_duties_including_raw_zero() {
+    let decl = drive_golden(&servo_duty_ops(), SERVO_DUTY_READS);
+    assert_observables_golden(&decl, SERVO_DUTY_ANGLES);
     // Channel 3 is nonzero → Some(clamped 0.0); channel 15 never written → None.
     assert_eq!(decl.observable("servo_angle", 3), Some(0.0));
-    assert_eq!(oracle.channel_angle_deg(3), Some(0.0));
     assert_eq!(decl.observable("servo_angle", 15), None);
-    assert_eq!(oracle.channel_angle_deg(15), None);
     // Out-of-range channel and unknown observable are None.
     assert_eq!(decl.observable("servo_angle", 16), None);
     assert_eq!(decl.observable("nope", 0), None);

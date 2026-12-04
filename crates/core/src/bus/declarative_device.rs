@@ -14,9 +14,11 @@
 //!
 //! GPIO descriptors use generic rules and finite edge schedules; logic devices
 //! use truth tables. Attachment resolves physical pads and seeds inputs from
-//! descriptor metadata. No protocol-specific Rust model is constructed here.
+//! descriptor metadata. The same primitive builds board_io contacts whose GPIO
+//! peripheral and pin index have already been resolved.
 
 use super::SystemBus;
+use crate::peripherals::components::declarative_gpio::{BoundPin, DeclarativeGpioDevice};
 use anyhow::{anyhow, Result};
 use labwired_config::{DeviceDescriptor, ExternalDevice, PinBinding};
 
@@ -62,6 +64,15 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
     if desc.behavior.primitive == "analog_mux" {
         return crate::peripherals::components::declarative_analog_mux::validate_descriptor(desc);
     }
+    if desc.behavior.primitive == "part_group" {
+        return crate::peripherals::components::declarative_part_group::validate_descriptor(desc);
+    }
+    if desc.behavior.primitive == "onewire_device" {
+        return crate::peripherals::components::declarative_onewire::validate_descriptor(desc);
+    }
+    if desc.behavior.primitive == "h_bridge" {
+        return crate::peripherals::components::declarative_h_bridge::validate_descriptor(desc);
+    }
     Err(anyhow!(
         "declarative device '{}' names unknown primitive '{}'",
         desc.r#type,
@@ -78,13 +89,22 @@ impl SystemBus {
         ext: &ExternalDevice,
         desc: &DeviceDescriptor,
     ) -> Result<()> {
-        validate_descriptor(desc)?;
+        // A group resolves and validates its children with the placement id.
+        if desc.behavior.primitive != "part_group" {
+            validate_descriptor(desc)?;
+        }
         match desc.behavior.primitive.as_str() {
-            "gpio_device" => self.attach_gpio_device(ext, desc),
+            "h_bridge" => crate::peripherals::components::declarative_h_bridge::attach(
+                &mut crate::peripherals::kit::AttachCtx::new(self, ext),
+                desc,
+            ),
+            "gpio_device" => self.attach_gpio_device(ext, desc, None),
             "logic_gate" => self.attach_logic_gate(ext, desc),
             "segment_display" => self.attach_segment_display(ext, desc),
             "led_matrix" => self.attach_led_matrix(ext, desc),
             "analog_mux" => self.attach_analog_mux_device(ext, desc),
+            "part_group" => self.attach_part_group(ext, desc),
+            "onewire_device" => self.attach_onewire_device(ext, desc),
             other => Err(anyhow!(
                 "declarative device '{}' names unknown primitive '{}'",
                 ext.id,
@@ -108,9 +128,29 @@ impl SystemBus {
     ///   resolve to the input register (IDR).
     ///
     /// Optional default pads belong to `pin_config_defaults` in the descriptor.
-    fn attach_gpio_device(&mut self, ext: &ExternalDevice, desc: &DeviceDescriptor) -> Result<()> {
-        use crate::peripherals::components::declarative_gpio::{BoundPin, DeclarativeGpioDevice};
+    pub(crate) fn attach_gpio_device(
+        &mut self,
+        ext: &ExternalDevice,
+        desc: &DeviceDescriptor,
+        exposed_inputs: Option<&[&str]>,
+    ) -> Result<()> {
+        let mut device =
+            self.build_gpio_device(ext, desc, |label| Self::resolve_pin_idr(self, label))?;
+        if let Some(keys) = exposed_inputs {
+            device = device.with_exposed_inputs(keys)?;
+        }
+        let now = self.current_cycle;
+        device.initialize(self, now)?;
+        self.gpio_devices.push(Box::new(device));
+        Ok(())
+    }
 
+    pub(super) fn build_gpio_device(
+        &self,
+        ext: &ExternalDevice,
+        desc: &DeviceDescriptor,
+        resolve_output: impl Fn(&str) -> Option<(u64, u8)>,
+    ) -> Result<DeclarativeGpioDevice> {
         let cpu_hz = param_cpu_hz(desc, ext, self.cpu_hz);
         let pad = |role: &str, key: &str| -> Result<String> {
             ext.config
@@ -180,40 +220,66 @@ impl SystemBus {
         }
         let mut driven = Vec::new();
         for role in &desc.behavior.outputs {
-            let label = match desc.behavior.output_pins.get(role) {
-                Some(key) => pad(role, key)?,
-                None => match bindings.get(role) {
-                    Some(label) if list_roles.contains(role) => label.clone(),
-                    _ => pad(role, role)?,
-                },
+            let key = desc.behavior.output_pins.get(role).unwrap_or(role);
+            let label = if desc.behavior.optional_outputs.contains(role) {
+                let Some(label) = ext
+                    .config
+                    .get(key)
+                    .and_then(|value| value.as_str())
+                    .or_else(|| {
+                        desc.behavior
+                            .pin_config_defaults
+                            .get(key)
+                            .map(String::as_str)
+                    })
+                else {
+                    continue;
+                };
+                label.to_owned()
+            } else {
+                match bindings.get(role) {
+                    Some(label)
+                        if list_roles.contains(role)
+                            && !desc.behavior.output_pins.contains_key(role) =>
+                    {
+                        label.clone()
+                    }
+                    _ => pad(role, key)?,
+                }
             };
-            let (addr, bit) = Self::resolve_pin_idr(self, &label).ok_or_else(|| {
+            let (addr, bit) = resolve_output(&label).ok_or_else(|| {
                 anyhow!(
-                    "gpio_device '{}' output '{}' ({}) could not be resolved to a GPIO input",
+                    "gpio_device '{}' output '{role}' ({key}: {label}) could not be resolved to a GPIO input",
                     ext.id,
-                    role,
-                    label
                 )
             })?;
+            anyhow::ensure!(
+                desc.behavior.optional_outputs.is_empty()
+                    || !driven.iter().any(|pin: &BoundPin| (pin.addr, pin.bit) == (addr, bit)),
+                "gpio_device '{}' output '{role}' ({key}: {label}) shares a GPIO input with another output",
+                ext.id,
+            );
             driven.push(BoundPin {
                 role: role.clone(),
                 addr,
                 bit,
             });
         }
+        anyhow::ensure!(
+            !observed.is_empty() || !driven.is_empty(),
+            "gpio_device '{}' requires at least one bound pin",
+            ext.id,
+        );
 
         let channels = crate::peripherals::components::declarative_i2c::owned_channels(desc);
         // Supply state. `Some(false)` is the only value that changes anything;
         // an absent key means powered. See `components::supply`.
-        let mut device = DeclarativeGpioDevice::new(
-            ext.id.clone(),
-            desc,
-            observed,
-            driven,
-            cpu_hz,
-            channels.clone(),
-        )?
-        .with_powered(crate::peripherals::components::supply::powered_from_placement(ext));
+        let mut device =
+            DeclarativeGpioDevice::new(ext.id.clone(), desc, observed, driven, cpu_hz, channels)?
+                .with_powered(
+                    desc.behavior.passive
+                        || crate::peripherals::components::supply::powered_from_placement(ext),
+                );
         let specs = desc
             .metadata
             .as_ref()
@@ -224,8 +290,8 @@ impl SystemBus {
         }) {
             device.seed_input(&key, value);
         }
-        self.gpio_devices.push(Box::new(device));
-        Ok(())
+        device.seed_config_bools(desc, |key| ext.config.get(key).and_then(|v| v.as_bool()));
+        Ok(device)
     }
 
     /// `logic_gate` primitive → [`DeclarativeLogicDevice`]. A 74-series part
@@ -562,7 +628,11 @@ impl SystemBus {
 /// between the two and the firmware decodes noise. Until the chip descriptor
 /// carried the clock, that middle step did not exist: the descriptor's flat
 /// 80 MHz default answered for a 16 MHz ATmega and a 160 MHz C3 alike.
-fn param_cpu_hz(desc: &DeviceDescriptor, ext: &ExternalDevice, system_cpu_hz: u64) -> u64 {
+pub(super) fn param_cpu_hz(
+    desc: &DeviceDescriptor,
+    ext: &ExternalDevice,
+    system_cpu_hz: u64,
+) -> u64 {
     let entry = desc.behavior.params.get("cpu_hz");
     let config_key = entry
         .and_then(|v| v.get("key"))

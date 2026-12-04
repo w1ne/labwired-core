@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "HeyPCB/led-art",
+    "revision": "b0830dcfa3f71c409e9784fa784b9c6864a6ff12",
+    "asset": "boards/arcade-invader",
+    "license_spdx": "CERN-OHL-S-2.0",
+    "license_git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1"
+  },
+  "discovery": {
+    "list": {
+      "tool": "labwired_list",
+      "kind": "mcu",
+      "filter": "ch32v003",
+      "matching_candidate": "ch32v003f4p6",
+      "pin_count": 22
+    },
+    "describe": {
+      "tool": "labwired_describe",
+      "id": "ch32v003f4p6",
+      "runnable": false,
+      "toolchains": [],
+      "pc6_model_claim": {
+        "gpio": 6,
+        "functions": [{ "type": "spi", "peripheral": "spi1", "role": "mosi" }]
+      }
+    }
+  },
+  "part_knowledge": {
+    "tool": "labwired_part",
+    "query": "XL-2020RGBC-2812B",
+    "outcome": "NOT_FOUND",
+    "catalogPart": null,
+    "lanes": {
+      "curated": "empty",
+      "vendor_svd": "empty",
+      "datasheet": "empty"
+    },
+    "model_mapping_is_not_part_knowledge": true
+  },
+  "imports": {
+    "schematic": {
+      "tool": "labwired_import",
+      "source_kind": "kicad_sch",
+      "source_url": "https://raw.githubusercontent.com/HeyPCB/led-art/b0830dcfa3f71c409e9784fa784b9c6864a6ff12/boards/arcade-invader/kicad/art_arcade_invader.kicad_sch",
+      "ok": true,
+      "mode": "twin_ready",
+      "twin_buildable": true,
+      "board": "ch32v003f4p6",
+      "mapping_count": 54,
+      "selected_mapping": {
+        "U1": { "value": "CH32V003F4P6", "status": "mapped", "catalog_type": "ch32v003f4p6" },
+        "R3": { "value": "33", "status": "mapped", "catalog_type": "resistor" },
+        "D1": { "value": "XL-2020RGBC-2812B", "status": "mapped", "catalog_type": "neopixel" }
+      },
+      "data_path": ["U1.PC6", "R3.1", "R3.2", "D1.DIN"]
+    },
+    "pcb": {
+      "tool": "labwired_import",
+      "source_kind": "kicad_pcb",
+      "source_url": "https://raw.githubusercontent.com/HeyPCB/led-art/b0830dcfa3f71c409e9784fa784b9c6864a6ff12/boards/arcade-invader/kicad/art_arcade_invader.kicad_pcb",
+      "ok": true,
+      "mode": "twin_ready",
+      "twin_buildable": true,
+      "board": "ch32v003f4p6",
+      "mapping_count": 54,
+      "selected_mapping": {
+        "U1": { "value": "CH32V003F4P6", "status": "mapped", "catalog_type": "ch32v003f4p6" },
+        "R3": { "value": "33", "status": "mapped", "catalog_type": "resistor" },
+        "D1": { "value": "XL-2020RGBC-2812B", "status": "mapped", "catalog_type": "neopixel" }
+      },
+      "board_file": {
+        "components": 54,
+        "nets": 48,
+        "named_nets": 32,
+        "outline_mm": [91.2, 74.2],
+        "holes": 2
+      }
+    }
+  },
+  "scope": {
+    "receipt_kind": "generic discovery and import only",
+    "imported_projection_is_not_a_firmware_run": true,
+    "original_target_firmware_executed": false,
+    "saved_labwired_project_created": false
+  }
+}

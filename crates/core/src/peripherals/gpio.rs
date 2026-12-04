@@ -4314,6 +4314,21 @@ impl crate::Peripheral for GpioPort {
         Some((reg & (1u32 << pin)) != 0)
     }
 
+    fn read_gpio_latch(&self, pin: u8) -> Option<bool> {
+        if pin >= self.pin_count() {
+            return None;
+        }
+        // Read stored state directly: some families expose pad values at
+        // the output register address, and windows can translate offsets.
+        let latch = match &self.family {
+            GpioFamily::Stm32F1(g) => g.odr,
+            GpioFamily::Stm32V2(g) => g.odr,
+            GpioFamily::Da14(g) => g.out,
+            _ => return None,
+        };
+        Some(latch & (1u32 << pin) != 0)
+    }
+
     fn bind_timer_capture_pad(
         &mut self,
         pin: u8,
@@ -5119,6 +5134,24 @@ mod routing_tests {
 mod tests {
     use super::{GpioPort, GpioRegisterLayout};
     use crate::Peripheral;
+
+    #[test]
+    fn gpio_latch_evidence_reads_stored_state_not_the_pad() {
+        let mut stm = GpioPort::new();
+        stm.write_u32(0x0c, 1 << 1).unwrap();
+        assert_eq!(stm.read_gpio_is_output(1), Some(false));
+        assert_eq!(stm.read_gpio_latch(1), Some(true));
+        assert_eq!(stm.read_gpio_latch(16), None);
+
+        let mut da14 = GpioPort::new_with_layout(GpioRegisterLayout::Da14);
+        da14.write_u32(0x04, 1 << 1).unwrap();
+        assert_eq!(da14.read_gpio_output(17), Some(false));
+        assert_eq!(da14.read_gpio_latch(17), Some(true));
+        assert_eq!(
+            GpioPort::new_with_layout(GpioRegisterLayout::Nrf52).read_gpio_latch(1),
+            None
+        );
+    }
 
     /// Read a full 32-bit register via the byte interface.
     fn rd32(g: &GpioPort, off: u64) -> u32 {

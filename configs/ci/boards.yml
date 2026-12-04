@@ -133,6 +133,26 @@ boards:
     kind: sim-validate
     path: examples/adafruit-feather-esp32-v2
     gate: true
+  # Demand-rank 1 ESP32 family: Adafruit Feather ESP32-S3, 4 MB flash / 2 MB
+  # PSRAM SKU. The smoke decodes GPIO33 after firmware raises GPIO21 power enable.
+  - id: adafruit-feather-esp32s3-rgb
+    kind: sim-validate
+    path: examples/adafruit-feather-esp32s3
+    gate: true
+  # Demand-rank 1 ESP32 family depth: Adafruit ESP32-S3 Reverse TFT Feather
+  # PID 5691. The smoke validates the onboard ST7789 SPI framebuffer and has
+  # a wrong-D/C negative control; glass crop and board power remain unclaimed.
+  - id: adafruit-feather-esp32s3-reverse-tft
+    kind: sim-validate
+    path: examples/adafruit-feather-esp32s3-reverse-tft
+    gate: true
+  # Demand-rank 1 ESP32 family depth: LilyGO T-Display (classic ESP32,
+  # 4 MB [Q224]). The smoke validates the onboard ST7789 on SPI3/VSPI and has
+  # a wrong-D/C negative control; glass crop and backlight remain unclaimed.
+  - id: lilygo-t-display-esp32
+    kind: sim-validate
+    path: examples/lilygo-t-display-esp32
+    gate: true
   # Rank-1 ESP32 family depth: DevKitM-1 reads the BME280 chip ID on I2C0.
   - id: esp32-devkitm-1-bme280
     kind: sim-validate
