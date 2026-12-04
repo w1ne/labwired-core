@@ -341,6 +341,13 @@ an in-flight classic frame on the same controller, is reported as
 ordinary pending classic requests do not.
 An FD request exposed while a controller is on the bus remains inconclusive
 if the controller enters INIT or another off-bus mode before the round ends.
+The bus stops resolving at the earliest idle instant when that request could
+have started, even if the request is no longer visible at the boundary. An
+already in-flight classic frame may still complete; no later outcomes are
+invented. When a classic request and a queued FD request first appear at the
+same boundary, the bus may stop before resolving the classic request. If the
+hidden request has no visible frame, the halt may have no corresponding
+`unsupported` frame record.
 An FD request confined to an off-bus mode does not imply bus activity.
 If execution stops during a timed CAN round, controller requests from that
 round have not been resolved. The environment result is inconclusive (status
