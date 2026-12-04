@@ -1,10 +1,17 @@
 # Espressif ESP32-S2-DevKitC-1-N8R2 (ESP32-S2-SOLO-2, 8 MiB flash, 2 MiB PSRAM).
-# This system profile wires the board's USB-to-UART bridge to UART0. The
-# chip descriptor records J3 U0TXD/GPIO43 and U0RXD/GPIO44; the twin still
-# captures UART0 internally and does not model the USB-UART bridge chip.
+# This system profile wires the board's USB-to-UART bridge to UART0 and its
+# onboard addressable RGB LED to GPIO18. The twin captures UART0 internally
+# and models the WS2812 frame; it does not model the USB-UART bridge chip.
 name: "esp32s2-devkitc-1-n8r2"
 chip: "../chips/esp32s2.yaml"
-external_devices: []
+external_devices:
+  - id: "onboard_rgb_led"
+    type: "neopixel"
+    connection: "gpio"
+    config:
+      data_pin: "GPIO18"
+      num_pixels: 1
+      cpu_hz: 240000000
 
 connectors:
   - type: "uart"

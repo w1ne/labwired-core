@@ -39,6 +39,29 @@ impl SystemBus {
         bus.pin_map.get(&format!("{alias}{number}"))
     }
 
+    /// Resolve a descriptor label directly to a pin port and absolute pad.
+    /// Fixed-function I/O can own pads without publishing a GPIO data register.
+    pub(crate) fn resolve_named_pad(&self, label: &str) -> Option<(usize, u8)> {
+        let (peripheral, pad) = Self::pin_map_entry(self, label)?;
+        let index = self.find_peripheral_index_by_name(peripheral)?;
+        let port = self.peripherals[index].dev.pins()?;
+        (*pad < port.pin_count()).then_some((index, *pad))
+    }
+
+    /// Resolve a label to the owning peripheral and its physical pad number.
+    /// Register-local bits may differ from pad numbers (packed output words
+    /// and banked GPIO blocks), so use the input mapping when no named pad is
+    /// available.
+    pub(crate) fn resolve_physical_pad(&self, label: &str) -> Option<(usize, u8)> {
+        if let Some(pad) = self.resolve_named_pad(label) {
+            return Some(pad);
+        }
+        let (addr, bit) = Self::resolve_pin_idr(self, label)?;
+        let (index, pad) = self.resolve_input_pad(addr, bit)?;
+        let port = self.peripherals[index].dev.pins()?;
+        (pad < port.pin_count()).then_some((index, pad))
+    }
+
     /// Parse a pin label into `(gpio peripheral id, bit)`. Accepts the STM32
     /// form "PC7" -> `("gpioc", 7)` and the Nordic form "P0.04" / "P1.15" ->
     /// `("gpio0", 4)` / `("gpio1", 15)`.
@@ -249,27 +272,36 @@ impl SystemBus {
     }
 
     /// Address-keyed twin of [`drive_pin_input`](Self::drive_pin_input), for
-    /// callers that already hold a resolved `(IDR address, bit)` — a
-    /// bus-resident device servicing the pin it was attached to, rather than a
-    /// caller starting from a pad label. Same external-world seam
+    /// callers that already hold a resolved `(GPIO address, bit)`, including
+    /// declarative board_io contacts anchored to the owning peripheral's base.
+    /// Same external-world seam
     /// (`set_gpio_input`), so both routes agree on every chip.
     pub fn drive_input_bit(&mut self, addr: u64, bit: u8, level: bool) -> bool {
-        // Resolved through the SAME routing an MMIO access uses
-        // ([`find_peripheral_index`]: among the windows containing `addr`, the
-        // greatest start wins) rather than a first-match scan over
-        // `self.peripherals`. Windows nest on the Xtensa parts — the ESP32-S3
-        // registers a `low_mmio` catch-all over [0x6000_0000, 0x6000_7000)
-        // BEFORE the real `gpio` twin at 0x6000_4000 — so a first-match scan
-        // handed the pin to the stub, whose `set_gpio_input` is the trait
-        // default `false`. The caller reads that as "this chip cannot reflect
-        // an external level" and drops the device, so a canvas button on an S3
-        // was never attached even though the GPIO model implements the seam.
-        let Some(idx) = self.find_peripheral_index(addr) else {
+        let Some((idx, pad)) = self.resolve_input_pad(addr, bit) else {
             return false;
         };
-        // Resolvers return a register-local bit; the S3 pin port takes an
-        // absolute pad number. Without this, IN1 bit 8 would drive GPIO8
-        // instead of GPIO40. Leave absolute-pad callers unchanged.
+        self.set_peripheral_gpio_input(idx, pad, level)
+    }
+
+    /// The `(peripheral index, pad)` an `(input-register address, bit)` names,
+    /// or `None` when no peripheral owns the address.
+    ///
+    /// Resolved through the SAME routing an MMIO access uses
+    /// ([`find_peripheral_index`](Self::find_peripheral_index): among the
+    /// windows containing `addr`, the greatest start wins) rather than a
+    /// first-match scan over `self.peripherals`. Windows nest on the Xtensa
+    /// parts — the ESP32-S3 registers a `low_mmio` catch-all over
+    /// [0x6000_0000, 0x6000_7000) BEFORE the real `gpio` twin at 0x6000_4000 —
+    /// so a first-match scan handed the pin to the stub, whose `set_gpio_input`
+    /// is the trait default `false`. The caller reads that as "this chip cannot
+    /// reflect an external level" and drops the declarative contact even though
+    /// the GPIO model implements the seam.
+    ///
+    /// Resolvers return a register-local bit; the S3 pin port takes an absolute
+    /// pad number. Without the bank translation, IN1 bit 8 would drive GPIO8
+    /// instead of GPIO40. Absolute-pad callers are left unchanged.
+    pub(crate) fn resolve_input_pad(&self, addr: u64, bit: u8) -> Option<(usize, u8)> {
+        let idx = self.find_peripheral_index(addr)?;
         let owner = &self.peripherals[idx];
         let pad = owner
             .dev
@@ -277,7 +309,69 @@ impl SystemBus {
             .iter()
             .find(|bank| addr == owner.base + bank.input && bit < bank.pad_count)
             .map_or(bit, |bank| bank.first_pad + bit);
-        self.set_peripheral_gpio_input(idx, pad, level)
+        Some((idx, pad))
+    }
+
+    /// Present `level` on the pad at `addr`/`bit` as one claim among every
+    /// externally-driven part on that pad, and apply the arbitrated result.
+    ///
+    /// [`drive_input_bit`](Self::drive_input_bit) is last-writer-wins, which is
+    /// the right model for a pad with one external driver and nonsense for a
+    /// pad with two: a released contact re-presenting its relaxed level (on
+    /// startup, or on the `redrive_on_first_input` pass) would overwrite a
+    /// closed one. Here the claims are merged
+    /// ([`SharedPads`](crate::pins::SharedPads)) and the pad follows the
+    /// hardest tier, so the answer does not depend on service order.
+    pub(crate) fn present_pad_bit(
+        &mut self,
+        addr: u64,
+        bit: u8,
+        driver: &str,
+        level: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        let Some((idx, pad)) = self.resolve_input_pad(addr, bit) else {
+            return false;
+        };
+        let resolution = self
+            .shared_pads
+            .present((idx, pad), driver, level, strength);
+        self.apply_pad_resolution(idx, pad, resolution);
+        true
+    }
+
+    /// Withdraw `driver`'s claim on the pad at `addr`/`bit` and apply the
+    /// arbitrated result — what a part does when it stops presenting a level
+    /// at all, rather than presenting its relaxed one. Returns whether a
+    /// peripheral claimed the address.
+    pub fn release_pad_bit(&mut self, addr: u64, bit: u8, driver: &str) -> bool {
+        let Some((idx, pad)) = self.resolve_input_pad(addr, bit) else {
+            return false;
+        };
+        let resolution = self.shared_pads.release((idx, pad), driver);
+        self.apply_pad_resolution(idx, pad, resolution);
+        true
+    }
+
+    /// Hand the arbitrated answer to the pad's own external seam.
+    fn apply_pad_resolution(&mut self, idx: usize, pad: u8, resolution: crate::pins::Resolution) {
+        match resolution {
+            crate::pins::Resolution::Drive(level) => {
+                self.set_pad_external(idx, pad, crate::pins::External::Level(level));
+            }
+            crate::pins::Resolution::Released => {
+                self.set_pad_external(idx, pad, crate::pins::External::Released);
+            }
+            // A short is not a level: leave the pad where it is and let
+            // [`SharedPads::contentions`](crate::pins::SharedPads::contentions)
+            // report it.
+            crate::pins::Resolution::Contended => {}
+        }
+    }
+
+    /// Every pad whose externally-driven parts disagree at the same strength.
+    pub fn shared_pad_contentions(&self) -> Vec<crate::pins::PadContention> {
+        self.shared_pads.contentions()
     }
 
     /// Resolve a pin label to its `(IDR address, bit)` so a sensor can
@@ -1338,6 +1432,7 @@ impl SystemBus {
         use crate::peripherals::components::QuectelBg770a;
         use crate::peripherals::nrf52::radio::Nrf52Radio;
         use crate::peripherals::uart::Uart;
+        self.lab_nrf_air = Some(nrf_air.clone());
         let medium = nrf_air.medium_slot();
         let mut joined = false;
         for entry in &mut self.peripherals {
@@ -1378,6 +1473,15 @@ impl SystemBus {
             }
         }
         joined
+    }
+
+    /// Read the air actually bound to the radio, not the process-global trace.
+    /// A lab member without a radio can still inspect its shared lab air.
+    pub fn nrf_air(&self) -> Option<&crate::peripherals::nrf52::radio::VirtualAirBus> {
+        self.peripherals
+            .iter()
+            .find_map(|entry| entry.dev.nrf_air())
+            .or(self.lab_nrf_air.as_ref())
     }
 
     /// True if any Quectel BG770A modem stream is attached (needs lab AirBus).

@@ -273,14 +273,15 @@ peripherals:
         APPROTECT: 0xFFFFFFFF
         SECUREAPPROTECT: 0xFFFFFFFF
         ERASEPROTECT: 0xFFFFFFFF
-  # Analog trim target block (0x5002A000): soc-init writes FICR-sourced
-  # oscillator/analog trim values here. Write-only on the boot path (never read
-  # back) and irrelevant to the digital UART console, so a stub is faithful.
-  # No `debug_schema`: 0x5002A000 is IPC_S in the SVD, not a trim block. The
-  # base matches but the identity does not, and naming these IPC TASKS/EVENTS
-  # would describe a peripheral this stub does not model. Resolve what actually
-  # lives here before wiring a descriptor.
-  - id: "trim_analog"
-    type: "nrf5340_trim_stub"
+  # IPC_S is at 0x5002A000 in the vendor SVD. Zephyr cpuapp writes
+  # IPC_S.RECEIVE_CNF[10] (+0x5B8) during startup; omitting this page causes a
+  # bus violation before the hello_world banner. Keep the real peripheral
+  # identity and SVD debug schema, but do not claim IPC behavior: this is an
+  # address-only zero stub. Channel delivery, IRQ routing, GPMEM state, and
+  # communication with the network core are not modeled.
+  - id: "ipc"
+    type: "nrf5340_ipc_stub"
     base_address: 0x5002A000
     size: "4KB"
+    config:
+      debug_schema: "../peripherals/nrf5340/ipc_s.yaml"

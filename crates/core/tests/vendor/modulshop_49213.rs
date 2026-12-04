@@ -4,7 +4,7 @@ use labwired_config::DeviceDescriptor;
 use labwired_core::bus::{BusResidentDevice, DevicePins};
 use labwired_core::peripherals::components::declarative_analog::DeclarativeAnalogKit;
 use labwired_core::peripherals::components::declarative_gpio::{BoundPin, DeclarativeGpioDevice};
-use labwired_core::peripherals::components::h_bridge_motor::HBridgeMotor;
+use labwired_core::peripherals::components::declarative_h_bridge::HBridge;
 use labwired_core::peripherals::kit::registry;
 use labwired_core::sim_input::SimInput;
 use std::collections::HashMap;
@@ -148,7 +148,7 @@ fn bldc_hall_driver_advances_hall_when_enabled() {
 fn ibt2_effort_matches_motor_terminal_polarity() {
     // The module's electrical sign is M+ relative to M-: RPWM positive,
     // LPWM negative. A sketch's "forward" naming also depends on motor leads.
-    let m = HBridgeMotor::new_ibt2("ibt", 10, 11, Some(12), Some(13));
+    let m = HBridge::new_ibt2("ibt", 10, 11, Some(12), Some(13));
     m.on_gpio_edge(12, true, 0);
     m.on_gpio_edge(13, true, 1);
     m.on_gpio_edge(10, true, 2); // LPWM

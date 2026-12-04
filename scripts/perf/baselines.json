@@ -125,6 +125,10 @@
     "batch": 2.4,
     "step": 991.9
   },
+  "esp32s3-feather-4m": {
+    "batch": 2.4,
+    "step": 991.9
+  },
   "esp32s3-zero": {
     "batch": 2.4,
     "step": 991.9

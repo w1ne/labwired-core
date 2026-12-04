@@ -759,7 +759,7 @@ mod tests {
 
     #[test]
     fn duty_start_notifies_observers_with_the_committed_fraction() {
-        use crate::peripherals::components::servo::{LedcServoDriver, Servo};
+        use crate::peripherals::components::declarative_pwm_servo::{LedcServoDriver, Servo};
         // ledcSetup on timer 1 (14-bit), channel 5 bound to timer 1, then
         // ledcWrite: the servo follows the committed duty, no glue.
         let mut p = Esp32s3Ledc::new();

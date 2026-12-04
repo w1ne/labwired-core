@@ -4,7 +4,7 @@
 // a real ngspice WASM build and the host's JavaScript exchange callback. Both
 // browser constructors are exercised with the committed LDR example, and the
 // browser `labwired test` runner with portable mixed-signal firmware and the
-// source-pinned HeyPCB LDR project:
+// source-pinned HeyPCB LDR and NTC projects:
 //   machine:    WasmSimulator.new_from_config_with_ngspice_callback (F401 blinky)
 //   flex:       WasmFlexRuntime.new_from_yaml_with_ngspice_callback
 //   flex test:  WasmFlexTestRun.run_with_ngspice_callback
@@ -23,6 +23,8 @@
 // packages/board-config/src/ngspice-runtime.ts, bundled as an ES module).
 // Exit status is non-zero when any case fails.
 import { readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve, extname, sep } from 'node:path';
@@ -50,6 +52,7 @@ const routes = {
   '/example/': resolve(root, 'examples/cosim-ngspice-ldr'),
   '/mixed/': resolve(root, 'crates/wasm/tests/fixtures/flex-mixed-signal'),
   '/heypcb-ldr/': resolve(root, 'crates/wasm/tests/fixtures/flex-heypcb-ldr-network'),
+  '/heypcb-ntc/': resolve(root, 'crates/wasm/tests/fixtures/flex-heypcb-esp32-ntc'),
 };
 const files = {
   '/host.mjs': hostModule,
@@ -86,9 +89,28 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   report = await page.evaluate(runCases);
   report.browser = await browser.version();
+  report.status = report.cases.every((test) => test.pass) ? 'passed' : 'failed';
+  report.execution_path = 'flex_portable_wasm';
+  report.cpu_emulation = false;
+  report.core_commit = execFileSync('git', ['rev-parse', 'HEAD'], {
+    cwd: root,
+    encoding: 'utf8',
+  }).trim();
+  report.host_module_sha256 = createHash('sha256').update(readFileSync(hostModule)).digest('hex');
+  report.ngspice_assets = Object.fromEntries(['ngspice.mjs', 'ngspice.wasm'].map((name) => {
+    const bytes = readFileSync(resolve(wasmDir, name));
+    return [name, { bytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') }];
+  }));
 } finally {
   if (browser) await browser.close();
   await new Promise((done) => server.close(done));
+}
+if (process.argv.includes('--ntc-receipt')) {
+  report.cases = report.cases.filter((test) => test.name.startsWith('HeyPCB ESP32-S3 NTC:'));
+  if (report.cases.length !== 4) {
+    throw new Error(`expected four HeyPCB NTC browser cases, found ${report.cases.length}`);
+  }
+  report.status = report.cases.every((test) => test.pass) ? 'passed' : 'failed';
 }
 console.log(JSON.stringify(report, null, 2));
 process.exit(report.cases.every((c) => c.pass) ? 0 : 1);
@@ -107,6 +129,24 @@ async function runCases() {
   ]);
   await wasm.default();
   const factory = await host.loadNgspiceFactory('/ngspice/ngspice.mjs', '/ngspice/ngspice.wasm');
+  const attachSourcePins = (callback, models) => {
+    Object.defineProperty(callback, 'labwiredSourcePinsJson', {
+      value: JSON.stringify({
+        schema_version: 1,
+        sources: models.map((model) => ({
+          model_id: model.id,
+          model_path: model.model,
+          netlist: model.netlist,
+        })),
+      }),
+    });
+    return callback;
+  };
+  const createExchange = async (models) => {
+    const exchange = await host.createBrowserNgspiceExchange(models, factory);
+    attachSourcePins(exchange.exchange, models);
+    return exchange;
+  };
   const ldrOhms = (lux) => 10_000 * Math.pow(Math.max(lux, 0.01) / 10, -0.7);
   const ldrVolts = (lux) => 3.3 * ldrOhms(lux) / (10_000 + ldrOhms(lux));
   // The model the host's exchange receives, from the manifest's own config.
@@ -144,7 +184,8 @@ async function runCases() {
 
   // Machine: F401 blinky drives PA5 (divider supply) in lockstep with ngspice.
   await run('machine: firmware-switched LDR, bright then dark', async () => {
-    const exchange = await host.createBrowserNgspiceExchange([machineModel(netlist)], factory);
+    const models = [machineModel(netlist)];
+    const exchange = await createExchange(models);
     const sim = wasm.WasmSimulator.new_from_config_with_ngspice_callback(
       systemYaml, chipYaml, new Uint8Array(firmware), null, exchange.exchange);
     try {
@@ -169,10 +210,13 @@ async function runCases() {
     broken.inputSources.supply.element = 'Vmissing';
     let exchange;
     try {
-      exchange = await host.createBrowserNgspiceExchange([broken], factory);
+      exchange = await createExchange([broken]);
       const sim = wasm.WasmSimulator.new_from_config_with_ngspice_callback(
         systemYaml, chipYaml, new Uint8Array(firmware), null, exchange.exchange);
-      try { for (let i = 0; i < 20; i += 1) sim.step_batch(8_400); } finally { sim.free(); }
+      try {
+        sim.set_cosim_signal('ui.ldr.lux', 100);
+        for (let i = 0; i < 20; i += 1) sim.step_batch(8_400);
+      } finally { sim.free(); }
     } catch (error) {
       const message = String(error?.message ?? error);
       check(/vmissing/i.test(message), `the error must name the missing element: ${message}`);
@@ -183,10 +227,11 @@ async function runCases() {
 
   // Snapshot refusal: an external solver's state is not in the machine.
   await run('machine: runtime snapshot is refused', async () => {
-    const exchange = await host.createBrowserNgspiceExchange([machineModel(netlist)], factory);
+    const exchange = await createExchange([machineModel(netlist)]);
     const sim = wasm.WasmSimulator.new_from_config_with_ngspice_callback(
       systemYaml, chipYaml, new Uint8Array(firmware), null, exchange.exchange);
     try {
+      sim.set_cosim_signal('ui.ldr.lux', 100);
       sim.step_batch(8_400);
       try { sim.take_runtime_snapshot(); } catch (error) {
         const message = String(error?.message ?? error);
@@ -200,8 +245,8 @@ async function runCases() {
   // Flex: the same manifest semantics with flat signal names, host-stepped.
   await run('flex: LDR divider, unpowered then bright then dark', async () => {
     // The app's own Flex model preparation reads the manifest's config.
-    const exchange = await host.createBrowserNgspiceExchange(
-      host.prepareBrowserFlexNgspiceModels(flexYaml, { './ldr.cir': netlist }), factory);
+    const models = host.prepareBrowserFlexNgspiceModels(flexYaml, { './ldr.cir': netlist });
+    const exchange = await createExchange(models);
     let flex;
     try {
       flex = wasm.WasmFlexRuntime.new_from_yaml_with_ngspice_callback(flexYaml, exchange.exchange);
@@ -273,7 +318,8 @@ async function runCases() {
   const sampleAt = (samples, timeNs) => samples.find((s) => s.time_ns === timeNs)?.v;
 
   await run('flex test: firmware enables the ngspice RC', async () => {
-    const exchange = await host.createBrowserNgspiceExchange(rcModels(), factory);
+    const models = rcModels();
+    const exchange = await createExchange(models);
     try {
       const { result, samples } = testRun(
         'ngspice-enable.yaml', enableScript, rcYaml, rcFirmware, exchange.exchange);
@@ -290,7 +336,8 @@ async function runCases() {
   });
 
   await run('flex test: wrong firmware command leaves the ngspice RC low', async () => {
-    const exchange = await host.createBrowserNgspiceExchange(rcModels(), factory);
+    const models = rcModels();
+    const exchange = await createExchange(models);
     try {
       const { result, samples } = testRun(
         'ngspice-disabled.yaml', disabledScript, rcYaml, rcFirmware, exchange.exchange);
@@ -309,14 +356,15 @@ async function runCases() {
   // the last boundary that completed (39 x 25 us) and with its own reason.
   const FAULT_TIME_NS = 950_000;
   const faulty = (label, answer, reason) => run(`flex test: ${label} is a model error`, async () => {
-    const exchange = await host.createBrowserNgspiceExchange(rcModels(), factory);
+    const models = rcModels();
+    const exchange = await createExchange(models);
     try {
       let calls = 0;
-      const callback = (request) => {
+      const callback = attachSourcePins((request) => {
         calls += 1;
         // Exchange 1 is the (0, 0) priming step; fail at the 40th boundary.
         return calls < 40 ? exchange.exchange(request) : answer(request);
-      };
+      }, models);
       const { result } = testRun(
         'ngspice-enable.yaml', enableScript, rcYaml, rcFirmware, callback);
       check(result.status === 'error' && result.stop_reason === 'model_error',
@@ -400,7 +448,7 @@ async function runCases() {
 
   const runHeypcbLdr = async (name, script, expectedEntry, expectedEdges, sampleAtNs, sampleRange) => {
     const models = host.prepareBrowserFlexNgspiceModels(heypcbYaml, { './ldr.cir': heypcbNetlist });
-    const exchange = await host.createBrowserNgspiceExchange(models, factory);
+    const exchange = await createExchange(models);
     try {
       const captured = testRun(name, script, heypcbYaml, heypcbFirmware, exchange.exchange,
         'source-sns-an1.voltage', true);
@@ -472,5 +520,147 @@ async function runCases() {
     runHeypcbLdr('ngspice-bright.yaml', brightScript, 2974, 4, 350_000, [2.036, 2.038]));
   await run('HeyPCB ESP32-S3 LDR: ngspice dim negative control', async () =>
     runHeypcbLdr('ngspice-dim.yaml', dimScript, 597, 0, 350_000, [1.069, 1.071]));
+
+  // The same generic ngspice Flex path also covers a second sensor network
+  // from this pinned HeyPCB project. Unlike the LDR proof above, this fixture
+  // uses a port-driven temperature source and checks the named user LED plus
+  // the host-visible scope and execution-scope report.
+  const [ntcYaml, ntcNetlist, ntcFirmware, ntcAlarmScript, ntcBelowScript,
+    ntcRangeScript, ntcSourceMapText, ntcFirmwareSource] = await Promise.all([
+    fetch('/heypcb-ntc/system-ngspice.yaml').then((r) => r.text()),
+    fetch('/heypcb-ntc/ntc.cir').then((r) => r.text()),
+    fetch('/heypcb-ntc/firmware.wasm').then((r) => r.arrayBuffer()),
+    fetch('/heypcb-ntc/ngspice-overtemp-alarm.yaml').then((r) => r.text()),
+    fetch('/heypcb-ntc/ngspice-below-threshold.yaml').then((r) => r.text()),
+    fetch('/heypcb-ntc/ngspice-range-ends.yaml').then((r) => r.text()),
+    fetch('/heypcb-ntc/source-map.json').then((r) => r.text()),
+    fetch('/heypcb-ntc/firmware.rs').then((r) => r.text()),
+  ]);
+  const ntcSourceMap = JSON.parse(ntcSourceMapText);
+  const ntcSource = ntcSourceMap.source;
+  const ntcIdentity = {
+    repository: ntcSource.repository,
+    revision: ntcSource.revision,
+    asset: ntcSource.asset,
+    board_revision: ntcSource.board_revision,
+    license_spdx: ntcSource.license_spdx,
+    files: ntcSource.files,
+  };
+  const ntcInputDigests = {
+    manifest: await sha256(ntcYaml),
+    netlist: await sha256(ntcNetlist),
+    firmware: await sha256(ntcFirmware),
+    firmware_source: await sha256(ntcFirmwareSource),
+    source_map: await sha256(ntcSourceMapText),
+  };
+  check(ntcIdentity.repository === 'HeyPCB/esp32-sensors-1'
+    && ntcIdentity.revision === '57a2122a19ac1aa9c092e43fb5b123c461508752'
+    && ntcIdentity.asset === 'boards/ntc/kicad/esp32_ntc'
+    && ntcIdentity.board_revision === 'A'
+    && ntcIdentity.license_spdx === 'CERN-OHL-S-2.0',
+  `unexpected NTC source pin: ${JSON.stringify(ntcIdentity)}`);
+
+  const runHeypcbNtc = async (name, script, expectedEntry, expectedEdges,
+    sampleAtNs, sampleRange, expectedSamples) => {
+    const models = host.prepareBrowserFlexNgspiceModels(ntcYaml, { './ntc.cir': ntcNetlist });
+    const exchange = await createExchange(models);
+    try {
+      const captured = testRun(name, script, ntcYaml, ntcFirmware, exchange.exchange,
+        'source-sns-an1.voltage', true);
+      const { result, samples, batch, digital, report } = captured;
+      check(result.status === 'pass' && result.stop_reason === 'completed',
+        `${name}: ${result.status}/${result.stop_reason}: ${result.message}`);
+      check(result.entry_result === expectedEntry,
+        `${name}: firmware returned ${result.entry_result}, expected ${expectedEntry}`);
+      check(batch.time_unit === 'ns' && batch.dropped === 0 && samples.length === expectedSamples
+        && batch.channels.some((channel) => channel.unit === 'V'
+          && channel.port_names.includes('sensor_v')),
+      `${name}: incomplete named oscilloscope trace: ${JSON.stringify(batch)}`);
+      const sample = samples.find((entry) => entry.time_ns === sampleAtNs)?.v;
+      check(sample !== undefined && sample >= sampleRange[0] && sample <= sampleRange[1],
+        `${name}: SNS_AN1 at ${sampleAtNs} ns is ${sample} V`);
+      const edgeTimes = digital.edges.map((edge) => Number(edge.time_ns));
+      check(digital.time_unit === 'ns' && digital.dropped === 0
+        && JSON.stringify(edgeTimes) === JSON.stringify(expectedEdges)
+        && digital.channels.some((channel) => channel.port_names.includes('user_led_drive'))
+        && digital.channels.some((channel) => channel.port_names.includes('user_led_state')),
+      `${name}: incomplete named logic-analyzer trace: ${JSON.stringify(digital)}`);
+      check(report.execution_path === 'flex_portable_wasm'
+        && report.target_cpu_emulated === false
+        && report.execution_scope.original_target_firmware_executed === false
+        && report.execution_scope.detailed_target_execution_selected === false
+        && report.execution_scope.chip_parity === 'not_established'
+        && report.scope_notes_complete && report.manifest_sha256 === ntcInputDigests.manifest
+        && report.assumptions.some((note) => note.includes('NCP18XH103F03RB'))
+        && report.unsupported_checks.some((note) => note.includes('ADC peripheral'))
+        && report.unsupported_checks.some((note) => note.includes('Full-board')),
+      `${name}: run report lost execution or model scope: ${JSON.stringify(report.execution_scope)}`);
+      check(['ambient_c', 'sensor_v', 'user_led_drive', 'user_led_state']
+        .every((portName) => report.ports.some((port) => port.name === portName)),
+      `${name}: run report lost named ports: ${JSON.stringify(report.ports)}`);
+      const model = report.models.find((entry) => entry.id === 'source-sns-an1');
+      check(model?.adapter === 'ngspice' && model.source?.kind === 'spice_netlist'
+        && model.source.origin === 'file' && model.source.path === './ntc.cir'
+        && model.source.bytes === new TextEncoder().encode(ntcNetlist).length
+        && model.source.sha256 === ntcInputDigests.netlist
+        && model.inputs.some((input) => input.name === 'temperature'
+          && input.signal === 'environment.temperature')
+        && model.outputs.some((output) => output.name === 'voltage'
+          && output.signal === 'source.net.SNS_AN1'),
+      `${name}: run report did not pin the source deck: ${JSON.stringify(model)}`);
+      return {
+        source: ntcIdentity,
+        firmware: 'portable_behavior_wasm',
+        input_sha256: ntcInputDigests,
+        execution_scope: report.execution_scope,
+        ports: report.ports,
+        model: { adapter: model.adapter, id: model.id, source: model.source },
+        result: { status: result.status, entry_result: result.entry_result, time_ns: result.time_ns },
+        oscilloscope: {
+          time_unit: batch.time_unit,
+          channels: batch.channels,
+          dropped: batch.dropped,
+          sample_count: samples.length,
+          sample_at_ns: sampleAtNs,
+          sample_v: sample,
+        },
+        logic_analyzer: {
+          time_unit: digital.time_unit,
+          channels: digital.channels,
+          dropped: digital.dropped,
+          edge_count: digital.edges.length,
+          edge_times_ns: edgeTimes,
+        },
+        scope_notes: { assumptions: report.assumptions, unsupported_checks: report.unsupported_checks },
+      };
+    } finally { exchange.dispose(); }
+  };
+
+  await run('HeyPCB ESP32-S3 NTC: source-pinned ngspice over-temperature behavior', async () =>
+    runHeypcbNtc('ngspice-overtemp-alarm.yaml', ntcAlarmScript, 103600,
+      [110_000_000, 110_001_000, 310_000_000, 310_001_000],
+      110_000_000, [1.16064, 1.16066], 4001));
+  await run('HeyPCB ESP32-S3 NTC: ngspice below-threshold negative control', async () =>
+    runHeypcbNtc('ngspice-below-threshold.yaml', ntcBelowScript, 103990,
+      [], 210_000_000, [1.21534, 1.21535], 3001));
+  await run('HeyPCB ESP32-S3 NTC: ngspice catalog-range endpoints', async () =>
+    runHeypcbNtc('ngspice-range-ends.yaml', ntcRangeScript, 103330,
+      [110_000_000, 110_001_000, 210_000_000, 210_001_000],
+      110_000_000, [0.76916, 0.76918], 4001));
+  await run('HeyPCB ESP32-S3 NTC: ngspice refuses unsupported temperature', async () => {
+    const models = host.prepareBrowserFlexNgspiceModels(ntcYaml, { './ntc.cir': ntcNetlist });
+    const exchange = await createExchange(models);
+    try {
+      const outOfRange = ntcRangeScript.replace('value: 60', 'value: 61');
+      check(outOfRange !== ntcRangeScript, 'range script has no 60 °C input to mutate');
+      const { result } = testRun('ngspice-range-61c.yaml', outOfRange,
+        ntcYaml, ntcFirmware, exchange.exchange, 'source-sns-an1.voltage', true);
+      check(result.status === 'error' && result.stop_reason === 'model_error'
+        && result.message.includes("outside the declared 10..60 °C range"),
+      `61 °C must stop with an explicit model error: ${result.status}/${result.stop_reason}: ${result.message}`);
+      return { result: { status: result.status, stop_reason: result.stop_reason,
+        time_ns: result.time_ns, message: result.message } };
+    } finally { exchange.dispose(); }
+  });
   return { cases };
 }

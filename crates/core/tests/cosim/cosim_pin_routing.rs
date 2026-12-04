@@ -28,8 +28,13 @@ use std::path::Path;
 /// A bare bus for a shipped chip descriptor, with no external devices, so
 /// nothing but the co-simulation touches the ADC.
 fn chip_bus(chip: &str) -> SystemBus {
+    chip_bus_with(chip, |_| {})
+}
+
+fn chip_bus_with(chip: &str, configure: impl FnOnce(&mut ChipDescriptor)) -> SystemBus {
     let chip_path = root(&format!("configs/chips/{chip}.yaml"));
-    let descriptor = ChipDescriptor::from_file(&chip_path).expect("load chip descriptor");
+    let mut descriptor = ChipDescriptor::from_file(&chip_path).expect("load chip descriptor");
+    configure(&mut descriptor);
     let manifest_yaml = format!(
         "name: \"cosim-routing\"\nchip: \"{}\"\nexternal_devices: []\n",
         chip_path.display()
@@ -81,7 +86,7 @@ fn build_session(bus: &SystemBus, models: &[CosimModelConfig]) -> CosimSession {
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
-        "every path in this fixture must resolve on an F401"
+        "every fixture path must resolve on the configured chip"
     );
     session
 }
@@ -952,13 +957,15 @@ fn an_in_core_netlist_on_pc5_reaches_adc1_channel_15() {
     );
 }
 
-/// On an L476 PA0 is ADC1_IN5, not IN0, and its descriptor records no
-/// `analog_pins:`. The route must be refused at bind time. The old built-in
-/// F1/F4 table resolved it to channel 0, so firmware converting IN5 read a
-/// different value with nothing reporting the mismatch.
+/// On an L476 PA0 is ADC1_IN5. Without descriptor routing data, the pad
+/// route must be refused at bind time instead of guessing ADC1_IN0 from
+/// the F1/F4 mapping. The explicit channel route must still work.
 #[test]
 fn a_pad_the_descriptor_does_not_name_is_refused() {
-    let bus = chip_bus("stm32l476");
+    let mut bus = chip_bus_with("stm32l476", |descriptor| {
+        descriptor.analog_pins.clear();
+        descriptor.pins.clear();
+    });
     let models = [mock_model(
         100_000,
         &[],
@@ -978,31 +985,16 @@ fn a_pad_the_descriptor_does_not_name_is_refused() {
     assert!(session.binding_errors()[0]
         .to_string()
         .contains("adc.<peripheral>.<channel>_volts"));
-}
 
-/// The explicit form is the way through on such a chip: it names the ADC and
-/// input, so it needs no descriptor data.
-#[test]
-fn the_explicit_form_works_where_the_descriptor_is_silent() {
-    let mut bus = chip_bus("stm32l476");
-    let session = CosimSession::new(
+    let mut session = build_session(
+        &bus,
         &[mock_model(
             100_000,
             &[],
             &[("v_out", "adc.adc1.5_volts")],
             &[("v_out", serde_yaml::Value::from(1.65))],
         )],
-        Path::new("."),
-        &bus,
-    )
-    .expect("build")
-    .expect("models were declared");
-    assert!(
-        session.binding_errors().is_empty(),
-        "{:?}",
-        session.binding_errors()
     );
-    let mut session = session;
     let boundary = session.cycles_until_boundary(0);
     let (_, errors) = session.advance_to(boundary, &mut bus).expect("step");
     assert!(errors.is_empty(), "{errors:?}");

@@ -3,8 +3,8 @@
 
 The report is mechanical on purpose: a profile counts as covered only when an
 integration test loads that profile (or one of its `examples/<dir>/analog-*.yaml`
-fixtures) and routes a solved `board.analog.<pad>_volts` signal to a board
-endpoint. Device-only unit tests, ADC register tests with no netlist, and
+fixtures) and routes a solved voltage to a board ADC or GPIO input.
+Device-only unit tests, ADC register tests with no netlist, and
 `analog_*` helper tests do not count, because they prove the model and not the
 board.
 
@@ -33,6 +33,7 @@ PROFILE_REF = re.compile(r"configs/systems/([\w./-]+)\.ya?ml")
 EXAMPLE_REF = re.compile(r"examples/([\w./-]+)/analog-[\w.-]+\.ya?ml")
 ADC_ROUTE = re.compile(r"adc\.[A-Za-z0-9_]+\.\d+_volts")
 ANALOG_ROUTE = "board.analog."
+GPIO_INPUT_ROUTE = "board.gpio_in."
 # One flow-style pin-table entry that names an ADC function:
 #   PA0: { gpio: gpioa, bit: 0, functions: [{ type: adc, peripheral: adc1, channel: 5 }, ...] }
 ADC_PIN_FUNCTION = re.compile(
@@ -150,9 +151,10 @@ def evidence() -> dict[Path, str]:
         if "advance_to(" not in text:
             continue
         # The endpoint must be a route the manifest declares: `board.analog.`
-        # (ADC channel or digital pad through the pack map) or an explicit
-        # `adc.<peripheral>.<channel>_volts` route such as the Mega's ADC8.
-        routed = ANALOG_ROUTE in text or ADC_ROUTE.search(text) is not None
+        # or an explicit ADC channel. A GPIO input only counts when a
+        # circuit adapter supplies its voltage rather than a digital stimulus.
+        gpio_voltage = GPIO_INPUT_ROUTE in text and "adapter: analog" in text
+        routed = ANALOG_ROUTE in text or ADC_ROUTE.search(text) is not None or gpio_voltage
         if not routed and not fixtures:
             continue
         rel = test.relative_to(ROOT).as_posix()
@@ -195,7 +197,8 @@ def report() -> str:
         "`examples/<dir>/analog-*.yaml` decks) and reaches an endpoint route the",
         "manifest declares: `board.analog.<pad>_volts`, which the chip's",
         "`analog_pins:` map or the pad's `adc` pin function resolves to an ADC",
-        "channel, or an explicit `adc.<peripheral>.<channel>_volts` route.",
+        "channel, an explicit `adc.<peripheral>.<channel>_volts` route, or a",
+        "`board.gpio_in.<pad>` route driven by a solved circuit voltage.",
         "Device-only unit tests, ADC register tests with no netlist, files that only",
         "list fixture paths, and helper tests do not count: they prove the model,",
         "not the board.",

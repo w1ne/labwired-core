@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 6002828,
+    "instructions": 6000000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/stm32f7_discovery-bb-smoke.yaml",
   "system": "configs/systems/onboarding/stm32f7_discovery-bb.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:59:42Z",
-  "finished_at_utc": "2026-11-19T17:59:44Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1567,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-01T14:13:14Z",
+  "finished_at_utc": "2026-12-01T14:13:17Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3813,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.429,
-    "build_firmware": 0.521,
-    "run_smoke": 0.567
+    "build_cli": 0.723,
+    "build_firmware": 1.342,
+    "run_smoke": 1.701
   },
   "stages_ms": {
-    "build_cli": 429,
-    "build_firmware": 521,
-    "run_smoke": 567
+    "build_cli": 723,
+    "build_firmware": 1342,
+    "run_smoke": 1701
   }
 }

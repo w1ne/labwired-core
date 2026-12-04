@@ -468,7 +468,7 @@ impl SystemBus {
         if !self
             .gpio_devices
             .iter()
-            .any(|d| !d.edge_service_addrs().is_empty())
+            .any(|d| d.service_on_any_peripheral_write() || !d.edge_service_addrs().is_empty())
         {
             return;
         }
@@ -480,9 +480,10 @@ impl SystemBus {
             // hosted by it; only an address inside it needs the routing
             // lookup (a narrower window may still own it). This keeps the
             // lookup off the writes to every other peripheral.
-            let hosted = device.edge_service_addrs().iter().any(|a| {
-                a.wrapping_sub(base) < size && self.find_peripheral_index(*a) == Some(idx)
-            });
+            let hosted = device.service_on_any_peripheral_write()
+                || device.edge_service_addrs().iter().any(|a| {
+                    a.wrapping_sub(base) < size && self.find_peripheral_index(*a) == Some(idx)
+                });
             if hosted {
                 device.service_edge(self, now);
             }

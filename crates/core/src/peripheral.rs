@@ -734,9 +734,15 @@ pub trait Peripheral: std::fmt::Debug + Send {
         word
     }
 
-    /// GPIO capability: read the firmware-visible output latch for `pin`.
-    /// Non-GPIO peripherals return `None`.
+    /// GPIO output value used by existing board and routing interfaces. Some
+    /// models gate this value by direction; use `read_gpio_latch` for evidence.
     fn read_gpio_output(&self, _pin: u8) -> Option<bool> {
+        None
+    }
+
+    /// The stored output latch, independent of direction and pad function.
+    /// Models that cannot establish this value return `None`.
+    fn read_gpio_latch(&self, _pin: u8) -> Option<bool> {
         None
     }
 
@@ -745,9 +751,8 @@ pub trait Peripheral: std::fmt::Debug + Send {
     /// `CRL`/`CRH`, nRF `DIR`, Kinetis `PDDR`, SAM `DIR`, EFR32 mode nibble, the
     /// ESP32 enable register plus output matrix).
     ///
-    /// `Some(false)` for an input, analog or alternate-function pad: the latch
-    /// [`read_gpio_output`](Self::read_gpio_output) reads is not what drives
-    /// such a pad. `None` means the model cannot say, which co-simulation
+    /// `Some(false)` for an input, analog or alternate-function pad: the GPIO
+    /// latch is not what drives such a pad. `None` means the model cannot say, which co-simulation
     /// refuses when a session is built rather than treating as "input".
     ///
     /// The default derives the answer from [`gpio_routing`](Self::gpio_routing),
@@ -2140,6 +2145,12 @@ pub trait Peripheral: std::fmt::Debug + Send {
     /// no-op has no radio and returns false.
     fn attach_ble_air(&mut self, _air: crate::peripherals::ble_air::BleAirBus) -> bool {
         false
+    }
+
+    /// The actual nRF packet medium observed by this peripheral, if any.
+    /// No radio means no medium; never substitute a process-global trace.
+    fn nrf_air(&self) -> Option<&crate::peripherals::nrf52::radio::VirtualAirBus> {
+        None
     }
 
     /// Put this peripheral's IEEE 802.15.4 radio on `air` (a world's shared

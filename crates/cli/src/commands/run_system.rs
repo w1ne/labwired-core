@@ -31,6 +31,7 @@ const RUN_BATCH_CAP: u64 = 10_000;
 pub(crate) fn run_firmware_with_system(
     args: &RunArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
     json: bool,
 ) -> ExitCode {
     let Some(system_path) = args.system.as_deref() else {
@@ -105,7 +106,7 @@ pub(crate) fn run_firmware_with_system(
         }
     };
 
-    let manifest = match SystemManifest::from_file(system_path) {
+    let mut manifest = match SystemManifest::from_file(system_path) {
         Ok(m) => m,
         Err(e) => {
             emit_error(
@@ -121,6 +122,16 @@ pub(crate) fn run_firmware_with_system(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
+    if let Err(error) = part_packs.add_to_system_manifest(&mut manifest) {
+        emit_error(
+            json,
+            "ConfigError",
+            format!("invalid plugin part packs: {error:#}"),
+            None,
+            EXIT_CONFIG_ERROR,
+        );
+        return ExitCode::from(EXIT_CONFIG_ERROR);
+    }
     // Resolve the chip the way every other manifest consumer does: a bare id
     // through the built-in registry (then plugins), a path-shaped spec against
     // the manifest's directory. Joining the spec as a file path first refused

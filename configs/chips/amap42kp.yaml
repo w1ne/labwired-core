@@ -27,6 +27,8 @@
 #   They are stored; the console model does not depend on them.
 # - gpio  `apollo4_gpio`    — one 128-pin block: PADKEY-locked PINCFGn,
 #   RD/WT/WTS/WTC/EN/ENS/ENC banks (crates/core/src/peripherals/apollo4.rs).
+# - adc   `apollo4_adc`     — GPADC software scans, ADCSE0..7 and its FIFO
+#   (crates/core/src/peripherals/apollo4_adc.rs).
 # - power `apollo4_pwrctrl` — MCUPERFREQ request/ack and DEVPWREN mirrored
 #   into DEVPWRSTATUS.
 # - `apollo4_cpu`           — CM4 cache / DAXI control (CPU_BASE): an idle,
@@ -49,7 +51,7 @@
 #   still works; DEVPWRSTATUS follows DEVPWREN on the same access.
 # - GPIO interrupts (no edge detection, no IRQ 56-59), the peripheral side of
 #   non-GPIO FNCSEL selections, drive strength, NCE routing.
-# - IOM0-7, MSPI0-2, ADC, timers, STIMER, RTC, WDT, security, crypto, GPU,
+# - IOM0-7, MSPI0-2, timers, STIMER, RTC, WDT, security, crypto, GPU,
 #   display, SDIO, USB, audio, IOS, DSP: declared stubs.
 #
 # Supersedes the staged configs/chips/onboarding/ambiq-apollo4.yaml, whose
@@ -210,7 +212,7 @@ peripherals:
     base_address: 0x40034000
     size: "4KB"
   - id: "adc"
-    type: "stub"
+    type: "apollo4_adc"
     base_address: 0x40038000
     size: "4KB"
   - id: "iom0"
@@ -313,3 +315,15 @@ peripherals:
     type: "stub"
     base_address: 0x40210000
     size: "4KB"
+
+# Ambiq Apollo4 Plus SoC Datasheet, Table 1 and Apollo4 Family Programmer's
+# Guide, Table 48: ADCSE0..7 are GPIO pads 19..12 with FNCSEL=0.
+analog_pins:
+  GPIO19: { peripheral: adc, channel: 0 }
+  GPIO18: { peripheral: adc, channel: 1 }
+  GPIO17: { peripheral: adc, channel: 2 }
+  GPIO16: { peripheral: adc, channel: 3 }
+  GPIO15: { peripheral: adc, channel: 4 }
+  GPIO14: { peripheral: adc, channel: 5 }
+  GPIO13: { peripheral: adc, channel: 6 }
+  GPIO12: { peripheral: adc, channel: 7 }

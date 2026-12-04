@@ -10,6 +10,23 @@ This fixture adds no Flex code that is specific to it. It uses the generic Flex 
 - Bus: the pad nets come from the pinned PCB blob. U4 (TMP117AIDRVR) pad 1 is on `I2C_SCL`, pad 6 on `I2C_SDA`, pad 3 (ALERT) on `SNS_INT`, pad 4 (ADD0) on `GND`. ADD0 on GND gives address 0x48; the source README states the same address. `I2C_SCL` goes to U3 pad 17 (IO9), `I2C_SDA` to U3 pad 12 (IO8), `SNS_INT` to U3 pad 7 (IO7) with the R6 10 kΩ pull-up.
 - The source README states that the board was not fabricated, assembled, or powered. The board folder contains no firmware.
 
+## Generic discovery/import handoff
+
+[`mcp-import.json`](mcp-import.json) records the existing generic MCP calls against this same pinned asset. `labwired_list` finds `esp32-s3-devkitc-1-n16r8`; `labwired_describe` reports a separate runnable, simulator-runnable detailed target. The Flex scripts do not select that target and do not execute an MCU CPU.
+
+The generic `labwired_import` call on the pinned schematic and PCB returns `twin_ready` / `twin_buildable` for both importer projections: 23 catalog mappings, no dropped parts, and the USB-C connector ignored. Those statuses describe import projection only; they do not certify a runnable board or create a saved LabWired project. The receipt preserves the importer's U3 mapping (`ESP32-S3-WROOM-1-N16R8` to `esp32-s3-devkitc-1`) and the top-level N16R8 target hint separately.
+
+The importer PCB nets agree with the source map and the Flex binding:
+
+| Imported net | Pinned endpoints | Flex behavior |
+| --- | --- | --- |
+| `I2C_SCL` | U4.1, U3.17, R8.2 | TMP117 SCL on `sensor_i2c` / `source-u4-tmp117` |
+| `I2C_SDA` | U4.6, U3.12, R7.2 | TMP117 SDA on `sensor_i2c` / `source-u4-tmp117` |
+| `SNS_INT` | U4.3, U3.7, R6.2 | Explicitly unsupported; no TMP117 alert comparator |
+| `IO48` | U3.25, R4.1 | Named `user_led_drive`; the model observes digital logic state only |
+
+The handoff uses Library asset ID `pcb:github-heypcb-esp32-sensors-1--boards-tmp117`, also recorded in `source-map.json`, at the same pinned source revision. Library owns discovery, indexing, import and browser launch; this core fixture owns generic portable build/run evidence and Flex ports. The receipt does not claim a public Library click/Run path. The pinned project has no original firmware, and the portable Rust-to-Wasm behavior program remains distinct from the detailed target alternative.
+
 ## Model
 
 ```yaml

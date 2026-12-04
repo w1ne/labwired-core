@@ -112,6 +112,20 @@ pins:
   PD0: { gpio: "gpiod", bit: 0 }
   PD1: { gpio: "gpiod", bit: 1 }
 
+# CH32V203DS0 Table 3-1-1, LQFP48 external inputs. Board pad routes
+# target ADC1. Channels 10–15 are not bonded out on this package.
+analog_pins:
+  PA0: { peripheral: adc1, channel: 0 }
+  PA1: { peripheral: adc1, channel: 1 }
+  PA2: { peripheral: adc1, channel: 2 }
+  PA3: { peripheral: adc1, channel: 3 }
+  PA4: { peripheral: adc1, channel: 4 }
+  PA5: { peripheral: adc1, channel: 5 }
+  PA6: { peripheral: adc1, channel: 6 }
+  PA7: { peripheral: adc1, channel: 7 }
+  PB0: { peripheral: adc1, channel: 8 }
+  PB1: { peripheral: adc1, channel: 9 }
+
 peripherals:
   - id: "rcc"
     type: "rcc"

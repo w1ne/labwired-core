@@ -159,16 +159,16 @@ pub const KNOWN_STUBBED_PERIPHERAL_TYPES: &[(&str, &str)] = &[
         "nRF5340 DCNF window, authored placeholder. Used by: nrf5340.",
     ),
     (
+        "nrf5340_ipc_stub",
+        "nRF5340 secure IPC_S window, address-only zero stub. Zephyr cpuapp writes IPC_S.RECEIVE_CNF[10] at 0x5002A5B8; channel delivery, event/IRQ routing, GPMEM state, and network-core communication are not modeled. Used by: nrf5340.",
+    ),
+    (
         "nrf5340_osc_reg_stub",
         "nRF5340 OSCILLATORS/REGULATORS window, authored placeholder. Used by: nrf5340.",
     ),
     (
         "nrf5340_spu_stub",
         "nRF5340 SPU window, authored placeholder. Used by: nrf5340.",
-    ),
-    (
-        "nrf5340_trim_stub",
-        "nRF5340 analog-trim window, authored placeholder. Used by: nrf5340.",
     ),
     (
         "nrf54l_dppic_stub",
