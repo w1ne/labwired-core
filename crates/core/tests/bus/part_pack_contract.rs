@@ -169,6 +169,73 @@ external_devices:
     }
 }
 
+/// The calibration block is data the pack author must state, not a default to
+/// fall back on: an empty `pwm_servo:` block would otherwise drive the servo
+/// with the engine's built-in 1000–2000 µs range without anyone saying so.
+///
+/// The `PartPack` enum is untagged, so the manifest layer reports "did not
+/// match any variant" rather than the field that was wrong; the named-key
+/// errors are asserted at the typed layer in
+/// `crates/config/tests/pwm_servo_calibration.rs`.
+#[test]
+fn a_pwm_servo_pack_without_calibration_defaults_fails_to_load() {
+    let msg = build_error(
+        r#"
+name: part-pack-servo-missing-defaults
+chip: esp32c3
+parts:
+  - schema: labwired.part/v1
+    type: "acme:servo"
+    behavior:
+      primitive: pwm_servo
+      pins: { signal: command_pin }
+      pwm_servo: {}
+external_devices:
+  - id: bare
+    type: "acme:servo"
+    connection: gpio
+    config: { command_pin: GPIO4 }
+"#,
+        "a pwm_servo pack that declares no calibration must fail the build",
+    );
+    assert!(
+        msg.contains("parts"),
+        "the failure must point at the offending `parts:` entry, got: {msg}"
+    );
+}
+
+/// A misspelled calibration key must not be discarded while the rest of the
+/// block is accepted — that would silently drive the wrong pulse range.
+#[test]
+fn a_pwm_servo_pack_rejects_unknown_calibration_keys() {
+    let msg = build_error(
+        r#"
+name: part-pack-servo-typo
+chip: esp32c3
+parts:
+  - schema: labwired.part/v1
+    type: "acme:servo"
+    behavior:
+      primitive: pwm_servo
+      pins: { signal: command_pin }
+      pwm_servo:
+        defaults: { min_us: 1000.0, max_us: 2000.0, min_angle: 0.0, max_angle: 180.0, frame_hz: 50.0 }
+        presets:
+          narrow: { max_uss: 1200.0 }
+external_devices:
+  - id: typo
+    type: "acme:servo"
+    connection: gpio
+    config: { command_pin: GPIO4, model: narrow }
+"#,
+        "a misspelled calibration key must fail the build, not be ignored",
+    );
+    assert!(
+        msg.contains("parts"),
+        "the failure must point at the offending `parts:` entry, got: {msg}"
+    );
+}
+
 /// A manifest-carried I²C pack exposes its declared SimInput through the same
 /// attachment path as a built-in device.  The register read is the observable
 /// contract: changing the host input must change what firmware reads.
