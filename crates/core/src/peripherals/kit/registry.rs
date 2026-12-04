@@ -290,7 +290,15 @@ const TYPE_ALIASES: &[(&str, &str)] = &[
 ];
 
 /// Calibration defaults for aliases; explicit placement values take precedence.
-const ALIAS_PARAM_DEFAULTS: &[(&str, &str, &str)] = &[("tmc2209", "microsteps", "16")];
+const ALIAS_PARAM_DEFAULTS: &[(&str, &str, &str)] = &[
+    ("tmc2209", "microsteps", "16"),
+    ("a4988", "mode", "step_dir"),
+    ("drv8825", "mode", "step_dir"),
+    ("tmc2209", "mode", "step_dir"),
+    ("nema17", "mode", "step_dir"),
+    ("uln2003", "mode", "coil"),
+    ("stepper-28byj48", "mode", "coil"),
+];
 pub(crate) fn alias_param_default(alias: &str, key: &str) -> Option<&'static str> {
     ALIAS_PARAM_DEFAULTS
         .iter()

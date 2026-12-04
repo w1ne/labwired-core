@@ -7457,7 +7457,7 @@ board_io: []
     }
     let motor: &DeclarativeStepper = bus.observed_of().next().expect("observed A4988");
     assert_eq!(motor.steps(), 0, "no supply, no steps");
-    assert!(motor.is_enabled());
+    assert!(!motor.is_enabled());
     let snapshot = bus
         .motor_snapshots()
         .into_iter()

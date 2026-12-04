@@ -25,6 +25,12 @@ const SINGLE: [[bool; 4]; 4] = [
     [false, false, true, false],
     [false, false, false, true],
 ];
+const PAIRED: [[bool; 4]; 4] = [
+    [true, true, false, false],
+    [false, true, true, false],
+    [false, false, true, true],
+    [true, false, false, true],
+];
 
 #[derive(Debug)]
 enum Mode {
@@ -84,7 +90,7 @@ impl DeclarativeStepper {
             degrees_per_step,
             min_steps: if coil { None } else { spec.min_steps },
             max_steps: if coil { None } else { spec.max_steps },
-            powered: coil || powered,
+            powered,
             state: Mutex::new(State {
                 steps,
                 ..State::default()
@@ -119,7 +125,7 @@ impl DeclarativeStepper {
         }
     }
     pub fn is_enabled(&self) -> bool {
-        self.enabled(self.state.lock().unwrap().en_level)
+        self.powered && self.enabled(self.state.lock().unwrap().en_level)
     }
     pub fn at_min_limit(&self) -> bool {
         self.min_steps.is_some_and(|min| self.steps() <= min)
@@ -131,6 +137,9 @@ impl DeclarativeStepper {
         let mut s = self.state.lock().unwrap();
         match &self.mode {
             Mode::Coil { pins, sequence } => {
+                if !self.powered {
+                    return;
+                }
                 let mut hit = false;
                 for (i, p) in pins.iter().enumerate() {
                     if *p == pin {
@@ -259,7 +268,7 @@ mod tests {
                 sequence,
             },
             STEPPER_KIT.descriptor.behavior.stepper.as_ref().unwrap(),
-            false,
+            true,
         )
     }
     fn pattern(m: &DeclarativeStepper, old: &mut [bool; 4], next: [bool; 4]) {
@@ -354,10 +363,12 @@ mod tests {
         m.on_gpio_edge(2, true, 0);
         assert!(!m.is_commanded());
         let m = stepper(&spec, false);
+        m.on_gpio_edge(2, false, 0); // Active-low EN cannot enable an unpowered driver.
         m.on_gpio_edge(1, true, 0);
         pulse(&m);
         assert_eq!(m.steps(), 0);
         assert!(!m.is_powered());
+        assert!(!m.is_enabled());
     }
     #[test]
     fn full_steps_revolution_and_active_high_enable() {
@@ -427,7 +438,14 @@ mod tests {
             if kind == "stepper" {
                 let mut old = [false; 4];
                 // GPIOB observer identifiers begin at 16.
-                for p in SINGLE.iter().chain(std::iter::once(&SINGLE[0])) {
+                // Independent paired-coil cycle, including wraparound.
+                for p in [
+                    [true, true, false, false],
+                    [false, true, true, false],
+                    [false, false, true, true],
+                    [true, false, false, true],
+                    [true, true, false, false],
+                ] {
                     for value in [true, false] {
                         for i in 0..4 {
                             if p[i] == value && old[i] != value {
@@ -466,12 +484,136 @@ mod tests {
         for config in [
             "{step_pin: GPIO16, min_steps: 2, max_steps: 1}",
             "{step_pin: GPIO16, min_limit_pin: PA1}",
-            "{}",
         ] {
             let manifest = SystemManifest::from_yaml(&format!("name: test\nchip: esp32\nexternal_devices:\n  - id: motor\n    type: a4988\n    connection: gpio\n    config: {config}\n")).unwrap();
             let mut bus = crate::bus::SystemBus::new();
             let mut ctx = AttachCtx::new(&mut bus, &manifest.external_devices[0]);
             assert!(STEPPER_KIT.attach(&mut ctx).is_err());
+        }
+    }
+
+    #[test]
+    fn unpowered_coils_do_not_move() {
+        let m = DeclarativeStepper::new(
+            "coil",
+            "coil",
+            Mode::Coil {
+                pins: [0, 1, 2, 3],
+                sequence: &HALF,
+            },
+            STEPPER_KIT.descriptor.behavior.stepper.as_ref().unwrap(),
+            false,
+        );
+        let mut old = [false; 4];
+        pattern(&m, &mut old, [true, false, false, false]);
+        pattern(&m, &mut old, [true, true, false, false]);
+        assert!(!m.is_powered());
+        assert!(!m.is_enabled());
+        assert_eq!(m.steps(), 0);
+        assert!(!m.is_commanded());
+    }
+
+    #[test]
+    fn aliases_choose_legacy_family_and_default_pins() {
+        use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
+        for (kind, config, coil) in [
+            ("a4988", "{}", false),
+            ("drv8825", "{}", false),
+            ("tmc2209", "{}", false),
+            ("nema17", "{}", false),
+            ("uln2003", "{}", true),
+            ("stepper-28byj48", "{}", true),
+            ("a4988", "{en_pin: PB2}", false),
+            (
+                "nema17",
+                "{step_pin: PB0, dir_pin: PB1, in1_pin: invalid}",
+                false,
+            ),
+            (
+                "uln2003",
+                "{step_pin: invalid, dir_pin: invalid, en_pin: invalid}",
+                true,
+            ),
+            ("a4988", "{mode: coil, step_pin: invalid}", true),
+        ] {
+            let manifest = SystemManifest::from_yaml(&format!("name: test\nchip: unused\nexternal_devices:\n  - id: motor\n    type: {kind}\n    connection: gpio\n    config: {config}\n")).unwrap();
+            let mut bus = crate::bus::SystemBus::new();
+            bus.add_peripheral(
+                "gpiob",
+                0x40020400,
+                0x400,
+                None,
+                Box::new(GpioPort::new_with_layout(GpioRegisterLayout::Stm32V2)),
+            );
+            bus.refresh_peripheral_index();
+            STEPPER_KIT
+                .attach(&mut AttachCtx::new(&mut bus, &manifest.external_devices[0]))
+                .unwrap();
+            let motor = bus.observed_of::<DeclarativeStepper>().next().unwrap();
+            if coil {
+                motor.on_gpio_edge(16, true, 0);
+                motor.on_gpio_edge(17, true, 0);
+            } else {
+                motor.on_gpio_edge(17, true, 0);
+                motor.on_gpio_edge(16, true, 0);
+            }
+            assert_eq!(motor.steps(), 1, "{kind} {config}");
+        }
+        for (kind, config, error) in [
+            (
+                "a4988",
+                "{step_pin: PB0, dir_pin: PB1, in1_pin: PB2, min_steps: 3, max_steps: 1}",
+                "min_steps greater",
+            ),
+            (
+                "stepper",
+                "{step_pin: PB0, in1_pin: PB1}",
+                "conflicting coil and step/dir",
+            ),
+            ("stepper", "{}", "requires coil pins or step/dir pins"),
+        ] {
+            let manifest = SystemManifest::from_yaml(&format!("name: test\nchip: unused\nexternal_devices:\n  - id: motor\n    type: {kind}\n    connection: gpio\n    config: {config}\n")).unwrap();
+            let mut bus = crate::bus::SystemBus::new();
+            let result =
+                STEPPER_KIT.attach(&mut AttachCtx::new(&mut bus, &manifest.external_devices[0]));
+            assert!(result.unwrap_err().to_string().contains(error));
+        }
+    }
+
+    #[test]
+    fn coil_pin_resolution_preserves_legacy_precedence_and_rejection() {
+        use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
+        for (config, valid) in [
+            (
+                "{in1_pin: false, IN1: invalid, in2_pin: GPIO17, in3_pin: GPIO18, in4_pin: GPIO19}",
+                true,
+            ),
+            ("{in1_pin: invalid}", false),
+            (
+                "{in1_pin: P0.16, in2_pin: P0.17, in3_pin: P0.18, in4_pin: P0.19}",
+                false,
+            ),
+        ] {
+            let manifest = SystemManifest::from_yaml(&format!("name: test\nchip: unused\nexternal_devices:\n  - id: motor\n    type: uln2003\n    connection: gpio\n    config: {config}\n")).unwrap();
+            let mut bus = crate::bus::SystemBus::new();
+            bus.add_peripheral(
+                "gpio0",
+                0x50000000,
+                0x1000,
+                None,
+                Box::new(GpioPort::new_with_layout(GpioRegisterLayout::Nrf52)),
+            );
+            bus.refresh_peripheral_index();
+            let result =
+                STEPPER_KIT.attach(&mut AttachCtx::new(&mut bus, &manifest.external_devices[0]));
+            if valid {
+                result.unwrap();
+            } else {
+                assert!(result
+                    .unwrap_err()
+                    .to_string()
+                    .contains("config in1_pin/IN1"));
+            }
         }
     }
 }

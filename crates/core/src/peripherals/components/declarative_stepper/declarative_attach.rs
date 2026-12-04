@@ -103,23 +103,35 @@ impl PeripheralKit for DeclarativeStepperKit {
                 .get(role)
                 .and_then(|p| p.scalar())
         };
-        let label = |role: &str, alt: &str| {
-            binding(role)
-                .and_then(|key| ctx.config_str(key))
-                .or_else(|| ctx.config_str(alt))
-        };
+        let label =
+            |role: &str, alt: &str| binding(role).and_then(|key| ctx.config_gpio_label(key, alt));
         let coils = ["coil_1", "coil_2", "coil_3", "coil_4"];
         let alts = ["IN1", "IN2", "IN3", "IN4"];
-        let coil_mode = coils
+        let coil_bound = coils
             .iter()
             .zip(alts)
             .any(|(role, alt)| label(role, alt).is_some());
         let step_mode = label("step", "STEP").is_some() || label("dir", "DIR").is_some();
-        ensure!(
-            coil_mode || step_mode,
-            "stepper '{}' requires coil pins or step/dir pins",
-            ctx.device_id()
-        );
+        let family = ctx.config_str("mode").or_else(|| {
+            crate::peripherals::kit::registry::alias_param_default(ctx.device_type(), "mode")
+        });
+        let coil_mode = match family {
+            Some("coil") => true,
+            Some("step_dir") => false,
+            Some(other) => {
+                anyhow::bail!("stepper '{}' has unknown mode '{}'", ctx.device_id(), other)
+            }
+            None if coil_bound && step_mode => anyhow::bail!(
+                "stepper '{}' has conflicting coil and step/dir pins",
+                ctx.device_id()
+            ),
+            None if coil_bound => true,
+            None if step_mode => false,
+            None => anyhow::bail!(
+                "stepper '{}' requires coil pins or step/dir pins",
+                ctx.device_id()
+            ),
+        };
         if !coil_mode {
             ensure!(
                 spec.min_steps
@@ -159,10 +171,35 @@ impl PeripheralKit for DeclarativeStepperKit {
                 label("enable", "EN").map(str::to_owned),
             ]
         };
-        let parsed: Vec<Option<u8>> = labels
+        let parsed: Vec<Option<u8>> = if coil_mode {
+            coils
+                .iter()
+                .zip(alts)
+                .enumerate()
+                .map(|(i, (role, alt))| {
+                    let key = binding(role).context("missing coil pin binding")?;
+                    ctx.config_gpio_pin(key, alt, &format!("GPIO{}", 16 + i))
+                        .map(Some)
+                })
+                .collect::<Result<_>>()?
+        } else {
+            [
+                ("step", "STEP", "GPIO16"),
+                ("dir", "DIR", "GPIO17"),
+                ("enable", "EN", ""),
+            ]
             .iter()
-            .map(|l| l.as_deref().and_then(|l| ctx.parse_gpio_pin(l)))
-            .collect();
+            .enumerate()
+            .map(|(i, (role, alt, default))| {
+                if labels[i].is_none() {
+                    return Ok(None);
+                }
+                let key = binding(role).context("missing step/dir pin binding")?;
+                // Off-MCU labels may still be resolved by the STEP/DIR pad watch.
+                Ok(ctx.config_gpio_pin(key, alt, default).ok())
+            })
+            .collect::<Result<_>>()?
+        };
         let native = labels
             .iter()
             .zip(&parsed)
@@ -184,10 +221,11 @@ impl PeripheralKit for DeclarativeStepperKit {
                     ids[2].unwrap(),
                     ids[3].unwrap(),
                 ],
-                sequence: if spec.sequence == "half" {
-                    &HALF
-                } else {
-                    &SINGLE
+                sequence: match spec.sequence.as_str() {
+                    "half" => &HALF,
+                    "full" => &PAIRED,
+                    "wave" => &SINGLE,
+                    _ => unreachable!("sequence validated in spec"),
                 },
             }
         } else {
@@ -229,7 +267,7 @@ impl PeripheralKit for DeclarativeStepperKit {
             super::super::supply::powered_from_config(ctx),
         ));
         let installed_native = native && ctx.install_gpio_observer(motor.clone());
-        if !installed_native || min_limit.is_some() || max_limit.is_some() {
+        if !coil_mode && (!installed_native || min_limit.is_some() || max_limit.is_some()) {
             let mut pads = Vec::new();
             let mut addrs = Vec::new();
             if !installed_native {

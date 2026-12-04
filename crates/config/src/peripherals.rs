@@ -3387,6 +3387,8 @@ pub struct AnalogMap {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(default)]
 pub struct StepperSpec {
+    /// `half` alternates one and two coils; `full` uses paired coils and
+    /// `wave` energizes one coil at a time.
     pub sequence: String,
     pub steps_per_rev: f64,
     pub full_steps_per_rev: f64,
