@@ -684,8 +684,14 @@ pub fn seeded_channel_values(
                     .and_then(|candidate| candidate.default)
             });
         if let Some(base) = base {
-            let value = (base * seed.scale).clamp(input.min, input.max);
-            out.push((input.key.clone(), value));
+            // A followed channel takes the base's value times a ratio, with
+            // only the legacy model's floor: the base is the physical quantity
+            // the placement drives, and the ratio is a distribution assumption
+            // (SPS30's urban-aerosol bins put pm10 above a `pm2_5` of 900).
+            // Clamping to the channel `max` would silently rewrite the physics —
+            // that `max` only bounds what a placement may set directly — while
+            // going negative is not physical and the legacy model floors it.
+            out.push((input.key.clone(), (base * seed.scale).max(0.0)));
         }
     }
     out
@@ -5364,12 +5370,23 @@ mod seed_from_tests {
     }
 
     #[test]
-    fn a_followed_value_is_clamped_to_the_channel_range() {
+    fn a_derived_bin_never_goes_negative() {
+        // A configuration seed can reach this path without `set_input`'s
+        // range check, so the ratio must keep the legacy model's zero floor.
+        let got = seeded(&sps30_bins(), &[("pm2_5", -1.0)]);
+        assert_eq!(got[0], ("pm10".to_string(), 0.0), "floored at zero");
+    }
+
+    #[test]
+    fn a_followed_value_carries_the_base_past_the_channel_max() {
+        // The legacy model never clamped a derived bin: `pm2_5: 900` reported
+        // pm10 = 1062 (only `.max(0.0)` applies at read time). A `max:` on the
+        // channel bounds what a placement may set directly, not a ratio.
         let got = seeded(&sps30_bins(), &[("pm2_5", 900.0)]);
         assert_eq!(
             got[0],
-            ("pm10".to_string(), 1000.0),
-            "1.18 × 900 = 1062 is clamped to the datasheet's 1000"
+            ("pm10".to_string(), 1062.0),
+            "1.18 × 900 = 1062, unclamped"
         );
     }
 }

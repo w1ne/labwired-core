@@ -1400,8 +1400,13 @@ impl GenericI2cDevice {
         let Some(sets) = self.pending_state_param.take() else {
             return;
         };
-        if self.write_buf.len() != self.code_width {
-            return; // something else arrived; not the parameterless form
+        if self.write_buf.len() >= self.code_width + 2 {
+            // The full parameter word arrived; `write_inner` already latched it
+            // and disarmed this latch, so there is nothing to fall back to.
+            return;
+        }
+        if self.write_buf.len() < self.code_width {
+            return; // not even a command code on the wire
         }
         for set in sets {
             if let Some(absent) = set.absent {
@@ -2078,6 +2083,12 @@ impl I2cDevice for GenericI2cDevice {
         // cursor and clear the register latch and the write accumulator. The
         // pointer (register mode) and any pending delayed response survive.
         self.commit_short_msb_write();
+        // A bare command word latches its `absent` state as soon as the master
+        // moves on, which can happen at a repeated START inside the same
+        // transaction (SPS30: `0x0010` alone means start/float, and the very
+        // next read must already see float). `stop()` covers the ordinary case;
+        // this covers the repeated-START one.
+        self.absorb_absent_state_param();
         self.write_buf.clear();
         self.read_idx = 0;
         self.latched = false;
