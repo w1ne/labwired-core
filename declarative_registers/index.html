@@ -1713,6 +1713,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#embedded-register-checksums" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Embedded register checksums
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5017,6 +5028,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#embedded-register-checksums" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Embedded register checksums
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5083,6 +5105,27 @@
 <li><strong>Refinement</strong>: Manually add <code>side_effects</code> to registers that require custom logic (e.g., triggering a state machine transition).</li>
 <li><strong>Implementation</strong>: Implement the corresponding hook functions in Rust.</li>
 </ol>
+<h2 id="embedded-register-checksums">Embedded register checksums</h2>
+<p>Register-mapped I²C and SPI devices can embed a checksum in the assembled word:</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">registers</span><span class="p">:</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">VALUE</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">addr</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">0x30</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="w">    </span><span class="nt">width</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">3</span><span class="w">          </span><span class="c1"># bytes (24 bits)</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">    </span><span class="nt">endian</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">be</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="w">    </span><span class="nt">access</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">r</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="w">    </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">value</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="w">    </span><span class="nt">crc</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">width</span><span class="p">:</span><span class="w"> </span><span class="nv">7</span><span class="p p-Indicator">,</span><span class="nt"> poly</span><span class="p">:</span><span class="w"> </span><span class="nv">0x09</span><span class="p p-Indicator">,</span><span class="nt"> init</span><span class="p">:</span><span class="w"> </span><span class="nv">0x7F</span><span class="p p-Indicator">,</span><span class="nt"> shift</span><span class="p">:</span><span class="w"> </span><span class="nv">17</span><span class="p p-Indicator">}</span>
+</span></code></pre></div>
+<p><code>crc.width</code> is 1–8 bits; <code>poly</code> omits the implicit highest term, and <code>init</code>
+fits the checksum width. After the word is assembled, the CRC register consumes
+its low <code>over_bits</code> bits, most significant first. <code>over_bits</code> defaults to <code>shift</code>
+and cannot exceed it. For each bit, shift the CRC left, insert the input bit at
+the bottom, mask to the CRC width, and XOR <code>poly</code> if the old top bit was set.
+There is no reflection, augmentation, or final XOR. The result replaces the bits
+at <code>shift</code>; all other word bits remain unchanged. The field must fit in the
+register's word, which supports up to 4 bytes. Without <code>crc</code>, register reads
+retain their existing behavior.
+This field is independent of command-response <code>crc8</code> framing.</p>
 
 
 
