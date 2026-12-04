@@ -305,7 +305,10 @@ const MAX_MODEL_SITES: usize = 179;
 /// there is no such source to lose. `required-features` and the
 /// `pr-scheduler-observable` lane keep it from reading green empty. Ends with
 /// the feature.
-const MAX_HARNESS_SITES: usize = 90;
+/// 90 → 91: the real-firmware OLED route test uses the scheduler and its
+/// target declares required-features to avoid a vacuous pass. This test-only
+/// gate ends with the scheduler feature, not a new production fork.
+const MAX_HARNESS_SITES: usize = 91;
 
 // ---------------------------------------------------------------------------
 // The counter. A pure function over source text, so its definition is testable
