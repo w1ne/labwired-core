@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **183**
-- Not covered: **263**
+- Covered end to end: **186**
+- Not covered: **260**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -257,11 +257,8 @@ None.
 | `stk3600` | `stk3600` | 0 |
 | `stk3700` | `stk3700` | 0 |
 | `stk3800` | `stk3800` | 0 |
-| `stm32f042` | `stm32f042` | 0 |
 | `stm32f072b_discovery` | `stm32f072b_discovery` | 0 |
 | `stm32f401cdu6-blackpill` | `stm32f401cdu6-blackpill` | 0 |
-| `stm32l071` | `stm32l071` | 0 |
-| `stm32l072` | `stm32l072` | 0 |
 | `stm32l151` | `stm32l151` | 0 |
 | `stm32l552` | `stm32l552` | 0 |
 | `stm32w108` | `stm32w108` | 0 |
@@ -417,6 +414,7 @@ None.
 | `nrf52840` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
+| `stm32f042` | `stm32f042` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32f072` | `stm32f072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32f103` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f4` | `stm32f4` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
@@ -432,6 +430,8 @@ None.
 | `stm32h747-disco` | `stm32h747-disco` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
 | `stm32h747` | `stm32h747` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
 | `stm32h753` | `stm32h753` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
+| `stm32l071` | `stm32l071` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `stm32l072` | `stm32l072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `pico-bme280` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `pico-selftest` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `pico-w-bme280` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
