@@ -137,6 +137,7 @@ impl DeclarativeStepper {
         let mut s = self.state.lock().unwrap();
         match &self.mode {
             Mode::Coil { pins, sequence } => {
+                // The legacy coil kit ignored supply; the shared supply contract now applies.
                 if !self.powered {
                     return;
                 }
@@ -253,6 +254,149 @@ pub(crate) fn test_stepper(id: &str, pins: Option<[u8; 4]>, coil: bool) -> Decla
 mod tests {
     use super::*;
     use labwired_config::SystemManifest;
+
+    fn attach_test(
+        kit: &DeclarativeStepperKit,
+        kind: &str,
+        config: &str,
+    ) -> Result<crate::bus::SystemBus> {
+        use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
+        let manifest = SystemManifest::from_yaml(&format!("name: test\nchip: unused\nexternal_devices:\n  - id: motor\n    type: {kind}\n    connection: gpio\n    config: {config}\n"))?;
+        let mut bus = crate::bus::SystemBus::new();
+        bus.add_peripheral(
+            "gpiob",
+            0x40020400,
+            0x400,
+            None,
+            Box::new(GpioPort::new_with_layout(GpioRegisterLayout::Stm32V2)),
+        );
+        bus.refresh_peripheral_index();
+        kit.attach(&mut AttachCtx::new(&mut bus, &manifest.external_devices[0]))?;
+        Ok(bus)
+    }
+
+    #[test]
+    fn step_dir_non_string_canonical_pins_use_string_alternates_and_infer_mode() {
+        use crate::bus::Bus;
+        for kind in ["a4988", "stepper"] {
+            let mut bus = attach_test(
+                &STEPPER_KIT,
+                kind,
+                "{step_pin: false, STEP: PB4, dir_pin: false, DIR: PB5, en_pin: null, EN: PB6}",
+            )
+            .unwrap();
+            bus.write_u32(0x40020400, 0x1555).unwrap();
+            // EN high blocks PB4; PB0 must never act as STEP.
+            bus.write_u32(0x40020418, 1 << 6).unwrap();
+            bus.write_u32(0x40020418, 1 << 5).unwrap();
+            bus.write_u32(0x40020418, 1 << 4).unwrap();
+            bus.write_u32(0x40020418, 1 << 0).unwrap();
+            let m = bus.observed_of::<DeclarativeStepper>().next().unwrap();
+            assert_eq!(m.steps(), 0);
+            assert!(!m.is_enabled());
+            bus.write_u32(0x40020418, (1 << (4 + 16)) | (1 << (6 + 16)))
+                .unwrap();
+            bus.write_u32(0x40020418, 1 << 4).unwrap();
+            let m = bus.observed_of::<DeclarativeStepper>().next().unwrap();
+            assert_eq!(m.steps(), 1);
+            assert!(m.is_enabled());
+        }
+    }
+
+    #[test]
+    fn sparse_descriptor_roles_use_family_defaults() {
+        let original = labwired_config::embedded_device_yaml("stepper").unwrap();
+        let pins = "pins: {coil_1: in1_pin, coil_2: in2_pin, coil_3: in3_pin, coil_4: in4_pin, step: step_pin, dir: dir_pin, enable: en_pin}";
+        for (replacement, kind, config, coil) in [
+            (
+                "pins: {coil_1: first_coil}",
+                "uln2003",
+                "{first_coil: PB0}",
+                true,
+            ),
+            (
+                "pins: {step: first_step}",
+                "a4988",
+                "{first_step: PB0}",
+                false,
+            ),
+        ] {
+            let kit =
+                DeclarativeStepperKit::from_yaml(&original.replace(pins, replacement)).unwrap();
+            let bus = attach_test(&kit, kind, config).unwrap();
+            let m = bus.observed_of::<DeclarativeStepper>().next().unwrap();
+            if coil {
+                m.on_gpio_edge(16, true, 0);
+                m.on_gpio_edge(17, true, 0);
+            } else {
+                m.on_gpio_edge(17, true, 0);
+                m.on_gpio_edge(16, true, 0);
+            }
+            assert_eq!(m.steps(), 1);
+        }
+    }
+
+    #[test]
+    fn present_non_string_mode_is_rejected() {
+        for (kind, config) in [
+            ("a4988", "{mode: false}"),
+            ("stepper", "{mode: 42, in1_pin: PB0}"),
+            ("a4988", "{mode: null}"),
+            ("a4988", "{mode: bad}"),
+        ] {
+            let error = attach_test(&STEPPER_KIT, kind, config)
+                .err()
+                .expect("mode must be rejected")
+                .to_string();
+            assert!(
+                error.contains("mode") && error.contains("coil") && error.contains("step_dir"),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn unpowered_coil_alias_obeys_shared_supply_contract() {
+        let bus = attach_test(&STEPPER_KIT, "uln2003", "{powered: false}").unwrap();
+        let m = bus.observed_of::<DeclarativeStepper>().next().unwrap();
+        m.on_gpio_edge(16, true, 0);
+        m.on_gpio_edge(17, true, 0);
+        assert_eq!(m.steps(), 0);
+        assert!(!m.is_commanded());
+        assert!(!m.is_powered());
+        assert_eq!(bus.motor_snapshots()[0].faults, ["unpowered"]);
+    }
+
+    #[test]
+    fn calibration_validates_only_selected_family() {
+        for (kind, config) in [
+            ("uln2003", "{full_steps_per_rev: 0, microsteps: 0}"),
+            ("a4988", "{steps_per_rev: 0}"),
+        ] {
+            let bus = attach_test(&STEPPER_KIT, kind, config).unwrap();
+            let m = bus.observed_of::<DeclarativeStepper>().next().unwrap();
+            m.on_gpio_edge(16 + if kind == "a4988" { 1 } else { 0 }, true, 0);
+            m.on_gpio_edge(16 + if kind == "a4988" { 0 } else { 1 }, true, 0);
+            assert_eq!(m.steps(), 1);
+            assert!(m.angle_degrees_f64().is_finite());
+        }
+        for (kind, config) in [
+            ("uln2003", "{steps_per_rev: 0}"),
+            ("uln2003", "{steps_per_rev: NaN}"),
+            ("a4988", "{full_steps_per_rev: 0}"),
+            ("a4988", "{microsteps: 0}"),
+            ("a4988", "{microsteps: inf}"),
+        ] {
+            assert!(
+                attach_test(&STEPPER_KIT, kind, config)
+                    .err()
+                    .expect("calibration must be rejected")
+                    .to_string()
+                    .contains("calibration"),
+                "{kind} {config}"
+            );
+        }
+    }
 
     fn spec_for(kind: &str, config: &str) -> Result<StepperSpec> {
         let manifest = SystemManifest::from_yaml(&format!("name: test\nchip: esp32\nexternal_devices:\n  - id: motor\n    type: {kind}\n    connection: gpio\n    config: {config}\n"))?;
