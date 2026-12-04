@@ -70,3 +70,50 @@ peripherals:
     clock: { reg: clken0, bit: 5 }
     config: { counter_bits: 32, peripheral_hz: 19000000 }
     irq: 5
+  # IADC0: IADC0_S_BASE 0x49004000 and IADC_IRQn 49 from CMSIS efr32mg24b220f1536im48.h
+  # (simplicity_sdk sisdk-2025.6); CMU_CLKEN0.IADC0 is bit 10. The register
+  # layout (IADC_TypeDef) is the same as on configs/chips/efr32mg26.yaml.
+  - id: iadc0
+    type: efr32s2_iadc
+    bus: sysbus
+    base_address: 0x49004000
+    size: 4KB
+    clock: { reg: clken0, bit: 10 }
+    irq: 49
+# Every Series-2 GPIO pad reaches IADC0 through the analog buses; the channel
+# is LabWired's `(port << 4) | pin` pad selection (`channel_for` in
+# peripherals/efr32/iadc.rs). Pad set: GPIO_PA_MASK 0x03FF, GPIO_PB_MASK 0x003F, GPIO_PC_MASK 0x03FF, GPIO_PD_MASK 0x003F
+# (efr32mg24b220f1536im48.h, 32 pads).
+analog_pins:
+  PA00: { peripheral: iadc0, channel: 0 }
+  PA01: { peripheral: iadc0, channel: 1 }
+  PA02: { peripheral: iadc0, channel: 2 }
+  PA03: { peripheral: iadc0, channel: 3 }
+  PA04: { peripheral: iadc0, channel: 4 }
+  PA05: { peripheral: iadc0, channel: 5 }
+  PA06: { peripheral: iadc0, channel: 6 }
+  PA07: { peripheral: iadc0, channel: 7 }
+  PA08: { peripheral: iadc0, channel: 8 }
+  PA09: { peripheral: iadc0, channel: 9 }
+  PB00: { peripheral: iadc0, channel: 16 }
+  PB01: { peripheral: iadc0, channel: 17 }
+  PB02: { peripheral: iadc0, channel: 18 }
+  PB03: { peripheral: iadc0, channel: 19 }
+  PB04: { peripheral: iadc0, channel: 20 }
+  PB05: { peripheral: iadc0, channel: 21 }
+  PC00: { peripheral: iadc0, channel: 32 }
+  PC01: { peripheral: iadc0, channel: 33 }
+  PC02: { peripheral: iadc0, channel: 34 }
+  PC03: { peripheral: iadc0, channel: 35 }
+  PC04: { peripheral: iadc0, channel: 36 }
+  PC05: { peripheral: iadc0, channel: 37 }
+  PC06: { peripheral: iadc0, channel: 38 }
+  PC07: { peripheral: iadc0, channel: 39 }
+  PC08: { peripheral: iadc0, channel: 40 }
+  PC09: { peripheral: iadc0, channel: 41 }
+  PD00: { peripheral: iadc0, channel: 48 }
+  PD01: { peripheral: iadc0, channel: 49 }
+  PD02: { peripheral: iadc0, channel: 50 }
+  PD03: { peripheral: iadc0, channel: 51 }
+  PD04: { peripheral: iadc0, channel: 52 }
+  PD05: { peripheral: iadc0, channel: 53 }

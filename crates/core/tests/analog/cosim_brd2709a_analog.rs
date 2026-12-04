@@ -2,12 +2,13 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Generic MNA devices route through the Silicon Labs BRD2709A (EFR32MG26)
-//! profile into the part's `efr32s2_iadc`. The same NTC, Shockley diode and
-//! divider decks proven on the SAMD, STM32, nRF52, AVR, RA, RP2040 and i.MX RT
-//! boards name only `board.analog.<pad>_volts`; the descriptor's
-//! `analog_pins:` map turns PD02 (the MIKROE_AN pad), PA05 and PC03 into the
-//! IADC's `(port << 4) | pin` pad selection.
+//! Generic MNA devices route through every Silicon Labs Series-2 profile
+//! (BRD2709A, the imported xG26 radio boards, BRD4186C / EFR32MG24 and
+//! BRD4402A / EFR32xG22) into the part's `efr32s2_iadc`. The same NTC,
+//! Shockley diode and divider decks proven on the SAMD, STM32, nRF52, AVR, RA,
+//! RP2040 and i.MX RT boards name only `board.analog.<pad>_volts`; each
+//! descriptor's `analog_pins:` map turns PD02 (the BRD2709A MIKROE_AN pad),
+//! PA05 and PC03 into the IADC's `(port << 4) | pin` pad selection.
 //!
 //! Each conversion goes through the register path an `analogRead` takes:
 //! CMU clock gate, `EN.EN`, `SINGLE.PORTPOS/PINPOS`, `CMD.SINGLESTART`, wait
@@ -26,15 +27,14 @@ use labwired_core::{Bus, DebugControl, Machine};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const SYSTEM: &str = "configs/systems/brd2709a.yaml";
 const DECK: &str = "examples/brd2709a/analog-ntc-diode-system.yaml";
 
 /// `CMU_CLKEN0` and its IADC0 bit (`_CMU_CLKEN0_IADC0_SHIFT` = 10).
 const CMU_CLKEN0: u64 = 0x4000_8064;
 const CLKEN0_IADC0: u32 = 1 << 10;
 
-/// `IADC_TypeDef` offsets (efr32mg26 CMSIS, sisdk-2025.6).
-const IADC0_BASE: u64 = 0x4900_4000;
+/// `IADC_TypeDef` offsets (efr32mg26 CMSIS, sisdk-2025.6). The efr32mg24 and
+/// efr32bg22 `IADC_TypeDef` layouts are identical.
 const IADC_EN: u64 = 0x04;
 const IADC_CMD: u64 = 0x0C;
 const IADC_STATUS: u64 = 0x14;
@@ -53,9 +53,106 @@ const VREF_MV: u64 = 3_300;
 const SPIN_PC: u32 = 0x2000_0100;
 const STACK_TOP: u32 = 0x2000_4000;
 
-/// GPIO_PA_MASK 0x00FF, GPIO_PB_MASK 0x000F, GPIO_PC_MASK 0x03FF and
-/// GPIO_PD_MASK 0x003F (CMSIS efr32mg26b510f3200im48.h, sisdk-2025.6).
-const PORT_MASKS: [(char, u16); 4] = [('A', 0x00FF), ('B', 0x000F), ('C', 0x03FF), ('D', 0x003F)];
+/// One Series-2 profile: its `IADC0_S_BASE` and the package's
+/// `GPIO_P[A-D]_MASK` bonded-pad masks from the CMSIS part header
+/// (simplicity_sdk sisdk-2025.6) that names the board's part.
+struct Board {
+    system: &'static str,
+    part: &'static str,
+    iadc_base: u64,
+    port_masks: [u16; 4],
+}
+
+const XG26_IM48_B510: [u16; 4] = [0x00FF, 0x000F, 0x03FF, 0x003F];
+const IM48_B2X0_B4X0: [u16; 4] = [0x03FF, 0x003F, 0x03FF, 0x003F];
+const XG26_IM68: [u16; 4] = [0x3FFF, 0x03FF, 0x3FFF, 0x07FF];
+const BG22_IM40: [u16; 4] = [0x01FF, 0x001F, 0x00FF, 0x000F];
+
+const fn board(
+    system: &'static str,
+    part: &'static str,
+    iadc_base: u64,
+    port_masks: [u16; 4],
+) -> Board {
+    Board {
+        system,
+        part,
+        iadc_base,
+        port_masks,
+    }
+}
+
+/// The xG26/xG24 IADC0 sits at 0x4900_4000, the xG22's at 0x4A00_4000.
+/// Radio-board parts are the ones each board's `hardware/board/component/
+/// <board>.slcc` names in simplicity_sdk.
+const BOARDS: [Board; 11] = [
+    board(
+        "configs/systems/brd2709a.yaml",
+        "efr32mg26b510f3200im48",
+        0x4900_4000,
+        XG26_IM48_B510,
+    ),
+    board(
+        "configs/systems/onboarding/efr32mg26.yaml",
+        "efr32mg26b510f3200im48",
+        0x4900_4000,
+        XG26_IM48_B510,
+    ),
+    board(
+        "configs/systems/onboarding/brd4116a.yaml",
+        "efr32mg26b410f3200im48",
+        0x4900_4000,
+        IM48_B2X0_B4X0,
+    ),
+    board(
+        "configs/systems/onboarding/brd4117a.yaml",
+        "efr32mg26b420f3200im48",
+        0x4900_4000,
+        IM48_B2X0_B4X0,
+    ),
+    board(
+        "configs/systems/onboarding/brd4118a.yaml",
+        "efr32mg26b510f3200il136",
+        0x4900_4000,
+        [0xFFFF; 4],
+    ),
+    board(
+        "configs/systems/onboarding/brd4120a.yaml",
+        "efr32mg26b410f3200im68",
+        0x4900_4000,
+        XG26_IM68,
+    ),
+    board(
+        "configs/systems/onboarding/brd4121a.yaml",
+        "efr32mg26b420f3200im68",
+        0x4900_4000,
+        XG26_IM68,
+    ),
+    board(
+        "configs/systems/onboarding/efr32mg24.yaml",
+        "efr32mg24b220f1536im48",
+        0x4900_4000,
+        IM48_B2X0_B4X0,
+    ),
+    board(
+        "configs/systems/onboarding/brd4186c.yaml",
+        "efr32mg24b210f1536im48",
+        0x4900_4000,
+        IM48_B2X0_B4X0,
+    ),
+    board(
+        "configs/systems/onboarding/efr32xg22.yaml",
+        "efr32bg22c224f512im40",
+        0x4A00_4000,
+        BG22_IM40,
+    ),
+    board(
+        "configs/systems/onboarding/brd4402a.yaml",
+        "efr32bg22c224f512im40",
+        0x4A00_4000,
+        BG22_IM40,
+    ),
+];
 
 fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
     10_000.0 * (3950.0 * (1.0 / (temperature_c + 273.15) - 1.0 / 298.15)).exp()
@@ -115,34 +212,33 @@ fn board_machine(chip: &ChipDescriptor, manifest: &SystemManifest) -> Machine<Co
 }
 
 /// The `analogRead` bring-up: clock the IADC, then set `EN.EN`.
-fn enable_iadc(machine: &mut Machine<CortexM>) {
+fn enable_iadc(machine: &mut Machine<CortexM>, base: u64) {
     let bus = &mut machine.bus;
     bus.write_u32(CMU_CLKEN0, CLKEN0_IADC0)
         .expect("clock IADC0");
-    bus.write_u32(IADC0_BASE + IADC_EN, EN_EN)
-        .expect("enable IADC0");
+    bus.write_u32(base + IADC_EN, EN_EN).expect("enable IADC0");
 }
 
 /// One single conversion on `PORTPOS/PINPOS`, popped from the single FIFO.
-fn read_pad(machine: &mut Machine<CortexM>, port: u8, pin: u8) -> u32 {
+fn read_pad(machine: &mut Machine<CortexM>, base: u64, port: u8, pin: u8) -> u32 {
     let single = ((PORTPOS_PORTA + u32::from(port)) << 12) | (u32::from(pin) << 8);
     machine
         .bus
-        .write_u32(IADC0_BASE + IADC_SINGLE, single)
+        .write_u32(base + IADC_SINGLE, single)
         .expect("select the pad");
     machine
         .bus
-        .write_u32(IADC0_BASE + IADC_CMD, CMD_SINGLESTART)
+        .write_u32(base + IADC_CMD, CMD_SINGLESTART)
         .expect("start the conversion");
     for _ in 0..1_000 {
         let status = machine
             .bus
-            .read_u32(IADC0_BASE + IADC_STATUS)
+            .read_u32(base + IADC_STATUS)
             .expect("read STATUS");
         if status & STATUS_SINGLEFIFODV != 0 {
             return machine
                 .bus
-                .read_u32(IADC0_BASE + IADC_SINGLEFIFODATA)
+                .read_u32(base + IADC_SINGLEFIFODATA)
                 .expect("pop SINGLEFIFODATA");
         }
         machine.run(Some(1)).expect("advance the guest one cycle");
@@ -153,15 +249,15 @@ fn read_pad(machine: &mut Machine<CortexM>, port: u8, pin: u8) -> u32 {
     );
 }
 
-/// Load the BRD2709A profile, overlay the deck's `cosim_models`, and build
-/// the machine and co-simulation.
-fn bench() -> (Machine<CortexM>, CosimSession) {
-    let system_path = root(SYSTEM);
-    let mut profile = SystemManifest::from_file(&system_path).expect("load BRD2709A profile");
+/// Load a Series-2 profile, overlay the deck's `cosim_models`, and build the
+/// machine and co-simulation.
+fn bench(board: &Board) -> (Machine<CortexM>, CosimSession) {
+    let system_path = root(board.system);
+    let mut profile = SystemManifest::from_file(&system_path).expect("load the Series-2 profile");
     let deck = SystemManifest::from_file(root(DECK)).expect("load the generic analog deck");
     profile.cosim_models = deck.cosim_models;
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
-    let chip = ChipDescriptor::from_file(&chip_path).expect("load the EFR32MG26 descriptor");
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load the Series-2 descriptor");
 
     let machine = board_machine(&chip, &profile);
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
@@ -170,33 +266,60 @@ fn bench() -> (Machine<CortexM>, CosimSession) {
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
-        "the generic netlists must resolve through PD02/PA05/PC03 to IADC0 inputs 50/5/35"
+        "{}: the generic netlists must resolve through PD02/PA05/PC03 to IADC0 inputs 50/5/35",
+        board.system
     );
     (machine, session)
 }
 
 #[test]
-fn brd2709a_analog_pins_cover_exactly_the_im48_gpio_pads() {
-    let chip = ChipDescriptor::from_file(root("configs/chips/efr32mg26.yaml"))
-        .expect("load the EFR32MG26 descriptor");
-    let mapped: BTreeSet<&str> = chip.analog_pins.keys().map(String::as_str).collect();
-    let package: BTreeSet<String> = PORT_MASKS
-        .iter()
-        .flat_map(|&(port, mask)| {
-            (0..16)
-                .filter(move |pin| mask & (1 << pin) != 0)
-                .map(move |pin| format!("P{port}{pin:02}"))
-        })
-        .collect();
-    assert_eq!(package.len(), 28, "IM48 bonds out 28 GPIO pads");
-    let package: BTreeSet<&str> = package.iter().map(String::as_str).collect();
-    assert_eq!(mapped, package, "analog_pins is the IM48 GPIO pad set");
+fn series2_analog_pins_cover_exactly_each_package_gpio_pads() {
+    for board in &BOARDS {
+        let system_path = root(board.system);
+        let profile = SystemManifest::from_file(&system_path).expect("load the Series-2 profile");
+        let chip = ChipDescriptor::from_file(system_path.parent().unwrap().join(&profile.chip))
+            .expect("load the Series-2 descriptor");
+        let mapped: BTreeSet<&str> = chip.analog_pins.keys().map(String::as_str).collect();
+        let package: BTreeSet<String> = ['A', 'B', 'C', 'D']
+            .into_iter()
+            .zip(board.port_masks)
+            .flat_map(|(port, mask)| {
+                (0..16)
+                    .filter(move |pin| mask & (1 << pin) != 0)
+                    .map(move |pin| format!("P{port}{pin:02}"))
+            })
+            .collect();
+        let package: BTreeSet<&str> = package.iter().map(String::as_str).collect();
+        assert_eq!(
+            mapped, package,
+            "{}: analog_pins is the {} GPIO pad set",
+            board.system, board.part
+        );
+        let iadc = chip
+            .peripherals
+            .iter()
+            .find(|p| p.r#type == "efr32s2_iadc")
+            .unwrap_or_else(|| panic!("{}: declares an efr32s2_iadc", board.system));
+        assert_eq!(
+            iadc.base_address, board.iadc_base,
+            "{}: IADC0_S_BASE of {}",
+            board.system, board.part
+        );
+    }
 }
 
 #[test]
-fn brd2709a_ntc_diode_divider_reach_iadc0_end_to_end() {
-    let (mut machine, mut session) = bench();
-    enable_iadc(&mut machine);
+fn series2_ntc_diode_divider_reach_iadc0_end_to_end() {
+    for board in &BOARDS {
+        ntc_diode_divider_reach_iadc0(board);
+    }
+}
+
+fn ntc_diode_divider_reach_iadc0(board: &Board) {
+    let name = board.system;
+    let base = board.iadc_base;
+    let (mut machine, mut session) = bench(board);
+    enable_iadc(&mut machine, base);
     let expected_diode_v = diode_load_line_voltage();
     let expected_divider_v = 3.3 * 4_700.0 / (10_000.0 + 4_700.0);
     let mut samples = Vec::new();
@@ -210,60 +333,75 @@ fn brd2709a_ntc_diode_divider_reach_iadc0_end_to_end() {
         let (steps, errors) = session
             .advance_to(cycles, &mut machine.bus)
             .expect("solve and route all three analog netlists");
-        assert_eq!(steps.len(), 3, "all three netlists cross the 1 us boundary");
-        assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
+        assert_eq!(
+            steps.len(),
+            3,
+            "{name}: all three netlists cross the 1 us boundary"
+        );
+        assert!(
+            errors.is_empty(),
+            "{name}: unexpected route errors: {errors:?}"
+        );
 
         let ntc_v = signal_voltage(&session, "board.analog.pd02_volts");
         let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
         assert!(
             (ntc_v - expected_ntc_v).abs() < 1e-9,
-            "at {temperature_c} C the Beta divider should be {expected_ntc_v} V, got {ntc_v} V"
+            "{name}: at {temperature_c} C the Beta divider should be {expected_ntc_v} V, got {ntc_v} V"
         );
         let diode_v = signal_voltage(&session, "board.analog.pa05_volts");
         assert!(
             (diode_v - expected_diode_v).abs() < 2e-5,
-            "the Shockley load line should be {expected_diode_v} V, got {diode_v} V"
+            "{name}: the Shockley load line should be {expected_diode_v} V, got {diode_v} V"
         );
         let divider_v = signal_voltage(&session, "board.analog.pc03_volts");
         assert!(
             (divider_v - expected_divider_v).abs() < 1e-9,
-            "the divider should be {expected_divider_v} V, got {divider_v} V"
+            "{name}: the divider should be {expected_divider_v} V, got {divider_v} V"
         );
 
-        let ntc_code = read_pad(&mut machine, 3, 2);
+        let ntc_code = read_pad(&mut machine, base, 3, 2);
         assert_eq!(
             ntc_code,
             expected_code(ntc_v),
-            "PD02 (MIKROE_AN) reports the solved NTC voltage"
+            "{name}: PD02 reports the solved NTC voltage"
         );
         assert_eq!(
-            read_pad(&mut machine, 0, 5),
+            read_pad(&mut machine, base, 0, 5),
             expected_code(diode_v),
-            "PA05 reports the solved diode voltage"
+            "{name}: PA05 reports the solved diode voltage"
         );
         assert_eq!(
-            read_pad(&mut machine, 2, 3),
+            read_pad(&mut machine, base, 2, 3),
             expected_code(divider_v),
-            "PC03 reports the solved divider voltage"
+            "{name}: PC03 reports the solved divider voltage"
         );
         // Same pin number on the other ports, which no deck drives: the PC03
         // level must not leak through a mux that ignores PORTPOS.
-        assert_eq!(read_pad(&mut machine, 0, 3), 0, "PA03 is unrouted");
-        assert_eq!(read_pad(&mut machine, 3, 3), 0, "PD03 is unrouted");
+        assert_eq!(
+            read_pad(&mut machine, base, 0, 3),
+            0,
+            "{name}: PA03 is unrouted"
+        );
+        assert_eq!(
+            read_pad(&mut machine, base, 3, 3),
+            0,
+            "{name}: PD03 is unrouted"
+        );
         samples.push((ntc_v, ntc_code));
     }
 
     assert!(
         samples[2].0 > samples[1].0 && samples[1].0 > samples[0].0,
-        "the divider voltage rises with NTC temperature: {samples:?}"
+        "{name}: the divider voltage rises with NTC temperature: {samples:?}"
     );
     assert!(
         samples[2].1 > samples[1].1 && samples[1].1 > samples[0].1,
-        "IADC codes track the solved temperature-dependent voltage: {samples:?}"
+        "{name}: IADC codes track the solved temperature-dependent voltage: {samples:?}"
     );
     assert_eq!(
         samples[1].1,
         expected_code(1.65),
-        "the 25 C NTC divider is half scale on the 3.3 V reference"
+        "{name}: the 25 C NTC divider is half scale on the 3.3 V reference"
     );
 }
