@@ -104,6 +104,7 @@ configs/devices/rm67162.yaml
 configs/devices/rotary_encoder.yaml
 configs/devices/scd41.yaml
 configs/devices/segment_display_mux.yaml
+configs/devices/servo.yaml
 configs/devices/seven_segment.yaml
 configs/devices/sgp40.yaml
 configs/devices/sgp41.yaml

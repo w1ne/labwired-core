@@ -1086,7 +1086,7 @@ mod tests {
 
     #[test]
     fn ledc_duty_drives_a_servo_to_center() {
-        use crate::peripherals::components::servo::Servo;
+        use crate::peripherals::components::declarative_pwm_servo::Servo;
         // Mirror the Arduino `ledcSetup(ch, 50 Hz, 14-bit)` + `ledcWrite(ch,
         // duty)` sequence at the register level, then let a servo read the
         // resulting duty fraction back — the end-to-end PWM-drives-actuator
@@ -1451,7 +1451,7 @@ mod tests {
 
     #[test]
     fn ledc_write_drives_a_bound_servo_with_no_glue() {
-        use crate::peripherals::components::servo::{LedcServoDriver, Servo};
+        use crate::peripherals::components::declarative_pwm_servo::{LedcServoDriver, Servo};
         use std::sync::Arc;
         // Bind a servo to LEDC channel 0 via the duty-observer hook, then move
         // it purely by writing LEDC registers (ledcSetup + ledcWrite) — no

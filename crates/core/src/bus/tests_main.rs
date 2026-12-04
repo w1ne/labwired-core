@@ -1400,7 +1400,8 @@ board_io: []
     .expect("parse servo manifest");
 
     let bus = SystemBus::from_config(&chip, &manifest).expect("build bus with servo");
-    let servos: Vec<&crate::peripherals::components::servo::Servo> = bus.observed_of().collect();
+    let servos: Vec<&crate::peripherals::components::declarative_pwm_servo::Servo> =
+        bus.observed_of().collect();
     assert_eq!(servos.len(), 1, "one servo twin attached");
     assert_eq!(servos[0].id(), "srv1");
     assert_eq!(servos[0].pin(), 5);
@@ -1453,7 +1454,7 @@ board_io: []
         let ticks = us * 16384 / 20000;
         bus.write_u32(LEDC + 2 * 0x14 + 0x08, ticks << 4).unwrap();
         bus.write_u32(LEDC + 2 * 0x14 + 0x0C, 1 << 31).unwrap();
-        let servos: Vec<&crate::peripherals::components::servo::Servo> =
+        let servos: Vec<&crate::peripherals::components::declarative_pwm_servo::Servo> =
             bus.observed_of().collect();
         assert_eq!(servos.len(), 1);
         assert!(

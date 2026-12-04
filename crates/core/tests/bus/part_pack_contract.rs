@@ -17,6 +17,7 @@
 
 use labwired_config::{ChipDescriptor, SystemManifest};
 use labwired_core::bus::SystemBus;
+use labwired_core::peripherals::components::declarative_pwm_servo::Servo;
 use labwired_core::peripherals::esp32c3::i2c::Esp32c3I2c;
 use labwired_core::peripherals::i2c::I2cDevice;
 use labwired_core::system::xtensa::{attach_esp32_external_devices, configure_xtensa_esp32};
@@ -129,6 +130,43 @@ fn a_part_the_engine_has_never_seen_attaches_and_answers() {
         vec![0x12, 0x34],
         "a 16-bit big-endian register with reset 0x1234 reads MSB first"
     );
+}
+
+#[test]
+fn private_pwm_servo_uses_its_signal_role_defaults_and_partial_preset() {
+    let bus = build_bus(
+        r#"
+name: part-pack-servo
+chip: esp32c3
+parts:
+  - schema: labwired.part/v1
+    type: "acme:servo"
+    behavior:
+      primitive: pwm_servo
+      pins: { signal: command_pin }
+      pwm_servo:
+        defaults: { min_us: 750.0, max_us: 1750.0, min_angle: 30.0, max_angle: 90.0, frame_hz: 100.0 }
+        presets:
+          wide_travel: { max_us: 1250.0 }
+external_devices:
+  - id: defaulted
+    type: "acme:servo"
+    connection: gpio
+    config: { command_pin: GPIO4, model: unknown }
+  - id: preset
+    type: "acme:servo"
+    connection: gpio
+    config: { command_pin: GPIO5, model: wide_travel }
+"#,
+    )
+    .unwrap();
+    for (id, pin, angle) in [("defaulted", 4, 45.0), ("preset", 5, 60.0)] {
+        let servo = bus.observed_of::<Servo>().find(|s| s.id() == id).unwrap();
+        assert_eq!(servo.pin(), pin);
+        servo.apply_duty_fraction(0.1);
+        assert_eq!(servo.pulse_us(), 1000.0);
+        assert_eq!(servo.angle_degrees(), angle);
+    }
 }
 
 /// A manifest-carried I²C pack exposes its declared SimInput through the same

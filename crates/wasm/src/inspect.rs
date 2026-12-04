@@ -899,7 +899,7 @@ impl WasmSimulator {
         machine.bus.sync_pwm_sourced_servos();
         for servo in machine
             .bus
-            .observed_of::<labwired_core::peripherals::components::servo::Servo>()
+            .observed_of::<labwired_core::peripherals::components::declarative_pwm_servo::Servo>()
         {
             let id = servo.id();
             if id.is_empty() {
