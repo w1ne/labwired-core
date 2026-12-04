@@ -53,13 +53,14 @@ const VREF_MV: u64 = 3_300;
 const SPIN_PC: u32 = 0x2000_0100;
 const STACK_TOP: u32 = 0x2000_4000;
 
-/// One Series-2 profile: its `IADC0_S_BASE` and the package's
+/// One Series-2 profile: its `IADC0_S_BASE`, `IADC_IRQn` and the package's
 /// `GPIO_P[A-D]_MASK` bonded-pad masks from the CMSIS part header
 /// (simplicity_sdk sisdk-2025.6) that names the board's part.
 struct Board {
     system: &'static str,
     part: &'static str,
     iadc_base: u64,
+    iadc_irq: u32,
     port_masks: [u16; 4],
 }
 
@@ -72,17 +73,20 @@ const fn board(
     system: &'static str,
     part: &'static str,
     iadc_base: u64,
+    iadc_irq: u32,
     port_masks: [u16; 4],
 ) -> Board {
     Board {
         system,
         part,
         iadc_base,
+        iadc_irq,
         port_masks,
     }
 }
 
-/// The xG26/xG24 IADC0 sits at 0x4900_4000, the xG22's at 0x4A00_4000.
+/// The xG26/xG24 IADC0 sits at 0x4900_4000, the xG22's at 0x4A00_4000;
+/// `IADC_IRQn` is 65 on xG26, 49 on xG24 and 48 on xG22.
 /// Radio-board parts are the ones each board's `hardware/board/component/
 /// <board>.slcc` names in simplicity_sdk.
 const BOARDS: [Board; 11] = [
@@ -90,66 +94,77 @@ const BOARDS: [Board; 11] = [
         "configs/systems/brd2709a.yaml",
         "efr32mg26b510f3200im48",
         0x4900_4000,
+        65,
         XG26_IM48_B510,
     ),
     board(
         "configs/systems/onboarding/efr32mg26.yaml",
         "efr32mg26b510f3200im48",
         0x4900_4000,
+        65,
         XG26_IM48_B510,
     ),
     board(
         "configs/systems/onboarding/brd4116a.yaml",
         "efr32mg26b410f3200im48",
         0x4900_4000,
+        65,
         IM48_B2X0_B4X0,
     ),
     board(
         "configs/systems/onboarding/brd4117a.yaml",
         "efr32mg26b420f3200im48",
         0x4900_4000,
+        65,
         IM48_B2X0_B4X0,
     ),
     board(
         "configs/systems/onboarding/brd4118a.yaml",
         "efr32mg26b510f3200il136",
         0x4900_4000,
+        65,
         [0xFFFF; 4],
     ),
     board(
         "configs/systems/onboarding/brd4120a.yaml",
         "efr32mg26b410f3200im68",
         0x4900_4000,
+        65,
         XG26_IM68,
     ),
     board(
         "configs/systems/onboarding/brd4121a.yaml",
         "efr32mg26b420f3200im68",
         0x4900_4000,
+        65,
         XG26_IM68,
     ),
     board(
         "configs/systems/onboarding/efr32mg24.yaml",
         "efr32mg24b220f1536im48",
         0x4900_4000,
+        49,
         IM48_B2X0_B4X0,
     ),
     board(
         "configs/systems/onboarding/brd4186c.yaml",
         "efr32mg24b210f1536im48",
         0x4900_4000,
+        49,
         IM48_B2X0_B4X0,
     ),
     board(
         "configs/systems/onboarding/efr32xg22.yaml",
         "efr32bg22c224f512im40",
         0x4A00_4000,
+        48,
         BG22_IM40,
     ),
     board(
         "configs/systems/onboarding/brd4402a.yaml",
         "efr32bg22c224f512im40",
         0x4A00_4000,
+        48,
         BG22_IM40,
     ),
 ];
@@ -305,6 +320,25 @@ fn series2_analog_pins_cover_exactly_each_package_gpio_pads() {
             "{}: IADC0_S_BASE of {}",
             board.system, board.part
         );
+        assert_eq!(
+            iadc.irq,
+            Some(board.iadc_irq),
+            "{}: IADC_IRQn of {}",
+            board.system,
+            board.part
+        );
+        // Each pad selects `(port << 4) | pin` on the declared IADC, so a
+        // swapped channel on a pad the deck does not drive still fails here.
+        for (pad, pin_fn) in &chip.analog_pins {
+            let port = pad.as_bytes()[1] - b'A';
+            let pin: u8 = pad[2..].parse().unwrap();
+            assert_eq!(
+                (pin_fn.peripheral.as_str(), pin_fn.channel),
+                (iadc.id.as_str(), (port << 4) | pin),
+                "{}: {pad} channel",
+                board.system
+            );
+        }
     }
 }
 
