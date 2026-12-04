@@ -511,19 +511,40 @@ impl EnvironmentManifest {
     }
 }
 
+/// Why a Flex manifest is refused where a system manifest is expected. Without
+/// it the user sees only serde's "missing field `chip`".
+const FLEX_MANIFEST_HINT: &str = "this is a Flex manifest (CPU-free portable firmware), not a system manifest with a `chip:`; run it with `labwired test --script <script>` whose `inputs.flex` names this file, or with `labwired flex-host`";
+
+/// A YAML mapping with the required Flex `ports:` and `cosim_models:` keys
+/// and no `chip:` is a Flex manifest.
+fn is_flex_manifest(yaml: &str) -> bool {
+    let Ok(serde_yaml::Value::Mapping(map)) = serde_yaml::from_str::<serde_yaml::Value>(yaml)
+    else {
+        return false;
+    };
+    map.contains_key("ports") && map.contains_key("cosim_models") && !map.contains_key("chip")
+}
+
 impl SystemManifest {
     /// Parse a System Manifest from a YAML string. Unlike [`Self::from_file`]
     /// this does no filesystem-relative `can-player` `path:` inlining (there is
     /// no base directory), so it is wasm-safe and handy for tests/embedding.
     pub fn from_yaml(yaml: &str) -> Result<Self> {
-        serde_yaml::from_str(yaml).context("Failed to parse System Manifest")
+        serde_yaml::from_str(yaml)
+            .map_err(|error| {
+                if is_flex_manifest(yaml) {
+                    anyhow::anyhow!(FLEX_MANIFEST_HINT)
+                } else {
+                    anyhow::Error::new(error)
+                }
+            })
+            .context("Failed to parse System Manifest")
     }
 
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
         let path = path.as_ref();
-        let f = std::fs::File::open(path)?;
-        let mut manifest: SystemManifest =
-            serde_yaml::from_reader(f).context("Failed to parse System Manifest")?;
+        let yaml = std::fs::read_to_string(path)?;
+        let mut manifest = Self::from_yaml(&yaml)?;
         // can-player accepts `path:` as a CLI convenience; core itself only
         // ever sees `data:` (keeps std::fs out of the sim core → wasm-safe).
         let base = path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
@@ -758,3 +779,32 @@ pub fn resolve_part_pack<'p>(
 #[cfg(test)]
 #[path = "lib_can_player_path_inline_tests.rs"]
 mod can_player_path_inline_tests;
+
+#[cfg(test)]
+mod flex_manifest_hint_tests {
+    use super::*;
+
+    #[test]
+    fn a_flex_manifest_is_named_where_a_system_manifest_is_expected() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("system.yaml");
+        std::fs::write(
+            &path,
+            "schema_version: 1\nname: blink\nports: []\ncosim_models: []\n",
+        )
+        .unwrap();
+        let error = format!("{:#}", SystemManifest::from_file(&path).unwrap_err());
+        assert!(error.contains("this is a Flex manifest"), "{error}");
+        assert!(error.contains("inputs.flex"), "{error}");
+    }
+
+    #[test]
+    fn other_parse_errors_keep_the_serde_message() {
+        let error = format!(
+            "{:#}",
+            SystemManifest::from_yaml("name: t\nports: []\n").unwrap_err()
+        );
+        assert!(error.contains("missing field `chip`"), "{error}");
+        assert!(!error.contains("Flex manifest"), "{error}");
+    }
+}
