@@ -25,7 +25,6 @@ drv2605.rs
 dvp_sensor.rs
 esp32c3_esp_at.rs
 gpio_schedule.rs
-h_bridge_motor.rs
 i2c_factory.rs
 i80_panel.rs
 ili9341_parallel.rs
