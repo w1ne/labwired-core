@@ -1582,11 +1582,9 @@ fn environment_runner_world_firmware_hash_is_order_independent() {
         std::fs::copy(&source, &copied).expect("copy firmware into temporary world");
         let manifest = dir.join("two-node.yaml");
         let text = std::fs::read_to_string(&manifest).unwrap();
-        std::fs::write(
-            &manifest,
-            text.replace(&source.display().to_string(), &copied.display().to_string()),
-        )
-        .unwrap();
+        let moved = text.replace(&source.display().to_string(), &copied.display().to_string());
+        assert_ne!(moved, text, "manifest must point at the copied firmware");
+        std::fs::write(&manifest, moved).unwrap();
     }
     let script = r#"schema_version: "1.0"
 inputs:

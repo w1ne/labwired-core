@@ -943,6 +943,8 @@ fn environment_config(
         left.id
             .cmp(&right.id)
             .then_with(|| left.firmware_hash.cmp(&right.firmware_hash))
+            // Serialization tie-break only; the world identity ignores paths.
+            .then_with(|| left.firmware.cmp(&right.firmware))
     });
     EnvironmentConfig {
         script: resolved_path(&args.script),
@@ -961,42 +963,6 @@ fn aggregate_world_firmware_hash(nodes: &[EnvironmentNodeProvenance]) -> String 
         hash_framed(&mut hash, node.firmware_hash.as_bytes());
     }
     format!("{:x}", hash.finalize())
-}
-
-#[cfg(test)]
-mod world_firmware_identity_tests {
-    use super::*;
-
-    #[test]
-    fn firmware_identity_uses_node_and_content_not_temporary_path() {
-        let dir =
-            std::env::temp_dir().join(format!("labwired-firmware-identity-{}", std::process::id()));
-        let first = dir.join("first/firmware.elf");
-        let second = dir.join("second/firmware.elf");
-        std::fs::create_dir_all(first.parent().unwrap()).unwrap();
-        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
-        std::fs::write(&first, b"firmware").unwrap();
-        std::fs::write(&second, b"firmware").unwrap();
-        let node = |id: &str, firmware: PathBuf| EnvironmentNodeProvenance {
-            id: id.into(),
-            system: PathBuf::new(),
-            system_hash: String::new(),
-            firmware_hash: file_hash(&firmware),
-            firmware,
-        };
-        let initial = aggregate_world_firmware_hash(&[node("a", first)]);
-        assert_eq!(
-            initial,
-            aggregate_world_firmware_hash(&[node("a", second.clone())])
-        );
-        assert_ne!(
-            initial,
-            aggregate_world_firmware_hash(&[node("b", second.clone())])
-        );
-        std::fs::write(&second, b"different").unwrap();
-        assert_ne!(initial, aggregate_world_firmware_hash(&[node("a", second)]));
-        std::fs::remove_dir_all(dir).unwrap();
-    }
 }
 
 fn hash_framed(hash: &mut Sha256, value: &[u8]) {
@@ -1245,4 +1211,40 @@ fn write_environment_junit(
         cases
     );
     std::fs::write(path, xml)
+}
+
+#[cfg(test)]
+mod world_firmware_identity_tests {
+    use super::*;
+
+    #[test]
+    fn firmware_identity_uses_node_and_content_not_temporary_path() {
+        let dir =
+            std::env::temp_dir().join(format!("labwired-firmware-identity-{}", std::process::id()));
+        let first = dir.join("first/firmware.elf");
+        let second = dir.join("second/firmware.elf");
+        std::fs::create_dir_all(first.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
+        std::fs::write(&first, b"firmware").unwrap();
+        std::fs::write(&second, b"firmware").unwrap();
+        let node = |id: &str, firmware: PathBuf| EnvironmentNodeProvenance {
+            id: id.into(),
+            system: PathBuf::new(),
+            system_hash: String::new(),
+            firmware_hash: file_hash(&firmware),
+            firmware,
+        };
+        let initial = aggregate_world_firmware_hash(&[node("a", first)]);
+        assert_eq!(
+            initial,
+            aggregate_world_firmware_hash(&[node("a", second.clone())])
+        );
+        assert_ne!(
+            initial,
+            aggregate_world_firmware_hash(&[node("b", second.clone())])
+        );
+        std::fs::write(&second, b"different").unwrap();
+        assert_ne!(initial, aggregate_world_firmware_hash(&[node("a", second)]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }
