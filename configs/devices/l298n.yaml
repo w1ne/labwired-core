@@ -3,7 +3,7 @@ type: l298n
 metadata:
   label: H-bridge motor driver
   summary: L298N/TB6612/L293D-class dual H-bridge twin (direction + enable effort).
-  detail: "Channel A from IN1/IN2/ENA (also AIN1/AIN2/PWMA, or in1_pin/in2_pin/en_pin). Optional channel B when in3_pin/IN3 or BIN1 keys are present, driving IN3/IN4/ENB (also BIN2/bin2_pin and ENB/pwmb_pin). IBT-2 / BTS7960 boards use LPWM/RPWM plus L_EN/R_EN (also lpwm/rpwm and len_pin/ren_pin): RPWM drives M+, LPWM drives M-, both enables must be high, and unwired enables are low. Digital on/off effort 1/-1; PWM duty is not observed. Aliases: tb6612, l293d, bts7960, ibt-2, ibt2."
+  detail: "Channel A from IN1/IN2/ENA (also AIN1/AIN2/PWMA, or in1_pin/in2_pin/en_pin). Channel B appears when in3_pin/IN3/BIN1 or bin1_pin is present and drives IN3/IN4/ENB (also in4_pin/BIN2/bin2_pin and enb_pin/ENB/PWMB/pwmb_pin). Both channels take MCU pads or logic rails (GND/VCC) on every terminal; the enable terminals may be omitted. IBT-2 / BTS7960 boards switch to LPWM/RPWM plus L_EN/R_EN (also lpwm/rpwm and l_en_pin/LEN/len_pin, r_en_pin/REN/ren_pin): RPWM drives M+, LPWM drives M-, an omitted enable defaults to the GND rail, so a board with no enables strapped high stays off until one is wired, and both must be high to drive. IBT-2 terminals must be MCU pads or rails -- the IN1/IN2 path is the only one that also accepts device-output://<device>/<role> references. Digital on/off effort 1/-1; PWM duty is not observed. Aliases: tb6612, l293d, bts7960, ibt-2, ibt2."
   transport: gpio_group
   category: gpio
   config_keys:

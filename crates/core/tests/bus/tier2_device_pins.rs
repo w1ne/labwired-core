@@ -375,26 +375,41 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
 }
 
 /// The IBT-2/BTS7960 control set is MCU-pad-only. The hand-written kit drove
-/// those terminals from `parse_gpio_pin`/`resolve_pin_odr` and refused anything
-/// else, so a `device-output://` reference there is a placement error, not a
-/// silently-late-low terminal. Only the IN1/IN2 mode accepts references.
+/// those terminals from `parse_gpio_pin`/`resolve_pin_odr` (or classified them
+/// as logic rails) and refused anything else, so a `device-output://` reference
+/// there is a placement error rather than a silently-late-low terminal. Only
+/// the IN1/IN2 mode accepts references. Every one of the four terminals is
+/// replaced in turn, so the assertion cannot ride the generic invalid-control
+/// message and pass for the wrong reason.
 #[test]
-fn an_ibt2_placement_rejects_device_output_references() {
-    let expander = placed("expander", "pcf8574", &[]);
-    let mut bridge = placed(
-        "drive",
-        "ibt2",
-        &[(
-            "rpwm_pin",
-            serde_yaml::Value::from("device-output://expander/P0"),
-        )],
-    );
-    bridge.connection = "gpio".into();
-    let error = attach_error(vec![expander, bridge]);
-    assert!(
-        error.contains("device-output"),
-        "IBT-2 must name the rejected reference, got: {error}"
-    );
+fn an_ibt2_placement_rejects_device_output_references_on_every_control() {
+    const REFERENCE: &str = "device-output://expander/P0";
+    // Valid MCU pads for the two PWM terminals; the enables keep the
+    // descriptor's `GND` rail defaults, which the fallback mode classifies.
+    const PADS: [(&str, &str); 2] = [("rpwm_pin", "PA5"), ("lpwm_pin", "PC13")];
+    for control in ["rpwm_pin", "lpwm_pin", "l_en_pin", "r_en_pin"] {
+        let mut config: Vec<(&str, serde_yaml::Value)> = PADS
+            .iter()
+            .map(|(key, pad)| (*key, serde_yaml::Value::from(*pad)))
+            .collect();
+        config.push((control, serde_yaml::Value::from(REFERENCE)));
+        let expander = placed("expander", "pcf8574", &[]);
+        let mut bridge = placed("drive", "ibt2", &config);
+        bridge.connection = "gpio".into();
+        let error = attach_error(vec![expander, bridge]);
+        assert!(
+            error.contains("drive"),
+            "{control}: the error must name the placement, got: {error}"
+        );
+        assert!(
+            error.contains(REFERENCE),
+            "{control}: the error must name the rejected reference, got: {error}"
+        );
+        assert!(
+            error.contains("MCU pads only"),
+            "{control}: the IBT-2 mode binds pads, so the rejection must say so, got: {error}"
+        );
+    }
 }
 
 /// Build the same manifest `machine_with_devices` uses and return the attach
