@@ -218,8 +218,9 @@ pub fn run(args: FlexHostArgs) -> ExitCode {
     let (mut runtime, mut checks) = match begin(&args) {
         Ok(started) => started,
         Err(message) => {
-            // As in `labwired test`, a rejected configuration still leaves
-            // its `result.json`, so no earlier run's result stays behind.
+            // As in `labwired test`, a rejected configuration still writes
+            // `result.json`, so an earlier run's result does not stay behind.
+            // Its console and trace files are not rewritten.
             let program = std::fs::read(&args.program).ok();
             let config = host_config(
                 &args.program.to_string_lossy(),
