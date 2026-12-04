@@ -45,3 +45,5 @@ mod unknown_peripheral_type;
 mod walk_deletion;
 mod walk_differential_selftest;
 mod yaml_mux_resolution;
+
+mod bridge_physical_pads;
