@@ -13,16 +13,20 @@
 //!
 //! The circuits are the Teensy 4.1 deck's three netlists, unchanged. Only the
 //! pad each one names differs: they land on the MIMXRT1064-EVK Arduino header
-//! J23 pads A0 (GPIO_AD_B1_10, IN15), A2 (GPIO_AD_B1_04, IN9) and A1
-//! (GPIO_AD_B1_11, IN0). The header assignment is the Zephyr
+//! pads A0 (GPIO_AD_B1_10, IN15), A2 (GPIO_AD_B1_04, IN9) and A3
+//! (GPIO_AD_B1_05, IN10). The header assignment is the Zephyr
 //! `mimxrt1064_evk.dts` `arduino_header` map (GPIO1_IO16..31 are
 //! GPIO_AD_B1_00..15).
 //!
 //! Both descriptors instantiate ADC1 only, so the 16 ADC1 pads of the package
 //! are the whole map and an ADC2-only pad is refused at binding time.
-//! `crates/config/tests/chip_analog_pins.rs` checks every entry against the
-//! reference-manual pad -> input rule; this file transcribes the table again
-//! so a map with a missing or extra pad fails here.
+//! This file transcribes the reference-manual pad -> input table, so a map
+//! with a missing, extra or swapped pad fails here. The config crate's
+//! `chip_analog_pins` gate does not read `configs/chips/onboarding/`.
+//!
+//! The `imxrt1064` profile keeps its smoke fixture, a potentiometer on ADC1
+//! IN0. No deck uses IN0 (GPIO_AD_B1_11, A1), so the two do not share an
+//! input.
 
 use super::cosim_teensy41_analog::{
     board_machine, diode_load_line_voltage, expected_code, init_adc, ntc_resistance_ohms,
@@ -65,14 +69,14 @@ const ADC1_PADS: [(&str, u8); 16] = [
     ("GPIO_AD_B1_10", 15),
 ];
 
-/// MIMXRT1064-EVK Arduino header J23 pads for the three decks, and the ADC1
+/// MIMXRT1064-EVK Arduino header pads for the three decks, and the ADC1
 /// input each one is (Zephyr `iomuxc_gpio_ad_b1_10_adc1_in15` and siblings).
 const NTC_PAD: &str = "GPIO_AD_B1_10"; // A0
 const NTC_INPUT: u8 = 15;
 const DIODE_PAD: &str = "GPIO_AD_B1_04"; // A2
 const DIODE_INPUT: u8 = 9;
-const DIVIDER_PAD: &str = "GPIO_AD_B1_11"; // A1
-const DIVIDER_INPUT: u8 = 0;
+const DIVIDER_PAD: &str = "GPIO_AD_B1_05"; // A3
+const DIVIDER_INPUT: u8 = 10;
 /// An ADC1 input no deck drives.
 const IDLE_INPUT: u8 = 7;
 /// ADC2 IN3 only: no ADC1 input exists on this pad.
@@ -137,7 +141,7 @@ fn rt1064_ntc_diode_divider_reach_adc1_end_to_end() {
         assert_eq!(
             session.binding_errors(),
             &[] as &[RoutingError],
-            "{system}: the netlists must resolve through the J23 A0/A1/A2 pads"
+            "{system}: the netlists must resolve through the A0/A2/A3 header pads"
         );
         init_adc(&mut machine, ADC1_BASE, CFG_12BIT);
         let expected_diode_v = diode_load_line_voltage();
@@ -187,7 +191,7 @@ fn rt1064_ntc_diode_divider_reach_adc1_end_to_end() {
             assert_eq!(
                 read_input(&mut machine, ADC1_BASE, DIVIDER_INPUT),
                 expected_code(divider_v, 12),
-                "{system}: ADC1 IN0 (A1) R0 reports the solved divider voltage"
+                "{system}: ADC1 IN10 (A3) R0 reports the solved divider voltage"
             );
             assert_eq!(
                 read_input(&mut machine, ADC1_BASE, IDLE_INPUT),

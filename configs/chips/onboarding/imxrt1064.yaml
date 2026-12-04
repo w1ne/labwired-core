@@ -53,6 +53,7 @@ peripherals:
   bus: sysbus
   base_address: 0x400C4000
   size: 16KB
+  irq: 67
 
 # ADC1 pads of the MIMXRT1064 196-ball package (IMXRT1064RM External Signals:
 # GPIO_AD_B1_00..10 = IN5..IN15, GPIO_AD_B1_11 = IN0, GPIO_AD_B0_12..15 =
