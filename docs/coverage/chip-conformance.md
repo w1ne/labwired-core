@@ -47,13 +47,14 @@ This page covers the public models. For every chip we model — public and priva
 | esp32s3 | **L1** | ✓ | 15 | — | — | firmware_survival::test_esp32s3_tier1_survival |
 | esp32s3-zero | **L1** | ✓ | 17 | — | — | firmware_survival::test_esp32s3_zero_tier1_survival |
 | esp32s3-devkitc-1-n16r8-adc | **L0** | ✓ | 3 | — | — | — |
+| esp32s3-feather-4m | **L0** | ✓ | 20 | — | — | — |
 | esp32-devkitc-32e-gpio-smoke | **L1** | ✓ | 3 | — | — | firmware_survival::test_esp32_devkitc_32e_gpio_smoke_tier1_survival |
 | esp32-devkitc-32e-uart1 | **L0** | ✓ | 3 | — | — | — |
 | stm32f401cdu6 | **L1** | ✓ | 45 | — | — | firmware_survival::test_stm32f401cdu6_demo_survival |
 | stm32f411ceu6 | **L1** | ✓ | 46 | — | — | firmware_survival::test_stm32f411_tier1_survival |
 | stm32f411re | **L0** | ✓ | 46 | — | — | — |
 | stm32f446re | **L0** | ✓ | 34 | — | — | — |
-| nrf51822 | **L1** | ✓ | 22 | — | — | firmware_survival::test_nrf51822_microbit_v1_smoke_survival |
+| nrf51822 | **L1** | ✓ | 23 | — | — | firmware_survival::test_nrf51822_microbit_v1_smoke_survival |
 | nrf52832 | **L1** | ✓ | 19 | — | — | firmware_survival::test_nrf52832_demo_survival |
 | nrf52833 | **L1** | ✓ | 48 | — | — | firmware_survival::test_nrf52833_microbit_v2_smoke_survival |
 | nrf52840 | **L1** | ✓ | 53 | — | — | firmware_survival::test_nrf52840_demo_survival |
@@ -113,7 +114,7 @@ This page covers the public models. For every chip we model — public and priva
 | mkw41z4 | **L1** | ✓ | 20 | — | — | firmware_survival::test_kw41z_smoke_survival |
 | efr32mg26 | **L2** | ✓ | 34 | 243/243 (100%) | 1 | efr32_deck_behavior::the_deck_firmware_drives_every_part |
 | atmega328p | **L1** | ✓ | 7 | — | — | avr_nano_golden_survival::arduino_nano_golden_prints_and_blinks |
-| atmega328pb | **L1** | ✓ | 8 | — | — | avr_atmega328pb_usart1::atmega328pb_firmware_uses_usart1_and_drives_pb5 |
+| atmega328pb | **L1** | ✓ | 9 | — | — | avr_atmega328pb_usart1::atmega328pb_firmware_uses_usart1_and_drives_pb5 |
 | atmega2560 | **L1** | ✓ | 18 | — | — | avr_mega2560_io::each_led_lands_on_its_mega_port_pin |
 | atmega2561 | **L1** | ✓ | 11 | — | — | avr_atmega2561::atmega2561_boots_and_prints |
 | atmega4809 | **L1** | ✓ | 21 | — | — | avr_nano_every_bme280::nano_every_wire_reads_compensated_bme280_values |
@@ -156,7 +157,7 @@ This page covers the public models. For every chip we model — public and priva
 | nrf54l05 | **L0** | ✓ | 6 | — | — | — |
 | nrf54l10 | **L0** | ✓ | 6 | — | — | — |
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |
-| esp32s2 | **L0** | ✓ | 2 | — | — | — |
+| esp32s2 | **L0** | ✓ | 3 | — | — | — |
 | esp32s2-arduino | **L1** | ✓ | 32 | — | — | esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0 |
 | rp2040-feather | **L0** | ✓ | 27 | — | — | — |
 | rp2350-feather | **L0** | ✓ | 29 | — | — | — |

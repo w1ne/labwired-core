@@ -211,6 +211,15 @@ fn a_frame_between_f103_nodes_takes_its_wire_time_and_the_registers_show_it() {
         f.t_ps
     );
     assert_eq!(f.end_ps - f.t_ps, frame_ps);
+    // The environment artifact serializes this same report; retain the node,
+    // outcome and world-time fields needed to compare successive frames.
+    let exported = serde_json::to_value(bus).unwrap();
+    assert_eq!(exported["frames"][0]["from"], "engine");
+    assert_eq!(exported["frames"][0]["id"], 0x100);
+    assert_eq!(exported["frames"][0]["result"], "ok");
+    assert_eq!(exported["frames"][0]["t_ps"], f.t_ps);
+    assert_eq!(exported["frames"][0]["end_ps"], f.end_ps);
+    assert_eq!(exported["frames_dropped"], 0);
     let rates: Vec<_> = bus
         .nodes
         .iter()

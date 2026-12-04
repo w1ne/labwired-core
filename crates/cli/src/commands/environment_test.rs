@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const INVALID_ENVIRONMENT_INPUT_PLACEHOLDER: &str = "__labwired_invalid_inputs_env__.yaml";
-const WORLD_FIRMWARE_HASH_DOMAIN: &[u8] = b"labwired.environment.world-firmware.v1\0";
+const WORLD_FIRMWARE_HASH_DOMAIN: &[u8] = b"labwired.environment.world-firmware.v2\0";
 const ENVIRONMENT_RESULT_SCHEMA_VERSION: &str = "1.0-environment";
 const ENVIRONMENT_RUN_TYPE: &str = "environment";
 
@@ -40,6 +40,7 @@ pub(crate) fn run_environment_test(
     args: &TestArgs,
     script: EnvTestScript,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> EnvironmentRunOutcome {
     // Scope the thread-local coverage monitor to this world run. The result
     // path drains it regardless of whether an output directory was requested.
@@ -67,6 +68,22 @@ pub(crate) fn run_environment_test(
         }
     };
     let config = environment_config(args, &environment_path, &manifest);
+
+    if let Some(revision) = &args.graph_revision {
+        if revision.len() != 71
+            || !revision.starts_with("sha256:")
+            || !revision[7..]
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return write_config_error(
+                args,
+                &limits,
+                config,
+                "invalid --graph-revision: expected sha256:<64 lowercase hex digits>".into(),
+            );
+        }
+    }
 
     if let Some(message) = unsupported_option_message(args) {
         return write_config_error(args, &limits, config, message);
@@ -109,17 +126,56 @@ pub(crate) fn run_environment_test(
     }
 
     let root = environment_path.parent().unwrap_or_else(|| Path::new("."));
-    let mut world = match World::from_manifest_with_plugins(manifest, root, plugins) {
-        Ok(world) => world,
-        Err(error) => {
+    let mut world =
+        match World::from_manifest_with_plugins_and_part_packs(manifest, root, plugins, part_packs)
+        {
+            Ok(world) => world,
+            Err(error) => {
+                return write_config_error(
+                    args,
+                    &limits,
+                    config,
+                    format!("failed to build environment: {error:#}"),
+                );
+            }
+        };
+
+    if args.world_gpio.len() > super::world_evidence::MAX_WORLD_GPIO_CHANNELS {
+        return write_config_error(
+            args,
+            &limits,
+            config,
+            format!(
+                "--world-gpio accepts at most {} channels",
+                super::world_evidence::MAX_WORLD_GPIO_CHANNELS
+            ),
+        );
+    }
+    let mut gpio_refs = std::collections::BTreeSet::new();
+    for spec in &args.world_gpio {
+        let fields: Vec<_> = spec.split(':').collect();
+        if fields.len() != 3
+            || !world.machines.contains_key(fields[0])
+            || fields[1].is_empty()
+            || fields[2].parse::<u8>().is_err()
+        {
             return write_config_error(
                 args,
                 &limits,
                 config,
-                format!("failed to build environment: {error:#}"),
+                format!("invalid --world-gpio '{spec}': expected existing NODE:PERIPHERAL:PIN"),
             );
         }
-    };
+        let identity = (fields[0], fields[1], fields[2].parse::<u8>().unwrap());
+        if !gpio_refs.insert(identity) {
+            return write_config_error(
+                args,
+                &limits,
+                config,
+                format!("duplicate --world-gpio '{spec}'"),
+            );
+        }
+    }
 
     let mut uart_sinks = BTreeMap::new();
     for id in sorted_node_ids(&world) {
@@ -462,6 +518,7 @@ fn run_world(
     uart_sinks: &BTreeMap<String, Arc<Mutex<Vec<u8>>>>,
     start: Instant,
 ) -> EnvironmentRunOutcome {
+    let mut gpio_capture = super::world_evidence::WorldGpioCapture::arm(world, &args.world_gpio);
     let mut stop_reason = StopReason::MaxSteps;
     let mut message = None;
     let mut runtime_error = false;
@@ -486,6 +543,7 @@ fn run_world(
         }
 
         world.step_all_into(&mut outcomes);
+        gpio_capture.drain(world);
         rounds += 1;
         // `instructions` is the total number of successful individual machine
         // steps, not the number of world rounds. This makes a heterogeneous
@@ -530,7 +588,9 @@ fn run_world(
                 assertions_first_passed_at = None;
             }
             if let Some(first) = assertions_first_passed_at {
-                if rounds.saturating_sub(first) >= limits.stop_when_assertions_pass_settle_steps {
+                if rounds.saturating_sub(first) >= limits.stop_when_assertions_pass_settle_steps
+                    && !world.can_round_unresolved()
+                {
                     stop_reason = StopReason::AssertionsPassed;
                     break;
                 }
@@ -542,6 +602,48 @@ fn run_world(
     let cycles = max_cycles(world);
     let uart_bytes = total_uart_bytes(uart_sinks);
     let assertions = evaluate_assertions(&script.assertions, world, uart_sinks);
+    let can_buses = world.can_bus_reports();
+    let can_round_unresolved = world.can_round_unresolved();
+    let halted_buses: Vec<_> = can_buses
+        .iter()
+        .filter(|bus| bus.halted_on_unsupported_fd)
+        .map(|bus| bus.id.as_str())
+        .collect();
+    let pending_fd_buses: Vec<_> = can_buses
+        .iter()
+        .filter(|bus| bus.pending_unsupported_fd)
+        .map(|bus| bus.id.as_str())
+        .collect();
+    if !halted_buses.is_empty() {
+        let diagnostic = format!(
+            "inconclusive environment: CAN bus(es) {} halted on unsupported CAN FD; subsequent traffic was not resolved",
+            halted_buses.join(", ")
+        );
+        eprintln!("error: {diagnostic}");
+        message = Some(match message {
+            Some(existing) => format!("{existing}; {diagnostic}"),
+            None => diagnostic,
+        });
+    }
+    if can_round_unresolved {
+        let diagnostic = "inconclusive environment: timed CAN round unfinished; controller requests have not been resolved";
+        eprintln!("error: {diagnostic}");
+        message = Some(match message {
+            Some(existing) => format!("{existing}; {diagnostic}"),
+            None => diagnostic.to_string(),
+        });
+    }
+    if !pending_fd_buses.is_empty() {
+        let diagnostic = format!(
+            "inconclusive environment: CAN bus(es) {} have a pending unsupported CAN FD request",
+            pending_fd_buses.join(", ")
+        );
+        eprintln!("error: {diagnostic}");
+        message = Some(match message {
+            Some(existing) => format!("{existing}; {diagnostic}"),
+            None => diagnostic,
+        });
+    }
     let all_assertions_passed = assertions.iter().all(|assertion| assertion.passed);
     let safety_stop_requires_failure = matches!(
         stop_reason,
@@ -554,6 +656,9 @@ fn run_world(
     // the ones its execution model cannot observe — a world node has no
     // `simctl` verdict, no stimulus rejection and no fault gate.
     let verdict = crate::verdict::RunFacts {
+        model_inconclusive: !halted_buses.is_empty()
+            || !pending_fd_buses.is_empty()
+            || can_round_unresolved,
         assertions_failed: !all_assertions_passed,
         unexpected_safety_stop: safety_stop_requires_failure,
         unrescued_runtime_error: runtime_error,
@@ -603,6 +708,11 @@ fn run_world(
         gpio_nets: Some(world.gpio_net_reports())
             .filter(|nets| !nets.is_empty())
             .and_then(|nets| serde_json::to_value(nets).ok()),
+        can_buses: Some(can_buses)
+            .filter(|buses| !buses.is_empty())
+            .and_then(|buses| serde_json::to_value(buses).ok()),
+        world_gpio: gpio_capture.finish(world),
+        graph_revision: args.graph_revision.clone(),
     };
     // Silent-path census (measurement only; empty fn without the
     // `silent-census` feature). The multi-node environment runner has its own
@@ -840,8 +950,9 @@ fn environment_config(
     nodes.sort_by(|left, right| {
         left.id
             .cmp(&right.id)
-            .then_with(|| left.firmware.cmp(&right.firmware))
             .then_with(|| left.firmware_hash.cmp(&right.firmware_hash))
+            // Serialization tie-break only; the world identity ignores paths.
+            .then_with(|| left.firmware.cmp(&right.firmware))
     });
     EnvironmentConfig {
         script: resolved_path(&args.script),
@@ -857,11 +968,7 @@ fn aggregate_world_firmware_hash(nodes: &[EnvironmentNodeProvenance]) -> String 
     hash.update((nodes.len() as u64).to_be_bytes());
     for node in nodes {
         hash_framed(&mut hash, node.id.as_bytes());
-        hash_framed(&mut hash, node.firmware.to_string_lossy().as_bytes());
-        hash_framed(
-            &mut hash,
-            &std::fs::read(&node.firmware).unwrap_or_default(),
-        );
+        hash_framed(&mut hash, node.firmware_hash.as_bytes());
     }
     format!("{:x}", hash.finalize())
 }
@@ -932,6 +1039,9 @@ fn write_config_error(
         config: config.clone(),
         uart_network: None,
         gpio_nets: None,
+        can_buses: None,
+        world_gpio: None,
+        graph_revision: None,
         cosim: None,
         analog_series: None,
         node_motors: Default::default(),
@@ -1109,4 +1219,40 @@ fn write_environment_junit(
         cases
     );
     std::fs::write(path, xml)
+}
+
+#[cfg(test)]
+mod world_firmware_identity_tests {
+    use super::*;
+
+    #[test]
+    fn firmware_identity_uses_node_and_content_not_temporary_path() {
+        let dir =
+            std::env::temp_dir().join(format!("labwired-firmware-identity-{}", std::process::id()));
+        let first = dir.join("first/firmware.elf");
+        let second = dir.join("second/firmware.elf");
+        std::fs::create_dir_all(first.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(second.parent().unwrap()).unwrap();
+        std::fs::write(&first, b"firmware").unwrap();
+        std::fs::write(&second, b"firmware").unwrap();
+        let node = |id: &str, firmware: PathBuf| EnvironmentNodeProvenance {
+            id: id.into(),
+            system: PathBuf::new(),
+            system_hash: String::new(),
+            firmware_hash: file_hash(&firmware),
+            firmware,
+        };
+        let initial = aggregate_world_firmware_hash(&[node("a", first)]);
+        assert_eq!(
+            initial,
+            aggregate_world_firmware_hash(&[node("a", second.clone())])
+        );
+        assert_ne!(
+            initial,
+            aggregate_world_firmware_hash(&[node("b", second.clone())])
+        );
+        std::fs::write(&second, b"different").unwrap();
+        assert_ne!(initial, aggregate_world_firmware_hash(&[node("a", second)]));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

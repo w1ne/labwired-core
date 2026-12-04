@@ -80,6 +80,14 @@ behavior:
       - opcode: 0xB4
         name: READ_POWER_SUPPLY
 
+emit:
+  connection: gpio
+  config:
+    - { key: dq_pin, from_part_pin: [DQ] }
+    - { key: temperature_c, from_attr: temperature, default: 25 }
+    - { key: connected, from_attr: connected, default: 1 }
+    - { key: cpu_hz, from: sim_cpu_hz }
+
 metadata:
   label: "DS18B20 1-Wire thermometer"
   summary: "Maxim DS18B20 digital thermometer on a 1-Wire bus (9-12 bit, -55 to +125 °C)."
@@ -98,6 +106,9 @@ metadata:
     - name: connected
       ty: float
       doc: "1 while the probe is on the bus, 0 when disconnected. Default 1."
+    - name: cpu_hz
+      ty: int
+      doc: "Simulated CPU clock that converts bus cycles to slot time. Default: the system clock."
   inputs:
     - { key: temperature, label: "Temperature", unit: "°C", min: -55, max: 125, default: 25, config_key: temperature_c, expr_scale: 16 }
     - { key: connected, label: "Connected", unit: "", min: 0, max: 1, default: 1, config_key: connected }

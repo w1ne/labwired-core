@@ -1,0 +1,14 @@
+name: "esp32s3-hcsr04-minimal"
+chip: "../../configs/chips/esp32s3.yaml"
+cpu_hz: 240_000_000
+debug_uart: "uart0"
+external_devices:
+  - id: "sonar"
+    type: "hc-sr04"
+    connection: "gpio"
+    config:
+      trig_pin: "GPIO4"
+      echo_pin: "GPIO5"
+      distance_cm: 25.0
+      cpu_hz: 240000000
+board_io: []

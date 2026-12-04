@@ -5,7 +5,7 @@
 //! Every classic-ESP32 system profile solves the same generic NTC divider and
 //! Shockley diode load line through its descriptor's ADC1 pad map. The decks
 //! name only `board.analog.gpio34_volts` / `board.analog.gpio35_volts`; the
-//! six profiles below share `chips/esp32.yaml`, whose new `analog_pins:` table
+//! seven profiles below share `chips/esp32.yaml`, whose new `analog_pins:` table
 //! assigns GPIO34/GPIO35 to SENS SAR1 channels 6/7. Nothing in the solver,
 //! router or converter is ESP32-specific, so this test proves the pad map is
 //! per-part data like the STM32, AVR, WCH, nRF52, micro:bit, RP2040 and RA
@@ -32,14 +32,17 @@ const DIODE_N: f64 = 1.752;
 const DIODE_RS_OHMS: f64 = 0.568;
 const THERMAL_V: f64 = 1.380_649e-23 * 300.0 / 1.602_176_634e-19;
 
-/// Board profiles that load the classic-ESP32 descriptor.
-const PROFILES: [&str; 6] = [
+/// Board profiles that load the classic-ESP32 descriptor. On the LilyGO
+/// T-Display GPIO34 is the battery divider and GPIO35 a user button; the
+/// profile models neither, so the generic decks drive both pads.
+const PROFILES: [&str; 7] = [
     "configs/systems/esp32-devkitm-1.yaml",
     "configs/systems/esp32-devkitm-1-bme280.yaml",
     "configs/systems/esp32-wroom-32.yaml",
     "configs/systems/esp32-wroom-epaper.yaml",
     "configs/systems/adafruit-feather-esp32-v2.yaml",
     "configs/systems/adafruit-feather-esp32-v2-bme280.yaml",
+    "configs/systems/lilygo-t-display-esp32.yaml",
 ];
 
 /// Every ADC1 pad the descriptor publishes, in datasheet channel order.

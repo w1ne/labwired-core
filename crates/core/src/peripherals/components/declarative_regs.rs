@@ -438,6 +438,22 @@ pub(crate) fn divide_raw(value: f64, resolution: f64, width: u8) -> u32 {
     (value / resolution).round().clamp(0.0, width_max(width)) as u32
 }
 
+fn pack_register(reg: &RegisterSpec, mut word: u32) -> Vec<u8> {
+    if let Some(c) = reg.crc {
+        let mask = (1u32 << c.width) - 1;
+        let mut crc = c.init;
+        for bit in (0..c.over_bits.unwrap_or(c.shift)).rev() {
+            let top = crc >> (c.width - 1);
+            crc = ((crc << 1) | ((word >> bit) & 1)) & mask;
+            if top != 0 {
+                crc ^= c.poly;
+            }
+        }
+        word = (word & !(mask << c.shift)) | (crc << c.shift);
+    }
+    pack(word, reg.width, reg.endian)
+}
+
 /// The bytes a read of `reg` returns: a sourced+encoded measurement, or the
 /// plain stored value (seeded to reset) for a storage register.
 pub(crate) fn register_read_bytes(
@@ -451,7 +467,7 @@ pub(crate) fn register_read_bytes(
     // alike. See `labwired_config::ZeroWhen` for the modelled scope.
     if let Some(z) = &reg.zero_when {
         if reg_values.get(&z.register).copied().unwrap_or(0) & z.mask != 0 {
-            return pack(0, reg.width, reg.endian);
+            return pack_register(reg, 0);
         }
     }
     // The same gate, the other polarity (`zero_unless`): the part is asleep
@@ -459,7 +475,7 @@ pub(crate) fn register_read_bytes(
     // in the key name — see `labwired_config::RegisterSpec::zero_unless`.
     if let Some(z) = &reg.zero_unless {
         if reg_values.get(&z.register).copied().unwrap_or(0) & z.mask == 0 {
-            return pack(0, reg.width, reg.endian);
+            return pack_register(reg, 0);
         }
     }
     if !reg.fields.is_empty() {
@@ -490,7 +506,7 @@ pub(crate) fn register_read_bytes(
             };
             word |= (raw & mask) << f.shift;
         }
-        return pack(word, reg.width, reg.endian);
+        return pack_register(reg, word);
     }
     // A rate proportional to how many elements are enabled, not to any external
     // stimulus (see `PopcountSource`): count the set bits of the named registers
@@ -505,7 +521,7 @@ pub(crate) fn register_read_bytes(
         let raw = bits
             .saturating_mul(pc.per_bit)
             .min(width_max(reg.width) as u32);
-        return pack(raw, reg.width, reg.endian);
+        return pack_register(reg, raw);
     }
     let raw = if let Some(src) = selected_source(reg, reg_values) {
         let mut value = slots.get(src).copied().unwrap_or(0.0);
@@ -552,7 +568,7 @@ pub(crate) fn register_read_bytes(
             _ => stored,
         }
     };
-    pack(raw, reg.width, reg.endian)
+    pack_register(reg, raw)
 }
 
 /// Read a named observable channel from a byte-addressable register file:
@@ -1054,6 +1070,10 @@ pub(crate) fn validate_timers(
 }
 
 #[cfg(test)]
+#[path = "declarative_regs_crc_tests.rs"]
+mod crc_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use labwired_config::{Endian, RegisterAccess, RegisterSpec};
@@ -1076,6 +1096,7 @@ mod tests {
             resolution: None,
             signed: false,
             fields: vec![],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,
@@ -1120,6 +1141,7 @@ mod tests {
             resolution: None,
             signed: true,
             fields: vec![],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,
@@ -1341,6 +1363,7 @@ mod tests {
                     scale_from: vec![],
                 },
             ],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,
@@ -1398,6 +1421,7 @@ mod tests {
                 }),
                 scale_from: vec![],
             }],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,

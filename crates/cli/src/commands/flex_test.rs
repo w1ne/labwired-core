@@ -12,6 +12,7 @@
 //! falls back to a target CPU: a script that wants target instructions names
 //! `inputs.system`.
 
+use crate::analog_trace::declare_vcd_channels;
 use crate::{TestArgs, EXIT_ASSERT_FAIL, EXIT_CONFIG_ERROR, EXIT_PASS, EXIT_RUNTIME_ERROR};
 use labwired_config::{FlexAssertion, FlexStep, FlexTestLimits, FlexTestScript};
 use labwired_core::flex::{FlexAnalogTraceBatch, FlexDigitalTraceBatch, FlexRuntime};
@@ -21,6 +22,7 @@ use labwired_core::flex_script::{
     run_script_with_factory, FlexResultConfig, FlexScriptRun, FlexStopReason, FlexTestResult,
 };
 use labwired_core::flex_spi::FlexSpiTraceBatch;
+use labwired_core::flex_uart::FlexUartTraceBatch;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -34,7 +36,7 @@ pub(crate) struct FlexRunOutcome {
 
 /// The existing instruments' capture, in the shape the browser snapshots use.
 #[derive(Debug, Serialize)]
-struct FlexTraceFile {
+pub(crate) struct FlexTraceFile {
     digital: FlexDigitalTraceBatch,
     analog: FlexAnalogTraceBatch,
     /// Every analog channel over the whole run as change points; the scope
@@ -46,6 +48,7 @@ struct FlexTraceFile {
     /// The transfers of the manifest's SPI buses. Absent without a bus.
     #[serde(skip_serializing_if = "Option::is_none")]
     spi: Option<FlexSpiTraceBatch>,
+    uart: FlexUartTraceBatch,
     /// The manifest console with the time of each write. Absent without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     console: Option<FlexConsoleCapture>,
@@ -95,6 +98,12 @@ fn unsupported_option_message(args: &TestArgs) -> Option<String> {
     if !args.watch_gpio.is_empty() {
         unsupported.push("--watch-gpio");
     }
+    if !args.world_gpio.is_empty() {
+        unsupported.push("--world-gpio");
+    }
+    if args.graph_revision.is_some() {
+        unsupported.push("--graph-revision");
+    }
     (!unsupported.is_empty()).then(|| {
         format!(
             "Flex test scripts do not support {}; these options need the detailed target path (inputs.system or inputs.chip)",
@@ -103,55 +112,168 @@ fn unsupported_option_message(args: &TestArgs) -> Option<String> {
     })
 }
 
+/// The directory a script's relative `flex:` and `firmware:` values (and the
+/// manifest's own relative `netlist:`/`model:` files) resolve from.
+///
+/// `Path::parent()` of a bare file name such as `test-enable.yaml` is
+/// `Some("")`, not `None`. Joining a relative path to that empty parent leaves
+/// a bare name, and an external model then resolves from nothing, so the run
+/// stops in configuration with `manifest directory '': No such file or
+/// directory`. Treat the empty parent as the working directory, which is what
+/// a user typing `--script test-enable.yaml` means.
+fn script_base_dir(script: &Path) -> &Path {
+    match script.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
 fn resolve_script_path(script: &Path, value: &str) -> PathBuf {
     let path = PathBuf::from(value);
     if path.is_absolute() {
         path
     } else {
-        script.parent().unwrap_or_else(|| Path::new(".")).join(path)
+        script_base_dir(script).join(path)
     }
 }
 
-fn write_digital_vcd(batch: &FlexDigitalTraceBatch, path: &Path) -> std::io::Result<()> {
+/// One VCD for both Flex instruments: the logic-analyzer edges in scope
+/// `flex`, the oscilloscope samples in scope `analog`. One file is what a
+/// viewer opens to see a firmware command and the circuit response on one
+/// time axis; `--analog-trace` still writes the analog-only export.
+///
+/// The two captures have independent bounded rings, so each carries its own
+/// gap into the file: digital channels start as `x` and analog channels have
+/// no value until the oldest retained sample when their capture dropped
+/// history.
+fn write_flex_vcd(
+    digital: &FlexDigitalTraceBatch,
+    analog: &FlexAnalogTraceBatch,
+    end_time_ns: u64,
+    path: &Path,
+) -> std::io::Result<()> {
     let mut writer = vcd::Writer::new(std::fs::File::create(path)?);
     writer.timescale(1, vcd::TimescaleUnit::NS)?;
     writer.add_module("flex")?;
-    let mut ids = Vec::with_capacity(batch.channels.len());
-    for channel in &batch.channels {
-        // Prefer the firmware-facing port name; internal signals keep their path.
-        let name: String = channel
+    let digital_labels = digital.channels.iter().map(|channel| {
+        channel
             .port_names
             .first()
             .unwrap_or(&channel.signal)
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || c == '_' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        ids.push((channel.id, writer.add_wire(1, &name)?));
-    }
+            .clone()
+    });
+    let digital_ids = declare_vcd_channels(&mut writer, digital_labels, vcd::VarType::Wire, 1)?;
     writer.upscope()?;
+    writer.add_module("analog")?;
+    let analog_labels = analog.channels.iter().map(|channel| {
+        // The unit rides in the name because VCD has nowhere else to put it.
+        // Prefer the port name so the file matches the oscilloscope view.
+        format!(
+            "{}_{}",
+            channel.port_names.first().unwrap_or(&channel.name),
+            channel.unit
+        )
+    });
+    let analog_ids = declare_vcd_channels(&mut writer, analog_labels, vcd::VarType::Real, 64)?;
+    writer.upscope()?;
+    if digital.dropped > 0 {
+        writer.comment(&format!(
+            "{} edges dropped by the bounded logic capture; channel levels before the oldest retained edge are unknown",
+            digital.dropped
+        ))?;
+    }
+    if analog.dropped > 0 {
+        writer.comment(&format!(
+            "{} samples dropped by the oscilloscope capture; channel values before the oldest retained sample are unknown",
+            analog.dropped
+        ))?;
+    }
     writer.enddefinitions()?;
-    let id_of = |ch: u32| ids.iter().find(|(id, _)| *id == ch).map(|(_, code)| *code);
+    let id_of = |ch: u32| {
+        digital
+            .channels
+            .iter()
+            .position(|channel| channel.id == ch)
+            .map(|index| digital_ids[index])
+    };
     writer.timestamp(0)?;
-    for channel in &batch.channels {
-        if let Some(id) = id_of(channel.id) {
-            writer.change_scalar(id, channel.initial)?;
+    for (channel, &id) in digital.channels.iter().zip(&digital_ids) {
+        // After eviction, the first retained edge establishes the level.
+        let level = if digital.dropped > 0 {
+            vcd::Value::X
+        } else {
+            vcd::Value::from(channel.initial)
+        };
+        writer.change_scalar(id, level)?;
+    }
+    let mut previous: Vec<Option<f32>> = vec![None; analog.channels.len()];
+    let mut sample_index = 0;
+    // A sample at 0 ns is the operating point. Seed it in the t=0 block, but
+    // only when the capture holds the start; after a drop the oldest retained
+    // sample comes later and stands on its own timestamp.
+    if analog.dropped == 0 {
+        if let Some(sample) = analog.samples.first() {
+            if sample.time_ns == 0 {
+                for (index, value) in sample.values.iter().enumerate() {
+                    if let Some(id) = analog_ids.get(index) {
+                        writer.change_real(*id, f64::from(*value))?;
+                    }
+                    if let Some(slot) = previous.get_mut(index) {
+                        *slot = Some(*value);
+                    }
+                }
+                sample_index = 1;
+            }
         }
     }
-    let mut time = 0;
-    for edge in &batch.edges {
-        if edge.time_ns != time {
-            time = edge.time_ns;
+    let mut edge_index = 0;
+    let mut last_time = 0;
+    loop {
+        let next_edge = digital.edges.get(edge_index).map(|edge| edge.time_ns);
+        let next_sample = analog
+            .samples
+            .get(sample_index)
+            .map(|sample| sample.time_ns);
+        let time = match (next_edge, next_sample) {
+            (None, None) => break,
+            (Some(edge), None) => edge,
+            (None, Some(sample)) => sample,
+            (Some(edge), Some(sample)) => edge.min(sample),
+        };
+        if last_time != time {
             writer.timestamp(time)?;
+            last_time = time;
         }
-        if let Some(id) = id_of(edge.ch) {
-            writer.change_scalar(id, edge.value != 0)?;
+        while let Some(edge) = digital.edges.get(edge_index) {
+            if edge.time_ns != time {
+                break;
+            }
+            if let Some(id) = id_of(edge.ch) {
+                writer.change_scalar(id, edge.value != 0)?;
+            }
+            edge_index += 1;
         }
+        while let Some(sample) = analog.samples.get(sample_index) {
+            if sample.time_ns != time {
+                break;
+            }
+            for (index, value) in sample.values.iter().enumerate() {
+                if previous.get(index).copied().flatten() == Some(*value) {
+                    continue;
+                }
+                if let Some(id) = analog_ids.get(index) {
+                    writer.change_real(*id, f64::from(*value))?;
+                }
+                if let Some(slot) = previous.get_mut(index) {
+                    *slot = Some(*value);
+                }
+            }
+            sample_index += 1;
+        }
+    }
+    // Keep the quiet tail visible even when the run produced no changes.
+    if end_time_ns > last_time {
+        writer.timestamp(end_time_ns)?;
     }
     Ok(())
 }
@@ -249,15 +371,18 @@ fn write_junit(path: &Path, result: &FlexTestResult, duration: Duration) -> std:
     )
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) {
-    let written = std::fs::File::create(path)
-        .map_err(|error| error.to_string())
-        .and_then(|file| {
-            serde_json::to_writer_pretty(file, value).map_err(|error| error.to_string())
-        });
-    if let Err(error) = written {
-        tracing::error!("failed to write Flex artifact {:?}: {error}", path);
+pub(crate) fn artifact_written(kind: &str, path: &Path, result: std::io::Result<()>) -> bool {
+    if let Err(error) = result {
+        tracing::error!("failed to write {kind} {path:?}: {error}");
+        return false;
     }
+    true
+}
+
+pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> bool {
+    let written = std::fs::File::create(path)
+        .and_then(|file| serde_json::to_writer_pretty(file, value).map_err(Into::into));
+    artifact_written("Flex artifact", path, written)
 }
 
 fn write_artifacts(
@@ -265,24 +390,29 @@ fn write_artifacts(
     result: &FlexTestResult,
     runtime: Option<&mut FlexRuntime>,
     duration: Duration,
-) {
+) -> bool {
+    // Export independent artifacts even after one destination fails.
+    let mut complete = true;
     let mut junit_paths: Vec<PathBuf> = args.junit.iter().cloned().collect();
     let mut trace_path = None;
     if let Some(output_dir) = &args.output_dir {
         match std::fs::create_dir_all(output_dir) {
             Ok(()) => {
-                write_json(&output_dir.join("result.json"), result);
+                complete &= write_json(&output_dir.join("result.json"), result);
                 if let Some(console) = &result.console {
                     let path = output_dir.join("console.log");
-                    if let Err(error) = std::fs::write(&path, console.text.as_bytes()) {
-                        tracing::error!("failed to write Flex console {path:?}: {error}");
-                    }
+                    complete &= artifact_written(
+                        "Flex console",
+                        &path,
+                        std::fs::write(&path, console.text.as_bytes()),
+                    );
                 }
                 junit_paths.push(output_dir.join("junit.xml"));
                 trace_path = Some(output_dir.join("flex-trace.json"));
             }
             Err(error) => {
-                tracing::error!("failed to create Flex output directory {output_dir:?}: {error}")
+                tracing::error!("failed to create Flex output directory {output_dir:?}: {error}");
+                complete = false;
             }
         }
     }
@@ -290,37 +420,57 @@ fn write_artifacts(
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Err(error) = write_junit(&path, result, duration) {
-            tracing::error!("failed to write Flex JUnit {path:?}: {error}");
-        }
+        complete &= artifact_written("Flex JUnit", &path, write_junit(&path, result, duration));
     }
-    let Some(runtime) = runtime else { return };
+    let Some(runtime) = runtime else {
+        return complete;
+    };
     if let Some(path) = &args.analog_trace {
         let batch = runtime.analog_engine_trace(0);
-        if let Err(error) = crate::analog_trace::write_analog_trace(&batch, path) {
-            tracing::error!("failed to write analog trace {path:?}: {error}");
-        }
+        complete &= artifact_written(
+            "analog trace",
+            path,
+            crate::analog_trace::write_analog_trace(&batch, path),
+        );
     }
     let digital = runtime.digital_trace_snapshot(0);
     if let Some(path) = &args.vcd {
-        if let Err(error) = write_digital_vcd(&digital, path) {
-            tracing::error!("failed to write digital VCD {path:?}: {error}");
-        }
+        let analog = runtime.analog_trace_snapshot(0);
+        complete &= artifact_written(
+            "Flex VCD",
+            path,
+            write_flex_vcd(&digital, &analog, result.time_ns, path),
+        );
     }
     if let Some(path) = trace_path {
-        let trace = FlexTraceFile {
-            digital,
-            analog: runtime.analog_trace_snapshot(0),
-            analog_series: runtime.analog_series(),
-            i2c: Some(runtime.i2c_trace_snapshot(0)).filter(|i2c| !i2c.buses.is_empty()),
-            spi: Some(runtime.spi_trace_snapshot(0)).filter(|spi| !spi.buses.is_empty()),
-            console: runtime.console_capture(),
-        };
-        write_json(&path, &trace);
+        complete &= write_json(&path, &flex_trace_file_with(runtime, digital));
+    }
+    complete
+}
+
+/// `flex-trace.json` of a runtime: every instrument from the start of the run.
+pub(crate) fn flex_trace_file(runtime: &mut FlexRuntime) -> FlexTraceFile {
+    let digital = runtime.digital_trace_snapshot(0);
+    flex_trace_file_with(runtime, digital)
+}
+
+fn flex_trace_file_with(runtime: &FlexRuntime, digital: FlexDigitalTraceBatch) -> FlexTraceFile {
+    FlexTraceFile {
+        digital,
+        analog: runtime.analog_trace_snapshot(0),
+        analog_series: runtime.analog_series(),
+        i2c: Some(runtime.i2c_trace_snapshot(0)).filter(|i2c| !i2c.buses.is_empty()),
+        spi: Some(runtime.spi_trace_snapshot(0)).filter(|spi| !spi.buses.is_empty()),
+        uart: runtime.uart_trace_snapshot(0),
+        console: runtime.console_capture(),
     }
 }
 
-pub(crate) fn run_flex_test(args: &TestArgs, script: FlexTestScript) -> FlexRunOutcome {
+pub(crate) fn run_flex_test(
+    args: &TestArgs,
+    script: FlexTestScript,
+    part_packs: &labwired_core::plugin::PartPackRegistry,
+) -> FlexRunOutcome {
     let started = Instant::now();
     let flex_path = resolve_script_path(&args.script, &script.inputs.flex);
     let firmware_path = resolve_script_path(&args.script, &script.inputs.firmware);
@@ -357,13 +507,38 @@ pub(crate) fn run_flex_test(args: &TestArgs, script: FlexTestScript) -> FlexRunO
         result,
         mut runtime,
     } = match inputs {
-        Ok((manifest, firmware)) => {
-            // A relative co-sim `model:` resolves from the manifest's
-            // directory, not the working directory.
-            let flex_dir = flex_path.parent().unwrap_or_else(|| Path::new("."));
-            run_script_with_factory(&script, config, &manifest, &firmware, |model| {
-                labwired_core::cosim::build_cosim_adapter_with_base(model, flex_dir)
-            })
+        Ok((source, firmware)) => {
+            let prepared = (|| -> Result<String, String> {
+                let mut manifest = serde_yaml::from_str::<labwired_config::FlexManifest>(&source)
+                    .map_err(|error| {
+                    format!("failed to parse Flex manifest {flex_path:?}: {error}")
+                })?;
+                part_packs
+                    .add_to_flex_manifest(&mut manifest)
+                    .map_err(|error| format!("invalid plugin part packs: {error:#}"))?;
+                // With no plugin content, the run report should pin the input file's bytes.
+                if part_packs.is_empty() {
+                    return Ok(source);
+                }
+                serde_yaml::to_string(&manifest).map_err(|error| {
+                    format!("failed to serialize Flex manifest with plugin packs: {error}")
+                })
+            })();
+            match prepared {
+                Ok(manifest) => {
+                    // A relative co-sim `netlist:`/`model:` resolves from the
+                    // manifest's directory, not the working directory. A bare
+                    // `flex: system.yaml` means the working directory.
+                    let flex_dir = script_base_dir(&flex_path);
+                    run_script_with_factory(&script, config, &manifest, &firmware, |model| {
+                        labwired_core::cosim::build_cosim_adapter_with_base(model, flex_dir)
+                    })
+                }
+                Err(message) => FlexScriptRun {
+                    result: FlexTestResult::config_error(config, message),
+                    runtime: None,
+                },
+            }
         }
         Err(message) => FlexScriptRun {
             result: FlexTestResult::config_error(config, message),
@@ -372,15 +547,14 @@ pub(crate) fn run_flex_test(args: &TestArgs, script: FlexTestScript) -> FlexRunO
     };
     let firmware_hash = result.config.firmware_sha256.clone().unwrap_or_default();
 
-    let exit = match (result.stop_reason, result.status) {
-        (FlexStopReason::ConfigError, _) => EXIT_CONFIG_ERROR,
-        (_, "pass") => EXIT_PASS,
-        (_, "fail") => EXIT_ASSERT_FAIL,
+    let duration = started.elapsed();
+    let exports_complete = write_artifacts(args, &result, runtime.as_mut(), duration);
+    let exit = match (result.stop_reason, result.status, exports_complete) {
+        (FlexStopReason::ConfigError, _, _) => EXIT_CONFIG_ERROR,
+        (_, "pass", true) => EXIT_PASS,
+        (_, "fail", _) => EXIT_ASSERT_FAIL,
         _ => EXIT_RUNTIME_ERROR,
     };
-
-    let duration = started.elapsed();
-    write_artifacts(args, &result, runtime.as_mut(), duration);
 
     println!(
         "Flex portable run (no target CPU emulated): status={} stop_reason={:?} time_ns={} steps_executed={}",

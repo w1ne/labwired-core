@@ -29,7 +29,7 @@
 
 use crate::common;
 use common::root;
-use labwired_config::{ChipDescriptor, SystemManifest};
+use labwired_config::{Arch, ChipDescriptor, SystemManifest};
 use labwired_core::bus::SystemBus;
 use labwired_core::cosim::{CosimSession, CosimSignalValue, RoutingError};
 use labwired_core::cpu::CortexM;
@@ -717,10 +717,10 @@ fn sweep_covers_every_uncovered_stm32f1f4_profile_with_an_adc1_pad_map() {
         let Ok(chip) = ChipDescriptor::from_file(&chip_path) else {
             continue;
         };
-        // The layout the descriptor requests, not the part's name: the
-        // STM32F746 asks for `stm32f4` registers, and a name test would miss
-        // it while catching parts named `stm32f4...` that use another block.
-        if !matches!(adc1_layout(&chip), Some("stm32f1" | "stm32f4")) {
+        // This sweep builds Cortex-M machines. WCH RISC-V chips can use the
+        // same ADC layout and run in the WCH suite. Match ARM chips by their
+        // configured layout so STM32F746 is included alongside STM32F4.
+        if chip.arch != Arch::Arm || !matches!(adc1_layout(&chip), Some("stm32f1" | "stm32f4")) {
             continue;
         }
         let publishes_a_bonded_pad = ["PA0", "PA1"]

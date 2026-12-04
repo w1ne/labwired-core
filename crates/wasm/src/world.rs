@@ -488,10 +488,7 @@ impl WasmWorld {
     }
 
     pub fn air_trace_snapshot(&self) -> JsValue {
-        serde_wasm_bindgen::to_value(
-            &labwired_core::peripherals::nrf52::radio::virtual_air_trace_snapshot(),
-        )
-        .unwrap_or(JsValue::NULL)
+        serde_wasm_bindgen::to_value(&self.world.nrf_air_trace_snapshot()).unwrap_or(JsValue::NULL)
     }
 
     /// Hand the page's ESP32-C3 mask ROM (IROM 384 KiB, DROM 128 KiB) to the

@@ -1,12 +1,11 @@
-# Generic Beta NTC and Shockley diode netlists drive two CH32V003 ADC inputs
-# through the chip descriptor's PA2/PA1 channel routes.
+# Generic Beta NTC and Shockley diode netlists drive PA2 and PA1 on WCH boards.
 #
 # Neither netlist names the board, the CPU, the ADC, or a channel: each one
 # solves its own circuit and publishes a probe voltage to
-# `board.analog.<pad>_volts`. The descriptor's `analog_pins:` maps PA2 ->
-# adc1/channel 0 and PA1 -> adc1/channel 1, so the same decks used on the
-# STM32F1/F4 boards run unchanged through the WCH 10-bit SAR (ch32v00x.h:
-# ADC1 at 0x40012400, RDATAR full scale 1023).
+# `board.analog.<pad>_volts`. The CH32V003 descriptor maps PA2 and PA1 to
+# channels 0 and 1 of its 10-bit ADC1. The WeAct BluePill Plus integration
+# test loads the same netlists on CH32V203, where PA2 and PA1 map to channels
+# 2 and 1 of the 12-bit ADC1.
 name: "wch-ch32v003evt-analog"
 chip: "../../configs/chips/ch32v003f4p6.yaml"
 external_devices: []

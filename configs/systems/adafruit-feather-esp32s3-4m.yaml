@@ -1,0 +1,39 @@
+# Adafruit ESP32-S3 Feather with 4 MB flash and 2 MB PSRAM (PID 5477).
+# This narrow profile covers UART0 and the powered onboard WS2812 NeoPixel.
+# The NeoPixel's supply enable is GPIO21; the simulator's WS2812 model does
+# not yet gate its input on that board power switch, so firmware must still set
+# GPIO21 high and the test separately checks that a red frame reaches GPIO33.
+# PSRAM, MAX17048, charger, STEMMA QT bus/power, native USB, and RF are outside
+# this profile's verified scope.
+
+name: "adafruit-feather-esp32s3-4m"
+chip: "../chips/esp32s3-feather-4m.yaml"
+cpu_hz: 240_000_000
+debug_uart: "uart0"
+external_devices:
+  - id: "onboard_neopixel"
+    type: "neopixel"
+    connection: "gpio"
+    config:
+      data_pin: "GPIO33"
+      num_pixels: 1
+      cpu_hz: 240000000
+
+connectors:
+  - type: "uart"
+    peripheral: "uart0"
+    endpoint: "host_console"
+
+board_io:
+  - id: "user_led"
+    kind: "led"
+    peripheral: "gpio"
+    pin: 13
+    signal: "output"
+    active_high: true
+  - id: "boot_button"
+    kind: "button"
+    peripheral: "gpio"
+    pin: 0
+    signal: "input"
+    active_high: false

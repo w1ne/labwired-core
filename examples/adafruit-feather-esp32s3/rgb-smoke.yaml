@@ -1,0 +1,10 @@
+# GPIO21 powers the Feather's onboard WS2812; RMT0 sends a red pixel on GPIO33.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/tier1/adafruit-feather-esp32s3-rgb.elf"
+  system: "../../configs/systems/adafruit-feather-esp32s3-4m.yaml"
+limits:
+  max_steps: 8000000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "FEATHER_S3_GPIO33_RGB_TX_DONE"

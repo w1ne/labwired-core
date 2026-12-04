@@ -1,0 +1,30 @@
+[2m2026-12-01T16:49:54.145290Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x400d1d64
+labwired-cli run: attached 1 external device(s) from "configs/systems/lilygo-t-display-esp32.yaml"
+T_DISPLAY_ST7789_PIXELS_OK
+labwired-cli run (esp32): reached --max-steps 12000000; pc=0x400d1d76
+labwired-cli run: panel 'onboard_tft' 240x320 display_on=true ink_bytes=3072/153600
+|                                                                |
+|   ::::::::  +++++++++                                          |
+|   ::::::::  +++++++++                                          |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+labwired-cli run: panel image -> "examples/lilygo-t-display-esp32/evidence/display.ppm"

@@ -1,0 +1,16 @@
+# Adafruit ESP32-S3 Reverse TFT Feather (PID 5691, 4 MB flash / 2 MB PSRAM).
+# Narrow profile: the onboard ST7789 controller on SPI2/FSPI. The profile
+# exposes the controller's full 240x320 RAM; it does not claim glass crop,
+# physical rotation, reset-line, backlight, or switched-power behavior.
+name: "adafruit-feather-esp32s3-reverse-tft"
+chip: "../chips/esp32s3-feather-4m.yaml"
+cpu_hz: 240_000_000
+debug_uart: "uart0"
+external_devices:
+  - id: "onboard_tft"
+    type: "st7789-170x320"
+    connection: "spi2_s3"
+    config:
+      cs_pin: "GPIO7"
+      dc_pin: "GPIO39"
+board_io: []

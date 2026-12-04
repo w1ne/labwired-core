@@ -1,0 +1,17 @@
+# LilyGO T-Display (ESP32 LX6, 4 MB flash variant [Q224], CH9102 USB-serial).
+# Narrow profile: the onboard 1.14" ST7789V controller on SPI3/VSPI with the
+# vendor pin table (SCLK GPIO18, MOSI GPIO19, CS GPIO5, DC GPIO16, RST GPIO23,
+# BL GPIO4). The profile exposes the controller's full 240x320 RAM; it does
+# not claim the 135x240 glass crop, physical rotation, reset-line, backlight,
+# buttons, or battery-ADC behavior.
+name: "lilygo-t-display-esp32"
+chip: "../chips/esp32.yaml"
+debug_uart: "uart0"
+external_devices:
+  - id: "onboard_tft"
+    type: "st7789-170x320"
+    connection: "spi3"
+    config:
+      cs_pin: "GPIO5"
+      dc_pin: "GPIO16"
+board_io: []

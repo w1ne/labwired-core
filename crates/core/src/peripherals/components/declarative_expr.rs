@@ -1111,7 +1111,81 @@ mod exact_tests {
 #[cfg(test)]
 mod bme_forward_tests {
     use super::*;
-    use crate::peripherals::components::bme280::Bme280Calib;
+
+    /// Bosch BME280 datasheet (BST-BME280-DS002) §4.2.3 fixed-point reference
+    /// compensation (`BME280_compensate_T_int32` / `_P_int64` / `_H_int32`),
+    /// transcribed independently of the YAML, over the reference coefficients
+    /// `configs/devices/bme280.yaml` serves.
+    struct BoschReference {
+        t: [i32; 3],
+        p: [i64; 9],
+        h: [i32; 6],
+    }
+
+    const REFERENCE: BoschReference = BoschReference {
+        t: [28528, 26435, -1000],
+        p: [38221, -10577, 3024, 7421, -185, -7, 9900, -10230, 4285],
+        h: [75, 350, 0, 309, 0, 30],
+    };
+
+    impl BoschReference {
+        fn t_fine(&self, adc_t: i32) -> i32 {
+            let [t1, t2, t3] = self.t;
+            let var1 = (((adc_t >> 3) - (t1 << 1)) * t2) >> 11;
+            let var2 = (((((adc_t >> 4) - t1) * ((adc_t >> 4) - t1)) >> 12) * t3) >> 14;
+            var1 + var2
+        }
+
+        fn compensate_t(&self, adc_t: i32) -> i32 {
+            (self.t_fine(adc_t) * 5 + 128) >> 8
+        }
+
+        fn compensate_p(&self, adc_p: i32, t_fine: i32) -> u32 {
+            let [p1, p2, p3, p4, p5, p6, p7, p8, p9] = self.p;
+            let mut var1 = i64::from(t_fine) - 128_000;
+            let mut var2 = var1 * var1 * p6;
+            var2 += (var1 * p5) << 17;
+            var2 += p4 << 35;
+            var1 = ((var1 * var1 * p3) >> 8) + ((var1 * p2) << 12);
+            var1 = (((1i64 << 47) + var1) * p1) >> 33;
+            if var1 == 0 {
+                return 0;
+            }
+            let mut p: i64 = 1_048_576 - i64::from(adc_p);
+            p = (((p << 31) - var2) * 3125) / var1;
+            var1 = (p9 * (p >> 13) * (p >> 13)) >> 25;
+            var2 = (p8 * p) >> 19;
+            p = ((p + var1 + var2) >> 8) + (p7 << 4);
+            p.clamp(0, i64::from(u32::MAX)) as u32
+        }
+
+        fn compensate_h(&self, adc_h: i32, t_fine: i32) -> u32 {
+            let [h1, h2, h3, h4, h5, h6] = self.h;
+            let mut v: i32 = t_fine - 76_800;
+            v = ((((adc_h << 14) - (h4 << 20) - (h5 * v)) + 16_384) >> 15)
+                * (((((((v * h6) >> 10) * (((v * h3) >> 11) + 32_768)) >> 10) + 2_097_152) * h2
+                    + 8_192)
+                    >> 14);
+            v -= ((((v >> 15) * (v >> 15)) >> 7) * h1) >> 4;
+            v = v.clamp(0, 419_430_400);
+            (v >> 12) as u32
+        }
+    }
+
+    /// `t_fine` at the raw `adc_T` the deleted hand-written BME280 model chose
+    /// for each temperature (its integer inverse), captured before deletion.
+    const T_FINE_AT: &[(f64, i32)] = &[
+        (-40.0, -204821),
+        (-31.27, -160123),
+        (-12.345, -63248),
+        (0.0, -13),
+        (12.34, 63157),
+        (25.0, 127985),
+        (43.21, 221216),
+        (67.89, 347584),
+        (85.0, 435175),
+    ];
+
     fn programs() -> (exact::Program, exact::Program, exact::Program) {
         let descriptor: labwired_config::DeviceDescriptor =
             serde_yaml::from_str(include_str!("../../../../../configs/devices/bme280.yaml"))
@@ -1140,7 +1214,7 @@ mod bme_forward_tests {
     #[test]
     fn shipped_temperature_forward_matches_rust_for_every_candidate() {
         let (t, _, _) = programs();
-        let c = Bme280Calib::default();
+        let c = REFERENCE;
         let slots = HashMap::new();
         for x in 0..=1_048_575 {
             assert_eq!(
@@ -1153,9 +1227,8 @@ mod bme_forward_tests {
     #[test]
     fn shipped_humidity_sweeps_and_pressure_samples_match_rust_at_reachable_temperatures() {
         let (_, p, h) = programs();
-        let c = Bme280Calib::default();
-        for temp in [-40.0, -31.27, -12.345, 0.0, 12.34, 25.0, 43.21, 67.89, 85.0] {
-            let fine = c.t_fine(c.invert_t(temp));
+        let c = REFERENCE;
+        for &(temp, fine) in T_FINE_AT {
             let slots = HashMap::from([("t_fine".to_string(), fine as f64)]);
             let mut last_h = i64::MIN;
             for x in 0..=65535 {

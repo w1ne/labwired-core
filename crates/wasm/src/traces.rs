@@ -11,15 +11,16 @@ use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 impl WasmSimulator {
-    /// Snapshot of the shared virtual-air TX trace ring buffer (last
-    /// ~200 BLE/proprietary frames pushed by any chip in this WASM
-    /// instance, most-recent-first). The playground's BLE-on-canvas
-    /// visualization polls this to render the packet trace panel; the
-    /// underlying state lives in a Rust static, so any WasmSimulator
-    /// can return the same snapshot — pick whichever chip is alive.
+    /// Recent-first nRF radio trace from this simulator's actual lab air.
+    /// A legacy standalone radio keeps its existing default-air behaviour.
     #[wasm_bindgen]
     pub fn air_trace_snapshot(&self) -> JsValue {
-        let trace = labwired_core::peripherals::nrf52::radio::virtual_air_trace_snapshot();
+        let trace = self
+            .machine
+            .as_ref()
+            .and_then(|machine| machine.bus.nrf_air())
+            .map(|air| air.trace_snapshot())
+            .unwrap_or_default();
         serde_wasm_bindgen::to_value(&trace).unwrap_or(JsValue::NULL)
     }
 
