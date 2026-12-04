@@ -1503,6 +1503,14 @@ impl Peripheral for Esp32s3Gpio {
         true
     }
 
+    fn pads_for_output_signal(&self, signal_idx: u32) -> Vec<u8> {
+        Esp32s3Gpio::pads_for_output_signal(self, signal_idx)
+    }
+
+    fn drive_pad_output(&mut self, pin: u8, level: bool) -> bool {
+        Esp32s3Gpio::drive_pad_output(self, pin, level)
+    }
+
     // Inert walk: pin level changes are write-settled; tick() only advances an
     // observer cycle stamp. When the walk is deleted, stamps come from the
     // attached cycle clock (stamp_cycle). bus_tick consumers (RMT) use

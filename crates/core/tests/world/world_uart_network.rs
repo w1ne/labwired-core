@@ -225,6 +225,36 @@ fn check_baseline_golden(r: &NetReport) -> Result<(u64, u64), String> {
     Ok((p_min, p_max))
 }
 
+#[test]
+fn marker_only_world_with_observer_does_not_retain_marker_states() {
+    use labwired_core::machine::world_hooks::ObserverRef;
+    let mut world = world(&[SOURCE, RELAY], "");
+    let refs = [ObserverRef {
+        kind: "gpio".into(),
+        peripheral: "gpioa".into(),
+        pin: 5,
+        line: None,
+    }];
+    assert!(
+        world.machines.get_mut("n1").unwrap().observer_watch(&refs)[0]
+            .error
+            .is_none()
+    );
+    let mut cursor = 0;
+    for t in 1..=5 {
+        run_to(&mut world, t * PERIOD_PS);
+        let machine = world.machines.get_mut("n1").unwrap();
+        let batch = machine.observer_edges(cursor);
+        cursor = batch.cursor;
+        assert!(machine.net_pad_states(0).0.is_empty());
+    }
+    assert!(cursor > 0, "observer saw marker transitions");
+    assert!(report(&world)
+        .events
+        .iter()
+        .any(|e| e.kind == NetEventKind::Marker && e.node == "n1"));
+}
+
 /// Baseline: every message arrives, one hop costs exactly 49.5 bit times,
 /// and the unified timeline orders transmit → delivery → interrupt → app
 /// marker → forward.

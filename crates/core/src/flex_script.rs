@@ -463,13 +463,13 @@ fn entry_value(
     }
 }
 
-struct Executed {
-    stop_reason: FlexStopReason,
-    message: Option<String>,
-    entry_result: Option<u32>,
-    steps: Vec<FlexStepResult>,
-    steps_executed: u64,
-    runtime: FlexRuntime,
+pub(crate) struct Executed {
+    pub(crate) stop_reason: FlexStopReason,
+    pub(crate) message: Option<String>,
+    pub(crate) entry_result: Option<u32>,
+    pub(crate) steps: Vec<FlexStepResult>,
+    pub(crate) steps_executed: u64,
+    pub(crate) runtime: FlexRuntime,
 }
 
 /// A step resolved against the instantiated firmware and the manifest.
@@ -560,8 +560,77 @@ fn execute(
                 },
             )
         })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_configure",
+                |mut caller: Caller<'_, Host>, bus: i32, baud: i32| -> Result<(), wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.uart_configure(bus as u32, baud as u32);
+                    host.model(result)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_write",
+                |mut caller: Caller<'_, Host>, bus: i32, byte: i32| -> Result<(), wasmi::Error> {
+                    let host = caller.data_mut();
+                    if !(0..=255).contains(&byte) {
+                        return Err(wasmi::Error::new("UART octet outside 0..255"));
+                    }
+                    let result = host.runtime.uart_write(bus as u32, byte as u8);
+                    host.model(result)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_available",
+                |mut caller: Caller<'_, Host>, bus: i32| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.uart_available(bus as u32);
+                    host.model(result).map(|n| n as i32)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "uart_read",
+                |mut caller: Caller<'_, Host>, bus: i32| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.uart_read(bus as u32);
+                    host.model(result).map(|b| b.map(i32::from).unwrap_or(-1))
+                },
+            )
+        })
         .and_then(|linker| linker.func_wrap("labwired", "i2c_transfer", i2c_transfer))
         .and_then(|linker| linker.func_wrap("labwired", "spi_transfer", spi_transfer))
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "console_available",
+                |mut caller: Caller<'_, Host>| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.console_available();
+                    host.model(result).map(|n| n as i32)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
+                "console_read",
+                |mut caller: Caller<'_, Host>| -> Result<i32, wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host.runtime.console_read();
+                    host.model(result).map(|b| b.map(i32::from).unwrap_or(-1))
+                },
+            )
+        })
         .and_then(|linker| linker.func_wrap("labwired", "console_write", console_write))
         .map(|_| ());
     if let Err(error) = defined {
@@ -1149,16 +1218,16 @@ fn device_state_holds(
 /// Checked before the firmware runs so a typo is a configuration error, not a
 /// silently failing assertion. Returns, per assertion, the id of the tally an
 /// instrument assertion reads.
-fn validate_assertion_ports(
+pub(crate) fn validate_assertion_ports(
     runtime: &mut FlexRuntime,
-    script: &FlexTestScript,
+    assertions: &[FlexAssertion],
 ) -> Result<Vec<Option<usize>>, String> {
-    let mut tallies = vec![None; script.assertions.len()];
+    let mut tallies = vec![None; assertions.len()];
     // Instrument channels are fixed by the manifest, so they are known at 0 ns.
     let digital = runtime.digital_trace_snapshot(0);
     let analog = runtime.analog_trace_snapshot(0);
     let ports = runtime.manifest().ports.clone();
-    for (index, assertion) in script.assertions.iter().enumerate() {
+    for (index, assertion) in assertions.iter().enumerate() {
         match assertion {
             FlexAssertion::EntryResult(_) | FlexAssertion::FinalTime(_) => {}
             FlexAssertion::DeviceState(assertion) => {
@@ -1404,7 +1473,7 @@ where
     let loaded = FlexRuntime::from_yaml_with_factory(manifest, factory)
         .map_err(|error| format!("failed to load Flex manifest {:?}: {error}", config.flex))
         .and_then(|mut runtime| {
-            let tallies = validate_assertion_ports(&mut runtime, script)?;
+            let tallies = validate_assertion_ports(&mut runtime, &script.assertions)?;
             Ok((runtime, tallies))
         });
     let (run_report, tallies, executed) = match loaded {
@@ -1426,6 +1495,19 @@ where
             };
         }
     };
+    finish_run(executed, config, run_report, &script.assertions, &tallies)
+}
+
+/// Evaluate `assertions` on a finished run and build its result. Shared by
+/// the firmware runner above and [`crate::flex_host::FlexHostChecks`], so a
+/// script and a host-driven program report the same `result.json`.
+pub(crate) fn finish_run(
+    executed: Executed,
+    config: FlexResultConfig,
+    run_report: Option<FlexRunReport>,
+    assertions: &[FlexAssertion],
+    tallies: &[Option<usize>],
+) -> FlexScriptRun {
     let mut runtime = executed.runtime;
     let mut result = FlexTestResult {
         result_schema_version: "1.0",
@@ -1450,10 +1532,9 @@ where
     let i2c = runtime.i2c_trace_snapshot(u64::MAX);
     let spi = runtime.spi_trace_snapshot(u64::MAX);
     let assertions =
-        script
-            .assertions
+        assertions
             .iter()
-            .zip(&tallies)
+            .zip(tallies)
             .map(|(assertion, tally)| match assertion {
                 FlexAssertion::DigitalEdges(_) => {
                     let tally = tally.and_then(|id| runtime.digital_edge_tally(id));

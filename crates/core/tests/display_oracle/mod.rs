@@ -26,7 +26,8 @@
 //! the whole framebuffer, and every field of the paint artifact — and lets a
 //! later reviewer add a script without having to resurrect the old model to
 //! bless its golden. It is also the pattern this repo already uses for the
-//! VEML7700 port (`components/veml7700.rs`, `#[cfg(test)]`).
+//! VEML7700 port (its oracle, since deleted, is pinned as goldens in
+//! `tests/device_parity/veml7700_migration_parity.rs`).
 //!
 //! NOTHING OUTSIDE THIS TEST MAY USE THESE TYPES. They are not registered, not
 //! reachable from any manifest, and not compiled into the engine. When the

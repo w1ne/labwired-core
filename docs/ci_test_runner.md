@@ -217,16 +217,23 @@ analyzer records them. The count and the `times_ns` comparison are exact for a
 run of any length. The capture itself keeps the newest 65,536 edges of all
 channels: after a longer run, `flex-trace.json` and `--vcd` hold those edges,
 and `traces.digital_dropped` in `result.json` is the number of older edges
-they do not hold. `observed_times_ns` lists at most the first 4,096 edge times
+they do not hold. When `digital_dropped` is not zero, the `--vcd` file starts
+every channel as unknown (`x`) until its first retained edge, and carries a
+comment with the drop count; it never draws the pre-run level through the gap.
+`observed_times_ns` lists at most the first 4,096 edge times
 of a window, or one more than `times_ns` expects if that is larger;
 `observed_times_truncated: true` marks a shortened list.
 
 The analog assertions use the same method. The runner reads each sample when
 the oscilloscope records it, so `analog_sample`, `analog_window` and
 `analog_crossings` are exact for a run of any length. The oscilloscope capture
-keeps the newest 20,000 samples (or the model's `trace_samples`);
-`traces.analog_dropped` is the number of older samples that `flex-trace.json`
-and `--analog-trace` do not hold. `flex-trace.json` also holds `analog_series`,
+keeps the newest 20,000 samples; a model's `trace_samples` may raise that ring
+depth, and every analog model on the run shares the one ring, so a smaller
+value does not shrink it. `traces.analog_dropped` is the number of older
+samples that `flex-trace.json` and `--analog-trace` do not hold. When that
+count is not zero, `--vcd` states it in a comment and writes no analog value
+before the oldest retained sample, so a viewer does not draw a flat line
+through history the run never kept. `flex-trace.json` also holds `analog_series`,
 the run-long change-point series of every channel that the detailed path
 writes to `result.json`: a point is written when a value leaves the series
 deadband (the larger of 0.5 % of the held value and 0.001 in the channel
@@ -277,11 +284,17 @@ its observed value, and `run_report`: the execution path
 named ports, the model configuration, and the manifest's `assumptions` and
 `unsupported_checks`. `config.firmware_sha256` pins the firmware bytes.
 `flex-trace.json` holds the logic-analyzer edges and oscilloscope samples in
-nanoseconds with their port names. `--vcd` writes the digital edges and
-`--analog-trace` writes the analog samples (`.csv` or `.vcd`), both in
-nanoseconds. Options that need a target machine, such as `--system`,
+nanoseconds with their port names. `--vcd` writes one waveform file with both
+instruments: the digital edges under scope `flex` and the analog samples under
+scope `analog`, each variable named for its port and unit. `--analog-trace`
+writes the analog samples alone (`.csv` or `.vcd`). Both use nanoseconds.
+Options that need a target machine, such as `--system`,
 `--breakpoint`, `--max-cycles` and `--trace`, are rejected with a
 configuration error.
+
+If the run passes and a requested artifact cannot be written, the CLI reports
+the failed path and exits `3`. It still writes the artifacts it can, and
+`result.json`, when available, records the simulation verdict.
 
 A pass shows that this firmware module satisfied the assertions against the
 declared model. It is not evidence for original target firmware, MCU

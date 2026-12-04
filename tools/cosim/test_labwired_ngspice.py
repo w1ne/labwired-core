@@ -216,7 +216,7 @@ _HOST_SOURCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "labwire
 
 
 def test_isolated_host_ignores_a_poisoned_working_directory(tmp_path):
-    # Core runs `python3 -I -c <source> --bridge-spec <json>`. With -I a
+    # Core runs `python3 -I -c <source> --bridge-spec -`. With -I a
     # json.py or ctypes/ package in the working directory does not load;
     # without it the poison does (negative control).
     poison = tmp_path / "cwd"
@@ -231,8 +231,8 @@ def test_isolated_host_ignores_a_poisoned_working_directory(tmp_path):
     frame = json.dumps({"time_ns": 100_000, "dt_ns": 100_000, "inputs": {"gpio": True}}) + "\n"
 
     def run(*flags):
-        return subprocess.run([sys.executable, *flags, "-c", source, "--bridge-spec", spec],
-                              cwd=poison, input=frame, capture_output=True, text=True,
+        return subprocess.run([sys.executable, *flags, "-c", source, "--bridge-spec", "-"],
+                              cwd=poison, input=spec + "\n" + frame, capture_output=True, text=True,
                               timeout=60)
 
     isolated = run("-I")

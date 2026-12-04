@@ -85,8 +85,8 @@
 //! CCIPR5.FDCANSEL, whose reset value selects HSE, and HSE is taken as
 //! 8 MHz (the NUCLEO-H563ZI, clocked from the ST-LINK MCO). With that clock
 //! the reset NBTP is exactly 500 kbit/s. A PLL-sourced kernel clock is not
-//! modelled. The data-phase bit rate (DBTP) is not used: an FD frame is
-//! timed at the nominal rate.
+//! modelled. The data-phase bit rate (DBTP) is not used. Timed-bus FD
+//! requests are unsupported and halt bus resolution without completion.
 //!
 //! - interrupt line 1 (ILS routing, FDCAN1_IT1) is not modeled; all
 //!   enabled interrupts assert the configured line (FDCAN1_IT0) when
@@ -178,6 +178,7 @@ const CCCR_DAR: u32 = 1 << 6;
 // (LBCK without MON) also delivers the frame to the own receiver, so
 // the model's loopback path is keyed on TEST.LBCK alone.
 const CCCR_TEST: u32 = 1 << 7;
+const CCCR_FDOE: u32 = 1 << 8;
 
 const TEST_LBCK: u32 = 1 << 4;
 
@@ -312,6 +313,10 @@ pub struct Fdcan {
     /// Timed mode: the cycle each TX buffer's request was made at.
     #[serde(skip)]
     tx_requested: [u64; 3],
+    /// Earliest unsupported request exposed to the timed bus. Retained when
+    /// mode changes hide the queue from the bus at a round boundary.
+    #[serde(skip)]
+    active_unsupported_fd_cycle: Option<u64>,
     /// Timed mode: kernel clock before CKDIV, Hz.
     #[serde(skip)]
     kernel_clock_hz: u64,
@@ -376,6 +381,7 @@ impl Fdcan {
             timed: false,
             clock: None,
             tx_requested: [0; 3],
+            active_unsupported_fd_cycle: None,
             kernel_clock_hz: DEFAULT_KERNEL_CLOCK_HZ,
             timed_lec: 0,
             error_warning: false,
@@ -496,8 +502,15 @@ impl Fdcan {
             bit_ps,
             clock_hz: clock,
             on_bus: self.running() && !self.loopback() && self.cccr & (CCCR_MON | CCCR_CSR) == 0,
-            fd_capable: true,
+            fd_capable: self.cccr & CCCR_FDOE != 0,
             tx,
+            pending_unsupported_fd_cycle: self
+                .pending_tx
+                .iter()
+                .filter(|(_, frame)| frame.fd)
+                .map(|(bit, _)| self.tx_requested[bit.trailing_zeros() as usize % 3])
+                .min(),
+            active_unsupported_fd_cycle: self.active_unsupported_fd_cycle,
             recovery_armed_cycle: self.recovery_armed,
             recovery_occurrences: MCAN_RECOVERY_OCCURRENCES,
         }
@@ -552,7 +565,7 @@ impl Fdcan {
                 if outcome == CanTxOutcome::Ok {
                     let (bit, frame) = self.pending_tx.pop_front().expect("checked");
                     self.complete_tx(bit, frame);
-                } else if self.cccr & CCCR_DAR != 0 {
+                } else if outcome != CanTxOutcome::Unsupported && self.cccr & CCCR_DAR != 0 {
                     let (bit, _) = self.pending_tx.pop_front().expect("checked");
                     self.txbrp &= !bit;
                     self.txbcf |= bit;
@@ -648,6 +661,7 @@ impl Fdcan {
     /// stay pending (TXBRP set) and are sent after recovery. Firmware
     /// recovers by clearing CCCR.INIT.
     pub fn enter_bus_off(&mut self) {
+        self.remember_active_fd();
         self.bus_off = true;
         let cel = ((self.ecr >> 16) & 0xFF).saturating_add(1).min(0xFF);
         self.ecr = (cel << 16) | 0xFF;
@@ -716,7 +730,11 @@ impl Fdcan {
         match offset {
             REG_DBTP if self.config_unlocked() => self.dbtp = value,
             // TEST is writable only in test mode (CCCR.TEST set).
-            REG_TEST if self.cccr & CCCR_TEST != 0 => self.test = value,
+            REG_TEST if self.cccr & CCCR_TEST != 0 => {
+                self.remember_active_fd();
+                self.test = value;
+                self.remember_active_fd();
+            }
             REG_RWD if self.config_unlocked() => self.rwd = value,
             REG_CCCR => self.write_cccr(value),
             REG_NBTP if self.config_unlocked() => self.nbtp = value,
@@ -749,6 +767,7 @@ impl Fdcan {
     }
 
     fn write_cccr(&mut self, value: u32) {
+        self.remember_active_fd();
         let allowed = 0x0000_F3FF; // through NISO; reserved bits stay 0
         let mut next = value & allowed;
         // CCE can only be set while INIT is set, and clearing INIT
@@ -773,6 +792,24 @@ impl Fdcan {
             self.recovery_armed = None;
         }
         self.cccr = next;
+        self.remember_active_fd();
+    }
+
+    /// Preserve evidence across mode changes within one world round.
+    fn remember_active_fd(&mut self) {
+        if self.timed
+            && !self.bus_off
+            && self.running()
+            && !self.loopback()
+            && self.cccr & (CCCR_MON | CCCR_CSR) == 0
+            && self.pending_tx.iter().any(|(_, frame)| frame.fd)
+        {
+            let now = self.now();
+            self.active_unsupported_fd_cycle = Some(
+                self.active_unsupported_fd_cycle
+                    .map_or(now, |previous| previous.min(now)),
+            );
+        }
     }
 
     fn ack_rx_fifo1(&mut self, value: u32) {
@@ -908,6 +945,7 @@ impl Fdcan {
             self.tx_requested[idx as usize] = self.now();
             self.pending_tx.push_back((bit, frame));
         }
+        self.remember_active_fd();
     }
 
     /// Complete all queued TX frames: deliver each frame to the bus or
@@ -965,7 +1003,14 @@ impl Fdcan {
         } else {
             (word0 >> 18) & 0x7FF
         };
-        let len = dlc_to_len(((word1 >> 16) & 0xF) as u8);
+        let fd = word1 & (1 << 21) != 0;
+        let dlc = ((word1 >> 16) & 0xF) as u8;
+        // M_CAN transmit elements encode 9..=15 as eight bytes in classic CAN.
+        let len = if fd {
+            dlc_to_len(dlc)
+        } else {
+            usize::from(dlc.min(8))
+        };
         let mut data = Vec::with_capacity(len);
         for byte_idx in 0..len {
             let word = self.message_ram.get(base + 2 + byte_idx / 4).copied()?;
@@ -975,7 +1020,7 @@ impl Fdcan {
             id,
             data,
             extended,
-            fd: word1 & (1 << 21) != 0,             // T1.FDF
+            fd,                                     // T1.FDF
             bitrate_switch: word1 & (1 << 20) != 0, // T1.BRS
             remote: word0 & (1 << 29) != 0,         // T0.RTR
         })
@@ -1289,6 +1334,59 @@ mod tests {
         wr(dev, RAM_BASE + 0x280, 0xDEAD_BEEF);
         wr(dev, RAM_BASE + 0x284, 0xCAFE_BABE);
         wr(dev, REG_CCCR, 0xA2); // leave INIT, keep TEST | MON
+    }
+
+    #[test]
+    fn classic_tx_dlc_above_eight_uses_eight_bytes() {
+        let mut dev = Fdcan::new();
+        enter_loopback(&mut dev);
+        for dlc in 9..=15 {
+            wr(&mut dev, RAM_BASE + 0x27C, dlc << 16);
+            let frame = dev.decode_tx_element(0).unwrap();
+            assert!(!frame.fd);
+            assert_eq!(frame.data, [0xef, 0xbe, 0xad, 0xde, 0xbe, 0xba, 0xfe, 0xca]);
+            wr(&mut dev, RAM_BASE + 0x27C, (dlc << 16) | (1 << 21));
+            assert_eq!(
+                dev.decode_tx_element(0).unwrap().data.len(),
+                dlc_to_len(dlc as u8)
+            );
+        }
+    }
+
+    #[test]
+    fn timed_fd_evidence_tracks_mode_transitions() {
+        for (fd, initially_active, become_active) in [
+            (true, true, false),
+            (true, false, true),
+            (true, false, false),
+            (false, true, false),
+        ] {
+            let mut dev = Fdcan::new();
+            dev.attach_timed().unwrap();
+            wr(&mut dev, RAM_BASE + 0x278, 0x123 << 18);
+            wr(
+                &mut dev,
+                RAM_BASE + 0x27c,
+                (8 << 16) | (u32::from(fd) << 21),
+            );
+            if initially_active {
+                wr(&mut dev, REG_CCCR, 0);
+            } else {
+                wr(&mut dev, REG_CCCR, CCCR_MON);
+            }
+            wr(&mut dev, REG_TXBAR, 1);
+            if become_active {
+                wr(&mut dev, REG_CCCR, 0);
+            }
+            wr(&mut dev, REG_CCCR, CCCR_INIT);
+            let poll = dev.timed_poll();
+            assert!(!poll.on_bus);
+            assert_eq!(poll.pending_unsupported_fd_cycle.is_some(), fd);
+            assert_eq!(
+                poll.active_unsupported_fd_cycle.is_some(),
+                fd && (initially_active || become_active)
+            );
+        }
     }
 
     #[test]
@@ -1682,7 +1780,7 @@ mod tests {
         let poll = dev.timed_poll();
         assert_eq!(poll.bit_ps, Some(2_000_000));
         assert_eq!(poll.clock_hz, 8_000_000);
-        assert!(poll.on_bus && poll.fd_capable);
+        assert!(poll.on_bus && !poll.fd_capable);
         assert_eq!(poll.recovery_occurrences, 129, "M_CAN waits 129 x 11 bits");
         // CKDIV.PDIV = 1 divides the kernel clock by 2.
         let mut dev = Fdcan::new();
@@ -1692,6 +1790,20 @@ mod tests {
         assert!(!dev.timed_poll().on_bus, "INIT: off the bus");
         wr(&mut dev, REG_CCCR, 0x0);
         assert_eq!(dev.timed_poll().bit_ps, Some(4_000_000));
+    }
+
+    #[test]
+    fn timed_fd_capability_tracks_configured_fdoe() {
+        let mut dev = timed();
+        assert!(!dev.timed_poll().fd_capable);
+        wr(&mut dev, REG_CCCR, CCCR_INIT);
+        wr(&mut dev, REG_CCCR, CCCR_INIT | CCCR_CCE | CCCR_FDOE);
+        wr(&mut dev, REG_CCCR, CCCR_FDOE);
+        assert!(dev.timed_poll().fd_capable);
+        wr(&mut dev, REG_CCCR, CCCR_INIT);
+        wr(&mut dev, REG_CCCR, CCCR_INIT | CCCR_CCE);
+        wr(&mut dev, REG_CCCR, 0);
+        assert!(!dev.timed_poll().fd_capable);
     }
 
     #[test]

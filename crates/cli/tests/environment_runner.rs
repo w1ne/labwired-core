@@ -180,6 +180,707 @@ fn run_environment_script_with_env(
     command.output().expect("run labwired environment test")
 }
 
+#[test]
+fn unsupported_fd_halt_invalidates_passing_environment_assertion() {
+    let dir = unique_dir("unsupported-fd");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let sender = root.join("crates/cli/tests/fixtures/can-fd-halt/sender.elf");
+    let receiver = root.join("crates/cli/tests/fixtures/can-fd-halt/receiver.elf");
+    std::fs::write(
+        dir.join("can.yaml"),
+        format!(
+            r#"schema_version: "1.0"
+name: unsupported-fd
+nodes:
+  - id: sender
+    system: "{system}"
+    firmware: "{sender}"
+  - id: receiver
+    system: "{system}"
+    firmware: "{receiver}"
+interconnects:
+  - type: can_bus
+    nodes: [sender, receiver]
+    config:
+      id: test-bus
+      peripheral: fdcan1
+"#,
+            system = system.display(),
+            sender = sender.display(),
+            receiver = receiver.display()
+        ),
+    )
+    .unwrap();
+    let script = r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 1000
+assertions:
+  - memory_value:
+      node: receiver
+      address: 0x4000a490
+      expected_value: 0
+      size: 32
+      mask: 0x7f
+"#;
+    let output = run_environment_script(&dir, script, &[]);
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["assertions"][0]["passed"], true);
+    assert_eq!(result["status"], "error");
+    assert_eq!(result["can_buses"][0]["halted_on_unsupported_fd"], true);
+    assert_eq!(result["can_buses"][0]["totals"]["ok"], 0);
+    let message = result["message"].as_str().unwrap();
+    assert!(
+        message.contains("test-bus") && message.contains("unsupported CAN FD"),
+        "{message}"
+    );
+    assert!(String::from_utf8_lossy(&output.stderr).contains(message));
+    let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+    assert!(
+        junit.contains("<error")
+            && junit.contains("test-bus")
+            && junit.contains("unsupported CAN FD"),
+        "{junit}"
+    );
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(snapshot["status"], "error");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn busy_can_bus_pending_fd_is_inconclusive_but_classic_is_valid() {
+    let dir = unique_dir("busy-can-pending");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let fixture = root.join("crates/cli/tests/fixtures/can-busy-pending");
+    for (variant, fd) in [("delayed-fd.elf", true), ("delayed-classic.elf", false)] {
+        std::fs::write(
+            dir.join("can.yaml"),
+            format!(
+                r#"schema_version: "1.0"
+name: busy-can
+nodes:
+  - id: starter
+    system: "{system}"
+    firmware: "{starter}"
+  - id: delayed
+    system: "{system}"
+    firmware: "{delayed}"
+interconnects:
+  - type: can_bus
+    nodes: [starter, delayed]
+    config:
+      id: test-bus
+      peripheral: fdcan1
+"#,
+                system = system.display(),
+                starter = fixture.join("starter.elf").display(),
+                delayed = fixture.join(variant).display(),
+            ),
+        )
+        .unwrap();
+        let output = run_environment_script(
+            &dir,
+            r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 2
+assertions:
+  - memory_value:
+      node: starter
+      address: 0x4000a4c8
+      expected_value: 1
+      size: 32
+      mask: 1
+  - memory_value:
+      node: delayed
+      address: 0x4000a4c8
+      expected_value: 1
+      size: 32
+      mask: 1
+"#,
+            &[],
+        );
+        let result: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(if fd { 3 } else { 0 }),
+            "{result}"
+        );
+        assert!(
+            result["assertions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["passed"] == true),
+            "{result}"
+        );
+        assert_eq!(result["can_buses"][0]["pending_unsupported_fd"], fd);
+        assert_eq!(result["can_buses"][0]["halted_on_unsupported_fd"], false);
+        assert_eq!(result["can_buses"][0]["totals"]["ok"], 0);
+        if fd {
+            assert_eq!(result["status"], "error");
+            assert!(result["message"]
+                .as_str()
+                .unwrap()
+                .contains("pending unsupported CAN FD"));
+            let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+            assert!(junit.contains("<error") && junit.contains("pending unsupported CAN FD"));
+        } else {
+            assert_eq!(result["status"], "pass");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn active_fd_then_init_before_round_is_inconclusive() {
+    let dir = unique_dir("can-mode-transition");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let fixture = root.join("crates/cli/tests/fixtures/can-mode-transition");
+    let receiver = root.join("crates/cli/tests/fixtures/can-queued-fd/receiver.elf");
+    for (variant, inconclusive) in [
+        ("active-fd.elf", true),
+        ("active-classic.elf", false),
+        ("off-bus-fd.elf", false),
+    ] {
+        std::fs::write(
+            dir.join("can.yaml"),
+            format!(
+                "schema_version: \"1.0\"\nname: mode-transition\nnodes:\n  - id: sender\n    system: \"{system}\"\n    firmware: \"{sender}\"\n  - id: receiver\n    system: \"{system}\"\n    firmware: \"{receiver}\"\ninterconnects:\n  - type: can_bus\n    nodes: [sender, receiver]\n    config:\n      id: test-bus\n      peripheral: fdcan1\n",
+                system = system.display(),
+                sender = fixture.join(variant).display(),
+                receiver = receiver.display(),
+            ),
+        ).unwrap();
+        let output = run_environment_script(
+            &dir,
+            r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 2
+assertions:
+  - memory_value:
+      node: sender
+      address: 0x4000a418
+      expected_value: 1
+      size: 32
+      mask: 1
+  - memory_value:
+      node: sender
+      address: 0x4000a4c8
+      expected_value: 1
+      size: 32
+      mask: 1
+"#,
+            &[],
+        );
+        let result: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(if inconclusive { 3 } else { 0 }),
+            "{variant}: {result}"
+        );
+        assert!(
+            result["assertions"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|a| a["passed"] == true),
+            "{variant}: {result}"
+        );
+        assert_eq!(
+            result["can_buses"][0]["pending_unsupported_fd"], false,
+            "{variant}: {result}"
+        );
+        assert_eq!(
+            result["can_buses"][0]["halted_on_unsupported_fd"],
+            inconclusive
+        );
+        let sender = result["can_buses"][0]["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["node"] == "sender")
+            .unwrap();
+        assert_eq!(sender["on_bus"], false, "{variant}: {result}");
+        assert_eq!(result["can_buses"][0]["totals"]["ok"], 0);
+        if inconclusive {
+            assert_eq!(result["status"], "error");
+            assert!(result["message"]
+                .as_str()
+                .unwrap()
+                .contains("halted on unsupported CAN FD"));
+            let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+            assert!(junit.contains("<error") && junit.contains("halted on unsupported CAN FD"));
+        } else {
+            assert_eq!(result["status"], "pass");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn hidden_fd_blocks_later_classic_traffic_in_exported_evidence() {
+    let dir = unique_dir("can-hidden-fd-later-classic");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let transitions = root.join("crates/cli/tests/fixtures/can-mode-transition");
+    let classic = root.join("crates/cli/tests/fixtures/can-busy-pending/delayed-classic.elf");
+    let receiver = root.join("crates/cli/tests/fixtures/can-queued-fd/receiver.elf");
+    for (variant, hidden_fd) in [
+        ("active-fd.elf", true),
+        ("off-bus-fd.elf", false),
+        ("active-classic.elf", false),
+    ] {
+        std::fs::write(dir.join("can.yaml"), format!(
+            "schema_version: \"1.0\"\nname: hidden-fd\nnodes:\n  - id: transition\n    system: \"{system}\"\n    firmware: \"{transition}\"\n  - id: classic\n    system: \"{system}\"\n    firmware: \"{classic}\"\n  - id: receiver\n    system: \"{system}\"\n    firmware: \"{receiver}\"\ninterconnects:\n  - type: can_bus\n    nodes: [transition, classic, receiver]\n    config:\n      id: test-bus\n      peripheral: fdcan1\n",
+            system = system.display(), transition = transitions.join(variant).display(),
+            classic = classic.display(), receiver = receiver.display(),
+        )).unwrap();
+        let script = format!(
+            r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 1000
+assertions:
+  - memory_value:
+      node: transition
+      address: 0x4000a418
+      expected_value: 1
+      size: 32
+      mask: 1
+  - memory_value:
+      node: classic
+      address: 0x4000a4c8
+      expected_value: {}
+      size: 32
+      mask: 1
+"#,
+            u8::from(hidden_fd)
+        );
+        let output = run_environment_script(&dir, &script, &[]);
+        let result: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(if hidden_fd { 3 } else { 0 }),
+            "{variant}: {result}"
+        );
+        let bus = &result["can_buses"][0];
+        assert_eq!(
+            bus["halted_on_unsupported_fd"], hidden_fd,
+            "{variant}: {bus}"
+        );
+        if hidden_fd {
+            assert_eq!(bus["totals"]["ok"], 0, "{bus}");
+            assert!(
+                bus["frames"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|f| f["result"] != "ok"),
+                "{bus}"
+            );
+            assert_eq!(result["status"], "error");
+            assert!(
+                result["assertions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|a| a["passed"] == true),
+                "{result}"
+            );
+            let snapshot: serde_json::Value = serde_json::from_slice(
+                &std::fs::read(dir.join("artifacts/snapshot.json")).unwrap(),
+            )
+            .unwrap();
+            assert_eq!(snapshot["status"], "error");
+            let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+            assert!(junit.contains("<error") && junit.contains("unsupported CAN FD"));
+        } else {
+            assert!(
+                bus["totals"]["ok"].as_u64().unwrap() > 0,
+                "{variant}: {bus}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn simultaneous_queued_fd_and_classic_are_inconclusive() {
+    let dir = unique_dir("queued-can-fd");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let fixture = root.join("crates/cli/tests/fixtures/can-queued-fd");
+    for (variant, fd) in [("queued-fd.elf", true), ("queued-classic.elf", false)] {
+        std::fs::write(
+            dir.join("can.yaml"),
+            format!(
+                "schema_version: \"1.0\"\nname: queued-can\nnodes:\n  - id: sender\n    system: \"{system}\"\n    firmware: \"{sender}\"\n  - id: receiver\n    system: \"{system}\"\n    firmware: \"{receiver}\"\ninterconnects:\n  - type: can_bus\n    nodes: [sender, receiver]\n    config:\n      id: test-bus\n      peripheral: fdcan1\n",
+                system = system.display(),
+                sender = fixture.join(variant).display(),
+                receiver = fixture.join("receiver.elf").display(),
+            ),
+        ).unwrap();
+        let output = run_environment_script(
+            &dir,
+            r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 2
+assertions:
+  - memory_value:
+      node: sender
+      address: 0x4000a4c8
+      expected_value: 3
+      size: 32
+      mask: 3
+"#,
+            &[],
+        );
+        let result: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            output.status.code(),
+            Some(if fd { 3 } else { 0 }),
+            "{result}"
+        );
+        assert_eq!(result["assertions"][0]["passed"], true, "{result}");
+        assert_eq!(result["can_buses"][0]["pending_unsupported_fd"], false);
+        assert_eq!(result["can_buses"][0]["halted_on_unsupported_fd"], fd);
+        assert_eq!(result["can_buses"][0]["totals"]["ok"], 0);
+        if fd {
+            assert_eq!(result["status"], "error");
+            assert!(result["message"]
+                .as_str()
+                .unwrap()
+                .contains("halted on unsupported CAN FD"));
+            let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+            assert!(junit.contains("<error") && junit.contains("halted on unsupported CAN FD"));
+        } else {
+            assert_eq!(result["status"], "pass");
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn unfinished_mixed_can_round_is_inconclusive() {
+    let dir = unique_dir("unfinished-can-round");
+    let root = workspace_root();
+    let system = root.join("crates/core/tests/fixtures/h563-can-world-system.yaml");
+    let sender = root.join("crates/cli/tests/fixtures/can-fd-halt/sender.elf");
+    let receiver = root.join("crates/cli/tests/fixtures/can-fd-halt/receiver.elf");
+    let write_environment = |sender: &Path| {
+        std::fs::write(
+            dir.join("can.yaml"),
+            format!(
+                r#"schema_version: "1.0"
+name: mixed-can
+nodes:
+  - id: sender
+    system: "{system}"
+    firmware: "{sender}"
+  - id: receiver
+    system: "{system}"
+    firmware: "{receiver}"
+interconnects:
+  - type: can_bus
+    nodes: [sender, receiver]
+    config:
+      id: test-bus
+      peripheral: fdcan1
+  - type: egress
+    nodes: [sender]
+    config:
+      uart: uart2
+      url: "127.0.0.1:9"
+"#,
+                system = system.display(),
+                sender = sender.display(),
+                receiver = receiver.display(),
+            ),
+        )
+        .unwrap();
+    };
+    write_environment(&sender);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 1
+assertions:
+  - memory_value:
+      node: sender
+      address: 0x4000a4c8
+      expected_value: 1
+      size: 32
+      mask: 1
+  - memory_value:
+      node: receiver
+      address: 0x4000a490
+      expected_value: 0
+      size: 32
+      mask: 0x7f
+"#,
+        &[],
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(3),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], "error");
+    assert!(result["assertions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|a| a["passed"] == true));
+    assert_eq!(result["can_buses"][0]["halted_on_unsupported_fd"], false);
+    assert_eq!(result["can_buses"][0]["now_ps"], 0);
+    let message = result["message"].as_str().unwrap();
+    assert!(message.contains("CAN round unfinished"), "{message}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains(message));
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(snapshot["status"], "error");
+    let junit = std::fs::read_to_string(dir.join("artifacts/junit.xml")).unwrap();
+    assert!(
+        junit.contains("<error") && junit.contains("CAN round unfinished"),
+        "{junit}"
+    );
+
+    // The same mixed topology can still pass when the round completes. An
+    // initially passing assertion must not stop it on the first slice.
+    write_environment(&receiver);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: can.yaml
+limits:
+  max_steps: 1000
+  stop_when_assertions_pass: true
+  stop_when_assertions_pass_settle_steps: 0
+assertions:
+  - memory_value:
+      node: receiver
+      address: 0x4000a490
+      expected_value: 0
+      size: 32
+      mask: 0x7f
+"#,
+        &[],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["status"], "pass");
+    assert_eq!(result["stop_reason"], "assertions_passed");
+    assert!(result["steps_executed"].as_u64().unwrap() > 1);
+    assert!(result["can_buses"][0]["now_ps"].as_u64().unwrap() > 0);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn environment_observations_keep_revision_and_unknown_gpio() {
+    let dir = unique_dir("world-evidence");
+    write_two_node_environment(&dir);
+    let script = "schema_version: \"1.0\"\ninputs:\n  env: two-node.yaml\nlimits:\n  max_steps: 20\nassertions: []\n";
+    let revision = format!("sha256:{}", "a".repeat(64));
+    let output = run_environment_script(
+        &dir,
+        script,
+        &[
+            "--graph-revision",
+            &revision,
+            "--world-gpio",
+            "alpha:missing_gpio:1",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    assert_eq!(result["graph_revision"], revision);
+    assert!(result["fidelity"].is_array());
+    assert_eq!(result["world_gpio"][0]["ref"], "alpha:missing_gpio:1");
+    assert!(result["world_gpio"][0]["level"].is_null());
+    assert!(result["world_gpio"][0]["gpio_output_mode"].is_null());
+    assert!(result["world_gpio"][0]["initial"].is_null());
+    assert!(result["world_gpio"][0]["error"].is_string());
+    assert_eq!(
+        result["world_gpio"][0]["transitions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert!(
+        !run_environment_script(&dir, script, &["--graph-revision", "bad"])
+            .status
+            .success()
+    );
+    assert!(
+        !run_environment_script(&dir, script, &["--world-gpio", "ghost:gpioa:1"])
+            .status
+            .success()
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn world_gpio_rejects_duplicate_and_excess_channels() {
+    let dir = unique_dir("world-gpio-limits");
+    write_two_node_environment(&dir);
+    let script = "schema_version: \"1.0\"\ninputs:\n  env: two-node.yaml\nlimits:\n  max_steps: 20\nassertions: []\n";
+    let duplicate = run_environment_script(
+        &dir,
+        script,
+        &[
+            "--world-gpio",
+            "alpha:gpioa:1",
+            "--world-gpio",
+            "alpha:gpioa:01",
+        ],
+    );
+    assert!(!duplicate.status.success());
+    let mut args = Vec::new();
+    let specs: Vec<String> = (0..65).map(|i| format!("alpha:gpioa:{i}")).collect();
+    for spec in &specs {
+        args.extend(["--world-gpio", spec.as_str()]);
+    }
+    assert!(!run_environment_script(&dir, script, &args).status.success());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn environment_exports_node_gpio_trace_and_timed_can_report() {
+    let dir = unique_dir("world-gpio-can");
+    let root = workspace_root();
+    let system = root.join("configs/systems/stm32f103-bare.yaml");
+    let sensor = root.join("examples/f103-can-dashboard/prebuilt/sensor_500k.elf");
+    let engine = root.join("examples/f103-can-dashboard/prebuilt/engine.elf");
+    let environment = format!(
+        r#"schema_version: "1.0"
+name: evidence
+nodes:
+  - id: alpha
+    system: "{}"
+    firmware: "{}"
+  - id: beta
+    system: "{}"
+    firmware: "{}"
+interconnects:
+  - type: can_bus
+    nodes: [alpha, beta]
+    config:
+      peripheral: bxcan1
+      bitrate: 500000
+"#,
+        system.display(),
+        sensor.display(),
+        system.display(),
+        engine.display()
+    );
+    std::fs::write(dir.join("can.yaml"), environment).unwrap();
+    let script = "schema_version: \"1.0\"\ninputs:\n  env: can.yaml\nlimits:\n  max_steps: 20000\nassertions: []\n";
+    let output = run_environment_script(
+        &dir,
+        script,
+        &[
+            "--world-gpio",
+            "alpha:gpioc:13",
+            "--world-gpio",
+            "beta:gpioc:13",
+            "--world-gpio",
+            "alpha:gpioa:9",
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/result.json")).unwrap()).unwrap();
+    let uart_pin = &result["world_gpio"][2];
+    assert_eq!(uart_pin["ref"], "alpha:gpioa:9");
+    assert_eq!(uart_pin["gpio_output_mode"], false);
+    assert!(uart_pin.get("output_enabled").is_none());
+    let bus = &result["can_buses"][0];
+    assert_eq!(bus["timed"], true);
+    assert_eq!(bus["bitrate"], 500000);
+    assert_eq!(bus["frames_dropped"], 0);
+    assert!(bus["frames"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|frame| frame["from"] == "beta"
+            && frame["id"] == 0x100
+            && frame["result"] == "ok"
+            && frame["t_ps"]
+                .as_u64()
+                .zip(frame["end_ps"].as_u64())
+                .is_some_and(|(start, end)| end > start)));
+    for (index, node) in ["alpha", "beta"].iter().enumerate() {
+        let pin = &result["world_gpio"][index];
+        assert_eq!(pin["ref"], format!("{node}:gpioc:13"));
+        assert!(pin["error"].is_null(), "{pin}");
+        let transitions = pin["transitions"].as_array().unwrap();
+        if *node == "alpha" {
+            assert!(!transitions.is_empty(), "{pin}");
+        } else {
+            assert!(transitions.is_empty(), "{pin}");
+        }
+        assert!(transitions.iter().all(|edge| {
+            let cycle = edge["cycle"].as_u64().unwrap();
+            edge["t_ps"].as_u64() == Some(((cycle as u128 * 1_000_000_000_000) / 72_000_000) as u64)
+        }));
+        assert_eq!(pin["capture_dropped"], 0);
+        assert_eq!(pin["observer_dropped"], 0);
+        assert_eq!(pin["transitions_dropped"], 0);
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[derive(Debug)]
 struct CapturedApiRequest {
     path: String,
@@ -872,8 +1573,19 @@ assertions: []
 fn environment_runner_world_firmware_hash_is_order_independent() {
     let first_dir = unique_dir("world-firmware-hash-first");
     let second_dir = unique_dir("world-firmware-hash-second");
-    write_two_node_environment_in_order(&first_dir, &["beta", "alpha"]);
-    write_two_node_environment_in_order(&second_dir, &["alpha", "beta"]);
+    let (_, first_firmware, _) =
+        write_two_node_environment_in_order(&first_dir, &["beta", "alpha"]);
+    let (_, second_firmware, _) =
+        write_two_node_environment_in_order(&second_dir, &["alpha", "beta"]);
+    for (dir, source) in [(&first_dir, first_firmware), (&second_dir, second_firmware)] {
+        let copied = dir.join("firmware.elf");
+        std::fs::copy(&source, &copied).expect("copy firmware into temporary world");
+        let manifest = dir.join("two-node.yaml");
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        let moved = text.replace(&source.display().to_string(), &copied.display().to_string());
+        assert_ne!(moved, text, "manifest must point at the copied firmware");
+        std::fs::write(&manifest, moved).unwrap();
+    }
     let script = r#"schema_version: "1.0"
 inputs:
   env: "two-node.yaml"
@@ -913,7 +1625,7 @@ assertions:
     assert_sha256(&second["config"]["world_firmware_hash"]);
     assert_eq!(
         first["config"]["world_firmware_hash"], second["config"]["world_firmware_hash"],
-        "manifest declaration order must not change the world firmware identity"
+        "manifest order and temporary firmware paths must not change the world firmware identity"
     );
 
     let _ = std::fs::remove_dir_all(&first_dir);

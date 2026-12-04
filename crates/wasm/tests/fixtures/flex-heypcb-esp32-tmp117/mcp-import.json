@@ -1,0 +1,119 @@
+{
+  "schema_version": 1,
+  "source": {
+    "repository": "HeyPCB/esp32-sensors-1",
+    "revision": "57a2122a19ac1aa9c092e43fb5b123c461508752",
+    "asset": "boards/tmp117/kicad/esp32_tmp117",
+    "board_revision": "A",
+    "license_spdx": "CERN-OHL-S-2.0",
+    "license_git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1"
+  },
+  "discovery": {
+    "list": {
+      "tool": "labwired_list",
+      "kind": "mcu",
+      "filter": "esp32-s3",
+      "matching_candidate": "esp32-s3-devkitc-1-n16r8",
+      "pin_count": 48
+    },
+    "describe": {
+      "tool": "labwired_describe",
+      "id": "esp32-s3-devkitc-1-n16r8",
+      "runnable": true,
+      "compilable": true,
+      "support": "compile_and_run",
+      "toolchains": ["arduino", "rust"],
+      "simulation_runnable": true,
+      "i2c": { "sda": "GPIO8", "scl": "GPIO9" }
+    }
+  },
+  "imports": {
+    "schematic": {
+      "tool": "labwired_import",
+      "source_kind": "kicad_sch",
+      "source_url": "https://raw.githubusercontent.com/HeyPCB/esp32-sensors-1/57a2122a19ac1aa9c092e43fb5b123c461508752/boards/tmp117/kicad/esp32_tmp117.kicad_sch",
+      "board_hint": "esp32-s3-devkitc-1-n16r8",
+      "ok": true,
+      "mode": "twin_ready",
+      "twin_buildable": true,
+      "board": "esp32-s3-devkitc-1-n16r8",
+      "counts": { "source_symbols": 24, "nets": 50, "named_nets": 18 },
+      "mapping_counts": { "mapped": 23, "dropped": 0, "ignored": 1 },
+      "ignored_parts": [{ "ref": "J1", "reason": "connector — the twin wires nets, not mating halves" }],
+      "selected_mapping": {
+        "U3": { "value": "ESP32-S3-WROOM-1-N16R8", "status": "mapped", "catalog_type": "esp32-s3-devkitc-1" },
+        "U4": { "value": "TMP117AIDRVR", "status": "mapped", "catalog_type": "tmp117" },
+        "D1": { "value": "Blue (IO48)", "status": "mapped", "catalog_type": "led" },
+        "R4": { "value": "1k", "status": "mapped", "catalog_type": "resistor" },
+        "R6": { "value": "10k", "status": "mapped", "catalog_type": "resistor" },
+        "R7": { "value": "4.7k", "status": "mapped", "catalog_type": "resistor" },
+        "R8": { "value": "4.7k", "status": "mapped", "catalog_type": "resistor" }
+      }
+    },
+    "pcb": {
+      "tool": "labwired_import",
+      "source_kind": "kicad_pcb",
+      "source_url": "https://raw.githubusercontent.com/HeyPCB/esp32-sensors-1/57a2122a19ac1aa9c092e43fb5b123c461508752/boards/tmp117/kicad/esp32_tmp117.kicad_pcb",
+      "board_hint": "esp32-s3-devkitc-1-n16r8",
+      "ok": true,
+      "mode": "twin_ready",
+      "twin_buildable": true,
+      "board": "esp32-s3-devkitc-1-n16r8",
+      "counts": { "components": 24, "nets": 47, "named_nets": 15 },
+      "mapping_counts": { "mapped": 23, "dropped": 0, "ignored": 1 },
+      "selected_mapping": {
+        "U3": { "value": "ESP32-S3-WROOM-1-N16R8", "status": "mapped", "catalog_type": "esp32-s3-devkitc-1" },
+        "U4": { "value": "TMP117AIDRVR", "status": "mapped", "catalog_type": "tmp117" },
+        "D1": { "value": "Blue (IO48)", "status": "mapped", "catalog_type": "led" },
+        "R4": { "value": "1k", "status": "mapped", "catalog_type": "resistor" },
+        "R6": { "value": "10k", "status": "mapped", "catalog_type": "resistor" },
+        "R7": { "value": "4.7k", "status": "mapped", "catalog_type": "resistor" },
+        "R8": { "value": "4.7k", "status": "mapped", "catalog_type": "resistor" }
+      },
+      "named_nets": {
+        "I2C_SCL": ["R8.2", "U3.17", "U4.1"],
+        "I2C_SDA": ["R7.2", "U3.12", "U4.6"],
+        "SNS_INT": ["R6.2", "U3.7", "U4.3"],
+        "IO48": ["R4.1", "U3.25"],
+        "D1_LED_A": ["D1.2", "R4.2"]
+      }
+    }
+  },
+  "flex_handoff": {
+    "library_asset_id": "pcb:github-heypcb-esp32-sensors-1--boards-tmp117",
+    "library_owner": "unified Asset Library lane",
+    "flex_owner": "LabWired Core generic portable runtime and traces",
+    "manifest": "system.yaml",
+    "firmware": "firmware.wasm",
+    "bus": {
+      "name": "sensor_i2c",
+      "model_id": "source-u4-tmp117",
+      "component_ref": "U4",
+      "type": "tmp117",
+      "address": "0x48",
+      "frequency_hz": 100000,
+      "source_nets": ["I2C_SCL", "I2C_SDA"],
+      "mcu_endpoints": { "sda": "U3.GPIO8", "scl": "U3.GPIO9" }
+    },
+    "ports": {
+      "ambient_c": "environment.temperature -> U4 input temperature",
+      "user_led_drive": "source.U3.GPIO48",
+      "user_led_state": "source.D1.logic_state"
+    },
+    "boundaries": {
+      "imported_projection_is_not_a_firmware_run": true,
+      "selected_runtime": "flex_portable_wasm",
+      "target_cpu_emulated": false,
+      "original_board_firmware_found": false,
+      "original_target_firmware_executed": false,
+      "saved_labwired_project_created": false,
+      "public_library_launch_evidence": "not_exercised_by_this_core_fixture",
+      "detailed_target_alternative": {
+        "id": "esp32-s3-devkitc-1-n16r8",
+        "available": true,
+        "simulator_runnable": true,
+        "selected_for_this_run": false
+      }
+    }
+  }
+}

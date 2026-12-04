@@ -731,7 +731,7 @@ board_io: []
     }
 
     fn servo_angle(bus: &SystemBus) -> f32 {
-        let servos: Vec<&crate::peripherals::components::servo::Servo> =
+        let servos: Vec<&crate::peripherals::components::declarative_pwm_servo::Servo> =
             bus.observed_of().collect();
         assert_eq!(servos.len(), 1);
         servos[0].angle_degrees()
@@ -784,7 +784,7 @@ board_io: []
     }
 
     fn classic_servo_angles(bus: &SystemBus) -> Vec<(String, f32)> {
-        bus.observed_of::<crate::peripherals::components::servo::Servo>()
+        bus.observed_of::<crate::peripherals::components::declarative_pwm_servo::Servo>()
             .map(|s| (s.id().to_string(), s.angle_degrees()))
             .collect()
     }

@@ -1,0 +1,41 @@
+# Apollo4 Plus EVB generic mixed-signal deck.
+# ADCSE2 / GPIO17 receives the Beta NTC divider; ADCSE3 / GPIO16 receives the
+# Shockley diode load line. Both 1 V supplies stay below the fixed 1.19 V ADC
+# reference. These are generic device models; the board appears only in the
+# `board.analog` routes.
+name: "apollo4p-evb-analog"
+chip: "../../configs/chips/amap42kp.yaml"
+external_devices: []
+board_io: []
+cosim_models:
+  - id: "ntc_divider"
+    adapter: "analog"
+    step_ns: 1000
+    inputs:
+      temperature: "ui.ntc.temperature_c"
+    outputs:
+      v_sense: "board.analog.gpio17_volts"
+    config:
+      netlist_text: |
+        Vcc vcc 0 dc 1.0
+        Rntc vcc sense 10k beta=3950 tnom=25 temp=25
+        Rpull sense 0 10k
+      probes:
+        v_sense: "v(sense)"
+      sources:
+        temperature: "Rntc"
+      vdd: 1.0
+  - id: "diode_load_line"
+    adapter: "analog"
+    step_ns: 1000
+    outputs:
+      v_diode: "board.analog.gpio16_volts"
+    config:
+      netlist_text: |
+        Vcc supply 0 dc 1.0
+        Rlim supply sense 1k
+        D1 sense 0 DREF
+        .model DREF D(IS=2.52n N=1.752 RS=0.568)
+      probes:
+        v_diode: "v(sense)"
+      vdd: 1.0

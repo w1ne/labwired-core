@@ -661,13 +661,20 @@ macro_rules! esp_i2c_family_suite {
         $(
             // ── Headline test: an attached I2cDevice round-trips a
             //    write-then-read transaction driven exactly as this chip's
-            //    firmware would. Uses the Bmp280 register-pointer device.
+            //    firmware would. Uses the declarative BMP280 register-pointer
+            //    device (`configs/devices/bmp280.yaml`).
             #[test]
             fn $bmp280_test() {
-                use crate::peripherals::components::Bmp280;
                 let mut p = <$ctrl>::new();
                 // Default address 0x76.
-                p.push_slave(Box::new(Bmp280::new(0x76)));
+                p.push_slave(Box::new(
+                    crate::peripherals::components::GenericI2cDevice::from_yaml(
+                        labwired_config::embedded_device_yaml("bmp280")
+                            .expect("bmp280 descriptor is embedded"),
+                        0x76,
+                    )
+                    .expect("bmp280.yaml builds"),
+                ));
 
                 // Canonical register-pointer read: set pointer to 0xD0
                 // (chip-id), then repeated-start and read one byte. CHIP_ID

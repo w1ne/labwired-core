@@ -272,6 +272,7 @@ jobs:
           - id: renesas-ck_ra6m5
             crate: firmware-renesas-ck-ra6m5-smoke
             target: thumbv8m.main-none-eabi
+            target_features: fp-armv8
             script: examples/renode-onboarding/renesas-ck_ra6m5-smoke.yaml
             system: configs/systems/onboarding/renesas-ck_ra6m5.yaml
           # S32K388 runs the S32K388EVB smoke image against the narrowed
@@ -352,6 +353,7 @@ jobs:
           - id: renesas-ek_ra8m1
             crate: firmware-ek-ra8m1-smoke
             target: thumbv8m.main-none-eabi
+            target_features: fp-armv8
             script: examples/renode-onboarding/renesas-ek_ra8m1-smoke.yaml
             system: configs/systems/onboarding/renesas-ek_ra8m1.yaml
           # Tier-1 EK-RA8M1 / EK-RA6M5 systems: SVD-derived R_MSTP register
@@ -619,7 +621,7 @@ jobs:
           # imported memory plus the modeled USART0 path exercised here.
           - id: efm32jg1
             crate: firmware-efm32jg1-smoke
-            target: thumbv6m-none-eabi
+            target: thumbv7m-none-eabi
             script: examples/renode-onboarding/efm32jg1-smoke.yaml
             system: configs/systems/onboarding/efm32jg1.yaml
           # JG12 retains its imported memory map and only the modeled USART0
@@ -770,19 +772,19 @@ jobs:
             system: configs/systems/onboarding/efr32xg22.yaml
           # G890 is bounded to its Cortex-M3 memory map and model-backed USART0.
           - id: efm32g890
-            crate: firmware-efm32g842-smoke
+            crate: firmware-efm32g890-smoke
             target: thumbv7m-none-eabi
             script: examples/renode-onboarding/efm32g890-smoke.yaml
             system: configs/systems/onboarding/efm32g890.yaml
           # GG942 keeps its accurate Cortex-M3 memory map and modeled USART0.
           - id: efm32gg942
-            crate: firmware-efm32g842-smoke
+            crate: firmware-efm32gg942-smoke
             target: thumbv7m-none-eabi
             script: examples/renode-onboarding/efm32gg942-smoke.yaml
             system: configs/systems/onboarding/efm32gg942.yaml
           # GG995 is bounded to its accurate Cortex-M3 memory map and modeled USART0.
           - id: efm32gg995
-            crate: firmware-efm32g842-smoke
+            crate: firmware-efm32gg995-smoke
             target: thumbv7m-none-eabi
             script: examples/renode-onboarding/efm32gg995-smoke.yaml
             system: configs/systems/onboarding/efm32gg995.yaml
@@ -944,6 +946,33 @@ jobs:
             prebuilt_firmware: tests/fixtures/avr/attiny4313-io-smoke.elf
             script: examples/renode-onboarding/simavr-attiny4313-smoke.yaml
             system: configs/systems/onboarding/simavr-attiny4313.yaml
+          # Scoreboard targets measured by scripts/run_renode_onboarding_inventory.py
+          # that had no nightly cell; build keys mirror SMOKE_MAPPINGS.
+          - id: at91rm9200
+            prebuilt_firmware: tests/fixtures/at91rm9200-dbgu-smoke.elf
+            cli_features: qemu-arm
+            cli_profile: native-system
+            script: examples/renode-onboarding/at91rm9200-dbgu-smoke.yaml
+            system: configs/systems/onboarding/at91rm9200.yaml
+          - id: efr32mg13
+            crate: firmware-efr32mg13-smoke
+            target: thumbv7em-none-eabi
+            script: examples/renode-onboarding/efr32mg13-smoke.yaml
+            system: configs/systems/onboarding/efr32mg13.yaml
+          - id: litex_vexriscv_linux
+            crate: firmware-litex-vexriscv-linux-smoke
+            target: riscv32im-unknown-none-elf
+            script: examples/renode-onboarding/litex_vexriscv_linux-smoke.yaml
+            system: configs/systems/onboarding/litex_vexriscv_linux.yaml
+          - id: murax_vexriscv_verilated_uart
+            crate: firmware-murax-vexriscv-smoke
+            target: riscv32im-unknown-none-elf
+            script: examples/renode-onboarding/murax_vexriscv_verilated_uart-smoke.yaml
+            system: configs/systems/onboarding/murax_vexriscv_verilated_uart.yaml
+          - id: xtensa-sample-controller
+            prebuilt_firmware: tests/fixtures/xtensa-sample-controller-cpu-smoke.elf
+            script: examples/renode-onboarding/xtensa-sample-controller-cpu-smoke.yaml
+            system: configs/systems/onboarding/xtensa-sample-controller.yaml
     steps:
       - uses: actions/checkout@v4
 
@@ -1175,24 +1204,25 @@ jobs:
           - id: stm32f4_discovery-kit
             crate: firmware-f4-discovery-smoke
             target: thumbv7em-none-eabi
-            features: stm32f4-adc-scan
+            features: stm32f4-adc-scan,stm32f4-adc-injected
             script: examples/renode-onboarding/stm32f4_discovery-kit-smoke.yaml
             system: configs/systems/onboarding/stm32f4_discovery-kit.yaml
           - id: stm32f746
-            crate: firmware-stm32f746-demo
+            crate: firmware-stm32f746-smoke
             target: thumbv7em-none-eabi
             script: examples/renode-onboarding/stm32f746-smoke.yaml
             system: configs/systems/onboarding/stm32f746.yaml
           # The shared F7 bare-register smoke exercises this imported F777
           # profile's modeled RCC, GPIOI, and USART1 blocks.
           - id: stm32f777
-            crate: firmware-stm32f746-demo
+            crate: firmware-stm32f767-smoke
             target: thumbv7em-none-eabi
             script: examples/renode-onboarding/stm32f777-smoke.yaml
             system: configs/systems/onboarding/stm32f777.yaml
           - id: stm32f401cdu6-blackpill
             crate: firmware-f401cdu6-blackpill-demo
-            target: thumbv7em-none-eabi
+            target: thumbv7em-none-eabihf
+            target_features: vfp4
             script: examples/renode-onboarding/stm32f401cdu6-blackpill-smoke.yaml
             system: configs/systems/onboarding/stm32f401cdu6-blackpill.yaml
           - id: stm32l552
@@ -1218,7 +1248,8 @@ jobs:
           # USART3, and the memory used by the shared H7 register smoke.
           - id: stm32h743
             crate: firmware-stm32h743-smoke
-            target: thumbv7em-none-eabi
+            target: thumbv7em-none-eabihf
+            features: stm32h743-exception-frame,stm32h743-tim2,stm32h743-adc1
             script: examples/renode-onboarding/stm32h743-smoke.yaml
             system: configs/systems/onboarding/stm32h743.yaml
           # The generic H7 import now uses the sourced Cortex-M7 memory map and
@@ -1226,6 +1257,7 @@ jobs:
           - id: stm32h7
             crate: firmware-stm32h743-smoke
             target: thumbv7em-none-eabi
+            features: stm32h743-tim2,stm32h743-adc1
             script: examples/renode-onboarding/stm32h7-smoke.yaml
             system: configs/systems/onboarding/stm32h7.yaml
           # The H753 descriptor keeps the modeled H7 RCC, GPIOA/B/D, USART3,
@@ -1256,13 +1288,14 @@ jobs:
           # The smoke also asserts its imported GreenLED attachment at GPIOB.0.
           - id: nucleo_h753zi
             crate: firmware-stm32h743-smoke
-            target: thumbv7em-none-eabi
+            target: thumbv7em-none-eabihf
+            features: nucleo-h753zi-usart3-irq,stm32h743-exception-frame
             script: examples/renode-onboarding/nucleo_h753zi-smoke.yaml
             system: configs/systems/onboarding/nucleo_h753zi.yaml
           # The STM32F746G Discovery fixture is limited to the imported
           # Cortex-M7, bounded memory, RCC, GPIOI, and USART1 smoke surface.
           - id: stm32f7_discovery-bb
-            crate: firmware-stm32f746-demo
+            crate: firmware-stm32f746g-disco-smoke
             target: thumbv7em-none-eabi
             script: examples/renode-onboarding/stm32f7_discovery-bb-smoke.yaml
             system: configs/systems/onboarding/stm32f7_discovery-bb.yaml
@@ -1316,6 +1349,7 @@ jobs:
           - id: stm32f412
             crate: firmware-stm32f429-smoke
             target: thumbv7em-none-eabi
+            features: stm32f412-adc1,stm32f412-adc-scan
             script: examples/renode-onboarding/stm32f412-smoke.yaml
             system: configs/systems/onboarding/stm32f412.yaml
           - id: nrf52840
@@ -1357,21 +1391,24 @@ jobs:
             script: examples/renode-onboarding/nuvoton_npcx9m6fb_evb-smoke.yaml
             system: configs/systems/onboarding/nuvoton_npcx9m6fb_evb.yaml
           - id: nucleo_f767zi
-            crate: firmware-stm32f746-demo
-            target: thumbv7em-none-eabi
+            crate: firmware-stm32f767-smoke
+            target: thumbv7em-none-eabihf
+            features: nucleo-f767zi-m7-fpu
+            target_features: vfp4
             script: examples/renode-onboarding/nucleo_f767zi-smoke.yaml
             system: configs/systems/onboarding/nucleo_f767zi.yaml
           # The imported RT1064 slice includes only the modeled CCM, GPIO2,
           # LPUART6 and DTCM windows exercised by the M7 fixture.
           - id: imxrt1064
-            crate: firmware-imxrt1064-demo
+            crate: firmware-imxrt1064-smoke
             target: thumbv7em-none-eabi
+            features: onboarding-adc
             script: examples/renode-onboarding/imxrt1064-smoke.yaml
             system: configs/systems/onboarding/imxrt1064.yaml
           # The imported EVK profile exposes the same modeled DTCM, CCM,
           # GPIO2, and LPUART6 execution surface as the RT1064 smoke.
           - id: mimxrt1064_evk
-            crate: firmware-imxrt1064-demo
+            crate: firmware-imxrt1064-smoke
             target: thumbv7em-none-eabi
             script: examples/renode-onboarding/mimxrt1064_evk-smoke.yaml
             system: configs/systems/onboarding/mimxrt1064_evk.yaml
@@ -1415,7 +1452,7 @@ jobs:
           # imported ROM/SRAM windows; LiteX peripherals and reset are omitted.
           - id: crosslink-nx-evn
             crate: firmware-andes-ae350-n25-smoke
-            features: crosslink-nx-evn
+            features: crosslink-litex
             target: riscv32im-unknown-none-elf
             script: examples/renode-onboarding/crosslink-nx-evn-smoke.yaml
             system: configs/systems/onboarding/crosslink-nx-evn.yaml
@@ -1675,6 +1712,7 @@ jobs:
           - id: andes_ae350_n25
             crate: firmware-andes-ae350-n25-smoke
             target: riscv32im-unknown-none-elf
+            features: ae350-uart
             script: examples/renode-onboarding/andes_ae350_n25-smoke.yaml
             system: configs/systems/onboarding/andes_ae350_n25.yaml
           # ET171 is narrowed to the generic RV32IM and Renode-mapped SRAM;
@@ -1682,6 +1720,7 @@ jobs:
           - id: egis_et171
             crate: firmware-andes-ae350-n25-smoke
             target: riscv32im-unknown-none-elf
+            features: et171-uart
             script: examples/renode-onboarding/egis_et171-smoke.yaml
             system: configs/systems/onboarding/egis_et171.yaml
           # Tock VeeR EL2 is narrowed to generic RV32IMC execution and the
@@ -1696,6 +1735,7 @@ jobs:
           - id: fomu
             crate: firmware-fomu-smoke
             target: riscv32im-unknown-none-elf
+            features: timer0
             script: examples/renode-onboarding/fomu-smoke.yaml
             system: configs/systems/onboarding/fomu.yaml
           # The iCE40 MDP imports the same Fomu VexRiscv CPU profile. Limit it
@@ -1704,6 +1744,7 @@ jobs:
           - id: ice40up5k-mdp-evn
             crate: firmware-fomu-smoke
             target: riscv32im-unknown-none-elf
+            features: timer0
             script: examples/renode-onboarding/ice40up5k-mdp-evn-smoke.yaml
             system: configs/systems/onboarding/ice40up5k-mdp-evn.yaml
           # Run the committed MSS GPIO firmware against the exact imported
@@ -1903,6 +1944,28 @@ jobs:
             script: examples/arduino-nano-blinky/io-smoke.yaml
             system: configs/systems/arduino-nano.yaml
             firmware_build_script: examples/arduino-nano-blinky/build-firmware.sh
+          # Scoreboard targets measured by scripts/run_renode_onboarding_inventory.py
+          # that had no nightly cell; build keys mirror SMOKE_MAPPINGS.
+          - id: msp430f2619
+            prebuilt_firmware: tests/fixtures/msp430f2619-uart-smoke.elf
+            script: examples/renode-onboarding/msp430f2619-uart-smoke.yaml
+            system: configs/systems/onboarding/msp430f2619.yaml
+          - id: mspsim-msp430f149
+            prebuilt_firmware: tests/fixtures/msp430f149-uart-smoke.elf
+            script: examples/renode-onboarding/msp430f149-uart-smoke.yaml
+            system: configs/systems/onboarding/mspsim-msp430f149.yaml
+          - id: mspsim-msp430f1611
+            prebuilt_firmware: tests/fixtures/msp430f1611-uart-smoke.elf
+            script: examples/renode-onboarding/msp430f1611-uart-smoke.yaml
+            system: configs/systems/onboarding/mspsim-msp430f1611.yaml
+          - id: mspsim-msp430f2617
+            prebuilt_firmware: tests/fixtures/msp430f2617-uart-smoke.elf
+            script: examples/renode-onboarding/msp430f2617-uart-smoke.yaml
+            system: configs/systems/onboarding/mspsim-msp430f2617.yaml
+          - id: mspsim-msp430f5437
+            prebuilt_firmware: tests/fixtures/msp430f5437-uart-smoke.elf
+            script: examples/renode-onboarding/msp430f5437-uart-smoke.yaml
+            system: configs/systems/onboarding/mspsim-msp430f5437.yaml
 
     steps:
       - uses: actions/checkout@v4

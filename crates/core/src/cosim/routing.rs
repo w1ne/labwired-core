@@ -763,13 +763,12 @@ enum ReadBinding {
 /// A resolved store → machine sink.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum WriteBinding {
-    /// `(IDR address, bit)` driven through `SystemBus::drive_input_bit` — the
-    /// same seam a `board_io` button and a sensor status line come through.
+    /// Physical input pad driven through the same seam as `board_io` buttons.
     /// `level` is the pad's Schmitt state: what it read last, which a voltage
     /// between VIL and VIH keeps. Low until a model says otherwise.
     PadInput {
-        addr: u64,
-        bit: u8,
+        peripheral: usize,
+        pad: u8,
         level: bool,
     },
     /// An ADC channel seeded through `SystemBus::seed_adc_channel`, on the
@@ -1058,7 +1057,7 @@ impl SignalRouter {
                 direction_binding(owner.dev.as_ref(), peripheral, pad_number, path, pad)
             }
             SignalPath::GpioInput { pad } => {
-                let (peripheral, bit) = resolve_pad_owner_idr(bus, pad, path)?;
+                let (peripheral, bit) = resolve_pad_number(bus, pad, path)?;
                 Ok(ReadBinding::Input { peripheral, bit })
             }
             SignalPath::GpioPad { pad } => {
@@ -1124,15 +1123,10 @@ impl SignalRouter {
     ) -> Result<WriteBinding, RoutingError> {
         match parsed {
             SignalPath::GpioInput { pad } => {
-                let (addr, bit) = SystemBus::resolve_pin_idr(bus, pad).ok_or_else(|| {
-                    RoutingError::UnknownPad {
-                        path: path.to_string(),
-                        pad: pad.clone(),
-                    }
-                })?;
+                let (peripheral, pad) = resolve_pad_number(bus, pad, path)?;
                 Ok(WriteBinding::PadInput {
-                    addr,
-                    bit,
+                    peripheral,
+                    pad,
                     level: false,
                 })
             }
@@ -1303,7 +1297,6 @@ impl SignalRouter {
         let Some(index) = bus.find_peripheral_index_by_name(peripheral) else {
             return false;
         };
-        let owner = &bus.peripherals[index];
         self.reads.iter().any(|(_, binding)| match *binding {
             ReadBinding::PadLevel { peripheral, pad }
             | ReadBinding::PadVolts { peripheral, pad }
@@ -1314,11 +1307,9 @@ impl SignalRouter {
             }
             ReadBinding::MotorBackEmf { .. } | ReadBinding::MotorPhaseBackEmf { .. } => false,
         }) || self.writes.iter().any(|(_, binding)| match *binding {
-            WriteBinding::PadInput { addr, bit, .. } => {
-                addr >= owner.base
-                    && addr < owner.base + owner.size
-                    && pad_number(owner.dev.as_ref(), addr - owner.base, bit) == pin
-            }
+            WriteBinding::PadInput {
+                peripheral, pad, ..
+            } => peripheral == index && pad == pin,
             _ => false,
         })
     }
@@ -1450,7 +1441,11 @@ impl SignalRouter {
             };
             match binding {
                 WriteBinding::DeviceSupply { .. } => {} // Published in the atomic batch above.
-                WriteBinding::PadInput { addr, bit, level } => {
+                WriteBinding::PadInput {
+                    peripheral,
+                    pad,
+                    level,
+                } => {
                     let next = match value {
                         CosimSignalValue::F64(volts) => {
                             match InputThresholds::next_level_for_bus(bus, *level, *volts) {
@@ -1476,7 +1471,7 @@ impl SignalRouter {
                         },
                     };
                     *level = next;
-                    if !bus.drive_input_bit(*addr, *bit, next) {
+                    if !bus.set_peripheral_gpio_input(*peripheral, *pad, next) {
                         errors.push(RoutingError::DriveRejected { path: path.clone() });
                     }
                 }
@@ -1799,11 +1794,14 @@ fn signal_as_f64(value: &CosimSignalValue) -> Option<f64> {
 /// Resolve a pad label to `(owning peripheral index, pad number)`, the shape
 /// the live-pad probe and own-drive queries take.
 fn resolve_pad_number(bus: &SystemBus, pad: &str, path: &str) -> Result<(usize, u8), RoutingError> {
-    let (addr, bit) =
-        SystemBus::resolve_pin_idr(bus, pad).ok_or_else(|| RoutingError::UnknownPad {
-            path: path.to_string(),
-            pad: pad.to_string(),
-        })?;
+    let Some((addr, bit)) = SystemBus::resolve_pin_idr(bus, pad) else {
+        return bus
+            .resolve_named_pad(pad)
+            .ok_or_else(|| RoutingError::UnknownPad {
+                path: path.to_string(),
+                pad: pad.to_string(),
+            });
+    };
     let idx = bus
         .find_peripheral_index(addr)
         .ok_or_else(|| RoutingError::UnknownGpio {
@@ -1889,27 +1887,6 @@ fn direction_binding(
         peripheral,
         pad: pad_number,
     })
-}
-
-/// [`resolve_pad_owner_odr`]'s input-register twin.
-fn resolve_pad_owner_idr(
-    bus: &SystemBus,
-    pad: &str,
-    path: &str,
-) -> Result<(usize, u8), RoutingError> {
-    let (addr, bit) =
-        SystemBus::resolve_pin_idr(bus, pad).ok_or_else(|| RoutingError::UnknownPad {
-            path: path.to_string(),
-            pad: pad.to_string(),
-        })?;
-    let idx = bus
-        .find_peripheral_index(addr)
-        .ok_or_else(|| RoutingError::UnknownGpio {
-            path: path.to_string(),
-            pad: pad.to_string(),
-        })?;
-    let owner = &bus.peripherals[idx];
-    Ok((idx, pad_number(owner.dev.as_ref(), addr - owner.base, bit)))
 }
 
 /// A co-simulation bound to one machine: the runner, the pin routing, the

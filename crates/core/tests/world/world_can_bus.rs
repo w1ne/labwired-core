@@ -8,7 +8,12 @@ const RCC_APB1HENR: u64 = 0x0A0;
 const FDCAN_BASE: u64 = 0x4000_A400;
 const FDCAN_RAM: u64 = 0x800;
 const FDCAN_CCCR: u64 = 0x018;
+const FDCAN_DBTP: u64 = 0x00C;
 const FDCAN_TXBAR: u64 = 0x0CC;
+const FDCAN_TXBRP: u64 = 0x0C8;
+const FDCAN_TXBTO: u64 = 0x0D4;
+const CCCR_FDOE: u32 = 1 << 8;
+const CCCR_BRSE: u32 = 1 << 9;
 
 fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -297,6 +302,106 @@ fn manifest_can_bus_routes_a_known_fdcan_frame_without_sender_echo() {
         vec![(0x321, 0xA5)],
         "the distinct manifest-connected node receives exactly one frame"
     );
+}
+
+#[test]
+fn classic_fdcan_large_dlc_reports_and_delivers_only_eight_bytes() {
+    let mut world = World::from_manifest(
+        quiet_can_environment(can_bus(&["tester", "ecu"], Some("fdcan1"))),
+        &repo_root(),
+    )
+    .unwrap();
+    for id in ["tester", "ecu"] {
+        start_fdcan(world.machines.get_mut(id).unwrap().as_mut());
+    }
+    let sender = world.machines.get_mut("tester").unwrap().as_mut();
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x278, 0x321 << 18);
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x27C, 15 << 16);
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x280, 0x0403_0201);
+    write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x284, 0x0807_0605);
+    write_u32(sender, FDCAN_BASE + FDCAN_TXBAR, 1);
+    run_world(&mut world);
+    let bus = &world.can_bus_reports()[0];
+    let frame = &bus.frames[0];
+    assert_eq!(
+        frame.result,
+        labwired_core::network::timed_can::CanTxOutcome::Ok
+    );
+    assert!(!frame.fd);
+    assert_eq!(frame.dlc, 8);
+    assert_eq!(frame.data, "0102030405060708");
+    assert_eq!(received(&world, "ecu"), vec![(0x321, 1)]);
+}
+
+#[test]
+fn real_fdcan_configuration_never_certifies_unsupported_fd_requests() {
+    // Exercise sender and receiver FDOE, BRSE, and both matching and
+    // mismatching data-phase timing through the real H563 register path.
+    for (sender_mode, receiver_mode, sender_dbtp, receiver_dbtp, brs) in [
+        (0, CCCR_FDOE, 0x0a33, 0x0a33, false),
+        (CCCR_FDOE, 0, 0x0a33, 0x0a33, false),
+        (CCCR_FDOE, CCCR_FDOE, 0x0a33, 0x0a33, false),
+        (CCCR_FDOE, CCCR_FDOE, 0x0a33, 0x0a33, true),
+        (
+            CCCR_FDOE | CCCR_BRSE,
+            CCCR_FDOE | CCCR_BRSE,
+            0x0a33,
+            0x0522,
+            true,
+        ),
+        (
+            CCCR_FDOE | CCCR_BRSE,
+            CCCR_FDOE | CCCR_BRSE,
+            0x0a33,
+            0x0a33,
+            true,
+        ),
+    ] {
+        let mut world = World::from_manifest(
+            quiet_can_environment(can_bus(&["tester", "ecu"], Some("fdcan1"))),
+            &repo_root(),
+        )
+        .unwrap();
+        for (id, mode, dbtp) in [
+            ("tester", sender_mode, sender_dbtp),
+            ("ecu", receiver_mode, receiver_dbtp),
+        ] {
+            let m = world.machines.get_mut(id).unwrap().as_mut();
+            write_u32(m, RCC_BASE + RCC_APB1HENR, 1 << 9);
+            write_u32(m, FDCAN_BASE + FDCAN_CCCR, 3);
+            write_u32(m, FDCAN_BASE + FDCAN_DBTP, dbtp);
+            assert_eq!(read_u32(m, FDCAN_BASE + FDCAN_DBTP), dbtp);
+            write_u32(m, FDCAN_BASE + FDCAN_CCCR, mode);
+            assert_eq!(
+                read_u32(m, FDCAN_BASE + FDCAN_CCCR) & (CCCR_FDOE | CCCR_BRSE),
+                mode
+            );
+        }
+        let sender = world.machines.get_mut("tester").unwrap().as_mut();
+        write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x278, 0x321 << 18);
+        write_u32(
+            sender,
+            FDCAN_BASE + FDCAN_RAM + 0x27C,
+            (1 << 16) | (1 << 21) | (u32::from(brs) << 20),
+        );
+        write_u32(sender, FDCAN_BASE + FDCAN_RAM + 0x280, 0xA5);
+        write_u32(sender, FDCAN_BASE + FDCAN_TXBAR, 1);
+        run_world(&mut world);
+
+        let bus = &world.can_bus_reports()[0];
+        assert!(bus.halted_on_unsupported_fd);
+        assert_eq!(bus.totals.ok, 0);
+        assert_eq!(bus.totals.unsupported, 1);
+        assert_eq!(
+            bus.frames[0].result,
+            labwired_core::network::timed_can::CanTxOutcome::Unsupported
+        );
+        assert_eq!(bus.frames[0].brs, brs);
+        assert!(received(&world, "ecu").is_empty());
+        let sender = world.machines.get("tester").unwrap();
+        assert_eq!(read_u32(sender.as_ref(), FDCAN_BASE + FDCAN_TXBRP) & 1, 1);
+        assert_eq!(read_u32(sender.as_ref(), FDCAN_BASE + FDCAN_TXBTO) & 1, 0);
+    }
 }
 
 #[test]

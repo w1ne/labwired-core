@@ -1,0 +1,42 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/h735-telematics-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/rc-oscilloscope-lab/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52832/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52840/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/rp2040/Cargo.toml
+workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
+   Compiling labwired-config v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/config)
+   Compiling labwired-core v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/core)
+   Compiling svd-ingestor v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/svd-ingestor)
+   Compiling labwired-loader v0.26.0 (/data/worktrees/legacy-migrated/labwired-renode/crates/loader)
+    Finished `test` profile [optimized] target(s) in 1m 42s
+     Running tests/gates/main.rs (/data/cargo-pool/labwired-core/lanes/renode/debug/deps/gates-25f2a0bbd4d72ef1)
+
+running 1 test
+BUS_VIOLATION write_u8 addr=0x5002A5B8 val=0x00
+
+thread 'firmware_survival::test_nrf5340_zephyr_survival' (1046468) panicked at crates/core/tests/gates/firmware_survival.rs:2181:5:
+Board 'nrf5340_zephyr': UART output did not contain expected bytes.
+Expected (escaped): "Hello World! nrf5340dk/nrf5340/cpuapp"
+Actual   (escaped): ""
+Actual   (utf8):
+
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test firmware_survival::test_nrf5340_zephyr_survival ... FAILED
+
+failures:
+
+failures:
+    firmware_survival::test_nrf5340_zephyr_survival
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 163 filtered out; finished in 0.54s
+
+error: test failed, to rerun pass `-p labwired-core --test gates`

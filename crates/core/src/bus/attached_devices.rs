@@ -67,10 +67,10 @@ impl SystemBus {
     /// legacy synchronization path assumes it enabled for compatibility.
     pub fn modeled_servo_source_status(
         &self,
-        servo: &crate::peripherals::components::servo::Servo,
-    ) -> crate::peripherals::components::servo::ModeledServoSourceStatus {
+        servo: &crate::peripherals::components::declarative_pwm_servo::Servo,
+    ) -> crate::peripherals::components::declarative_pwm_servo::ModeledServoSourceStatus {
         use crate::bus::DevicePins;
-        use crate::peripherals::components::servo::ModeledServoSourceStatus as Status;
+        use crate::peripherals::components::declarative_pwm_servo::ModeledServoSourceStatus as Status;
         use crate::peripherals::gpio::GpioMode;
         let (Some((address, channel)), Some(bus_name), Some((gpio, pin))) = (
             servo.source(),
@@ -164,7 +164,9 @@ impl SystemBus {
     /// pulse the firmware last wrote there. Cheap; call before reading servo
     /// state. An absent or unknown pulse leaves the servo where it was.
     pub fn sync_pwm_sourced_servos(&self) {
-        for servo in self.observed_of::<crate::peripherals::components::servo::Servo>() {
+        for servo in
+            self.observed_of::<crate::peripherals::components::declarative_pwm_servo::Servo>()
+        {
             if let (Some((address, channel)), Some(bus_name)) =
                 (servo.source(), self.declared_connection(servo.id()))
             {

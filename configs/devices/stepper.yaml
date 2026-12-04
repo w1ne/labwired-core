@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+type: stepper
+metadata:
+  label: Stepper motor
+  summary: GPIO coil or step and direction motor.
+  detail: Counts coil sequence changes or step pulses and reports shaft position. Mechanical dynamics are not modeled.
+  transport: gpio_group
+  category: gpio
+  config_keys:
+    - {name: in1_pin, ty: str, doc: "First coil control pin (coil mode); may also be placed as the IN1 alias."}
+    - {name: in2_pin, ty: str, doc: "Second coil control pin (coil mode); may also be placed as the IN2 alias."}
+    - {name: in3_pin, ty: str, doc: "Third coil control pin (coil mode); may also be placed as the IN3 alias."}
+    - {name: in4_pin, ty: str, doc: "Fourth coil control pin (coil mode); may also be placed as the IN4 alias."}
+    - {name: step_pin, ty: str, doc: "Step pulse pin (step_dir mode); may also be placed as the STEP alias."}
+    - {name: dir_pin, ty: str, doc: "Direction pin (step_dir mode); may also be placed as the DIR alias."}
+    - {name: en_pin, ty: str, doc: "Optional enable pin (step_dir mode); may also be placed as the EN alias."}
+    - {name: mode, ty: str, doc: "Winding family: 'coil' for a four-coil unipolar motor or 'step_dir' for a step/direction driver. Takes precedence over the family implied by the wired pins. When omitted the device alias decides first (a4988, drv8825, tmc2209 and nema17 are step_dir; uln2003 and stepper-28byj48 are coil); only an unaliased placement infers from the pins, where any of in1_pin..in4_pin selects coil, step_pin or dir_pin selects step_dir, en_pin never counts, and wiring both families or neither is an error."}
+    - {name: initial_steps, ty: int, doc: "Initial step position; coil mode always starts at zero."}
+    - {name: min_steps, ty: int, doc: "Optional lower travel stop (step_dir mode)."}
+    - {name: max_steps, ty: int, doc: "Optional upper travel stop (step_dir mode)."}
+    - {name: microsteps, ty: float, doc: "Microsteps per full step (step_dir mode)."}
+    - {name: steps_per_rev, ty: float, doc: "Coil sequence steps per revolution (coil mode)."}
+    - {name: full_steps_per_rev, ty: float, doc: "Full steps per revolution (step_dir mode)."}
+    - {name: enable_active_low, ty: bool, doc: "Enable is active low (step_dir mode)."}
+    - {name: min_limit_pin, ty: str, doc: "Optional lower limit output (step_dir mode); requires min_steps and must resolve to an MCU input."}
+    - {name: max_limit_pin, ty: str, doc: "Optional upper limit output (step_dir mode); requires max_steps and must resolve to an MCU input."}
+    - {name: limit_active_high, ty: bool, doc: "Limit output is active high (step_dir mode); defaults to active low."}
+    - {name: powered, ty: bool, doc: "Whether the motor has power."}
+behavior:
+  primitive: stepper
+  pins: {coil_1: in1_pin, coil_2: in2_pin, coil_3: in3_pin, coil_4: in4_pin, step: step_pin, dir: dir_pin, enable: en_pin}
+  stepper:
+    sequence: half
+    steps_per_rev: 2048
+    full_steps_per_rev: 200
+    microsteps: 1
+    enable_active_low: true
+    initial_steps: 0
+    min_steps: null
+    max_steps: null
+    limit_active_high: false
+emit:
+  connection: gpio
+  config:
+    - {key: in1_pin, from_part_pin: [IN1], required: false}
+    - {key: in2_pin, from_part_pin: [IN2], required: false}
+    - {key: in3_pin, from_part_pin: [IN3], required: false}
+    - {key: in4_pin, from_part_pin: [IN4], required: false}
+    - {key: step_pin, from_part_pin: [STEP], required: false}
+    - {key: dir_pin, from_part_pin: [DIR], required: false}
+    - {key: en_pin, from_part_pin: [EN], required: false}

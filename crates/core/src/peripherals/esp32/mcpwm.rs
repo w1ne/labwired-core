@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn mcpwm_drives_a_bound_servo_to_center() {
-        use crate::peripherals::components::servo::{McpwmServoDriver, Servo};
+        use crate::peripherals::components::declarative_pwm_servo::{McpwmServoDriver, Servo};
         // Bind a servo to MCPWM operator 0, then move it purely by writing
         // MCPWM registers (mcpwm_init + mcpwm_set_duty) — no glue.
         let mut p = Mcpwm::new(Mcpwm::BASE);

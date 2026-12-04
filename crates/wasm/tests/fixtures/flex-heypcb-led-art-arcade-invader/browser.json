@@ -1,0 +1,73 @@
+{
+  "status": "passed",
+  "runtime": "WasmFlexTestRun",
+  "cpu_emulation": false,
+  "source": {
+    "repository": "HeyPCB/led-art",
+    "revision": "b0830dcfa3f71c409e9784fa784b9c6864a6ff12",
+    "asset": "boards/arcade-invader",
+    "license_spdx": "CERN-OHL-S-2.0",
+    "import_receipt_sha256": "e46effc5e8018481d63c4cf4a13b5a1a070a331a5bf33223431e793b12b2d451",
+    "imported_data_path": [
+      "U1.PC6",
+      "R3.1",
+      "R3.2",
+      "D1.DIN"
+    ],
+    "files": {
+      "readme_git_blob": "e904d6eee1e6053f263cb76ee361d636f4056617",
+      "board_json_git_blob": "60a5f2cdcad4b5657c0b440a68b26f16a70e09a4",
+      "schematic_git_blob": "7eb54cb053d8de263c67f29452bb7108e09dfc0f",
+      "pcb_git_blob": "fd0052c8b9af2036b1a31476a9a90b149a72a87d",
+      "license_git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1"
+    }
+  },
+  "native_reference_equality": true,
+  "cases": {
+    "positive": {
+      "status": "pass",
+      "entry_result": 21,
+      "time_ns": 690000,
+      "digital_edges": 1008,
+      "trace_channel": "source.U1.PC6",
+      "trace_port_names": [
+        "led_data"
+      ],
+      "pixels_decoded": 21,
+      "lit_pixels": 2,
+      "frame_bytes": 63
+    },
+    "negative": {
+      "status": "pass",
+      "entry_result": 0,
+      "time_ns": 690000,
+      "digital_edges": 1008,
+      "trace_channel": "source.U1.PC6",
+      "trace_port_names": [
+        "led_data"
+      ],
+      "pixels_decoded": 21,
+      "lit_pixels": 0,
+      "frame_bytes": 63
+    }
+  },
+  "checks": [
+    "portable-test-runner",
+    "source-and-license-pin",
+    "generic-import-handoff",
+    "named-imported-port",
+    "nanosecond-logic-analyzer",
+    "neopixel-frame-decode",
+    "assumptions-and-unsupported-scope",
+    "positive-output",
+    "negative-control"
+  ],
+  "measured_browser_ms": 273.6,
+  "browser": "156.0.8078.79",
+  "browser_driver": "Playwright",
+  "core_commit": "9f291b9f9b1b479300c659dc857c8f1a97b1cd80",
+  "firmware_sha256": "acab7e5facadacbd48ce7f3f577e6a975a2c52f01be787ebc81f6ccd7647ed8d",
+  "firmware_source_sha256": "1f1d50daa645ecf3d75c5b609f894fdcc90e5d23af1b1ee5a3ec93cf97013410",
+  "system_sha256": "54dafe75a805a330fdfe4804b12f0ecc148e7600f3871816e99c376ff784287e",
+  "source_map_sha256": "b291e3e728101aefb554dc2f89c08624f2a5a4f55057c8b483ee5c3fbdd36cf8"
+}

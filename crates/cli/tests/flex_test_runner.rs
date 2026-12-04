@@ -103,6 +103,134 @@ const BRIGHT_ASSERTIONS: &str =
     "  - entry_result: { equals: 2974 }\n  - digital_edges: { port: user_led_state, count: 2 }\n";
 
 #[test]
+fn flex_vcd_keeps_distinct_waveforms_when_port_names_normalize_the_same_way() {
+    let dir = unique_dir("vcd-port-names");
+    let fixture = fixture();
+    for file in ["system.yaml", "test-bright.yaml"] {
+        let source = std::fs::read_to_string(fixture.join(file)).unwrap();
+        std::fs::write(
+            dir.join(file),
+            source
+                .replace("user_led_state", "user_led")
+                .replace("user_led_drive", "user-led"),
+        )
+        .unwrap();
+    }
+    std::fs::copy(fixture.join("firmware.wasm"), dir.join("firmware.wasm")).unwrap();
+
+    let vcd = dir.join("waveform.vcd");
+    let output = run(
+        &dir.join("test-bright.yaml"),
+        &dir,
+        &["--vcd", vcd.to_str().unwrap()],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let file = std::fs::File::open(&vcd).unwrap();
+    let mut parser = vcd::Parser::new(std::io::BufReader::new(file));
+    let header = parser.parse_header().unwrap();
+    let state = header.find_var(&["flex", "user_led"]).unwrap().code;
+    let drive = header
+        .find_var(&["flex", "user_led_2"])
+        .expect("the LED drive needs its own VCD reference")
+        .code;
+    assert_ne!(state, drive);
+    assert!(header
+        .find_scope(&["flex"])
+        .unwrap()
+        .items
+        .contains(&vcd::ScopeItem::Comment(
+            r#"user_led_2 is channel "user-led""#.to_owned()
+        )));
+    assert!(header.find_var(&["analog", "sensor_v_V"]).is_some());
+
+    let mut time_ns = 0;
+    let mut drive_changes = Vec::new();
+    let mut state_changes = Vec::new();
+    for command in parser {
+        match command.unwrap() {
+            vcd::Command::Timestamp(time) => time_ns = time,
+            vcd::Command::ChangeScalar(id, value) if id == drive => {
+                drive_changes.push((time_ns, value));
+            }
+            vcd::Command::ChangeScalar(id, value) if id == state => {
+                state_changes.push((time_ns, value));
+            }
+            _ => {}
+        }
+    }
+    use vcd::Value::{V0, V1};
+    assert_eq!(drive_changes, [(0, V0), (4_000_000, V1), (4_001_000, V0)]);
+    assert_eq!(state_changes, [(0, V0), (4_001_000, V1), (4_002_000, V0)]);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn flex_vcd_keeps_the_quiet_end_of_the_capture() {
+    let fixture = fixtures_root().join("flex-heypcb-pomodoro");
+    for (case, expected_edges) in [("idle", 0), ("pulse", 6)] {
+        let dir = unique_dir(case);
+        let vcd = dir.join("waveform.vcd");
+        let output = run(
+            &fixture.join(format!("test-{case}.yaml")),
+            &dir,
+            &["--vcd", vcd.to_str().unwrap()],
+        );
+        assert!(
+            output.status.success(),
+            "{case}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let result = read_result(&dir);
+        let end_ns = result["time_ns"].as_u64().unwrap();
+        assert_eq!(result["traces"]["digital_edges"], expected_edges);
+        assert_eq!(result["traces"]["analog_samples"], 0);
+
+        let file = std::fs::File::open(&vcd).unwrap();
+        let mut parser = vcd::Parser::new(std::io::BufReader::new(file));
+        let header = parser.parse_header().unwrap();
+        let drive = header.find_var(&["flex", "u1_pd6"]).unwrap().code;
+        let mut time_ns = None;
+        let mut last_drive_ns = None;
+        let mut last_digital_ns = None;
+        for command in parser {
+            match command.unwrap() {
+                vcd::Command::Timestamp(time) => {
+                    assert!(
+                        time_ns.is_none_or(|last| time > last),
+                        "{case}: VCD time did not advance"
+                    );
+                    time_ns = Some(time);
+                }
+                vcd::Command::ChangeScalar(id, _) => {
+                    last_digital_ns = time_ns;
+                    if id == drive {
+                        last_drive_ns = time_ns;
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(last_drive_ns, Some(if case == "idle" { 0 } else { 1000 }));
+        assert!(last_drive_ns.unwrap() < end_ns);
+        assert_eq!(
+            last_digital_ns,
+            Some(if case == "idle" { 0 } else { end_ns })
+        );
+        assert_eq!(
+            time_ns,
+            Some(end_ns),
+            "{case}: VCD ended before the run did"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
 fn committed_scripts_reproduce_the_pinned_native_reference() {
     let fixture = fixture();
     let native = json(&fixture.join("native.json"));
@@ -222,11 +350,78 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
         assert_eq!(result["traces"]["digital_edges"], edges);
         assert_eq!(result["traces"]["analog_samples"], 81);
 
-        // The existing exporters carry the named ports and nanoseconds.
-        let vcd = std::fs::read_to_string(&vcd).expect("digital VCD");
-        assert!(vcd.contains("$timescale 1 ns $end"));
-        assert!(vcd.contains("user_led_state") && vcd.contains("user_led_drive"));
-        assert_eq!(vcd.contains("#4001000"), case == "bright");
+        // The existing exporters carry the named ports and nanoseconds, and
+        // the one VCD holds both instruments: digital edges and the analog
+        // oscilloscope channel under its port name and unit.
+        let vcd_text = std::fs::read_to_string(&vcd).expect("Flex VCD");
+        assert!(vcd_text.contains("$timescale 1 ns $end"));
+        assert!(vcd_text.contains("user_led_state") && vcd_text.contains("user_led_drive"));
+        // Without a drop, every channel keeps the level it had at t=0 and the
+        // file carries no gap comment.
+        assert!(!vcd_text.contains("edges dropped"), "{vcd_text}");
+        assert!(!vcd_text.contains("samples dropped"), "{vcd_text}");
+        let mut parser =
+            vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+        let header = parser.parse_header().unwrap();
+        assert!(header.find_var(&["flex", "user_led_state"]).is_some());
+        assert!(
+            header.find_var(&["analog", "sensor_v_V"]).is_some(),
+            "{case} VCD has no analog oscilloscope channel: {vcd_text}"
+        );
+        let mut time_ns = 0;
+        let mut known_at_zero = 0;
+        let mut digital_change_times = Vec::new();
+        let mut analog_at_zero = 0;
+        let mut analog_changes = 0;
+        for command in parser {
+            match command.unwrap() {
+                vcd::Command::Timestamp(time) => time_ns = time,
+                vcd::Command::ChangeScalar(_, value) if time_ns == 0 => {
+                    assert_ne!(value, vcd::Value::X, "{case} starts unknown at t=0");
+                    known_at_zero += 1;
+                }
+                vcd::Command::ChangeScalar(_, _) => digital_change_times.push(time_ns),
+                vcd::Command::ChangeReal(_, value) => {
+                    analog_changes += 1;
+                    if time_ns == 0 {
+                        analog_at_zero += 1;
+                        assert!(
+                            (value - 1.32).abs() < 1e-6,
+                            "{case} analog operating point: {value}"
+                        );
+                    }
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(time_ns, result["time_ns"].as_u64().unwrap());
+        assert_eq!(known_at_zero, 2, "{case} t=0 initial levels");
+        let expected_times: &[u64] = if case == "bright" {
+            &[4_000_000, 4_001_000, 4_001_000, 4_002_000]
+        } else {
+            &[]
+        };
+        assert_eq!(digital_change_times, expected_times, "{case} digital edges");
+        assert_eq!(
+            analog_at_zero, 1,
+            "{case} VCD seeds the operating point of the oscilloscope channel"
+        );
+        assert_eq!(
+            analog_changes,
+            trace["analog"]["samples"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|sample| sample["values"][0].as_f64().unwrap() as f32)
+                .fold(Vec::<f32>::new(), |mut values, value| {
+                    if values.last() != Some(&value) {
+                        values.push(value);
+                    }
+                    values
+                })
+                .len(),
+            "{case} analog change points"
+        );
         let csv = std::fs::read_to_string(&csv).expect("analog CSV");
         assert_eq!(
             csv.lines().next(),
@@ -234,6 +429,54 @@ fn committed_scripts_reproduce_the_pinned_native_reference() {
             "analog CSV header"
         );
         assert_eq!(csv.lines().count(), 82);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn evidence_export_errors_fail_the_command_and_keep_available_artifacts() {
+    let script = fixture().join("test-bright.yaml");
+    for (blocked, expected_error) in [
+        ("analog.csv", "failed to write analog trace"),
+        ("digital.vcd", "failed to write Flex VCD"),
+        ("flex-trace.json", "failed to write Flex artifact"),
+        ("result.json", "failed to write Flex artifact"),
+        ("junit.xml", "failed to write Flex JUnit"),
+    ] {
+        let dir = unique_dir("evidence-export");
+        std::fs::create_dir(dir.join(blocked)).expect("block one artifact destination");
+        let analog = dir.join("analog.csv");
+        let digital = dir.join("digital.vcd");
+        let output = run(
+            &script,
+            &dir,
+            &[
+                "--analog-trace",
+                analog.to_str().unwrap(),
+                "--vcd",
+                digital.to_str().unwrap(),
+            ],
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(3), "{blocked}: {stderr}");
+        assert!(stderr.contains(expected_error), "{stderr}");
+        assert!(stderr.contains(blocked), "{stderr}");
+        if blocked != "result.json" {
+            let result = read_result(&dir);
+            assert_eq!(result["status"], "pass");
+            assert_eq!(result["entry_result"], 2974);
+        }
+        for path in [
+            "analog.csv",
+            "digital.vcd",
+            "flex-trace.json",
+            "result.json",
+            "junit.xml",
+        ] {
+            if path != blocked {
+                assert!(dir.join(path).is_file(), "missing {path} after {blocked}");
+            }
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }
@@ -1059,7 +1302,8 @@ fn edge_assertions_stay_exact_after_the_logic_capture_overflows() {
         ),
     )
     .expect("write script");
-    let output = run(&script, &dir, &[]);
+    let vcd = dir.join("digital.vcd");
+    let output = run(&script, &dir, &["--vcd", vcd.to_str().unwrap()]);
     assert_eq!(
         output.status.code(),
         Some(1),
@@ -1097,6 +1341,61 @@ fn edge_assertions_stay_exact_after_the_logic_capture_overflows() {
     let trace = json(&dir.join("flex-trace.json"));
     assert_eq!(trace["digital"]["dropped"], dropped);
     assert_eq!(trace["digital"]["edges"].as_array().unwrap().len(), 65_536);
+
+    // Load the exported waveform as a viewer would. A channel with a gap
+    // must stay unknown until a retained edge establishes its level again.
+    let mut parser = vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+    let header = parser.parse_header().unwrap();
+    assert_eq!(header.timescale, Some((1, vcd::TimescaleUnit::NS)));
+    let min0 = header.find_var(&["flex", "min0"]).unwrap().code;
+    let buzz = header.find_var(&["flex", "buzz"]).unwrap().code;
+    let mut time_ns = 0;
+    let mut waveform = Vec::new();
+    let mut chirp = Vec::new();
+    for command in parser {
+        match command.unwrap() {
+            vcd::Command::Timestamp(time) => time_ns = time,
+            vcd::Command::ChangeScalar(id, value) if id == min0 => waveform.push((time_ns, value)),
+            vcd::Command::ChangeScalar(id, value) if id == buzz => chirp.push((time_ns, value)),
+            _ => {}
+        }
+    }
+    assert_eq!(waveform[0], (0, vcd::Value::X));
+    // Every chirp edge of `buzz` fell into the dropped prefix. It has no
+    // retained edge to establish a level, so the whole waveform stays
+    // unknown rather than claiming the buzzer held its t=0 level.
+    assert_eq!(chirp, [(0, vcd::Value::X)]);
+    // The file itself states why the trace starts unknown.
+    let text = std::fs::read_to_string(&vcd).unwrap();
+    assert!(
+        text.contains(&format!("{} edges dropped", dropped)),
+        "{text}"
+    );
+    let min0_channel = trace["digital"]["channels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|channel| {
+            channel["port_names"]
+                .as_array()
+                .unwrap()
+                .contains(&Value::from("min0"))
+        })
+        .unwrap();
+    let retained: Vec<_> = trace["digital"]["edges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|edge| edge["ch"] == min0_channel["id"])
+        .map(|edge| {
+            (
+                edge["time_ns"].as_u64().unwrap(),
+                vcd::Value::from(edge["value"] == 1),
+            )
+        })
+        .collect();
+    assert!(retained[0].0 > 0);
+    assert_eq!(waveform[1..], retained);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1213,13 +1512,11 @@ fn analog_windows_and_crossings_read_every_sample() {
     }
 }
 
-#[test]
-fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
-    // 30,004 thermostat passes of 1,000 ns each: the oscilloscope records
-    // more samples than its 20,000-sample capture holds. The heat arrives at
-    // 2,000 ns and leaves at 15,004,000 ns.
+/// 30,004 thermostat passes of 1,000 ns each: the oscilloscope records more
+/// samples than its 20,000-sample capture holds. The heat arrives at 2,000 ns
+/// and leaves at 15,004,000 ns.
+fn overflow_thermostat_script(dir: &Path) -> PathBuf {
     let fixture = thermostat();
-    let dir = unique_dir("analog-overflow");
     let script = dir.join("overflow.yaml");
     std::fs::write(
         &script,
@@ -1254,6 +1551,13 @@ fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
         ),
     )
     .expect("write script");
+    script
+}
+
+#[test]
+fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
+    let dir = unique_dir("analog-overflow");
+    let script = overflow_thermostat_script(&dir);
     let output = run(&script, &dir, &[]);
     assert_eq!(
         output.status.code(),
@@ -1305,6 +1609,80 @@ fn analog_assertions_stay_exact_after_the_oscilloscope_capture_overflows() {
             [15005000, 1650.0]
         ])
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn vcd_marks_a_dropped_oscilloscope_capture_unknown_before_its_oldest_sample() {
+    let dir = unique_dir("analog-gap-vcd");
+    let script = overflow_thermostat_script(&dir);
+    let vcd = dir.join("merged.vcd");
+    let output = run(&script, &dir, &["--vcd", vcd.to_str().unwrap()]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "the overflowed run still fails its 1 mV negative control: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let trace = json(&dir.join("flex-trace.json"));
+    let samples = trace["analog"]["samples"].as_array().expect("samples");
+    let dropped = trace["analog"]["dropped"].as_u64().expect("dropped");
+    assert!(dropped > 0, "the capture overflowed");
+    let oldest = samples[0]["time_ns"].as_u64().expect("oldest time");
+    assert_eq!(oldest, 10_005_000);
+    let expected: Vec<f64> = samples
+        .iter()
+        .map(|sample| sample["values"][0].as_f64().expect("value"))
+        .fold(Vec::<f64>::new(), |mut values, value| {
+            if values.last() != Some(&value) {
+                values.push(value);
+            }
+            values
+        });
+
+    let text = std::fs::read_to_string(&vcd).expect("Flex VCD");
+    assert!(
+        text.contains(&format!(
+            "{dropped} samples dropped by the oscilloscope capture"
+        )),
+        "the file states its gap: {text}"
+    );
+    let mut parser = vcd::Parser::new(std::io::BufReader::new(std::fs::File::open(&vcd).unwrap()));
+    let header = parser.parse_header().unwrap();
+    assert!(header.find_var(&["flex", "fan_drive"]).is_some());
+    let analog_id = header
+        .find_var(&["analog", "temperature_mv_mV"])
+        .expect("analog channel under its port name and unit")
+        .code;
+    let mut time_ns = 0;
+    let mut changes: Vec<(u64, f64)> = Vec::new();
+    let mut other_real = 0;
+    for command in parser {
+        match command.unwrap() {
+            vcd::Command::Timestamp(time) => time_ns = time,
+            vcd::Command::ChangeReal(id, value) if id == analog_id => {
+                changes.push((time_ns, value))
+            }
+            vcd::Command::ChangeReal(_, _) => other_real += 1,
+            _ => {}
+        }
+    }
+    assert_eq!(other_real, 0, "one oscilloscope channel");
+    assert!(
+        changes.iter().all(|(time, _)| *time > 0),
+        "no analog value is written before the oldest retained sample: {changes:?}"
+    );
+    assert_eq!(changes.first().map(|(time, _)| *time), Some(oldest));
+    let values: Vec<f64> = changes.iter().map(|(_, value)| *value).collect();
+    assert_eq!(values.len(), expected.len());
+    for (written, retained) in values.iter().zip(&expected) {
+        // The ring stores f32; the writer widens the same value to f64.
+        assert!(
+            (written - retained).abs() <= f64::EPSILON,
+            "VCD real {written} vs retained sample {retained}"
+        );
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -1890,7 +2268,9 @@ fn a_seconds_long_run_of_a_microsecond_analog_model_keeps_its_whole_series() {
 fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
     let fixture = fixtures_root().join("flex-heypcb-led-art-arcade-invader");
     let source_map = json(&fixture.join("source-map.json"));
+    let mcp_import = json(&fixture.join("mcp-import.json"));
     let native = json(&fixture.join("native.json"));
+    let browser = json(&fixture.join("browser.json"));
     assert_eq!(source_map["source"]["repository"], "HeyPCB/led-art");
     assert_eq!(
         source_map["source"]["revision"],
@@ -1898,17 +2278,169 @@ fn flex_heypcb_led_art_invader_runs_portable_lit_and_dark_frames() {
     );
     assert_eq!(source_map["source"]["asset"], "boards/arcade-invader");
     assert_eq!(source_map["source"]["license_spdx"], "CERN-OHL-S-2.0");
+    assert_eq!(
+        mcp_import["source"]["repository"],
+        source_map["source"]["repository"]
+    );
+    assert_eq!(
+        mcp_import["source"]["revision"],
+        source_map["source"]["revision"]
+    );
+    assert_eq!(mcp_import["source"]["asset"], source_map["source"]["asset"]);
+    assert_eq!(
+        mcp_import["source"]["license_spdx"],
+        source_map["source"]["license_spdx"]
+    );
+    assert_eq!(
+        mcp_import["source"]["license_git_blob"],
+        source_map["source"]["files"]["license_git_blob"]
+    );
+    assert_eq!(
+        native["source"]["import_receipt_sha256"],
+        sha256(&fixture.join("mcp-import.json"))
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["source_url"],
+        "https://raw.githubusercontent.com/HeyPCB/led-art/b0830dcfa3f71c409e9784fa784b9c6864a6ff12/boards/arcade-invader/kicad/art_arcade_invader.kicad_sch"
+    );
+    assert_eq!(
+        mcp_import["imports"]["pcb"]["source_url"],
+        "https://raw.githubusercontent.com/HeyPCB/led-art/b0830dcfa3f71c409e9784fa784b9c6864a6ff12/boards/arcade-invader/kicad/art_arcade_invader.kicad_pcb"
+    );
     for key in ["repository", "revision", "asset", "license_spdx"] {
         assert_eq!(source_map["source"][key], native["source"][key]);
     }
+    assert_eq!(
+        mcp_import["discovery"]["list"]["matching_candidate"],
+        "ch32v003f4p6"
+    );
+    assert_eq!(mcp_import["discovery"]["describe"]["runnable"], false);
+    assert_eq!(
+        mcp_import["discovery"]["describe"]["toolchains"],
+        serde_json::json!([])
+    );
+    assert_eq!(mcp_import["part_knowledge"]["query"], "XL-2020RGBC-2812B");
+    assert_eq!(mcp_import["part_knowledge"]["outcome"], "NOT_FOUND");
+    assert_eq!(mcp_import["part_knowledge"]["catalogPart"], Value::Null);
+    assert_eq!(
+        mcp_import["part_knowledge"]["model_mapping_is_not_part_knowledge"],
+        true
+    );
+    assert_eq!(mcp_import["imports"]["schematic"]["ok"], true);
+    assert_eq!(mcp_import["imports"]["schematic"]["mode"], "twin_ready");
+    assert_eq!(mcp_import["imports"]["schematic"]["twin_buildable"], true);
+    assert_eq!(mcp_import["imports"]["schematic"]["mapping_count"], 54);
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["status"],
+        "mapped"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["value"],
+        "CH32V003F4P6"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["U1"]["catalog_type"],
+        "ch32v003f4p6"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["R3"]["value"],
+        "33"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["D1"]["catalog_type"],
+        "neopixel"
+    );
+    assert_eq!(
+        mcp_import["imports"]["schematic"]["selected_mapping"]["D1"]["value"],
+        "XL-2020RGBC-2812B"
+    );
+    assert_eq!(mcp_import["imports"]["pcb"]["ok"], true);
+    assert_eq!(mcp_import["imports"]["pcb"]["mode"], "twin_ready");
+    assert_eq!(mcp_import["imports"]["pcb"]["twin_buildable"], true);
+    assert_eq!(mcp_import["imports"]["pcb"]["mapping_count"], 54);
+    assert_eq!(mcp_import["imports"]["pcb"]["board_file"]["components"], 54);
+    assert_eq!(
+        mcp_import["scope"]["original_target_firmware_executed"],
+        false
+    );
+    assert_eq!(mcp_import["scope"]["saved_labwired_project_created"], false);
     assert_eq!(source_map["import_handoff"]["data_endpoint"], "U1.PC6");
+    assert_eq!(
+        source_map["import_handoff"]["imported_data_path"],
+        mcp_import["imports"]["schematic"]["data_path"]
+    );
+    assert_eq!(
+        source_map["import_handoff"]["imported_data_path"],
+        serde_json::json!(["U1.PC6", "R3.1", "R3.2", "D1.DIN"])
+    );
     assert_eq!(source_map["flex_binding"]["port_signal"], "source.U1.PC6");
     assert_eq!(source_map["flex_binding"]["sink_signal"], "source.U1.PC6");
-
+    assert_eq!(
+        source_map["flex_binding"]["path_abstraction"],
+        "ideal_boolean; source resistor R3 is transparent to digital edges"
+    );
+    assert_eq!(browser["status"], "passed");
+    assert_eq!(browser["runtime"], "WasmFlexTestRun");
+    assert_eq!(browser["cpu_emulation"], false);
+    assert_eq!(
+        browser["source"]["repository"],
+        source_map["source"]["repository"]
+    );
+    assert_eq!(
+        browser["source"]["revision"],
+        source_map["source"]["revision"]
+    );
+    assert_eq!(
+        browser["source"]["license_spdx"],
+        source_map["source"]["license_spdx"]
+    );
+    assert_eq!(
+        browser["source"]["files"]["license_git_blob"],
+        source_map["source"]["files"]["license_git_blob"]
+    );
+    assert_eq!(
+        browser["source"]["import_receipt_sha256"],
+        native["source"]["import_receipt_sha256"]
+    );
+    assert_eq!(
+        browser["source"]["imported_data_path"],
+        source_map["import_handoff"]["imported_data_path"]
+    );
+    assert_eq!(
+        browser["system_sha256"],
+        native["source"]["manifest_sha256"]
+    );
+    assert_eq!(
+        browser["source_map_sha256"],
+        sha256(&fixture.join("source-map.json"))
+    );
     for (case, script_name, expected_result, expected_pixels, expected_lit_pixels) in [
         ("positive", "test-positive.yaml", 21, 21, 2),
         ("negative", "test-negative.yaml", 0, 21, 0),
     ] {
+        assert_eq!(browser["cases"][case]["status"], "pass");
+        assert_eq!(
+            browser["cases"][case]["entry_result"],
+            native[case]["entry_result"]
+        );
+        assert_eq!(browser["cases"][case]["time_ns"], native[case]["time_ns"]);
+        assert_eq!(
+            browser["cases"][case]["digital_edges"],
+            native[case]["digital_edges"]
+        );
+        assert_eq!(browser["cases"][case]["trace_channel"], "source.U1.PC6");
+        assert_eq!(
+            browser["cases"][case]["trace_port_names"],
+            serde_json::json!(["led_data"])
+        );
+        assert_eq!(
+            browser["cases"][case]["pixels_decoded"],
+            native[case]["pixels_decoded"]
+        );
+        assert_eq!(
+            browser["cases"][case]["lit_pixels"],
+            native[case]["lit_pixels"]
+        );
         let dir = unique_dir(&format!("heypcb-invader-{case}"));
         let vcd = dir.join("led-data.vcd");
         let output = run(

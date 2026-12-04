@@ -1186,6 +1186,62 @@ C1 out 0 100n $ dollar comment
         assert!(!flat.has_corner_between(0.0, 2e-3), "one level, no corner");
     }
 
+    /// `td=` shifts the table and `r=` repeats it from the named point. The
+    /// expected values are ngspice-45.2 `print v(a)` output for the same
+    /// lines; ngspice also reads the options inside the parentheses.
+    #[test]
+    fn pwl_delay_and_repeat_follow_ngspice() {
+        let near = |wave: &Waveform, t: f64, expected: f64| {
+            let actual = wave.at(t);
+            assert!(
+                (actual - expected).abs() < 1e-9,
+                "at {t}: {actual} != {expected}"
+            );
+        };
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 1m 5) r=0 td=0.5m\n\
+             V2 b 0 PWL(0 0 1m 5 2m 0) R = 1m\n\
+             V3 c 0 PWL(0 0 1m 5 r=0)\n\
+             V4 d 0 PWL(0 0 1m 5) TD=0.5m R=-1\n\
+             V5 e 0 PWL(0 0 1m 5) td=-0.5m\n\
+             I1 a 0 PWL(0 0 1m 5)\n",
+        )
+        .expect("PWL options parse");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+
+        assert_eq!(circuit.voltage_sources[0].dc, 0.0);
+        near(wave(0), 342.4e-6, 0.0);
+        near(wave(0), 780e-6, 1.4);
+        near(wave(0), 1.42e-3, 4.6);
+        near(wave(0), 1.556e-3, 0.28);
+        near(wave(0), 2.18e-3, 3.4);
+
+        near(wave(1), 1.36e-3, 3.2);
+        near(wave(1), 2.0e-3, 0.0);
+        near(wave(1), 2.12e-3, 4.4);
+        near(wave(1), 2.44e-3, 2.8);
+
+        near(wave(2), 1.056e-3, 0.28);
+        near(wave(2), 2.0e-3, 0.0);
+        near(wave(2), 2.12e-3, 0.6);
+
+        near(wave(3), 1.0e-3, 2.5);
+        near(wave(3), 9.0, 5.0);
+
+        assert_eq!(circuit.voltage_sources[4].dc, 2.5);
+        near(wave(4), 250e-6, 3.75);
+        near(&circuit.current_sources[0].wave, 250e-6, 1.25);
+
+        // A corner at every shifted point and at every repeat.
+        let repeating = wave(0);
+        assert!(!repeating.has_corner_between(0.0, 0.4e-3));
+        assert!(repeating.has_corner_between(0.4e-3, 0.5e-3));
+        assert!(!repeating.has_corner_between(0.6e-3, 1.4e-3));
+        assert!(repeating.has_corner_between(1.4e-3, 1.6e-3));
+        assert!(repeating.has_corner_between(1.0e-3 + 99.4e-3, 1.0e-3 + 99.6e-3));
+        assert!(!repeating.has_corner_between(1.0e-3 + 99.6e-3, 1.0e-3 + 100.4e-3));
+    }
+
     /// A table the engine cannot run as written is refused with the reason,
     /// not run as a different waveform.
     #[test]
@@ -1198,8 +1254,21 @@ C1 out 0 100n $ dollar comment
             ("V1 a 0 PWL(-1m 0 1m 5)\n", "negative"),
             ("V1 a 0 PWL(0 0 1e999 5)\n", "must be finite"),
             ("V1 a 0 PWL(0 0 1m 1e999)\n", "must be finite"),
-            ("V1 a 0 PWL(0 0 1m 5 r=0)\n", "`r=`"),
-            ("V1 a 0 PWL(0 0 1m 5 td=1m)\n", "`td=`"),
+            ("V1 a 0 PWL(0 0 1m 5) r=0.5m\n", "time of one of the points"),
+            ("V1 a 0 PWL(0 0 1m 5) r=1m\n", "before the last point"),
+            ("I1 a 0 PWL(0 0 1m 5) r=0\n", "require a voltage source"),
+            ("I1 a 0 PWL(0 0 1m 5 td=1m)\n", "require a voltage source"),
+            ("V1 a 0 PWL(0 0 1m 5) td=1m td=2m\n", "given twice"),
+            ("V1 a 0 PWL(0 0 1m 5) r=0=td=1m\n", "malformed PWL option"),
+            ("V1 a 0 PWL(0 0 1m 5) td=1m)\n", "unexpected parenthesis"),
+            ("V1 a 0 PWL(0 0 1m 5) x=1\n", "`x=1`"),
+            ("V1 a 0 PWL(0 0 r=0 1m 5)\n", "`1m`"),
+            ("V1 a 0 PWL(0 0 1m 5) td=1e999\n", "must be finite"),
+            (
+                "V1 a 0 PWL(0 0 1m 5) td=1e2147483647T\n",
+                "is not a SPICE value",
+            ),
+            ("V1 a 0 PWL(0 0 1m 5 td=1m\n", "missing its closing"),
         ] {
             let err = parse_netlist(deck).expect_err(deck);
             assert!(err.to_string().contains(needle), "{deck}: {err}");
@@ -1239,6 +1308,81 @@ C1 out 0 100n $ dollar comment
             ("V1 a 0 EXP(0 5 0 0 1m 1m)\n", "positive"),
             ("V1 a 0 EXP(0 5 0 1m 1m -1m)\n", "positive"),
             ("V1 a 0 EXP(0 5 0 1m 1m 1e999)\n", "must be finite"),
+        ] {
+            let err = parse_netlist(deck).expect_err(deck);
+            assert!(err.to_string().contains(needle), "{deck}: {err}");
+        }
+    }
+
+    /// `SFFM` follows the ngspice-43 five-value formula, including the 0 V
+    /// start; the forms the engine cannot reproduce are refused.
+    #[test]
+    fn an_sffm_source_follows_the_spice_formula() {
+        let circuit = parse_netlist("Vfm a 0 SFFM(0.5 2 1k 3 10k)\n").expect("SFFM parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(circuit.voltage_sources[0].dc, 0.0, "SFFM starts at 0 V");
+        assert_eq!(wave.at(-1e-6), 0.0);
+        let tau = 2.0 * std::f64::consts::PI;
+        for t in [13e-6, 250e-6, 777e-6] {
+            let expected = 0.5 + 2.0 * (tau * 10e3 * t + 3.0 * (tau * 1e3 * t).sin()).sin();
+            assert!((wave.at(t) - expected).abs() < 1e-12, "{t}: {}", wave.at(t));
+        }
+        assert!(!wave.has_corner_between(0.0, 1.0));
+
+        for (deck, needle) in [
+            ("V1 a 0 SFFM(0 1 1k 2)\n", "all five values"),
+            ("V1 a 0 SFFM(0 1 100 2 1k 0)\n", "delay and phase"),
+            ("V1 a 0 SFFM(0 1 0 2 100)\n", "frequencies must be positive"),
+            (
+                "V1 a 0 SFFM(0 1 1k 2 -100)\n",
+                "frequencies must be positive",
+            ),
+            ("V1 a 0 SFFM(0 1 100 11 1k)\n", "0 <= mdi <= fc/fm"),
+            ("V1 a 0 SFFM(0 1 100 -1 1k)\n", "0 <= mdi <= fc/fm"),
+            (
+                "V1 a 0 SFFM(0 1 1k 2 1e999)\n",
+                "SFFM parameters must be finite",
+            ),
+        ] {
+            let err = parse_netlist(deck).expect_err(deck);
+            assert!(err.to_string().contains(needle), "{deck}: {err}");
+        }
+    }
+
+    /// `AM` follows the ngspice-43 five-value formula, including the 0 V
+    /// start; the forms the engine cannot reproduce are refused.
+    #[test]
+    fn an_am_source_follows_the_spice_formula() {
+        let circuit = parse_netlist("Vam a 0 AM(0.5 1 0.4 1k 10k)\n").expect("AM parses");
+        let wave = &circuit.voltage_sources[0].wave;
+        assert_eq!(circuit.voltage_sources[0].dc, 0.0, "AM starts at 0 V");
+        assert_eq!(wave.at(-1e-6), 0.0);
+        let tau = 2.0 * std::f64::consts::PI;
+        for t in [13e-6, 250e-6, 777e-6] {
+            let expected = 0.5 + (1.0 + 0.4 * (tau * 1e3 * t).sin()) * (tau * 10e3 * t).sin();
+            assert!((wave.at(t) - expected).abs() < 1e-12, "{t}: {}", wave.at(t));
+        }
+        assert!(!wave.has_corner_between(0.0, 1.0));
+
+        for (deck, needle) in [
+            ("V1 a 0 AM(1 0.5 100 1k)\n", "all five values"),
+            ("V1 a 0 AM(1 0.5 0.2 100 1k 0)\n", "delay and phase"),
+            (
+                "V1 a 0 AM(1 0.5 0.2 0 1k)\n",
+                "frequencies must be positive",
+            ),
+            (
+                "V1 a 0 AM(1 0.5 0.2 100 -1k)\n",
+                "frequencies must be positive",
+            ),
+            (
+                "V1 a 0 AM(1 0.5 0.2 100 1e999)\n",
+                "AM parameters must be finite",
+            ),
+            (
+                "V1 a 0 AM(1 0.5 0.2 100 1k\n",
+                "`AM(` is missing its closing `)`",
+            ),
         ] {
             let err = parse_netlist(deck).expect_err(deck);
             assert!(err.to_string().contains(needle), "{deck}: {err}");

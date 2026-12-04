@@ -4,8 +4,8 @@
 
 //! **Byte-parity ratchet for every shipping declarative device.**
 //!
-//! `veml7700_parity.rs` proves ONE device byte-identical against a hand-written
-//! oracle. That template does not cover the risk this file exists for: a change
+//! `veml7700_migration_parity.rs` proves ONE device byte-identical against a
+//! hand-written oracle's goldens. That template does not cover the risk this file exists for: a change
 //! to the SHARED declarative engine (`declarative_i2c.rs`, `declarative_spi.rs`,
 //! `declarative_regs.rs`) silently altering a device that was never touched.
 //! There is no hand-written oracle left for most of them, so the oracle here is
