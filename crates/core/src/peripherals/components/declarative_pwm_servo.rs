@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Hobby PWM servo (SG90 / MG996R-class) — a digital-twin actuator.
+//! Descriptor-driven hobby PWM servo model.
 //!
 //! A hobby servo is commanded by the **high-pulse width** of a ~50 Hz PWM
 //! signal on its single control wire: a ~1 ms pulse parks it at one end of
@@ -37,6 +37,9 @@
 //! a clone as a GPIO observer and keep a clone to read the angle back.
 
 use std::sync::{Arc, Mutex};
+
+mod declarative_attach;
+pub use declarative_attach::{calibration_for, DeclarativePwmServoKit, PWM_SERVO_KIT};
 
 /// Current modeled source qualification, independent of the last commanded
 /// servo position. This is not a measurement of a physical signal or power.
@@ -80,55 +83,6 @@ impl ServoCal {
         Self {
             min_us: 1000.0,
             max_us: 2000.0,
-            min_angle: 0.0,
-            max_angle: 180.0,
-            frame_hz: 50.0,
-        }
-    }
-
-    /// SG90 micro servo: ~0.5–2.4 ms → 0–180°, 50 Hz (TowerPro SG90 sheet).
-    pub const fn sg90() -> Self {
-        Self {
-            min_us: 500.0,
-            max_us: 2400.0,
-            min_angle: 0.0,
-            max_angle: 180.0,
-            frame_hz: 50.0,
-        }
-    }
-
-    /// MG996R metal-gear servo: ~1.0–2.0 ms → 0–180°, 50 Hz.
-    pub const fn mg996r() -> Self {
-        Self {
-            min_us: 1000.0,
-            max_us: 2000.0,
-            min_angle: 0.0,
-            max_angle: 180.0,
-            frame_hz: 50.0,
-        }
-    }
-
-    /// TowerPro MG995 metal-gear servo: ~0.5–2.5 ms → 0–180°, 50 Hz.
-    /// Matches the wide Adafruit PWM range (`SERVO_MIN`/`SERVO_MAX` 102..512
-    /// ticks at 50 Hz ≈ 0.5..2.5 ms) used by Project P.I.G. firmware, so a
-    /// mid-scale OFF count of 307 ticks (~1.5 ms) reads ~90°.
-    pub const fn mg995() -> Self {
-        Self {
-            min_us: 500.0,
-            max_us: 2500.0,
-            min_angle: 0.0,
-            max_angle: 180.0,
-            frame_hz: 50.0,
-        }
-    }
-
-    /// TowerPro MG90S micro metal-gear servo: ~0.5–2.5 ms → 0–180°, 50 Hz.
-    /// Same wide pulse window as [`Self::mg995`] so PCA9685 tick maps used by
-    /// Adafruit's library centre at ~90°.
-    pub const fn mg90s() -> Self {
-        Self {
-            min_us: 500.0,
-            max_us: 2500.0,
             min_angle: 0.0,
             max_angle: 180.0,
             frame_hz: 50.0,
@@ -258,11 +212,6 @@ impl Servo {
         Self::new(ServoCal::standard(), pin)
     }
 
-    /// Convenience: an SG90 micro servo on `pin`.
-    pub fn sg90(pin: u8) -> Self {
-        Self::new(ServoCal::sg90(), pin)
-    }
-
     /// Bind the GPIO-edge path to a known cycle clock (Hz). High time
     /// becomes `high_cycles * 1e6 / hz`. A zero clock is ignored so the
     /// unknown-timebase duty-ratio contract stays in force.
@@ -271,14 +220,6 @@ impl Servo {
             self.cycle_hz = Some(hz);
         }
         self
-    }
-
-    pub fn mg995(pin: u8) -> Self {
-        Self::new(ServoCal::mg995(), pin)
-    }
-
-    pub fn mg90s(pin: u8) -> Self {
-        Self::new(ServoCal::mg90s(), pin)
     }
 
     /// Diagram / board_io part id (empty when constructed without one).
@@ -503,209 +444,6 @@ impl crate::peripherals::McpwmDutyObserver for McpwmServoDriver {
     }
 }
 
-// ─── PeripheralKit registration ────────────────────────────────────────────
-
-use crate::peripherals::kit::{
-    AttachCtx, Category, ConfigKey, ConfigType, KitMetadata, PeripheralKit, Transport,
-};
-
-/// Hobby PWM servo kit — GPIO edges + optional LEDC duty observers.
-pub struct ServoKit;
-pub static SERVO_KIT: ServoKit = ServoKit;
-
-static SERVO_METADATA: KitMetadata = KitMetadata {
-    inputs: std::borrow::Cow::Borrowed(&[]),
-    device_type: std::borrow::Cow::Borrowed("servo"),
-    label: std::borrow::Cow::Borrowed("Hobby PWM Servo"),
-    summary: std::borrow::Cow::Borrowed("RC hobby servo driven by a single PWM control pin (GPIO edges and/or LEDC duty)."),
-    detail: std::borrow::Cow::Borrowed("Attaches as a GPIO observer on signal_pin; optional ledc_channel binds ESP32 LEDC \
-             duty for ledcWrite paths. Type aliases sg90 / mg996r / mg995 / mg90s select calibration via config.model \
-             or the top-level type string."),
-    transport: Transport::GpioGroup,
-    category: Category::Gpio,
-    config_keys: std::borrow::Cow::Borrowed(&[
-        ConfigKey {
-            name: std::borrow::Cow::Borrowed("signal_pin"),
-            ty: ConfigType::Str,
-            doc: std::borrow::Cow::Borrowed("Control pin (also control_pin / pwm_pin / pin). Defaults to GPIO18."),
-        },
-        ConfigKey {
-            name: std::borrow::Cow::Borrowed("model"),
-            ty: ConfigType::Str,
-            doc: std::borrow::Cow::Borrowed("Calibration: sg90 | mg996r | mg995 | mg90s | standard. Defaults from type alias when omitted."),
-        },
-        ConfigKey {
-            name: std::borrow::Cow::Borrowed("source_address"),
-            ty: ConfigType::Int,
-            doc: std::borrow::Cow::Borrowed("I2C address of a PWM controller (PCA9685) whose output drives this servo. With source_channel, replaces the GPIO/LEDC drive path."),
-        },
-        ConfigKey {
-            name: std::borrow::Cow::Borrowed("source_channel"),
-            ty: ConfigType::Int,
-            doc: std::borrow::Cow::Borrowed("Output channel (0..15) of the PWM controller at source_address."),
-        },
-        ConfigKey {
-            name: std::borrow::Cow::Borrowed("source_oe_pin"),
-            ty: ConfigType::Str,
-            doc: std::borrow::Cow::Borrowed("Optional MCU GPIO wired to the PWM controller active-low OE. Only a known driven-low GPIO allows new commands; last position may persist when disabled."),
-        },
-        ConfigKey {
-            name: std::borrow::Cow::Borrowed("ledc_channel"),
-            ty: ConfigType::Int,
-            doc: std::borrow::Cow::Borrowed("Optional ESP32 LEDC channel (0..15). When omitted, the servo follows the channel the GPIO matrix routes to its pad."),
-        },
-    ]),
-    labs: std::borrow::Cow::Borrowed(&[]),
-};
-
-impl PeripheralKit for ServoKit {
-    fn metadata(&self) -> &'static KitMetadata {
-        &SERVO_METADATA
-    }
-
-    fn attach(&self, ctx: &mut AttachCtx<'_>) -> anyhow::Result<()> {
-        if ctx.ext.config.contains_key("source_oe_pin") {
-            anyhow::ensure!(
-                ctx.config_i64("source_address").is_some()
-                    && ctx.config_i64("source_channel").is_some(),
-                "servo '{}' source_oe_pin requires source_address and source_channel",
-                ctx.device_id()
-            );
-        }
-        if let (Some(address), Some(channel)) = (
-            ctx.config_i64("source_address"),
-            ctx.config_i64("source_channel"),
-        ) {
-            anyhow::ensure!(
-                (0..=0x7f).contains(&address) && (0..16).contains(&channel),
-                "servo '{}' source_address must be a 7-bit I2C address and source_channel 0..15",
-                ctx.device_id()
-            );
-            let model = ctx.config_str("model").unwrap_or(ctx.device_type());
-            let cal = match model {
-                "sg90" => ServoCal::sg90(),
-                "mg996r" => ServoCal::mg996r(),
-                "mg995" => ServoCal::mg995(),
-                "mg90s" => ServoCal::mg90s(),
-                _ => ServoCal::standard(),
-            };
-            let source_oe = if ctx.ext.config.contains_key("source_oe_pin") {
-                let pin = ctx.config_str("source_oe_pin").ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "servo '{}' source_oe_pin must be a GPIO pin label",
-                        ctx.device_id()
-                    )
-                })?;
-                let (addr, bit) = crate::bus::SystemBus::resolve_pin_odr_pub(ctx.bus, pin)
-                    .ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "servo '{}' source_oe_pin '{}' does not resolve to a GPIO",
-                            ctx.device_id(),
-                            pin
-                        )
-                    })?;
-                let supported = ctx
-                    .bus
-                    .find_peripheral_index(addr)
-                    .is_some_and(|idx| ctx.bus.peripherals[idx].dev.gpio_routing(bit).is_some());
-                anyhow::ensure!(
-                    supported,
-                    "servo '{}' source_oe_pin '{}' is not a modeled GPIO pad",
-                    ctx.device_id(),
-                    pin
-                );
-                Some((addr, bit))
-            } else {
-                None
-            };
-            let mut servo = Servo::with_source(
-                ctx.device_id().to_string(),
-                cal,
-                address as u8,
-                channel as u8,
-            );
-            servo.source_oe = source_oe;
-            ctx.bus.observe_device(Arc::new(servo));
-            return Ok(());
-        }
-        let pin_label = ctx
-            .config_str("signal_pin")
-            .or_else(|| ctx.config_str("control_pin"))
-            .or_else(|| ctx.config_str("pwm_pin"))
-            .or_else(|| ctx.config_str("pin"))
-            .unwrap_or("GPIO18");
-        let pin = ctx.parse_gpio_pin(pin_label).ok_or_else(|| {
-            anyhow::anyhow!(
-                "servo '{}' control/signal pin '{}' is not a parseable GPIO",
-                ctx.device_id(),
-                pin_label
-            )
-        })?;
-        let model = ctx.config_str("model").unwrap_or(ctx.device_type());
-        let cal = match model {
-            "sg90" => ServoCal::sg90(),
-            "mg996r" => ServoCal::mg996r(),
-            "mg995" => ServoCal::mg995(),
-            "mg90s" => ServoCal::mg90s(),
-            _ => ServoCal::standard(),
-        };
-        let pad_odr = ctx.resolve_pin_odr(pin_label);
-        let mut servo = Servo::with_id(ctx.device_id().to_string(), cal, pin);
-        if ctx.bus.cpu_hz > 0 {
-            servo = servo.with_cycle_hz(ctx.bus.cpu_hz);
-        }
-        let servo = Arc::new(servo);
-        if !ctx.install_gpio_observer(servo.clone()) {
-            // No edge-reporting GPIO block (AVR, STM32, ...): watch the pad
-            // from the output-register write hook instead, so a bit-banged
-            // pulse (the AVR Servo library's Timer1 ISR) still steers it.
-            if let Some((addr, bit)) = pad_odr {
-                ctx.bus.gpio_devices.push(Box::new(ServoPadWatch {
-                    id: ctx.device_id().to_string(),
-                    servo: servo.clone(),
-                    addr: [addr],
-                    bit,
-                    level: false,
-                }));
-            }
-        }
-        // Any LEDC model (classic ESP32: 16 channels, ESP32-S3: 8, ESP32-C3:
-        // 6) reports its committed duties through the same observer. Without
-        // an explicit `ledc_channel` the servo follows the channel the GPIO
-        // matrix routes to its pad, so servos on different channels do not
-        // all take the last `ledcWrite`.
-        let ledc_channel = ctx.config_i64("ledc_channel");
-        for name in ["ledc", "LEDC"] {
-            if let Some(idx) = ctx.bus.find_peripheral_index_by_name(name) {
-                let ledc = &mut ctx.bus.peripherals[idx].dev;
-                let driver = match ledc_channel {
-                    Some(ch) => LedcServoDriver::new(ch as u64, servo.clone()),
-                    None => LedcServoDriver::routed(servo.clone()),
-                };
-                ledc.add_ledc_duty_observer(Arc::new(driver));
-            }
-        }
-        // Likewise any MCPWM unit's operators (`mcpwm_set_duty`; ESP32Servo
-        // prefers MCPWM on the S3), unless an explicit `ledc_channel` pins
-        // the servo to LEDC.
-        if ctx.config_i64("ledc_channel").is_none() {
-            for name in ["mcpwm", "mcpwm0", "mcpwm1", "MCPWM"] {
-                if let Some(idx) = ctx.bus.find_peripheral_index_by_name(name) {
-                    let mcpwm = &mut ctx.bus.peripherals[idx].dev;
-                    for op in 0..3 {
-                        mcpwm.add_mcpwm_duty_observer(Arc::new(McpwmServoDriver::new(
-                            op,
-                            servo.clone(),
-                        )));
-                    }
-                }
-            }
-        }
-        ctx.bus.observe_device(servo);
-        Ok(())
-    }
-}
-
 /// Feeds a [`Servo`] the edges of its control pad on a chip whose GPIO block
 /// has no observer list: serviced from the bus write hook on every store to
 /// the pad's output register, so each edge carries the cycle it happened at.
@@ -875,7 +613,7 @@ mod tests {
         const HZ: u64 = 16_000_000;
         const HIGH: u64 = 24_000;
         for period in [320_000_u64, 160_000_u64] {
-            let servo = Servo::sg90(9).with_cycle_hz(HZ);
+            let servo = Servo::new(calibration_for("sg90"), 9).with_cycle_hz(HZ);
             drive_pwm(&servo, 9, 0, HIGH, period, 2);
             assert!(
                 (servo.pulse_us() - 1500.0).abs() < 1.0,
@@ -902,7 +640,7 @@ mod tests {
     fn sg90_calibration_widens_range() {
         // SG90: 0.5–2.4 ms. At 1.5 ms the angle is below center because the
         // range is asymmetric ( (1500-500)/(2400-500) = 0.526 -> ~94.7° ).
-        let servo = Servo::sg90(5);
+        let servo = Servo::new(calibration_for("sg90"), 5);
         servo.apply_duty_fraction(0.075); // 1500 µs
         let a = servo.angle_degrees();
         assert!((a - 94.7).abs() < 1.0, "sg90 mid={a}");
@@ -910,7 +648,7 @@ mod tests {
 
     #[test]
     fn mg995_mid_pulse_is_about_90() {
-        let servo = Servo::mg995(5);
+        let servo = Servo::new(calibration_for("mg995"), 5);
         // 1.5 ms at 50 Hz → duty 0.075
         servo.apply_duty_fraction(0.075);
         let a = servo.angle_degrees();
@@ -919,7 +657,7 @@ mod tests {
 
     #[test]
     fn mg90s_half_ms_is_about_0_and_2_5_ms_is_180() {
-        let servo = Servo::mg90s(5);
+        let servo = Servo::new(calibration_for("mg90s"), 5);
         servo.apply_duty_fraction(0.025); // 0.5 ms
         assert!(
             servo.angle_degrees() < 1.0,

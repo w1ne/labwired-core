@@ -15,8 +15,9 @@ admissions=scripts/ip-moat-admissions.txt
 # Single source of truth: read the pins from the admissions table instead of
 # keeping a second copy, so the two cannot drift apart. Each pin is checked
 # against the blob recorded by the *first* admission of its descriptor
-# (immutable history), never against the working tree, so descriptors stay
-# fixable or migratable without a repin - repinning is only for a new admission.
+# (immutable history), so descriptors stay fixable without a repin. A new
+# admission under local review has no history yet and must pass the cutover
+# guard against HEAD.
 #
 # Binding to the first addition is what closes the repin hole: `--diff-filter=A`
 # without `tail` names the *newest* addition, so a PR that deletes and re-adds
@@ -27,17 +28,27 @@ admission_rows() { # $1 = repo root; prints "<descriptor> <pin> <legacy>" per ro
 }
 
 check_pin_binding() {
-    local repo="$1" descriptor pin admitted rows=0 legacy=""
+    local repo="$1" descriptor pin admitted rows=0 legacy="" pending=0
+    local committed_admissions committed_inventory
     if [[ "$(git -C "$repo" rev-parse --is-shallow-repository 2>/dev/null)" != "false" ]]; then
         echo 'test-ip-moat.sh needs a full, non-shallow clone (actions/checkout fetch-depth: 0; git >= 2.15)' >&2
         return 1
     fi
+    committed_admissions="$(git -C "$repo" show "HEAD:$admissions" 2>/dev/null || true)"
+    committed_inventory="$(git -C "$repo" show "HEAD:$inventory" 2>/dev/null || true)"
     while read -r descriptor pin legacy; do
         rows=$((rows + 1))
         # --full-history keeps history simplification from hiding an add that
         # later vanished inside a merged side branch; git log prints newest
         # first, so `tail -n 1` is the original admission.
         admitted="$(git -C "$repo" log --full-history --diff-filter=A --format=%H -- "$descriptor" | tail -n 1)"
+        if [[ -z "$admitted" && "$repo" == "$root" ]] \
+            && ! awk -v want="$descriptor" '$1 == want { found = 1 } END { exit !found }' <<<"$committed_admissions" \
+            && ! grep -Fxq -- "$descriptor" <<<"$committed_inventory" \
+            && grep -Fxq -- "$descriptor" "$repo/$inventory"; then
+            pending=1
+            continue
+        fi
         if [[ -z "$admitted" ]] || ! git -C "$repo" cat-file -e "$admitted:$descriptor" 2>/dev/null; then
             echo "could not resolve the commit that first added $descriptor" >&2
             return 1
@@ -52,6 +63,9 @@ check_pin_binding() {
     if [[ "$rows" -eq 0 ]]; then
         echo "no admissions found in $admissions" >&2
         return 1
+    fi
+    if [[ "$pending" -eq 1 ]]; then
+        bash "$repo/scripts/check-ip-moat.sh" --base HEAD || return 1
     fi
 }
 

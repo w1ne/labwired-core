@@ -7,7 +7,7 @@
 //! `source_address` / `source_channel` follows the pulse the firmware wrote to
 //! that PWM controller channel.
 
-use labwired_core::peripherals::components::servo::{Servo, ServoCal};
+use labwired_core::peripherals::components::declarative_pwm_servo::{calibration_for, Servo};
 use labwired_core::peripherals::components::GenericI2cDevice;
 use labwired_core::peripherals::i2c::I2cDevice;
 
@@ -74,12 +74,12 @@ fn on_count_is_subtracted_and_full_off_is_silent() {
 
 #[test]
 fn a_sourced_servo_follows_the_controller_pulse_through_its_calibration() {
-    let servo = Servo::with_source("shoulder", ServoCal::mg995(), 0x40, 3);
+    let servo = Servo::with_source("shoulder", calibration_for("mg995"), 0x40, 3);
     assert_eq!(servo.source(), Some((0x40, 3)));
     assert!(!servo.is_commanded());
     servo.apply_pulse_us(1498.0);
     assert!(servo.is_commanded());
-    let cal = ServoCal::mg995();
+    let cal = calibration_for("mg995");
     let expected = cal.min_angle
         + (cal.max_angle - cal.min_angle) * (1498.0 - cal.min_us) / (cal.max_us - cal.min_us);
     assert!(
@@ -118,7 +118,7 @@ external_devices:
     .unwrap();
     let bus = SystemBus::from_config(&chip, &manifest).expect("bus builds");
     let servos: Vec<_> = bus
-        .observed_of::<labwired_core::peripherals::components::servo::Servo>()
+        .observed_of::<labwired_core::peripherals::components::declarative_pwm_servo::Servo>()
         .collect();
     assert_eq!(servos.len(), 1);
     assert_eq!(servos[0].source(), Some((0x40, 3)));

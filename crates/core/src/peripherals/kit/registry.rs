@@ -154,7 +154,7 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     &components::nau88l21::NAU88L21_KIT,
     &components::mlx90640::MLX90640_KIT,
     // GPIO-group actuators migrated off from_config residual arms.
-    &components::servo::SERVO_KIT,
+    &components::declarative_pwm_servo::PWM_SERVO_KIT,
     &components::declarative_led_strip::WS2812_KIT,
     &components::declarative_stepper::STEPPER_KIT,
     // Host-side CAN tools (were residual from_config arms).
