@@ -28,7 +28,8 @@ mod can_bridge_service;
 mod can_devices;
 mod construct;
 mod debug_watch;
-mod declarative_device;
+pub(crate) mod declarative_device;
+mod declarative_onewire_attach;
 mod device_hooks;
 pub(crate) mod embedded_descriptors;
 pub(crate) mod external_devices;
@@ -457,6 +458,8 @@ pub struct SystemBus {
     /// `memory_regions`. Checked after `ram`/`flash`, before peripherals.
     pub extra_mem: Vec<LinearMemory>,
     pub peripherals: Vec<PeripheralEntry>,
+    /// The lab's shared nRF air, also visible from members without a radio.
+    pub(crate) lab_nrf_air: Option<crate::peripherals::nrf52::radio::VirtualAirBus>,
     /// Debugger-only register schemas for NATIVE peripherals, keyed by
     /// peripheral name. Populated from a chip YAML's optional
     /// `config.debug_schema` path.
@@ -683,6 +686,9 @@ pub struct SystemBus {
     /// assigned when the port is attached (`rebuild_peripheral_ranges`). Edge
     /// sinks are addressed by it; `None` for everything else.
     pub(crate) pin_port_ids: Vec<Option<crate::pins::PortId>>,
+    /// The claims of every externally-driven part on a pad, for the pads where
+    /// more than one part can drive. See [`crate::pins::SharedPads`].
+    pub(crate) shared_pads: crate::pins::SharedPads,
     /// Cached index of the "rcc" peripheral, if one is registered. Recomputed in
     /// `rebuild_peripheral_ranges` (same staleness contract as `dport_idx`). Lets
     /// the clock-gate check on the hot read/write path resolve the RCC peripheral
@@ -1178,7 +1184,9 @@ impl ExternalDeviceDecl {
                 .config
                 .values()
                 .filter_map(|v| v.as_str())
-                .filter_map(crate::peripherals::components::h_bridge_motor::parse_device_output_ref)
+                .filter_map(
+                    crate::peripherals::components::declarative_h_bridge::parse_device_output_ref,
+                )
                 .collect(),
         }
     }

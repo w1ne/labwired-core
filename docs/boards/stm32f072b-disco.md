@@ -38,7 +38,7 @@ This is the **first STM32F0 part in the engine**. It is an **L1 (smoke)** target
 | TIM1/2/3/14/15/16/17 | see descriptor | modelled — generic timer |
 | DMA1, EXTI, SYSCFG, PWR, CRC | see descriptor | modelled |
 | bxCAN1, DAC1, RTC, IWDG/WWDG | see descriptor | modelled |
-| ADC1 | `0x4001_2400` | modelled — `stm32l4`-family ADC profile (unexercised) |
+| ADC1 | `0x4001_2400` | modelled — `stm32f0` CHSELR ADC profile; exercised by the analog co-simulation test |
 | USB FS, TSC, CRS | `0x4000_5C00` / `0x4002_4000` / `0x4000_6C00` | `type: stub` — zeros |
 | LD3/LD4/LD5/LD6 | PC6 / PC8 / PC9 / PC7 | modelled GPIO — active high |
 | User button B1 | PA0 | modelled GPIO — active low (internal pull-up) |

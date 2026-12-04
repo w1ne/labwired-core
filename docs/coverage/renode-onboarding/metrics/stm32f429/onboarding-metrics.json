@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/stm32f429-smoke.yaml",
   "system": "configs/systems/onboarding/stm32f429.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:59:23Z",
-  "finished_at_utc": "2026-11-19T17:59:24Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1307,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-01T14:13:30Z",
+  "finished_at_utc": "2026-12-01T14:13:33Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3286,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.344,
-    "build_firmware": 0.346,
-    "run_smoke": 0.568
+    "build_cli": 0.385,
+    "build_firmware": 2.337,
+    "run_smoke": 0.52
   },
   "stages_ms": {
-    "build_cli": 344,
-    "build_firmware": 346,
-    "run_smoke": 568
+    "build_cli": 385,
+    "build_firmware": 2337,
+    "run_smoke": 520
   }
 }

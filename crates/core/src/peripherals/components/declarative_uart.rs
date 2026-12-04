@@ -147,7 +147,7 @@ pub struct DeclarativeUartDevice {
     rx_frame: Vec<u8>,
     /// Device time in µs, credited by the hosting UART.
     elapsed_us: u64,
-    /// `frames.framing: silence`: frames are raw bytes that end on line idle.
+    /// Binary frames use the raw matcher with no text trimming or case folding.
     raw_frames: bool,
     /// Idle time that ends a silence frame, µs.
     gap_us: u64,
@@ -299,7 +299,7 @@ impl DeclarativeUartDevice {
         let paced = spec.paced_by_device();
         let char_ns = spec.char_time_ns().unwrap_or(0);
         let gap_us = spec.gap_us().unwrap_or(0);
-        let raw_frames = spec.frames.is_silence();
+        let raw_frames = spec.frames.is_binary();
         let frame_check = spec.frames.check;
         let capture_names = spec.capture_names();
 
@@ -539,7 +539,7 @@ impl DeclarativeUartDevice {
         }
         self.elapsed_us = self.elapsed_us.saturating_add(us);
         self.machine.advance_time_us(us);
-        if self.raw_frames {
+        if self.spec.frames.is_silence() {
             self.check_silence(us);
         }
         if !self.timers.is_empty() {
@@ -685,6 +685,47 @@ impl DeclarativeUartDevice {
     /// arrived restarts the count and contributes nothing, so the count is a
     /// lower bound on the true idle and a frame can end late by at most one
     /// poll, never early.
+    /// Consume a binary packet using its declared length, not an idle gap.
+    /// Before a header starts, discard noise while preserving a partial sync.
+    /// Invalid lengths slide one byte and resynchronize without growing the
+    /// bounded frame buffer. An incomplete frame never dispatches a response.
+    fn on_length_field_byte(&mut self, byte: u8) {
+        let Some(length) = self.spec.frames.length_field else {
+            return;
+        };
+        self.rx_frame.push(byte);
+        loop {
+            let sync = &self.spec.frames.sync;
+            if !sync.is_empty() {
+                while !self.rx_frame.is_empty()
+                    && !sync.starts_with(&self.rx_frame[..self.rx_frame.len().min(sync.len())])
+                {
+                    self.rx_frame.remove(0);
+                }
+                if self.rx_frame.len() < sync.len() {
+                    return;
+                }
+            }
+            let offset = usize::from(length.offset);
+            let Some(&size) = self.rx_frame.get(offset) else {
+                return;
+            };
+            let total = usize::from(size) + usize::from(length.add);
+            if total <= offset || total > usize::from(self.spec.frames.max_bytes) {
+                self.rx_frame.remove(0);
+                continue;
+            }
+            if self.rx_frame.len() < total {
+                return;
+            }
+            let frame: Vec<u8> = self.rx_frame.drain(..total).collect();
+            self.on_raw_frame(&frame);
+            if self.rx_frame.is_empty() {
+                return;
+            }
+        }
+    }
+
     fn check_silence(&mut self, us: u64) {
         if self.rx_frame.is_empty() || self.rx_heard {
             self.rx_heard = false;
@@ -699,7 +740,7 @@ impl DeclarativeUartDevice {
         }
     }
 
-    /// A binary frame closed by silence: verify its checksum, match it against
+    /// A completed binary frame: verify its checksum, match it against
     /// the table, bind captures, and answer.
     ///
     /// Captures are bound from the FIRST entry whose pattern matches before the
@@ -893,6 +934,10 @@ impl UartStreamDevice for DeclarativeUartDevice {
     }
 
     fn on_tx_byte(&mut self, byte: u8) {
+        if self.spec.frames.is_length_field() {
+            self.on_length_field_byte(byte);
+            return;
+        }
         if self.raw_frames {
             self.rx_heard = true;
             if self.rx_frame.len() < usize::from(self.spec.frames.max_bytes) {

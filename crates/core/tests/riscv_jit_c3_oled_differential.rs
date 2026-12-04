@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Chunk H MERGE GATE: the RV32IMC wasm-JIT, wired into `Machine<RiscV>`'s
+//! Chunk H differential oracle: the RV32IMC wasm-JIT, wired into `Machine<RiscV>`'s
 //! production dispatch, must be **byte-identical** to the interpreter on a
 //! REAL ESP32-C3 firmware run.
 //!
@@ -27,9 +27,11 @@
 //! true statement that enabling the JIT changes nothing observable.
 //!
 //! Heavy (~30M instructions × 2 runs): `#[ignore]`d like the sibling real-C3
-//! gates; run as the merge bar with
+//! gates; run explicitly with
 //! `cargo test -p labwired-core --features jit,event-scheduler --release
-//!  --ignored jit_vs_interpreter`.
+//!  --test riscv_jit_c3_oled_differential -- --ignored jit_vs_interpreter`.
+//! The merge-gating lane runs only `c3_oled_i2c_physical_route_control`, not
+//! this ignored JIT/interpreter differential.
 
 #![cfg(all(feature = "jit", feature = "event-scheduler"))]
 
@@ -41,7 +43,7 @@ use labwired_core::boot::esp32s3_rom::RomImages;
 use labwired_core::bus::SystemBus;
 use labwired_core::cpu::RiscV;
 use labwired_core::memory::ProgramImage;
-use labwired_core::peripherals::components::{ssd1306, GenericDisplay};
+use labwired_core::peripherals::components::GenericDisplay;
 use labwired_core::peripherals::esp32c3::i2c::Esp32c3I2c;
 use labwired_core::{Arch, Bus, Cpu, DebugControl, Machine};
 use std::path::PathBuf;
@@ -171,11 +173,14 @@ fn build_oled_lab(jit_enabled: bool) -> OledLab {
 }
 
 fn ssd1306_framebuffer(machine: &Machine<RiscV>) -> Vec<u8> {
-    let idx = machine
-        .bus
+    ssd1306_bus_framebuffer(&machine.bus)
+}
+
+fn ssd1306_bus_framebuffer(bus: &SystemBus) -> Vec<u8> {
+    let idx = bus
         .find_peripheral_index_by_name("i2c0")
         .expect("oled bus exposes i2c0");
-    machine.bus.peripherals[idx]
+    bus.peripherals[idx]
         .dev
         .as_any()
         .expect("i2c0 downcastable")
@@ -192,6 +197,71 @@ fn ssd1306_framebuffer(machine: &Machine<RiscV>) -> Vec<u8> {
 
 fn lit_pixels(fb: &[u8]) -> usize {
     fb.iter().map(|b| b.count_ones() as usize).sum()
+}
+
+/// Exercise the real simulated GPIO matrix, I2C controller and panel through
+/// MMIO. No firmware is executed and the digital route does not model pulls.
+#[test]
+fn c3_oled_i2c_physical_route_control() {
+    let build_bus = |miswired: bool| {
+        let chip =
+            ChipDescriptor::from_file(root().join("../../configs/chips/esp32c3.yaml")).unwrap();
+        let mut manifest =
+            SystemManifest::from_file(root().join("../../configs/systems/esp32c3-oled-demo.yaml"))
+                .unwrap();
+        if miswired {
+            manifest.external_devices[0]
+                .route
+                .insert("sda".into(), "GPIO6".into());
+        }
+        SystemBus::from_config(&chip, &manifest).unwrap()
+    };
+    let mut wired = build_bus(false);
+    let mut miswired = build_bus(true);
+    assert_eq!(lit_pixels(&ssd1306_bus_framebuffer(&wired)), 0);
+    assert_eq!(lit_pixels(&ssd1306_bus_framebuffer(&miswired)), 0);
+    let transfer = |bus: &mut SystemBus| {
+        let i2c = bus.find_peripheral_index_by_name("i2c0").unwrap();
+        bus.peripherals[i2c]
+            .dev
+            .as_any_mut()
+            .unwrap()
+            .downcast_mut::<Esp32c3I2c>()
+            .unwrap()
+            .force_legacy_walk();
+        const GPIO: u64 = 0x6000_4000;
+        const I2C: u64 = 0x6001_3000;
+        bus.write_u32(GPIO + 0x24, (1 << 4) | (1 << 5)).unwrap();
+        for (pad, signal) in [(4u64, 54u32), (5, 53)] {
+            bus.write_u32(GPIO + 0x554 + pad * 4, signal).unwrap();
+            bus.write_u32(GPIO + 0x154 + u64::from(signal) * 4, (1 << 6) | pad as u32)
+                .unwrap();
+        }
+        let cmd = |op: u32, count: u32| (op << 11) | count;
+        for (offset, value) in [(0x58, cmd(6, 0)), (0x5c, cmd(1, 3)), (0x60, cmd(2, 0))] {
+            bus.write_u32(I2C + offset, value).unwrap();
+        }
+        for byte in [0x78, 0x40, 0xa5] {
+            bus.write_u32(I2C + 0x1c, byte).unwrap();
+        }
+        bus.write_u32(I2C + 0x04, 1 << 5).unwrap();
+        for _ in 0..1_000_000 {
+            let flags = bus.read_u32(I2C + 0x20).unwrap();
+            if flags & (1 << 7) != 0 {
+                return flags;
+            }
+            bus.tick_peripherals_fully_forced();
+        }
+        panic!("I2C transfer did not complete");
+    };
+    assert_eq!(transfer(&mut wired) & (1 << 10), 0, "wired panel ACKs");
+    assert_ne!(
+        transfer(&mut miswired) & (1 << 10),
+        0,
+        "miswired panel NACKs"
+    );
+    assert_eq!(ssd1306_bus_framebuffer(&wired)[0], 0xa5);
+    assert_eq!(lit_pixels(&ssd1306_bus_framebuffer(&miswired)), 0);
 }
 
 /// Flatten the full architectural state that must be identical between the two

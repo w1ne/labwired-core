@@ -1,0 +1,10 @@
+# The fast-boot fixture sends ST7789 commands and RGB565 pixels on SPI3/VSPI.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/tier1/lilygo-t-display-esp32.elf"
+  system: "../../configs/systems/lilygo-t-display-esp32.yaml"
+limits:
+  max_steps: 12000000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "T_DISPLAY_ST7789_PIXELS_OK"

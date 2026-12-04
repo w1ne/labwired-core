@@ -1,0 +1,188 @@
+# Sensirion SPS30 particulate-matter sensor — declarative I²C command device.
+# Datasheet: Sensirion SPS30 rev 1.0, §4 (I²C interface). 16-bit big-endian
+# opcodes; every response word is a 16-bit word followed by a Sensirion CRC-8
+# (poly 0x31, init 0xFF), which is what lets the UNMODIFIED Sensirion
+# `embedded-i2c-sps30` vendor driver decode this part on target.
+#
+# Migrated from `peripherals/components/sps30.rs`, deleted with this descriptor;
+# `tests/sps30_migration_parity.rs` drives both through the same script.
+#
+# ── The two response shapes, and why they are `state:` ───────────────────────
+# §4.3/§4.4: `start_measurement` (0x0010) takes a MODE PARAMETER WORD —
+# 0x0300 = float, 0x0500 = uint16 — and `read_measured_values` (0x0300) then
+# answers ten values in that encoding: 60 bytes (4-byte float + CRC per value)
+# in float mode, 30 bytes (16-bit word + CRC per value) in uint16 mode. The
+# mode is a latch the last command set, not a measurement, so it is declared
+# as a state variable and the two word lists as `response_when:` branches
+# instead of a part-named branch inside the engine.
+#
+#   measurement mode 0x0300 (float, power-on default per §4.3)
+#   measurement mode 0x0500 (uint16)
+#
+# `read_data_ready` (0x0202) is the constant 0x0000 until a measurement is
+# running and 0x0001 after, which is the second state variable (`running`).
+# What the model this replaces did, preserved byte for byte: `stop_measurement`
+# (0x0104) clears `running` but NOT the mode, and `read_measured_values`
+# answers in the current mode whether or not a measurement is running.
+#
+# ── Channels ────────────────────────────────────────────────────────────────
+# The four mass concentrations the part reports (§4.4 floats 1-4) are the
+# drivable channels, in µg/m³, over the datasheet's specified 0..1000 range.
+# Number concentrations (§4.4 floats 5-9, #/cm³) are DERIVED from pm2_5 — the
+# optical count model is not simulated — and `typ_size` (§4.4 float 10) is the
+# constant 0.55 µm the model reported.
+#
+# The model this replaces kept pm1_0 / pm4_0 / pm10 coupled to `pm2_5:` at
+# 0.78 / 1.10 / 1.18×. That coupling is the datasheet's off-the-shelf split of
+# one measured aerosol, so it is kept generically: each of the three declares
+# `seed_from: { key: pm2_5, scale: … }` and follows whatever pm2_5 is seeded
+# to (an explicit `pm1_0:` / `pm4_0:` / `pm10:` in a placement still wins).
+# At the 6.0 µg/m³ default that is 4.68 / 6.6 / 7.08, exactly as before.
+#
+# ── What is NOT modelled ────────────────────────────────────────────────────
+# The 1 s measurement interval (every read answers immediately, as the model
+# this replaces did), the fan / laser / laser-power status words in
+# `read_status_register` (constant 0, no fault injection), `start_fan_cleaning`
+# and `set_auto_cleaning_interval` (undeclared opcodes ⇒ no response queued,
+# reads return 0xFF, exactly as the model's empty read buffer did), and the
+# serial number beyond the 16 words the model answered (13 zero words).
+type: sps30
+
+behavior:
+  primitive: i2c_device
+  i2c:
+    default_address: 0x69
+    crc8: { poly: 0x31, init: 0xFF }
+    state:
+      - { name: running, default: 0 }
+      - { name: mode, default: 0x0300 }
+    commands:
+      # §4.3: measurement mode arrives as the parameter word; the part then
+      # measures until told to stop. Modelled as the latch it is (no interval).
+      - name: start_measurement
+        code: 0x0010
+        params_words: 1
+        set_state:
+          - { name: running, to: 1 }
+          # The datasheet's bare-opcode form restarts in float encoding, which
+          # is the declared default; a `0x05xx` word selects uint16 (the old
+          # model decoded the high byte alone, hence `mask`).
+          - { name: mode, param: true, mask: 0xFF00, absent: 0x0300 }
+      - name: stop_measurement
+        code: 0x0104
+        set_state:
+          - { name: running, to: 0 }
+      # §4.3: 0x0001 in the low byte ⇒ new data available.
+      - name: read_data_ready
+        code: 0x0202
+        response:
+          - { const: 0x0000, width: 2 }
+        response_when:
+          - when: [{ name: running, equals: 1 }]
+            response:
+              - { const: 0x0001, width: 2 }
+      # §4.4: ten values in the encoding the mode parameter selected.
+      - name: read_measured_values
+        code: 0x0300
+        response:
+          - { source: pm1_0, width: 4, float32: true }
+          - { source: pm2_5, width: 4, float32: true }
+          - { source: pm4_0, width: 4, float32: true }
+          - { source: pm10, width: 4, float32: true }
+          - { source: nc_0_5, width: 4, float32: true }
+          - { source: nc_1_0, width: 4, float32: true }
+          - { source: nc_2_5, width: 4, float32: true }
+          - { source: nc_4_0, width: 4, float32: true }
+          - { source: nc_10, width: 4, float32: true }
+          # 0.55 µm as the f32 the model pushed.
+          - { const: 0x3F0CCCCD, width: 4, float32: true }
+        response_when:
+          - when: [{ name: mode, equals: 0x0500 }]
+            response:
+              - { source: pm1_0, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: pm2_5, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: pm4_0, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: pm10, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: nc_0_5, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: nc_1_0, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: nc_2_5, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: nc_4_0, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              - { source: nc_10, width: 2, encode: { clamp_min: 0.0, clamp_max: 65535.0 } }
+              # µm → nm, so the integer word keeps the size's precision.
+              - { const: 550, width: 2 }
+      # §4.5: 16 words of ASCII-ish serial; the model spells "LEO" then zeros.
+      - name: get_serial
+        code: 0xD033
+        response:
+          - { const: 0x4C45, width: 2 }
+          - { const: 0x4F30, width: 2 }
+          - { const: 0x3100, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+      # §4.5: 4 words ASCII "00080000" — what the vendor driver reads back.
+      - name: read_product_type
+        code: 0xD002
+        response:
+          - { const: 0x3030, width: 2 }
+          - { const: 0x3038, width: 2 }
+          - { const: 0x3030, width: 2 }
+          - { const: 0x3030, width: 2 }
+      - name: read_version
+        code: 0xD100
+        response:
+          - { const: 0x0202, width: 2 }
+      - name: read_status_register
+        code: 0xD206
+        response:
+          - { const: 0x0000, width: 2 }
+          - { const: 0x0000, width: 2 }
+      # §4.6: factory auto-cleaning interval, 604800 s = one week.
+      - name: read_auto_cleaning_interval
+        code: 0x8004
+        response:
+          - { const: 0x0009, width: 2 }
+          - { const: 0x3A80, width: 2 }
+  derived:
+    - { name: nc_0_5, expr: "pm2_5 * 3.5" }
+    - { name: nc_1_0, expr: "pm2_5 * 4.0" }
+    - { name: nc_2_5, expr: "pm2_5 * 4.1" }
+    - { name: nc_4_0, expr: "pm2_5 * 4.15" }
+    - { name: nc_10, expr: "pm2_5 * 4.2" }
+
+metadata:
+  label: "Sensirion SPS30 PM sensor"
+  summary: "Particulate matter PM1.0/2.5/4.0/10 over I2C, float or uint16 mode."
+  detail: >-
+    Sensirion SPS30 at address 0x69 speaking the real Sensirion command
+    protocol (16-bit commands, 16-bit words + CRC-8 poly 0x31), including its
+    two measurement encodings: `start_measurement` takes the mode word
+    (0x0300 float, 0x0500 uint16) and `read_measured_values` answers ten
+    values in that encoding, so the unmodified `embedded-i2c-sps30` driver
+    decodes it on-target. Mass concentrations are externally driven inputs
+    (channels pm1_0 / pm2_5 / pm4_0 / pm10); number concentrations are derived
+    from pm2_5 and the typical particle size is the 0.55 µm the part reports.
+  category: i2c
+  config_keys:
+    - { name: i2c_address, ty: int, doc: "7-bit slave address. Defaults to the SPS30 fixed address 0x69." }
+    - { name: pm1_0, ty: float, doc: "Initial PM1.0 mass concentration, µg/m³. Default 4.68. Runtime channel: `pm1_0`." }
+    - { name: pm2_5, ty: float, doc: "Initial PM2.5 mass concentration, µg/m³. Default 6.0. Runtime channel: `pm2_5`." }
+    - { name: pm4_0, ty: float, doc: "Initial PM4.0 mass concentration, µg/m³. Default 6.6. Runtime channel: `pm4_0`." }
+    - { name: pm10, ty: float, doc: "Initial PM10 mass concentration, µg/m³. Default 7.08. Runtime channel: `pm10`." }
+  inputs:
+    - { key: pm1_0, label: "PM1.0", unit: "µg/m³", min: 0, max: 1000, default: 4.68, seed_from: { key: pm2_5, scale: 0.78 } }
+    - { key: pm2_5, label: "PM2.5", unit: "µg/m³", min: 0, max: 1000, default: 6 }
+    - { key: pm4_0, label: "PM4.0", unit: "µg/m³", min: 0, max: 1000, default: 6.6, seed_from: { key: pm2_5, scale: 1.10 } }
+    - { key: pm10, label: "PM10", unit: "µg/m³", min: 0, max: 1000, default: 7.08, seed_from: { key: pm2_5, scale: 1.18 } }
+  labs:
+    - { board_id: esp32c3-leo-airquality, chip: esp32c3, example_dir: esp32c3-leo-airquality, demo_elf: demo-esp32c3-leo-airquality.elf }

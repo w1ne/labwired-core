@@ -70,6 +70,26 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         &["keypad"],
         include_str!("../../../configs/devices/keypad.yaml"),
     ),
+    (
+        &["joystick"],
+        include_str!("../../../configs/devices/joystick.yaml"),
+    ),
+    (
+        &["l298n"],
+        include_str!("../../../configs/devices/l298n.yaml"),
+    ),
+    (
+        &["stepper"],
+        include_str!("../../../configs/devices/stepper.yaml"),
+    ),
+    (
+        &["servo"],
+        include_str!("../../../configs/devices/servo.yaml"),
+    ),
+    (
+        &["limit-switch"],
+        include_str!("../../../configs/devices/limit-switch.yaml"),
+    ),
     // The two segment displays. The FIRST spelling is the `type:` the YAML
     // declares, and it is the hyphenated one deliberately: it is the
     // `device_type` the hand-written kits published, so every shipped manifest,
@@ -137,6 +157,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
     (
         &["lsm303agr_mag"],
         include_str!("../../../configs/devices/lsm303agr_mag.yaml"),
+    ),
+    (
+        &["pushbutton"],
+        include_str!("../../../configs/devices/pushbutton.yaml"),
     ),
     (
         &["pybadge_buttons"],
@@ -414,6 +438,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
     (
         &["sgp41"],
         include_str!("../../../configs/devices/sgp41.yaml"),
+    ),
+    (
+        &["sps30"],
+        include_str!("../../../configs/devices/sps30.yaml"),
     ),
     (
         &["bmi270"],

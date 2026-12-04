@@ -137,6 +137,8 @@ pub enum CanErrorState {
 #[serde(rename_all = "snake_case")]
 pub enum CanTxOutcome {
     Ok,
+    /// The model cannot determine the outcome; this is not a transmission.
+    Unsupported,
     /// An error frame ended the attempt (bit, stuff or form error).
     Error,
     /// No other node acknowledged the frame.
@@ -170,6 +172,14 @@ pub struct CanNodePoll {
     pub fd_capable: bool,
     /// Highest-priority pending transmission.
     pub tx: Option<CanTxRequest>,
+    /// Earliest request cycle among all pending frames the timed medium cannot
+    /// resolve. Includes requests behind the one exposed in `tx` and any
+    /// request currently in flight.
+    pub pending_unsupported_fd_cycle: Option<u64>,
+    /// Earliest cycle at which an unsupported request was eligible on the
+    /// bus, retained even if the controller later leaves normal mode. This
+    /// evidence must survive until the world can observe it at a boundary.
+    pub active_unsupported_fd_cycle: Option<u64>,
     /// The node cycle from which a bus-off controller may count recovery
     /// (bxCAN: normal mode after an `INRQ` cycle, or at once with `ABOM`;
     /// FDCAN: after firmware clears `CCCR.INIT`).
@@ -219,6 +229,10 @@ pub struct CanFrameRecord {
     pub id: u32,
     pub ext: bool,
     pub rtr: bool,
+    pub fd: bool,
+    pub brs: bool,
+    /// Timing is approximate or, for an unsupported request, not modeled.
+    pub timing_approximate: bool,
     pub dlc: u8,
     /// Payload, lowercase hex.
     pub data: String,
@@ -244,6 +258,7 @@ pub struct CanNodeReport {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct CanBusTotals {
     pub ok: u64,
+    pub unsupported: u64,
     pub error: u64,
     pub no_ack: u64,
     pub lost_arbitration: u64,
@@ -257,6 +272,11 @@ pub struct CanBusReport {
     /// `false` for a bus left on the untimed fan-out because one of its
     /// endpoints has no timed mode; its nodes and frames are then empty.
     pub timed: bool,
+    /// The bus stopped resolving traffic because an FD request is unsupported.
+    pub halted_on_unsupported_fd: bool,
+    /// An unsupported FD request is pending or was exposed on the bus before
+    /// a mode transition hid it from round-boundary resolution.
+    pub pending_unsupported_fd: bool,
     pub now_ps: u64,
     pub nodes: Vec<CanNodeReport>,
     pub frames: Vec<CanFrameRecord>,
@@ -400,9 +420,11 @@ pub struct TimedCanBus {
     pending: VecDeque<(u64, u64, usize, CanNodeUpdate)>,
     next_seq: u64,
     frames: VecDeque<CanFrameRecord>,
+    pending_frames: VecDeque<CanFrameRecord>,
     frames_dropped: u64,
     next_frame_seq: u64,
     totals: CanBusTotals,
+    halted_on_unsupported_fd: bool,
 }
 
 impl TimedCanBus {
@@ -441,9 +463,11 @@ impl TimedCanBus {
             pending: VecDeque::new(),
             next_seq: 0,
             frames: VecDeque::new(),
+            pending_frames: VecDeque::new(),
             frames_dropped: 0,
             next_frame_seq: 0,
             totals: CanBusTotals::default(),
+            halted_on_unsupported_fd: false,
         }
     }
 
@@ -467,6 +491,9 @@ impl TimedCanBus {
     /// completes if the bus stays idle.
     pub fn next_event_ps(&self) -> Option<u64> {
         let pending = self.pending.front().map(|(t, ..)| *t);
+        if self.halted_on_unsupported_fd {
+            return pending;
+        }
         let recovery = (0..self.nodes.len())
             .filter_map(|i| self.recovery_due_ps(i))
             .min();
@@ -520,16 +547,55 @@ impl TimedCanBus {
     /// Resolve the bus up to world time `r_ps`, which every node has reached:
     /// start the frames due by then and schedule what they cause.
     pub fn advance_to(&mut self, r_ps: u64) {
+        if self.halted_on_unsupported_fd {
+            return;
+        }
         let floor = self.resolved_ps;
         loop {
             let slot = self.next_slot(floor).filter(|(s, _)| *s <= r_ps);
+            // A controller can leave normal mode between polls, hiding a
+            // request that may already have reached the bus. A frame already
+            // in flight is unaffected, but nothing starting at or after the
+            // next idle instant can be resolved without that request.
+            let uncertain = self
+                .nodes
+                .iter()
+                .filter_map(|node| {
+                    node.poll
+                        .as_ref()?
+                        .active_unsupported_fd_cycle
+                        .map(|cycle| cycles_to_ps(cycle, node.cpu_hz).max(self.bus_idle_ps))
+                })
+                .min()
+                .filter(|time| *time <= r_ps);
+            if let Some(time) = uncertain {
+                if slot.as_ref().is_none_or(|(start, _)| time <= *start) {
+                    self.account_idle(time);
+                    // When the FD request is visible, retain the usual
+                    // unsupported records for all simultaneous contenders.
+                    if let Some((start, contenders)) = slot.as_ref() {
+                        if *start == time && contenders.iter().any(|&i| self.tx_frame(i).1.fd) {
+                            self.run_slot(*start, contenders);
+                        } else {
+                            self.halted_on_unsupported_fd = true;
+                        }
+                    } else {
+                        self.halted_on_unsupported_fd = true;
+                    }
+                    break;
+                }
+            }
             let horizon = slot.as_ref().map_or(r_ps, |(s, _)| *s);
             self.account_idle(horizon);
             let Some((start, contenders)) = slot else {
                 break;
             };
             self.run_slot(start, &contenders);
+            if self.halted_on_unsupported_fd {
+                break;
+            }
         }
+        self.complete_frames(r_ps);
         self.resolved_ps = self.resolved_ps.max(r_ps);
     }
 
@@ -582,6 +648,17 @@ impl TimedCanBus {
 
     /// Run the frame (or collision) that starts at `start`.
     fn run_slot(&mut self, start: u64, contenders: &[usize]) {
+        // FD wire format, controller mode, and data-phase timing are not
+        // modeled. Stop before arbitration, including concurrent classic
+        // requests; do not fabricate controller updates or completion times.
+        if contenders.iter().any(|&i| self.tx_frame(i).1.fd) {
+            self.halted_on_unsupported_fd = true;
+            for &i in contenders {
+                let frame = self.tx_frame(i).1;
+                self.log_frame(start, start, i, &frame, CanTxOutcome::Unsupported);
+            }
+            return;
+        }
         let bit = self.bit_ps;
         let receivers: Vec<usize> = (0..self.nodes.len())
             .filter(|i| !contenders.contains(i) && self.nodes[*i].on_bus())
@@ -719,7 +796,7 @@ impl TimedCanBus {
     }
 
     /// The winning frame on the bus: destroyed by an error-active receiver
-    /// that cannot sample it, unacknowledged, or received.
+    /// that cannot receive it, unacknowledged, or received.
     fn run_frame(
         &mut self,
         start: u64,
@@ -731,18 +808,21 @@ impl TimedCanBus {
     ) -> u64 {
         let bit = self.bit_ps;
         let timing = frame_timing(frame);
+        // A classic-only controller cannot acknowledge an FD frame. As with
+        // other reception errors, an active listener destroys the attempt;
+        // a passive listener's error flag does not disturb the bus.
+        let accepts = |i: usize| {
+            self.matched(i)
+                && (!frame.fd || self.nodes[i].poll.as_ref().is_some_and(|p| p.fd_capable))
+        };
         let destroyers: Vec<usize> = listeners
             .iter()
             .copied()
-            .filter(|&i| !self.matched(i) && self.nodes[i].state == CanErrorState::Active)
+            .filter(|&i| !accepts(i) && self.nodes[i].state == CanErrorState::Active)
             .collect();
-        let correct: Vec<usize> = listeners
-            .iter()
-            .copied()
-            .filter(|&i| self.matched(i))
-            .collect();
+        let correct: Vec<usize> = listeners.iter().copied().filter(|&i| accepts(i)).collect();
         if !destroyers.is_empty() {
-            // The mismatched receiver's active error flag destroys the frame.
+            // An incompatible receiver's active error flag destroys the frame.
             // The transmitter reads dominant where it sent recessive (rule
             // c); the other receivers see six dominant bits, a stuff error
             // (rule a); the destroyer then reads the others' flags as
@@ -777,8 +857,8 @@ impl TimedCanBus {
                 rows.push((i, CanTxOutcome::NoAck));
             }
             for &i in listeners {
-                // Error-passive and on the wrong bit rate: it detects an
-                // error, but its passive flag disturbs nobody.
+                // An incompatible passive listener cannot acknowledge and
+                // its passive error flag disturbs nobody.
                 self.nodes[i].rx_error(false);
                 updates[i] = Some(self.nodes[i].update(None, None, Some(lec::STUFF)));
             }
@@ -797,10 +877,8 @@ impl TimedCanBus {
         for &i in listeners {
             if correct.contains(&i) {
                 self.nodes[i].rx_ok();
-                // A classic controller does not store a CAN-FD frame.
-                let fd_ok = !frame.fd || self.nodes[i].poll.as_ref().is_some_and(|p| p.fd_capable);
-                let rx = fd_ok.then(|| frame.clone());
-                updates[i] = Some(self.nodes[i].update(None, rx, Some(lec::NO_ERROR)));
+                updates[i] =
+                    Some(self.nodes[i].update(None, Some(frame.clone()), Some(lec::NO_ERROR)));
             } else {
                 self.nodes[i].rx_error(false);
                 updates[i] = Some(self.nodes[i].update(None, None, Some(lec::STUFF)));
@@ -826,22 +904,12 @@ impl TimedCanBus {
         frame: &CanFrame,
         result: CanTxOutcome,
     ) {
-        match result {
-            CanTxOutcome::Ok => self.totals.ok += 1,
-            CanTxOutcome::Error => self.totals.error += 1,
-            CanTxOutcome::NoAck => self.totals.no_ack += 1,
-            CanTxOutcome::LostArbitration => self.totals.lost_arbitration += 1,
-        }
-        if self.frames.len() == FRAME_LOG_CAP {
-            self.frames.pop_front();
-            self.frames_dropped += 1;
-        }
         let data = if frame.remote {
             String::new()
         } else {
             frame.data.iter().map(|b| format!("{b:02x}")).collect()
         };
-        self.frames.push_back(CanFrameRecord {
+        self.pending_frames.push_back(CanFrameRecord {
             seq: self.next_frame_seq,
             t_ps: start,
             end_ps: end,
@@ -849,11 +917,41 @@ impl TimedCanBus {
             id: frame.id,
             ext: frame.extended,
             rtr: frame.remote,
+            fd: frame.fd,
+            brs: frame.bitrate_switch,
+            timing_approximate: frame.fd
+                || matches!(
+                    result,
+                    CanTxOutcome::Error | CanTxOutcome::LostArbitration | CanTxOutcome::Unsupported
+                ),
             dlc: len_to_dlc(frame.data.len()),
             data,
             result,
         });
         self.next_frame_seq += 1;
+    }
+
+    // Outcome records become evidence only after the modeled end of the attempt.
+    fn complete_frames(&mut self, now_ps: u64) {
+        while self
+            .pending_frames
+            .front()
+            .is_some_and(|f| f.end_ps <= now_ps)
+        {
+            let frame = self.pending_frames.pop_front().expect("checked");
+            match frame.result {
+                CanTxOutcome::Ok => self.totals.ok += 1,
+                CanTxOutcome::Unsupported => self.totals.unsupported += 1,
+                CanTxOutcome::Error => self.totals.error += 1,
+                CanTxOutcome::NoAck => self.totals.no_ack += 1,
+                CanTxOutcome::LostArbitration => self.totals.lost_arbitration += 1,
+            }
+            if self.frames.len() == FRAME_LOG_CAP {
+                self.frames.pop_front();
+                self.frames_dropped += 1;
+            }
+            self.frames.push_back(frame);
+        }
     }
 
     /// The world time from which bus-off node `idx` counts recovery.
@@ -939,6 +1037,15 @@ impl TimedCanBus {
             id: self.id.clone(),
             bitrate: self.bitrate,
             timed: true,
+            halted_on_unsupported_fd: self.halted_on_unsupported_fd,
+            pending_unsupported_fd: !self.halted_on_unsupported_fd
+                && self.nodes.iter().any(|node| {
+                    node.poll.as_ref().is_some_and(|poll| {
+                        let due = |cycle| cycles_to_ps(cycle, node.cpu_hz) <= now_ps;
+                        poll.active_unsupported_fd_cycle.is_some_and(due)
+                            || (node.on_bus() && poll.pending_unsupported_fd_cycle.is_some_and(due))
+                    })
+                }),
             now_ps,
             nodes: self
                 .nodes
@@ -969,10 +1076,8 @@ impl TimedCanBus {
 
 /// The frame's layout on the wire: the real stuff bits of its real bits.
 ///
-/// A CAN-FD frame is laid out as a classic frame with the same payload at the
-/// nominal bit rate: the FD control bits, the CRC-17/21 and the data-phase
-/// bit rate are not modelled, so an FD frame takes longer here than on a bus
-/// that switches bit rate.
+/// For an FD frame this helper returns only a classic-frame approximation;
+/// the timed bus does not use it to resolve FD traffic.
 pub fn frame_timing(frame: &CanFrame) -> FrameTiming {
     let mut bits: Vec<bool> = Vec::with_capacity(160);
     let push = |bits: &mut Vec<bool>, value: u32, n: u32| {
@@ -1090,6 +1195,7 @@ mod tests {
     struct FakeNode {
         bit_ps: u64,
         on_bus: bool,
+        fd_capable: bool,
         queue: VecDeque<(u32, CanFrame, u64)>,
         next_tag: u32,
         rx: Vec<(u64, CanFrame)>,
@@ -1119,12 +1225,19 @@ mod tests {
                 bit_ps: Some(self.bit_ps),
                 clock_hz: 36_000_000,
                 on_bus: self.on_bus,
-                fd_capable: false,
+                fd_capable: self.fd_capable,
                 tx: self.queue.front().map(|(tag, f, c)| CanTxRequest {
                     tag: *tag,
                     frame: f.clone(),
                     requested_cycle: *c,
                 }),
+                pending_unsupported_fd_cycle: self
+                    .queue
+                    .iter()
+                    .filter(|(_, f, _)| f.fd)
+                    .map(|(_, _, c)| *c)
+                    .min(),
+                active_unsupported_fd_cycle: None,
                 recovery_armed_cycle: self.armed,
                 recovery_occurrences: ISO_RECOVERY_OCCURRENCES,
             }
@@ -1603,6 +1716,177 @@ mod tests {
         let tb = drive_story(&mut b, 120 * MS);
         assert_eq!(ta, tb);
         assert_eq!(a.bus.report(a.now), b.bus.report(b.now));
+    }
+
+    #[test]
+    fn report_excludes_attempts_until_their_end() {
+        let mut h = Harness::new(vec![
+            ("a", FakeNode::new(BIT_500K)),
+            ("b", FakeNode::new(BIT_500K)),
+        ]);
+        h.node("a").send(std(0x123, &[1]), 0);
+        h.round();
+        let pending = h.bus.pending_frames.front().unwrap().clone();
+        assert!(pending.t_ps <= h.now && h.now < pending.end_ps);
+        let report = h.bus.report(h.now);
+        assert!(report.frames.is_empty());
+        assert_eq!(report.totals.ok, 0);
+        h.run_until(pending.end_ps);
+        let report = h.bus.report(h.now);
+        assert_eq!(report.frames.len(), 1);
+        assert_eq!(report.frames[0].result, CanTxOutcome::Ok);
+        assert_eq!(report.totals.ok, 1);
+    }
+
+    #[test]
+    fn pending_fd_on_busy_bus_is_reported_without_claiming_a_transmission() {
+        for fd in [false, true] {
+            let mut h = Harness::new(vec![
+                ("a", FakeNode::new(BIT_500K)),
+                ("b", FakeNode::new(BIT_500K)),
+            ]);
+            h.node("a").send(std(0x123, &[1; 8]), 0);
+            h.round();
+            assert!(h.now < h.bus.bus_idle_ps);
+            let mut pending = std(0x456, &[2]);
+            pending.fd = fd;
+            let request_cycle = ps_to_cycles(h.now);
+            h.node("b").send(pending, request_cycle);
+            h.round();
+            assert!(h.now < h.bus.bus_idle_ps);
+            let report = h.bus.report(h.now);
+            assert_eq!(report.pending_unsupported_fd, fd);
+            assert!(!report.halted_on_unsupported_fd);
+            assert_eq!(report.totals.unsupported, 0);
+            assert!(h.node("b").outcomes.is_empty());
+        }
+    }
+
+    #[test]
+    fn queued_fd_behind_in_flight_classic_is_reported_at_request_time() {
+        for fd in [false, true] {
+            let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K))]);
+            h.node("a").send(std(0x123, &[1; 8]), 0);
+            h.round();
+            assert!(h.bus.nodes[0].in_flight);
+            let mut queued = std(0x456, &[2]);
+            queued.fd = fd;
+            let request_cycle = ps_to_cycles(h.now) + 10;
+            h.node("a").send(queued, request_cycle);
+            h.bus.set_poll(0, Some(h.nodes[0].poll()));
+            assert!(!h.bus.report(h.now).pending_unsupported_fd);
+            let request_ps = cycles_to_ps(request_cycle, HZ);
+            assert_eq!(h.bus.report(request_ps).pending_unsupported_fd, fd);
+            assert!(!h.bus.report(request_ps).halted_on_unsupported_fd);
+            assert_eq!(h.bus.report(request_ps).totals.unsupported, 0);
+        }
+    }
+
+    #[test]
+    fn controller_evidence_survives_leaving_the_bus() {
+        let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K))]);
+        let mut poll = h.nodes[0].poll();
+        poll.on_bus = false;
+        poll.active_unsupported_fd_cycle = Some(10);
+        h.bus.set_poll(0, Some(poll));
+        let eligible_ps = cycles_to_ps(10, HZ);
+        assert!(!h.bus.report(eligible_ps - 1).pending_unsupported_fd);
+        assert!(h.bus.report(eligible_ps).pending_unsupported_fd);
+        assert!(!h.bus.report(eligible_ps).halted_on_unsupported_fd);
+    }
+
+    #[test]
+    fn hidden_fd_stops_subsequent_classic_but_preserves_in_flight_frame() {
+        let mut bus = TimedCanBus::new(
+            "can0",
+            Some(500_000),
+            vec![
+                ("a".into(), "can1".into(), HZ),
+                ("b".into(), "can1".into(), HZ),
+                ("c".into(), "can1".into(), HZ),
+            ],
+        );
+        let mut a = FakeNode::new(BIT_500K);
+        let b = FakeNode::new(BIT_500K);
+        let mut c = FakeNode::new(BIT_500K);
+        a.send(std(0x100, &[1]), 0);
+        bus.set_poll(0, Some(a.poll()));
+        bus.set_poll(1, Some(b.poll()));
+        bus.set_poll(2, Some(c.poll()));
+        bus.advance_to(BIT_500K);
+        let idle = bus.bus_idle_ps;
+        assert!(idle > BIT_500K);
+
+        let mut hidden = b.poll();
+        hidden.on_bus = false;
+        hidden.active_unsupported_fd_cycle = Some(ps_to_cycles(BIT_500K));
+        bus.set_poll(1, Some(hidden));
+        c.send(std(0x200, &[2]), ps_to_cycles(BIT_500K));
+        bus.set_poll(2, Some(c.poll()));
+        bus.advance_to(idle - 1);
+        assert!(!bus.report(idle - 1).halted_on_unsupported_fd);
+        bus.advance_to(idle + MS);
+        let report = bus.report(idle + MS);
+        assert!(report.halted_on_unsupported_fd);
+        assert_eq!(report.totals.ok, 1);
+        assert_eq!(report.frames.len(), 1);
+        assert_eq!(report.frames[0].id, 0x100);
+        assert_eq!(report.frames[0].result, CanTxOutcome::Ok);
+        assert!(bus
+            .take_due(idle + MS)
+            .iter()
+            .all(|(i, u)| *i != 2 || u.tx.is_none()));
+        bus.advance_to(idle + 2 * MS);
+        assert_eq!(bus.report(idle + 2 * MS).totals.ok, 1);
+    }
+
+    #[test]
+    fn fd_requests_halt_the_bus_without_claiming_an_outcome() {
+        for brs in [false, true] {
+            let mut receiver = FakeNode::new(BIT_500K);
+            receiver.fd_capable = true;
+            let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K)), ("b", receiver)]);
+            let mut frame = std(0x123, &[1, 2]);
+            frame.fd = true;
+            frame.bitrate_switch = brs;
+            h.node("a").send(frame, 0);
+            h.run_until(MS);
+            let report = h.bus.report(h.now);
+            let value = serde_json::to_value(&report).unwrap();
+            assert_eq!(value["frames"][0]["fd"], true);
+            assert_eq!(value["frames"][0]["brs"], brs);
+            assert_eq!(value["frames"][0]["result"], "unsupported");
+            assert_eq!(report.frames[0].t_ps, report.frames[0].end_ps);
+            assert!(report.halted_on_unsupported_fd);
+            assert_eq!(report.totals.unsupported, 1);
+            assert_eq!(report.totals.ok, 0);
+            assert!(h.node("a").outcomes.is_empty());
+            assert!(h.node("b").rx.is_empty());
+            h.node("b").send(std(0x456, &[3]), 0);
+            h.run_until(2 * MS);
+            assert_eq!(h.bus.report(h.now).frames.len(), 1);
+        }
+    }
+
+    #[test]
+    fn concurrent_classic_and_fd_requests_are_both_unsupported() {
+        let mut h = Harness::new(vec![
+            ("a", FakeNode::new(BIT_500K)),
+            ("b", FakeNode::new(BIT_500K)),
+        ]);
+        let mut fd = std(0x123, &[1]);
+        fd.fd = true;
+        h.node("a").send(fd, 0);
+        h.node("b").send(std(0x456, &[2]), 0);
+        h.run_until(MS);
+        let report = h.bus.report(h.now);
+        assert_eq!(report.totals.unsupported, 2);
+        assert!(report
+            .frames
+            .iter()
+            .all(|f| f.result == CanTxOutcome::Unsupported));
+        assert!(h.node("a").outcomes.is_empty());
+        assert!(h.node("b").outcomes.is_empty());
     }
 
     #[test]

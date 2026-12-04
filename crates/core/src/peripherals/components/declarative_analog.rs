@@ -36,7 +36,7 @@ use std::any::Any;
 use std::collections::HashMap;
 
 use anyhow::{bail, Context, Result};
-use labwired_config::{AnalogAboveLast, AnalogEncode, AnalogSpec, DeviceDescriptor};
+use labwired_config::{AnalogAboveLast, AnalogEncode, AnalogSpec, DeviceDescriptor, InputSpec};
 
 use super::declarative_expr::{
     compile_derived, compile_formula, eval_derived, CompiledDerived, CompiledExpr,
@@ -453,7 +453,10 @@ pub struct DeclarativeAnalogKit {
 
 impl DeclarativeAnalogKit {
     pub fn from_yaml(yaml: &str) -> Result<Self> {
-        let descriptor = DeviceDescriptor::from_yaml(yaml)?;
+        Self::from_descriptor(DeviceDescriptor::from_yaml(yaml)?)
+    }
+
+    pub(super) fn from_descriptor(descriptor: DeviceDescriptor) -> Result<Self> {
         validate_descriptor(&descriptor)?;
 
         let channels = owned_channels(&descriptor);
@@ -474,6 +477,34 @@ impl DeclarativeAnalogKit {
     /// `metadata.inputs[].default`, which is the only thing `attach` adds.
     pub fn build(&self, channel: u8) -> Result<DeclarativeAnalogDevice> {
         DeclarativeAnalogDevice::from_descriptor(&self.descriptor, channel, self.channels.clone())
+    }
+
+    pub(super) fn configure_placement(
+        &self,
+        device: &mut DeclarativeAnalogDevice,
+        ctx: &AttachCtx<'_>,
+    ) -> Result<()> {
+        for input in self.channels.iter() {
+            if let Some(value) = ctx.config_f64(input.key.as_ref()) {
+                device
+                    .set_input(input.key.as_ref(), value)
+                    .with_context(|| {
+                        format!("device '{}': input '{}'", ctx.device_id(), input.key)
+                    })?;
+            }
+        }
+        if let Some(supply_mv) = ctx.config_f64("supply_mv") {
+            let reference = self
+                .descriptor
+                .behavior
+                .analog
+                .as_ref()
+                .and_then(|a| a.ratiometric_ref_mv);
+            device
+                .set_supply_mv(supply_mv, reference)
+                .with_context(|| format!("device '{}'", ctx.device_id()))?;
+        }
+        Ok(())
     }
 }
 
@@ -533,24 +564,26 @@ pub(crate) fn validate_descriptor(descriptor: &DeviceDescriptor) -> Result<()> {
 /// Copy the descriptor's `metadata.inputs` into an owned channel table — the
 /// same derivation the I²C primitive's `owned_channels` does, kept local so
 /// this module owns its whole contract.
-fn owned_channels(descriptor: &DeviceDescriptor) -> std::borrow::Cow<'static, [InputChannel]> {
+pub(super) fn owned_channels(
+    descriptor: &DeviceDescriptor,
+) -> std::borrow::Cow<'static, [InputChannel]> {
     let inputs = descriptor
         .metadata
         .as_ref()
         .map(|m| m.inputs.as_slice())
         .unwrap_or(&[]);
-    let channels: Vec<InputChannel> = inputs
-        .iter()
-        .map(|i| InputChannel {
-            key: std::borrow::Cow::Owned(i.key.clone()),
-            label: std::borrow::Cow::Owned(i.label.clone()),
-            unit: std::borrow::Cow::Owned(i.unit.clone()),
-            min: i.min,
-            max: i.max,
-            default: Some(i.default.unwrap_or(0.0)),
-        })
-        .collect();
-    std::borrow::Cow::Owned(channels)
+    std::borrow::Cow::Owned(inputs.iter().map(owned_channel).collect())
+}
+
+pub(super) fn owned_channel(input: &InputSpec) -> InputChannel {
+    InputChannel {
+        key: std::borrow::Cow::Owned(input.key.clone()),
+        label: std::borrow::Cow::Owned(input.label.clone()),
+        unit: std::borrow::Cow::Owned(input.unit.clone()),
+        min: input.min,
+        max: input.max,
+        default: Some(input.default.unwrap_or(0.0)),
+    }
 }
 
 /// Map a descriptor's `config_keys[].ty` string onto a [`ConfigType`].
@@ -564,7 +597,7 @@ fn config_type_from_str(ty: &str) -> ConfigType {
 }
 
 /// Derive owned kit metadata from the descriptor's display metadata.
-fn owned_metadata(
+pub(super) fn owned_metadata(
     descriptor: &DeviceDescriptor,
     channels: std::borrow::Cow<'static, [InputChannel]>,
 ) -> KitMetadata {
@@ -648,31 +681,8 @@ impl PeripheralKit for DeclarativeAnalogKit {
 
     fn attach(&self, ctx: &mut AttachCtx<'_>) -> Result<()> {
         let channel = ctx.config_i64("channel").unwrap_or(0).clamp(0, 255) as u8;
-        let mut device = DeclarativeAnalogDevice::from_descriptor(
-            &self.descriptor,
-            channel,
-            self.channels.clone(),
-        )?;
-        // Honour `config:` overrides that name the input channel (e.g. a
-        // `distance` seed), matching how a hand-written kit seeded its default.
-        for input in self.channels.iter() {
-            if let Some(v) = ctx.config_f64(input.key.as_ref()) {
-                device.set_input(input.key.as_ref(), v).map_err(|e| {
-                    anyhow::anyhow!("device '{}': input '{}': {e}", ctx.device_id(), input.key)
-                })?;
-            }
-        }
-        if let Some(supply_mv) = ctx.config_f64("supply_mv") {
-            let reference = self
-                .descriptor
-                .behavior
-                .analog
-                .as_ref()
-                .and_then(|a| a.ratiometric_ref_mv);
-            device
-                .set_supply_mv(supply_mv, reference)
-                .map_err(|e| anyhow::anyhow!("device '{}': {e}", ctx.device_id()))?;
-        }
+        let mut device = self.build(channel)?;
+        self.configure_placement(&mut device, ctx)?;
         ctx.attach_analog_source(channel, Box::new(device))?;
         Ok(())
     }

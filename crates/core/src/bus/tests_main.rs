@@ -1400,7 +1400,8 @@ board_io: []
     .expect("parse servo manifest");
 
     let bus = SystemBus::from_config(&chip, &manifest).expect("build bus with servo");
-    let servos: Vec<&crate::peripherals::components::servo::Servo> = bus.observed_of().collect();
+    let servos: Vec<&crate::peripherals::components::declarative_pwm_servo::Servo> =
+        bus.observed_of().collect();
     assert_eq!(servos.len(), 1, "one servo twin attached");
     assert_eq!(servos[0].id(), "srv1");
     assert_eq!(servos[0].pin(), 5);
@@ -1453,7 +1454,7 @@ board_io: []
         let ticks = us * 16384 / 20000;
         bus.write_u32(LEDC + 2 * 0x14 + 0x08, ticks << 4).unwrap();
         bus.write_u32(LEDC + 2 * 0x14 + 0x0C, 1 << 31).unwrap();
-        let servos: Vec<&crate::peripherals::components::servo::Servo> =
+        let servos: Vec<&crate::peripherals::components::declarative_pwm_servo::Servo> =
             bus.observed_of().collect();
         assert_eq!(servos.len(), 1);
         assert!(
@@ -4086,6 +4087,7 @@ fn test_wide_ram_store_observation_is_explicit_and_exact() {
 #[test]
 fn test_flash_boot_alias_read_and_write() {
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash: LinearMemory::new_erased(256, 0x0800_0000),
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -4121,6 +4123,7 @@ fn test_flash_boot_alias_read_and_write() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4230,6 +4233,7 @@ fn h5_flash_bus(gate: bool) -> SystemBus {
     // Erased state is all-ones; the gate's not-erased check keys off this.
     flash.data.iter_mut().for_each(|b| *b = 0xFF);
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash,
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -4278,6 +4282,7 @@ fn h5_flash_bus(gate: bool) -> SystemBus {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4540,6 +4545,7 @@ fn h5_rww_bus(gate: bool) -> SystemBus {
     let mut flash = LinearMemory::new_erased((2 * h5::BANK_SIZE) as usize, h5::FLASH_BASE);
     flash.data.iter_mut().for_each(|b| *b = 0xFF);
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash,
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -4588,6 +4594,7 @@ fn h5_rww_bus(gate: bool) -> SystemBus {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4840,6 +4847,7 @@ fn rww_gate_off_same_bank_erase_succeeds_silently() {
 #[test]
 fn test_peripheral_range_index_lookup() {
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash: LinearMemory::new_erased(256, 0x0800_0000),
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -4894,6 +4902,7 @@ fn test_peripheral_range_index_lookup() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -5013,6 +5022,7 @@ fn test_execute_dma_copy_request() {
 #[test]
 fn test_dma_tick_executes_copy_and_raises_irq() {
     let mut bus = SystemBus {
+        lab_nrf_air: None,
         flash: LinearMemory::new_erased(256, 0x0800_0000),
         memory_policy: crate::bus::memory_policy::MemoryPolicyState::default(),
         memory_policy_bypass: false,
@@ -5056,6 +5066,7 @@ fn test_dma_tick_executes_copy_and_raises_irq() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -6115,8 +6126,8 @@ fn uds_tester_expect_nrc_negative_response_completes() {
 /// advertised its channel, `set_input` returned Ok, and the pin never moved.
 ///
 /// Buttons and pure edge-serviced displays (TM1637) are deliberate exceptions —
-/// their levels are applied at the stimulus point (`sync_button_inputs` /
-/// `flush_gpio_device_inputs`) and on MMIO edges, not per cycle — so adding
+/// their levels are applied at the stimulus point
+/// (`flush_gpio_device_inputs`) and on MMIO edges, not per cycle — so adding
 /// one must NOT cost the bus its fast path. An open-drain matrix keypad and a
 /// timer-owning part (HX711) still must. All halves are asserted here so none
 /// can drift.
@@ -6124,8 +6135,8 @@ fn uds_tester_expect_nrc_negative_response_completes() {
 #[test]
 fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     use crate::bus::resident_device::BusResidentDevice;
-    use crate::peripherals::components::button::Button;
     use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+    use crate::peripherals::gpio::GpioPort;
 
     let mut bus = SystemBus::empty();
     bus.legacy_walk_disabled = true;
@@ -6135,11 +6146,15 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     );
 
     // A button is level-driven on stimulus: the fast path survives.
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    let manifest = SystemManifest::from_yaml(
+        "name: fast-path\nchip: stm32f103\nboard_io:\n  - {id: btn, kind: button, signal: input, peripheral: gpio, pin: 13, active_high: false}",
+    )
+    .unwrap();
+    bus.add_peripheral("gpio", 0x4800_0000, 0x400, None, Box::new(GpioPort::new()));
+    bus.attach_board_io_buttons(&manifest).unwrap();
+    assert_eq!(bus.gpio_devices_of::<DeclarativeGpioDevice>().count(), 1);
+    assert!(!bus.gpio_devices[0].needs_per_cycle_service());
+    assert!(bus.device_pin_pads.is_empty());
     assert!(
         bus.per_cycle_tick_is_trivial(),
         "a button must not cost the bus its walk-free fast path"
@@ -6219,11 +6234,7 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
 
     // Clear keypad so the HX711 half is not confounded; re-seed button.
     bus.gpio_devices.clear();
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    bus.attach_board_io_buttons(&manifest).unwrap();
 
     // HX711 owns a timer: the fast path must yield.
     let hx_desc = labwired_config::DeviceDescriptor::embedded("hx711")
@@ -6251,6 +6262,48 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
         !bus.per_cycle_tick_is_trivial(),
         "a device needing the per-tick service pass makes the tick non-trivial"
     );
+}
+
+#[test]
+fn gpio_device_startup_reads_native_open_drain_level() {
+    use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let chip = ChipDescriptor::from_file(root.join("../../configs/chips/stm32f103.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml("name: startup-test\nchip: stm32f103").unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    bus.write_u32(0x4002_1018, 1 << 2).unwrap(); // Enable GPIOA.
+    bus.write_u32(0x4001_0800, 0x4444_4442).unwrap(); // PA0 is an output.
+    bus.write_u32(0x4001_080c, 1).unwrap(); // PA0 is high before attachment.
+
+    let desc = labwired_config::DeviceDescriptor::from_yaml(
+        r#"
+type: startup-test
+behavior:
+  primitive: gpio_device
+  pins: { DIO: host_pin }
+  outputs: [DIO]
+  pin_sampling: { DIO: open_drain_release }
+  vars: { boot: -1 }
+  rules:
+    - on: start
+      do:
+        - { var: { name: boot, value: "pin(DIO)" } }
+        - { pin: DIO, level: "1" }
+"#,
+    )
+    .unwrap();
+    let ext = serde_yaml::from_str(
+        "id: startup-test\ntype: startup-test\nconnection: gpio\nconfig: { host_pin: PA0, DIO: PA1 }",
+    )
+    .unwrap();
+    bus.attach_declarative_device(&ext, &desc).unwrap();
+    let device = bus
+        .gpio_devices_of::<DeclarativeGpioDevice>()
+        .next()
+        .unwrap();
+    assert_eq!(device.rule_machine().var("boot"), 1);
+    assert_ne!(bus.read_u32(0x4001_0808).unwrap() & (1 << 1), 0);
 }
 
 #[test]
@@ -7275,9 +7328,9 @@ fn bus_without_a_flash_store_owner_commits_as_before() {
 /// four A4988 channels use STM32F411 PB0..PB12 in this exact configuration.
 #[test]
 fn stm32f4_step_dir_kit_counts_firmware_gpio_edges() {
-    use crate::peripherals::components::step_dir_motor::StepDirMotor;
+    use crate::peripherals::components::declarative_stepper::DeclarativeStepper;
     use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
-    use crate::peripherals::kit::{AttachCtx, PeripheralKit};
+    use crate::peripherals::kit::AttachCtx;
 
     const GPIOB: u64 = 0x4002_0400;
     const BSRR: u64 = GPIOB + 0x18;
@@ -7313,7 +7366,8 @@ board_io: []
     assert_eq!(ctx.parse_gpio_pin("PB12"), Some(28));
     assert_eq!(ctx.parse_gpio_pin("PB16"), None);
     assert_eq!(ctx.parse_gpio_pin("PC0"), None); // no fictional port
-    crate::peripherals::components::step_dir_motor::STEP_DIR_MOTOR_KIT
+    crate::peripherals::kit::registry::lookup(ctx.device_type())
+        .unwrap()
         .attach(&mut ctx)
         .expect("A4988 on STM32 GPIOB must attach");
 
@@ -7327,7 +7381,7 @@ board_io: []
         bus.write_u32(BSRR, 1 << 0).unwrap();
         bus.write_u32(BSRR, 1 << 16).unwrap();
     }
-    let motor: &StepDirMotor = bus.observed_of().next().expect("observed A4988");
+    let motor: &DeclarativeStepper = bus.observed_of().next().expect("observed A4988");
     assert_eq!(motor.steps(), 2);
     assert!((motor.angle_degrees_f64() - 3.6).abs() < 1e-9);
 
@@ -7335,13 +7389,19 @@ board_io: []
     bus.write_u32(BSRR, 1 << (1 + 16)).unwrap();
     bus.write_u32(BSRR, 1 << 0).unwrap();
     bus.write_u32(BSRR, 1 << 16).unwrap();
-    assert_eq!(bus.observed_of::<StepDirMotor>().next().unwrap().steps(), 1);
+    assert_eq!(
+        bus.observed_of::<DeclarativeStepper>()
+            .next()
+            .unwrap()
+            .steps(),
+        1
+    );
 
     // Disabled EN HIGH: further STEP pulses cannot move the shaft.
     bus.write_u32(BSRR, 1 << 12).unwrap();
     bus.write_u32(BSRR, 1 << 0).unwrap();
     bus.write_u32(BSRR, 1 << 16).unwrap();
-    let motor: &StepDirMotor = bus.observed_of().next().unwrap();
+    let motor: &DeclarativeStepper = bus.observed_of().next().unwrap();
     assert_eq!(motor.steps(), 1);
     assert!(!motor.is_enabled());
 }
@@ -7352,9 +7412,9 @@ board_io: []
 /// says why. With the key absent the identical pulses step (test above).
 #[test]
 fn stm32f4_step_dir_kit_without_supply_ignores_step_edges() {
-    use crate::peripherals::components::step_dir_motor::StepDirMotor;
+    use crate::peripherals::components::declarative_stepper::DeclarativeStepper;
     use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
-    use crate::peripherals::kit::{AttachCtx, PeripheralKit};
+    use crate::peripherals::kit::AttachCtx;
 
     const GPIOB: u64 = 0x4002_0400;
     const BSRR: u64 = GPIOB + 0x18;
@@ -7385,7 +7445,8 @@ board_io: []
     .unwrap();
     let ext = &manifest.external_devices[0];
     let mut ctx = AttachCtx::new(&mut bus, ext);
-    crate::peripherals::components::step_dir_motor::STEP_DIR_MOTOR_KIT
+    crate::peripherals::kit::registry::lookup(ctx.device_type())
+        .unwrap()
         .attach(&mut ctx)
         .expect("an unpowered A4988 still attaches");
     bus.write_u32(GPIOB, (1 << 0) | (1 << 2)).unwrap();
@@ -7395,7 +7456,7 @@ board_io: []
         bus.write_u32(BSRR, 1 << 0).unwrap();
         bus.write_u32(BSRR, 1 << 16).unwrap();
     }
-    let motor: &StepDirMotor = bus.observed_of().next().expect("observed A4988");
+    let motor: &DeclarativeStepper = bus.observed_of().next().expect("observed A4988");
     assert_eq!(motor.steps(), 0, "no supply, no steps");
     assert!(!motor.is_enabled());
     let snapshot = bus

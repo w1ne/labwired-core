@@ -3,6 +3,7 @@ use crate::cosim::{
     CosimAdapter, CosimInputKind, CosimSignalValue, CosimSignals, CosimStep, CosimStepResult,
     ExternalProcessCosimAdapter, StaticCosimAdapter,
 };
+use crate::plugin::PartPackRegistry;
 use crate::{SimResult, SimulationError};
 use labwired_config::{CosimAdapter as ManifestCosimAdapter, CosimModelConfig};
 use serde_yaml::Value;
@@ -15,6 +16,15 @@ pub fn build_cosim_adapter(config: &CosimModelConfig) -> SimResult<Box<dyn Cosim
 pub fn build_cosim_adapter_with_base(
     config: &CosimModelConfig,
     base_dir: &Path,
+) -> SimResult<Box<dyn CosimAdapter>> {
+    build_cosim_adapter_with_base_and_registry(config, base_dir, &PartPackRegistry::empty())
+}
+
+/// Build an adapter with access to runtime plugin macro-models.
+pub fn build_cosim_adapter_with_base_and_registry(
+    config: &CosimModelConfig,
+    base_dir: &Path,
+    part_packs: &PartPackRegistry,
 ) -> SimResult<Box<dyn CosimAdapter>> {
     match config.adapter {
         ManifestCosimAdapter::Behavior => super::behavior::build_behavior_adapter(config),
@@ -55,10 +65,12 @@ pub fn build_cosim_adapter_with_base(
             )?))
         }
         ManifestCosimAdapter::Analog => {
-            let adapter =
-                AnalogCosimAdapter::from_manifest_config(config, base_dir).map_err(|err| {
-                    SimulationError::Other(format!("analog co-sim model '{}': {err}", config.id))
-                })?;
+            let adapter = AnalogCosimAdapter::from_manifest_config_with_registry(
+                config, base_dir, part_packs,
+            )
+            .map_err(|err| {
+                SimulationError::Other(format!("analog co-sim model '{}': {err}", config.id))
+            })?;
             Ok(Box::new(adapter))
         }
         // The browser supplies its own solver callback (labwired-wasm); this
@@ -79,12 +91,23 @@ pub fn build_cosim_adapter_with_base(
 /// order, prefixed with `cosim_models[i]` the way
 /// [`labwired_config::SystemManifest::validate_cosim_models`] does.
 pub fn validate_analog_models(configs: &[CosimModelConfig], base_dir: &Path) -> Vec<String> {
+    validate_analog_models_with_registry(configs, base_dir, &PartPackRegistry::empty())
+}
+
+/// Validate analog models, resolving any named macro-models from `part_packs`.
+pub fn validate_analog_models_with_registry(
+    configs: &[CosimModelConfig],
+    base_dir: &Path,
+    part_packs: &PartPackRegistry,
+) -> Vec<String> {
     let mut issues = Vec::new();
     for (index, config) in configs.iter().enumerate() {
         if config.adapter != ManifestCosimAdapter::Analog {
             continue;
         }
-        if let Err(err) = AnalogCosimAdapter::from_manifest_config(config, base_dir) {
+        if let Err(err) =
+            AnalogCosimAdapter::from_manifest_config_with_registry(config, base_dir, part_packs)
+        {
             issues.push(format!("cosim_models[{index}] (id '{}'): {err}", config.id));
         }
     }
@@ -316,6 +339,17 @@ impl CosimRunner {
     ) -> SimResult<Self> {
         Self::from_configs_with_factory(configs, |config| {
             build_cosim_adapter_with_base(config, base_dir)
+        })
+    }
+
+    /// Build a runner with runtime plugin macro-model lookup enabled.
+    pub fn from_configs_with_base_and_registry(
+        configs: &[CosimModelConfig],
+        base_dir: &Path,
+        part_packs: &PartPackRegistry,
+    ) -> SimResult<Self> {
+        Self::from_configs_with_factory(configs, |config| {
+            build_cosim_adapter_with_base_and_registry(config, base_dir, part_packs)
         })
     }
 

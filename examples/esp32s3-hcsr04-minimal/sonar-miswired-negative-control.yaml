@@ -1,0 +1,11 @@
+schema_version: "1.2"
+inputs:
+  profile: "arduino-esp32"
+  firmware: "../../tests/fixtures/esp32s3-hcsr04-minimal/firmware.elf"
+  system: "./system-miswired.yaml"
+limits:
+  max_steps: 20000000
+  max_uart_bytes: 2048
+assertions:
+  - uart_contains: "SONAR_READY"
+  - uart_contains: "SONAR_TIMEOUT"

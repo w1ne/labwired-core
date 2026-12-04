@@ -514,7 +514,6 @@ canonical `type:`; the table below is rendered from that file by
 | `74hc245` | GPIO | Eight bidirectional bits; DIR picks the direction, OE isolates both buses |
 | `74hc4051` | GPIO | Routes one of eight analog inputs (Y0..Y7) to an ADC channel, selected by three GPIO pins |
 | `74lvc1t45` | GPIO | Single-bit bidirectional translator; DIR picks the direction, OE isolates |
-| `a4988` | GPIO | A4988/DRV8825/TMC2209-class STEP/DIR twin (step count + angle) |
 | `bldc-motor` | GPIO | Configurable deterministic three-phase BLDC motor plant |
 | `bldc_hall_driver` | GPIO | PWM/DIR/ENABLE in; 6-step Hall pattern out. Duty→RPM not modelled |
 | `cyw43439` | GPIO | Infineon CYW43439 on the RP2040/RP2350 PIO gSPI bus: firmware download, SDPCM ioctls and the WL_GPIO0 LED |
@@ -535,16 +534,17 @@ canonical `type:`; the table below is rendered from that file by
 | `lm393-moisture` | GPIO | Resistive soil/moisture module with LM393 comparator DOUT (LOW=wet, HIGH=dry) |
 | `logic_level_shifter_4ch` | GPIO | BSS138-class 4-channel bidirectional shifter; DIR is a sim strap (not on the PCB) |
 | `neopixel` | GPIO | Addressable RGB LED strip on one data pin (edge-timed bit stream) |
+| `pushbutton` | GPIO | Passive momentary contact on one shared GPIO pad |
 | `pybadge_buttons` | GPIO | Eight active-low buttons through the board's SN74HC165 |
 | `rotary_encoder` | GPIO | Incremental quadrature knob (EC11) |
 | `segment-display-mux` | GPIO | N-digit 7/14/16-segment LED display, multiplexed by GPIO segment and digit-select lines |
 | `servo` | GPIO | RC hobby servo driven by a single PWM control pin (GPIO edges and/or LEDC duty) |
 | `seven-segment` | GPIO | Bare single-digit 7-segment LED display driven straight from nine GPIO pins |
 | `sk6812` | GPIO | Addressable RGBW LED strip on one data pin (32-bit edge-timed frames) |
+| `stepper` | GPIO | GPIO coil or step and direction motor |
 | `tcs3200` | GPIO | Programmable RGB light-to-frequency converter (S0/S1 scale, S2/S3 filter, OE) |
 | `tm1637-7seg` | GPIO | 4-digit 7-segment LED display with the TM1637 2-wire (CLK/DIO) driver |
 | `tm1638` | GPIO | 8-digit 7-segment + 8 LED display with the TM1638 3-wire (STB/CLK/DIO) driver |
-| `uln2003` | GPIO | Four-phase unipolar stepper twin (IN1..IN4) |
 | `uln2803` | GPIO | Eight inverting open-collector Darlington sink channels (500 mA each), 200 ns delay |
 | `acs712` | Analog | Ratiometric Hall current sensor, 185 mV/A and VCC/2 at zero current |
 | `gp2y0a21` | Analog | Sharp GP2Y0A21YK0F analogue infrared distance sensor, 10–80 cm (Vo on ADC) |
@@ -667,6 +667,7 @@ top-level keys (`crates/config/src/peripherals.rs` `DeviceDescriptor`):
 | `segment_display` | Multiplexed 7/14/16-segment display. |
 | `led_matrix` | Row/column multiplexed LED matrix. |
 | `analog_mux` | Analog multiplexer: select pins, channel count, enable. |
+| `part_group` | Composes existing analog sources and GPIO contacts under one public component ID. |
 | `dc_motor` / `bldc_motor` | Motor plants — converted to the typed plants at the loader boundary. |
 
 The wire-level detail (register encoding keys, schedules, artifacts, rules)

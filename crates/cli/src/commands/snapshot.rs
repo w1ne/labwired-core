@@ -11,9 +11,10 @@ use crate::*;
 pub(crate) fn run_snapshot(
     args: SnapshotArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> ExitCode {
     match args.command {
-        SnapshotCommands::Capture(a) => run_snapshot_capture(a, plugins),
+        SnapshotCommands::Capture(a) => run_snapshot_capture(a, plugins, part_packs),
     }
 }
 
@@ -32,6 +33,7 @@ const SNAPSHOT_RUN_CHUNK: u64 = 1_000_000;
 pub(crate) fn run_snapshot_capture(
     args: SnapshotCaptureArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> ExitCode {
     use labwired_core::bus::SystemBus;
     use labwired_core::peripherals::components::GenericDisplay;
@@ -67,7 +69,11 @@ pub(crate) fn run_snapshot_capture(
     // board.yaml declaring the SSD1680 e-paper on spi3, CS=GPIO5, DC=GPIO17).
     if let Some(sys_path) = &args.system {
         match labwired_config::SystemManifest::from_file(sys_path) {
-            Ok(manifest) => {
+            Ok(mut manifest) => {
+                if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
+                    eprintln!("error: invalid plugin part packs: {e:#}");
+                    return ExitCode::from(EXIT_CONFIG_ERROR);
+                }
                 if let Err(e) = labwired_core::system::xtensa::attach_esp32_external_devices(
                     &mut bus, &manifest,
                 ) {

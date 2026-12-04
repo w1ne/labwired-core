@@ -32,3 +32,7 @@ Expected result:
 3. `REQUIRED_DOCS.md`: source-grounding references (DS60001507, pinout).
 4. `EXTERNAL_COMPONENTS.md`: external component declaration.
 5. `VALIDATION.md`: reproducible validation/audit commands.
+6. `analog-ntc-diode-system.yaml`: generic NTC, diode and divider netlists on
+   PA2 (ADC0 AIN0), PB8 (ADC0 AIN2) and PB4 (ADC1 AIN6). The Metro M4 and
+   PyBadge profiles both load it; proof:
+   `cargo test -p labwired-core --test analog cosim_samd51_boards_analog`.

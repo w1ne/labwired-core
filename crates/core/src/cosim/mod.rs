@@ -4,6 +4,7 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 
+mod analog_resistance;
 mod analog_source;
 mod behavior;
 mod external_process;
@@ -19,7 +20,8 @@ pub mod ngspice;
 
 pub use external_process::{ExternalProcessCosimAdapter, ExternalProcessCosimOptions};
 pub use registry::{
-    build_cosim_adapter, build_cosim_adapter_with_base, validate_analog_models, CosimModelStep,
+    build_cosim_adapter, build_cosim_adapter_with_base, build_cosim_adapter_with_base_and_registry,
+    validate_analog_models, validate_analog_models_with_registry, CosimModelStep,
     CosimRoutedModelStep, CosimRunner, CosimRunnerModel,
 };
 

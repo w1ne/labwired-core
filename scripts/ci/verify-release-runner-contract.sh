@@ -647,7 +647,14 @@ require_literal docs/configuration_reference.md 'including `{}` and `null`' 'con
 require_literal docs/configuration_reference.md 'stop_when_assertions_pass' 'configuration reference documents world assertion completion'
 require_literal examples/egress-demo/README.md 'config` is a closed mapping' 'egress example documents its closed config mapping'
 require_literal examples/egress-demo/README.md 'positive integer' 'egress example documents buffer_max type validation'
-require_literal Cargo.toml 'version = "0.26.0"' 'workspace metadata uses the current release version'
+# The public CLI pin is intentionally unchanged during release-candidate
+# preparation. Validate the workspace semver and candidate notes separately.
+if ! python3 -B scripts/ci/test_release_workspace_version.py; then
+  fail 'release workspace version contract controls pass'
+fi
+if ! python3 -B scripts/ci/check-release-workspace-version.py "$documented_cli_version"; then
+  fail 'workspace version is current or a newer candidate with tracked release notes'
+fi
 require_literal CHANGELOG.md '## [0.26.0] - 2026-11-15' 'changelog records the current release version'
 require_literal README.md 'LABWIRED_VERSION=v0.26.0' 'public README pins the current release version'
 require_absent_literal README.md 'LABWIRED_VERSION=v0.20.0' 'public README does not retain the superseded release version'

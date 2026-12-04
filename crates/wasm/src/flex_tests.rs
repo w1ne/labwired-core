@@ -17,10 +17,16 @@ const HEYPCB_LDR_SOURCE_MAP: &str =
     include_str!("../tests/fixtures/flex-heypcb-esp32-ldr/source-map.json");
 const HEYPCB_LDR_BROWSER: &str =
     include_str!("../tests/fixtures/flex-heypcb-esp32-ldr/browser.json");
+const HEYPCB_NTC_BROWSER_NGSPICE: &str =
+    include_str!("../tests/fixtures/flex-heypcb-esp32-ntc/browser-ngspice.json");
+const HEYPCB_NTC_IMPORT: &str =
+    include_str!("../tests/fixtures/flex-heypcb-esp32-ntc/mcp-import.json");
 const HEYPCB_LDR_FIRMWARE: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/firmware.wasm");
 const HEYPCB_LDR_FIRMWARE_SOURCE: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/firmware.rs");
+const HEYPCB_TMP117_IMPORT: &str =
+    include_str!("../tests/fixtures/flex-heypcb-esp32-tmp117/mcp-import.json");
 const HEYPCB_LDR_SYSTEM_BYTES: &[u8] =
     include_bytes!("../tests/fixtures/flex-heypcb-esp32-ldr/system.yaml");
 const HEYPCB_LDR_SOURCE_MAP_BYTES: &[u8] =
@@ -2446,6 +2452,102 @@ fn check_heypcb_tmp117(
     yaml: &serde_yaml::Value,
     report: &labwired_core::flex::FlexRunReport,
 ) {
+    let import: serde_json::Value = serde_json::from_str(HEYPCB_TMP117_IMPORT).unwrap();
+    let source = &source_map["source"];
+    for key in ["repository", "revision", "asset", "license_spdx"] {
+        assert_eq!(import["source"][key], source[key], "TMP117 import {key}");
+    }
+    assert_eq!(
+        import["source"]["license_git_blob"],
+        source["files"]["license"]["git_blob"]
+    );
+    assert_eq!(
+        import["flex_handoff"]["library_asset_id"],
+        source_map["library_asset_id"]
+    );
+    assert_eq!(
+        source_map["library_asset_id"],
+        "pcb:github-heypcb-esp32-sensors-1--boards-tmp117"
+    );
+    assert_eq!(
+        import["discovery"]["list"]["matching_candidate"],
+        "esp32-s3-devkitc-1-n16r8"
+    );
+    assert_eq!(import["discovery"]["describe"]["simulation_runnable"], true);
+    assert_eq!(
+        import["flex_handoff"]["boundaries"]["detailed_target_alternative"]
+            ["selected_for_this_run"],
+        false
+    );
+    let base = format!(
+        "https://raw.githubusercontent.com/{}/{}/{}",
+        source["repository"].as_str().unwrap(),
+        source["revision"].as_str().unwrap(),
+        source["asset"].as_str().unwrap()
+    );
+    for (kind, suffix) in [("schematic", ".kicad_sch"), ("pcb", ".kicad_pcb")] {
+        let imported = &import["imports"][kind];
+        assert_eq!(imported["ok"], true, "TMP117 {kind} import");
+        assert_eq!(imported["mode"], "twin_ready", "TMP117 {kind} import");
+        assert_eq!(imported["twin_buildable"], true, "TMP117 {kind} import");
+        assert_eq!(
+            imported["source_url"],
+            format!("{base}{suffix}"),
+            "TMP117 pinned {kind} URL"
+        );
+        assert_eq!(imported["board"], "esp32-s3-devkitc-1-n16r8");
+        assert_eq!(imported["mapping_counts"]["mapped"], 23);
+        assert_eq!(imported["mapping_counts"]["dropped"], 0);
+        assert_eq!(imported["mapping_counts"]["ignored"], 1);
+        assert_eq!(
+            imported["selected_mapping"]["U3"]["value"],
+            "ESP32-S3-WROOM-1-N16R8"
+        );
+        assert_eq!(
+            imported["selected_mapping"]["U3"]["catalog_type"],
+            "esp32-s3-devkitc-1"
+        );
+        assert_eq!(imported["selected_mapping"]["U4"]["catalog_type"], "tmp117");
+    }
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["I2C_SCL"],
+        serde_json::json!(["R8.2", "U3.17", "U4.1"])
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["I2C_SDA"],
+        serde_json::json!(["R7.2", "U3.12", "U4.6"])
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["SNS_INT"],
+        serde_json::json!(["R6.2", "U3.7", "U4.3"])
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["named_nets"]["IO48"],
+        serde_json::json!(["R4.1", "U3.25"])
+    );
+    assert_eq!(
+        import["flex_handoff"]["bus"]["name"],
+        source_map["runtime_bindings"]["bus"]["name"]
+    );
+    assert_eq!(
+        import["flex_handoff"]["bus"]["source_nets"],
+        source_map["runtime_bindings"]["bus"]["source_nets"]
+    );
+    for port in ["ambient_c", "user_led_drive", "user_led_state"] {
+        assert_eq!(
+            import["flex_handoff"]["ports"][port], source_map["runtime_bindings"]["ports"][port],
+            "TMP117 imported handoff port {port}"
+        );
+    }
+    assert_eq!(
+        import["flex_handoff"]["boundaries"]["imported_projection_is_not_a_firmware_run"],
+        true
+    );
+    assert_eq!(
+        import["flex_handoff"]["boundaries"]["public_library_launch_evidence"],
+        "not_exercised_by_this_core_fixture"
+    );
+
     let u4 = &source_map["sensor_bus"]["elements"][0];
     assert_eq!(u4["source_ref"], "U4");
     assert_eq!(u4["source_part"], "TMP117AIDRVR");
@@ -2703,6 +2805,101 @@ fn check_heypcb_ntc(
     yaml: &serde_yaml::Value,
     _report: &labwired_core::flex::FlexRunReport,
 ) {
+    let import: serde_json::Value = serde_json::from_str(HEYPCB_NTC_IMPORT).unwrap();
+    let source = &source_map["source"];
+    for key in [
+        "repository",
+        "revision",
+        "asset",
+        "board_revision",
+        "license_spdx",
+    ] {
+        assert_eq!(import["source"][key], source[key], "NTC import {key}");
+    }
+    assert_eq!(
+        import["source"]["license_git_blob"],
+        source["files"]["license"]["git_blob"]
+    );
+    assert_eq!(
+        import["discovery"]["list"]["matching_candidate"],
+        "esp32-s3-devkitc-1-n16r8"
+    );
+    assert_eq!(import["discovery"]["describe"]["simulation_runnable"], true);
+    let base = format!(
+        "https://raw.githubusercontent.com/{}/{}/{}",
+        source["repository"].as_str().unwrap(),
+        source["revision"].as_str().unwrap(),
+        source["asset"].as_str().unwrap()
+    );
+    for (kind, suffix) in [("schematic", ".kicad_sch"), ("pcb", ".kicad_pcb")] {
+        let imported = &import["imports"][kind];
+        assert_eq!(imported["ok"], true, "NTC {kind} import");
+        assert_eq!(imported["mode"], "twin_ready", "NTC {kind} import");
+        assert_eq!(imported["twin_buildable"], true, "NTC {kind} import");
+        assert_eq!(imported["board"], "esp32-s3-devkitc-1-n16r8");
+        assert_eq!(
+            imported["source_url"],
+            format!("{base}{suffix}"),
+            "NTC pinned {kind} URL"
+        );
+        assert_eq!(imported["mapping_counts"]["mapped"], 21);
+        assert_eq!(imported["mapping_counts"]["dropped"], 0);
+        assert_eq!(imported["mapping_counts"]["ignored"], 1);
+        assert_eq!(
+            imported["selected_mapping"]["U3"]["catalog_type"],
+            "esp32-s3-devkitc-1"
+        );
+        assert_eq!(
+            imported["selected_mapping"]["U4"]["value"],
+            "NCP18XH103F03RB"
+        );
+        assert_eq!(
+            imported["named_nets"]["SNS_AN1"],
+            serde_json::json!(["C7.1", "R6.2", "U3.39", "U4.1"])
+        );
+        assert_eq!(
+            imported["named_nets"]["IO48"],
+            serde_json::json!(["R4.1", "U3.25"])
+        );
+    }
+    assert_eq!(
+        import["imports"]["schematic"]["selected_mapping"]["U4"]["catalog_type"],
+        "ntc-thermistor"
+    );
+    assert_eq!(
+        import["imports"]["pcb"]["selected_mapping"]["U4"]["catalog_type"], "resistor",
+        "PCB-only import lacks the schematic model identity"
+    );
+    let imported_analog = &import["imports"]["schematic"]["analog_simulation"];
+    assert_eq!(imported_analog["status"], "partial");
+    assert_eq!(imported_analog["probe_count"], 48);
+    for part in ["R6", "C7"] {
+        assert!(imported_analog["included"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value == part));
+    }
+    assert!(!imported_analog["included"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|value| value == "U4"));
+    for gap in ["U4", "testbench"] {
+        assert!(imported_analog["gap_refs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|value| value == gap));
+    }
+    assert_eq!(import["imports"]["analog_run"]["status"], "not_started");
+    assert_eq!(import["imports"]["analog_run"]["error"], "INVALID_ARGS");
+    assert_eq!(
+        import["flex_handoff"]["selected_runtime"],
+        "flex_portable_wasm"
+    );
+    assert_eq!(import["flex_handoff"]["target_cpu_emulated"], false);
+
     let model = &yaml["cosim_models"][0];
     let binding = &source_map["runtime_bindings"]["network"];
     assert_eq!(model["id"], binding["id"].as_str().unwrap());
@@ -3091,4 +3288,173 @@ fn flex_browser_script_receipt_covers_every_script_and_matches_the_shared_runner
         suspended_steps >= 13,
         "the receipt must include the endless-`main` scripts"
     );
+}
+
+/// The ngspice Chromium receipt runs the pinned NTC network through the same
+/// portable Flex firmware and records its exact netlist, source project,
+/// nanosecond instruments, unsupported-temperature refusal, and runtime
+/// scope. The browser host hash and solver assets make the run reproducible.
+#[test]
+fn heypcb_ntc_ngspice_browser_receipt_pins_its_solver_and_traces() {
+    let receipt: serde_json::Value = serde_json::from_str(HEYPCB_NTC_BROWSER_NGSPICE).unwrap();
+    assert_eq!(receipt["status"], "passed");
+    assert_eq!(receipt["execution_path"], "flex_portable_wasm");
+    assert_eq!(receipt["cpu_emulation"], false);
+    assert_eq!(receipt["browser"], "149.0.7827.55");
+    assert_eq!(
+        receipt["core_commit"],
+        "d34fb84d903493d65dc18d003a6224b1311a4184"
+    );
+    let host_digest = receipt["host_module_sha256"].as_str().unwrap();
+    assert_eq!(host_digest.len(), 64, "host_module_sha256");
+    assert!(
+        host_digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "host_module_sha256"
+    );
+    assert_eq!(receipt["ngspice_assets"]["ngspice.mjs"]["bytes"], 80_959);
+    assert_eq!(
+        receipt["ngspice_assets"]["ngspice.wasm"]["bytes"],
+        4_946_528
+    );
+    for name in ["ngspice.mjs", "ngspice.wasm"] {
+        let digest = receipt["ngspice_assets"][name]["sha256"].as_str().unwrap();
+        assert_eq!(digest.len(), 64, "{name}");
+        assert!(
+            digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "{name}"
+        );
+    }
+
+    let board_source: serde_json::Value = serde_json::from_str(include_str!(
+        "../tests/fixtures/flex-heypcb-esp32-ntc/source-map.json"
+    ))
+    .unwrap();
+    let source = &board_source["source"];
+    let netlist = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/ntc.cir");
+    let manifest = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/system-ngspice.yaml");
+    let firmware = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/firmware.wasm");
+    let firmware_source = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/firmware.rs");
+    let source_map = include_bytes!("../tests/fixtures/flex-heypcb-esp32-ntc/source-map.json");
+    let expected_entries = [103_600, 103_990, 103_330];
+    let expected_times = [400_000_000, 300_000_000, 400_000_000];
+    let expected_edges = [
+        serde_json::json!([110_000_000_u64, 110_001_000, 310_000_000, 310_001_000]),
+        serde_json::json!([]),
+        serde_json::json!([110_000_000_u64, 110_001_000, 210_000_000, 210_001_000]),
+    ];
+    let expected_samples = [4_001, 3_001, 4_001];
+    let expected_sample_ns = [110_000_000, 210_000_000, 110_000_000];
+    let expected_sample_ranges = [(1.16064, 1.16066), (1.21534, 1.21535), (0.76916, 0.76918)];
+    let cases = receipt["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 4);
+    for (index, case) in cases.iter().take(3).enumerate() {
+        assert_eq!(case["pass"], true);
+        assert_eq!(case["source"]["repository"], source["repository"]);
+        assert_eq!(case["source"]["revision"], source["revision"]);
+        assert_eq!(case["source"]["asset"], source["asset"]);
+        assert_eq!(case["source"]["board_revision"], source["board_revision"]);
+        assert_eq!(case["source"]["license_spdx"], source["license_spdx"]);
+        assert_eq!(case["firmware"], "portable_behavior_wasm");
+        assert_eq!(case["input_sha256"]["manifest"], sha256(manifest));
+        assert_eq!(case["input_sha256"]["netlist"], sha256(netlist));
+        assert_eq!(case["input_sha256"]["firmware"], sha256(firmware));
+        assert_eq!(
+            case["input_sha256"]["firmware_source"],
+            sha256(firmware_source)
+        );
+        assert_eq!(case["input_sha256"]["source_map"], sha256(source_map));
+
+        let scope = &case["execution_scope"];
+        assert_eq!(scope["firmware"], "portable_behavior");
+        assert_eq!(scope["original_target_firmware_executed"], false);
+        assert_eq!(scope["detailed_target_execution_selected"], false);
+        assert_eq!(scope["full_board_coverage"], "not_established");
+        assert_eq!(scope["chip_parity"], "not_established");
+        for port in ["ambient_c", "sensor_v", "user_led_drive", "user_led_state"] {
+            assert!(case["ports"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["name"] == port));
+        }
+        assert_eq!(case["model"]["adapter"], "ngspice");
+        assert_eq!(case["model"]["id"], "source-sns-an1");
+        assert_eq!(case["model"]["source"]["kind"], "spice_netlist");
+        assert_eq!(case["model"]["source"]["origin"], "file");
+        assert_eq!(case["model"]["source"]["path"], "./ntc.cir");
+        assert_eq!(case["model"]["source"]["bytes"], netlist.len());
+        assert_eq!(case["model"]["source"]["sha256"], sha256(netlist));
+        assert_eq!(case["result"]["status"], "pass");
+        assert_eq!(case["result"]["entry_result"], expected_entries[index]);
+        assert_eq!(case["result"]["time_ns"], expected_times[index]);
+
+        let scope_trace = &case["oscilloscope"];
+        assert_eq!(scope_trace["time_unit"], "ns");
+        assert_eq!(scope_trace["dropped"], 0);
+        assert_eq!(scope_trace["sample_count"], expected_samples[index]);
+        assert_eq!(scope_trace["sample_at_ns"], expected_sample_ns[index]);
+        let volts = scope_trace["sample_v"].as_f64().unwrap();
+        assert!(
+            (expected_sample_ranges[index].0..=expected_sample_ranges[index].1).contains(&volts)
+        );
+        assert!(scope_trace["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|channel| {
+                channel["unit"] == "V"
+                    && channel["port_names"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|name| name == "sensor_v")
+            }));
+
+        let logic_trace = &case["logic_analyzer"];
+        assert_eq!(logic_trace["time_unit"], "ns");
+        assert_eq!(logic_trace["dropped"], 0);
+        assert_eq!(logic_trace["edge_times_ns"], expected_edges[index]);
+        assert!(logic_trace["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|channel| {
+                channel["port_names"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|name| name == "user_led_drive")
+            }));
+        assert!(logic_trace["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|channel| {
+                channel["port_names"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|name| name == "user_led_state")
+            }));
+        let notes = &case["scope_notes"];
+        assert!(notes["assumptions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| { note.as_str().unwrap().contains("NCP18XH103F03RB") }));
+        assert!(notes["unsupported_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|note| { note.as_str().unwrap().contains("ADC peripheral") }));
+    }
+    let unsupported = &cases[3];
+    assert_eq!(unsupported["pass"], true);
+    assert_eq!(unsupported["result"]["status"], "error");
+    assert_eq!(unsupported["result"]["stop_reason"], "model_error");
+    assert_eq!(unsupported["result"]["time_ns"], 100_000_000_u64);
+    assert!(unsupported["result"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("outside the declared 10..60 °C range"));
 }
