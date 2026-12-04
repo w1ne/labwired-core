@@ -28,6 +28,7 @@ pub mod flexspi;
 pub mod gpt;
 pub mod lpi2c;
 pub mod lpuart;
+pub mod pit;
 pub mod sai;
 pub mod usb;
 
