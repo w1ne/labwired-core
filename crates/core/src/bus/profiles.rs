@@ -516,7 +516,9 @@ impl SystemBus {
     /// `config: { pad_control: <block id>, … }` (see
     /// [`crate::pins::PadControl`]). Kinetis needs nothing more (`PCRn` at
     /// `4·n`); RA needs `pad_control_port` (the `m` of `PmnPFS`); i.MX RT needs
-    /// `pad_control_offset` (pin 0's `SW_PAD_CTL_PAD` offset in IOMUXC). A
+    /// `pad_control_offset` (pin 0's `SW_PAD_CTL_PAD` offset in IOMUXC), or
+    /// `pad_control_offsets` (one per pin, `null` for none) for a port whose
+    /// pads are not contiguous. A
     /// layout whose pulls live in its own registers refuses the key.
     pub(crate) fn gpio_pad_control_for(
         p_cfg: &PeripheralConfig,
@@ -550,8 +552,49 @@ impl SystemBus {
             GpioRegisterLayout::RaPort => PadControl::RaPfs {
                 port: u8::try_from(number("pad_control_port")?)?,
             },
-            GpioRegisterLayout::Imxrt => PadControl::ImxrtPadCtl {
-                base: number("pad_control_offset")?,
+            GpioRegisterLayout::Imxrt => match p_cfg.config.get("pad_control_offsets") {
+                // A port whose pads are not contiguous in IOMUXC (GPIO3 / GPIO8 on
+                // the RT1060): one SW_PAD_CTL offset per pin, null for a pin with no pad.
+                Some(list) => {
+                    let list = list.as_sequence().ok_or_else(|| {
+                        anyhow::anyhow!(
+                            "GPIO peripheral '{}': `pad_control_offsets` must be a list",
+                            p_cfg.id
+                        )
+                    })?;
+                    if list.len() > 32 {
+                        anyhow::bail!(
+                            "GPIO peripheral '{}': `pad_control_offsets` has {} entries; a port has at most 32 pins",
+                            p_cfg.id,
+                            list.len()
+                        );
+                    }
+                    let mut offsets = [PadControl::NO_PAD; 32];
+                    for (pin, v) in list.iter().enumerate() {
+                        if v.is_null() {
+                            continue;
+                        }
+                        let o = v.as_u64().ok_or_else(|| {
+                            anyhow::anyhow!(
+                                "GPIO peripheral '{}': `pad_control_offsets[{pin}]` must be an offset or null",
+                                p_cfg.id
+                            )
+                        })?;
+                        offsets[pin] = u16::try_from(o)
+                            .ok()
+                            .filter(|&o| o != PadControl::NO_PAD)
+                            .ok_or_else(|| {
+                                anyhow::anyhow!(
+                                    "GPIO peripheral '{}': `pad_control_offsets[{pin}]` = {o:#x} is out of range",
+                                    p_cfg.id
+                                )
+                            })?;
+                    }
+                    PadControl::ImxrtPadTable { offsets }
+                }
+                None => PadControl::ImxrtPadCtl {
+                    base: number("pad_control_offset")?,
+                },
             },
             other => anyhow::bail!(
                 "GPIO peripheral '{}': layout {other:?} keeps its pulls in its own registers; \
