@@ -1656,6 +1656,12 @@ impl World {
         .then_some(self.round.now_ps)
     }
 
+    /// Whether a timed CAN round has started but its requests have not yet
+    /// been resolved. Reports at this point do not cover all executed work.
+    pub fn can_round_unresolved(&self) -> bool {
+        self.can.is_some() && self.round.end_ps.is_some()
+    }
+
     /// Every net delivery applied to a pad so far (node, pad, the cycle it
     /// was applied at, the level), capped at 65 536, ordered by the time the
     /// wire carried the change, then node id. For tests and tools.
@@ -1720,6 +1726,7 @@ impl World {
                     bitrate: *bitrate,
                     timed: false,
                     halted_on_unsupported_fd: false,
+                    pending_unsupported_fd: false,
                     now_ps: self.round.now_ps,
                     nodes: Vec::new(),
                     frames: Vec::new(),
