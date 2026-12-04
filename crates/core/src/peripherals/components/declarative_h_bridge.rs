@@ -57,7 +57,10 @@ impl HBridge {
         Self::new_with_enables(id, rpwm, lpwm, l_en, r_en)
     }
 
-    pub fn new_with_enables(
+    /// Two enables (IBT-2 L_EN + R_EN). Private: the descriptor is the one
+    /// place that decides which control keys map to which terminal, so callers
+    /// build through the attach path instead of choosing pin roles by hand.
+    pub(crate) fn new_with_enables(
         id: impl Into<String>,
         in1: u8,
         in2: u8,
@@ -122,7 +125,11 @@ impl HBridge {
     }
 
     /// Signed effort in [-1.0, 1.0].
-    pub fn effort(&self) -> f64 {
+    ///
+    /// `f32` is the original published signature; the observer reports this
+    /// exact type to downstream UI and oracle code, so it is API, not a
+    /// precision choice.
+    pub fn effort(&self) -> f32 {
         let s = self.state.lock().unwrap();
         if !(self.powered && s.en && s.en2) {
             return 0.0;

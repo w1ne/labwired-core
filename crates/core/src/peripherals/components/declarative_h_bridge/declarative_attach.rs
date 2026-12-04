@@ -21,6 +21,12 @@ struct Mode {
     trigger_keys: Vec<String>,
     #[serde(default)]
     pad_fallback: bool,
+    /// Whether this mode may drive its terminals from
+    /// `device-output://<device>/<role>` references. Opt-in, because the
+    /// hand-written IBT-2 path required resolvable MCU pads and rejected a
+    /// reference there; only the IN1/IN2 mode ever accepted one.
+    #[serde(default)]
+    device_output: bool,
     channels: Vec<Channel>,
 }
 #[derive(Deserialize)]
@@ -44,11 +50,19 @@ fn spec(desc: &DeviceDescriptor) -> Result<Spec> {
         .ok_or_else(|| anyhow!("h_bridge requires behavior.h_bridge"))?;
     let spec: Spec = serde_yaml::from_value(value)?;
     ensure!(
-        !spec.device_output_prefix.is_empty() && !spec.modes.is_empty(),
-        "h_bridge requires a reference prefix and modes"
+        spec.device_output_prefix == DEVICE_OUTPUT_PREFIX && !spec.modes.is_empty(),
+        "h_bridge device_output_prefix must be '{DEVICE_OUTPUT_PREFIX}': the bus discovers \
+         device-output links with that one parser, so a divergent prefix would attach here \
+         yet stay invisible to supply/output-role resolution"
     );
     for mode in &spec.modes {
         ensure!(!mode.channels.is_empty(), "h_bridge mode requires channels");
+        ensure!(
+            !(mode.pad_fallback && mode.device_output),
+            "h_bridge mode cannot combine pad_fallback with device-output references: a \
+             fallback mode binds MCU pads it can sample, so a reference there would attach \
+             with the terminal stuck low instead of failing"
+        );
         for channel in &mode.channels {
             ensure!(
                 (2..=4).contains(&channel.controls.len())
@@ -120,7 +134,8 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
             .iter()
             .map(|l| {
                 l.as_deref()
-                    .and_then(|s| parse_reference(s, &spec.device_output_prefix))
+                    .filter(|_| mode.device_output)
+                    .and_then(parse_device_output_ref)
             })
             .collect();
         let native = labels.iter().zip(&refs).all(|(l, r)| {
@@ -144,7 +159,7 @@ pub(crate) fn attach(ctx: &mut AttachCtx<'_>, desc: &DeviceDescriptor) -> Result
                 ctx.device_type(),
                 ctx.device_id(),
                 bad,
-                spec.device_output_prefix
+                DEVICE_OUTPUT_PREFIX
             ));
         }
         // Fallback indices follow the descriptor's control ordering, which may
@@ -312,5 +327,40 @@ mod tests {
             Some("GND")
         );
         assert!(spec.absent_enable_high);
+    }
+
+    /// Only the IN1/IN2 mode takes `device-output://` references; the IBT-2
+    /// mode must resolve MCU pads, exactly as the hand-written kit did.
+    #[test]
+    fn only_the_pad_mode_opts_into_device_output_references() {
+        let desc = DeviceDescriptor::embedded("l298n").unwrap().unwrap();
+        let spec = spec(&desc).unwrap();
+        assert!(!spec.modes[0].device_output, "IBT-2 mode is pad-only");
+        assert!(spec.modes[1].device_output, "IN1/IN2 mode takes references");
+    }
+
+    /// One parser serves both inspect-side discovery and attach, so a
+    /// descriptor may not invent its own prefix.
+    #[test]
+    fn a_divergent_reference_prefix_is_rejected_at_validation() {
+        let mut desc = DeviceDescriptor::embedded("l298n").unwrap().unwrap();
+        let mut value = desc.behavior.h_bridge.clone().unwrap();
+        value["device_output_prefix"] = serde_yaml::Value::String("ref://".into());
+        desc.behavior.h_bridge = Some(value);
+        let error = validate_descriptor(&desc).unwrap_err().to_string();
+        assert!(error.contains(DEVICE_OUTPUT_PREFIX), "{error}");
+    }
+
+    /// A fallback mode samples the MCU pads it binds, so it cannot also claim
+    /// reference terminals: that combination would attach with a stuck-low
+    /// control instead of reporting the placement error.
+    #[test]
+    fn a_mode_cannot_mix_pad_fallback_with_device_output_references() {
+        let mut desc = DeviceDescriptor::embedded("l298n").unwrap().unwrap();
+        let mut value = desc.behavior.h_bridge.clone().unwrap();
+        value["modes"][0]["device_output"] = serde_yaml::Value::Bool(true);
+        desc.behavior.h_bridge = Some(value);
+        let error = validate_descriptor(&desc).unwrap_err().to_string();
+        assert!(error.contains("pad_fallback"), "{error}");
     }
 }
