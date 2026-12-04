@@ -514,7 +514,6 @@ canonical `type:`; the table below is rendered from that file by
 | `74hc245` | GPIO | Eight bidirectional bits; DIR picks the direction, OE isolates both buses |
 | `74hc4051` | GPIO | Routes one of eight analog inputs (Y0..Y7) to an ADC channel, selected by three GPIO pins |
 | `74lvc1t45` | GPIO | Single-bit bidirectional translator; DIR picks the direction, OE isolates |
-| `a4988` | GPIO | A4988/DRV8825/TMC2209-class STEP/DIR twin (step count + angle) |
 | `bldc-motor` | GPIO | Configurable deterministic three-phase BLDC motor plant |
 | `bldc_hall_driver` | GPIO | PWM/DIR/ENABLE in; 6-step Hall pattern out. Duty→RPM not modelled |
 | `cyw43439` | GPIO | Infineon CYW43439 on the RP2040/RP2350 PIO gSPI bus: firmware download, SDPCM ioctls and the WL_GPIO0 LED |
@@ -542,10 +541,10 @@ canonical `type:`; the table below is rendered from that file by
 | `servo` | GPIO | RC hobby servo driven by a single PWM control pin (GPIO edges and/or LEDC duty) |
 | `seven-segment` | GPIO | Bare single-digit 7-segment LED display driven straight from nine GPIO pins |
 | `sk6812` | GPIO | Addressable RGBW LED strip on one data pin (32-bit edge-timed frames) |
+| `stepper` | GPIO | GPIO coil or step and direction motor |
 | `tcs3200` | GPIO | Programmable RGB light-to-frequency converter (S0/S1 scale, S2/S3 filter, OE) |
 | `tm1637-7seg` | GPIO | 4-digit 7-segment LED display with the TM1637 2-wire (CLK/DIO) driver |
 | `tm1638` | GPIO | 8-digit 7-segment + 8 LED display with the TM1638 3-wire (STB/CLK/DIO) driver |
-| `uln2003` | GPIO | Four-phase unipolar stepper twin (IN1..IN4) |
 | `uln2803` | GPIO | Eight inverting open-collector Darlington sink channels (500 mA each), 200 ns delay |
 | `acs712` | Analog | Ratiometric Hall current sensor, 185 mV/A and VCC/2 at zero current |
 | `gp2y0a21` | Analog | Sharp GP2Y0A21YK0F analogue infrared distance sensor, 10–80 cm (Vo on ADC) |
