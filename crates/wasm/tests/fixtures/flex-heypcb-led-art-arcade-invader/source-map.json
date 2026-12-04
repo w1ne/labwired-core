@@ -12,7 +12,8 @@
       "readme_git_blob": "e904d6eee1e6053f263cb76ee361d636f4056617",
       "board_json_git_blob": "60a5f2cdcad4b5657c0b440a68b26f16a70e09a4",
       "schematic_git_blob": "7eb54cb053d8de263c67f29452bb7108e09dfc0f",
-      "pcb_git_blob": "fd0052c8b9af2036b1a31476a9a90b149a72a87d"
+      "pcb_git_blob": "fd0052c8b9af2036b1a31476a9a90b149a72a87d",
+      "license_git_blob": "0f1092207caa645ff426e0cc40b7eaad69caecb1"
     }
   },
   "import_handoff": {
@@ -24,7 +25,8 @@
     "strip_lcsc": "C5349955",
     "pixels": 21,
     "data_endpoint": "U1.PC6",
-    "data_pin": "PC6"
+    "data_pin": "PC6",
+    "imported_data_path": ["U1.PC6", "R3.1", "R3.2", "D1.DIN"]
   },
   "flex_binding": {
     "port": "led_data",
@@ -32,6 +34,7 @@
     "sink_id": "strip_d1",
     "sink_type": "neopixel",
     "sink_pin": "DIN",
-    "sink_signal": "source.U1.PC6"
+    "sink_signal": "source.U1.PC6",
+    "path_abstraction": "ideal_boolean; source resistor R3 is transparent to digital edges"
   }
 }

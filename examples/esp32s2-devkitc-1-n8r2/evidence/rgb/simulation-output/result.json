@@ -1,0 +1,189 @@
+{
+  "result_schema_version": "1.0",
+  "status": "pass",
+  "steps_executed": 110000,
+  "cycles": 110000,
+  "instructions": 110000,
+  "stop_reason": "assertions_passed",
+  "stop_reason_details": {
+    "triggered_stop_condition": "assertions_passed",
+    "triggered_limit": null,
+    "observed": null
+  },
+  "limits": {
+    "max_steps": 8000000,
+    "max_cycles": null,
+    "max_uart_bytes": null,
+    "no_progress_steps": null,
+    "wall_time_ms": null,
+    "max_vcd_bytes": null,
+    "stop_when_assertions_pass": true,
+    "stop_when_assertions_pass_settle_steps": 100000,
+    "stop_when_assertions_pass_min_steps": 0
+  },
+  "assertions": [
+    {
+      "assertion": {
+        "uart_contains": "ESP32S2_DEVKITC_N8R2_RGB_OK"
+      },
+      "passed": true
+    }
+  ],
+  "cpu_state": {
+    "type": "xtensa_lx7",
+    "registers": [
+      0,
+      1073741808,
+      0,
+      1061250140,
+      65280,
+      6,
+      360448,
+      1,
+      0,
+      1074266398,
+      0,
+      1061158912,
+      0,
+      0,
+      0,
+      0
+    ],
+    "pc": 1074266331,
+    "ps": 31,
+    "window_base": 0,
+    "window_start": 1,
+    "vecbase": 1073741824
+  },
+  "firmware_hash": "4b56a5e21d8e8227898fee5ce5fd0f2dd1f0cc7e56de7956f047fe5182f0d52f",
+  "config": {
+    "firmware": "examples/esp32s2-devkitc-1-n8r2/../../tests/fixtures/esp32s2-devkitc-1-n8r2-rgb.elf",
+    "system": "examples/esp32s2-devkitc-1-n8r2/../../configs/systems/esp32s2-devkitc-1-n8r2.yaml",
+    "script": "examples/esp32s2-devkitc-1-n8r2/rgb-smoke.yaml"
+  },
+  "inspect": {
+    "peripherals": [
+      {
+        "name": "uart0",
+        "kind": "native",
+        "base": 1061158912,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "gpio",
+        "kind": "native",
+        "base": 1061175296,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "rmt",
+        "kind": "rmt",
+        "base": 1061249024,
+        "registers": [],
+        "artifacts": [
+          {
+            "kind": "rmt_tx",
+            "id": "tx_start",
+            "meta": {
+              "count": 1
+            }
+          }
+        ]
+      }
+    ],
+    "devices": [
+      {
+        "id": "onboard_rgb_led",
+        "device_type": "neopixel",
+        "declared": true,
+        "attachment": {
+          "transport": "gpio",
+          "bus": "gpio"
+        },
+        "artifacts": [
+          {
+            "kind": "framebuffer",
+            "id": "onboard_rgb_led",
+            "meta": {
+              "data_pin": 18,
+              "format": "ws2812_grb",
+              "frames_seen": [
+                {
+                  "bytes": [
+                    0,
+                    255,
+                    0
+                  ],
+                  "lit_pixels": 1
+                }
+              ],
+              "generation": 15475485528314852384,
+              "h": 1,
+              "lit_pixels": 1,
+              "pixels_decoded": 1,
+              "w": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "fidelity": [
+    {
+      "kind": "unpowered_rail_assumed",
+      "address": "0x0",
+      "first_pc": "0x0",
+      "count": 1,
+      "detail": "no power net drives the MCU (board.power.vdd_volts is not routed); VDD assumed an ideal rail, so power-on and brown-out reset are not simulated"
+    }
+  ],
+  "uart_lines": {
+    "lines": [
+      {
+        "text": "ESP32S2_DEVKITC_N8R2_RGB_OK",
+        "cycle_lo": 0,
+        "cycle": 10000,
+        "end_cycle": 10000
+      }
+    ],
+    "dropped_lines": 0
+  },
+  "footprint": {
+    "method": "elf_section_totals_v1",
+    "text_bytes": 288,
+    "data_bytes": 0,
+    "bss_bytes": 0,
+    "flash_used_bytes": 288,
+    "ram_static_bytes": 0,
+    "flash_total_bytes": 8388608,
+    "ram_total_bytes": 327680,
+    "flash_used_pct": 0.0,
+    "ram_static_pct": 0.0,
+    "notes": [
+      "section_sum_not_bin_image",
+      "totals_from_chip_catalog"
+    ]
+  },
+  "memory": {
+    "main_stack_method": "unsupported",
+    "main_stack_unsupported_reason": "arch_not_implemented",
+    "heap_method": "unsupported"
+  },
+  "metrics": {
+    "cycles": 110000,
+    "instructions": 110000,
+    "steps_executed": 110000,
+    "memory_reads": 110168,
+    "memory_writes": 0,
+    "peripheral_accesses": 1356,
+    "exceptions": 0,
+    "pc_samples": [
+      {
+        "pc": 1074266331,
+        "count": 429
+      }
+    ]
+  }
+}

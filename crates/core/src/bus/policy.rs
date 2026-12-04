@@ -185,8 +185,8 @@ impl SystemBus {
     ///
     /// The cost is bounded: only buses that host a per-cycle resident give up
     /// the fast path. Buttons and the membrane keypad deliberately do NOT —
-    /// their levels are applied at the stimulus point (`sync_button_inputs` /
-    /// `flush_gpio_device_inputs`) and on MMIO edges, so either alone never
+    /// their levels are applied at the stimulus point
+    /// (`flush_gpio_device_inputs`) and on MMIO edges, so either alone never
     /// costs a bus its fast path.
     #[inline]
     pub fn per_cycle_tick_is_trivial(&self) -> bool {
@@ -214,10 +214,8 @@ impl SystemBus {
     /// — i.e. skipping [`service_gpio_devices`](Self::service_gpio_devices)
     /// changes nothing observable.
     ///
-    /// A [`Button`](crate::peripherals::components::button::Button) is exempt:
-    /// its level is applied when the contact is driven, not per cycle, so a
-    /// canvas that adds a push button keeps the walk-free fast path. Every
-    /// other device is scanned or sampled per tick and does need it.
+    /// Declarative passive contacts apply their levels at the stimulus point.
+    /// Adding a push button to a canvas keeps the walk-free fast path.
     ///
     /// Vacuously true on an empty list, which is what preserves the fast path
     /// for the overwhelmingly common bus that hosts no such device at all.

@@ -358,6 +358,11 @@ impl Peripheral for Cc2538Gpio {
         (pin < PINS).then(|| self.drives(pin) && bit(self.data, pin))
     }
 
+    fn read_gpio_latch(&self, pin: u8) -> Option<bool> {
+        let pin = pin as usize;
+        (pin < PINS).then(|| bit(self.data, pin))
+    }
+
     fn read_gpio_is_output(&self, pin: u8) -> Option<bool> {
         let pin = pin as usize;
         (pin < PINS).then(|| self.drives(pin))
@@ -694,6 +699,10 @@ mod tests {
         // Latch a 1 on PC1 while it is still an input: the pad does not move.
         port.write_u32(data(1 << 1), 0xFF).unwrap();
         assert_eq!(port.read_u32(data(1 << 1)).unwrap(), 0);
+        assert_eq!(port.read_gpio_output(1), Some(false));
+        assert_eq!(port.read_gpio_latch(1), Some(true));
+        assert_eq!(port.read_gpio_is_output(1), Some(false));
+        assert_eq!(port.read_gpio_latch(8), None);
         port.write_u32(GPIO_DIR, 1 << 1).unwrap();
         assert_eq!(port.read_u32(data(1 << 1)).unwrap(), 1 << 1);
         assert_eq!(port.driver(1), Some(PadDriver::drive(true)));

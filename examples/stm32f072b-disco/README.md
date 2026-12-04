@@ -60,7 +60,7 @@ cd core
 | USART1–4 (v2) + clock gates | modelled — USART1 output is captured by the simulator; ST-LINK/V2 is SWD-only |
 | SPI1/2 (legacy), I2C1/2 (legacy), TIM1/2/3/14/15/16/17 | modelled |
 | DMA1, EXTI, SYSCFG, PWR, CRC, bxCAN1, DAC1, RTC, IWDG/WWDG | modelled |
-| ADC1 | modelled — `stm32l4`-family profile (not exercised) |
+| ADC1 | modelled — `stm32f0` CHSELR profile; `analog_pins` PA0–PA7/PB0–PB1/PC0–PC5 (analog co-simulation test) |
 | USB FS, TSC, CRS | `type: stub` — zeros |
 | Silicon capture / executing-fidelity differential | **none** — SIM-DERIVED |
 

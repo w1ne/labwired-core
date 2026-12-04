@@ -263,6 +263,141 @@ void setup() {
 void loop() {}
 ```
 
+### Adafruit ESP32-S3 Feather (PID 5477, 4 MB flash / 2 MB PSRAM)
+
+This is board-depth maintenance for the **ESP32-family rank 1** target, not a
+new silicon pick. Adafruit's live listing checked 2026-11-30 05:16 UTC shows
+the selected 4 MB / 2 MB PSRAM variant at $17.50 and 80 in stock. The local
+smoke enables the NeoPixel supply on GPIO21, sends a red WS2812 frame through
+the S3 RMT0 model to GPIO33, and checks both the UART marker and decoded pixel
+artifact.
+It does not claim ROM boot, PSRAM, or physical-board validation.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/adafruit-feather-esp32s3/README.md)
+- [Live Adafruit availability and pin-map receipt](../examples/adafruit-feather-esp32s3/evidence/vendor-status.md)
+- [Committed local smoke evidence](../examples/adafruit-feather-esp32s3/evidence/rgb/)
+
+### Adafruit ESP32-S3 Reverse TFT Feather (PID 5691)
+
+ESP32 remains demand rank 1 (38% of reported MCU use); this board-specific
+profile adds the onboard ST7789 controller on SPI2/FSPI. The exact Adafruit
+listing is out of stock, while DigiKey lists manufacturer part 5691 as active
+and in stock. The smoke checks three RGB565 color blocks in the simulated
+controller framebuffer and includes a wrong-D/C negative control. It does not
+claim the physical glass crop, orientation, power switching, or backlight.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/adafruit-feather-esp32s3-reverse-tft/README.md)
+- [Live Adafruit and DigiKey status receipt](../examples/adafruit-feather-esp32s3-reverse-tft/vendor-status.md)
+- [Committed UART and display artifact evidence](../examples/adafruit-feather-esp32s3-reverse-tft/evidence/)
+
+```cpp
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
+#include <SPI.h>
+
+Adafruit_ST7789 display(7, 39, 40);  // CS, D/C, reset
+void setup() {
+  pinMode(21, OUTPUT); digitalWrite(21, HIGH);  // TFT/STEMMA power
+  pinMode(45, OUTPUT); digitalWrite(45, HIGH); // TFT backlight
+  SPI.begin(36, 37, 35, 7);                    // SCK, MISO, MOSI, CS
+  display.init(135, 240);
+  display.setRotation(3);
+  display.fillScreen(ST77XX_BLACK);
+  display.fillRect(8, 8, 32, 24, ST77XX_RED);
+}
+void loop() {}
+```
+
+```cpp
+#include <Adafruit_NeoPixel.h>
+
+constexpr int kPixelPower = 21;
+constexpr int kPixelData = 33;
+Adafruit_NeoPixel pixel(1, kPixelData, NEO_GRB + NEO_KHZ800);
+
+void setup() {
+  pinMode(kPixelPower, OUTPUT);
+  digitalWrite(kPixelPower, HIGH);
+  pixel.begin();
+  pixel.setPixelColor(0, pixel.Color(255, 0, 0));
+  pixel.show();
+}
+
+void loop() {}
+```
+
+The MAX17048, battery charger and path, STEMMA QT power and I2C path, native
+USB, RF, PSRAM, modeled power rails, and GPIO21 electrical gating remain outside
+this smoke. `system`, `rtc_cntl_stub`, and `efuse_stub` remain declaration
+placeholders; the test does not access them.
+
+### ESP32-S2-DevKitC-1-N8R2 onboard RGB LED
+
+This is board-depth maintenance for the **ESP32-family rank 1** target, not a
+new silicon pick. Espressif's live guide recommends the exact N8R2 SKU with
+8 MB flash and 2 MB PSRAM; Mouser's exact MPN page showed 133 in stock and
+ready to ship on 2026-11-30. The smoke uses the S2 RMT TX model and GPIO matrix
+to send one red WS2812 frame on the onboard GPIO18 LED, then checks both the
+UART completion marker and decoded pixel artifact. It does not claim ROM boot,
+PSRAM, or physical-board validation.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/esp32s2-devkitc-1-n8r2/README.md)
+- [Live exact-SKU availability receipt](../examples/esp32s2-devkitc-1-n8r2/evidence/vendor-status.md)
+- [Committed local RGB smoke evidence](../examples/esp32s2-devkitc-1-n8r2/evidence/rgb/)
+
+```cpp
+#include <Adafruit_NeoPixel.h>
+
+Adafruit_NeoPixel pixel(1, 18, NEO_GRB + NEO_KHZ800);
+
+void setup() {
+  pixel.begin();
+  pixel.setPixelColor(0, pixel.Color(255, 0, 0));
+  pixel.show();
+}
+
+void loop() {}
+```
+
+The mask ROM, flash-cache/MMU boot, UART baud timing and RX, general IO_MUX,
+USB OTG, Wi-Fi, PSRAM controller, ADC, buttons, and board power remain outside
+this profile. The USB-UART bridge is represented by the host-console endpoint.
+
+### LilyGO T-Display (ESP32, 4 MB [Q224])
+
+This is board depth for the **ESP32-family rank 1** target and the first
+classic-ESP32 (LX6) board with an onboard display. LilyGO's store listed the
+4 MB [Q224] variant as available at USD 8.04 on 2026-12-01. The smoke sends
+ST7789 commands and three RGB565 blocks on SPI3/VSPI, then checks the UART
+marker and the decoded framebuffer. A wrong-D/C negative control keeps the
+framebuffer black.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/lilygo-t-display-esp32/README.md)
+- [Live availability receipt](../examples/lilygo-t-display-esp32/vendor-status.md)
+- [Committed local display smoke evidence](../examples/lilygo-t-display-esp32/evidence/)
+
+```cpp
+#include <Adafruit_GFX.h>
+#include <Adafruit_ST7789.h>
+#include <SPI.h>
+
+Adafruit_ST7789 display(5, 16, 23);  // CS, DC, RST
+
+void setup() {
+  pinMode(4, OUTPUT);
+  digitalWrite(4, HIGH);  // backlight
+  SPI.begin(18, -1, 19, 5);  // SCK, MISO, MOSI, CS
+  display.init(135, 240);
+  display.fillScreen(ST77XX_BLACK);
+  display.fillRect(8, 8, 32, 24, ST77XX_RED);
+}
+
+void loop() {}
+```
+
+The 135x240 glass crop, orientation, backlight, buttons, battery ADC, CH9102
+USB-serial bridge, and RF remain outside this profile.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280

@@ -13,8 +13,10 @@
 //!
 //! Channels transmit independent symbol streams onto their GPIO-matrix output
 //! wires ([`Peripheral::matrix_output_lines`]) with configured divider timing;
-//! each channel latches TX_END after its stream elapses. TX_END for channel n
-//! is INT_RAW bit 3n (`RMT_LL_EVENT_TX_DONE` in `hal/rmt_ll.h`). RX retains
+//! the bus-aware pass also resolves selected pads through GPIO and notifies pad
+//! observers so attached devices such as WS2812 LEDs see those edges. Each
+//! channel latches TX_END after its stream elapses. TX_END for channel n is
+//! INT_RAW bit 3n (`RMT_LL_EVENT_TX_DONE` in `hal/rmt_ll.h`). RX retains
 //! register storage but does not run a waveform engine; carrier, continuous
 //! and loop modes are not modelled.
 
@@ -95,6 +97,8 @@ struct TxPlayback {
     elapsed_cycles: u64,
     duration_cycles: u64,
     started_at: u64,
+    pads: Vec<u8>,
+    pads_resolved: bool,
 }
 
 #[derive(Debug)]
@@ -223,6 +227,8 @@ impl Esp32s2Rmt {
                 elapsed_cycles: 0,
                 duration_cycles: offset,
                 started_at: self.now(),
+                pads: Vec::new(),
+                pads_resolved: false,
             });
         } else {
             // A stream without an end marker does not complete this modeled
@@ -344,9 +350,28 @@ impl Peripheral for Esp32s2Rmt {
         self.playback.iter().any(Option::is_some)
     }
 
-    fn tick_with_bus(&mut self, _bus: &mut dyn Bus) {
+    fn tick_with_bus(&mut self, bus: &mut dyn Bus) {
         let now = self.clock.as_ref().map(CycleClock::now);
         for channel in 0..self.layout.channels {
+            let Some(playback) = self.playback[channel].as_ref() else {
+                continue;
+            };
+            if !playback.pads_resolved {
+                let signal = self.layout.sig_out0 + channel as u32;
+                let mut pads = Vec::new();
+                bus.with_peripheral_mut("gpio", &mut |gpio| {
+                    pads = gpio.pads_for_output_signal(signal);
+                });
+                if let Some(playback) = self.playback[channel].as_mut() {
+                    playback.pads = pads;
+                    playback.pads_resolved = true;
+                }
+            }
+
+            let pads = self.playback[channel]
+                .as_ref()
+                .map(|playback| playback.pads.clone())
+                .unwrap_or_default();
             let Some(playback) = self.playback[channel].as_mut() else {
                 continue;
             };
@@ -359,15 +384,26 @@ impl Peripheral for Esp32s2Rmt {
                 None => playback.elapsed_cycles + 1,
             };
             let last_cycle = played - 1;
+            let mut due_edges = Vec::new();
             while let Some(&(offset, level)) = playback.edges.get(playback.next_edge) {
                 if offset > last_cycle {
                     break;
                 }
                 let cycle = playback.started_at.saturating_add(offset);
-                self.lines.set_line_at(channel, level, cycle);
+                due_edges.push((cycle, level));
                 playback.next_edge += 1;
             }
             playback.elapsed_cycles = played;
+            for (cycle, level) in due_edges {
+                self.lines.set_line_at(channel, level, cycle);
+                if !pads.is_empty() {
+                    bus.with_peripheral_mut("gpio", &mut |gpio| {
+                        for &pad in &pads {
+                            gpio.drive_pad_output(pad, level);
+                        }
+                    });
+                }
+            }
             if playback.elapsed_cycles >= playback.duration_cycles {
                 self.int_raw |= Self::tx_end_bit(channel);
                 self.status[channel] = 0;

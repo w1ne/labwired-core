@@ -386,71 +386,35 @@ impl SystemBus {
         // caller can drive one and observe a stale conversion.
         if result.is_ok() {
             self.sync_analog_inputs();
-            self.sync_button_inputs();
-            // Edge/stimulus-clocked gpio_devices (pybadge buttons, displays with
-            // input rules) drive pads from `input:` events. `SimInput::set_input`
-            // only updates the rule machine; without a service pass the driven
-            // IDR bits stay stale until the next MMIO edge. Flush here so a
-            // stimulus takes effect when the device has opted out of per-cycle
-            // service. Grid-schedule parts (HC-SR04) must NOT be flushed: their
-            // first service would publish pin_defaults onto ECHO and collapse
-            // the four-state HighZ until the first real echo edge.
             self.flush_gpio_device_inputs(component, channel);
         }
         result
     }
 
-    /// Push every button's contact state onto its pin.
-    ///
-    /// Buttons are not time-varying: a contact only changes when something
-    /// drives it, so applying the level here — at the single stimulus apply
-    /// point — is what makes a press take effect. The per-tick
-    /// [`service_gpio_devices`](Self::service_gpio_devices) pass re-drives the
-    /// same level and is a no-op once it matches; this keeps a press working on
-    /// a bus whose per-cycle tick is trivial (walk deleted), where that pass
-    /// never runs. Attaching a button must not silently switch a bus off its
-    /// walk-free fast path just to deliver a level that never changes.
-    pub(crate) fn sync_button_inputs(&mut self) {
-        use crate::peripherals::components::button::Button;
-        let pending: Vec<(u64, u8, bool)> = self
-            .gpio_devices_of_mut::<Button>()
-            .flat_map(Button::pending_inputs)
-            .collect();
-        for (addr, bit, level) in pending {
-            self.drive_input_bit(addr, bit, level);
-        }
-    }
-
-    /// Service every gpio_device that owns `channel` so driven pads reflect a
-    /// just-applied stimulus. No-op when no resident advertises the channel.
-    ///
-    /// Mirrors [`Self::sync_button_inputs`]: the level is applied at the
-    /// stimulus point so a walk-free / tick-opted-out resident (keypad) does not
-    /// need the per-cycle pass to make a press visible to firmware.
+    /// Apply pending contact levels in attachment order, then service the
+    /// addressed GPIO resident if it relies on stimulus and MMIO edges.
     pub(crate) fn flush_gpio_device_inputs(&mut self, component: Option<&str>, channel: &str) {
         if self.gpio_devices.is_empty() {
             return;
         }
         let now = self.current_cycle;
         let mut devices = std::mem::take(&mut self.gpio_devices);
-        for device in &mut devices {
-            let hit = {
+        let mut addressed = None;
+        for (index, device) in devices.iter_mut().enumerate() {
+            let owner_matches = component.is_none_or(|name| name == device.id());
+            let matches = {
                 let si = device.as_sim_input();
-                if !si.input_channels().iter().any(|c| c.key == channel) {
-                    false
-                } else {
-                    // Prefer the SimInput component id so we do not re-borrow
-                    // `device` for `id()` while `si` is live.
-                    let name = si.component_id().unwrap_or("");
-                    Self::component_matches(component, name, si)
-                }
+                (owner_matches || si.component_id() == component)
+                    && si.input_channels().iter().any(|c| c.key == channel)
             };
-            // Only flush residents that opted out of the tick *and* are not
-            // schedule-driven. A grid-schedule part (HC-SR04) opts out because
-            // resident deadlines cover its waveform; servicing it here would
-            // drain construction-time pin_defaults onto the bus before any
-            // trigger edge and break four-state HighZ.
-            if hit && !device.needs_per_cycle_service() && !device.has_grid_schedules() {
+            device.flush_pending_input_drives(self);
+            if matches {
+                addressed = Some(index);
+            }
+        }
+        if let Some(index) = addressed {
+            let device = &mut devices[index];
+            if device.can_service_on_input() {
                 device.service(self, now);
             }
         }

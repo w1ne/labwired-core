@@ -31,8 +31,8 @@
 //! interrupt line here is the honest hard case, not the easy one.
 
 use labwired_config::{ChipDescriptor, ExternalDevice, SystemManifest};
+use labwired_core::peripherals::components::declarative_h_bridge::HBridge;
 use labwired_core::peripherals::components::declarative_i2c::GenericI2cDevice;
-use labwired_core::peripherals::components::h_bridge_motor::HBridgeMotor;
 use labwired_core::peripherals::i2c::I2cDevice;
 use labwired_core::snapshot::{ArmCpuSnapshot, CpuSnapshot};
 use labwired_core::{
@@ -52,7 +52,7 @@ fn repo_root() -> PathBuf {
 /// stream. Every test here drives the machine's CLOCK — the point is that a
 /// device's own oscillator moves a pin with no firmware involved.
 #[derive(Debug, Default)]
-struct IdleCpu {
+pub(super) struct IdleCpu {
     pc: u32,
     steps: u32,
 }
@@ -156,7 +156,7 @@ fn machine(
     machine_with_devices(vec![ext], pack)
 }
 
-fn machine_with_devices(
+pub(super) fn machine_with_devices(
     external_devices: Vec<ExternalDevice>,
     pack: Option<labwired_config::DeviceDescriptor>,
 ) -> Machine<IdleCpu> {
@@ -184,7 +184,11 @@ fn machine_with_devices(
 /// RCC AHB2ENR on the STM32L4: bit *n* ungates GPIO port *n* (A…H).
 const RCC_AHB2ENR: u64 = 0x4002_104C;
 
-fn placed(id: &str, device_type: &str, config: &[(&str, serde_yaml::Value)]) -> ExternalDevice {
+pub(super) fn placed(
+    id: &str,
+    device_type: &str,
+    config: &[(&str, serde_yaml::Value)],
+) -> ExternalDevice {
     ExternalDevice {
         id: id.to_string(),
         r#type: device_type.to_string(),
@@ -200,7 +204,7 @@ fn placed(id: &str, device_type: &str, config: &[(&str, serde_yaml::Value)]) -> 
 
 /// Read one pad's level THROUGH THE BUS — the same input register the CPU
 /// would load. Never asks the device what it thinks it drove.
-fn pad(m: &mut Machine<IdleCpu>, label: &str) -> bool {
+pub(super) fn pad(m: &mut Machine<IdleCpu>, label: &str) -> bool {
     let (addr, bit) = labwired_core::bus::SystemBus::resolve_pin_idr_pub(&m.bus, label)
         .unwrap_or_else(|| panic!("{label} is not a GPIO input on this chip"));
     let word = m.bus.read_u32(addr).expect("input register reads back");
@@ -266,7 +270,7 @@ fn read_reg(m: &mut Machine<IdleCpu>, reg: u8) -> u8 {
 
 /// Run the machine for `cycles`, which is what makes the per-tick service pass
 /// happen. Nothing here depends on what the CPU executed.
-fn run(m: &mut Machine<IdleCpu>, cycles: u64) {
+pub(super) fn run(m: &mut Machine<IdleCpu>, cycles: u64) {
     m.advance(AdvanceRequest::run(Some(cycles)))
         .expect("advance");
 }
@@ -348,7 +352,7 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     write_bytes(&mut m, &[0b0000_0001]); // P0 high, P1 low
     run(&mut m, 10);
     assert_eq!(
-        m.bus.observed_of::<HBridgeMotor>().next().unwrap().effort(),
+        m.bus.observed_of::<HBridge>().next().unwrap().effort(),
         1.0,
         "PCF8574 P0/P1 = 10 must command TB6612 channel A forward",
     );
@@ -356,7 +360,7 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     write_bytes(&mut m, &[0b0000_0010]); // P0 low, P1 high
     run(&mut m, 10);
     assert_eq!(
-        m.bus.observed_of::<HBridgeMotor>().next().unwrap().effort(),
+        m.bus.observed_of::<HBridge>().next().unwrap().effort(),
         -1.0,
         "PCF8574 P0/P1 = 01 must command TB6612 channel A reverse",
     );
@@ -364,10 +368,254 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     write_bytes(&mut m, &[0]);
     run(&mut m, 10);
     assert_eq!(
-        m.bus.observed_of::<HBridgeMotor>().next().unwrap().effort(),
+        m.bus.observed_of::<HBridge>().next().unwrap().effort(),
         0.0,
         "PCF8574 P0/P1 = 00 must release the channel",
     );
+}
+
+#[test]
+fn inline_bridge_with_one_declared_enable_gates_effort_without_padding_it_low() {
+    let pack = labwired_config::DeviceDescriptor::from_yaml(
+        r#"
+schema: labwired.part/v1
+type: single_enable_bridge_probe
+behavior:
+  primitive: h_bridge
+  h_bridge:
+    device_output_prefix: 'device-output://'
+    absent_enable_high: false
+    modes:
+      - channels:
+          - suffix: a
+            controls:
+              - {keys: [forward], default: PA5}
+              - {keys: [reverse], default: PC13}
+              - {keys: [enable]}
+"#,
+    )
+    .unwrap();
+
+    for wired in [false, true] {
+        let config = if wired {
+            vec![("enable", serde_yaml::Value::from("PA0"))]
+        } else {
+            vec![]
+        };
+        let mut ext = placed("drive", "single_enable_bridge_probe", &config);
+        ext.connection = "gpio".into();
+        let mut m = machine(ext, Some(pack.clone()));
+        // Configure PA5, PA0 and PC13 as outputs; drive the forward input high.
+        m.bus.write_u32(0x4800_0000, (1 << 10) | 1).unwrap();
+        m.bus.write_u32(0x4800_0800, 1 << 26).unwrap();
+        m.bus.write_u32(0x4800_0014, 1 << 5).unwrap();
+        let effort = |m: &Machine<IdleCpu>| m.bus.observed_of::<HBridge>().next().unwrap().effort();
+        assert_eq!(
+            effort(&m),
+            0.0,
+            "low or unwired enable must disable the bridge"
+        );
+
+        m.bus.write_u32(0x4800_0014, (1 << 5) | 1).unwrap();
+        assert_eq!(
+            effort(&m),
+            if wired { 1.0 } else { 0.0 },
+            "a high wired enable must drive despite the undeclared padded slot"
+        );
+        m.bus.write_u32(0x4800_0014, 1 << 5).unwrap();
+        assert_eq!(effort(&m), 0.0, "lowering the enable must stop the bridge");
+    }
+}
+
+#[test]
+fn rp2040_bridge_observes_gpio_and_device_output_controls() {
+    use labwired_core::bus::{DevicePins, SystemBus};
+
+    let chip = ChipDescriptor::from_file(repo_root().join("configs/chips/rp2040.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml(
+        r#"
+name: pico-bridge
+chip: rp2040
+external_devices:
+  - id: expander
+    type: pcf8574
+    connection: i2c0
+  - id: drive
+    type: l298n
+    connection: gpio
+    config:
+      in1_pin: GP2
+      in2_pin: GP3
+      en_pin: device-output://expander/P0
+"#,
+    )
+    .unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    let effort = |bus: &SystemBus| bus.observed_of::<HBridge>().next().unwrap().effort();
+
+    for pin in 2..=3 {
+        bus.write_u32(0x4001_4004 + 8 * pin, 5).unwrap(); // SIO function
+    }
+    bus.write_u32(0xd000_0020, 0b1100).unwrap(); // output enable
+    bus.write_u32(0xd000_0010, 0b0100).unwrap();
+    assert_eq!(bus.known_pad_bit(0xd000_0010, 2), Some(true));
+    assert_eq!(bus.known_pad_bit(0xd000_0010, 3), Some(false));
+
+    bus.write_u32(0x4004_4004, 0x20).unwrap(); // PCF8574 address
+    bus.write_u32(0x4004_406c, 1).unwrap(); // enable I2C0
+    bus.write_u32(0x4004_4010, 0x201).unwrap(); // P0 high, STOP
+    bus.tick_peripherals_fully();
+    assert_eq!(effort(&bus), 1.0);
+
+    bus.write_u32(0xd000_0010, 0b1000).unwrap();
+    assert_eq!(effort(&bus), -1.0, "GPIO transitions reach the bridge");
+    bus.write_u32(0x4004_4010, 0x200).unwrap(); // P0 low, STOP
+    bus.tick_peripherals_fully();
+    assert_eq!(effort(&bus), 0.0, "device output gates the GPIO inputs");
+    bus.write_u32(0x4004_4010, 0x201).unwrap();
+    bus.tick_peripherals_fully();
+    assert_eq!(effort(&bus), -1.0);
+    bus.write_u32(0xd000_0020, 0b0100).unwrap(); // GP3 high impedance
+    assert_eq!(
+        effort(&bus),
+        0.0,
+        "an undriven pad does not retain its old level"
+    );
+}
+
+#[test]
+fn rp2040_bridge_enable_tracks_a_real_gpio_pad() {
+    use labwired_core::bus::SystemBus;
+
+    let chip = ChipDescriptor::from_file(repo_root().join("configs/chips/rp2040.yaml")).unwrap();
+    let manifest = SystemManifest::from_yaml(
+        r#"
+name: pico-gpio-bridge
+chip: rp2040
+external_devices:
+  - id: drive
+    type: l298n
+    connection: gpio
+    config: {in1_pin: GP2, in2_pin: GP3, en_pin: GP4}
+"#,
+    )
+    .unwrap();
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    let effort = |bus: &SystemBus| bus.observed_of::<HBridge>().next().unwrap().effort();
+    for pin in 2..=4 {
+        bus.write_u32(0x4001_4004 + 8 * pin, 5).unwrap();
+    }
+    bus.write_u32(0xd000_0020, 0b11100).unwrap();
+    bus.write_u32(0xd000_0010, 0b00100).unwrap();
+    assert_eq!(effort(&bus), 0.0);
+    bus.write_u32(0xd000_0010, 0b10100).unwrap();
+    assert_eq!(effort(&bus), 1.0);
+    bus.write_u32(0xd000_0010, 0b11000).unwrap();
+    assert_eq!(effort(&bus), -1.0);
+    bus.write_u32(0xd000_0010, 0b01000).unwrap();
+    assert_eq!(effort(&bus), 0.0);
+}
+
+#[test]
+fn lowercase_pwm_keys_select_alternate_bridge_mode() {
+    for (forward, reverse) in [("rpwm", "lpwm"), ("RPWM", "LPWM")] {
+        let config = [
+            (forward, serde_yaml::Value::from("VCC")),
+            (reverse, serde_yaml::Value::from("GND")),
+            ("LEN", serde_yaml::Value::from("VCC")),
+            ("REN", serde_yaml::Value::from("VCC")),
+        ];
+        let mut bridge = placed("drive", "l298n", &config);
+        bridge.connection = "gpio".into();
+        let m = machine(bridge, None);
+        assert_eq!(m.bus.observed_of::<HBridge>().next().unwrap().effort(), 1.0);
+    }
+}
+
+#[test]
+fn either_lowercase_pwm_key_alone_selects_the_alternate_mode() {
+    use labwired_core::bus::SystemBus;
+
+    let chip = ChipDescriptor::from_file(repo_root().join("configs/chips/rp2040.yaml")).unwrap();
+    for (key, value) in [("rpwm", "VCC"), ("lpwm", "GND")] {
+        let manifest = SystemManifest::from_yaml(&format!(
+            r#"
+name: pico-pwm-alias
+chip: rp2040
+external_devices:
+  - id: drive
+    type: l298n
+    connection: gpio
+    config: {{{key}: {value}, LEN: VCC, REN: VCC}}
+"#
+        ))
+        .unwrap();
+        let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+        // The unspecified PWM input uses its descriptor default (GP16/GP17).
+        for pin in 16..=17 {
+            bus.write_u32(0x4001_4004 + 8 * pin, 5).unwrap();
+        }
+        bus.write_u32(0xd000_0020, (1 << 16) | (1 << 17)).unwrap();
+        bus.write_u32(0xd000_0010, 1 << 17).unwrap();
+        bus.tick_peripherals_fully();
+        assert_eq!(
+            bus.observed_of::<HBridge>().next().unwrap().effort(),
+            1.0,
+            "{key} alone must select the alternate mode"
+        );
+    }
+}
+
+/// The IBT-2/BTS7960 control set accepts MCU pads and rails. The hand-written kit drove
+/// those terminals from `parse_gpio_pin`/`resolve_pin_odr` (or classified them
+/// as logic rails) and refused anything else, so a `device-output://` reference
+/// there is a placement error rather than a silently-late-low terminal. Only
+/// the IN1/IN2 mode accepts references. Every one of the four terminals is
+/// replaced in turn, so the assertion cannot ride the generic invalid-control
+/// message and pass for the wrong reason.
+#[test]
+fn an_ibt2_placement_rejects_device_output_references_on_every_control() {
+    const REFERENCE: &str = "device-output://expander/P0";
+    // Valid MCU pads for the two PWM terminals; the enables keep the
+    // descriptor's `GND` rail defaults, which the fallback mode classifies.
+    const PADS: [(&str, &str); 2] = [("rpwm_pin", "PA5"), ("lpwm_pin", "PC13")];
+    for control in ["rpwm_pin", "lpwm_pin", "l_en_pin", "r_en_pin"] {
+        let mut config: Vec<(&str, serde_yaml::Value)> = PADS
+            .iter()
+            .map(|(key, pad)| (*key, serde_yaml::Value::from(*pad)))
+            .collect();
+        config.push((control, serde_yaml::Value::from(REFERENCE)));
+        let expander = placed("expander", "pcf8574", &[]);
+        let mut bridge = placed("drive", "ibt2", &config);
+        bridge.connection = "gpio".into();
+        let error = attach_error(vec![expander, bridge]);
+        assert!(
+            error.contains("drive"),
+            "{control}: the error must name the placement, got: {error}"
+        );
+        assert!(
+            error.contains(REFERENCE),
+            "{control}: the error must name the rejected reference, got: {error}"
+        );
+        assert!(
+            error.contains("MCU pads or logic rails"),
+            "{control}: the rejection must name the supported controls, got: {error}"
+        );
+    }
+}
+
+/// Build the same manifest `machine_with_devices` uses and return the attach
+/// failure instead of panicking on it.
+fn attach_error(external_devices: Vec<ExternalDevice>) -> String {
+    let system_path = repo_root().join("configs/systems/nucleo-l476rg.yaml");
+    let mut manifest = SystemManifest::from_file(&system_path).expect("load nucleo-l476rg.yaml");
+    let chip_path = system_path.parent().unwrap().join(&manifest.chip);
+    manifest.external_devices.extend(external_devices);
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load stm32l476");
+    match labwired_core::bus::SystemBus::from_config(&chip, &manifest) {
+        Ok(_) => panic!("IBT-2 placement with a device-output reference must not attach"),
+        Err(error) => format!("{error:#}"),
+    }
 }
 
 /// Two roles on one opted-in pad must retain their individual drive states.

@@ -40,6 +40,9 @@ pub fn build_behavior_adapter(config: &CosimModelConfig) -> SimResult<Box<dyn Co
             SimulationError::Other(format!("behavior model '{}': {error:#}", config.id))
         })?;
         if let Some(descriptor) = descriptor.filter(|d| d.behavior.primitive != "analog_source") {
+            if descriptor.behavior.primitive == "analog_resistance" {
+                return super::analog_resistance::build_analog_resistance_adapter(config);
+            }
             return build_part_adapter(config, &descriptor);
         }
         return super::analog_source::build_analog_source_adapter(config);
@@ -76,6 +79,9 @@ pub(crate) fn build_part_adapter(
         "onewire_device" => super::onewire_device::build_onewire_adapter(config, descriptor),
         "analog_source" => {
             super::analog_source::build_analog_source_adapter_from(config, descriptor)
+        }
+        "analog_resistance" => {
+            super::analog_resistance::build_analog_resistance_adapter_from(config, descriptor)
         }
         other => Err(SimulationError::Other(format!(
             "behavior model '{}': '{}' is a {other} part, which has no co-simulation binding; \

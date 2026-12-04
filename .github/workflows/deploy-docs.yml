@@ -7,6 +7,7 @@ on:
     paths:
       - 'docs/**'
       - 'mkdocs.yml'
+      - 'scripts/docs/sitemap_lastmod.py'
       # docs/boards/VALIDATION_STATUS.md is rendered at deploy time from the
       # manifest and the source it watches, so those changes republish it.
       - 'validation/boards/**'

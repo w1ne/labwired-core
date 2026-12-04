@@ -56,7 +56,7 @@ class WorkflowControls(unittest.TestCase):
         aggregate = ci["jobs"]["pr-core-feature-off"]
         self.assertEqual(aggregate["needs"], [
             "pr-default-members-lib", "pr-core-feature-off-tests",
-            "pr-ngspice-differential", "pr-performance",
+            "pr-ngspice-differential", "pr-performance", "pr-oled-routing",
         ])
         self.assertIn("always()", aggregate["if"])
         self.assertIn("draft-light", aggregate["name"])
@@ -85,12 +85,14 @@ class WorkflowControls(unittest.TestCase):
             "FEATURE_OFF_RESULT": "success",
             "NGSPICE_RESULT": "success",
             "PERF_RESULT": "success",
+            "OLED_RESULT": "success",
         }
         worker_jobs = {
             "DEFAULT_MEMBERS_RESULT": "pr-default-members-lib",
             "FEATURE_OFF_RESULT": "pr-core-feature-off-tests",
             "NGSPICE_RESULT": "pr-ngspice-differential",
             "PERF_RESULT": "pr-performance",
+            "OLED_RESULT": "pr-oled-routing",
         }
         for variable, job in worker_jobs.items():
             self.assertEqual(step["env"][variable], f"${{{{ needs.{job}.result }}}}")
@@ -204,7 +206,7 @@ class RealSelectorControls(HistoryControls):
         self.assertEqual(fields["required"], "false")
         self.assertEqual(verdict.check("success", fields["required"], "skipped", "false"), "not-required")
         step = workflow("core-ci.yml")["jobs"]["pr-core-feature-off"]["steps"][0]
-        proc = subprocess.run(["bash", "-e", "-c", step["run"]], env=dict(os.environ, DEFAULT_MEMBERS_RESULT="success", FEATURE_OFF_RESULT="success", NGSPICE_RESULT="success", PERF_RESULT="success"), capture_output=True, text=True)
+        proc = subprocess.run(["bash", "-e", "-c", step["run"]], env=dict(os.environ, DEFAULT_MEMBERS_RESULT="success", FEATURE_OFF_RESULT="success", NGSPICE_RESULT="success", PERF_RESULT="success", OLED_RESULT="success"), capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 

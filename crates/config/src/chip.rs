@@ -351,11 +351,10 @@ impl From<PeripheralConfigWire> for PeripheralConfig {
     }
 }
 
-/// One entry in a chip's authoritative pin map: which GPIO peripheral this pin's
-/// output register lives on, and the bit within that port's data register. This
-/// is silicon truth (from the SVD / board pinmux) — the pin *label* no longer
-/// implies a port, so a board whose silkscreen labels a `gpioc` pin "PB0" resolves
-/// correctly.
+/// One entry in a chip's authoritative pin map: the owning peripheral and
+/// the pad number within its pin port. For a single-register GPIO port the
+/// pad number is also the register bit. The label need not match the port
+/// name: a board whose silkscreen labels a `gpioc` pin "PB0" resolves correctly.
 ///
 /// `functions:` is the same table's alternate-function list, transcribed from
 /// the datasheet pinout. The app codegen and the analog engine read it; GPIO

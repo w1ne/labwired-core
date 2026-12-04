@@ -8,6 +8,7 @@ pub mod adc;
 pub mod afio;
 pub mod analog_comparator;
 pub mod apollo4;
+pub mod apollo4_adc;
 pub mod arm_sp804;
 pub mod armv7;
 pub mod avr_adc;

@@ -1,0 +1,84 @@
+configure_xtensa_esp32s3: faithful ROM loaded (393216 B IROM, 131072 B DROM) — real boot ROM, zero thunks; ROM .data init: 19 records, 2520 B
+labwired-cli run: attached 1 external device(s) from "configs/systems/adafruit-feather-esp32s3-reverse-tft.yaml"
+labwired-cli run: entry=0x42002628 stack=0x3fcdfff0 segments=5
+2026-11-30T11:10:51.996430Z  INFO gpio: GPIO7: 0->1  (cycle=564)
+2026-11-30T11:10:51.996735Z  INFO gpio: GPIO39: 0->1  (cycle=617)
+2026-11-30T11:10:51.997195Z  INFO gpio: GPIO21: 0->1  (cycle=668)
+2026-11-30T11:10:51.997421Z  INFO gpio: GPIO45: 0->1  (cycle=721)
+2026-11-30T11:10:51.998000Z  INFO gpio: GPIO40: 0->1  (cycle=826)
+2026-11-30T11:10:51.998252Z  INFO gpio: GPIO7: 1->0  (cycle=935)
+2026-11-30T11:10:51.998545Z  INFO gpio: GPIO39: 1->0  (cycle=987)
+2026-11-30T11:10:51.998941Z  INFO gpio: GPIO7: 0->1  (cycle=1254)
+2026-11-30T11:10:51.999250Z  INFO gpio: GPIO7: 1->0  (cycle=1320)
+2026-11-30T11:10:51.999924Z  INFO gpio: GPIO7: 0->1  (cycle=1639)
+2026-11-30T11:10:52.000233Z  INFO gpio: GPIO7: 1->0  (cycle=1709)
+2026-11-30T11:10:52.000862Z  INFO gpio: GPIO39: 0->1  (cycle=2030)
+2026-11-30T11:10:52.001212Z  INFO gpio: GPIO7: 0->1  (cycle=2295)
+2026-11-30T11:10:52.001526Z  INFO gpio: GPIO7: 1->0  (cycle=2361)
+2026-11-30T11:10:52.001819Z  INFO gpio: GPIO39: 1->0  (cycle=2413)
+2026-11-30T11:10:52.002186Z  INFO gpio: GPIO7: 0->1  (cycle=2680)
+2026-11-30T11:10:52.002500Z  INFO gpio: GPIO7: 1->0  (cycle=2746)
+2026-11-30T11:10:52.003137Z  INFO gpio: GPIO7: 0->1  (cycle=3065)
+2026-11-30T11:10:52.003477Z  INFO gpio: GPIO7: 1->0  (cycle=3234)
+2026-11-30T11:10:52.004127Z  INFO gpio: GPIO39: 0->1  (cycle=3555)
+2026-11-30T11:10:52.004481Z  INFO gpio: GPIO7: 0->1  (cycle=3920)
+2026-11-30T11:10:52.004778Z  INFO gpio: GPIO7: 1->0  (cycle=3987)
+2026-11-30T11:10:52.005070Z  INFO gpio: GPIO39: 1->0  (cycle=4039)
+2026-11-30T11:10:52.005437Z  INFO gpio: GPIO39: 0->1  (cycle=4308)
+2026-11-30T11:10:52.005791Z  INFO gpio: GPIO7: 0->1  (cycle=4673)
+2026-11-30T11:10:52.006104Z  INFO gpio: GPIO7: 1->0  (cycle=4729)
+2026-11-30T11:10:52.006408Z  INFO gpio: GPIO39: 1->0  (cycle=4781)
+2026-11-30T11:10:52.006752Z  INFO gpio: GPIO39: 0->1  (cycle=5047)
+2026-11-30T11:10:52.019422Z  INFO gpio: GPIO7: 0->1  (cycle=81458)
+2026-11-30T11:10:52.019765Z  INFO gpio: GPIO7: 1->0  (cycle=81633)
+2026-11-30T11:10:52.020069Z  INFO gpio: GPIO39: 1->0  (cycle=81685)
+2026-11-30T11:10:52.021865Z  INFO gpio: GPIO39: 0->1  (cycle=81954)
+2026-11-30T11:10:52.022233Z  INFO gpio: GPIO7: 0->1  (cycle=82319)
+2026-11-30T11:10:52.022532Z  INFO gpio: GPIO7: 1->0  (cycle=82386)
+2026-11-30T11:10:52.022825Z  INFO gpio: GPIO39: 1->0  (cycle=82438)
+2026-11-30T11:10:52.023177Z  INFO gpio: GPIO39: 0->1  (cycle=82707)
+2026-11-30T11:10:52.023537Z  INFO gpio: GPIO7: 0->1  (cycle=83072)
+2026-11-30T11:10:52.023859Z  INFO gpio: GPIO7: 1->0  (cycle=83128)
+2026-11-30T11:10:52.024198Z  INFO gpio: GPIO39: 1->0  (cycle=83180)
+2026-11-30T11:10:52.024556Z  INFO gpio: GPIO39: 0->1  (cycle=83446)
+2026-11-30T11:10:52.037287Z  INFO gpio: GPIO7: 0->1  (cycle=159857)
+2026-11-30T11:10:52.037636Z  INFO gpio: GPIO7: 1->0  (cycle=160032)
+2026-11-30T11:10:52.037944Z  INFO gpio: GPIO39: 1->0  (cycle=160084)
+2026-11-30T11:10:52.039713Z  INFO gpio: GPIO39: 0->1  (cycle=160353)
+2026-11-30T11:10:52.040077Z  INFO gpio: GPIO7: 0->1  (cycle=160718)
+2026-11-30T11:10:52.040386Z  INFO gpio: GPIO7: 1->0  (cycle=160785)
+2026-11-30T11:10:52.040681Z  INFO gpio: GPIO39: 1->0  (cycle=160837)
+2026-11-30T11:10:52.041054Z  INFO gpio: GPIO39: 0->1  (cycle=161106)
+2026-11-30T11:10:52.041416Z  INFO gpio: GPIO7: 0->1  (cycle=161471)
+2026-11-30T11:10:52.041712Z  INFO gpio: GPIO7: 1->0  (cycle=161527)
+2026-11-30T11:10:52.042005Z  INFO gpio: GPIO39: 1->0  (cycle=161579)
+2026-11-30T11:10:52.042353Z  INFO gpio: GPIO39: 0->1  (cycle=161845)
+2026-11-30T11:10:52.055091Z  INFO gpio: GPIO7: 0->1  (cycle=238256)
+FEATHER_S3_REVERSE_TFT_PIXELS_OK
+labwired-cli run: reached --max-steps 12000000; pc=0x42002638 appcpu_pc=0x40000400
+labwired-cli run: panel 'onboard_tft' 240x320 display_on=true ink_bytes=3072/153600
+|                                                                |
+|   ::::::::  +++++++++                                          |
+|   ::::::::  +++++++++                                          |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+|                                                                |
+labwired-cli run: panel image -> "examples/adafruit-feather-esp32s3-reverse-tft/evidence/display.ppm"

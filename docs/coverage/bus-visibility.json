@@ -250,6 +250,10 @@
   },
   {
     "buses": [],
+    "name": "esp32s3-feather-4m"
+  },
+  {
+    "buses": [],
     "name": "esp32s3-zero"
   },
   {

@@ -75,6 +75,11 @@ pub(crate) enum Commands {
     /// Deterministic, CI-friendly runner mode driven by a test script (YAML).
     Test(TestArgs),
 
+    /// A Flex run driven by a host program over stdin (one JSON request per
+    /// line), checked with test-script assertions; Linux-on-Flex boards run
+    /// their Python through it. Writes the `labwired test` artifacts.
+    FlexHost(commands::flex_host::FlexHostArgs),
+
     /// List the chips bundled with this CLI, usable as `inputs.chip` in a test
     /// script or as a manifest's `chip:` field without copying any YAML.
     Chips,
@@ -178,6 +183,24 @@ pub fn check_plugin_versions(
 /// The `labwired` binary with extra chip plugins linked in.
 /// Pass `&[]` for the stock open-catalog CLI.
 pub fn run_with_plugins(plugins: &[&dyn labwired_core::plugin::ChipPlugin]) -> ExitCode {
+    run_with_plugins_and_part_packs(plugins, &[])
+}
+
+/// The `labwired` binary with runtime part-pack and macro-model plugins.
+pub fn run_with_part_pack_plugins(
+    plugins: &[&dyn labwired_core::plugin::PartPackPlugin],
+) -> ExitCode {
+    run_with_plugins_and_part_packs(&[], plugins)
+}
+
+/// The `labwired` binary with chip plugins and runtime part-pack plugins.
+///
+/// Part packs are parsed once, then appended to each loaded manifest's normal
+/// `parts:` list so the core's existing pack resolution path handles them.
+pub fn run_with_plugins_and_part_packs(
+    plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_pack_plugins: &[&dyn labwired_core::plugin::PartPackPlugin],
+) -> ExitCode {
     // A panic used to print a backtrace on the user's terminal and reach
     // nobody else. Chains to the default hook, so what they see is unchanged.
     crash_report::install();
@@ -186,6 +209,15 @@ pub fn run_with_plugins(plugins: &[&dyn labwired_core::plugin::ChipPlugin]) -> E
         eprintln!("{msg}");
         return ExitCode::FAILURE;
     }
+
+    let part_packs = match labwired_core::plugin::PartPackRegistry::from_plugins(part_pack_plugins)
+    {
+        Ok(registry) => registry,
+        Err(error) => {
+            eprintln!("invalid part-pack plugin registry: {error:#}");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let cli = Cli::parse();
 
@@ -230,23 +262,33 @@ pub fn run_with_plugins(plugins: &[&dyn labwired_core::plugin::ChipPlugin]) -> E
             }
             ExitCode::SUCCESS
         }
-        Some(Commands::Test(args)) => {
-            commands::test::run_test(args, plugins, cli.rtt, cli.semihosting, cli.itm)
-        }
-        Some(Commands::Machine(args)) => run_machine(args, plugins),
+        Some(Commands::Test(args)) => commands::test::run_test(
+            args,
+            plugins,
+            &part_packs,
+            cli.rtt,
+            cli.semihosting,
+            cli.itm,
+        ),
+        Some(Commands::Machine(args)) => run_machine(args, plugins, &part_packs),
         Some(Commands::Asset(args)) => run_asset(args, plugins),
-        Some(Commands::Run(args)) => commands::run::run_firmware(args, plugins, cli.json),
+        Some(Commands::Run(args)) => {
+            commands::run::run_firmware(args, plugins, &part_packs, cli.json)
+        }
         Some(Commands::Rv1103Linux(args)) => commands::rv1103_linux::run(args),
         Some(Commands::Rv1103Basket(args)) => commands::rv1103_basket::run(args),
-        Some(Commands::Snapshot(args)) => commands::snapshot::run_snapshot(args, plugins),
+        Some(Commands::Snapshot(args)) => {
+            commands::snapshot::run_snapshot(args, plugins, &part_packs)
+        }
         Some(Commands::Coverage(args)) => commands::coverage::run_coverage(args),
         Some(Commands::Tier1Matrix(args)) => commands::tier1::run_tier1_matrix(args),
-        Some(Commands::CosimStep(args)) => commands::cosim::run_cosim_step(args),
+        Some(Commands::CosimStep(args)) => commands::cosim::run_cosim_step(args, &part_packs),
         Some(Commands::Fuzz(args)) => commands::fuzz::run_fuzz(args),
-        Some(Commands::DebugProbe(args)) => commands::debug_probe::run(args, plugins),
+        Some(Commands::FlexHost(args)) => commands::flex_host::run(args),
+        Some(Commands::DebugProbe(args)) => commands::debug_probe::run(args, plugins, &part_packs),
         Some(Commands::FaultInject(args)) => {
-            commands::fault_inject::run_fault_inject(args, plugins)
+            commands::fault_inject::run_fault_inject(args, plugins, &part_packs)
         }
-        None => commands::run::run_interactive(cli, plugins),
+        None => commands::run::run_interactive(cli, plugins, &part_packs),
     }
 }
