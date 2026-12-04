@@ -498,8 +498,8 @@ pub(crate) struct EnvironmentNodeProvenance {
 pub(crate) struct EnvironmentConfig {
     pub(crate) script: PathBuf,
     pub(crate) environment: PathBuf,
-    /// SHA-256 identity of the sorted `(node id, firmware path, firmware
-    /// content)` world topology. This lets CI compare a whole environment
+    /// SHA-256 identity of the sorted `(node id, firmware content hash)`
+    /// world topology, independent of temporary firmware paths. This lets CI compare a whole environment
     /// without inventing a misleading single-firmware field.
     pub(crate) world_firmware_hash: String,
     /// Sorted lexically by `id`, independent of manifest declaration order.
