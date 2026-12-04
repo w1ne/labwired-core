@@ -371,7 +371,7 @@ fn write_junit(path: &Path, result: &FlexTestResult, duration: Duration) -> std:
     )
 }
 
-fn artifact_written(kind: &str, path: &Path, result: std::io::Result<()>) -> bool {
+pub(crate) fn artifact_written(kind: &str, path: &Path, result: std::io::Result<()>) -> bool {
     if let Err(error) = result {
         tracing::error!("failed to write {kind} {path:?}: {error}");
         return false;

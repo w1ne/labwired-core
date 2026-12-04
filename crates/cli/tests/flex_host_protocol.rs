@@ -38,9 +38,17 @@ fn unique_dir(label: &str) -> PathBuf {
 /// lines and `result.json`.
 fn host(label: &str, requests: &[&str]) -> (Option<i32>, Vec<Value>, Value) {
     let dir = unique_dir(label);
+    let output_dir = dir.join("out");
+    let (code, replies) = spawn(&dir, &output_dir, requests);
+    let result = read_result(&output_dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    (code, replies, result)
+}
+
+/// Run `flex-host` with the program in `dir` and the evidence in `output_dir`.
+fn spawn(dir: &Path, output_dir: &Path, requests: &[&str]) -> (Option<i32>, Vec<Value>) {
     let program = dir.join("program.jsonl");
     std::fs::write(&program, requests.join("\n")).expect("write program");
-    let output_dir = dir.join("out");
     let mut child = Command::new(env!("CARGO_BIN_EXE_labwired"))
         .arg("flex-host")
         .arg("--flex")
@@ -48,7 +56,7 @@ fn host(label: &str, requests: &[&str]) -> (Option<i32>, Vec<Value>, Value) {
         .arg("--program")
         .arg(&program)
         .arg("--output-dir")
-        .arg(&output_dir)
+        .arg(output_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -65,9 +73,7 @@ fn host(label: &str, requests: &[&str]) -> (Option<i32>, Vec<Value>, Value) {
         .lines()
         .map(|line| serde_json::from_str(line).expect("JSON reply"))
         .collect();
-    let result = read_result(&output_dir);
-    let _ = std::fs::remove_dir_all(&dir);
-    (output.status.code(), replies, result)
+    (output.status.code(), replies)
 }
 
 fn read_result(output_dir: &Path) -> Value {
@@ -181,4 +187,42 @@ fn the_first_refused_request_is_reported_before_a_later_program_error() {
     assert_eq!(result["stop_reason"], "firmware_trap");
     let message = result["message"].as_str().expect("message");
     assert!(message.contains("unknown operation 'advance'"), "{message}");
+}
+
+#[test]
+fn an_id_past_u32_is_refused_not_truncated() {
+    let mut requests = SESSION_START.to_vec();
+    // 2^32 truncates to port 0, the writable `temperature_c` input.
+    requests.extend([
+        r#"{"op":"write","port":4294967296,"value":80}"#,
+        r#"{"op":"finish"}"#,
+    ]);
+    let (code, replies, result) = host("range", &requests);
+    assert_eq!(
+        replies[4],
+        serde_json::json!({ "error": "'port' is out of range" })
+    );
+    assert_eq!(code, Some(3), "{result}");
+    assert_eq!(result["stop_reason"], "firmware_trap");
+}
+
+#[test]
+fn a_passing_run_without_its_evidence_does_not_pass() {
+    let dir = unique_dir("evidence");
+    // A file where the output directory should be: no evidence can be written.
+    let output_dir = dir.join("out");
+    std::fs::write(&output_dir, "not a directory").expect("write blocker");
+    let mut requests = SESSION_START.to_vec();
+    requests.extend([r#"{"op":"advance_ns","ns":10000}"#, r#"{"op":"finish"}"#]);
+    let (code, replies) = spawn(&dir, &output_dir, &requests);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(code, Some(3), "{replies:?}");
+    let last = replies.last().expect("final reply");
+    assert_eq!(last["status"], "pass", "{last}");
+    assert!(
+        last["error"]
+            .as_str()
+            .is_some_and(|error| error.contains("failed to write the run evidence")),
+        "{last}"
+    );
 }
