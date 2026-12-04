@@ -1879,6 +1879,24 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: scripts/ci/lab-smoke-from-source.sh target/debug/labwired
 
+  # The committed firmware and partition table need no Xtensa toolchain in CI.
+  esp32s3-sonar-regression:
+    name: esp32s3-sonar-regression
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: core-pr-gate
+          save-if: false
+      - name: Verify sonar fixture dependencies
+        run: examples/esp32s3-hcsr04-minimal/ci/verify-fixture.sh
+      - name: Run sonar firmware regression
+        run: scripts/ci/cargo-test-nonvacuous.sh -p labwired-cli --test esp32s3_hcsr04_minimal
+
   # Post-merge since 2026-11-13: two release builds plus 30M-step ESP32-S3
   # ROM boots (13 runner-minutes) for one chip family.
   xtensa-flash-boot:
