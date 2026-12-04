@@ -17,7 +17,7 @@
 //! `flex-trace.json`. The browser runs the same programs through
 //! `WasmFlexRuntime.begin_checks`.
 
-use super::flex_test::{flex_trace_file, write_json};
+use super::flex_test::{artifact_written, flex_trace_file, write_json};
 use crate::{EXIT_ASSERT_FAIL, EXIT_CONFIG_ERROR, EXIT_PASS, EXIT_RUNTIME_ERROR};
 use clap::Args;
 use labwired_core::flex::FlexRuntime;
@@ -56,6 +56,12 @@ fn u(request: &Value, key: &str) -> Result<u64, String> {
         .ok_or_else(|| format!("'{key}' must be a non-negative integer"))
 }
 
+/// A port, bus, address or chip select. A value past `u32` is refused, not
+/// truncated onto another id.
+fn id(request: &Value, key: &str) -> Result<u32, String> {
+    u32::try_from(u(request, key)?).map_err(|_| format!("'{key}' is out of range"))
+}
+
 fn text<'a>(request: &'a Value, key: &str) -> Result<&'a str, String> {
     arg(request, key)?
         .as_str()
@@ -86,14 +92,14 @@ fn apply(
             .record(runtime.spi_bus_id(text(request, "name")?))
             .map_err(sim)?),
         "read" => json!(checks
-            .record(runtime.read(u(request, "port")? as u32))
+            .record(runtime.read(id(request, "port")?))
             .map_err(sim)?),
         "write" => {
             let value = arg(request, "value")?
                 .as_f64()
                 .ok_or("'value' must be a number")?;
             checks
-                .record(runtime.write(u(request, "port")? as u32, value))
+                .record(runtime.write(id(request, "port")?, value))
                 .map_err(sim)?;
             Value::Null
         }
@@ -111,7 +117,7 @@ fn apply(
             Value::Null
         }
         "i2c_transfer" => {
-            let (bus, address) = (u(request, "bus")? as u32, u(request, "address")? as u32);
+            let (bus, address) = (id(request, "bus")?, id(request, "address")?);
             let transfer = checks
                 .record(runtime.i2c_transfer(
                     bus,
@@ -126,7 +132,7 @@ fn apply(
             json!([transfer.ack, transfer.read])
         }
         "spi_transfer" => {
-            let (bus, cs) = (u(request, "bus")? as u32, u(request, "cs")? as u32);
+            let (bus, cs) = (id(request, "bus")?, id(request, "cs")?);
             let transfer = checks
                 .record(runtime.spi_transfer(bus, cs, &bytes(request, "mosi")?))
                 .map_err(sim)?;
@@ -139,13 +145,39 @@ fn apply(
     })
 }
 
-fn exit_for(result: &FlexTestResult) -> ExitCode {
-    ExitCode::from(match (result.stop_reason, result.status) {
-        (FlexStopReason::ConfigError, _) => EXIT_CONFIG_ERROR,
-        (_, "pass") => EXIT_PASS,
-        (_, "fail") => EXIT_ASSERT_FAIL,
-        _ => EXIT_RUNTIME_ERROR,
-    })
+/// A run without its evidence on disk cannot pass, as in `labwired test`.
+fn exit_for(result: &FlexTestResult, evidence_written: bool) -> ExitCode {
+    ExitCode::from(
+        match (result.stop_reason, result.status, evidence_written) {
+            (FlexStopReason::ConfigError, _, _) => EXIT_CONFIG_ERROR,
+            (_, "pass", true) => EXIT_PASS,
+            (_, "fail", _) => EXIT_ASSERT_FAIL,
+            _ => EXIT_RUNTIME_ERROR,
+        },
+    )
+}
+
+/// Write `result.json`, `console.log` and `flex-trace.json`. Returns false if
+/// one of them is missing.
+fn write_evidence(output_dir: &Path, result: &FlexTestResult, runtime: &mut FlexRuntime) -> bool {
+    if let Err(error) = std::fs::create_dir_all(output_dir) {
+        tracing::error!("failed to create Flex output directory {output_dir:?}: {error}");
+        return false;
+    }
+    let mut complete = write_json(&output_dir.join("result.json"), result);
+    if let Some(console) = &result.console {
+        let path = output_dir.join("console.log");
+        complete &= artifact_written(
+            "Flex console",
+            &path,
+            std::fs::write(&path, console.text.as_bytes()),
+        );
+    }
+    complete &= write_json(
+        &output_dir.join("flex-trace.json"),
+        &flex_trace_file(runtime),
+    );
+    complete
 }
 
 fn begin(args: &FlexHostArgs) -> Result<(FlexRuntime, FlexHostChecks), String> {
@@ -231,17 +263,12 @@ pub fn run(args: FlexHostArgs) -> ExitCode {
         }
     }
     let (result, mut runtime) = checks.finish(runtime, protocol_error.or(finish.0), finish.1);
-    if let Err(error) = std::fs::create_dir_all(&args.output_dir) {
-        tracing::error!("failed to create {:?}: {error}", args.output_dir);
+    let evidence_written = write_evidence(&args.output_dir, &result, &mut runtime);
+    if evidence_written {
+        reply(&mut out, json!({ "ok": { "status": result.status } }));
+    } else {
+        let error = format!("failed to write the run evidence to {:?}", args.output_dir);
+        reply(&mut out, json!({ "error": error, "status": result.status }));
     }
-    write_json(&args.output_dir.join("result.json"), &result);
-    if let Some(console) = &result.console {
-        let _ = std::fs::write(args.output_dir.join("console.log"), console.text.as_bytes());
-    }
-    write_json(
-        &args.output_dir.join("flex-trace.json"),
-        &flex_trace_file(&mut runtime),
-    );
-    reply(&mut out, json!({ "ok": { "status": result.status } }));
-    exit_for(&result)
+    exit_for(&result, evidence_written)
 }
