@@ -14,6 +14,7 @@ metadata:
     - {name: step_pin, ty: str, doc: "Step pulse pin."}
     - {name: dir_pin, ty: str, doc: "Direction pin."}
     - {name: en_pin, ty: str, doc: "Optional enable pin."}
+    - {name: mode, ty: str, doc: "Winding family: 'coil' for a four-coil unipolar motor or 'step_dir' for a step/direction driver. Overrides the family inferred from the alias; when omitted it is inferred from the pins that are wired."}
     - {name: initial_steps, ty: int, doc: "Initial step position."}
     - {name: min_steps, ty: int, doc: "Optional lower travel stop."}
     - {name: max_steps, ty: int, doc: "Optional upper travel stop."}
