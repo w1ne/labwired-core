@@ -194,12 +194,16 @@ pub fn run(args: FlexHostArgs) -> ExitCode {
     let mut finish: (Option<String>, u64) =
         (Some("the program closed stdin without finish".into()), 0);
     // The first request the protocol refused (bad JSON, an unknown operation,
-    // a missing or mistyped argument). Like a firmware call to an import that
-    // does not exist, it ends the run as a `firmware_trap` even when the
-    // program ignored the reply, so it cannot pass.
+    // a missing or mistyped argument). Like an uncaught program exception, it
+    // ends the run as a `firmware_trap` even when the program ignored the
+    // reply, so it cannot pass.
     let mut protocol_error: Option<String> = None;
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
+        // A blank line is not a request and gets no reply.
+        if line.trim().is_empty() {
+            continue;
+        }
         let request: Value = match serde_json::from_str(&line) {
             Ok(request) => request,
             Err(error) => {
@@ -226,7 +230,7 @@ pub fn run(args: FlexHostArgs) -> ExitCode {
             }
         }
     }
-    let (result, mut runtime) = checks.finish(runtime, finish.0.or(protocol_error), finish.1);
+    let (result, mut runtime) = checks.finish(runtime, protocol_error.or(finish.0), finish.1);
     if let Err(error) = std::fs::create_dir_all(&args.output_dir) {
         tracing::error!("failed to create {:?}: {error}", args.output_dir);
     }

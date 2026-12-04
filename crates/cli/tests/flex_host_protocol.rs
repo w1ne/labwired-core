@@ -149,3 +149,36 @@ fn a_rejected_port_operation_stays_a_model_error() {
     assert_eq!(code, Some(3), "{result}");
     assert_eq!(result["stop_reason"], "model_error");
 }
+
+#[test]
+fn blank_lines_are_skipped_without_a_reply() {
+    let mut requests = SESSION_START.to_vec();
+    requests.extend([
+        "",
+        "  \r",
+        r#"{"op":"advance_ns","ns":10000}"#,
+        r#"{"op":"read","port":1}"#,
+        r#"{"op":"finish"}"#,
+    ]);
+    let (code, replies, result) = host("blank", &requests);
+    assert_eq!(code, Some(0), "{result}");
+    // `ready`, three session replies, `advance_ns`, `read`, `finish`.
+    assert_eq!(replies.len(), 7, "{replies:?}");
+    assert_eq!(replies[5], serde_json::json!({ "ok": 756.0 }));
+    assert_eq!(result["status"], "pass");
+}
+
+#[test]
+fn the_first_refused_request_is_reported_before_a_later_program_error() {
+    let mut requests = SESSION_START.to_vec();
+    requests.extend([
+        r#"{"op":"advance","ns":10000}"#,
+        r#"{"op":"advance_ns","ns":10000}"#,
+        r#"{"op":"finish","error":"program raised later"}"#,
+    ]);
+    let (code, _, result) = host("first", &requests);
+    assert_eq!(code, Some(3), "{result}");
+    assert_eq!(result["stop_reason"], "firmware_trap");
+    let message = result["message"].as_str().expect("message");
+    assert!(message.contains("unknown operation 'advance'"), "{message}");
+}
