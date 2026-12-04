@@ -23,6 +23,22 @@ use crate::flex_script::{
 use labwired_config::{validate_flex_assertions, FlexAssertion, FlexTestLimits, FLEX_MAX_TIME_NS};
 use sha2::{Digest, Sha256};
 
+/// The inputs of a host-driven run as its result names them: the program is
+/// both the script and the firmware, and its bytes, when read, are hashed.
+pub fn host_config(program: &str, program_bytes: Option<&[u8]>, flex: &str) -> FlexResultConfig {
+    FlexResultConfig {
+        script: program.into(),
+        flex: flex.into(),
+        firmware: program.into(),
+        firmware_sha256: program_bytes.map(|bytes| format!("{:x}", Sha256::digest(bytes))),
+        sequence: Vec::new(),
+        limits: FlexTestLimits {
+            max_steps: 0,
+            max_time_ns: FLEX_MAX_TIME_NS,
+        },
+    }
+}
+
 /// Assertions registered on a runtime before a host-driven program runs.
 pub struct FlexHostChecks {
     assertions: Vec<FlexAssertion>,
@@ -54,17 +70,7 @@ impl FlexHostChecks {
             run_report: runtime.run_report(),
             assertions,
             tallies,
-            config: FlexResultConfig {
-                script: program.into(),
-                flex: flex.into(),
-                firmware: program.into(),
-                firmware_sha256: Some(format!("{:x}", Sha256::digest(program_bytes))),
-                sequence: Vec::new(),
-                limits: FlexTestLimits {
-                    max_steps: 0,
-                    max_time_ns: FLEX_MAX_TIME_NS,
-                },
-            },
+            config: host_config(program, Some(program_bytes), flex),
             model_error: None,
         })
     }
@@ -83,17 +89,7 @@ impl FlexHostChecks {
     /// The result of a host run that never registered checks: a
     /// `config_error` that still hands the runtime back.
     pub fn unchecked(runtime: FlexRuntime) -> (FlexTestResult, FlexRuntime) {
-        let config = FlexResultConfig {
-            script: "".into(),
-            flex: "".into(),
-            firmware: "".into(),
-            firmware_sha256: None,
-            sequence: Vec::new(),
-            limits: FlexTestLimits {
-                max_steps: 0,
-                max_time_ns: FLEX_MAX_TIME_NS,
-            },
-        };
+        let config = host_config("", None, "");
         let message = "finish_checks needs begin_checks before the run".to_owned();
         (FlexTestResult::config_error(config, message), runtime)
     }

@@ -226,3 +226,39 @@ fn a_passing_run_without_its_evidence_does_not_pass() {
         "{last}"
     );
 }
+
+#[test]
+fn a_config_error_replaces_an_earlier_passing_result() {
+    let dir = unique_dir("config");
+    let output_dir = dir.join("out");
+    let mut requests = SESSION_START.to_vec();
+    requests.extend([r#"{"op":"advance_ns","ns":10000}"#, r#"{"op":"finish"}"#]);
+    let (code, _) = spawn(&dir, &output_dir, &requests);
+    assert_eq!(code, Some(0));
+    assert_eq!(read_result(&output_dir)["status"], "pass");
+
+    // The same output directory, now with assertions that do not parse.
+    let assertions = dir.join("assertions.yaml");
+    std::fs::write(&assertions, "not: [a, list").expect("write assertions");
+    let output = Command::new(env!("CARGO_BIN_EXE_labwired"))
+        .arg("flex-host")
+        .arg("--flex")
+        .arg(manifest())
+        .arg("--program")
+        .arg(dir.join("program.jsonl"))
+        .arg("--assertions")
+        .arg(&assertions)
+        .arg("--output-dir")
+        .arg(&output_dir)
+        .stdin(Stdio::null())
+        .output()
+        .expect("run labwired flex-host");
+    let result = read_result(&output_dir);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(output.status.code(), Some(2), "{result}");
+    assert_eq!(result["status"], "error");
+    assert_eq!(result["stop_reason"], "config_error");
+    let message = result["message"].as_str().expect("message");
+    assert!(message.contains("failed to parse assertions"), "{message}");
+    assert!(result["config"]["firmware_sha256"].is_string(), "{result}");
+}
