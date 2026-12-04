@@ -45,6 +45,7 @@ use labwired_config::{DeviceDescriptor, PartPack, SystemManifest};
 
 use crate::peripherals::components::declarative_analog::DeclarativeAnalogKit;
 use crate::peripherals::components::declarative_part_group::{self, DeclarativePartGroupKit};
+use crate::peripherals::components::declarative_pwm_servo::DeclarativePwmServoKit;
 use crate::peripherals::components::{DeclarativeI2cKit, DeclarativeSpiKit};
 use crate::peripherals::kit::PeripheralKit;
 use crate::sim_input::SimInput;
@@ -135,6 +136,7 @@ fn validate_runtime_descriptor_with_packs(
         }
         "part_group" => declarative_part_group::validate_descriptor_with_packs(pack, parts),
         "stepper" => crate::peripherals::components::declarative_stepper::DeclarativeStepperKit::from_descriptor(pack.clone()).map(|_| ()),
+        "pwm_servo" => DeclarativePwmServoKit::from_descriptor(pack.clone()).map(|_| ()),
         "analog_resistance" => {
             crate::peripherals::components::declarative_resistance::validate_descriptor(pack)
         }
@@ -153,7 +155,7 @@ fn validate_runtime_descriptor_with_packs(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
              i2c_device, spi_device, analog_source, analog_resistance, display, \
              gpio_device, onewire_device, uart_device, uart_transceiver, part_group, stepper, \
-             h_bridge",
+             h_bridge, pwm_servo",
             pack.r#type,
             primitive
         ),
@@ -181,6 +183,11 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
             ))))
         }
         "stepper" => return Ok(Some(Box::new(crate::peripherals::components::declarative_stepper::DeclarativeStepperKit::from_descriptor(pack.clone())?))),
+        "pwm_servo" => {
+            return Ok(Some(Box::new(DeclarativePwmServoKit::from_descriptor(
+                pack.clone(),
+            )?)))
+        }
         "analog_resistance" => Transport::AnalogResistance,
         // A display is bus-resident too, but which bus it hangs off is decided
         // by its FRAMING (a D/C pad means SPI, a control byte means I²C), not by

@@ -2769,6 +2769,9 @@ pub struct DeviceBehavior {
     /// Configuration for the generic stepper primitive.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stepper: Option<StepperSpec>,
+    /// Calibration presets for the generic PWM servo primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pwm_servo: Option<PwmServoSpec>,
     /// For the `part_group` primitive: the analog sources and GPIO contacts
     /// that share one public component (see [`PartGroupEntry`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3506,6 +3509,49 @@ impl Default for StepperSpec {
             max_limit_pin: None,
         }
     }
+}
+
+/// Default calibration and named overrides for the PWM servo primitive.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct PwmServoSpec {
+    pub defaults: ServoCalibration,
+    pub presets: BTreeMap<String, PartialServoCalibration>,
+}
+
+impl Default for PwmServoSpec {
+    fn default() -> Self {
+        Self {
+            defaults: ServoCalibration {
+                min_us: 1000.0,
+                max_us: 2000.0,
+                min_angle: 0.0,
+                max_angle: 180.0,
+                frame_hz: 50.0,
+            },
+            presets: BTreeMap::new(),
+        }
+    }
+}
+
+/// Pulse endpoints in microseconds, shaft angles in degrees, and nominal frame rate.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+pub struct ServoCalibration {
+    pub min_us: f32,
+    pub max_us: f32,
+    pub min_angle: f32,
+    pub max_angle: f32,
+    pub frame_hz: f32,
+}
+
+/// Omitted calibration fields inherit the corresponding descriptor defaults.
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy)]
+pub struct PartialServoCalibration {
+    pub min_us: Option<f32>,
+    pub max_us: Option<f32>,
+    pub min_angle: Option<f32>,
+    pub max_angle: Option<f32>,
+    pub frame_hz: Option<f32>,
 }
 
 /// The `analog_mux` primitive: a 74HC4051-class analog multiplexer.

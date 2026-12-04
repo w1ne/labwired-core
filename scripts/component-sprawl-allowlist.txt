@@ -45,7 +45,6 @@ pn532.rs
 rc522.rs
 rc522_tests.rs
 sensirion.rs
-servo.rs
 seven_seg_font.rs
 shm_i2c.rs
 sps30.rs
