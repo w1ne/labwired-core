@@ -93,10 +93,11 @@ use crate::cosim::{
     CosimAdapter, CosimInputKind, CosimSignalValue, CosimSignals, CosimSourcePin, CosimStep,
     CosimStepResult,
 };
+use crate::plugin::PartPackRegistry;
 use crate::{SimResult, SimulationError};
 
 use super::mna::Solver;
-use super::netlist::{parse_netlist, AnalogError, NodeRef};
+use super::netlist::{parse_netlist, AnalogError, Circuit, NodeRef};
 use super::trace::{AnalogChannel, AnalogTrace, AnalogTraceHandle};
 
 pub use super::mna::Integration;
@@ -135,7 +136,7 @@ pub struct ThermistorConfig {
 }
 
 impl ThermistorConfig {
-    fn validate(&self) -> Result<(), AnalogError> {
+    pub fn validate(&self) -> Result<(), AnalogError> {
         if self.resistor.trim().is_empty()
             || !self.r_ref_ohms.is_finite()
             || self.r_ref_ohms <= 0.0
@@ -155,7 +156,7 @@ impl ThermistorConfig {
         Ok(())
     }
 
-    fn resistance(&self, temperature_c: f64) -> Result<f64, AnalogError> {
+    pub fn resistance(&self, temperature_c: f64) -> Result<f64, AnalogError> {
         if !temperature_c.is_finite() || temperature_c < self.min_c || temperature_c > self.max_c {
             return Err(AnalogError::Config(format!(
                 "thermistor temperature must be within {}..{} C",
@@ -429,6 +430,33 @@ impl AnalogCosimAdapter {
     /// operating point and seed the trace with it.
     pub fn from_netlist(netlist: &str, cfg: &AnalogConfig) -> Result<Self, AnalogError> {
         let circuit = parse_netlist(netlist)?;
+        let mut adapter = Self::from_circuit(circuit, cfg)?;
+        adapter.source_pin = Some(CosimSourcePin::spice_netlist_inline(netlist));
+        Ok(adapter)
+    }
+
+    fn from_circuit(circuit: Circuit, cfg: &AnalogConfig) -> Result<Self, AnalogError> {
+        if !circuit.ignored_model_parameters.is_empty() {
+            let details = circuit
+                .ignored_model_parameters
+                .iter()
+                .map(|item| format!("{}:{} (line {})", item.model, item.parameter, item.line))
+                .collect::<Vec<_>>()
+                .join(", ");
+            return Err(AnalogError::Config(format!(
+                "in-core analog model cannot represent parameters: {details}. Use a host-provided ngspice adapter, or native external_process with ngspice"
+            )));
+        }
+        if let Some(line) = circuit.ignored_temperature_directives.first() {
+            return Err(AnalogError::Config(format!(
+                "in-core analog simulation cannot honor temperature settings (line {line}; .temp or .options); use a host-provided ngspice adapter, or native external_process with ngspice"
+            )));
+        }
+        if let Some(line) = circuit.ignored_control_directives.first() {
+            return Err(AnalogError::Config(format!(
+                "in-core analog simulation cannot execute .control scripts (line {line}); use a host-provided ngspice adapter, or native external_process with ngspice"
+            )));
+        }
         let solver = Solver::new(circuit, cfg.integration)?;
 
         let mut probes = Vec::with_capacity(cfg.probes.len());
@@ -574,7 +602,7 @@ impl AnalogCosimAdapter {
             time_ns: 0,
             step_index: 0,
             sample_scratch: vec![0.0; sample_width],
-            source_pin: Some(CosimSourcePin::spice_netlist_inline(netlist)),
+            source_pin: None,
         };
         adapter.register_channels();
         adapter.record_sample();
@@ -587,8 +615,18 @@ impl AnalogCosimAdapter {
         config: &labwired_config::CosimModelConfig,
         base_dir: &Path,
     ) -> Result<Self, AnalogError> {
+        Self::from_manifest_config_with_registry(config, base_dir, &PartPackRegistry::empty())
+    }
+
+    /// Build from a manifest entry, resolving ordinary paths and registered
+    /// `netlist: "macro:<name>"` references.
+    pub fn from_manifest_config_with_registry(
+        config: &labwired_config::CosimModelConfig,
+        base_dir: &Path,
+        registry: &PartPackRegistry,
+    ) -> Result<Self, AnalogError> {
         let input_sampling = InputSampling::from_yaml(&config.config)?;
-        let netlist = netlist_source(&config.config, base_dir)?;
+        let netlist = netlist_source_with_registry(&config.config, base_dir, registry)?;
         let cfg = AnalogConfig::from_yaml(&config.config)?;
         if cfg.probes.is_empty() {
             return Err(AnalogError::Config(
@@ -596,17 +634,27 @@ impl AnalogCosimAdapter {
                     .to_string(),
             ));
         }
+        if config.config.contains_key("allow_ignored_model_parameters") {
+            return Err(AnalogError::Config(
+                "config.allow_ignored_model_parameters is not supported; use a host-provided ngspice adapter or native external_process with ngspice"
+                    .to_string(),
+            ));
+        }
         let mut adapter = Self::from_netlist(&netlist, &cfg)?;
         adapter.source_pin = Some(match config.config.get("netlist_text") {
             Some(_) => CosimSourcePin::spice_netlist_inline(&netlist),
-            None => CosimSourcePin::spice_netlist_file(
-                config
+            None => {
+                let source = config
                     .config
                     .get("netlist")
                     .and_then(|value| value.as_str())
-                    .unwrap_or_default(),
-                &netlist,
-            ),
+                    .unwrap_or_default();
+                if source.starts_with("macro:") {
+                    CosimSourcePin::spice_netlist_inline(&netlist)
+                } else {
+                    CosimSourcePin::spice_netlist_file(source, &netlist)
+                }
+            }
         });
         adapter.input_sampling = input_sampling;
         if input_sampling == InputSampling::PreviousBoundary {
@@ -1140,6 +1188,18 @@ pub fn netlist_source(
     config: &HashMap<String, Value>,
     base_dir: &Path,
 ) -> Result<String, AnalogError> {
+    netlist_source_with_registry(config, base_dir, &PartPackRegistry::empty())
+}
+
+/// Resolve inline, file-backed, or plugin-registered macro-model netlist text.
+///
+/// A `macro:<name>` value is resolved from the supplied registry. Other
+/// `netlist` values retain the existing relative/absolute path behavior.
+pub fn netlist_source_with_registry(
+    config: &HashMap<String, Value>,
+    base_dir: &Path,
+    registry: &PartPackRegistry,
+) -> Result<String, AnalogError> {
     if let Some(value) = config.get("netlist_text") {
         return value.as_str().map(str::to_string).ok_or_else(|| {
             AnalogError::Config("config.netlist_text must be a string".to_string())
@@ -1153,6 +1213,12 @@ pub fn netlist_source(
     let path = value
         .as_str()
         .ok_or_else(|| AnalogError::Config("config.netlist must be a path".to_string()))?;
+    if let Some(name) = path.strip_prefix("macro:") {
+        return registry
+            .resolve_macro_model(name)
+            .map(str::to_owned)
+            .map_err(|error| AnalogError::Config(format!("config.netlist: {error}")));
+    }
     let resolved = if Path::new(path).is_absolute() {
         PathBuf::from(path)
     } else {

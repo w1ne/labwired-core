@@ -380,6 +380,8 @@ impl BxCan {
                 && self.btr & (BTR_LBKM | BTR_SILM) == 0,
             fd_capable: false,
             tx,
+            pending_unsupported_fd_cycle: None,
+            active_unsupported_fd_cycle: None,
             recovery_armed_cycle: self.recovery_armed,
             recovery_occurrences: ISO_RECOVERY_OCCURRENCES,
         }
@@ -428,7 +430,7 @@ impl BxCan {
         self.bus_off = off;
         if let Some((tag, outcome)) = update.tx {
             let mb = tag as usize;
-            if mb < 3 && self.mailbox_pending(mb) {
+            if outcome != CanTxOutcome::Unsupported && mb < 3 && self.mailbox_pending(mb) {
                 let shift = mb as u32 * 8;
                 self.tsr &= !((TSR_TXOK | TSR_ALST | TSR_TERR) << shift);
                 let done = match outcome {
@@ -447,6 +449,7 @@ impl BxCan {
                         self.tsr |= TSR_TERR << shift;
                         self.mcr & MCR_NART != 0
                     }
+                    CanTxOutcome::Unsupported => false,
                 };
                 if done {
                     self.tx_mb[mb * 4] &= !TI_TXRQ;

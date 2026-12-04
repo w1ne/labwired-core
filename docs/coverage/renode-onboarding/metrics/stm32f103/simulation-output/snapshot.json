@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 134217728,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "8c290845b26f42bd6d37fbf9849868c29e9e5a7e887fea9e8013004f52234e9c",
+  "firmware_hash": "0b8d45706601b450cb38521526b70be56ff21744d5f2434aa4d79d09fec7f839",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-f103-i2c-demo",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f103.yaml",

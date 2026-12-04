@@ -40,6 +40,21 @@ This page is the **board-page template** for public docs: status â†’ artifact â†
 
 **ROM dumps (optional):** mask ROM via `LABWIRED_ESP32C3_ROM` / `LABWIRED_ESP32C3_ROM_DATA` (see `esp32c3.yaml`). Without them those windows stay zero; many user apps still boot.
 
+The standard ESP32-C3 ROM-boot builder disables instruction batching because
+batched stepping delays the interrupt-driven FreeRTOS tick. With the event
+scheduler, the full ROM-boot bus still requires the legacy per-cycle peripheral
+walk because of the Wi-Fi MAC. These are product defaults, with a corresponding
+performance cost; replacing them with generic machine defaults changes the
+behavior being tested. The ROM-boot OLED routing gate uses those settings and
+the committed firmware, starting at the mask-ROM reset vector. It checks a
+rendered panel and a wrong-SDA route that NACKs and leaves the panel blank. The
+route check is digital; it does not validate analog pull-ups or silicon timing.
+
+The ignored `jit_vs_interpreter_c3_oled_is_byte_identical_and_non_vacuous`
+differential still fails and is not established by this routing gate. It uses
+the separate fast-start setup and compares architectural state across JIT and
+interpreter runs. Passing the ROM-boot route test is not evidence of JIT parity.
+
 ---
 
 ## Pins (Super Mini / common playground mapping)

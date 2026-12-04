@@ -1,10 +1,10 @@
 # Espressif ESP32-S2-SOLO-2 module used on ESP32-S2-DevKitC-1-N8R2.
 #
 # This is a deliberately narrow fast-boot profile: one LX7 CPU, the S2's
-# internal DRAM/IRAM alias, an ESP32-S2 UART0 TX FIFO, and the official GPIO
-# data/enable/input head through IN1. The mask ROM, flash cache/MMU, GPIO
-# matrix, IO_MUX, Wi-Fi, USB OTG, PSRAM and the remaining S2 peripherals are
-# not modelled by this descriptor.
+# internal DRAM/IRAM alias, UART0 TX, GPIO data/enable and output-matrix
+# selection for the DevKitC-1's addressable RGB LED, plus the S2 RMT TX engine.
+# The mask ROM, flash cache/MMU, IO_MUX, Wi-Fi, USB OTG, PSRAM and the remaining
+# S2 peripherals are not modelled by this descriptor.
 #
 # Address map and UART/GPIO register bases follow Espressif's ESP-IDF S2 SoC
 # headers: components/soc/esp32s2/include/soc/soc.h and
@@ -33,7 +33,7 @@ memory_regions:
 # Official ESP32-S2-DevKitC-1 user guide (checked 2026-11-17):
 #   https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s2/esp32-s2-devkitc-1/user_guide.html
 # J3 TX is U0TXD/GPIO43; J3 RX is U0RXD/GPIO44; GPIO18 drives the addressable
-# RGB LED. The WS2812 protocol and USB-UART bridge are outside this profile.
+# RGB LED. The USB-UART bridge itself is represented by host_console.
 pins:
   GPIO18: { gpio: "gpio", bit: 18 }
   GPIO43:
@@ -56,10 +56,20 @@ peripherals:
     config:
       profile: "custom"
       tx_offset: 0
-  # GPIO data/enable/input head at DR_REG_GPIO_BASE (esp-idf S2 reg_base.h
-  # 0x3F40_4000). OUT @0x04, ENABLE @0x20, IN @0x3C, IN1 @0x40. The 68-byte
-  # window ends at IN1; matrix routing, PIN_x, IO_MUX and IRQs are omitted.
+  # GPIO data/enable/input head and matrix output select at DR_REG_GPIO_BASE
+  # (esp-idf S2 reg_base.h 0x3F40_4000). The matrix selector array starts at
+  # +0x554; FUNC18_OUT_SEL_CFG is +0x59C and selects RMT_SIG_OUT0 (87) for the
+  # board's RGB LED. IO_MUX pad functions, other GPIO matrix behaviors, PIN_x,
+  # and GPIO interrupts are outside this profile.
   - id: "gpio"
     type: "esp32s2_gpio"
     base_address: 0x3F404000
-    size: "68B"
+    size: "1792B" # S2 GPIO_DATE is at +0x6FC; register span is 0x700.
+  # ESP32-S2 RMT TX, 4 channels and RMTMEM at +0x400; channel 0 drives the
+  # RGB LED through GPIO matrix signal 87. RX, carrier and continuous modes are
+  # not claimed by this board profile.
+  - id: "rmt"
+    type: "esp32s2_rmt"
+    base_address: 0x3F416000
+    size: "2KB" # RMTMEM occupies +0x400..+0x7FF on the S2.
+    irq: 50 # ETS_RMT_INTR_SOURCE

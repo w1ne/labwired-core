@@ -26,7 +26,7 @@
 //! ## Why it lives on the bus (not as an MMIO peripheral)
 //!
 //! Like [`HcSr04`](crate::peripherals::hc_sr04::HcSr04) and
-//! [`Dht22`](crate::peripherals::components::dht22::Dht22), the encoder DRIVES
+//! the DHT22 (`configs/devices/dht22.yaml`), the encoder DRIVES
 //! two pins the MCU samples as inputs and observes nothing, so it can't be a
 //! plain memory-mapped device. The [`SystemBus`](labwired_core::bus::SystemBus) holds a
 //! list of [`RotaryEncoder`] links; a cheap per-tick pass drives each channel's

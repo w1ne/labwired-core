@@ -57,5 +57,7 @@ cargo test -p labwired-core --test gates firmware_survival::test_stm32f072b_disc
   (bit 6), LD4 = PC8 (bit 8), LD5 = PC9 (bit 9), LD6 = PC7 (bit 7).
 - Only the reset HSI (8 MHz) is used; the F0 PLL and CFGR3 kernel-clock muxing
   are modelled but not exercised by this smoke.
-- The ADC uses the `stm32l4`-family profile (the CFGR1/CFGR2 block); it is
-  declared but not exercised. USB/TSC/CRS are stubs.
+- The ADC uses the `stm32f0` profile (the RM0360 CHSELR block,
+  `stm32f0_adc.rs`). This smoke does not use it; the analog co-simulation
+  test `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` converts
+  solved voltages on PA0/PA1/PC0 through it. USB/TSC/CRS are stubs.

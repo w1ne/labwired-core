@@ -62,6 +62,15 @@ peripherals:
     type: "avr_gpio"
     base_address: 0x00010029
     size: "3"
+  # PORTE (PINE/DDRE/PORTE 0x2C..0x2E) is PB-only: PE0..PE3, bits 7:4 are
+  # unimplemented (DS40001906C §17.4.11-13). PE0/PE1 are also SDA1/SCL1 and
+  # PE2/PE3 are ADC6/ADC7 on the TQFP; only the digital port is modelled here.
+  - id: "porte"
+    type: "avr_gpio"
+    base_address: 0x0001002C
+    size: "3"
+    config:
+      pin_count: 4
   # USART0 host for peers. The CPU keeps UCSR0x/UBRR0 for firmware reads and
   # forwards every register write and each UDR0 byte here, so an RS-485
   # transceiver and its slaves attach to `usart0`, and a byte a peer sends (or

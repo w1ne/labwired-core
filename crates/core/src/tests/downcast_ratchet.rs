@@ -51,8 +51,8 @@ use std::path::{Path, PathBuf};
 /// could declare `clock:` gates that silently never resolved.
 /// 193 → 194 / 207 → 208: `SystemBus::observed_of` — ONE generic accessor over
 /// the readback-only device registry, which replaced six typed
-/// `Vec<Arc<Concrete>>` fields (ws2812 / servos / step_dir_motors /
-/// h_bridge_motors / ili9341_parallel / unipolar_steppers) and their six arms
+/// `Vec<Arc<Concrete>>` fields (ws2812 / servos / steppers /
+/// h_bridge_motors / ili9341_parallel) and their arms
 /// in the attached-device walk. This is a deliberate trade and it goes the way
 /// the row wants: the debt row 6.5 is about is `as_any()` spread over ~60
 /// concrete types, one site per type. What this adds is a single
@@ -180,7 +180,10 @@ use std::path::{Path, PathBuf};
 /// peripheral-interface change.
 /// 200 → 198: two test-only `as_any()` reaches left with the per-chip C3
 /// matrix-routing files when they became rows of the shared harness.
-const MAX_AS_ANY: usize = 198;
+/// 198 → 200: the real-firmware OLED route test independently reads the
+/// configured I2C controller and its attached display to check rendered pixels.
+/// These are test-only observations; no production path gains a downcast.
+const MAX_AS_ANY: usize = 200;
 // GPIO schedule migration removes four concrete sensor downcasts.
 // 195 → 196: `tests/session/sim_input_reachability.rs` reads the ADXL345 back out of
 // `Rp2040I2c` by downcast, the same independent-witness reach every other
@@ -188,7 +191,8 @@ const MAX_AS_ANY: usize = 198;
 // its own witness). Test-only; no production path gained a reach.
 // 200 → 198: the per-chip C3 matrix-routing test files folded into the shared
 // harness.
-const MAX_DOWNCAST_REF: usize = 198;
+// The same two test-only controller/display observations as MAX_AS_ANY.
+const MAX_DOWNCAST_REF: usize = 200;
 
 /// The MUTABLE half of the same reach, counted from the day it started being
 /// counted. Until then the scan matched only `as_any()` and `downcast_ref`,
@@ -274,7 +278,9 @@ const MAX_DOWNCAST_REF: usize = 198;
 // it, rather than adding an unused general trait for one binding today.
 // 276 → 273: ESP GPIO observers now use the `Peripheral` capability, so C3
 // support shares the classic ESP32/S3 registration path without new downcasts.
-const MAX_AS_ANY_MUT: usize = 272;
+// 272 → 273: the OLED controller route control pins I2C to the legacy walk
+// before ticking it directly; this is test-only scheduler setup.
+const MAX_AS_ANY_MUT: usize = 273;
 // 341 → 342 (`downcast_mut` only): `attach_uart_tx_sink` hands the console
 // sink to the i.MX RT USB1 device controller, whose bulk IN endpoint carries
 // Teensy 4.x `Serial` (USB CDC) — the same one-time attach arm the RP2040 USB
@@ -284,7 +290,8 @@ const MAX_AS_ANY_MUT: usize = 272;
 // `Peripheral::register_esp_gpio_observer` capability.
 // 341 → 339 (and `as_any_mut` 274 → 272): the per-chip C3 matrix-routing
 // test files folded into the shared harness.
-const MAX_DOWNCAST_MUT: usize = 339;
+// The same test-only I2C walk setup as MAX_AS_ANY_MUT.
+const MAX_DOWNCAST_MUT: usize = 340;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

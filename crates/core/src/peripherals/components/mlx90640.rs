@@ -7,7 +7,7 @@
 //! # Why this device is different
 //!
 //! Every other I²C device in `components/` uses an 8-bit register pointer
-//! (`Bmp280`, `Pca9685`, …). The MLX90640 uses **16-bit register addressing
+//! (BMP280, PCA9685, …). The MLX90640 uses **16-bit register addressing
 //! with 16-bit data words** (datasheet §I2C / §10): the master writes a 2-byte
 //! big-endian register address, then reads/writes a stream of big-endian
 //! 16-bit words while the address auto-increments by one word per word
