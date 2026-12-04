@@ -589,9 +589,10 @@ const DEVICE_TOLERANCE: f64 = 5e-4;
 struct Differential {
     /// What the failure message calls it.
     name: &'static str,
-    /// SPICE text. Both engines parse this exact string; the in-core engine
-    /// ignores the `.model` parameters it has no term for and the analysis
-    /// cards, and ngspice ignores nothing.
+    /// SPICE text shared by both runs. These fixtures use model parameters
+    /// implemented by the in-core solver; `ngspice_series` adds analysis cards
+    /// only to ngspice's copy. The `adapter: analog` path rejects unsupported
+    /// model parameters, temperature directives, and control scripts.
     deck: &'static str,
     /// Node to compare.
     node: &'static str,
@@ -933,6 +934,26 @@ const DIFFERENTIALS: &[Differential] = &[
         nonlinear: false,
     },
     Differential {
+        name: "delayed repeating piecewise-linear drive into an RC",
+        // `td=` holds the table 100 us late and `r=` repeats the span from
+        // 200 us to 600 us, a 400 us sawtooth. The repeat point and the last
+        // point are both 1 V, so the wave has no step for the two engines to
+        // place differently. Ignoring the delay, repeating from the first
+        // point, or holding the last value moves `out`. Every shifted point
+        // and every repeat is on the solver grid.
+        deck: "* repeating PWL into a 100 us RC: PWL r= td= + R + C\n\
+               Vin in 0 PWL(0 0 200u 1 500u 5 600u 1) r=200u td=100u\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 2.5,
+        nonlinear: false,
+    },
+    Differential {
         name: "double-exponential drive into an RC",
         // The rise and the fall overlap from 1 ms on, so dropping the second
         // exponential, or subtracting it from the wrong delay, leaves `out`
@@ -947,6 +968,43 @@ const DIFFERENTIALS: &[Differential] = &[
         samples: 400,
         full_scale: 5.0,
         minimum_swing: 4.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "frequency-modulated sine into an RC",
+        // A 2 kHz carrier swept by a 250 Hz signal with index 3, in the
+        // ngspice-43 order `SFFM(vo va fm mdi fc)`; the RC
+        // passes the low instantaneous frequencies and cuts the high ones,
+        // so a dropped offset, a swapped carrier and signal, or an index
+        // applied to the wrong sine reshapes the envelope at `out`.
+        deck: "* SFFM into a 10 us RC: SFFM + R + C\n\
+               Vin in 0 SFFM(0.5 2 250 3 2k)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 2.5,
+        minimum_swing: 3.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "amplitude-modulated sine into an RC",
+        // A 2 kHz carrier of 1.5 V, modulated 1 V peak at 250 Hz, on a
+        // 0.5 V offset, in the ngspice-43 order `AM(vo vmo vma fm fc)`. A
+        // swapped carrier and signal, a dropped offset, or the pre-43
+        // formula changes the envelope at `out`.
+        deck: "* AM into a 10 us RC: AM + R + C\n\
+               Vin in 0 AM(0.5 1.5 1 250 2k)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 3.0,
+        minimum_swing: 3.0,
         nonlinear: false,
     },
 ];
@@ -1067,6 +1125,54 @@ fn ngspice_binary_available() -> bool {
     )
 }
 
+/// Major release of the `ngspice` binary on PATH, from its `-v` banner
+/// (`** ngspice-45.2 : ...`).
+fn ngspice_major() -> Option<u32> {
+    let output = Command::new("ngspice").arg("-v").output().ok()?;
+    let banner = String::from_utf8_lossy(&output.stdout);
+    let rest = &banner[banner.find("ngspice-")? + "ngspice-".len()..];
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
+}
+
+/// ngspice-43 swapped the third and fifth `SFFM` values and rewrote `AM`. The
+/// in-core engine follows ngspice-43 and later, so an SFFM or AM row only
+/// means something against those releases.
+const NGSPICE43_SOURCE_FORMS_SINCE: u32 = 43;
+
+/// True when `deck` drives a source with `SFFM(...)` or `AM(...)`, in any
+/// spelling the in-core parser accepts (any case, space before `(`).
+fn uses_ngspice43_source_form(deck: &str) -> bool {
+    deck.lines().any(|line| {
+        let tokens: Vec<String> = line
+            .replace('(', " ( ")
+            .split_whitespace()
+            .map(str::to_ascii_uppercase)
+            .collect();
+        tokens
+            .windows(2)
+            .any(|pair| (pair[0] == "SFFM" || pair[0] == "AM") && pair[1] == "(")
+    })
+}
+
+#[test]
+fn ngspice43_source_forms_are_found_in_every_spelling() {
+    for deck in [
+        "V1 a 0 AM(0 1 1 1 1)",
+        "V1 a 0 am (0 1 1 1 1)",
+        "V1 a 0 sffm\t(0 1 1 1 1)",
+    ] {
+        assert!(uses_ngspice43_source_form(deck), "{deck}");
+    }
+    for deck in [
+        "V1 a 0 SIN(0 1 1k)",
+        "XAMP in out AMP",
+        "V1 a 0 PWL(0 0 1m 1)",
+    ] {
+        assert!(!uses_ngspice43_source_form(deck), "{deck}");
+    }
+}
+
 #[test]
 fn required_ngspice_reference_cannot_be_skipped() {
     assert_eq!(backend_availability(false, "libngspice", false), Ok(false));
@@ -1095,7 +1201,23 @@ fn nonlinear_devices_match_ngspice_on_the_same_deck() {
         return;
     }
 
+    let major = ngspice_major();
     for case in DIFFERENTIALS {
+        if uses_ngspice43_source_form(case.deck)
+            && major.is_none_or(|major| major < NGSPICE43_SOURCE_FORMS_SINCE)
+        {
+            assert!(
+                std::env::var_os("LABWIRED_REQUIRE_NGSPICE").is_none(),
+                "{}: LABWIRED_REQUIRE_NGSPICE is set, but ngspice {major:?} predates the \
+                 ngspice-{NGSPICE43_SOURCE_FORMS_SINCE} SFFM/AM order this row checks",
+                case.name
+            );
+            eprintln!(
+                "SKIP {}: ngspice {major:?} reads SFFM/AM in the pre-{NGSPICE43_SOURCE_FORMS_SINCE} order",
+                case.name
+            );
+            continue;
+        }
         let ours = in_core_series(case);
         let theirs = ngspice_series(case);
         assert!(
@@ -1148,4 +1270,152 @@ fn nonlinear_devices_match_ngspice_on_the_same_deck() {
             worst_sample + 1
         );
     }
+}
+
+/// A user types the documented command from the fixture directory:
+/// `labwired test --script ngspice-enable.yaml`. The bare relative path has an
+/// empty `Path::parent()`, which used to become the manifest's model
+/// directory, so `model: ./rc.cir` resolved from nothing and the run stopped in
+/// configuration before any simulation. An absolute `--script` path hid it.
+#[test]
+fn a_bare_relative_script_path_resolves_the_ngspice_model_from_its_directory() {
+    if !ngspice_available() {
+        return;
+    }
+    let fixture = repo_root().join("crates/wasm/tests/fixtures/flex-mixed-signal");
+    let script = fixture.join("ngspice-enable.yaml");
+    assert!(script.is_file(), "{script:?}");
+    let dir = labwired_cli::test_support::unique_temp_dir("flex-relative-ngspice");
+    std::fs::create_dir_all(&dir).unwrap();
+    let output = Command::new(cli_binary())
+        .current_dir(&fixture)
+        .arg("test")
+        .arg("--script")
+        .arg("ngspice-enable.yaml")
+        .arg("--output-dir")
+        .arg(&dir)
+        .arg("--no-uart-stdout")
+        .env_remove("LABWIRED_API_KEY")
+        .output()
+        .expect("run labwired test");
+    let result: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("result.json")).unwrap()).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(
+        output.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert_eq!(result["status"], "pass");
+    assert_eq!(result["stop_reason"], "completed");
+    assert_eq!(result["run_report"]["execution_path"], "flex_portable_wasm");
+    // The external ngspice deck really was loaded from the script directory.
+    assert_eq!(result["run_report"]["models"][1]["adapter"], "ngspice");
+}
+
+#[test]
+fn flex_runs_an_ngspice_deck_at_the_validated_byte_limit() {
+    use sha2::{Digest, Sha256};
+
+    const DECK_LIMIT: usize = 256 * 1024;
+    if !ngspice_available() {
+        return;
+    }
+    let fixture = repo_root().join("crates/wasm/tests/fixtures/flex-mixed-signal");
+    let dir = labwired_cli::test_support::unique_temp_dir("flex-large-ngspice");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in [
+        "ngspice-enable.yaml",
+        "system-ngspice.yaml",
+        "firmware.wasm",
+    ] {
+        std::fs::copy(fixture.join(name), dir.join(name)).unwrap();
+    }
+    let circuit = std::fs::read_to_string(fixture.join("rc.cir")).unwrap();
+    // Keep individual comment lines short while crossing Linux's argv limit.
+    let comment = format!("*{}\n", "x".repeat(510));
+    let padding = DECK_LIMIT - circuit.len();
+    let mut deck = comment.repeat((padding - 2) / comment.len());
+    deck.push_str(&format!("*{}\n", "x".repeat(padding - deck.len() - 2)));
+    deck.push_str(&circuit);
+    assert_eq!(deck.len(), DECK_LIMIT);
+    let digest = format!("{:x}", Sha256::digest(deck.as_bytes()));
+    let run = |case, deck: &str| {
+        std::fs::write(dir.join("rc.cir"), deck).unwrap();
+        let output = Command::new(cli_binary())
+            .current_dir(&dir)
+            .args([
+                "test",
+                "--script",
+                "ngspice-enable.yaml",
+                "--output-dir",
+                case,
+            ])
+            .arg("--no-uart-stdout")
+            .env_remove("LABWIRED_API_KEY")
+            .output()
+            .expect("run labwired test");
+        let result_file = std::fs::read_to_string(dir.join(case).join("result.json"));
+        (output, result_file)
+    };
+    let (output, result_file) = run("at-limit", &deck);
+    deck.insert(1, 'x');
+    let (rejected, rejection_file) = run("above-limit", &deck);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        output.status.success(),
+        "{}\n{}\n{result_file:?}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let result: serde_json::Value = serde_json::from_str(&result_file.unwrap()).unwrap();
+    assert_eq!(result["status"], "pass");
+    assert_eq!(result["entry_result"], 1025);
+    assert_eq!(
+        result["run_report"]["models"][1]["source"]["sha256"],
+        digest
+    );
+    assert_eq!(rejected.status.code(), Some(2), "{rejection_file:?}");
+    let rejection: serde_json::Value = serde_json::from_str(&rejection_file.unwrap()).unwrap();
+    assert_eq!(rejection["stop_reason"], "config_error");
+    assert_eq!(rejection["steps_executed"], 0);
+    assert!(rejection["message"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("netlist exceeds {DECK_LIMIT} bytes")));
+}
+
+#[test]
+fn cli_reports_unsupported_model_parameters_before_running() {
+    let dir = labwired_cli::test_support::unique_temp_dir("analog-model-omission");
+    std::fs::create_dir_all(&dir).unwrap();
+    let system = dir.join("system.yaml");
+    let manifest = r#"
+name: fidelity-cli
+chip: stm32f401
+cosim_models:
+  - id: vendor_circuit
+    adapter: analog
+    step_ns: 100000
+    config:
+      netlist_text: |
+        V1 in 0 dc 1
+        R1 in out 1k
+        D1 out 0 vendor
+        .model vendor D(IS=2n XTI=3)
+      probes: { out: "v(out)" }
+"#;
+    std::fs::write(&system, manifest).unwrap();
+    let output = Command::new(cli_binary())
+        .arg("cosim-step")
+        .arg(&system)
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "unsupported model must not run");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("vendor_circuit") && stderr.contains("XTI") && stderr.contains("ngspice"),
+        "{stderr}"
+    );
 }

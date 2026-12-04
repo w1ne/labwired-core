@@ -196,7 +196,7 @@ _SOP8 package of the ch32v003f4p6 die. No tier-1 fixture or hosted model-verific
 
 ### `nrf5340`
 
-_No tier1 fixture. Unmodified Zephyr v3.7 hello_world boots end-to-end through CLOCK/UARTE0/RTC1. TWIM1 is a behavioural EasyDMA model; nrf5340_clock_boot reads BMI270 CHIP_ID 0x24 over EasyDMA, nrf5340_ficr checks the vendor SVD FICR register file, nrf5340_gpiote checks GPIOTE task-to-GPIO0.IN readback, and nrf5340_uicr checks the erased UICR register file. Five other windows are bounded zero stubs. FPU_S is an alternate SVD view of DCNF_S at 0x50000000; the fabricated reserved 0x50002000 window is unmapped, and the Zephyr boot passes without it. CPU-side CTRL-AP remains a zero stub because Zephyr writes APPROTECT.DISABLE at 0x50006544; access-protection/key and debugger-mailbox behavior are not modeled._
+_No tier1 fixture. Unmodified Zephyr v3.7 hello_world boots end-to-end through CLOCK/UARTE0/RTC1. TWIM1 is a behavioural EasyDMA model; nrf5340_clock_boot reads BMI270 CHIP_ID 0x24 over EasyDMA, nrf5340_ficr checks the vendor SVD FICR register file, nrf5340_gpiote checks GPIOTE task-to-GPIO0.IN readback, and nrf5340_uicr checks the erased UICR register file. Five other windows are bounded zero stubs. IPC_S is correctly identified at 0x5002A000; Zephyr writes RECEIVE_CNF[10] at 0x5002A5B8, but IPC channel/event/IRQ and network-core behavior are not modeled. FPU_S is an alternate SVD view of DCNF_S at 0x50000000; the fabricated reserved 0x50002000 window is unmapped, and the Zephyr boot passes without it. CPU-side CTRL-AP remains a zero stub because Zephyr writes APPROTECT.DISABLE at 0x50006544; access-protection/key and debugger-mailbox behavior are not modeled._
 
 **Functional device/protocol reads** (real driver, decoded value):
 - Unmodified Zephyr v3.7 hello_world boots + prints over UARTE0 EasyDMA — `nrf5340-zephyr` · firmware_survival::test_nrf5340_zephyr_survival (PR gate)
@@ -204,7 +204,7 @@ _No tier1 fixture. Unmodified Zephyr v3.7 hello_world boots end-to-end through C
 **Advanced peripherals — unit-tested only** (no firmware drives them): `GPIO`, `TIMER0-2`, `RTC0`, `TWIM1 + BMI270 CHIP_ID EasyDMA transaction`, `FICR INFO.PART + flash geometry`, `GPIOTE0 TASKS_SET0 → GPIO0.IN`, `UICR erased APPROTECT/ERASEPROTECT + OTP/KEYSLOT`
 
 **Shims** (hardcoded stubs or engine-less declarative register files — not real fidelity):
-- `DCNF/CACHE/SPU/OSC_REG/trim target` (nrf5340_*_stub) — STRUCTURAL: these five windows remain bounded zero-answering stubs. FPU_S aliases DCNF_S at 0x50000000 in the vendor SVD; no separate MMIO window is declared, and the fabricated 0x50002000 window is intentionally unmapped after the Zephyr boot passed without it. GPIOTE0 uses the shared Nordic task/event model for task-to-GPIO input-latch readback (external pad routing is not asserted), FICR is declarative from the vendor SVD, UICR is the SVD register file in its erased state (NVMC write gating not modelled), and DPPIC models its channel-enable subset.
+- `DCNF/CACHE/SPU/OSC_REG/IPC_S` (nrf5340_*_stub) — STRUCTURAL: these five windows remain bounded zero-answering stubs. Zephyr writes IPC_S.RECEIVE_CNF[10] at 0x5002A5B8; the address-only IPC stub permits the banner path, but channel delivery, event/IRQ routing, GPMEM state, and network-core communication are not modeled. FPU_S aliases DCNF_S at 0x50000000 in the vendor SVD; no separate MMIO window is declared, and the fabricated 0x50002000 window is intentionally unmapped after the Zephyr boot passed without it. GPIOTE0 uses the shared Nordic task/event model for task-to-GPIO input-latch readback (external pad routing is not asserted), FICR is declarative from the vendor SVD, UICR is the SVD register file in its erased state (NVMC write gating not modelled), and DPPIC models its channel-enable subset.
 - `CTRL-AP.APPROTECT.DISABLE` (nrf5340_ctrlap_stub; Zephyr write at 0x50006544) — STRUCTURAL: the CPU-side CTRL-AP window is kept mapped because unmodified Zephyr writes one byte there during startup. The zero stub drops the write; key matching, UICR protection effects, ERASEALL, and debugger mailboxes are not modeled. Omitting the window faults before the UART banner; see the CTRL-AP omission negative control.
 
 ### `nrf54l05`
@@ -324,6 +324,10 @@ _Board variant of the esp32s3 die: same configure_xtensa_esp32s3 wiring and the 
 ### `esp32s3-devkitc-1-n16r8-adc`
 
 _Narrow DevKitC-1 v1.1 N16R8 board profile over the esp32s3 die, with no beyond-rubric content of its own: its register-level firmware starts one SENS ADC1 one-shot conversion on GPIO4 / ADC1_CH3 and asserts code 2047 for the centered 1650 mV input (the ADC rubric cell and the family shims stay as listed on the esp32s3 entry). The local analog model is deterministic; no noise, calibration or attenuation curve is modelled._
+
+### `esp32s3-feather-4m`
+
+_Narrow Adafruit ESP32-S3 Feather product 5477 profile over the shared esp32s3 model, with no beyond-rubric content claimed: the local fast-boot smoke asserts UART0 completion and decodes one red NeoPixel frame from RMT0 (examples/adafruit-feather-esp32s3/evidence/rgb); it does not exercise Arduino startup, PSRAM, the GPIO21 power gate, or physical board rails. The inherited family shims remain listed on the esp32s3 entry._
 
 ### `stm32f103`
 
@@ -838,7 +842,7 @@ _No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware th
 
 ### `nrf51822`
 
-_S110 application-region descriptor (micro:bit V1 / Calliope mini 1): flash from 0x18000 only, the MBR/SoftDevice range an empty hole, the SoftDevice API served by crates/nrf-softdevice-hle. Every block is a reused nRF52 model (legacy-UART personality for UART0, 1 KiB NVMC pages) plus an nRF51 FICR. No beyond-rubric content is recorded: the only gated firmware is the bare legacy-UART smoke (PR-gated as firmware_survival::test_nrf51822_microbit_v1_smoke_survival, rebuilt by the nightly coverage-matrix cell examples/microbit-v1/io-smoke.yaml); official MakeCode images (radio, Bluetooth bonding + Nordic UART round trip) run under crates/core/examples/sd_hle_run.rs and renode-spike-prime's e2e_bond_uart.py, which no labwired-core lane runs._
+_S110 application-region descriptor for micro:bit V1 and Calliope mini 1.x. Application flash starts at 0x18000, and crates/nrf-softdevice-hle provides SoftDevice API emulation. The gated boot fixture covers legacy UART through firmware_survival::test_nrf51822_microbit_v1_smoke_survival. The mixed-signal integration test cosim_nrf51_boards_analog exercises the nRF51 ADC on both boards with a RAM-loaded Thumb polling loop, using a solved NTC divider and diode load line as inputs. Official MakeCode images can be exercised separately through crates/core/examples/sd_hle_run.rs and renode-spike-prime's e2e_bond_uart.py._
 
 ### `rv1103`
 

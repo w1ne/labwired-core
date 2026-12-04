@@ -37,21 +37,29 @@
 //! `timer1.rs`). The ATmega1281/2561 package bonds no port L, so ICP4/ICP5
 //! never see an edge there.
 //!
+//! The ATmega328PB has Timer3 and Timer4 at the same register addresses,
+//! without unit C, and raises them on its own vectors (DS40001906C Table
+//! 15-1: Timer3 33..36, Timer4 42..45, CAPT, COMPA, COMPB, OVF). ICP3 is
+//! PE2 and ICP4 is PE0 (§17.3.4). Timer1 keeps the 328P map in `timer1.rs`
+//! there; this file owns Timer3/4 only. The 328PB OC3A/OC3B/OC4A/OC4B pads
+//! (PD0/PD2/PD1/PD2) and the PD2 output compare modulator are not driven.
+//!
 //! Not modelled: external clock sources (`CSn2:0` = 6, 7), the noise
 //! canceler delay, the analog-comparator capture source, `FOCnx`,
 //! `COMnx` = 1 (toggle) on the pads, the non-PWM compare-output modes and
 //! double-buffered `OCRnx`.
 
 use super::timer1::{Timer1, ICF1, OCF1A, OCF1B, OCF1C, TOV1};
-use super::{Avr, AVR_IO_MIRROR_BASE};
+use super::{Avr, AvrModel, AVR_IO_MIRROR_BASE};
 use crate::Bus;
 
 /// Register map and vectors of one 16-bit timer on the mega parts.
+#[derive(Debug, Clone, Copy)]
 struct Unit {
     tccra: u16,
     tifr: u16,
     timsk: u16,
-    /// Pending bits for CAPT, COMPA, COMPB, COMPC, OVF.
+    /// Pending bits for CAPT, COMPA, COMPB, COMPC, OVF; 0 = no vector.
     vecs: [u32; 5],
     /// `PINx` address and bit of the ICPn pad.
     icp: (u16, u8),
@@ -97,16 +105,41 @@ const UNITS: [Unit; 4] = [
     },
 ];
 
+/// ATmega328PB (DS40001906C): Timer3 and Timer4 at the mega addresses,
+/// with no unit C and their own vector numbers. Entries 0 and 3 (Timer1,
+/// Timer5) are never active on this part.
+const UNITS_328PB: [Unit; 4] = [
+    UNITS[0],
+    Unit {
+        tccra: 0x90,
+        tifr: 0x38,
+        timsk: 0x71,
+        vecs: [33, 34, 35, 0, 36],
+        icp: (0x2C, 2),
+    },
+    Unit {
+        tccra: 0xA0,
+        tifr: 0x39,
+        timsk: 0x72,
+        vecs: [42, 43, 44, 0, 45],
+        icp: (0x2C, 0),
+    },
+    UNITS[3],
+];
+
 /// The `TIFRn` bit behind each entry of [`Unit::vecs`].
 const VEC_FLAGS: [u8; 5] = [ICF1, OCF1A, OCF1B, OCF1C, TOV1];
-
-/// Pending bits of Timer3/4/5 (Timer1's are kept by `timer1.rs`).
-const T345_IRQ_MASK: u64 = (0x1F << 32) | (0x3FF << 42);
 
 /// Timer3, 4 and 5, and the input-capture pad watch of all four mega timers.
 #[derive(Debug)]
 pub struct MegaTimers {
     pub t: [Timer1; 3],
+    /// Register map and vectors of this part.
+    units: &'static [Unit; 4],
+    /// Bit `u`: `units[u]` exists and is owned here.
+    active: u8,
+    /// Pending bits of the owned Timer3/4/5 vectors.
+    irq_mask: u64,
     /// Bit `u`: the timer of `UNITS[u]` has a running prescaler (1..3 only).
     running: u8,
     /// Bit `u`: the ICPn pad of `UNITS[u]` is sampled at every boundary.
@@ -115,18 +148,35 @@ pub struct MegaTimers {
     icp_last: u8,
 }
 
-impl Default for MegaTimers {
-    fn default() -> Self {
+impl MegaTimers {
+    /// The extra 16-bit timers of `model`. Parts other than the mega family
+    /// and the 328PB own none: every register decode misses.
+    pub(super) fn for_model(model: AvrModel) -> Self {
+        let (units, active, t) = match model {
+            AvrModel::Atmega1281 | AvrModel::Atmega2560 => (
+                &UNITS,
+                0b1111,
+                std::array::from_fn(|_| Timer1::with_unit_c()),
+            ),
+            AvrModel::Atmega328pb => (&UNITS_328PB, 0b0110, Default::default()),
+            _ => (&UNITS, 0, Default::default()),
+        };
+        let irq_mask = (1..4)
+            .filter(|u| active & (1 << u) != 0)
+            .flat_map(|u: usize| units[u].vecs)
+            .filter(|&v| v != 0)
+            .fold(0u64, |m, v| m | (1 << v));
         Self {
-            t: std::array::from_fn(|_| Timer1::with_unit_c()),
+            t,
+            units,
+            active,
+            irq_mask,
             running: 0,
             icp_watch: 0,
             icp_last: 0,
         }
     }
-}
 
-impl MegaTimers {
     /// Is any of Timer3/4/5 counting?
     #[inline]
     pub(super) fn any_running(&self) -> bool {
@@ -170,9 +220,12 @@ impl Avr {
     /// Which timer and register `addr` is: `(unit, register)`, where the
     /// register is `Ok(offset above TCCRnA)`, or `Err(true)` for `TIFRn`
     /// and `Err(false)` for `TIMSKn`.
-    fn timer16_decode(addr: u16) -> Option<(usize, Result<u16, bool>)> {
-        UNITS.iter().enumerate().find_map(|(u, unit)| {
-            if addr == unit.tifr {
+    fn timer16_decode(&self, addr: u16) -> Option<(usize, Result<u16, bool>)> {
+        let active = self.t16.active;
+        self.t16.units.iter().enumerate().find_map(|(u, unit)| {
+            if active & (1 << u) == 0 {
+                None
+            } else if addr == unit.tifr {
                 Some((u, Err(true)))
             } else if addr == unit.timsk {
                 Some((u, Err(false)))
@@ -184,9 +237,10 @@ impl Avr {
         })
     }
 
-    /// Read a 16-bit timer register on a mega part; reserved slots read 0.
+    /// Read a 16-bit timer register this file owns (mega parts, 328PB
+    /// Timer3/4); reserved slots read 0.
     pub(super) fn timer16_read(&self, addr: u16) -> u8 {
-        match Self::timer16_decode(addr) {
+        match self.timer16_decode(addr) {
             Some((u, Err(true))) => self.timer16(u).tifr,
             Some((u, Err(false))) => self.timer16(u).timsk,
             Some((u, Ok(off))) => self.timer16(u).reg_read(off).unwrap_or(0),
@@ -194,9 +248,9 @@ impl Avr {
         }
     }
 
-    /// Write a 16-bit timer register on a mega part.
+    /// Write a 16-bit timer register this file owns.
     pub(super) fn timer16_write(&mut self, addr: u16, value: u8, bus: &dyn Bus) {
-        let Some((u, reg)) = Self::timer16_decode(addr) else {
+        let Some((u, reg)) = self.timer16_decode(addr) else {
             return;
         };
         let t = self.timer16_mut(u);
@@ -219,15 +273,15 @@ impl Avr {
 
     fn sync_timer345_irq(&mut self) {
         let mut want = 0u64;
-        for (t, unit) in self.t16.t.iter().zip(&UNITS[1..]) {
+        for (t, unit) in self.t16.t.iter().zip(&self.t16.units[1..]) {
             let on = t.requesting();
             for (flag, vec) in VEC_FLAGS.iter().zip(unit.vecs) {
-                if on & flag != 0 {
+                if on & flag != 0 && vec != 0 {
                     want |= 1 << vec;
                 }
             }
         }
-        self.pending_irq = (self.pending_irq & !T345_IRQ_MASK) | want;
+        self.pending_irq = (self.pending_irq & !self.t16.irq_mask) | want;
     }
 
     /// Advance Timer3/4/5 by CPU clocks. Called beside Timer0/1/2.
@@ -251,11 +305,15 @@ impl Avr {
 
     /// Entering a Timer3/4/5 vector clears its flag.
     pub(super) fn timer345_vector_entered(&mut self, vec: u32) {
+        if vec == 0 || self.t16.irq_mask & (1 << vec) == 0 {
+            return;
+        }
+        let units = self.t16.units;
         let hit = self
             .t16
             .t
             .iter_mut()
-            .zip(&UNITS[1..])
+            .zip(&units[1..])
             .find_map(|(t, unit)| {
                 let i = unit.vecs.iter().position(|&v| v == vec)?;
                 t.tifr &= !VEC_FLAGS[i];
@@ -269,7 +327,7 @@ impl Avr {
     /// The ICPn pad levels of the watched timers, as `PINx` reads them.
     fn icp_levels(&self, bus: &dyn Bus) -> u8 {
         let mut levels = 0u8;
-        for (u, unit) in UNITS.iter().enumerate() {
+        for (u, unit) in self.t16.units.iter().enumerate() {
             if self.t16.icp_watch & (1 << u) == 0 {
                 continue;
             }
@@ -289,7 +347,8 @@ impl Avr {
     /// Re-arm the ICPn watch after a timer register write. A pad that starts
     /// being watched takes its present level, so arming invents no edge.
     fn icp_config_changed(&mut self, bus: &dyn Bus) {
-        let watch = (0..4).fold(0u8, |w, u| {
+        let active = self.t16.active;
+        let watch = (0..4).filter(|u| active & (1 << u) != 0).fold(0u8, |w, u| {
             w | (u8::from(self.timer16(u).capture_watched()) << u)
         });
         let fresh = watch & !self.t16.icp_watch;
@@ -866,5 +925,161 @@ mod tests {
         let got = duty(&mut cpu, &mut bus, &[(PORTL, 3)], 10 * 1024)[0];
         assert!((got - 0.25).abs() < 0.01, "OC5A duty {got}");
         assert_eq!(cpu.r[19], 9, "TIMER5 OVF: 10 * 1024 clocks");
+    }
+
+    // ATmega328PB, DS40001906C Table 15-1 (1-based; handler at byte
+    // (n - 1) * 4) and the register each handler increments.
+    const HANDLERS_328PB: [(u32, usize); 9] = [
+        (12, 2),  // TIMER1 COMPA
+        (33, 5),  // TIMER3 CAPT
+        (34, 6),  // TIMER3 COMPA
+        (35, 7),  // TIMER3 COMPB
+        (36, 9),  // TIMER3 OVF
+        (42, 10), // TIMER4 CAPT
+        (43, 11), // TIMER4 COMPA
+        (44, 12), // TIMER4 COMPB
+        (45, 14), // TIMER4 OVF
+    ];
+
+    /// An ATmega328PB spinning in `RJMP .` with all 45 vector slots counting.
+    fn rig_328pb() -> (Avr, PadBus) {
+        let mut cpu = Avr::new_model(AvrModel::Atmega328pb);
+        for n in 2..=45u32 {
+            let rd = HANDLERS_328PB
+                .iter()
+                .find(|(v, _)| *v == n)
+                .map_or(STRAY, |(_, r)| *r);
+            cpu.load_words((n - 1) * 4, &[inc(rd), 0x9518]);
+        }
+        cpu.load_words(MAIN, &[0xCFFF]);
+        cpu.set_pc(MAIN);
+        let bus = PadBus {
+            mem: HashMap::new(),
+            config: SimulationConfig::default(),
+        };
+        (cpu, bus)
+    }
+
+    /// DS40001906C §19.11.23 / §19.11.26 (TIMSK3 0x71, TIFR3 0x38): bits 5
+    /// and 2..0 only, no unit C. Normal mode: TOV3 rises at MAX and enters
+    /// TIMER3_OVF, vector 36 (Table 15-1).
+    #[test]
+    fn atmega328pb_timer3_overflows_into_vector_36() {
+        let (mut cpu, mut bus) = rig_328pb();
+        w(&mut cpu, &mut bus, 0x71, 0xFF);
+        assert_eq!(r(&cpu, &bus, 0x71), 0x27, "TIMSK3 writable bits");
+        w(&mut cpu, &mut bus, 0x71, 0x01);
+        w16(&mut cpu, &mut bus, 0x94, 0xFFF0);
+        w(&mut cpu, &mut bus, 0x91, 0x01); // clk/1
+        run_to(&mut cpu, &mut bus, 20);
+        assert_eq!(r16(&cpu, &bus, 0x94), 4, "0xFFF0 + 20 wraps to 4");
+        assert_eq!(r(&cpu, &bus, 0x38), 0x07, "TOV3, OCF3A/B; no OCF3C");
+        w(&mut cpu, &mut bus, 0x38, 0x01);
+        assert_eq!(r(&cpu, &bus, 0x38), 0x06, "write 1 clears TOV3 only");
+        w16(&mut cpu, &mut bus, 0x94, 0xFFFE);
+        sei(&mut cpu);
+        run_to(&mut cpu, &mut bus, 40);
+        assert_eq!(cpu.r[9], 1, "TIMER3 OVF entered once");
+        assert_eq!(r(&cpu, &bus, 0x38) & 0x01, 0, "entry cleared TOV3");
+        assert_eq!(cpu.r[STRAY], 0);
+    }
+
+    /// CTC with TOP = OCR4A (WGM 4) at clk/1 beside Timer1 CTC: TIMER4_COMPA
+    /// is vector 43 and Timer1 keeps the 328P TIMER1_COMPA vector 12.
+    #[test]
+    fn atmega328pb_timer4_ctc_and_timer1_take_their_own_vectors() {
+        let (mut cpu, mut bus) = rig_328pb();
+        w16(&mut cpu, &mut bus, 0xA8, 999);
+        assert_eq!(r16(&cpu, &bus, 0xA8), 999, "OCR4A reads back");
+        w(&mut cpu, &mut bus, 0x72, 0x02); // OCIE4A
+        w(&mut cpu, &mut bus, 0xA1, 0x08 | 0x01);
+        w16(&mut cpu, &mut bus, 0x88, 499);
+        w(&mut cpu, &mut bus, 0x6F, 0x02); // OCIE1A
+        w(&mut cpu, &mut bus, 0x81, 0x08 | 0x01);
+        sei(&mut cpu);
+        run_to(&mut cpu, &mut bus, 10_060);
+        assert_eq!(cpu.r[11], 10, "TIMER4 COMPA every 1000 clocks");
+        assert_eq!(cpu.r[2], 20, "TIMER1 COMPA every 500 clocks");
+        assert_eq!((cpu.r[14], cpu.r[STRAY]), (0, 0), "no OVF, no stray");
+    }
+
+    /// ICP3 is PE2 and ICP4 is PE0 (DS40001906C §17.3.4). ICES3 = 1: a
+    /// rising PE2 copies TCNT3 into ICR3 (0x96) and enters TIMER3_CAPT (33);
+    /// ICES4 = 0: a falling PE0 enters TIMER4_CAPT (42).
+    #[test]
+    fn atmega328pb_icp3_on_pe2_and_icp4_on_pe0() {
+        let (mut cpu, mut bus) = rig_328pb();
+        drive(&mut bus, 0x2C, 0, true); // PE0 idles high
+        w(&mut cpu, &mut bus, 0x71, 0x20); // ICIE3
+        w(&mut cpu, &mut bus, 0x72, 0x20); // ICIE4
+        w(&mut cpu, &mut bus, 0x91, 0x40 | 0x01); // ICES3, clk/1
+        w(&mut cpu, &mut bus, 0xA1, 0x01); // ICES4 = 0, clk/1
+        sei(&mut cpu);
+        run_to(&mut cpu, &mut bus, 1_000);
+        let at3 = cpu.cycles;
+        drive(&mut bus, 0x2C, 2, true); // PE2 rises
+        run_to(&mut cpu, &mut bus, at3 + 20);
+        assert_eq!(cpu.r[5], 1, "TIMER3 CAPT entered");
+        assert_eq!(r16(&cpu, &bus, 0x96), at3 as u16, "ICR3 = TCNT3");
+        assert_eq!(cpu.r[10], 0, "PE0 has not moved");
+        let at4 = cpu.cycles;
+        drive(&mut bus, 0x2C, 0, false); // PE0 falls
+        run_to(&mut cpu, &mut bus, at4 + 20);
+        assert_eq!(cpu.r[10], 1, "TIMER4 CAPT entered");
+        assert_eq!(r16(&cpu, &bus, 0xA6), at4 as u16, "ICR4 = TCNT4");
+        assert_eq!(cpu.r[STRAY], 0);
+    }
+
+    /// Table 15-1: the lower the vector number, the higher the priority.
+    /// With TIMER4_COMPA (43), TIMER3_COMPA (34) and TIMER1_COMPA (12) all
+    /// pending when I is set, they are entered in the order 12, 34, 43.
+    #[test]
+    fn atmega328pb_pending_timer_vectors_are_taken_in_vector_number_order() {
+        let (mut cpu, mut bus) = rig_328pb();
+        w16(&mut cpu, &mut bus, 0xA8, 10); // OCR4A
+        w16(&mut cpu, &mut bus, 0x98, 10); // OCR3A
+        w16(&mut cpu, &mut bus, 0x88, 10); // OCR1A
+        for timsk in [0x72, 0x71, 0x6F] {
+            w(&mut cpu, &mut bus, timsk, 0x02); // OCIEnA
+        }
+        for tccrb in [0xA1, 0x91, 0x81] {
+            w(&mut cpu, &mut bus, tccrb, 0x01);
+        }
+        run_to(&mut cpu, &mut bus, 20);
+        assert_eq!(r(&cpu, &bus, 0x36) & 0x02, 0x02, "OCF1A");
+        assert_eq!(r(&cpu, &bus, 0x38) & 0x02, 0x02, "OCF3A");
+        assert_eq!(r(&cpu, &bus, 0x39) & 0x02, 0x02, "OCF4A");
+        sei(&mut cpu);
+        let cfg = SimulationConfig::default();
+        let mut order = Vec::new();
+        while order.len() < 3 && cpu.cycles < 200 {
+            cpu.step(&mut bus, &[], &cfg).unwrap();
+            let slot = cpu.pc / 4 + 1;
+            if [12, 34, 43].contains(&slot) && cpu.pc % 4 == 0 && order.last() != Some(&slot) {
+                order.push(slot);
+            }
+        }
+        assert_eq!(order, [12, 34, 43]);
+        assert_eq!(cpu.r[STRAY], 0);
+    }
+
+    /// The ATmega328P has no Timer3: 0x90..0x9B stay plain data-space bytes
+    /// and no counter runs behind them.
+    #[test]
+    fn atmega328p_has_no_timer3() {
+        let mut cpu = Avr::new_model(AvrModel::Atmega328p);
+        let mut bus = PadBus {
+            mem: HashMap::new(),
+            config: SimulationConfig::default(),
+        };
+        cpu.load_words(MAIN, &[0xCFFF]);
+        cpu.set_pc(MAIN);
+        w16(&mut cpu, &mut bus, 0x94, 0x1234);
+        w(&mut cpu, &mut bus, 0x71, 0x01); // TOIE3 slot
+        w(&mut cpu, &mut bus, 0x91, 0x01); // TCCR3B slot: clk/1 on a 328PB
+        run_to(&mut cpu, &mut bus, 200);
+        assert!(!cpu.t16.any_running(), "no Timer3 counting");
+        assert_eq!(r16(&cpu, &bus, 0x94), 0x1234, "TCNT3 slot keeps its byte");
+        assert_eq!(cpu.pending_irq, 0, "nothing pends");
     }
 }

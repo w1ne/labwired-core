@@ -113,7 +113,7 @@ pub fn attach_esp32_external_devices(
     // peripherals above. `add_peripheral` rebuilds the peripheral ranges on
     // every registration, so — unlike `from_config`, which pushes entries
     // directly — there is nothing left to rebuild here.
-    bus.attach_board_io_buttons(manifest);
+    bus.attach_board_io_buttons(manifest)?;
     // Motor plants: DeclarativeDeviceKit no-ops `dc_motor` / `bldc_motor` so
     // attach can succeed, then this pass converts `external_devices` motors
     // (and any typed `motor_models:`) into runtime plants — the same call

@@ -453,6 +453,16 @@ const CHIPS: &[ChipConf] = &[
         reset_oracle: None,
         behavior_gate: None,
     },
+    // Adafruit Feather ESP32-S3, 4 MB flash / 2 MB PSRAM. This shares the
+    // esp32s3 silicon model. Its board-specific fast-boot RMT0/NeoPixel smoke
+    // is run by core-onboarding-smoke through the CLI, not a Rust behavior
+    // gate, and there is no Feather-specific silicon reset capture.
+    ChipConf {
+        name: "esp32s3-feather-4m",
+        yaml: "configs/chips/esp32s3-feather-4m.yaml",
+        reset_oracle: None,
+        behavior_gate: None,
+    },
     ChipConf {
         name: "esp32-devkitc-32e-gpio-smoke",
         yaml: "configs/chips/esp32-devkitc-32e-gpio-smoke.yaml",

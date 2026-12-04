@@ -44,6 +44,30 @@ ram:
   base: 0x20000000
   size: "20KB"
 
+# ADC1 inputs of the LQFP64 package (NUCLEO-L073RZ), from the LQFP64 column
+# of ST DS10685 Table 16: PA0-PA7 =
+# IN0-IN7, PB0/PB1 = IN8/IN9, PC0-PC5 = IN10-IN15. Each channel is a `CHSELR`
+# bit of the `stm32l0` converter already instantiated as `adc1`. Consumed by
+# co-simulation `board.analog.<pad>_volts`; pads not listed are refused
+# instead of guessing a channel.
+analog_pins:
+  PA0: { peripheral: "adc1", channel: 0 }
+  PA1: { peripheral: "adc1", channel: 1 }
+  PA2: { peripheral: "adc1", channel: 2 }
+  PA3: { peripheral: "adc1", channel: 3 }
+  PA4: { peripheral: "adc1", channel: 4 }
+  PA5: { peripheral: "adc1", channel: 5 }
+  PA6: { peripheral: "adc1", channel: 6 }
+  PA7: { peripheral: "adc1", channel: 7 }
+  PB0: { peripheral: "adc1", channel: 8 }
+  PB1: { peripheral: "adc1", channel: 9 }
+  PC0: { peripheral: "adc1", channel: 10 }
+  PC1: { peripheral: "adc1", channel: 11 }
+  PC2: { peripheral: "adc1", channel: 12 }
+  PC3: { peripheral: "adc1", channel: 13 }
+  PC4: { peripheral: "adc1", channel: 14 }
+  PC5: { peripheral: "adc1", channel: 15 }
+
 peripherals:
   # --- Clock / power / system ---------------------------------------------
   # RCC — STM32L0 RCC (RM0367 §7). Uses the dedicated `stm32l0` layout:

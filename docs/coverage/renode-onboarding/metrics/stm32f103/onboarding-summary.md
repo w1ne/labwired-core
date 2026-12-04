@@ -4,8 +4,9 @@
 - run_attempted: `True`
 - booted: `True`
 - smoke_passed: `True`
-- elapsed_seconds: `442`
-- elapsed_ms: `441263`
+- cli_source: `source-build`
+- elapsed_seconds: `449`
+- elapsed_ms: `448960`
 - threshold_seconds: `3600`
 - threshold_met: `True`
 - failure_stage: `n/a`

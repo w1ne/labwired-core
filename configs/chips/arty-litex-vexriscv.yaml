@@ -32,6 +32,27 @@ arch: "riscv"
 core: "rv32im"
 cpu_hz: 100_000_000
 
+# Artix-7 DS181, SelectIO DC Input and Output Levels (LVCMOS33):
+# VIL <= 0.8 V and VIH >= 2.0 V on the nominal 3.3 V I/O bank.
+io_voltage_v: 3.3
+gpio_input_thresholds: { vil: 0.24242424242424243, vih: 0.6060606060606061 }
+
+# The fixed-function CAS pin port numbers LEDs, switches and buttons in
+# consecutive groups of 32. The labels follow the Digilent board silkscreen.
+pins:
+  LD4: { gpio: cas, bit: 0 }
+  LD5: { gpio: cas, bit: 1 }
+  LD6: { gpio: cas, bit: 2 }
+  LD7: { gpio: cas, bit: 3 }
+  SW0: { gpio: cas, bit: 32 }
+  SW1: { gpio: cas, bit: 33 }
+  SW2: { gpio: cas, bit: 34 }
+  SW3: { gpio: cas, bit: 35 }
+  BTN0: { gpio: cas, bit: 64 }
+  BTN1: { gpio: cas, bit: 65 }
+  BTN2: { gpio: cas, bit: 66 }
+  BTN3: { gpio: cas, bit: 67 }
+
 flash: { base: 0x20000000, size: "32MiB" }
 ram: { base: 0x10000000, size: "256KB" }
 flash_boot_alias: false

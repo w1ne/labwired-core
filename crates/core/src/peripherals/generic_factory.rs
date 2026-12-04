@@ -204,7 +204,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "esp32p4_gpio",
     "esp32c5_gpio",
     "esp32c61_gpio",
-    // nRF52 behavioral models (nrf52 factory).
+    // Nordic behavioral models (nrf52 factory).
+    "nrf51_adc",
     "nrf52840_twim",
     "nrf52_saadc",
     "nrf52_qspi",
@@ -603,6 +604,7 @@ pub const MODEL_TYPES: &[&str] = &[
     // Deliberately not `ambiqapollo4_gpio`: that spelling belongs to the
     // staged onboarding/ambiq-apollo4 descriptor, which keeps its placeholder.
     "apollo4_gpio",
+    "apollo4_adc",
     "apollo4_pwrctrl",
     "apollo4_cpu",
     // NXP S32K3 SIUL2: MSCR pad mux + GPDO/GPDI/PGPDO/PGPDI/MPGPDO GPIO.
@@ -3533,6 +3535,7 @@ pub fn try_build(
                 .map(|v| v as u32),
         )),
         "apollo4_gpio" => Box::new(crate::peripherals::apollo4::Apollo4Gpio::new()),
+        "apollo4_adc" => Box::new(crate::peripherals::apollo4_adc::Apollo4Adc::new()),
         "apollo4_pwrctrl" => Box::new(crate::peripherals::apollo4::Apollo4PwrCtrl::new()),
         "apollo4_cpu" => Box::new(crate::peripherals::apollo4::Apollo4Cpu::new()),
         "s32k3_siul2" => Box::new(crate::peripherals::s32k3_siul2::S32k3Siul2::new()),

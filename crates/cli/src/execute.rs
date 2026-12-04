@@ -763,7 +763,24 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
 
     let mut step = 0;
     let mut heartbeat = Heartbeat::new(ctx.args.heartbeat_file.clone());
+    // Drain the shared 64k edge ring into a per-channel-fair accumulator as
+    // the run goes, so a fast bus line cannot evict a slow line's history
+    // (e.g. a 50 Hz servo PWM next to an SPI reader over a multi-second run).
+    // A 2.5 s, 20 kHz signal produces 100,000 edges. Keep that normal
+    // observation window in full while retaining a finite per-channel bound;
+    // longer/faster captures still report every eviction as lost evidence.
+    const CLI_LOGIC_EDGES_PER_CHANNEL: usize =
+        2 * labwired_core::logic_capture::LOGIC_RING_CAPACITY;
+    let mut logic_accumulator =
+        labwired_core::logic_capture::LogicEdgeAccumulator::new(CLI_LOGIC_EDGES_PER_CHANNEL);
     'run: while step < max_steps {
+        if logic_capture_armed
+            && ctx.machine.logic_retained_edges()
+                >= labwired_core::logic_capture::LOGIC_RING_CAPACITY / 2
+        {
+            let batch = ctx.machine.logic_read_edges(logic_accumulator.cursor());
+            logic_accumulator.absorb(batch);
+        }
         crate::log_ts::refresh_cycles(ctx.machine.total_cycles);
         heartbeat.tick(step, ctx.machine.total_cycles);
         // JIT-eligible path: mirror the machine's authoritative counters into
@@ -1681,6 +1698,7 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     // read below — they cannot disagree because there is nothing left to
     // disagree with. Do not reintroduce a second chain here.
     let verdict = crate::verdict::RunFacts {
+        model_inconclusive: false,
         stimuli_rejected: stimuli_rejected > 0,
         uart_injections_rejected: !uart_injection_errors.is_empty(),
         firmware_declared_failure,
@@ -1722,14 +1740,16 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     );
 
     // Drain the deterministic logic-analyzer edge capture for THIS run and shape
-    // it into the shared per-channel series form. Reading from cursor 0 returns
-    // every retained edge; `dropped` (surfaced in the block) is non-zero only if
-    // the 64k ring overflowed, which the oracle treats as fail-loud. This is the
+    // it into the shared per-channel series form. The run loop has been draining the
+    // ring into `logic_accumulator`; `dropped` (surfaced in the block) is non-zero
+    // only if a channel overflowed its own budget (or the ring between drains), which the oracle treats as fail-loud. This is the
     // SAME `logic_read_edges` drain the wasm `read_logic_edges` accessor uses, so
     // the CLI `result.json` edges and the browser edges are edge-for-edge equal.
     let (logic_edges, gpio_pins) = if logic_capture_armed {
         let now_cycle = ctx.machine.logic_now_cycle();
-        let batch = ctx.machine.logic_read_edges(0);
+        let tail = ctx.machine.logic_read_edges(logic_accumulator.cursor());
+        logic_accumulator.absorb(tail);
+        let batch = logic_accumulator.finish();
         let mut result = labwired_core::logic_capture::build_logic_edges_result(
             &logic_watch_meta,
             &batch,
@@ -1741,7 +1761,7 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
         let states = ctx.machine.logic_read_states(0);
         let initial_states = ctx.machine.logic_initial_states().to_vec();
         labwired_core::logic_capture::attach_logic_states(&mut result, &initial_states, &states);
-        // Exact per-pad totals: the retained `transitions` are a 64k window.
+        // Exact per-pad totals include transitions evicted from the retained window.
         labwired_core::logic_capture::attach_logic_edge_counts(
             &mut result,
             ctx.machine.logic_channel_edge_counts(),
