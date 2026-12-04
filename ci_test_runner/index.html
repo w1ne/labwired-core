@@ -5570,7 +5570,11 @@ world topology: every node supplies its <code>id</code>, the shared-with-Playgro
 </span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="w">    </span><span class="nt">config</span><span class="p">:</span>
 </span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="w">      </span><span class="nt">peripheral</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">can1</span>
 </span></code></pre></div>
-<p>An environment assertion must be a node-qualified <code>memory_value</code> assertion.
+<p>An environment assertion must be a node-qualified <code>memory_value</code> assertion. In
+<code>result.json</code> each one carries <code>evidence: {"type": "memory_value", "observed": N}</code>:
+the value read from that node before the mask, or <code>null</code> when the address
+could not be read. A world prints no per-assertion "expected/got" line, so
+this is where a failing assertion says what the memory held.
 v0.19 environment worlds are Cortex-M-only: each resolved node chip must
 resolve to <code>arch: arm</code> and explicitly declare <code>core: cortex-m*</code>. Its firmware
 must be an <code>EM_ARM</code> ELF with a valid Cortex-M Thumb reset vector at
