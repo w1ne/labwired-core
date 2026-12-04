@@ -135,7 +135,6 @@ None.
 | `gr716-devboard` | `gr716-devboard` | 0 |
 | `gr716` | `gr716` | 0 |
 | `ice40up5k-mdp-evn` | `ice40up5k-mdp-evn` | 0 |
-| `imxrt1064` | `imxrt1064` | 0 |
 | `imxrt500` | `imxrt500` | 0 |
 | `kendryte_k210` | `kendryte_k210` | 0 |
 | `leon3` | `leon3` | 0 |
@@ -161,7 +160,6 @@ None.
 | `max32652-evkit` | `max32652-evkit` | 0 |
 | `max32652` | `max32652` | 0 |
 | `microwatt` | `microwatt` | 0 |
-| `mimxrt1064_evk` | `mimxrt1064_evk` | 0 |
 | `mimxrt700_evk` | `mimxrt700_evk` | 0 |
 | `mimxrt798s` | `mimxrt798s` | 0 |
 | `miv-board-additional-uarts` | `miv-board-additional-uarts` | 0 |
@@ -409,6 +407,8 @@ None.
 | `efr32mg24` | `efr32mg24` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `efr32mg26` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `efr32xg22` | `efr32xg22` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `imxrt1064` | `imxrt1064` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
+| `mimxrt1064_evk` | `mimxrt1064_evk` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
 | `nrf52840` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |

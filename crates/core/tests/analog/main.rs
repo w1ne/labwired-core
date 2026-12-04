@@ -60,6 +60,7 @@ mod cosim_esp32c5_boards_analog;
 mod cosim_esp32c61_boards_analog;
 mod cosim_esp32c6_boards_analog;
 mod cosim_esp32s3_boards_analog;
+mod cosim_imxrt1064_boards_analog;
 mod cosim_microbit_v2_analog;
 mod cosim_nrf51_boards_analog;
 mod cosim_nrf52840_family_analog;
