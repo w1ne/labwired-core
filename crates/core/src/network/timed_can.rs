@@ -172,6 +172,14 @@ pub struct CanNodePoll {
     pub fd_capable: bool,
     /// Highest-priority pending transmission.
     pub tx: Option<CanTxRequest>,
+    /// Earliest request cycle among all pending frames the timed medium cannot
+    /// resolve. Includes requests behind the one exposed in `tx` and any
+    /// request currently in flight.
+    pub pending_unsupported_fd_cycle: Option<u64>,
+    /// Earliest cycle at which an unsupported request was eligible on the
+    /// bus, retained even if the controller later leaves normal mode. This
+    /// evidence must survive until the world can observe it at a boundary.
+    pub active_unsupported_fd_cycle: Option<u64>,
     /// The node cycle from which a bus-off controller may count recovery
     /// (bxCAN: normal mode after an `INRQ` cycle, or at once with `ABOM`;
     /// FDCAN: after firmware clears `CCCR.INIT`).
@@ -266,6 +274,9 @@ pub struct CanBusReport {
     pub timed: bool,
     /// The bus stopped resolving traffic because an FD request is unsupported.
     pub halted_on_unsupported_fd: bool,
+    /// An unsupported FD request is pending or was exposed on the bus before
+    /// a mode transition hid it from round-boundary resolution.
+    pub pending_unsupported_fd: bool,
     pub now_ps: u64,
     pub nodes: Vec<CanNodeReport>,
     pub frames: Vec<CanFrameRecord>,
@@ -542,6 +553,38 @@ impl TimedCanBus {
         let floor = self.resolved_ps;
         loop {
             let slot = self.next_slot(floor).filter(|(s, _)| *s <= r_ps);
+            // A controller can leave normal mode between polls, hiding a
+            // request that may already have reached the bus. A frame already
+            // in flight is unaffected, but nothing starting at or after the
+            // next idle instant can be resolved without that request.
+            let uncertain = self
+                .nodes
+                .iter()
+                .filter_map(|node| {
+                    node.poll
+                        .as_ref()?
+                        .active_unsupported_fd_cycle
+                        .map(|cycle| cycles_to_ps(cycle, node.cpu_hz).max(self.bus_idle_ps))
+                })
+                .min()
+                .filter(|time| *time <= r_ps);
+            if let Some(time) = uncertain {
+                if slot.as_ref().is_none_or(|(start, _)| time <= *start) {
+                    self.account_idle(time);
+                    // When the FD request is visible, retain the usual
+                    // unsupported records for all simultaneous contenders.
+                    if let Some((start, contenders)) = slot.as_ref() {
+                        if *start == time && contenders.iter().any(|&i| self.tx_frame(i).1.fd) {
+                            self.run_slot(*start, contenders);
+                        } else {
+                            self.halted_on_unsupported_fd = true;
+                        }
+                    } else {
+                        self.halted_on_unsupported_fd = true;
+                    }
+                    break;
+                }
+            }
             let horizon = slot.as_ref().map_or(r_ps, |(s, _)| *s);
             self.account_idle(horizon);
             let Some((start, contenders)) = slot else {
@@ -995,6 +1038,14 @@ impl TimedCanBus {
             bitrate: self.bitrate,
             timed: true,
             halted_on_unsupported_fd: self.halted_on_unsupported_fd,
+            pending_unsupported_fd: !self.halted_on_unsupported_fd
+                && self.nodes.iter().any(|node| {
+                    node.poll.as_ref().is_some_and(|poll| {
+                        let due = |cycle| cycles_to_ps(cycle, node.cpu_hz) <= now_ps;
+                        poll.active_unsupported_fd_cycle.is_some_and(due)
+                            || (node.on_bus() && poll.pending_unsupported_fd_cycle.is_some_and(due))
+                    })
+                }),
             now_ps,
             nodes: self
                 .nodes
@@ -1180,6 +1231,13 @@ mod tests {
                     frame: f.clone(),
                     requested_cycle: *c,
                 }),
+                pending_unsupported_fd_cycle: self
+                    .queue
+                    .iter()
+                    .filter(|(_, f, _)| f.fd)
+                    .map(|(_, _, c)| *c)
+                    .min(),
+                active_unsupported_fd_cycle: None,
                 recovery_armed_cycle: self.armed,
                 recovery_occurrences: ISO_RECOVERY_OCCURRENCES,
             }
@@ -1678,6 +1736,108 @@ mod tests {
         assert_eq!(report.frames.len(), 1);
         assert_eq!(report.frames[0].result, CanTxOutcome::Ok);
         assert_eq!(report.totals.ok, 1);
+    }
+
+    #[test]
+    fn pending_fd_on_busy_bus_is_reported_without_claiming_a_transmission() {
+        for fd in [false, true] {
+            let mut h = Harness::new(vec![
+                ("a", FakeNode::new(BIT_500K)),
+                ("b", FakeNode::new(BIT_500K)),
+            ]);
+            h.node("a").send(std(0x123, &[1; 8]), 0);
+            h.round();
+            assert!(h.now < h.bus.bus_idle_ps);
+            let mut pending = std(0x456, &[2]);
+            pending.fd = fd;
+            let request_cycle = ps_to_cycles(h.now);
+            h.node("b").send(pending, request_cycle);
+            h.round();
+            assert!(h.now < h.bus.bus_idle_ps);
+            let report = h.bus.report(h.now);
+            assert_eq!(report.pending_unsupported_fd, fd);
+            assert!(!report.halted_on_unsupported_fd);
+            assert_eq!(report.totals.unsupported, 0);
+            assert!(h.node("b").outcomes.is_empty());
+        }
+    }
+
+    #[test]
+    fn queued_fd_behind_in_flight_classic_is_reported_at_request_time() {
+        for fd in [false, true] {
+            let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K))]);
+            h.node("a").send(std(0x123, &[1; 8]), 0);
+            h.round();
+            assert!(h.bus.nodes[0].in_flight);
+            let mut queued = std(0x456, &[2]);
+            queued.fd = fd;
+            let request_cycle = ps_to_cycles(h.now) + 10;
+            h.node("a").send(queued, request_cycle);
+            h.bus.set_poll(0, Some(h.nodes[0].poll()));
+            assert!(!h.bus.report(h.now).pending_unsupported_fd);
+            let request_ps = cycles_to_ps(request_cycle, HZ);
+            assert_eq!(h.bus.report(request_ps).pending_unsupported_fd, fd);
+            assert!(!h.bus.report(request_ps).halted_on_unsupported_fd);
+            assert_eq!(h.bus.report(request_ps).totals.unsupported, 0);
+        }
+    }
+
+    #[test]
+    fn controller_evidence_survives_leaving_the_bus() {
+        let mut h = Harness::new(vec![("a", FakeNode::new(BIT_500K))]);
+        let mut poll = h.nodes[0].poll();
+        poll.on_bus = false;
+        poll.active_unsupported_fd_cycle = Some(10);
+        h.bus.set_poll(0, Some(poll));
+        let eligible_ps = cycles_to_ps(10, HZ);
+        assert!(!h.bus.report(eligible_ps - 1).pending_unsupported_fd);
+        assert!(h.bus.report(eligible_ps).pending_unsupported_fd);
+        assert!(!h.bus.report(eligible_ps).halted_on_unsupported_fd);
+    }
+
+    #[test]
+    fn hidden_fd_stops_subsequent_classic_but_preserves_in_flight_frame() {
+        let mut bus = TimedCanBus::new(
+            "can0",
+            Some(500_000),
+            vec![
+                ("a".into(), "can1".into(), HZ),
+                ("b".into(), "can1".into(), HZ),
+                ("c".into(), "can1".into(), HZ),
+            ],
+        );
+        let mut a = FakeNode::new(BIT_500K);
+        let b = FakeNode::new(BIT_500K);
+        let mut c = FakeNode::new(BIT_500K);
+        a.send(std(0x100, &[1]), 0);
+        bus.set_poll(0, Some(a.poll()));
+        bus.set_poll(1, Some(b.poll()));
+        bus.set_poll(2, Some(c.poll()));
+        bus.advance_to(BIT_500K);
+        let idle = bus.bus_idle_ps;
+        assert!(idle > BIT_500K);
+
+        let mut hidden = b.poll();
+        hidden.on_bus = false;
+        hidden.active_unsupported_fd_cycle = Some(ps_to_cycles(BIT_500K));
+        bus.set_poll(1, Some(hidden));
+        c.send(std(0x200, &[2]), ps_to_cycles(BIT_500K));
+        bus.set_poll(2, Some(c.poll()));
+        bus.advance_to(idle - 1);
+        assert!(!bus.report(idle - 1).halted_on_unsupported_fd);
+        bus.advance_to(idle + MS);
+        let report = bus.report(idle + MS);
+        assert!(report.halted_on_unsupported_fd);
+        assert_eq!(report.totals.ok, 1);
+        assert_eq!(report.frames.len(), 1);
+        assert_eq!(report.frames[0].id, 0x100);
+        assert_eq!(report.frames[0].result, CanTxOutcome::Ok);
+        assert!(bus
+            .take_due(idle + MS)
+            .iter()
+            .all(|(i, u)| *i != 2 || u.tx.is_none()));
+        bus.advance_to(idle + 2 * MS);
+        assert_eq!(bus.report(idle + 2 * MS).totals.ok, 1);
     }
 
     #[test]
