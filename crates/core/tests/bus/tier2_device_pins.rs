@@ -374,6 +374,59 @@ fn a_pcf8574_directly_drives_a_tb6612_channel() {
     );
 }
 
+#[test]
+fn inline_bridge_with_one_declared_enable_gates_effort_without_padding_it_low() {
+    let pack = labwired_config::DeviceDescriptor::from_yaml(
+        r#"
+schema: labwired.part/v1
+type: single_enable_bridge_probe
+behavior:
+  primitive: h_bridge
+  h_bridge:
+    device_output_prefix: 'device-output://'
+    absent_enable_high: false
+    modes:
+      - channels:
+          - suffix: a
+            controls:
+              - {keys: [forward], default: PA5}
+              - {keys: [reverse], default: PC13}
+              - {keys: [enable]}
+"#,
+    )
+    .unwrap();
+
+    for wired in [false, true] {
+        let config = if wired {
+            vec![("enable", serde_yaml::Value::from("PA0"))]
+        } else {
+            vec![]
+        };
+        let mut ext = placed("drive", "single_enable_bridge_probe", &config);
+        ext.connection = "gpio".into();
+        let mut m = machine(ext, Some(pack.clone()));
+        // Configure PA5, PA0 and PC13 as outputs; drive the forward input high.
+        m.bus.write_u32(0x4800_0000, (1 << 10) | 1).unwrap();
+        m.bus.write_u32(0x4800_0800, 1 << 26).unwrap();
+        m.bus.write_u32(0x4800_0014, 1 << 5).unwrap();
+        let effort = |m: &Machine<IdleCpu>| m.bus.observed_of::<HBridge>().next().unwrap().effort();
+        assert_eq!(
+            effort(&m),
+            0.0,
+            "low or unwired enable must disable the bridge"
+        );
+
+        m.bus.write_u32(0x4800_0014, (1 << 5) | 1).unwrap();
+        assert_eq!(
+            effort(&m),
+            if wired { 1.0 } else { 0.0 },
+            "a high wired enable must drive despite the undeclared padded slot"
+        );
+        m.bus.write_u32(0x4800_0014, 1 << 5).unwrap();
+        assert_eq!(effort(&m), 0.0, "lowering the enable must stop the bridge");
+    }
+}
+
 /// The IBT-2/BTS7960 control set is MCU-pad-only. The hand-written kit drove
 /// those terminals from `parse_gpio_pin`/`resolve_pin_odr` (or classified them
 /// as logic rails) and refused anything else, so a `device-output://` reference
