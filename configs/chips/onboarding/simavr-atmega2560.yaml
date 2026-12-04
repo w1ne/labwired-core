@@ -1,5 +1,5 @@
 # Imported simavr ATmega2560 profile narrowed to the Arduino Mega I/O smoke.
-# It exercises the 256 KiB flash, 8 KiB SRAM, GPIO ports B/E/F/G/H, USART0,
+# It exercises the 256 KiB flash, 8 KiB SRAM, GPIO ports B/E/F/G/H/K, USART0,
 # and ADC channels 0, 8, and 9. The smoke observes only GPIOB pin 7; timers
 # remain part of the AVR CPU model.
 # SPI, TWI, other USARTs, and other peripherals are outside this profile.
@@ -41,6 +41,10 @@ peripherals:
     type: avr_gpio
     base_address: 0x00010100
     size: 3
+  - id: portk
+    type: avr_gpio
+    base_address: 0x00010106
+    size: 3
   - id: usart0
     type: uart
     base_address: 0x000100C0
@@ -61,3 +65,24 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+
+# ADC pads of the 100-pin ATmega2560 (Microchip DS40002211A Table 2-1 and
+# Figure 1-1): ADC0..7 on Port F, ADC8..15 on Port K. ADC8..15 are selected
+# with ADCSRB.MUX5.
+analog_pins:
+  PF0: { peripheral: adc, channel: 0 }
+  PF1: { peripheral: adc, channel: 1 }
+  PF2: { peripheral: adc, channel: 2 }
+  PF3: { peripheral: adc, channel: 3 }
+  PF4: { peripheral: adc, channel: 4 }
+  PF5: { peripheral: adc, channel: 5 }
+  PF6: { peripheral: adc, channel: 6 }
+  PF7: { peripheral: adc, channel: 7 }
+  PK0: { peripheral: adc, channel: 8 }
+  PK1: { peripheral: adc, channel: 9 }
+  PK2: { peripheral: adc, channel: 10 }
+  PK3: { peripheral: adc, channel: 11 }
+  PK4: { peripheral: adc, channel: 12 }
+  PK5: { peripheral: adc, channel: 13 }
+  PK6: { peripheral: adc, channel: 14 }
+  PK7: { peripheral: adc, channel: 15 }

@@ -21,6 +21,11 @@
 //!
 //! Both profiles are the bare 64-pin parts at their 16 MHz maximum with a 5 V
 //! VCC rail, which is also the AVcc reference, so a full-scale input reads 1023.
+//!
+//! The imported `simavr-atmega2560` profile is the 100-pin sibling. Its
+//! descriptor carries an `analog_pins:` block for all 16 inputs (Port F and
+//! Port K). The same decks run there with the diode on PK2 (ADC10), which the
+//! firmware sequence reaches only with `ADCSRB.MUX5`.
 
 use crate::common;
 use common::root;
@@ -29,6 +34,7 @@ use labwired_core::bus::SystemBus;
 use labwired_core::cosim::{CosimSession, CosimSignalValue, RoutingError};
 use labwired_core::cpu::avr::Avr;
 use labwired_core::Machine;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// `ADCSRA.ADSC` (bit 6) and `ADIF` (bit 4), DS40002211A §24.9.2. `ADIF` is
@@ -85,15 +91,32 @@ fn expected_adc_count(voltage_v: f64) -> u16 {
     (millivolts * 1024 / 5000).min(1023) as u16
 }
 
-/// `LDI R16,<ADMUX> ; STS ADMUX,R16 ; LDI R17,0xD0 (ADEN|ADSC|ADIF) ;
-/// STS ADCSRA,R17 ; RJMP .` — the analogRead start sequence, then the spin a
-/// sketch's `analogRead` enters while it waits for the conversion. The `ADIF`
-/// bit clears the flag left by the previous conversion on the same store.
-fn start_program(admux: u8) -> [u16; 7] {
+/// `ADCSRB.MUX5` (bit 3) selects ADC8..15 on the 100-pin parts
+/// (DS40002211A, ADCSRB register description).
+const ADCSRB_MUX5: u8 = 1 << 3;
+
+/// `LDI R16, k` (R16 is register d = 0 of the LDI range).
+fn ldi_r16(k: u8) -> u16 {
+    0xE000 | (u16::from(k & 0xF0) << 4) | u16::from(k & 0x0F)
+}
+
+/// `LDI R16,<ADCSRB> ; STS ADCSRB,R16 ; LDI R16,<ADMUX> ; STS ADMUX,R16 ;
+/// LDI R17,0xD0 (ADEN|ADSC|ADIF) ; STS ADCSRA,R17 ; RJMP .` — the analogRead
+/// start sequence, then the spin a sketch's `analogRead` enters while it
+/// waits for the conversion. The `ADIF` bit clears the flag left by the
+/// previous conversion on the same store.
+fn start_program(channel: u8) -> [u16; 10] {
+    assert!(channel < 16, "the mega ADC has single-ended inputs 0..15");
+    let adcsrb = if channel >= 8 { ADCSRB_MUX5 } else { 0 };
+    // REFS = AVcc, MUX4:0 = the low three channel bits.
+    let admux = 0x40 | (channel & 0x07);
     [
-        0xE000 | (u16::from(admux & 0xF0) << 4) | u16::from(admux & 0x0F), // LDI R16, ADMUX
-        0x9300,                                                            // STS (R16), k
-        0x007C,                                                            //   ADMUX
+        ldi_r16(adcsrb),
+        0x9300, // STS (R16), k
+        0x007B, //   ADCSRB
+        ldi_r16(admux),
+        0x9300, // STS (R16), k
+        0x007C, //   ADMUX
         0xED10, // LDI R17, 0xD0 (ADEN|ADSC|ADIF)
         0x9310, // STS (R17), k
         0x007A, //   ADCSRA
@@ -111,16 +134,75 @@ const READ_PROGRAM: [u16; 5] = [
     0xCFFF, // RJMP .
 ];
 
+/// DS40002211A Table 2-1: Port F carries ADC0..7 on every package.
+const PORT_F_PADS: [(&str, u8); 8] = [
+    ("PF0", 0),
+    ("PF1", 1),
+    ("PF2", 2),
+    ("PF3", 3),
+    ("PF4", 4),
+    ("PF5", 5),
+    ("PF6", 6),
+    ("PF7", 7),
+];
+
+/// The 100-pin package adds ADC8..15 on Port K.
+const PORT_F_K_PADS: [(&str, u8); 16] = [
+    ("PF0", 0),
+    ("PF1", 1),
+    ("PF2", 2),
+    ("PF3", 3),
+    ("PF4", 4),
+    ("PF5", 5),
+    ("PF6", 6),
+    ("PF7", 7),
+    ("PK0", 8),
+    ("PK1", 9),
+    ("PK2", 10),
+    ("PK3", 11),
+    ("PK4", 12),
+    ("PK5", 13),
+    ("PK6", 14),
+    ("PK7", 15),
+];
+
+const MEGA64_DECK_1281: &str = "examples/atmega1281-io/analog-ntc-diode-system.yaml";
+const MEGA64_DECK_2561: &str = "examples/atmega2561-io/analog-ntc-diode-system.yaml";
+
+struct MegaProfile {
+    system: &'static str,
+    deck: &'static str,
+    first_io: &'static str,
+    /// The descriptor's whole pad -> channel table.
+    pads: &'static [(&'static str, u8)],
+    /// The pad each deck publishes on, and the channel firmware must select.
+    ntc: (&'static str, u8),
+    diode: (&'static str, u8),
+    /// A channel no deck or fixture drives.
+    idle: u8,
+}
+
+fn signal_path(pad: &str) -> String {
+    format!("board.analog.{}_volts", pad.to_ascii_lowercase())
+}
+
 struct Bench {
     machine: Machine<Avr>,
     session: CosimSession,
 }
 
 impl Bench {
-    /// Load one 64-pin mega profile, overlay the generic decks and run the NTC
-    /// and diode circuits once per temperature. `first_io` names the profile's
-    /// own first `board_io` entry, so the overlay cannot silently drop it.
-    fn new(system: &str, deck: &str, first_io: &str) -> Self {
+    /// Load one mega profile and overlay the generic decks, with the NTC and
+    /// diode probes published on the profile's own pads. `first_io` names the
+    /// profile's own first `board_io` entry, so the overlay cannot silently
+    /// drop it.
+    fn new(profile_under_test: &MegaProfile) -> Self {
+        let &MegaProfile {
+            system,
+            deck,
+            first_io,
+            ..
+        } = profile_under_test;
         let system_path = root(system);
         let mut profile = SystemManifest::from_file(&system_path)
             .unwrap_or_else(|e| panic!("load {system} profile: {e}"));
@@ -137,37 +219,38 @@ impl Bench {
             "the generic decks add no external device"
         );
         profile.cosim_models = analog.cosim_models;
+        for model in &mut profile.cosim_models {
+            let (probe, pad) = match model.id.as_str() {
+                "ntc_divider" => ("v_sense", profile_under_test.ntc.0),
+                "diode_load_line" => ("v_diode", profile_under_test.diode.0),
+                other => panic!("unexpected deck model {other}"),
+            };
+            let previous = model.outputs.insert(probe.to_string(), signal_path(pad));
+            assert!(previous.is_some(), "{} has no {probe} output", model.id);
+        }
 
         let chip_path = system_path.parent().unwrap().join(&profile.chip);
         let chip = ChipDescriptor::from_file(&chip_path)
             .unwrap_or_else(|e| panic!("load {system} descriptor: {e}"));
         let pads = chip.analog_pin_table();
+        let mapped: BTreeMap<&str, (&str, u8)> = pads
+            .iter()
+            .map(|(pad, pin)| (pad.as_str(), (pin.peripheral.as_str(), pin.channel)))
+            .collect();
+        let expected: BTreeMap<&str, (&str, u8)> = profile_under_test
+            .pads
+            .iter()
+            .map(|(pad, channel)| (*pad, ("adc", *channel)))
+            .collect();
         assert_eq!(
-            pads.len(),
-            8,
-            "{system}: Port F is the eight bonded analog inputs"
+            mapped, expected,
+            "{system}: the pad table is the package's bonded analog inputs"
         );
-        for (pad, channel) in [
-            ("PF0", 0),
-            ("PF1", 1),
-            ("PF2", 2),
-            ("PF3", 3),
-            ("PF4", 4),
-            ("PF5", 5),
-            ("PF6", 6),
-            ("PF7", 7),
-        ] {
-            let entry = pads
-                .get(pad)
-                .unwrap_or_else(|| panic!("{system}: {pad} must reach an ADC"));
-            assert_eq!(entry.channel, channel, "{system}: {pad} channel");
-            assert_eq!(entry.peripheral, "adc", "{system}: {pad} peripheral");
-        }
 
         let bus = SystemBus::from_config(&chip, &profile)
             .unwrap_or_else(|e| panic!("build {system} bus: {e}"));
         let mut cpu = Avr::for_chip_name(&chip.name);
-        cpu.load_words(0, &start_program(0x40));
+        cpu.load_words(0, &start_program(0));
         let machine = Machine::new(cpu, bus);
         let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
             .unwrap_or_else(|e| panic!("build {system} co-simulation: {e}"))
@@ -175,7 +258,7 @@ impl Bench {
         assert_eq!(
             session.binding_errors(),
             &[] as &[RoutingError],
-            "{system} generic netlists must resolve through PF0/PF1 to ADC0/ADC1"
+            "{system} generic netlists must resolve through the profile's pads"
         );
         Self { machine, session }
     }
@@ -183,16 +266,14 @@ impl Bench {
     /// One firmware conversion of `channel`: start it, poll `ADIF` the way a
     /// sketch's `analogRead` busy-wait does, then read ADCL/ADCH.
     fn convert(&mut self, channel: u8) -> (u16, u8) {
-        self.machine
-            .cpu
-            .load_words(0, &start_program(0x40 | channel));
+        self.machine.cpu.load_words(0, &start_program(channel));
         self.machine.cpu.pc = 0;
         // The previous conversion left ADIF set, so the wait is two-phase: the
         // start store drops ADIF and raises ADSC, then the conversion clears
         // ADSC and raises ADIF. Polling ADIF alone would read the last result.
         let mut started = false;
         let mut completed = false;
-        for _ in 0..500 {
+        for _ in 0..502 {
             self.machine.step().expect("execute one AVR instruction");
             let adcsra = self.machine.cpu.adcsra;
             started |= adcsra & ADCSRA_ADSC != 0;
@@ -222,103 +303,123 @@ impl Bench {
     }
 }
 
-#[test]
-fn mega64_ntc_and_diode_netlists_reach_pf0_pf1_adc_end_to_end() {
+/// Run the NTC and diode decks on one profile across three temperatures and
+/// compare what firmware reads from ADCL/ADCH with the solved node voltages.
+fn assert_decks_reach_the_adc(profile: &MegaProfile) {
+    let system = profile.system;
+    let (ntc_pad, ntc_channel) = profile.ntc;
+    let (diode_pad, diode_channel) = profile.diode;
     let expected_diode_v = diode_load_line_voltage();
-    let mut covered = Vec::new();
+    let mut bench = Bench::new(profile);
+    let mut cycles = 0;
+    let mut samples = Vec::new();
 
-    for (system, deck) in [
-        (
-            "configs/systems/atmega1281.yaml",
-            "examples/atmega1281-io/analog-ntc-diode-system.yaml",
-        ),
-        (
-            "configs/systems/atmega2561.yaml",
-            "examples/atmega2561-io/analog-ntc-diode-system.yaml",
-        ),
-    ] {
-        let mut bench = Bench::new(system, deck, "status_led");
-        let mut cycles = 0;
-        let mut samples = Vec::new();
+    for temperature_c in [-20.0_f64, 25.0, 85.0] {
+        bench
+            .session
+            .set_signal_number("ui.ntc.temperature_c", temperature_c)
+            .expect("set generic NTC temperature");
+        cycles += bench.session.cycles_until_boundary(cycles);
+        let (steps, errors) = bench
+            .session
+            .advance_to(cycles, &mut bench.machine.bus)
+            .expect("solve and route both analog netlists");
+        assert_eq!(steps.len(), 2, "both netlists cross the 1 us boundary");
+        assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
 
-        for temperature_c in [-20.0_f64, 25.0, 85.0] {
-            bench
-                .session
-                .set_signal_number("ui.ntc.temperature_c", temperature_c)
-                .expect("set generic NTC temperature");
-            cycles += bench.session.cycles_until_boundary(cycles);
-            let (steps, errors) = bench
-                .session
-                .advance_to(cycles, &mut bench.machine.bus)
-                .expect("solve and route both analog netlists");
-            assert_eq!(steps.len(), 2, "both netlists cross the 1 us boundary");
-            assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
-
-            let ntc_v = signal_voltage(&bench.session, "board.analog.pf0_volts");
-            let expected_ntc_v = 5.0 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
-            assert!(
-                (ntc_v - expected_ntc_v).abs() < 1e-9,
-                "{system}: at {temperature_c} C the Beta divider should be \
-                 {expected_ntc_v} V, got {ntc_v} V"
-            );
-            let diode_v = signal_voltage(&bench.session, "board.analog.pf1_volts");
-            assert!(
-                (diode_v - expected_diode_v).abs() < 2e-5,
-                "{system}: the Shockley diode load line should be {expected_diode_v} V, \
-                 got {diode_v} V"
-            );
-
-            let (ntc_code, status) = bench.convert(0);
-            assert_eq!(
-                ntc_code,
-                expected_adc_count(ntc_v),
-                "{system}: firmware ADCL/ADCH on ADC0 must report the solved NTC voltage"
-            );
-            assert_ne!(
-                status & ADCSRA_ADIF,
-                0,
-                "{system}: ADIF stays readable after the result is latched"
-            );
-            let (diode_code, _) = bench.convert(1);
-            assert_eq!(
-                diode_code,
-                expected_adc_count(diode_v),
-                "{system}: firmware ADCL/ADCH on ADC1 must report the solved diode voltage"
-            );
-
-            // ADC2 has no deck. The `avr_adc` model's documented undriven level
-            // is mid-rail, 2500 mV against the 5 V AVcc -> 512, so a nonzero
-            // neighbour code proves the routed inputs did not bleed sideways.
-            let (floating, _) = bench.convert(2);
-            assert_eq!(
-                floating, 512,
-                "{system}: an unrouted ADC2 must keep the model's mid-rail default"
-            );
-
-            samples.push((temperature_c, ntc_v, ntc_code));
-        }
-
+        let ntc_v = signal_voltage(&bench.session, &signal_path(ntc_pad));
+        let expected_ntc_v = 5.0 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
         assert!(
-            samples[2].1 > samples[1].1 && samples[1].1 > samples[0].1,
-            "{system}: the divider voltage rises with NTC temperature: {samples:?}"
+            (ntc_v - expected_ntc_v).abs() < 1e-9,
+            "{system}: at {temperature_c} C the Beta divider should be \
+             {expected_ntc_v} V, got {ntc_v} V"
         );
+        let diode_v = signal_voltage(&bench.session, &signal_path(diode_pad));
         assert!(
-            samples[2].2 > samples[1].2 && samples[1].2 > samples[0].2,
-            "{system}: ADC counts track the solved temperature-dependent voltage: {samples:?}"
+            (diode_v - expected_diode_v).abs() < 2e-5,
+            "{system}: the Shockley diode load line should be {expected_diode_v} V, \
+             got {diode_v} V"
         );
+
+        let (ntc_code, status) = bench.convert(ntc_channel);
         assert_eq!(
-            samples[1].2, 512,
-            "{system}: the 25 C NTC divider is exactly half scale on 5 V AVcc"
+            ntc_code,
+            expected_adc_count(ntc_v),
+            "{system}: firmware ADCL/ADCH on ADC{ntc_channel} must report the solved NTC voltage"
         );
-        covered.push(system);
+        assert_ne!(
+            status & ADCSRA_ADIF,
+            0,
+            "{system}: ADIF stays readable after the result is latched"
+        );
+        let (diode_code, _) = bench.convert(diode_channel);
+        assert_eq!(
+            diode_code,
+            expected_adc_count(diode_v),
+            "{system}: firmware ADCL/ADCH on ADC{diode_channel} must report the solved diode voltage"
+        );
+
+        // The idle channel has no deck. The `avr_adc` model's documented
+        // undriven level is mid-rail, 2500 mV against the 5 V AVcc -> 512, so
+        // a nonzero neighbour code proves the routed inputs did not bleed
+        // sideways.
+        let (floating, _) = bench.convert(profile.idle);
+        assert_eq!(
+            floating, 512,
+            "{system}: an unrouted ADC{} must keep the model's mid-rail default",
+            profile.idle
+        );
+
+        samples.push((temperature_c, ntc_v, ntc_code));
     }
 
-    assert_eq!(
-        covered,
-        [
-            "configs/systems/atmega1281.yaml",
-            "configs/systems/atmega2561.yaml",
-        ],
-        "both 64-pin mega profiles run the generic decks"
+    assert!(
+        samples[2].1 > samples[1].1 && samples[1].1 > samples[0].1,
+        "{system}: the divider voltage rises with NTC temperature: {samples:?}"
     );
+    assert!(
+        samples[2].2 > samples[1].2 && samples[1].2 > samples[0].2,
+        "{system}: ADC counts track the solved temperature-dependent voltage: {samples:?}"
+    );
+    assert_eq!(
+        samples[1].2, 512,
+        "{system}: the 25 C NTC divider is exactly half scale on 5 V AVcc"
+    );
+}
+
+#[test]
+fn mega64_ntc_and_diode_netlists_reach_pf0_pf1_adc_end_to_end() {
+    for (system, deck) in [
+        ("configs/systems/atmega1281.yaml", MEGA64_DECK_1281),
+        ("configs/systems/atmega2561.yaml", MEGA64_DECK_2561),
+    ] {
+        assert_decks_reach_the_adc(&MegaProfile {
+            system,
+            deck,
+            first_io: "status_led",
+            pads: &PORT_F_PADS,
+            ntc: ("PF0", 0),
+            diode: ("PF1", 1),
+            idle: 2,
+        });
+    }
+}
+
+/// The imported simavr ATmega2560 profile: the NTC lands on PF1 (ADC1) and the
+/// diode on PK2 (ADC10). ADC10 and ADC2 share MUX4:0 = 2 and differ only in
+/// `ADCSRB.MUX5`, so the idle ADC2 reading proves the conversion honours MUX5
+/// and the router did not alias the Port K pad onto the low bank. The
+/// profile's own fixture potentiometers sit on ADC8 and ADC9, which no deck
+/// uses.
+#[test]
+fn simavr_atmega2560_ntc_and_diode_reach_adc1_and_mux5_adc10_end_to_end() {
+    assert_decks_reach_the_adc(&MegaProfile {
+        system: "configs/systems/onboarding/simavr-atmega2560.yaml",
+        deck: MEGA64_DECK_2561,
+        first_io: "status_led",
+        pads: &PORT_F_K_PADS,
+        ntc: ("PF1", 1),
+        diode: ("PK2", 10),
+        idle: 2,
+    });
 }
