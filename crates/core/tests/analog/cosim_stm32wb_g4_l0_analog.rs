@@ -535,7 +535,7 @@ fn a_rerouted_diode_converts_on_the_channel_each_descriptor_names() {
         assert_ne!(
             convert(board, &mut machine, chip.analog_pins["PA1"].channel),
             diode_code,
-            "{name}: PA1 is no longer driven and must not report the diode voltage"
+            "{name}: PA1 no longer carries the diode and must not report its voltage"
         );
     }
 }
@@ -560,7 +560,8 @@ fn a_pad_without_an_adc1_input_is_refused() {
                 path: format!("board.analog.{lower}_volts"),
                 pad: lower,
             }],
-            "{name}: {pad} has no ADC1 input: the router must say so"
+            "{name}: {pad} has no input on {}: the router must say so",
+            board.adc
         );
     }
 }
