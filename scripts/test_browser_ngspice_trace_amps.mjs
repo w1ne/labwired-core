@@ -92,10 +92,36 @@ expectError(
   'config.input_sources.r_load is required',
 );
 expectError(
-  manifest
-    .replace('      input_sources:\n        r_load: { element: Rload1, scale: 1, offset: 0, default_value: 100 }\n', '')
-    .replace('trace_amps: [i_load, i_supply]', 'trace_amps: []'),
+  `schema_version: 1
+name: empty-trace-amps-missing-inputs
+ports:
+  - { name: power.load, signal: power.load, access: write, kind: number, unit: ohm, initial: 100 }
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: ./rail.cir
+    step_ns: 500000
+    inputs: { r_load: power.load }
+    config:
+      trace_amps: []
+`,
   'config.input_sources.r_load is required',
+);
+expectError(
+  `schema_version: 1
+name: empty-trace-amps-missing-outputs
+ports:
+  - { name: power.rail, signal: power.rail, access: read, kind: number, unit: V }
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: ./rail.cir
+    step_ns: 500000
+    outputs: { v_rail: power.rail }
+    config:
+      trace_amps: []
+`,
+  'config.output_nodes must be a mapping',
 );
 
 console.log('PASS: browser WASM ngspice trace_amps & #branch contract verified end-to-end');
