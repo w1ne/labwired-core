@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **215**
-- Not covered: **231**
+- Covered end to end: **216**
+- Not covered: **230**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -49,7 +49,6 @@ None.
 | `esp32-devkitc-32e-uart1` | `esp32-devkitc-32e-uart1` | 0 |
 | `esp32h2-devkitm-1-n4s` | `esp32h2` | 0 |
 | `esp32p4x-c5-function-ev-board` | `esp32p4` | 0 |
-| `esp32s2-devkitc-1-n8r2` | `esp32s2` | 0 |
 | `esp8684-devkitm-1-h4x` | `esp32c2` | 0 |
 | `frdm-k64f` | `mk64f12` | 0 |
 | `frdm-kw41z-lcd` | `mkw41z4` | 0 |
@@ -273,7 +272,7 @@ None.
 | Profile | Chip | Evidence |
 | --- | --- | --- |
 | `adafruit-feather-esp32-v2-bme280` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
-| `adafruit-feather-esp32-v2` | `esp32` | `crates/core/tests/analog/cosim_esp32_analog_diode.rs` |
+| `adafruit-feather-esp32-v2` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `adafruit-feather-esp32s3-4m` | `esp32s3-feather-4m` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `adafruit-feather-esp32s3-reverse-tft` | `esp32s3-feather-4m` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `adafruit-feather-rp2040-bme280` | `rp2040-feather` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
@@ -329,6 +328,7 @@ None.
 | `esp32c6-zero-m-bme280` | `esp32c6fh4` | `crates/core/tests/analog/cosim_esp32c6_boards_analog.rs` |
 | `esp32c61-devkitc-1-n8r2-bme280` | `esp32c61` | `crates/core/tests/analog/cosim_esp32c61_boards_analog.rs` |
 | `esp32c61-devkitc-1-n8r2` | `esp32c61` | `crates/core/tests/analog/cosim_esp32c61_boards_analog.rs` |
+| `esp32s2-devkitc-1-n8r2` | `esp32s2` | `crates/core/tests/analog/cosim_esp32s2_boards_analog.rs` |
 | `esp32s3-devkitc-1-n16r8-bme280` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-devkitc-1-v1.1-rgb` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-devkitc-1-v1.1` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
