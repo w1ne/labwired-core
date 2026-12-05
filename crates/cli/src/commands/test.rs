@@ -260,27 +260,40 @@ fn esp32s3_rom_boot_flash_size(system: &labwired_config::ResolvedSystem) -> u32 
 }
 
 /// ROM boot has the same hardware whether an ELF is present for symbols or not.
-fn esp32s3_rom_boot_opts(
+fn try_esp32s3_rom_boot_opts(
     system: Option<&labwired_config::ResolvedSystem>,
-) -> labwired_core::system::xtensa::Esp32s3Opts {
+) -> anyhow::Result<labwired_core::system::xtensa::Esp32s3Opts> {
     use labwired_core::system::xtensa::Esp32s3Opts;
-    let defaults = Esp32s3Opts::default();
-    let base = system
-        .and_then(|system| system.chip().ok())
-        .as_ref()
-        .map(Esp32s3Opts::for_chip)
-        .unwrap_or(defaults);
     let base = match system {
-        Some(system) => base.with_manifest_cpu_hz(&system.manifest),
-        None => base,
+        Some(system) => match system.chip() {
+            Ok(chip) => Esp32s3Opts::try_for_system(&chip, &system.manifest)?,
+            Err(_) => {
+                if let Some(hz) = system.manifest.cpu_hz {
+                    Esp32s3Opts {
+                        cpu_clock_hz: labwired_core::system::xtensa::validate_esp32s3_cpu_hz(hz)?,
+                        ..Esp32s3Opts::default()
+                    }
+                } else {
+                    Esp32s3Opts::default()
+                }
+            }
+        },
+        None => Esp32s3Opts::default(),
     };
-    Esp32s3Opts {
+    Ok(Esp32s3Opts {
         real_reset_boot: true,
         flash_size: system
             .map(esp32s3_rom_boot_flash_size)
             .unwrap_or(base.flash_size),
         ..base
-    }
+    })
+}
+
+#[cfg(test)]
+fn esp32s3_rom_boot_opts(
+    system: Option<&labwired_config::ResolvedSystem>,
+) -> labwired_core::system::xtensa::Esp32s3Opts {
+    try_esp32s3_rom_boot_opts(system).expect("valid ESP32-S3 ROM boot opts")
 }
 
 /// Keep APP_CPU held at its real reset vector until firmware releases it through
@@ -349,7 +362,13 @@ fn run_s3_rom_boot_no_elf(
     let metrics = std::sync::Arc::new(labwired_core::metrics::PerformanceMetrics::new());
 
     let mut bus = labwired_core::bus::SystemBus::new();
-    let opts = esp32s3_rom_boot_opts(Some(system));
+    let opts = match try_esp32s3_rom_boot_opts(Some(system)) {
+        Ok(opts) => opts,
+        Err(e) => {
+            tracing::error!("Invalid ESP32-S3 clock configuration: {e:#}");
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+    };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     if let Ok(chip) = system.chip() {
         bus.attach_chip_io_levels(&chip);
@@ -1518,7 +1537,13 @@ pub(crate) fn run_test(
                         return ExitCode::from(EXIT_CONFIG_ERROR);
                     }
                     let mut bus = labwired_core::bus::SystemBus::new();
-                    let opts = esp32s3_rom_boot_opts(resolved_system.as_ref());
+                    let opts = match try_esp32s3_rom_boot_opts(resolved_system.as_ref()) {
+                        Ok(opts) => opts,
+                        Err(e) => {
+                            tracing::error!("Invalid ESP32-S3 clock configuration: {e:#}");
+                            return ExitCode::from(EXIT_CONFIG_ERROR);
+                        }
+                    };
                     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
                     if let Some(chip) = resolved_xtensa_chip.as_ref() {
                         bus.attach_chip_io_levels(chip);
@@ -1607,11 +1632,32 @@ pub(crate) fn run_test(
                     if factory_layout {
                         std::env::set_var("LABWIRED_ESP32S3_MMU_XIP", "1");
                     }
-                    let opts = resolved_xtensa_chip
-                        .as_ref()
-                        .map(Esp32s3Opts::for_chip)
-                        .unwrap_or_default()
-                        .with_manifest_cpu_hz(manifest);
+                    let opts = match resolved_xtensa_chip.as_ref() {
+                        Some(chip) => match Esp32s3Opts::try_for_system(chip, manifest) {
+                            Ok(opts) => opts,
+                            Err(e) => {
+                                tracing::error!("Invalid ESP32-S3 clock configuration: {e:#}");
+                                return ExitCode::from(EXIT_CONFIG_ERROR);
+                            }
+                        },
+                        None => match manifest.cpu_hz {
+                            Some(hz) => {
+                                match labwired_core::system::xtensa::validate_esp32s3_cpu_hz(hz) {
+                                    Ok(cpu_clock_hz) => Esp32s3Opts {
+                                        cpu_clock_hz,
+                                        ..Esp32s3Opts::default()
+                                    },
+                                    Err(e) => {
+                                        tracing::error!(
+                                            "Invalid ESP32-S3 clock configuration: {e:#}"
+                                        );
+                                        return ExitCode::from(EXIT_CONFIG_ERROR);
+                                    }
+                                }
+                            }
+                            None => Esp32s3Opts::default(),
+                        },
+                    };
                     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
                     if let Some(chip) = resolved_xtensa_chip.as_ref() {
                         bus.attach_chip_io_levels(chip);

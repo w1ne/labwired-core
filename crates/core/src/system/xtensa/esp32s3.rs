@@ -32,6 +32,28 @@ use std::sync::{Arc, Mutex};
 /// S3's simulated wall clock ran exactly three times too fast.
 pub const ESP32S3_CPU_CLOCK_HZ: u32 = 240_000_000;
 
+/// APB clock of the ESP32-S3 model, in Hz.
+///
+/// Matches `timer_group::APB_CLOCK_HZ` (80 MHz). Both TIMG0/TIMG1
+/// (`cpu_clock_hz / 80 MHz` integer ratio) and SYSTIMER (16 MHz counter,
+/// an exact divisor of 80 MHz) stay in exact lockstep with `bus.cpu_hz`
+/// when `cpu_clock_hz` is a positive multiple of 80 MHz (80 / 160 / 240 MHz
+/// on real ESP32-S3 silicon).
+pub const ESP32S3_APB_CLOCK_HZ: u32 = 80_000_000;
+
+/// Validate a CPU clock override for ESP32-S3 (positive multiple of 80 MHz,
+/// `<= u32::MAX`) so SYSTIMER, TIMG0/TIMG1, and `bus.cpu_hz` stay aligned.
+pub fn validate_esp32s3_cpu_hz(hz: u64) -> anyhow::Result<u32> {
+    let apb = u64::from(ESP32S3_APB_CLOCK_HZ);
+    if hz < apb || hz > u64::from(u32::MAX) || hz % apb != 0 {
+        anyhow::bail!(
+            "unsupported ESP32-S3 cpu_hz {hz} Hz: must be a positive multiple of {apb} Hz (<= {} Hz) so SYSTIMER, TIMG0/TIMG1, and bus clocks stay aligned",
+            u32::MAX
+        );
+    }
+    Ok(hz as u32)
+}
+
 #[derive(Debug, Clone)]
 pub struct Esp32s3Opts {
     pub iram_size: u32,
@@ -111,30 +133,70 @@ impl Esp32s3Opts {
     /// (see `ChipDescriptor::cpu_hz`); that is not a clock, so it falls back to
     /// [`ESP32S3_CPU_CLOCK_HZ`] rather than dividing by zero downstream.
     pub fn for_chip(chip: &labwired_config::ChipDescriptor) -> Self {
-        let cpu_clock_hz = u32::try_from(chip.cpu_hz)
-            .ok()
-            .filter(|hz| *hz > 0)
-            .unwrap_or(ESP32S3_CPU_CLOCK_HZ);
+        let cpu_clock_hz = validate_esp32s3_cpu_hz(chip.cpu_hz).unwrap_or(ESP32S3_CPU_CLOCK_HZ);
         Self {
             cpu_clock_hz,
             ..Self::default()
         }
     }
 
-    /// Apply a system manifest's `cpu_hz:` override, when present and non-zero.
+    /// Apply a system manifest's `cpu_hz:` override, when within the supported
+    /// ESP32-S3 range (positive multiple of [`ESP32S3_APB_CLOCK_HZ`], `<= u32::MAX`).
     ///
     /// Mirrors [`crate::bus::SystemBus::from_config`], where `manifest.cpu_hz`
-    /// beats `chip.cpu_hz`, so the SYSTIMER divider and `bus.cpu_hz` stay in
-    /// lockstep on boards that run slower than the chip's nominal rating.
+    /// beats `chip.cpu_hz`, so the SYSTIMER, TIMG0/TIMG1, and `bus.cpu_hz`
+    /// stay in lockstep on boards that run slower than the chip's nominal
+    /// rating. Out-of-range or non-multiple values are left unapplied here and
+    /// rejected fail-closed by [`crate::system::xtensa::attach_esp32_external_devices`].
     pub fn with_manifest_cpu_hz(mut self, manifest: &labwired_config::SystemManifest) -> Self {
         if let Some(hz) = manifest
             .cpu_hz
-            .and_then(|hz| u32::try_from(hz).ok())
-            .filter(|&hz| hz > 0)
+            .and_then(|hz| validate_esp32s3_cpu_hz(hz).ok())
         {
             self.cpu_clock_hz = hz;
         }
         self
+    }
+
+    /// Resolved valid core clock used for `bus.cpu_hz`, SYSTIMER, and TIMG0/TIMG1.
+    pub fn resolved_cpu_clock_hz(&self) -> u32 {
+        validate_esp32s3_cpu_hz(u64::from(self.cpu_clock_hz)).unwrap_or(ESP32S3_CPU_CLOCK_HZ)
+    }
+
+    /// Fallible counterpart to [`Self::for_chip`] that rejects unsupported
+    /// non-zero `chip.cpu_hz` values instead of silently substituting 240 MHz,
+    /// while still falling back to [`ESP32S3_CPU_CLOCK_HZ`] when `chip.cpu_hz == 0`
+    /// (legacy descriptor without a declared clock).
+    pub fn try_for_chip(chip: &labwired_config::ChipDescriptor) -> anyhow::Result<Self> {
+        let cpu_clock_hz = if chip.cpu_hz == 0 {
+            ESP32S3_CPU_CLOCK_HZ
+        } else {
+            validate_esp32s3_cpu_hz(chip.cpu_hz)?
+        };
+        Ok(Self {
+            cpu_clock_hz,
+            ..Self::default()
+        })
+    }
+
+    /// Fallible counterpart to [`Self::for_system`]: resolves `manifest.cpu_hz`
+    /// → `chip.cpu_hz` → [`ESP32S3_CPU_CLOCK_HZ`] and rejects unsupported
+    /// non-zero clocks fail-closed.
+    pub fn try_for_system(
+        chip: &labwired_config::ChipDescriptor,
+        manifest: &labwired_config::SystemManifest,
+    ) -> anyhow::Result<Self> {
+        let cpu_clock_hz = if let Some(hz) = manifest.cpu_hz {
+            validate_esp32s3_cpu_hz(hz)?
+        } else if chip.cpu_hz == 0 {
+            ESP32S3_CPU_CLOCK_HZ
+        } else {
+            validate_esp32s3_cpu_hz(chip.cpu_hz)?
+        };
+        Ok(Self {
+            cpu_clock_hz,
+            ..Self::default()
+        })
     }
 
     /// Defaults with the core clock resolved from `manifest.cpu_hz` →
@@ -500,9 +562,7 @@ pub fn configure_xtensa_esp32s3(bus: &mut SystemBus, opts: &Esp32s3Opts) -> Esp3
     // this, `bus.cpu_hz` stays `0` and every self-timed external device
     // (`param_cpu_hz`, LED strips, servos, motors) falls back to its legacy
     // default (e.g. 80 MHz instead of 240 MHz — a 3x timing error).
-    if opts.cpu_clock_hz > 0 {
-        bus.cpu_hz = u64::from(opts.cpu_clock_hz);
-    }
+    bus.cpu_hz = u64::from(opts.resolved_cpu_clock_hz());
 
     let Esp32s3MemMap {
         boot_mode,
@@ -766,12 +826,13 @@ pub(crate) fn register_esp32s3_peripherals(bus: &mut SystemBus, opts: &Esp32s3Op
         }
         let mut config: HashMap<String, serde_yaml::Value> = HashMap::new();
         match id {
-            // systimer ticks at the configured CPU clock (not the timer-group's
-            // fixed 240 MHz), so thread opts.cpu_clock_hz through as config.
-            "systimer" => {
+            // systimer and both timer groups derive their tick dividers from
+            // the configured CPU clock, so thread opts.resolved_cpu_clock_hz()
+            // through to all three.
+            "systimer" | "timg0_s3" | "timg1_s3" => {
                 config.insert(
                     "cpu_clock_hz".to_string(),
-                    serde_yaml::Value::Number((opts.cpu_clock_hz as u64).into()),
+                    serde_yaml::Value::Number(u64::from(opts.resolved_cpu_clock_hz()).into()),
                 );
             }
             // uart0 echoes TX to the host console; uart1/2 are capture-only.

@@ -715,6 +715,11 @@ pub(crate) fn run_firmware_esp32(
     };
 
     let mut bus = SystemBus::new();
+    if let Ok(chip_desc) = labwired_config::ChipDescriptor::from_file(args.chip_path()) {
+        if chip_desc.cpu_hz > 0 {
+            bus.cpu_hz = chip_desc.cpu_hz;
+        }
+    }
     let mut cpu = configure_xtensa_esp32(&mut bus);
 
     // Manifest-declared board devices (`--system`), attached through the same
@@ -1014,13 +1019,35 @@ pub(crate) fn run_firmware(
     let chip_desc = labwired_config::ChipDescriptor::from_file(args.chip_path()).ok();
     // `--rom-boot` runs the real ROM from reset, which programs the flash MMU;
     // select the MMU XIP model for it. Fast-boot uses identity per-window XIP.
-    let base_opts = chip_desc
-        .as_ref()
-        .map(Esp32s3Opts::for_chip)
-        .unwrap_or_default();
-    let base_opts = match parsed_system.as_ref() {
-        Some((_, manifest)) => base_opts.with_manifest_cpu_hz(manifest),
-        None => base_opts,
+    let base_opts = match (chip_desc.as_ref(), parsed_system.as_ref()) {
+        (Some(chip), Some((_, manifest))) => match Esp32s3Opts::try_for_system(chip, manifest) {
+            Ok(opts) => opts,
+            Err(e) => {
+                eprintln!("error: invalid ESP32-S3 clock configuration: {e:#}");
+                return ExitCode::from(EXIT_CONFIG_ERROR);
+            }
+        },
+        (Some(chip), None) => match Esp32s3Opts::try_for_chip(chip) {
+            Ok(opts) => opts,
+            Err(e) => {
+                eprintln!("error: invalid ESP32-S3 chip clock configuration: {e:#}");
+                return ExitCode::from(EXIT_CONFIG_ERROR);
+            }
+        },
+        (None, Some((_, manifest))) => match manifest.cpu_hz {
+            Some(hz) => match labwired_core::system::xtensa::validate_esp32s3_cpu_hz(hz) {
+                Ok(cpu_clock_hz) => Esp32s3Opts {
+                    cpu_clock_hz,
+                    ..Esp32s3Opts::default()
+                },
+                Err(e) => {
+                    eprintln!("error: invalid ESP32-S3 manifest clock configuration: {e:#}");
+                    return ExitCode::from(EXIT_CONFIG_ERROR);
+                }
+            },
+            None => Esp32s3Opts::default(),
+        },
+        (None, None) => Esp32s3Opts::default(),
     };
     let opts = Esp32s3Opts {
         real_reset_boot: args.rom_boot,
