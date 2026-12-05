@@ -31,6 +31,12 @@ fn build_i2c_external_device(
     crate::peripherals::components::build_i2c_tree(manifest, ext)
 }
 
+/// Default CPU clock of the classic ESP32 model, in Hz.
+///
+/// Matches `configs/chips/esp32.yaml` and the UART/SPI dividers in
+/// `peripherals::esp32`. Pinned by `tests/bus/cpu_hz_single_source.rs`.
+pub const ESP32_CPU_CLOCK_HZ: u64 = 240_000_000;
+
 /// Attach external devices declared in `manifest.external_devices` to an
 /// ESP32-classic bus that was already set up by `configure_xtensa_esp32`.
 ///
@@ -53,6 +59,12 @@ pub fn attach_esp32_external_devices(
     // `SystemBus::from_config`, so this is the runtime contract boundary for
     // browser/WASM manifests as well as native callers.
     crate::bus::part_pack::validate_manifest(manifest)?;
+    // Honor a manifest-level `cpu_hz:` override on programmatic Xtensa buses
+    // before attaching self-timed external devices (mirrors `from_config`,
+    // where `manifest.cpu_hz` beats `chip.cpu_hz`).
+    if let Some(hz) = manifest.cpu_hz.filter(|&hz| hz > 0) {
+        bus.cpu_hz = hz;
+    }
     // Classic ESP32 builds its peripheral bank in Rust and never runs
     // `SystemBus::from_config`'s peripheral loop, so it must record the
     // manifest's external-device declarations itself. Without this the devices
@@ -159,6 +171,12 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
     // peripherals and disable Cortex-M bit-band — neither applies to Xtensa.
     bus.peripherals.clear();
     bus.bit_band_enabled = false;
+    // Programmatic classic-ESP32 builders skip `SystemBus::from_config`; seed
+    // the chip's nominal core clock when the caller has not already populated
+    // `bus.cpu_hz` from a chip descriptor or manifest override.
+    if bus.cpu_hz == 0 {
+        bus.cpu_hz = ESP32_CPU_CLOCK_HZ;
+    }
 
     // IRAM (SRAM0, 128 KiB).
     bus.add_peripheral(

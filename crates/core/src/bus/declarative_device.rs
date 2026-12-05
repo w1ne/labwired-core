@@ -655,10 +655,17 @@ pub(super) fn param_cpu_hz(
     if system_cpu_hz > 0 {
         return system_cpu_hz;
     }
-    entry
+    let fallback = entry
         .and_then(|v| v.get("default"))
         .and_then(|d| d.as_u64())
-        .unwrap_or(DEFAULT_DEVICE_CPU_HZ)
+        .unwrap_or(DEFAULT_DEVICE_CPU_HZ);
+    tracing::warn!(
+        device_id = %ext.id,
+        device_type = %ext.r#type,
+        fallback_cpu_hz = fallback,
+        "timing-dependent external device attached without a system or device cpu_hz; falling back to default clock"
+    );
+    fallback
 }
 
 /// An integer `behavior.params` entry: the placement `config:` value under

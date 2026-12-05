@@ -1430,10 +1430,9 @@ impl WasmSimulator {
                 chip.flash.size,
                 flash.len(),
             ),
-            // Core clock from the same descriptor, for the same reason: the
-            // chip YAML is the one home for `cpu_hz` and the SYSTIMER divides
-            // the CPU cycle stream by it.
-            ..Esp32s3Opts::for_chip(chip)
+            // Core clock from the manifest override or chip descriptor: both the
+            // SYSTIMER divider and `bus.cpu_hz` derive from this.
+            ..Esp32s3Opts::for_system(chip, manifest)
         };
         let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
         bus.attach_chip_io_levels(chip);
@@ -1571,10 +1570,10 @@ impl WasmSimulator {
         // native-CLI only) + the injected faithful ROM.
         let opts = Esp32s3Opts {
             rom_images,
-            // Core clock from the chip descriptor, same as the flash-boot
-            // sibling above: `cpu_hz:` in the chip YAML is the one home, and it
-            // is what the SYSTIMER divides the CPU cycle stream by.
-            ..Esp32s3Opts::for_chip(chip)
+            // Core clock from the manifest override or chip descriptor, same as
+            // the flash-boot sibling above: both SYSTIMER and `bus.cpu_hz`
+            // derive from this.
+            ..Esp32s3Opts::for_system(chip, manifest)
         };
         let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
         bus.attach_chip_io_levels(chip);
