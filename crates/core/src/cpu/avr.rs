@@ -4374,12 +4374,20 @@ mod tests {
     /// One conversion with the given ADMUX on `chip`, with 1000 mV on ADC0 and
     /// 2000 mV on every other input.
     fn adc_code(chip: &str, admux: u8) -> u16 {
+        adc_code_with_inputs(
+            chip,
+            admux,
+            &[1000, 2000, 2000, 2000, 2000, 2000, 2000, 2000],
+        )
+    }
+
+    /// `adc_code` with `inputs_mv[n]` millivolts on input slot n.
+    fn adc_code_with_inputs(chip: &str, admux: u8, inputs_mv: &[u16]) -> u16 {
         let mut cpu = Avr::for_chip_name(chip);
         let mut bus = MockBus::new();
         let cfg = SimulationConfig::default();
         let base = cpu.model.adc_input_base();
-        for channel in 0..8u64 {
-            let mv: u16 = if channel == 0 { 1000 } else { 2000 };
+        for (channel, &mv) in (0u64..).zip(inputs_mv) {
             bus.write_u8(base + channel * 2, (mv & 0xFF) as u8).unwrap();
             bus.write_u8(base + channel * 2 + 1, (mv >> 8) as u8)
                 .unwrap();
@@ -4462,7 +4470,6 @@ mod tests {
             // adc_code drives 1000 mV on ADC0 and 2000 mV on ADC1..7 only.
             assert_eq!(adc_code(chip, 0x40), 204, "{chip}: ADC0 at AVcc");
             assert_eq!(adc_code(chip, 0x47), 409, "{chip}: ADC7 at AVcc");
-            assert_eq!(adc_code(chip, 0x48), 0, "{chip}: MUX 0x08 is ADC8");
             assert_eq!(adc_code(chip, 0x4B), 0, "{chip}: temperature sensor");
             assert_eq!(adc_code(chip, 0x4C), 256, "{chip}: Vcc/4 at AVcc");
             assert_eq!(adc_code(chip, 0x51), 225, "{chip}: bandgap at AVcc");
@@ -4470,6 +4477,15 @@ mod tests {
             assert_eq!(adc_code(chip, 0x50), 0, "{chip}: MUX 0x10 is not ADC0");
             assert_eq!(adc_code(chip, 0xC0), 400, "{chip}: ADC0 at 2.56 V");
             assert_eq!(adc_code(chip, 0x80), 204, "{chip}: REFS=10 is reserved");
+            // ADC8..10 read their own input slots: 500, 1500 and 2500 mV.
+            let inputs = [0, 0, 0, 0, 0, 0, 0, 0, 500, 1500, 2500];
+            for (admux, code) in [(0x48, 102), (0x49, 307), (0x4A, 512)] {
+                assert_eq!(
+                    adc_code_with_inputs(chip, admux, &inputs),
+                    code,
+                    "{chip}: MUX {admux:#04x} at AVcc"
+                );
+            }
         }
     }
 
