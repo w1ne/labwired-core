@@ -979,6 +979,102 @@ pub struct I2cSpec {
     /// as they do for a pointered part.
     #[serde(default = "default_pointer_bytes")]
     pub pointer_bytes: u8,
+    /// **Byte-stream pattern-response** mode: scans the incoming I²C write
+    /// stream for declared byte patterns at any offset and queues literal reply
+    /// bytes without rewinding across repeated STARTs. Mutually exclusive with
+    /// `registers:`, `commands:`, and `register_file:`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stream_responses: Vec<I2cStreamResponse>,
+    /// Idle byte returned when reading past the end of a queued stream reply
+    /// in `stream_responses` mode. Absent ⇒ `0x00`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_idle_byte: Option<u8>,
+}
+
+/// One pattern → literal reply rule for [`I2cSpec::stream_responses`].
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct I2cStreamResponse {
+    /// Non-empty byte sequence matched anywhere in the incoming write stream.
+    /// When the write buffer ends with `match_bytes`, `reply` is queued from
+    /// index 0 and the write buffer is cleared.
+    pub match_bytes: Vec<u8>,
+    /// Literal bytes clocked back on subsequent reads after a match.
+    pub reply: Vec<u8>,
+}
+
+/// Which stereo half of an I²S frame a serial-audio slave drives.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum I2sChannelSide {
+    #[default]
+    Left,
+    Right,
+}
+
+/// Alignment of `data_bits` inside an I²S channel slot (`slot_bits`).
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum I2sAlign {
+    #[default]
+    Msb,
+    Lsb,
+}
+
+/// Wire-level specification for the generic `i2s_device` primitive: a
+/// serial-audio slot source (e.g. an I²S MEMS microphone) that drives one
+/// stereo half and tri-states (reads 0) on the other.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct I2sSpec {
+    /// Sample width in bits (`2..=32`, e.g. `24`).
+    pub data_bits: u8,
+    /// Channel slot width in bits (`data_bits..=32`, default `32`).
+    #[serde(default = "default_i2s_slot_bits")]
+    pub slot_bits: u8,
+    /// Bit alignment of `data_bits` inside `slot_bits` (`msb` or `lsb`).
+    #[serde(default)]
+    pub align: I2sAlign,
+    /// Stereo half driven when placement `config.channel` is omitted.
+    #[serde(default)]
+    pub default_channel: I2sChannelSide,
+    /// Period of the deterministic integer triangle tone, in frames (`>= 2`, even).
+    #[serde(default = "default_i2s_tone_period")]
+    pub tone_period_frames: u32,
+    /// Initial amplitude percentage (`0.0..=100.0`, default `50.0`).
+    #[serde(default = "default_i2s_level_pct")]
+    pub default_level_pct: f64,
+    /// Artifact `kind` emitted by inspect (default `"i2s_microphone"`).
+    #[serde(default = "default_i2s_artifact_kind")]
+    pub artifact_kind: String,
+    /// Encoding description reported in artifact metadata.
+    #[serde(default = "default_i2s_encoding_label")]
+    pub encoding_label: String,
+    /// Signal provenance statement reported in artifact metadata.
+    #[serde(default = "default_i2s_signal_note")]
+    pub signal_note: String,
+}
+
+fn default_i2s_slot_bits() -> u8 {
+    32
+}
+
+fn default_i2s_tone_period() -> u32 {
+    64
+}
+
+fn default_i2s_level_pct() -> f64 {
+    50.0
+}
+
+fn default_i2s_artifact_kind() -> String {
+    "i2s_microphone".to_string()
+}
+
+fn default_i2s_encoding_label() -> String {
+    "twos_complement_msb_aligned".to_string()
+}
+
+fn default_i2s_signal_note() -> String {
+    "synthesised triangle test tone, not real audio".to_string()
 }
 
 pub(crate) fn default_pointer_bytes() -> u8 {
@@ -2886,6 +2982,10 @@ pub struct DeviceBehavior {
     /// engine's generic SPI device interprets. Absent for non-SPI primitives.
     #[serde(default)]
     pub spi: Option<SpiSpec>,
+    /// For the `i2s_device` primitive: a serial-audio slot source (e.g. an I²S
+    /// MEMS microphone). Absent for non-I²S primitives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i2s: Option<I2sSpec>,
     /// For the `analog_source` primitive: the datasheet output curve the
     /// engine's generic analog device interprets. Absent for non-analog
     /// primitives.

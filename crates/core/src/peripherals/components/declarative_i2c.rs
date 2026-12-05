@@ -50,8 +50,8 @@ use std::collections::HashMap;
 use anyhow::{bail, Context, Result};
 use labwired_config::{
     AddWrap, AddressRemap, AutoIncrement, Crc8Covers, Crc8Spec, DataReady, DeviceDescriptor,
-    Endian, Event, FrameSpec, I2cAccess, I2cCommand, I2cRegister, I2cSpec, IndexedTable,
-    ObservableSpec, ReadComplete, ResponseWord, StateAssignment, UpdateRule,
+    Endian, Event, FrameSpec, I2cAccess, I2cCommand, I2cRegister, I2cSpec, I2cStreamResponse,
+    IndexedTable, ObservableSpec, ReadComplete, ResponseWord, StateAssignment, UpdateRule,
 };
 
 use super::declarative_expr::{compile_derived, eval_derived, CompiledDerived};
@@ -136,6 +136,12 @@ pub struct GenericI2cDevice {
     registers: Vec<I2cRegister>,
     /// Command-mode commands (empty in register mode).
     commands: Vec<I2cCommand>,
+    /// Byte-stream pattern-response rules (empty outside stream mode).
+    stream_responses: Vec<I2cStreamResponse>,
+    /// Idle byte returned past the end of a queued stream reply.
+    stream_idle_byte: u8,
+    /// Longest `match_bytes` pattern length in `stream_responses` (caps write_buf).
+    stream_max_pattern_len: usize,
     /// CRC-8 framing for command responses.
     crc8: Option<Crc8Spec>,
     command_mode: bool,
@@ -423,10 +429,19 @@ impl GenericI2cDevice {
         } else {
             None
         };
+        let stream_max_pattern_len = spec
+            .stream_responses
+            .iter()
+            .map(|r| r.match_bytes.len())
+            .max()
+            .unwrap_or(0);
         let mut device = Self {
             address,
             registers: spec.registers.clone(),
             commands: spec.commands.clone(),
+            stream_responses: spec.stream_responses.clone(),
+            stream_idle_byte: spec.stream_idle_byte.unwrap_or(0x00),
+            stream_max_pattern_len,
             crc8: spec.crc8,
             not_ready_byte: spec.not_ready_byte.unwrap_or(0xFF),
             command_mode: !spec.commands.is_empty(),
@@ -1848,6 +1863,24 @@ impl GenericI2cDevice {
             self.file_writes_since_frame = self.file_writes_since_frame.saturating_add(1);
             return;
         }
+        if !self.stream_responses.is_empty() {
+            self.write_buf.push(data);
+            if let Some(matched) = self
+                .stream_responses
+                .iter()
+                .find(|rule| self.write_buf.ends_with(&rule.match_bytes))
+            {
+                self.read_buf = matched.reply.clone();
+                self.read_idx = 0;
+                self.write_buf.clear();
+            } else if self.stream_max_pattern_len > 0
+                && self.write_buf.len() > self.stream_max_pattern_len
+            {
+                let excess = self.write_buf.len() - self.stream_max_pattern_len;
+                self.write_buf.drain(..excess);
+            }
+            return;
+        }
         self.write_buf.push(data);
         if self.command_mode {
             // A command completes once `code_width` bytes have arrived (a
@@ -1983,6 +2016,9 @@ impl I2cDevice for GenericI2cDevice {
         id: &str,
         _: &crate::inspect::InspectOpts,
     ) -> Vec<crate::inspect::Artifact> {
+        if !self.stream_responses.is_empty() {
+            return Vec::new();
+        }
         let registers: std::collections::BTreeMap<_, _> = self
             .registers
             .iter()
@@ -2090,7 +2126,9 @@ impl I2cDevice for GenericI2cDevice {
         // this covers the repeated-START one.
         self.absorb_absent_state_param();
         self.write_buf.clear();
-        self.read_idx = 0;
+        if self.stream_responses.is_empty() {
+            self.read_idx = 0;
+        }
         self.latched = false;
         // A new read phase is a new observation in auto-increment mode.
         self.observed = None;
@@ -2123,9 +2161,11 @@ impl I2cDevice for GenericI2cDevice {
         // rather than continue off the end of the word just clocked out.
         self.commit_short_msb_write();
         self.absorb_absent_state_param();
-        self.write_buf.clear();
         self.latched = false;
-        self.read_idx = 0;
+        if self.stream_responses.is_empty() {
+            self.write_buf.clear();
+            self.read_idx = 0;
+        }
         self.raise_and_settle(Event::Stop, 0);
         // A transaction boundary always closes a frame, so a SHORT message is
         // delivered rather than silently swallowed (see `FrameSpec`) — the
@@ -2181,6 +2221,15 @@ impl I2cDevice for GenericI2cDevice {
     }
 
     fn read(&mut self) -> u8 {
+        if !self.stream_responses.is_empty() {
+            return if self.read_idx < self.read_buf.len() {
+                let b = self.read_buf[self.read_idx];
+                self.read_idx += 1;
+                b
+            } else {
+                self.stream_idle_byte
+            };
+        }
         // Register-file mode: return the pointed byte and auto-increment (live).
         if let Some(regs) = self.file.as_ref() {
             if regs.is_empty() {
@@ -2794,13 +2843,24 @@ fn validate_spec(spec: &I2cSpec) -> Result<()> {
     let has_regs = !spec.registers.is_empty();
     let has_cmds = !spec.commands.is_empty();
     let has_file = spec.register_file.is_some();
-    match has_regs as u8 + has_cmds as u8 + has_file as u8 {
-        0 => bail!("behavior.i2c declares none of registers / commands / register_file"),
+    let has_stream = !spec.stream_responses.is_empty();
+    match has_regs as u8 + has_cmds as u8 + has_file as u8 + has_stream as u8 {
+        0 => bail!(
+            "behavior.i2c declares none of registers / commands / register_file / stream_responses"
+        ),
         1 => {}
         _ => bail!(
-            "behavior.i2c declares more than one of registers / commands / register_file \
-             (a device is exactly one shape)"
+            "behavior.i2c declares more than one of registers / commands / register_file / \
+             stream_responses (a device is exactly one shape)"
         ),
+    }
+    if spec.stream_idle_byte.is_some() && !has_stream {
+        bail!("behavior.i2c declares stream_idle_byte without stream_responses");
+    }
+    for (idx, rule) in spec.stream_responses.iter().enumerate() {
+        if rule.match_bytes.is_empty() {
+            bail!("behavior.i2c.stream_responses[{idx}] has empty match_bytes");
+        }
     }
     if spec.update_msb_on_short_write {
         if !has_regs || has_cmds || has_file || spec.pointer_bytes == 0 {
@@ -3625,6 +3685,21 @@ pub(crate) fn owned_uart_metadata(
     )
 }
 
+/// Same, for a declarative `i2s_device`: serial-audio slave attached on a
+/// controller's SPI/I²S peripheral slot.
+pub(crate) fn owned_i2s_metadata(
+    descriptor: &DeviceDescriptor,
+    channels: std::borrow::Cow<'static, [InputChannel]>,
+) -> KitMetadata {
+    owned_pinlike_metadata(
+        descriptor,
+        channels,
+        Transport::Spi,
+        Category::Spi,
+        "Declarative I²S device.",
+    )
+}
+
 /// The shared body: a descriptor with no `i2c:`/`spi:` block, so there is no
 /// address to synthesise a `config_keys` entry from and the declared list is
 /// taken as the complete set.
@@ -3964,6 +4039,16 @@ pub static SPS30_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
         labwired_config::embedded_device_yaml("sps30").expect("sps30 descriptor is embedded"),
     )
     .expect("sps30.yaml is a valid declarative i2c descriptor")
+});
+
+/// NXP PN532 I²C NFC controller probe shell (declarative `pn532.yaml`).
+/// Uses the generic `stream_responses:` I²C primitive (pattern match anywhere
+/// in the write stream -> literal reply buffer).
+pub static PN532_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
+    DeclarativeI2cKit::from_yaml(
+        labwired_config::embedded_device_yaml("pn532").expect("pn532 descriptor is embedded"),
+    )
+    .expect("pn532.yaml is a valid declarative i2c descriptor")
 });
 
 pub static SHT30_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
