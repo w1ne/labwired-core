@@ -998,15 +998,18 @@ fn every_shipped_descriptor_is_ratcheted() {
         "ch32v003a4m6",
         "ch32v003j4m6",
         // ESP32-H2/C5/P4/S2 UART0-only board profiles; C61 also checks the
-        // GPIO4 output-register head. Each has a descriptor, system manifest,
-        // and committed board smoke, but no bundled-configs.ts catalog board,
+        // GPIO4 output-register head, and the H2 converts the generic
+        // NTC/diode decks through APB_SARADC ADC1 (GPIO1..GPIO5). Each has a
+        // descriptor, system manifest and committed board smoke, but no
+        // bundled-configs.ts catalog board,
         // silicon oracle, or executing-fidelity differential.
         "esp32h2",
         "esp32c5",
-        // ESP32-C2 (ESP8684H4X) bare-ELF slice: UART0, GPIO, SYSTIMER and
-        // TIMG0 on the C3 engines (offset-identical in esp-idf v5.3). Booted
-        // by a committed ELF. No catalog board, no silicon oracle, no
-        // differential.
+        // ESP32-C2 (ESP8684H4X) bare-ELF slice: UART0, GPIO, SYSTIMER,
+        // TIMG0 and the APB_SARADC one-shot path (ADC1 on GPIO0..GPIO4, the
+        // generic NTC/diode decks) on the C3 engines (offset-identical in
+        // esp-idf v5.3). Booted by a committed ELF. No catalog board, no
+        // silicon oracle, no differential.
         "esp32c2",
         "esp32c61",
         "esp32p4",

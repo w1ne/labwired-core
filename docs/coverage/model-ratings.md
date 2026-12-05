@@ -10,7 +10,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | Model | Visibility | Conformance | Peripherals | Step Ir/step | Batch Ir/step | RTx | Public docs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | esp32c3 | open | L2 | 40 | — | 2.5 | ≥1× (CI) | [doc](docs/boards/esp32c3.md) |
-| esp32c2 | open | L1 | 22 | — | — | ≥1× (CI) | — |
+| esp32c2 | open | L1 | 23 | — | — | ≥1× (CI) | — |
 | esp32c6 | open | L1 | 69 | — | 3.5 | ≥1× (CI) | — |
 | litex-vexriscv | open | L1 | 5 | — | — | ≥1× (CI) | [doc](docs/boards/litex-vexriscv.md) |
 | arty-litex-vexriscv | open | L1 | 6 | — | — | ≥1× (CI) | [doc](docs/boards/arty-litex-vexriscv.md) |
@@ -152,7 +152,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | ch32v003a4m6 | open | L1 | 15 | — | — | ≥1× (CI) | — |
 | at32f421g8u7 | open | L1 | 22 | 863.5 | 1.5 | ≥1× (CI) | [doc](docs/boards/at32f421g8u7.md) |
 | ch32v003j4m6 | open | L1 | 15 | — | — | ≥1× (CI) | — |
-| esp32h2 | open | L0 | 3 | — | 2.4 | ≥1× (CI) | — |
+| esp32h2 | open | L0 | 4 | — | 2.4 | ≥1× (CI) | — |
 | esp32c5 | open | L0 | 5 | — | 2.2 | ≥1× (CI) | — |
 | esp32c61 | open | L0 | 6 | — | 2.2 | ≥1× (CI) | — |
 | nrf54l05 | open | L0 | 6 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l05.md) |
