@@ -81,7 +81,7 @@ pub fn i2c_mux_child_ids(manifest: &labwired_config::SystemManifest) -> Vec<&str
     let analog_muxes: std::collections::HashSet<&str> = manifest
         .external_devices
         .iter()
-        .filter(|e| super::declarative_analog_mux::is_analog_mux_type(&e.r#type))
+        .filter(|e| is_analog_mux(manifest, &e.r#type))
         .map(|e| e.id.as_str())
         .collect();
     manifest
@@ -93,6 +93,14 @@ pub fn i2c_mux_child_ids(manifest: &labwired_config::SystemManifest) -> Vec<&str
         .filter(|e| !analog_muxes.contains(e.connection.as_str()))
         .map(|e| e.id.as_str())
         .collect()
+}
+
+/// `device_type` is an analog mux: a built-in one or a manifest-carried pack.
+fn is_analog_mux(manifest: &labwired_config::SystemManifest, device_type: &str) -> bool {
+    super::declarative_analog_mux::is_analog_mux_type(device_type)
+        || manifest
+            .resolve_part(device_type)
+            .is_some_and(|d| d.behavior.primitive == "analog_mux")
 }
 
 /// Reject a mux topology that cannot be built, BEFORE any peripheral is
@@ -119,7 +127,7 @@ pub fn validate_i2c_mux_topology(
             // `connection` names a controller (or nothing) — not our business.
             continue;
         };
-        if super::declarative_analog_mux::is_analog_mux_type(&parent.r#type) {
+        if is_analog_mux(manifest, &parent.r#type) {
             // An analog source on a 74HC4051 Y input: the mux wires it
             // (`bus/analog_mux.rs`), not the I²C tree.
             continue;
