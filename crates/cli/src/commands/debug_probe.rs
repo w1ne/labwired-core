@@ -225,9 +225,13 @@ fn format_addr(addr: u32) -> String {
     format!("0x{addr:08x}")
 }
 
-/// Clear Thumb/ISA selection bit so breakpoints match engine checks (`pc & !1`).
-fn executable_pc(addr: u32) -> u32 {
-    addr & !1
+/// Clear ARM Thumb bit so breakpoints match engine checks (`pc & !1`);
+/// preserve odd byte addresses on variable-width ISAs (Xtensa 16/24-bit).
+fn executable_pc(addr: u32, arch: labwired_core::Arch) -> u32 {
+    match arch {
+        labwired_core::Arch::Arm => addr & !1,
+        _ => addr,
+    }
 }
 
 fn spec_to_json(spec: &BreakpointSpec) -> serde_json::Value {
@@ -239,6 +243,7 @@ fn spec_to_json(spec: &BreakpointSpec) -> serde_json::Value {
 fn resolve_breakpoints(
     specs: &[BreakpointSpec],
     symbols: Option<&SymbolProvider>,
+    arch: labwired_core::Arch,
 ) -> (Vec<BreakpointOutcome>, Vec<u32>) {
     let mut outcomes = Vec::with_capacity(specs.len());
     let mut addrs = Vec::new();
@@ -248,7 +253,7 @@ fn resolve_breakpoints(
         match spec {
             BreakpointSpec::Address { address } => match parse_address(address) {
                 Some(addr) => {
-                    let addr = executable_pc(addr);
+                    let addr = executable_pc(addr, arch);
                     outcomes.push(BreakpointOutcome {
                         requested,
                         verified: true,
@@ -272,7 +277,7 @@ fn resolve_breakpoints(
                 let resolved = symbols.and_then(|s| s.resolve_symbol(symbol));
                 match resolved {
                     Some(addr) => {
-                        let addr = executable_pc(addr as u32);
+                        let addr = executable_pc(addr as u32, arch);
                         outcomes.push(BreakpointOutcome {
                             requested,
                             verified: true,
@@ -303,7 +308,7 @@ fn resolve_breakpoints(
                 let resolved = symbols.and_then(|s| s.location_to_pc(file_hint, *line));
                 match resolved {
                     Some(addr) => {
-                        let addr = executable_pc(addr as u32);
+                        let addr = executable_pc(addr as u32, arch);
                         outcomes.push(BreakpointOutcome {
                             requested,
                             verified: true,
@@ -529,7 +534,8 @@ fn build_bus_and_uart(
     (
         labwired_core::bus::SystemBus,
         Arc<Mutex<Vec<u8>>>,
-        Option<labwired_config::SystemManifest>,
+        labwired_config::SystemManifest,
+        labwired_config::ChipDescriptor,
     ),
     String,
 > {
@@ -544,6 +550,9 @@ fn build_bus_and_uart(
             .map_err(|e| format!("failed to build system bus: {e:#}"))?;
 
     let manifest = resolved.manifest.clone();
+    let chip = resolved
+        .chip()
+        .map_err(|e| format!("failed to load chip descriptor: {e:#}"))?;
     let debug_uart = manifest.debug_uart.clone();
     let uart_tx = Arc::new(Mutex::new(Vec::new()));
 
@@ -574,7 +583,7 @@ fn build_bus_and_uart(
     }
     bus.attach_iolink_master_log_sink(uart_tx.clone());
 
-    Ok((bus, uart_tx, Some(manifest)))
+    Ok((bus, uart_tx, manifest, chip))
 }
 
 /// Entry point for `labwired debug-probe`.
@@ -631,29 +640,28 @@ pub fn run(
         }
     };
 
-    let (bp_outcomes, verified_addrs) = resolve_breakpoints(&specs, symbols.as_ref());
-
     let program = match labwired_loader::load_elf(&firmware) {
         Ok(p) => p,
         Err(e) => {
-            let mut res = DebugProbeResult::error(
+            let res = DebugProbeResult::error(
                 "LOAD_ELF",
                 &format!("failed to load firmware ELF {}: {e:#}", firmware.display()),
             );
-            res.breakpoints = bp_outcomes;
             return emit_result(&res, args.output_dir.as_deref());
         }
     };
 
-    let (mut bus, uart_tx, _manifest) = match build_bus_and_uart(&args.system, plugins, part_packs)
-    {
-        Ok(v) => v,
-        Err(detail) => {
-            let mut res = DebugProbeResult::error("SYSTEM_LOAD", &detail);
-            res.breakpoints = bp_outcomes;
-            return emit_result(&res, args.output_dir.as_deref());
-        }
-    };
+    let (bp_outcomes, verified_addrs) = resolve_breakpoints(&specs, symbols.as_ref(), program.arch);
+
+    let (mut bus, uart_tx, manifest, chip) =
+        match build_bus_and_uart(&args.system, plugins, part_packs) {
+            Ok(v) => v,
+            Err(detail) => {
+                let mut res = DebugProbeResult::error("SYSTEM_LOAD", &detail);
+                res.breakpoints = bp_outcomes;
+                return emit_result(&res, args.output_dir.as_deref());
+            }
+        };
 
     info!(
         "debug-probe: firmware={} system={} max_steps={} breakpoints_verified={}",
@@ -711,24 +719,118 @@ pub fn run(
             )
         }
         labwired_core::Arch::XtensaLx7 => {
-            let cpu = labwired_core::system::xtensa::configure_xtensa(&mut bus);
-            let mut machine = labwired_core::Machine::new(cpu, bus);
-            if let Err(e) = machine.load_firmware(&program) {
-                let mut res =
-                    DebugProbeResult::error("LOAD_FIRMWARE", &format!("load_firmware failed: {e}"));
-                res.breakpoints = bp_outcomes;
-                return emit_result(&res, args.output_dir.as_deref());
+            let arduino_esp32 = !chip.is_esp32s3()
+                && symbols.as_ref().is_some_and(|s| {
+                    ["_Z8loopTaskPv", "loopTaskHandle"]
+                        .iter()
+                        .any(|name| s.resolve_symbol(name).is_some())
+                });
+            if arduino_esp32 {
+                use labwired_core::boot::esp32_arduino::{
+                    build_arduino_elf_machine, ArduinoElfBootOpts,
+                };
+                let elf_bytes = match std::fs::read(&firmware) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        let mut res = DebugProbeResult::error(
+                            "LOAD_ELF",
+                            &format!("failed to read firmware ELF {}: {e}", firmware.display()),
+                        );
+                        res.breakpoints = bp_outcomes;
+                        return emit_result(&res, args.output_dir.as_deref());
+                    }
+                };
+                let thunk_addrs = labwired_loader::extract_arduino_esp32_thunks(&elf_bytes);
+                let mut built = match build_arduino_elf_machine(
+                    &program,
+                    thunk_addrs,
+                    &manifest,
+                    &ArduinoElfBootOpts {
+                        chip_cpu_hz: Some(chip.cpu_hz),
+                        ..ArduinoElfBootOpts::default()
+                    },
+                ) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        let mut res = DebugProbeResult::error(
+                            "LOAD_FIRMWARE",
+                            &format!("Arduino-ESP32 boot failed: {e}"),
+                        );
+                        res.breakpoints = bp_outcomes;
+                        return emit_result(&res, args.output_dir.as_deref());
+                    }
+                };
+                if let Some(pt_path) =
+                    super::esp32_boot_state::resolve_esp_partitions_bin(&firmware)
+                {
+                    if let Ok(pt_bytes) = std::fs::read(&pt_path) {
+                        let _ =
+                            labwired_core::peripherals::esp32::flash_mmu::seed_esp32_flash_image(
+                                &mut built.machine.bus,
+                                Some(&pt_bytes),
+                            );
+                    }
+                }
+                if let Err(e) = built
+                    .machine
+                    .bus
+                    .attach_plugin_peripherals(&chip, &manifest, plugins)
+                {
+                    let mut res = DebugProbeResult::error(
+                        "SYSTEM_LOAD",
+                        &format!("Arduino-ESP32 plugin peripherals failed: {e:#}"),
+                    );
+                    res.breakpoints = bp_outcomes;
+                    return emit_result(&res, args.output_dir.as_deref());
+                }
+                {
+                    use labwired_core::session::machine::SessionMachine;
+                    built.machine.set_idle_fast_forward(true);
+                }
+                run_on_machine(
+                    &mut built.machine,
+                    &verified_addrs,
+                    args.max_steps,
+                    args.step_after_stop,
+                    read,
+                    symbols.as_ref(),
+                    &built.uart_sink,
+                    bp_outcomes,
+                )
+            } else {
+                if chip.cpu_hz > 0 {
+                    bus.cpu_hz = chip.cpu_hz;
+                }
+                let cpu = if chip.is_esp32s3() {
+                    labwired_core::system::xtensa::configure_xtensa(&mut bus)
+                } else {
+                    labwired_core::system::xtensa::configure_xtensa_esp32(&mut bus)
+                };
+                bus.attach_uart_tx_sink(uart_tx.clone(), false);
+                let mut machine = labwired_core::Machine::new(cpu, bus);
+                if let Err(e) = machine.load_firmware(&program) {
+                    let mut res = DebugProbeResult::error(
+                        "LOAD_FIRMWARE",
+                        &format!("load_firmware failed: {e}"),
+                    );
+                    res.breakpoints = bp_outcomes;
+                    return emit_result(&res, args.output_dir.as_deref());
+                }
+                if !chip.is_esp32s3() {
+                    use labwired_core::Cpu;
+                    machine.cpu.set_pc(program.entry_point as u32);
+                }
+                run_on_machine(
+                    &mut machine,
+                    &verified_addrs,
+                    args.max_steps,
+                    args.step_after_stop,
+                    read,
+                    symbols.as_ref(),
+                    &uart_tx,
+                    bp_outcomes,
+                )
             }
-            run_on_machine(
-                &mut machine,
-                &verified_addrs,
-                args.max_steps,
-                args.step_after_stop,
-                read,
-                symbols.as_ref(),
-                &uart_tx,
-                bp_outcomes,
-            )
         }
         other => {
             let mut res = DebugProbeResult::error(
@@ -874,7 +976,7 @@ mod tests {
         let specs = vec![BreakpointSpec::Address {
             address: "0x08000100".into(),
         }];
-        let (outcomes, addrs) = resolve_breakpoints(&specs, None);
+        let (outcomes, addrs) = resolve_breakpoints(&specs, None, labwired_core::Arch::Arm);
         assert_eq!(outcomes.len(), 1);
         assert!(outcomes[0].verified);
         assert_eq!(outcomes[0].address.as_deref(), Some("0x08000100"));
@@ -887,10 +989,22 @@ mod tests {
         let specs = vec![BreakpointSpec::Address {
             address: "0x080004bd".into(),
         }];
-        let (outcomes, addrs) = resolve_breakpoints(&specs, None);
+        let (outcomes, addrs) = resolve_breakpoints(&specs, None, labwired_core::Arch::Arm);
         assert!(outcomes[0].verified);
         assert_eq!(outcomes[0].address.as_deref(), Some("0x080004bc"));
         assert_eq!(addrs, vec![0x0800_04bc]);
+    }
+
+    #[test]
+    fn resolve_preserves_odd_xtensa_address() {
+        // Xtensa 24-bit instructions can sit on odd byte addresses.
+        let specs = vec![BreakpointSpec::Address {
+            address: "0x400d1fc5".into(),
+        }];
+        let (outcomes, addrs) = resolve_breakpoints(&specs, None, labwired_core::Arch::XtensaLx7);
+        assert!(outcomes[0].verified);
+        assert_eq!(outcomes[0].address.as_deref(), Some("0x400d1fc5"));
+        assert_eq!(addrs, vec![0x400d_1fc5]);
     }
 
     #[test]
@@ -898,7 +1012,7 @@ mod tests {
         let specs = vec![BreakpointSpec::Symbol {
             symbol: "main".into(),
         }];
-        let (outcomes, addrs) = resolve_breakpoints(&specs, None);
+        let (outcomes, addrs) = resolve_breakpoints(&specs, None, labwired_core::Arch::Arm);
         assert!(!outcomes[0].verified);
         assert!(outcomes[0].address.is_none());
         assert!(outcomes[0].message.as_ref().unwrap().contains("symbol"));
@@ -910,7 +1024,7 @@ mod tests {
         let specs = vec![BreakpointSpec::Address {
             address: "not-an-addr".into(),
         }];
-        let (outcomes, addrs) = resolve_breakpoints(&specs, None);
+        let (outcomes, addrs) = resolve_breakpoints(&specs, None, labwired_core::Arch::Arm);
         assert!(!outcomes[0].verified);
         assert!(outcomes[0].address.is_none());
         assert!(addrs.is_empty());
@@ -923,5 +1037,49 @@ mod tests {
         assert!(ReadSet::parse("fault").fault && !ReadSet::parse("fault").regs);
         let r2 = ReadSet::parse("pc,serial");
         assert!(r2.pc && r2.serial && !r2.regs && !r2.location);
+    }
+
+    #[test]
+    fn debug_probe_runs_classic_esp32_arduino_elf_without_s3_drom_fault() {
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let firmware =
+            repo.join("crates/cli/tests/fixtures/esp32_arduino_idf5_serial/firmware.elf");
+        let chip = repo.join("configs/chips/esp32.yaml");
+        let tmp_dir =
+            std::env::temp_dir().join(format!("labwired_debug_probe_esp32_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        let system = tmp_dir.join("system.yaml");
+        std::fs::write(
+            &system,
+            format!("name: esp32-debug-probe-test\nchip: {}\n", chip.display()),
+        )
+        .unwrap();
+        let out_dir = tmp_dir.join("out");
+        let args = DebugProbeArgs {
+            firmware: Some(firmware),
+            system,
+            breakpoints_json: None,
+            breakpoints_file: None,
+            max_steps: 2_000_000,
+            read: "serial,pc,fault".into(),
+            step_after_stop: false,
+            output_dir: Some(out_dir.clone()),
+        };
+        let code = run(args, &[], &labwired_core::plugin::PartPackRegistry::empty());
+        let raw = std::fs::read_to_string(out_dir.join("result.json")).unwrap();
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+        assert_eq!(code, ExitCode::SUCCESS);
+        let result: serde_json::Value = serde_json::from_str(&raw).unwrap();
+        assert_eq!(
+            result["status"], "ok",
+            "unexpected debug-probe error: {result}"
+        );
+        assert_ne!(result["stop_reason"], "runtime_error");
+        assert_eq!(result["proven"], false);
+        assert!(
+            !result["serial"].as_str().unwrap_or("").is_empty(),
+            "expected Arduino-ESP32 serial output, got: {result}"
+        );
     }
 }
