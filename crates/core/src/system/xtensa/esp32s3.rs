@@ -163,6 +163,42 @@ impl Esp32s3Opts {
         validate_esp32s3_cpu_hz(u64::from(self.cpu_clock_hz)).unwrap_or(ESP32S3_CPU_CLOCK_HZ)
     }
 
+    /// Fallible counterpart to [`Self::for_chip`] that rejects unsupported
+    /// non-zero `chip.cpu_hz` values instead of silently substituting 240 MHz,
+    /// while still falling back to [`ESP32S3_CPU_CLOCK_HZ`] when `chip.cpu_hz == 0`
+    /// (legacy descriptor without a declared clock).
+    pub fn try_for_chip(chip: &labwired_config::ChipDescriptor) -> anyhow::Result<Self> {
+        let cpu_clock_hz = if chip.cpu_hz == 0 {
+            ESP32S3_CPU_CLOCK_HZ
+        } else {
+            validate_esp32s3_cpu_hz(chip.cpu_hz)?
+        };
+        Ok(Self {
+            cpu_clock_hz,
+            ..Self::default()
+        })
+    }
+
+    /// Fallible counterpart to [`Self::for_system`]: resolves `manifest.cpu_hz`
+    /// → `chip.cpu_hz` → [`ESP32S3_CPU_CLOCK_HZ`] and rejects unsupported
+    /// non-zero clocks fail-closed.
+    pub fn try_for_system(
+        chip: &labwired_config::ChipDescriptor,
+        manifest: &labwired_config::SystemManifest,
+    ) -> anyhow::Result<Self> {
+        let cpu_clock_hz = if let Some(hz) = manifest.cpu_hz {
+            validate_esp32s3_cpu_hz(hz)?
+        } else if chip.cpu_hz == 0 {
+            ESP32S3_CPU_CLOCK_HZ
+        } else {
+            validate_esp32s3_cpu_hz(chip.cpu_hz)?
+        };
+        Ok(Self {
+            cpu_clock_hz,
+            ..Self::default()
+        })
+    }
+
     /// Defaults with the core clock resolved from `manifest.cpu_hz` →
     /// `chip.cpu_hz` → [`ESP32S3_CPU_CLOCK_HZ`].
     pub fn for_system(

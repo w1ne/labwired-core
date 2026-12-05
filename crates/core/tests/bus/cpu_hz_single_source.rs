@@ -679,4 +679,47 @@ board_io: []
         err.to_string().contains("disagrees"),
         "unexpected mismatch error: {err}"
     );
+
+    // Unsupported non-zero chip descriptor clocks fail closed in `try_for_chip`
+    // and `try_for_system` when the manifest omits `cpu_hz`, while a legacy
+    // descriptor with `cpu_hz == 0` preserves the 240 MHz fallback.
+    let mut chip = ChipDescriptor::from_file(configs_dir().join("chips").join("esp32s3.yaml"))
+        .expect("read esp32s3 chip descriptor");
+    let no_clock_manifest: SystemManifest = serde_yaml::from_str(
+        "name: \"esp32s3-chip-clock-check\"\nchip: \"../chips/esp32s3.yaml\"\nexternal_devices: []\nboard_io: []\n",
+    )
+    .expect("parse manifest");
+
+    chip.cpu_hz = 0;
+    assert_eq!(
+        Esp32s3Opts::try_for_chip(&chip)
+            .expect("omitted chip clock falls back to 240 MHz")
+            .cpu_clock_hz,
+        ESP32S3_CPU_CLOCK_HZ
+    );
+    assert_eq!(
+        Esp32s3Opts::try_for_system(&chip, &no_clock_manifest)
+            .expect("omitted chip & manifest clock falls back to 240 MHz")
+            .cpu_clock_hz,
+        ESP32S3_CPU_CLOCK_HZ
+    );
+
+    for invalid_chip_hz in [40_000_000_u64, 120_000_000, u64::from(u32::MAX) + 1] {
+        chip.cpu_hz = invalid_chip_hz;
+        assert!(
+            Esp32s3Opts::try_for_chip(&chip).is_err(),
+            "unsupported chip cpu_hz={invalid_chip_hz} must fail closed in try_for_chip"
+        );
+        assert!(
+            Esp32s3Opts::try_for_system(&chip, &no_clock_manifest).is_err(),
+            "unsupported chip cpu_hz={invalid_chip_hz} must fail closed in try_for_system when manifest omits cpu_hz"
+        );
+        // Valid manifest override still takes precedence over an unsupported chip clock.
+        assert_eq!(
+            Esp32s3Opts::try_for_system(&chip, &manifest_160)
+                .expect("valid manifest override beats chip clock")
+                .cpu_clock_hz,
+            160_000_000
+        );
+    }
 }
