@@ -10,7 +10,11 @@ fn workspace_root() -> PathBuf {
         .expect("workspace root")
 }
 
-fn run_fixture(root: &Path, script: &str, label: &str) -> (Output, String, serde_json::Value) {
+fn run_script_path(
+    root: &Path,
+    script_path: &Path,
+    label: &str,
+) -> (Output, String, serde_json::Value) {
     let out_dir = root
         .join("target")
         .join(format!("esp32s3-hcsr04-minimal-{label}"));
@@ -27,7 +31,7 @@ fn run_fixture(root: &Path, script: &str, label: &str) -> (Output, String, serde
         .env_remove("LABWIRED_ESP32C3_FLASH")
         .arg("test")
         .arg("--script")
-        .arg(root.join("examples/esp32s3-hcsr04-minimal").join(script))
+        .arg(script_path)
         .arg("--output-dir")
         .arg(&out_dir)
         .arg("--no-uart-stdout")
@@ -39,6 +43,14 @@ fn run_fixture(root: &Path, script: &str, label: &str) -> (Output, String, serde
         output,
         uart,
         serde_json::from_slice(&result).expect("valid test result JSON"),
+    )
+}
+
+fn run_fixture(root: &Path, script: &str, label: &str) -> (Output, String, serde_json::Value) {
+    run_script_path(
+        root,
+        &root.join("examples/esp32s3-hcsr04-minimal").join(script),
+        label,
     )
 }
 
@@ -59,24 +71,19 @@ fn assert_distance_observed(uart: &str, expected_cm: u32) {
     );
 }
 
-#[test]
-fn generic_hcsr04_firmware_observes_distance_change_and_miswire_timeout() {
-    let root = workspace_root();
-    let fixture = root.join("tests/fixtures/esp32s3-hcsr04-minimal/firmware.elf");
+fn assert_bracketing_25_to_90(
+    output: &Output,
+    uart: &str,
+    result: &serde_json::Value,
+    label: &str,
+) {
     assert!(
-        fixture.is_file(),
-        "run examples/esp32s3-hcsr04-minimal/ci/build-firmware.sh first"
+        output.status.success(),
+        "{label} failed: {}\nUART:\n{uart}",
+        String::from_utf8_lossy(&output.stderr)
     );
-
-    let (positive, positive_uart, result) =
-        run_fixture(&root, "sonar-distance-change.yaml", "positive");
-    assert!(
-        positive.status.success(),
-        "distance-change test failed: {}\nUART:\n{positive_uart}",
-        String::from_utf8_lossy(&positive.stderr)
-    );
-    assert_distance_observed(&positive_uart, 25);
-    assert_distance_observed(&positive_uart, 90);
+    assert_distance_observed(uart, 25);
+    assert_distance_observed(uart, 90);
     let stimulus = &result["stimuli"][0];
     assert_eq!(stimulus["component"], "sonar");
     assert_eq!(stimulus["channel"], "distance");
@@ -101,8 +108,22 @@ fn generic_hcsr04_firmware_observes_distance_change_and_miswire_timeout() {
     };
     assert!(
         reading_cycle(25) < at && at < reading_cycle(90),
-        "readings must bracket the applied stimulus"
+        "{label}: readings must bracket the applied stimulus"
     );
+}
+
+#[test]
+fn generic_hcsr04_firmware_observes_distance_change_and_miswire_timeout() {
+    let root = workspace_root();
+    let fixture = root.join("tests/fixtures/esp32s3-hcsr04-minimal/firmware.elf");
+    assert!(
+        fixture.is_file(),
+        "run examples/esp32s3-hcsr04-minimal/ci/build-firmware.sh first"
+    );
+
+    let (positive, positive_uart, result) =
+        run_fixture(&root, "sonar-distance-change.yaml", "positive");
+    assert_bracketing_25_to_90(&positive, &positive_uart, &result, "distance-change test");
 
     let (negative, negative_uart, _) =
         run_fixture(&root, "sonar-miswired-negative-control.yaml", "negative");
@@ -112,4 +133,83 @@ fn generic_hcsr04_firmware_observes_distance_change_and_miswire_timeout() {
         String::from_utf8_lossy(&negative.stderr)
     );
     assert!(negative_uart.contains("SONAR_TIMEOUT"), "{negative_uart}");
+}
+
+#[test]
+fn generic_hcsr04_inherits_system_and_chip_cpu_hz_without_device_clock() {
+    let root = workspace_root();
+    let fixture = root.join("tests/fixtures/esp32s3-hcsr04-minimal/firmware.elf");
+    assert!(
+        fixture.is_file(),
+        "run examples/esp32s3-hcsr04-minimal/ci/build-firmware.sh first"
+    );
+
+    // 1. Checked-in default-clock variant: top-level `cpu_hz: 240_000_000` is
+    //    present, device-level `cpu_hz` is omitted (exact issue #2410 repro).
+    //    Pre-fix, the device silently fell back to 80 MHz and the firmware
+    //    reported ~8 cm and ~30 cm instead of 25 cm and 90 cm.
+    let (default_clock, default_uart, default_result) = run_fixture(
+        &root,
+        "sonar-distance-change-default-clock.yaml",
+        "default-clock",
+    );
+    assert_bracketing_25_to_90(
+        &default_clock,
+        &default_uart,
+        &default_result,
+        "default-clock (system cpu_hz) variant",
+    );
+
+    // Helper to run an ephemeral variant with a custom top-level `cpu_hz:` line
+    // (or none at all) and no device-level `cpu_hz`.
+    let tmp_dir = root.join("target/esp32s3-hcsr04-minimal-clock-variants");
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    std::fs::create_dir_all(&tmp_dir).expect("create clock-variant temp dir");
+    let chip_path = root.join("configs/chips/esp32s3.yaml");
+    let run_variant = |label: &str, top_cpu_hz_line: &str| {
+        let sys_path = tmp_dir.join(format!("system-{label}.yaml"));
+        let script_path = tmp_dir.join(format!("script-{label}.yaml"));
+        std::fs::write(
+            &sys_path,
+            format!(
+                "name: \"esp32s3-hcsr04-{label}\"\nchip: \"{}\"\n{top_cpu_hz_line}debug_uart: \"uart0\"\nexternal_devices:\n  - id: \"sonar\"\n    type: \"hc-sr04\"\n    connection: \"gpio\"\n    config:\n      trig_pin: \"GPIO4\"\n      echo_pin: \"GPIO5\"\n      distance_cm: 25.0\nboard_io: []\n",
+                chip_path.display()
+            ),
+        )
+        .expect("write variant system manifest");
+        std::fs::write(
+            &script_path,
+            format!(
+                "schema_version: \"1.2\"\ninputs:\n  profile: \"arduino-esp32\"\n  firmware: \"{}\"\n  system: \"{}\"\nlimits:\n  max_steps: 17000000\n  max_uart_bytes: 4096\nstimuli:\n  - target: {{ component: \"sonar\", channel: \"distance\" }}\n    trigger: !after_cycles {{ cycles: 2000000 }}\n    value: 90.0\nassertions:\n  - uart_contains: \"SONAR_READY\"\n",
+                fixture.display(),
+                sys_path.display()
+            ),
+        )
+        .expect("write variant script");
+        run_script_path(&root, &script_path, label)
+    };
+
+    // 2. Chip-inherited variant: BOTH top-level `cpu_hz` and device `cpu_hz`
+    //    omitted — device must inherit 240 MHz from `configs/chips/esp32s3.yaml`.
+    let (chip_only, chip_uart, chip_result) = run_variant("chip-inherited", "");
+    assert_bracketing_25_to_90(
+        &chip_only,
+        &chip_uart,
+        &chip_result,
+        "chip-inherited (no system or device cpu_hz) variant",
+    );
+
+    // 3. Negative control: deliberately set top-level `cpu_hz: 80_000_000` (with
+    //    device `cpu_hz` omitted) while running the 240 MHz firmware. Proves
+    //    that system `cpu_hz` propagates to the device and that a 3x clock
+    //    mismatch is directly observable (~8 cm and ~30 cm, matching the
+    //    pre-fix defect).
+    let (mismatch, mismatch_uart, _) = run_variant("mismatch-80mhz", "cpu_hz: 80_000_000\n");
+    assert!(
+        mismatch.status.success(),
+        "80 MHz mismatch control failed to run: {}\nUART:\n{mismatch_uart}",
+        String::from_utf8_lossy(&mismatch.stderr)
+    );
+    assert_distance_observed(&mismatch_uart, 8);
+    assert_distance_observed(&mismatch_uart, 30);
 }

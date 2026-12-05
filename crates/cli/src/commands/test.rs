@@ -265,16 +265,21 @@ fn esp32s3_rom_boot_opts(
 ) -> labwired_core::system::xtensa::Esp32s3Opts {
     use labwired_core::system::xtensa::Esp32s3Opts;
     let defaults = Esp32s3Opts::default();
+    let base = system
+        .and_then(|system| system.chip().ok())
+        .as_ref()
+        .map(Esp32s3Opts::for_chip)
+        .unwrap_or(defaults);
+    let base = match system {
+        Some(system) => base.with_manifest_cpu_hz(&system.manifest),
+        None => base,
+    };
     Esp32s3Opts {
         real_reset_boot: true,
         flash_size: system
             .map(esp32s3_rom_boot_flash_size)
-            .unwrap_or(defaults.flash_size),
-        ..system
-            .and_then(|system| system.chip().ok())
-            .as_ref()
-            .map(Esp32s3Opts::for_chip)
-            .unwrap_or(defaults)
+            .unwrap_or(base.flash_size),
+        ..base
     }
 }
 
@@ -1602,7 +1607,11 @@ pub(crate) fn run_test(
                     if factory_layout {
                         std::env::set_var("LABWIRED_ESP32S3_MMU_XIP", "1");
                     }
-                    let opts = Esp32s3Opts::default();
+                    let opts = resolved_xtensa_chip
+                        .as_ref()
+                        .map(Esp32s3Opts::for_chip)
+                        .unwrap_or_default()
+                        .with_manifest_cpu_hz(manifest);
                     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
                     if let Some(chip) = resolved_xtensa_chip.as_ref() {
                         bus.attach_chip_io_levels(chip);
