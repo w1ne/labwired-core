@@ -46,6 +46,7 @@ models:
   - crates/core/src/peripherals/timer_output.rs
   - crates/core/src/peripherals/dma.rs
   - crates/core/src/peripherals/dmamux.rs
+  - crates/core/src/peripherals/adc.rs
   - crates/core/src/peripherals/rng.rs
   - crates/core/src/peripherals/crc.rs
   - crates/core/src/peripherals/rtc.rs
