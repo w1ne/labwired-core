@@ -205,6 +205,19 @@ const CORTEX_M: ArchCoverage = ArchCoverage {
         ("Le", "Armv8.1-M loop end (branch), not translated"),
         ("Wls", "Armv8.1-M while-loop start (branch), not translated"),
         (
+            "SimdParallel",
+            "parallel add/subtract (DSP extension), not translated",
+        ),
+        (
+            "SatArith",
+            "QADD/QSUB family with Q flag (DSP extension), not translated",
+        ),
+        ("Usad8", "USAD8/USADA8 (DSP extension), not translated"),
+        (
+            "ExtendB16",
+            "dual byte extend/accumulate (DSP extension), not translated",
+        ),
+        (
             "ExtendW",
             "32-bit sign/zero extend, not in the JIT ALU emit set",
         ),

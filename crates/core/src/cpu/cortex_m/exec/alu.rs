@@ -18,6 +18,7 @@ use super::super::thumb_expand_imm;
 use super::super::CortexM;
 use super::super::PcAdvance;
 use crate::SimResult;
+use crate::SimulationError;
 
 impl CortexM {
     #[inline(always)]
@@ -367,16 +368,21 @@ impl CortexM {
             } // ORN / MVN
             0x4 => (op1 ^ op2, shifter_carry, self.get_overflow()), // EOR / TEQ
             0x6 => {
-                // PKH (PKHBT/PKHTB): pack halfwords. The tb bit lives in
-                // shift_type bit1 (0 => PKHBT keep op1 low / Rm high,
-                // 2 => PKHTB keep op1 high / Rm low). The optional barrel
-                // shift on Rm is not applied here (PKH is off the bignum
-                // path and only the imm5==0 form is exercised); operands
-                // come from the raw Rm. Not flag-setting.
+                // PKHBT / PKHTB (ARMv7E-M A7.7.*): h2[5] = tb, h2[4] must be 0
+                // and S must be 0; shift_type 1 (LSR) / 3 (ROR) and S = 1 are
+                // UNDEFINED, so fail loudly instead of guessing.
+                if set_flags || shift_type & 1 != 0 {
+                    self.pending_undef_instruction = true;
+                    return Err(SimulationError::DecodeError(self.pc as u64));
+                }
+                // `op2` is already the shifted Rm: LSL #imm5 for PKHBT, and
+                // ASR #imm5 (imm5 == 0 meaning ASR #32) for PKHTB.
                 let r = if shift_type == 2 {
-                    (op1 & 0xFFFF_0000) | (op2_raw & 0x0000_FFFF)
+                    // PKHTB: Rd[31:16] = Rn[31:16], Rd[15:0] = op2[15:0].
+                    (op1 & 0xFFFF_0000) | (op2 & 0x0000_FFFF)
                 } else {
-                    (op1 & 0x0000_FFFF) | (op2_raw & 0xFFFF_0000)
+                    // PKHBT: Rd[15:0] = Rn[15:0], Rd[31:16] = op2[31:16].
+                    (op1 & 0x0000_FFFF) | (op2 & 0xFFFF_0000)
                 };
                 (r, carry_in, self.get_overflow())
             } // PKH
@@ -619,6 +625,161 @@ impl CortexM {
     pub(in crate::cpu::cortex_m) fn exec_sxth(&mut self, rd: u8, rm: u8) -> SimResult<PcAdvance> {
         let val = self.read_reg(rm) as u16 as i16 as i32 as u32;
         self.write_reg(rd, val);
+        Ok(PcAdvance::Keep)
+    }
+
+    /// Parallel add/subtract (ARMv7E-M A7.7: SADD8 ... UHSAX). Lane model:
+    /// each lane adds or subtracts one `w`-bit field of Rn and one of Rm
+    /// (ASX/SAX cross the halfwords). S/U forms wrap and set APSR.GE
+    /// (signed: result >= 0; unsigned add: carry out; unsigned sub: no
+    /// borrow); Q/UQ saturate, SH/UH keep bits [w:1] of the exact result;
+    /// those three leave GE untouched.
+    pub(in crate::cpu::cortex_m) fn exec_simd_parallel(
+        &mut self,
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        op1: u8,
+        op2: u8,
+    ) -> SimResult<PcAdvance> {
+        let n = self.read_reg(rn);
+        let m = self.read_reg(rm);
+        let signed = op2 < 4;
+        // (shift in Rn, shift in Rm, is_add) per lane, lowest lane first.
+        let (w, lanes): (u32, [(u32, u32, bool); 4]) = match op1 {
+            0 | 4 => {
+                let add = op1 == 0;
+                (8, [(0, 0, add), (8, 8, add), (16, 16, add), (24, 24, add)])
+            }
+            1 | 5 => {
+                let add = op1 == 1;
+                (16, [(0, 0, add), (16, 16, add), (0, 0, add), (0, 0, add)])
+            }
+            2 => (
+                16,
+                [(0, 16, false), (16, 0, true), (0, 0, true), (0, 0, true)],
+            ),
+            _ => (
+                16,
+                [(0, 16, true), (16, 0, false), (0, 0, true), (0, 0, true)],
+            ),
+        };
+        let count = if w == 8 { 4 } else { 2 };
+        let mask: i64 = (1i64 << w) - 1;
+        let field = |v: u32, sh: u32| -> i64 {
+            let raw = ((v >> sh) as i64) & mask;
+            if signed && raw >> (w - 1) != 0 {
+                raw - (1i64 << w)
+            } else {
+                raw
+            }
+        };
+        let mut result = 0u32;
+        let mut ge = 0u32;
+        for (i, &(sn, sm, add)) in lanes.iter().enumerate().take(count) {
+            let a = field(n, sn);
+            let b = field(m, sm);
+            let r = if add { a + b } else { a - b };
+            let out = match op2 {
+                0 | 4 => r & mask,
+                1 => r.clamp(-(1i64 << (w - 1)), (1i64 << (w - 1)) - 1) & mask,
+                5 => r.clamp(0, mask) & mask,
+                _ => (r >> 1) & mask,
+            };
+            if op2 == 0 || op2 == 4 {
+                let set = if signed || !add { r >= 0 } else { r > mask };
+                if set {
+                    ge |= if w == 8 { 1 << i } else { 0b11 << (2 * i) };
+                }
+            }
+            result |= (out as u32) << (i as u32 * w);
+        }
+        if op2 == 0 || op2 == 4 {
+            self.set_ge(ge);
+        }
+        self.write_reg(rd, result);
+        Ok(PcAdvance::Add4)
+    }
+
+    /// QADD / QDADD / QSUB / QDSUB. Q is sticky.
+    pub(in crate::cpu::cortex_m) fn exec_sat_arith(
+        &mut self,
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        op: u8,
+    ) -> SimResult<PcAdvance> {
+        let sat = |v: i64, q: &mut bool| -> i64 {
+            let c = v.clamp(i32::MIN as i64, i32::MAX as i64);
+            *q |= c != v;
+            c
+        };
+        let mut q = false;
+        let n = self.read_reg(rn) as i32 as i64;
+        let m = self.read_reg(rm) as i32 as i64;
+        let n = if op & 1 != 0 { sat(2 * n, &mut q) } else { n };
+        let r = sat(if op < 2 { m + n } else { m - n }, &mut q);
+        if q {
+            self.xpsr |= 1 << 27;
+        }
+        self.write_reg(rd, r as i32 as u32);
+        Ok(PcAdvance::Add4)
+    }
+
+    /// USAD8 / USADA8.
+    pub(in crate::cpu::cortex_m) fn exec_usad8(
+        &mut self,
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        ra: u8,
+    ) -> SimResult<PcAdvance> {
+        let n = self.read_reg(rn);
+        let m = self.read_reg(rm);
+        let mut sum = if ra == 0xF { 0 } else { self.read_reg(ra) };
+        for i in 0..4 {
+            let a = (n >> (8 * i)) & 0xFF;
+            let b = (m >> (8 * i)) & 0xFF;
+            sum = sum.wrapping_add(a.abs_diff(b));
+        }
+        self.write_reg(rd, sum);
+        Ok(PcAdvance::Add4)
+    }
+
+    /// SXTB16 / UXTB16 / SXTAB16 / UXTAB16 (ARMv7E-M A7.7.*, Armv8-M DSP).
+    /// Pseudocode: `rotated = ROR(R[m], rotation)`;
+    /// `R[d]<15:0> = R[n]<15:0> + Extend(rotated<7:0>)`,
+    /// `R[d]<31:16> = R[n]<31:16> + Extend(rotated<23:16>)` (Rn term absent for
+    /// the plain forms, encoded Rn == 0xF).
+    #[inline(always)]
+    pub(in crate::cpu::cortex_m) fn exec_extend_b16(
+        &mut self,
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        rotate: u8,
+        signed: bool,
+    ) -> SimResult<PcAdvance> {
+        let v = self.read_reg(rm).rotate_right(rotate as u32);
+        let ext = |b: u32| -> u16 {
+            if signed {
+                b as u8 as i8 as i16 as u16
+            } else {
+                b as u8 as u16
+            }
+        };
+        let lo = ext(v);
+        let hi = ext(v >> 16);
+        let (lo, hi) = if rn == 0xF {
+            (lo, hi)
+        } else {
+            let n = self.read_reg(rn);
+            (
+                (n as u16).wrapping_add(lo),
+                ((n >> 16) as u16).wrapping_add(hi),
+            )
+        };
+        self.write_reg(rd, (u32::from(hi) << 16) | u32::from(lo));
         Ok(PcAdvance::Keep)
     }
 

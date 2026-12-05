@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Five more STM32 boards solve the generic NTC divider and Shockley diode
+//! Seven more STM32 boards solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile           | Chip        | Converter        | PA0 / PA1     |
@@ -12,6 +12,8 @@
 //! | `stm32h735-smoke` | STM32H735VG | H7, 16-bit `DR`  | INP16 / INP17 |
 //! | `nucleo-u545re`   | STM32U545RE | U5, 14-bit `DR`  | IN5 / IN6     |
 //! | `nucleo-h563zi-demo` | STM32H563ZI | H5, 12-bit `DR` | INP0 / INP1 |
+//! | `nucleo-h533re`   | STM32H533RE | H5, 12-bit `DR`  | INP0 / INP1   |
+//! | `nucleo-h533re-bme280` | STM32H533RE | H5, 12-bit `DR` | INP0 / INP1 |
 //!
 //! The decks are byte-identical circuits to the NUCLEO-L476RG deck and name
 //! only `board.analog.pa0_volts` / `board.analog.pa1_volts`. Each descriptor
@@ -30,7 +32,8 @@
 //! * The 100-pin H735 bonds no port F pad and the U545 "Q" package gives up
 //!   PC4. Those pads are refused, although a larger package of the same die
 //!   carries them. The H563 descriptor models ADC1 only, so PF13 (ADC2 only)
-//!   is refused there.
+//!   is refused there. The LQFP64 H533 bonds no port F pad, so PF11 is
+//!   refused there; its PC0-PC5 inputs wait for a GPIOC declaration.
 //! * The H563 reroute reads PA5 on INP19. The H5 converter shares the L4
 //!   register file, whose IN0..IN18 range would refuse that channel.
 //!
@@ -161,6 +164,21 @@ const H7_LQFP144_PADS: &[Pad] = &[
     ("PF14", "adc2", 6),
 ];
 
+/// ADC1 inputs of the LQFP64 STM32H533RE (`STM32H533RETx.xml`) on its
+/// declared GPIO ports A and B. PC0-PC5 wait for a GPIOC declaration.
+const H533_LQFP64_PADS: &[Pad] = &[
+    ("PA0", "adc1", 0),
+    ("PA1", "adc1", 1),
+    ("PA2", "adc1", 14),
+    ("PA3", "adc1", 15),
+    ("PA4", "adc1", 18),
+    ("PA5", "adc1", 19),
+    ("PA6", "adc1", 3),
+    ("PA7", "adc1", 7),
+    ("PB0", "adc1", 9),
+    ("PB1", "adc1", 5),
+];
+
 const BOARDS: &[Board] = &[
     Board {
         profile: "nucleo-h723zg",
@@ -250,6 +268,27 @@ const BOARDS: &[Board] = &[
         other_pad: ("PA5", "adc1", 19),
         // PF13 is ADC2_INP2 only; the descriptor models ADC1 only.
         refused_pad: "PF13",
+    },
+    Board {
+        profile: "nucleo-h533re",
+        system: "configs/systems/nucleo-h533re.yaml",
+        deck: "examples/nucleo-h723zg/analog-ntc-diode-pa0-pa1-system.yaml",
+        layout: Layout::H5,
+        pads: H533_LQFP64_PADS,
+        other_pad: ("PB0", "adc1", 9),
+        // PF11 is ADC1_INP2 on LQFP144; the LQFP64 package has no port F pad.
+        refused_pad: "PF11",
+    },
+    // Same chip descriptor; the BME280 profile's own deck is replaced.
+    Board {
+        profile: "nucleo-h533re-bme280",
+        system: "configs/systems/nucleo-h533re-bme280.yaml",
+        deck: "examples/nucleo-h723zg/analog-ntc-diode-pa0-pa1-system.yaml",
+        layout: Layout::H5,
+        pads: H533_LQFP64_PADS,
+        other_pad: ("PA5", "adc1", 19),
+        // The package bonds PC0 (INP10), but the descriptor declares no GPIOC.
+        refused_pad: "PC0",
     },
 ];
 
@@ -426,7 +465,7 @@ fn bench(
 }
 
 #[test]
-fn h7_u545_and_h563_boards_solve_generic_decks_and_convert_at_native_width() {
+fn h7_u545_and_h5_boards_solve_generic_decks_and_convert_at_native_width() {
     let expected_diode_v = diode_load_line_voltage();
     for board in BOARDS {
         let name = board.profile;

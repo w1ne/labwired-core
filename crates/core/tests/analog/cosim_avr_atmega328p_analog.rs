@@ -34,6 +34,11 @@
 //! The imported simavr ATmega169P profile has the 328P's extended-I/O
 //! registers and ADC0..7 on Port F. The ATtiny1634 has its own register
 //! file at 0x20..0x24 and ADC0..11 on PA3..PA7, PB0..PB3 and PC0..PC2.
+//! The ATmega16M1/64M1 keep the 328P registers with ADC0..10 spread over
+//! ports B, C, D and E.
+//! The ATmega128RFA1/RFR2 keep the 328P registers with ADC0..7 on Port F,
+//! but their converter runs from the 1.8 V AVDD regulator: the same decks run
+//! from a 1.8 V rail and convert against AVDD.
 
 use crate::common;
 use common::root;
@@ -68,6 +73,10 @@ const SIMAVR_TINY44: &str = "configs/systems/onboarding/simavr-attiny44.yaml";
 const SIMAVR_TINY84: &str = "configs/systems/onboarding/simavr-attiny84.yaml";
 const SIMAVR_MEGA169P: &str = "configs/systems/onboarding/simavr-atmega169p.yaml";
 const SIMAVR_TINY1634: &str = "configs/systems/onboarding/simavr-attiny1634.yaml";
+const SIMAVR_MEGA16M1: &str = "configs/systems/onboarding/simavr-atmega16m1.yaml";
+const SIMAVR_MEGA64M1: &str = "configs/systems/onboarding/simavr-atmega64m1.yaml";
+const SIMAVR_MEGA128RFA1: &str = "configs/systems/onboarding/simavr-atmega128rfa1.yaml";
+const SIMAVR_MEGA128RFR2: &str = "configs/systems/onboarding/simavr-atmega128rfr2.yaml";
 
 /// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
 struct AdcRegs {
@@ -112,8 +121,10 @@ struct Family {
     ntc_pad: &'static str,
     diode_pad: &'static str,
     regs: AdcRegs,
-    /// The ADMUX REFS bits that select the 5 V supply as reference.
+    /// The ADMUX REFS bits that select the analog supply as reference.
     refs_vcc: u8,
+    /// The analog supply: the decks' rail and the conversion reference.
+    supply_mv: u32,
 }
 
 /// ATmega48/88/168/328 (Microchip DS40002061): Port C, plus the two
@@ -133,6 +144,7 @@ const MEGA_X8: Family = Family {
     diode_pad: "PC1",
     regs: EXTENDED_IO_ADC,
     refs_vcc: 0x40,
+    supply_mv: 5000,
 };
 
 /// ATmega164/324/644/1284 (Microchip DS40002070, "Pin Configurations"):
@@ -152,6 +164,7 @@ const MEGA_X4: Family = Family {
     diode_pad: "PA1",
     regs: EXTENDED_IO_ADC,
     refs_vcc: 0x40,
+    supply_mv: 5000,
 };
 
 /// ATmega8 (Microchip DS2486, "Pin Configurations"): PC0..PC5 = ADC0..ADC5.
@@ -169,6 +182,7 @@ const MEGA8: Family = Family {
     diode_pad: "PC1",
     regs: CLASSIC_IO_ADC,
     refs_vcc: 0x40,
+    supply_mv: 5000,
 };
 
 /// ATmega16/32 (Microchip DS2466/DS2503, "Pin Configurations"):
@@ -179,6 +193,7 @@ const MEGA16_32: Family = Family {
     diode_pad: "PA1",
     regs: CLASSIC_IO_ADC,
     refs_vcc: 0x40,
+    supply_mv: 5000,
 };
 
 /// ATmega128 (Microchip DS2467, "Pin Configurations"): PF0..PF7 =
@@ -198,6 +213,7 @@ const MEGA128: Family = Family {
     diode_pad: "PF1",
     regs: CLASSIC_IO_ADC,
     refs_vcc: 0x40,
+    supply_mv: 5000,
 };
 
 /// ATtiny13 (DS2535) and ATtiny25/45/85 (DS2586), "Pin Configurations":
@@ -210,6 +226,7 @@ const TINY_X5: Family = Family {
     diode_pad: "PB2",
     regs: CLASSIC_IO_ADC,
     refs_vcc: 0x00,
+    supply_mv: 5000,
 };
 
 /// ATtiny24/44/84 (DS8006, "Pin Configurations"): PA0..PA7 = ADC0..ADC7,
@@ -220,6 +237,7 @@ const TINY_X4: Family = Family {
     diode_pad: "PA1",
     regs: CLASSIC_IO_ADC,
     refs_vcc: 0x00,
+    supply_mv: 5000,
 };
 
 /// ATmega169P (DS8018, "Pin Configurations"): PF0..PF7 = ADC0..ADC7, on
@@ -230,6 +248,7 @@ const MEGA169: Family = Family {
     diode_pad: "PF1",
     regs: EXTENDED_IO_ADC,
     refs_vcc: 0x40,
+    supply_mv: 5000,
 };
 
 /// ATtiny1634 (Atmel-8303H Table 19-4): ADC0..ADC4 = PA3..PA7, ADC5..ADC8 =
@@ -253,6 +272,43 @@ const TINY1634: Family = Family {
     diode_pad: "PA4",
     regs: TINY1634_ADC,
     refs_vcc: 0x00,
+    supply_mv: 5000,
+};
+
+/// ATmega128RFA1/RFR2 (Atmel-8266F, "Pin Configurations"): PF0..PF7 =
+/// ADC0..ADC7 on the 328P-layout registers. REFS = 01 is AVDD, the 1.8 V
+/// internal regulator (Table 27-10), so the decks run from a 1.8 V rail.
+const MEGA_RF: Family = Family {
+    pads: MEGA128.pads,
+    ntc_pad: "PF0",
+    diode_pad: "PF1",
+    regs: EXTENDED_IO_ADC,
+    refs_vcc: 0x40,
+    supply_mv: 1800,
+};
+
+/// ATmega16M1/64M1 (Atmel-8209F Table 22-5 and "Pin Descriptions"): ADC0 =
+/// PE2, ADC1..3 = PD4..PD6, ADC4 = PB7, ADC5 = PB2, ADC6 = PB5, ADC7 = PB6,
+/// ADC8..10 = PC4..PC6. REFS = 01 is AVcc.
+const MEGA_M1: Family = Family {
+    pads: &[
+        ("PB2", 5),
+        ("PB5", 6),
+        ("PB6", 7),
+        ("PB7", 4),
+        ("PC4", 8),
+        ("PC5", 9),
+        ("PC6", 10),
+        ("PD4", 1),
+        ("PD5", 2),
+        ("PD6", 3),
+        ("PE2", 0),
+    ],
+    ntc_pad: "PE2",
+    diode_pad: "PD4",
+    regs: EXTENDED_IO_ADC,
+    refs_vcc: 0x40,
+    supply_mv: 5000,
 };
 
 fn signal_path(pad: &str) -> String {
@@ -264,10 +320,9 @@ fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
     10_000.0 * (3950.0 * (1.0 / (temperature_c + 273.15) - 1.0 / 298.15)).exp()
 }
 
-/// Independent Shockley load line at the board's 5 V rail, including the
-/// diode's series resistance.
-fn diode_load_line_voltage() -> f64 {
-    const SUPPLY_V: f64 = 5.0;
+/// Independent Shockley load line at `supply_v`, including the diode's
+/// series resistance.
+fn diode_load_line_voltage(supply_v: f64) -> f64 {
     const LIMIT_OHMS: f64 = 1_000.0;
     const DIODE_IS_A: f64 = 2.52e-9;
     const DIODE_N: f64 = 1.752;
@@ -277,7 +332,7 @@ fn diode_load_line_voltage() -> f64 {
         |junction_v: f64| DIODE_IS_A * ((junction_v / (DIODE_N * THERMAL_V)).exp() - 1.0);
     let residual = |junction_v: f64| {
         let current = current_at_junction_voltage(junction_v);
-        (SUPPLY_V - junction_v - current * DIODE_RS_OHMS) / LIMIT_OHMS - current
+        (supply_v - junction_v - current * DIODE_RS_OHMS) / LIMIT_OHMS - current
     };
     let (mut low, mut high) = (0.0, 1.2);
     for _ in 0..100 {
@@ -300,12 +355,12 @@ fn signal_voltage(session: &CosimSession, path: &str) -> f64 {
 }
 
 /// The AVR conversion the interpreter reports: the router turns volts into
-/// `u16` millivolts by rounding, then `cpu/avr.rs` scales by 1024/AVcc with an
-/// integer divide. Replicate that order so a mismatch is real physics, not
-/// rounding.
-fn expected_adc_count(voltage_v: f64) -> u16 {
+/// `u16` millivolts by rounding, then `cpu/avr.rs` scales by 1024/reference
+/// with an integer divide. Replicate that order so a mismatch is real
+/// physics, not rounding.
+fn expected_adc_count(voltage_v: f64, reference_mv: u32) -> u16 {
     let millivolts = (voltage_v * 1000.0).round() as u32;
-    (millivolts * 1024 / 5000).min(1023) as u16
+    (millivolts * 1024 / reference_mv).min(1023) as u16
 }
 
 /// `LDI R16,<ADMUX> ; STS ADMUX,R16 ; LDI R17,0xC0 ; STS ADCSRA,R17 ;
@@ -355,7 +410,18 @@ impl Bench {
             SystemManifest::from_file(root("examples/arduino-uno-io/analog-ntc-diode-system.yaml"))
                 .expect("load generic NTC divider and diode netlists");
         profile.cosim_models = analog.cosim_models;
+        let supply = format!("{}", f64::from(family.supply_mv) / 1000.0);
         for model in &mut profile.cosim_models {
+            // Run the deck from the family's analog rail.
+            let netlist = model.config["netlist_text"].as_str().unwrap();
+            assert_eq!(netlist.matches(" dc 5.0").count(), 1, "{} rail", model.id);
+            let netlist = netlist.replace(" dc 5.0", &format!(" dc {supply}"));
+            model
+                .config
+                .insert("netlist_text".into(), netlist.as_str().into());
+            model
+                .config
+                .insert("vdd".into(), (f64::from(family.supply_mv) / 1000.0).into());
             let (probe, pad) = match model.id.as_str() {
                 "ntc_divider" => ("v_sense", family.ntc_pad),
                 "diode_load_line" => ("v_diode", family.diode_pad),
@@ -419,7 +485,6 @@ impl Bench {
 
 #[test]
 fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
-    let expected_diode_v = diode_load_line_voltage();
     let mut covered = Vec::new();
 
     for (system, first_io, family) in [
@@ -448,8 +513,14 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_TINY84, "status_led", &TINY_X4),
         (SIMAVR_MEGA169P, "status_led", &MEGA169),
         (SIMAVR_TINY1634, "status_led", &TINY1634),
+        (SIMAVR_MEGA16M1, "status_led", &MEGA_M1),
+        (SIMAVR_MEGA64M1, "status_led", &MEGA_M1),
+        (SIMAVR_MEGA128RFA1, "status_led", &MEGA_RF),
+        (SIMAVR_MEGA128RFR2, "status_led", &MEGA_RF),
     ] {
         let mut bench = Bench::new(system, first_io, family);
+        let supply_v = f64::from(family.supply_mv) / 1000.0;
+        let expected_diode_v = diode_load_line_voltage(supply_v);
         let mut cycles = 0;
         let mut samples = Vec::new();
 
@@ -467,7 +538,8 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
 
             let ntc_v = signal_voltage(&bench.session, &signal_path(family.ntc_pad));
-            let expected_ntc_v = 5.0 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
+            let expected_ntc_v =
+                supply_v * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
             assert!(
                 (ntc_v - expected_ntc_v).abs() < 1e-9,
                 "{system}: at {temperature_c} C the Beta divider should be \
@@ -483,7 +555,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             let (ntc_code, ntc_status) = bench.convert(0);
             assert_eq!(
                 ntc_code,
-                expected_adc_count(ntc_v),
+                expected_adc_count(ntc_v, family.supply_mv),
                 "{system}: firmware ADCL/ADCH on ADC0 must report the solved NTC voltage"
             );
             assert_ne!(
@@ -500,16 +572,18 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             let (diode_code, _) = bench.convert(1);
             assert_eq!(
                 diode_code,
-                expected_adc_count(diode_v),
+                expected_adc_count(diode_v, family.supply_mv),
                 "{system}: firmware ADCL/ADCH on ADC1 must report the solved diode voltage"
             );
 
             // ADC2 has no deck. The `avr_adc` model's documented undriven level
-            // is mid-rail, 2500 mV against 5 V AVcc -> 512, so a nonzero
-            // neighbour code proves the routed inputs did not bleed sideways.
+            // is 2500 mV: 512 against 5 V AVcc and full scale against the
+            // 1.8 V AVDD, so the code proves the routed inputs did not bleed
+            // sideways.
             let (floating, _) = bench.convert(2);
             assert_eq!(
-                floating, 512,
+                floating,
+                expected_adc_count(2.5, family.supply_mv),
                 "{system}: an unrouted ADC2 must keep the model's mid-rail default"
             );
 
@@ -526,7 +600,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         );
         assert_eq!(
             samples[1].2, 512,
-            "{system}: the 25 C NTC divider is exactly half scale on 5 V AVcc"
+            "{system}: the 25 C NTC divider is exactly half scale of its supply"
         );
         covered.push(system);
     }
@@ -559,6 +633,10 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_TINY84,
             SIMAVR_MEGA169P,
             SIMAVR_TINY1634,
+            SIMAVR_MEGA16M1,
+            SIMAVR_MEGA64M1,
+            SIMAVR_MEGA128RFA1,
+            SIMAVR_MEGA128RFR2,
         ],
         "every classic AVR profile on the shared converter runs the generic decks"
     );
