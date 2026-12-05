@@ -1,0 +1,35 @@
+schema_version: "1.0"
+type: inmp441
+source: "TDK InvenSense INMP441 Datasheet (DS-INMP441-00, p.9 & p.14) — 24-bit I2S MEMS microphone"
+
+metadata:
+  label: "INMP441 I2S Mic"
+  summary: "Omnidirectional MEMS microphone, 24-bit I2S digital output."
+  detail: >-
+    TDK InvenSense INMP441 on a serial-audio bus. Answers in 32-bit channel slots,
+    24-bit two's complement MSB-aligned, and drives ONLY the half of the frame its
+    L/R pin selects -- the other half reads zero, because SD tri-states there and the
+    board's 100k pulldown wins. That is the part's commonest bring-up failure and the
+    model reproduces it rather than hiding it. On EFR32 the transport is a USART in
+    I2S mode (I2SCTRL.EN); the sample stream is a deterministic synthetic tone, not
+    real audio, and its artifact says so.
+  config_keys:
+    - name: channel
+      ty: str
+      doc: >-
+        Which half of the stereo frame this mic drives: "left" (L/R tied low,
+        the default) or "right" (L/R tied high). Datasheet pin 4. A mic asked
+        for the other channel is SILENT, not absent.
+
+behavior:
+  primitive: i2s_device
+  i2s:
+    data_bits: 24
+    slot_bits: 32
+    align: msb
+    default_channel: left
+    tone_period_frames: 64
+    default_level_pct: 50.0
+    artifact_kind: i2s_microphone
+    encoding_label: twos_complement_msb_aligned
+    signal_note: "synthesised triangle test tone, not real audio"

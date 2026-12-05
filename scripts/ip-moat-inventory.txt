@@ -59,6 +59,7 @@ configs/devices/ina219.yaml
 configs/devices/ina226.yaml
 configs/devices/ina260.yaml
 configs/devices/ina3221.yaml
+configs/devices/inmp441.yaml
 configs/devices/ir_receiver_tsop38238.yaml
 configs/devices/ir_remote_nec.yaml
 configs/devices/joystick.yaml
@@ -94,6 +95,7 @@ configs/devices/pcd8544.yaml
 configs/devices/pcf8574.yaml
 configs/devices/pcf8575.yaml
 configs/devices/pmsa003i.yaml
+configs/devices/pn532.yaml
 configs/devices/potentiometer.yaml
 configs/devices/pushbutton.yaml
 configs/devices/pybadge_buttons.yaml

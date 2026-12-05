@@ -651,6 +651,14 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         &["ir_remote_nec", "ir-remote-nec"],
         include_str!("../../../configs/devices/ir_remote_nec.yaml"),
     ),
+    (
+        &["pn532"],
+        include_str!("../../../configs/devices/pn532.yaml"),
+    ),
+    (
+        &["inmp441"],
+        include_str!("../../../configs/devices/inmp441.yaml"),
+    ),
 ];
 
 /// The embedded `configs/devices/*.yaml` descriptors, keyed by `type:` string.

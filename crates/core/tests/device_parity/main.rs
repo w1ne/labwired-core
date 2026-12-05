@@ -42,6 +42,7 @@ mod mma8451q_migration_parity;
 mod mpu6050_migration_parity;
 mod pca9685_tmp102_parity;
 mod pcf8574_migration_parity;
+mod pn532_inmp441_parity;
 mod rotary_migration_parity;
 mod sensirion_migration_parity;
 mod sht30_migration_parity;
