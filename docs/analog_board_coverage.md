@@ -280,7 +280,7 @@ None.
 | Profile | Chip | Evidence |
 | --- | --- | --- |
 | `adafruit-feather-esp32-v2-bme280` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
-| `adafruit-feather-esp32-v2` | `esp32` | `crates/core/tests/analog/cosim_esp32_analog_diode.rs` |
+| `adafruit-feather-esp32-v2` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `adafruit-feather-esp32s3-4m` | `esp32s3-feather-4m` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `adafruit-feather-esp32s3-reverse-tft` | `esp32s3-feather-4m` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `adafruit-feather-rp2040-bme280` | `rp2040-feather` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
@@ -343,7 +343,7 @@ None.
 | `esp32s3-lcd-ev-board-v1-5-touch` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-oled-demo` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-zero` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
-| `esp32s3` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s2_boards_analog.rs` |
+| `esp32s3` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `feather-f405` | `stm32f405` | `crates/core/tests/analog/cosim_stm32f4_family_analog.rs` |
 | `iolink-multiport-demo` | `stm32l476` | `crates/core/tests/analog/cosim_stm32l476_analog.rs` |
 | `iolinki-g0-startup` | `stm32g0b1re` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |

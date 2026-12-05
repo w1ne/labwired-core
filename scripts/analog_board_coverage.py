@@ -152,12 +152,15 @@ def evidence() -> dict[Path, str]:
     a name-keyed map credited that uncovered board from its sibling's test.
     Example-deck directories resolve through the declared name, first manifest
     in path order winning, because a directory carries no path of its own.
+    A test that names the manifest path outranks one that only reuses that
+    board's example deck on another profile.
     """
     by_key, names = resolve_profile_keys()
     by_name: dict[str, Path] = {}
     for name, path in profiles():
         by_name.setdefault(name, path)
     by_profile: dict[Path, str] = {}
+    by_deck: dict[Path, str] = {}
     for test in sorted(TESTS.rglob("*.rs")):
         text = test.read_text(encoding="utf-8", errors="replace")
         fixtures = EXAMPLE_REF.findall(text)
@@ -181,7 +184,9 @@ def evidence() -> dict[Path, str]:
         for directory in fixtures:
             name = profile_for_example_dir(directory, names)
             if name and name in by_name:
-                by_profile.setdefault(by_name[name], rel)
+                by_deck.setdefault(by_name[name], rel)
+    for path, rel in by_deck.items():
+        by_profile.setdefault(path, rel)
     return by_profile
 
 
