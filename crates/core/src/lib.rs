@@ -1729,7 +1729,10 @@ impl<C: Cpu> Machine<C> {
         // idle (an idle DHT22 between reads). It does not coalesce timer polls:
         // that would leap a freehand `micros()` busy-loop, which is why such a
         // resident pins the bus in the first place.
-        let cycle_accurate = self.bus.requires_cycle_accurate();
+        // A tick-serviced resident observes timer edges at every grid point,
+        // so it blocks timer-poll coalescing exactly like a cycle-accurate one.
+        let cycle_accurate =
+            self.bus.requires_cycle_accurate() || self.bus.requires_resident_tick_service();
         if cycle_accurate
             && (self.bus.idle_skip_requires_cycle_accurate()
                 || self.cpu.idle_fast_forward_budget(&self.bus).is_none())

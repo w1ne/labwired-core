@@ -123,10 +123,7 @@ impl SystemBus {
     /// exact instruction that records an operation, independently of peripheral
     /// tick pacing.
     pub fn max_safe_tick_interval(&self) -> u32 {
-        if self
-            .gpio_devices
-            .iter()
-            .any(|d| d.needs_per_cycle_service())
+        if self.requires_resident_tick_service()
             || (self.has_grid_gpio_schedules() && self.resident_scheduling_disabled)
             // These off-board testers still advance in tick_peripherals_fully,
             // not by scheduler deadlines. A wider grid changes FC delivery and
@@ -221,8 +218,15 @@ impl SystemBus {
     /// for the overwhelmingly common bus that hosts no such device at all.
     #[inline]
     fn no_gpio_device_needs_service(&self) -> bool {
-        self.gpio_devices
-            .iter()
-            .all(|d| !d.needs_per_cycle_service())
+        !self.requires_resident_tick_service()
+    }
+
+    /// Whether any resident needs the ordinary tick service pass (see
+    /// [`crate::bus::BusResidentDevice::needs_tick_service`]). Such a bus keeps
+    /// the tick interval at 1 and does not coalesce idle or timer-poll time,
+    /// but it may run multi-instruction CPU batches.
+    #[inline]
+    pub(crate) fn requires_resident_tick_service(&self) -> bool {
+        self.gpio_devices.iter().any(|d| d.needs_tick_service())
     }
 }

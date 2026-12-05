@@ -177,3 +177,14 @@ fn rp2040_pull_down_does_not_command_a_bridge() {
     bus.write_u32(0xd000_0024, 1 << 4).unwrap(); // actively drive low
     assert!(bus.observed_of::<HBridge>().next().unwrap().is_commanded());
 }
+
+#[test]
+fn pad_watch_keeps_tick_service_without_the_instruction_clamp() {
+    // Timer AF edges and external drives reach the watch at each tick, so the
+    // bus keeps tick interval 1 and its tick-service walk. Only the clamp to
+    // one CPU instruction per batch is released (labwired-core#2429).
+    let bus = bridge("ra4m1", "l298n", "{IN1: P100, IN2: P101}");
+    assert!(!bus.requires_cycle_accurate());
+    assert_eq!(bus.max_safe_tick_interval(), 1);
+    assert!(!bus.per_cycle_tick_is_trivial());
+}

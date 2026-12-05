@@ -409,7 +409,7 @@ impl SystemBus {
         // effect (displays, pybadge buttons). Open-drain matrix parts (keypad)
         // stay on this walk.
         for device in &mut devices {
-            if device.needs_per_cycle_service() {
+            if device.needs_tick_service() {
                 device.service(self, now);
             }
         }

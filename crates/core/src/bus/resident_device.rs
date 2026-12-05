@@ -285,7 +285,7 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
     /// Grid-scheduled residents defer to their deadlines. Servicing them on
     /// input could drive construction defaults before the first trigger edge.
     fn can_service_on_input(&self) -> bool {
-        !self.needs_per_cycle_service() && !self.has_grid_schedules()
+        !self.needs_tick_service() && !self.has_grid_schedules()
     }
 
     /// Next effective waveform deadline, including already-due work.
@@ -347,6 +347,25 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
         true
     }
 
+    /// Whether this device needs the ordinary peripheral-tick
+    /// [`service`](Self::service) pass, even when it does not need the
+    /// machine clamped to one instruction per batch.
+    ///
+    /// The default is [`needs_per_cycle_service`](Self::needs_per_cycle_service),
+    /// so no device changes unless it opts in. A device opts in with
+    /// `needs_per_cycle_service() == false` and this `true` when its pads can
+    /// move without a store it can hook: a timer alternate function toggles a
+    /// pad at a scheduler deadline, and an external drive changes a pad
+    /// between stores. A tick at each grid point observes both, and the
+    /// device keeps the tick interval at 1, its tick-service walk and its WFI
+    /// skip block. Only the per-instruction CPU clamp
+    /// ([`SystemBus::requires_cycle_accurate`]) is released.
+    ///
+    /// [`SystemBus::requires_cycle_accurate`]: crate::bus::SystemBus
+    fn needs_tick_service(&self) -> bool {
+        self.needs_per_cycle_service()
+    }
+
     /// Whether the machine may skip an idle (WFI) window right now without
     /// this device missing anything, even though it
     /// [needs per-cycle service](Self::needs_per_cycle_service) while it works.
@@ -359,7 +378,7 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
     /// pending it must say `false`, so an in-flight waveform stays
     /// cycle-accurate.
     fn idle_skip_safe(&self) -> bool {
-        !self.needs_per_cycle_service()
+        !self.needs_tick_service()
     }
 
     /// `false` for a helper that only feeds a model the bus already lists

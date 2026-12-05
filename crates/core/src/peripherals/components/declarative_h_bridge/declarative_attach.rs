@@ -255,7 +255,13 @@ impl crate::bus::BusResidentDevice for BridgePadWatch {
             *previously_driven = driven;
         }
     }
+    // Stores are serviced by the write hook. Timer AF edges and external pad
+    // drives move a pad without a store, so the ordinary tick samples them.
+    // Neither needs the CPU clamped to one instruction per batch.
     fn needs_per_cycle_service(&self) -> bool {
+        false
+    }
+    fn needs_tick_service(&self) -> bool {
         true
     }
     fn service_on_any_peripheral_write(&self) -> bool {
