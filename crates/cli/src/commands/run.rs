@@ -1633,7 +1633,7 @@ fn run_firmware_avr(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
-    let mut cpu = labwired_core::cpu::Avr::new();
+    let mut cpu = labwired_core::cpu::Avr::for_chip_name(&chip.name);
     cpu.load_program_image(&image);
     // SPI kits stay on the parking controller; SPDR clocks via
     // SystemBus::clock_parking_spi. I²C slaves move onto the CPU TWI model.
