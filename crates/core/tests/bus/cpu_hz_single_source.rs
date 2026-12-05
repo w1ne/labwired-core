@@ -515,4 +515,211 @@ chip: "../chips/esp32.yaml"
         run(Some(240_000_000), Some(80_000_000)),
         (240_000_000, 80_000_000)
     );
+
+    // Non-default chip descriptor clock propagates through `build_arduino_elf_machine`
+    // when the manifest omits `cpu_hz:`.
+    let custom_chip_manifest: SystemManifest = serde_yaml::from_str(
+        r#"
+name: "esp32-custom-chip-clock"
+chip: "../chips/esp32.yaml"
+external_devices:
+  - id: "sonar"
+    type: "hc-sr04"
+    connection: "gpio"
+    config:
+      trig_pin: "GPIO4"
+      echo_pin: "GPIO5"
+board_io: []
+"#,
+    )
+    .expect("parse manifest");
+    let built = labwired_core::boot::esp32_arduino::build_arduino_elf_machine(
+        &labwired_core::memory::ProgramImage::new(0x4008_0000, labwired_core::Arch::XtensaLx7),
+        std::collections::HashMap::new(),
+        &custom_chip_manifest,
+        &labwired_core::boot::esp32_arduino::ArduinoElfBootOpts {
+            chip_cpu_hz: Some(160_000_000),
+            ..labwired_core::boot::esp32_arduino::ArduinoElfBootOpts::default()
+        },
+    )
+    .expect("boot arduino esp32 machine with custom chip clock");
+    let arduino_devices: Vec<&DeclarativeGpioDevice> = built
+        .machine
+        .bus
+        .gpio_devices_of::<DeclarativeGpioDevice>()
+        .collect();
+    assert_eq!(arduino_devices.len(), 1);
+    assert_eq!(
+        (built.machine.bus.cpu_hz, arduino_devices[0].cpu_hz()),
+        (160_000_000, 160_000_000),
+        "custom classic-ESP32 chip_cpu_hz must reach bus and attached external devices"
+    );
+}
+
+/// ESP32-S3 timer groups (`timg0_s3`, `timg1_s3`) must divide from the same
+/// manifest/chip core clock as SYSTIMER and `bus.cpu_hz`.
+#[test]
+fn esp32s3_timer_groups_follow_manifest_cpu_hz() {
+    use labwired_core::system::xtensa::{configure_xtensa_esp32s3, Esp32s3Opts};
+    use labwired_core::Bus;
+
+    let chip = ChipDescriptor::from_file(configs_dir().join("chips").join("esp32s3.yaml"))
+        .expect("read esp32s3 chip descriptor");
+
+    let counts_after_60_cycles = |manifest_clock: Option<u64>| -> (u32, u32) {
+        let manifest_line = manifest_clock
+            .map(|hz| format!("cpu_hz: {hz}\n"))
+            .unwrap_or_default();
+        let manifest: SystemManifest = serde_yaml::from_str(&format!(
+            "name: \"timg-clock\"\nchip: \"../chips/esp32s3.yaml\"\n{manifest_line}external_devices: []\nboard_io: []\n"
+        ))
+        .expect("parse manifest");
+
+        let mut bus = SystemBus::new();
+        let _wiring =
+            configure_xtensa_esp32s3(&mut bus, &Esp32s3Opts::for_system(&chip, &manifest));
+
+        // TIMG0 @ 0x6001_F000 and TIMG1 @ 0x6002_0000: enable T0, count up, divider = 2.
+        // cpu_per_count = divider * (cpu_clock_hz / 80 MHz):
+        //   240 MHz -> 2 * 3 = 6 CPU cycles/count -> 60 cycles = 10 counts
+        //   160 MHz -> 2 * 2 = 4 CPU cycles/count -> 60 cycles = 15 counts
+        const TIMG0_BASE: u64 = 0x6001_F000;
+        const TIMG1_BASE: u64 = 0x6002_0000;
+        let t0_config: u32 = (1 << 31) | (1 << 30) | (2 << 13);
+        bus.write_u32(TIMG0_BASE, t0_config)
+            .expect("write TIMG0 T0CONFIG");
+        bus.write_u32(TIMG1_BASE, t0_config)
+            .expect("write TIMG1 T0CONFIG");
+        for _ in 0..60 {
+            bus.tick_peripherals();
+        }
+        bus.write_u32(TIMG0_BASE + 0x0C, 1)
+            .expect("latch TIMG0 T0UPDATE");
+        bus.write_u32(TIMG1_BASE + 0x0C, 1)
+            .expect("latch TIMG1 T0UPDATE");
+        (
+            bus.read_u32(TIMG0_BASE + 0x04).expect("read TIMG0 T0LO"),
+            bus.read_u32(TIMG1_BASE + 0x04).expect("read TIMG1 T0LO"),
+        )
+    };
+
+    assert_eq!(counts_after_60_cycles(None), (10, 10));
+    assert_eq!(counts_after_60_cycles(Some(160_000_000)), (15, 15));
+}
+
+/// Reject zero, out-of-range, or post-SYSTIMER mismatched `manifest.cpu_hz`
+/// overrides on ESP32-S3 rather than silently splitting SYSTIMER from `bus.cpu_hz`,
+/// and ensure `Esp32s3Opts { cpu_clock_hz: 0, .. }` resolves consistently to the
+/// nominal 240 MHz clock for both bus and SYSTIMER.
+#[test]
+fn esp32s3_rejects_invalid_or_split_manifest_cpu_hz() {
+    use labwired_core::system::xtensa::{
+        attach_esp32_external_devices, configure_xtensa_esp32s3, Esp32s3Opts, ESP32S3_CPU_CLOCK_HZ,
+    };
+
+    let make_manifest = |cpu_hz: u64| -> SystemManifest {
+        serde_yaml::from_str(&format!(
+            r#"
+name: "esp32s3-invalid-clock"
+chip: "../chips/esp32s3.yaml"
+cpu_hz: {cpu_hz}
+external_devices: []
+board_io: []
+"#
+        ))
+        .expect("parse manifest")
+    };
+
+    // Zero opts clock resolves to nominal 240 MHz for both bus and SYSTIMER.
+    let mut zero_opts_bus = SystemBus::new();
+    let _wiring = configure_xtensa_esp32s3(
+        &mut zero_opts_bus,
+        &Esp32s3Opts {
+            cpu_clock_hz: 0,
+            ..Esp32s3Opts::default()
+        },
+    );
+    assert_eq!(zero_opts_bus.cpu_hz, u64::from(ESP32S3_CPU_CLOCK_HZ));
+    zero_opts_bus.set_current_cycle(u64::from(ESP32S3_CPU_CLOCK_HZ));
+    let systimer_us = zero_opts_bus
+        .peripherals
+        .iter()
+        .find(|p| p.name == "systimer")
+        .and_then(|p| p.dev.sim_time_us());
+    assert_eq!(systimer_us, Some(1_000_000));
+
+    // Invalid manifest overrides fail closed on S3 (zero, sub-APB, non-multiple
+    // of 80 MHz APB such as 120 MHz, and > u32::MAX).
+    for invalid_hz in [
+        0_u64,
+        8_000_000,
+        40_000_000,
+        120_000_000,
+        u64::from(u32::MAX) + 1,
+    ] {
+        let manifest = make_manifest(invalid_hz);
+        let mut bus = SystemBus::new();
+        let opts = Esp32s3Opts::default().with_manifest_cpu_hz(&manifest);
+        let _wiring = configure_xtensa_esp32s3(&mut bus, &opts);
+        let err = attach_esp32_external_devices(&mut bus, &manifest)
+            .expect_err(&format!("cpu_hz={invalid_hz} must fail closed on ESP32-S3"));
+        assert!(
+            err.to_string().contains("cpu_hz"),
+            "unexpected error for cpu_hz={invalid_hz}: {err}"
+        );
+    }
+
+    // Mismatch between pre-configured S3 SYSTIMER (240 MHz) and manifest (160 MHz) fails closed.
+    let manifest_160 = make_manifest(160_000_000);
+    let mut split_bus = SystemBus::new();
+    let _wiring = configure_xtensa_esp32s3(&mut split_bus, &Esp32s3Opts::default());
+    let err = attach_esp32_external_devices(&mut split_bus, &manifest_160)
+        .expect_err("post-SYSTIMER manifest cpu_hz mismatch must fail closed");
+    assert!(
+        err.to_string().contains("disagrees"),
+        "unexpected mismatch error: {err}"
+    );
+
+    // Unsupported non-zero chip descriptor clocks fail closed in `try_for_chip`
+    // and `try_for_system` when the manifest omits `cpu_hz`, while a legacy
+    // descriptor with `cpu_hz == 0` preserves the 240 MHz fallback.
+    let mut chip = ChipDescriptor::from_file(configs_dir().join("chips").join("esp32s3.yaml"))
+        .expect("read esp32s3 chip descriptor");
+    let no_clock_manifest: SystemManifest = serde_yaml::from_str(
+        "name: \"esp32s3-chip-clock-check\"\nchip: \"../chips/esp32s3.yaml\"\nexternal_devices: []\nboard_io: []\n",
+    )
+    .expect("parse manifest");
+
+    chip.cpu_hz = 0;
+    assert_eq!(
+        Esp32s3Opts::try_for_chip(&chip)
+            .expect("omitted chip clock falls back to 240 MHz")
+            .cpu_clock_hz,
+        ESP32S3_CPU_CLOCK_HZ
+    );
+    assert_eq!(
+        Esp32s3Opts::try_for_system(&chip, &no_clock_manifest)
+            .expect("omitted chip & manifest clock falls back to 240 MHz")
+            .cpu_clock_hz,
+        ESP32S3_CPU_CLOCK_HZ
+    );
+
+    for invalid_chip_hz in [40_000_000_u64, 120_000_000, u64::from(u32::MAX) + 1] {
+        chip.cpu_hz = invalid_chip_hz;
+        assert!(
+            Esp32s3Opts::try_for_chip(&chip).is_err(),
+            "unsupported chip cpu_hz={invalid_chip_hz} must fail closed in try_for_chip"
+        );
+        assert!(
+            Esp32s3Opts::try_for_system(&chip, &no_clock_manifest).is_err(),
+            "unsupported chip cpu_hz={invalid_chip_hz} must fail closed in try_for_system when manifest omits cpu_hz"
+        );
+        // Valid manifest override still takes precedence over an unsupported chip clock.
+        assert_eq!(
+            Esp32s3Opts::try_for_system(&chip, &manifest_160)
+                .expect("valid manifest override beats chip clock")
+                .cpu_clock_hz,
+            160_000_000
+        );
+    }
 }

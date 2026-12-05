@@ -1432,7 +1432,8 @@ impl WasmSimulator {
             ),
             // Core clock from the manifest override or chip descriptor: both the
             // SYSTIMER divider and `bus.cpu_hz` derive from this.
-            ..Esp32s3Opts::for_system(chip, manifest)
+            ..Esp32s3Opts::try_for_system(chip, manifest)
+                .map_err(|e| JsValue::from_str(&format!("{e:#}")))?
         };
         let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
         bus.attach_chip_io_levels(chip);
@@ -1573,7 +1574,8 @@ impl WasmSimulator {
             // Core clock from the manifest override or chip descriptor, same as
             // the flash-boot sibling above: both SYSTIMER and `bus.cpu_hz`
             // derive from this.
-            ..Esp32s3Opts::for_system(chip, manifest)
+            ..Esp32s3Opts::try_for_system(chip, manifest)
+                .map_err(|e| JsValue::from_str(&format!("{e:#}")))?
         };
         let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
         bus.attach_chip_io_levels(chip);
