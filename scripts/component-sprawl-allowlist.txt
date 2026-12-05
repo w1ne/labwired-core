@@ -21,7 +21,6 @@ bt201_tests.rs
 can_testers.rs
 cyw43439.rs
 cyw43439_tests.rs
-drv2605.rs
 dvp_sensor.rs
 esp32c3_esp_at.rs
 gpio_schedule.rs
@@ -47,6 +46,5 @@ supply.rs
 supply_domain.rs
 supply_domain/spi.rs
 tca9548a.rs
-tcs3200.rs
 tiol112.rs
 ydlidar.rs

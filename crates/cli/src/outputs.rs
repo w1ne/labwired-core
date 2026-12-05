@@ -593,6 +593,15 @@ pub(crate) fn write_config_error_outputs(
             ) {
                 error!("Failed to write junit.xml: {}", e);
             }
+
+            // Never leave a stale passing `run-manifest.json` from an earlier
+            // run alongside a fresh `config_error` result in a reused output dir.
+            let stale_manifest = output_dir.join("run-manifest.json");
+            if stale_manifest.exists() {
+                if let Err(e) = std::fs::remove_file(&stale_manifest) {
+                    error!("Failed to remove stale run-manifest.json: {}", e);
+                }
+            }
         }
     }
 

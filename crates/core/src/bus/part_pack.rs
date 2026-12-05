@@ -17,7 +17,8 @@
 //!
 //! What is NOT here is any new modelling. A pack names one of the irreducible
 //! primitives (`i2c_device`, `spi_device`, `analog_source`, `analog_resistance`,
-//! `gpio_device`, `onewire_device`, `part_group`) and this module routes it to the same
+//! `gpio_device`, `onewire_device`, `logic_gate`, `led_matrix`, `segment_display`,
+//! `analog_mux`, `led_strip`, `part_group`, ...) and this module routes it to the same
 //! construction the built-in parts use. A part with a genuinely new wire protocol needs a new primitive,
 //! which is a change to this crate — that boundary is real and worth being
 //! straight about.
@@ -36,7 +37,8 @@
 //!   attaches it exactly as it attaches a built-in.
 //! - **Analog source** — a source owns both its ADC connection and simulator
 //!   input channel, so it also attaches through its `PeripheralKit`.
-//! - **GPIO / pin-timing** (including `onewire_device`) — no factory at all; `from_config` hands the
+//! - **GPIO / pin-timing** (including `onewire_device`, `logic_gate`,
+//!   `led_matrix`, `segment_display` and `analog_mux`) — no factory at all; `from_config` hands the
 //!   descriptor to `attach_declarative_device`, the same call the embedded
 //!   `configs/devices/*.yaml` descriptors take.
 
@@ -144,7 +146,11 @@ fn validate_runtime_descriptor_with_packs(
         "h_bridge" => {
             crate::peripherals::components::declarative_h_bridge::validate_descriptor(pack)
         }
-        "gpio_device" | "onewire_device" => super::declarative_device::validate_descriptor(pack),
+        "gpio_device" | "onewire_device" | "logic_gate" | "led_matrix" | "segment_display"
+        | "analog_mux" => super::declarative_device::validate_descriptor(pack),
+        "led_strip" => {
+            crate::peripherals::components::declarative_led_strip::validate_descriptor(pack)
+        }
         "uart_device" => {
             crate::peripherals::components::declarative_uart::validate_descriptor(pack)
         }
@@ -157,8 +163,8 @@ fn validate_runtime_descriptor_with_packs(
         primitive => anyhow::bail!(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
              i2c_device, i2s_device, spi_device, analog_source, analog_resistance, display, \
-             gpio_device, onewire_device, uart_device, uart_transceiver, part_group, stepper, \
-             h_bridge, pwm_servo",
+             gpio_device, onewire_device, logic_gate, led_matrix, segment_display, analog_mux, \
+             led_strip, uart_device, uart_transceiver, part_group, stepper, h_bridge, pwm_servo",
             pack.r#type,
             primitive
         ),
@@ -210,6 +216,18 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
         // A transceiver gates the hosting UART from two pads; it attaches to
         // the UART the same way a stream peer does.
         "uart_transceiver" => Transport::Transceiver,
+        // A strip owns its wire (SPI frames or an NRZ data pad) and already
+        // ships as a kit, so a pack takes the built-in strip's route.
+        "led_strip" => {
+            return Ok(Some(Box::new(
+                crate::peripherals::components::DeclarativeLedStripKit::from_yaml(
+                    &serde_yaml::to_string(pack).with_context(|| {
+                        format!("part pack '{}' could not be canonicalised", pack.r#type)
+                    })?,
+                )
+                .with_context(|| format!("part pack '{}' is not a valid led_strip", pack.r#type))?,
+            )))
+        }
         _ => return Ok(None),
     };
 
@@ -306,4 +324,179 @@ pub(crate) fn i2c_device(
     // channels are addressable by the id the manifest author wrote.
     device.set_component_id(ext.id.clone());
     Ok(Some(Box::new(device)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bus::trait_def::Bus;
+
+    fn pack(body: &str) -> DeviceDescriptor {
+        DeviceDescriptor::from_yaml(&format!("schema: labwired.part/v1\n{body}")).unwrap()
+    }
+
+    const AND_GATE: &str = r#"type: "acme:and2"
+behavior:
+  primitive: logic_gate
+  logic:
+    inputs: [A, B]
+    outputs: [Y]
+    table: { Y: "A & B" }
+    tprop_ns: 8
+"#;
+
+    /// One valid and one malformed pack per GPIO-family primitive that the
+    /// pack path now admits, plus the error each malformed pack must name.
+    fn cases() -> [(&'static str, String, String, &'static str); 5] {
+        [
+            (
+                "logic_gate",
+                AND_GATE.to_string(),
+                AND_GATE.replace("A & B", "A & C"),
+                "C",
+            ),
+            (
+                "led_matrix",
+                "type: \"acme:matrix\"\nbehavior:\n  primitive: led_matrix\n  params:\n    persistence_us: { key: persistence_us, default: 20000 }\n".into(),
+                "type: \"acme:matrix\"\nbehavior:\n  primitive: led_matrix\n".into(),
+                "persistence_us",
+            ),
+            (
+                "segment_display",
+                "type: \"acme:seg\"\nbehavior:\n  primitive: segment_display\n  params:\n    persistence_us: { key: persistence_us, default: 20000 }\n    threshold_pct: { key: threshold_pct, default: 50 }\n    min_duty_pct: { key: min_duty_pct, default: 1 }\n".into(),
+                "type: \"acme:seg\"\nbehavior:\n  primitive: segment_display\n".into(),
+                "persistence_us",
+            ),
+            (
+                "analog_mux",
+                "type: \"acme:mux\"\nbehavior:\n  primitive: analog_mux\n  analog_mux: { select: [S0, S1], channels: 4 }\n".into(),
+                "type: \"acme:mux\"\nbehavior:\n  primitive: analog_mux\n  analog_mux: { select: [S0], channels: 4 }\n".into(),
+                "4",
+            ),
+            (
+                "led_strip",
+                "type: \"acme:strip\"\nbehavior:\n  primitive: led_strip\n  led_strip: { wire: nrz_gpio, artifact_format: ws2812_grb, artifact_meta: [pixels_decoded, lit_pixels, data_pin], default_pixels: 3, timing: { high_threshold_ns: 500, reset_threshold_ns: 40000, bits_per_pixel: 24 } }\n".into(),
+                "type: \"acme:strip\"\nbehavior:\n  primitive: led_strip\n  led_strip: { wire: nrz_gpio, artifact_format: ws2812_grb, artifact_meta: [pixels_decoded, lit_pixels, data_pin], default_pixels: 0, timing: { high_threshold_ns: 500, reset_threshold_ns: 40000, bits_per_pixel: 24 } }\n".into(),
+                "default_pixels",
+            ),
+        ]
+    }
+
+    #[test]
+    fn part_pack_admits_every_gpio_family_primitive() {
+        for (primitive, good, _, _) in cases() {
+            validate_runtime_descriptor(&pack(&good))
+                .unwrap_or_else(|e| panic!("valid {primitive} pack rejected: {e:#}"));
+        }
+    }
+
+    #[test]
+    fn part_pack_rejects_malformed_gpio_family_packs_with_the_primitive_error() {
+        for (primitive, _, bad, needle) in cases() {
+            let msg = format!(
+                "{:#}",
+                validate_runtime_descriptor(&pack(&bad)).unwrap_err()
+            );
+            assert!(
+                msg.contains(&format!("is not a valid {primitive}")) && msg.contains(needle),
+                "{primitive}: error must name the primitive and '{needle}', got: {msg}"
+            );
+        }
+    }
+
+    #[test]
+    fn part_pack_led_strip_builds_a_kit_and_gpio_primitives_do_not() {
+        let [gate, .., (_, strip, _, _)] = cases();
+        assert!(kit_for(&pack(&strip)).unwrap().is_some());
+        assert!(kit_for(&pack(&gate.1)).unwrap().is_none());
+    }
+
+    #[test]
+    fn part_pack_logic_gate_attaches_from_manifest_and_follows_its_truth_table() {
+        use crate::peripherals::components::declarative_logic::DeclarativeLogicDevice;
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let chip = labwired_config::ChipDescriptor::from_file(
+            root.join("../../configs/chips/stm32f103.yaml"),
+        )
+        .unwrap();
+        let gate: serde_yaml::Value =
+            serde_yaml::from_str(&format!("schema: labwired.part/v1\n{AND_GATE}")).unwrap();
+        let mut manifest = SystemManifest::from_yaml(
+            "name: pack-gate\nchip: stm32f103\nexternal_devices:\n  - id: u1\n    \
+             type: \"acme:and2\"\n    connection: gpio\n    \
+             config: { a_pin: PA0, b_pin: PA1, y_pin: PA2 }\n",
+        )
+        .unwrap();
+        manifest.parts = vec![serde_yaml::from_value(gate).unwrap()];
+        let mut bus = crate::bus::SystemBus::from_config(&chip, &manifest).unwrap();
+        assert_eq!(bus.gpio_devices_of::<DeclarativeLogicDevice>().count(), 1);
+
+        bus.write_u32(0x4002_1018, 1 << 2).unwrap(); // Enable GPIOA.
+        bus.write_u32(0x4001_0800, 0x4444_4422).unwrap(); // PA0/PA1 outputs.
+        let mut now = 0;
+        for (odr, want) in [(0b00, 0), (0b01, 0), (0b10, 0), (0b11, 1), (0b01, 0)] {
+            bus.write_u32(0x4001_080c, odr).unwrap();
+            for _ in 0..64 {
+                now += 1;
+                bus.set_current_cycle(now);
+                bus.service_gpio_devices();
+            }
+            let y = (bus.read_u32(0x4001_0808).unwrap() >> 2) & 1;
+            assert_eq!(y, want, "AND(PA0, PA1) with ODR {odr:#04b}");
+        }
+    }
+
+    #[test]
+    fn part_pack_analog_mux_rejects_self_and_cycle_and_respects_override() {
+        use crate::peripherals::components::validate_i2c_mux_topology;
+
+        let mux_pack: serde_yaml::Value = serde_yaml::from_str(
+            "schema: labwired.part/v1\ntype: \"acme:mux4\"\nbehavior:\n  primitive: analog_mux\n  analog_mux: { select: [S0, S1], channels: 4 }\n",
+        )
+        .unwrap();
+
+        // P1a: self-connected packed analog mux must be rejected.
+        let mut self_loop = SystemManifest::from_yaml(
+            "name: self-mux\nchip: stm32f103\nexternal_devices:\n  - id: m0\n    type: \"acme:mux4\"\n    connection: m0\n",
+        )
+        .unwrap();
+        self_loop.parts = vec![serde_yaml::from_value(mux_pack.clone()).unwrap()];
+        let err = validate_i2c_mux_topology(&self_loop)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("own connection"),
+            "expected self-connection error, got: {err}"
+        );
+
+        // P1b: 2-node cycle between packed analog muxes must be rejected.
+        let mut cycle = SystemManifest::from_yaml(
+            "name: cycle-mux\nchip: stm32f103\nexternal_devices:\n  - id: m0\n    type: \"acme:mux4\"\n    connection: m1\n  - id: m1\n    type: \"acme:mux4\"\n    connection: m0\n",
+        )
+        .unwrap();
+        cycle.parts = vec![serde_yaml::from_value(mux_pack).unwrap()];
+        let err = validate_i2c_mux_topology(&cycle).unwrap_err().to_string();
+        assert!(
+            err.contains("connection cycle"),
+            "expected cycle error, got: {err}"
+        );
+
+        // P2: overriding a built-in analog_mux type with logic_gate must NOT classify it as analog_mux.
+        let override_pack: serde_yaml::Value = serde_yaml::from_str(
+            "schema: labwired.part/v1\ntype: cd74hc4051\noverrides: cd74hc4051\nbehavior:\n  primitive: logic_gate\n  logic:\n    inputs: [A]\n    outputs: [Y]\n    table: { Y: \"A\" }\n",
+        )
+        .unwrap();
+        let mut overridden = SystemManifest::from_yaml(
+            "name: override-mux\nchip: stm32f103\nexternal_devices:\n  - id: u1\n    type: cd74hc4051\n    connection: gpio\n  - id: child\n    type: bme280\n    connection: u1\n",
+        )
+        .unwrap();
+        overridden.parts = vec![serde_yaml::from_value(override_pack).unwrap()];
+        let err = validate_i2c_mux_topology(&overridden)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("only an I²C bus switch"),
+            "overridden non-mux pack should fail downstream check, got: {err}"
+        );
+    }
 }

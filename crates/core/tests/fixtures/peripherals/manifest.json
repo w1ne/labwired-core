@@ -2252,7 +2252,7 @@
       "device_type": "drv2605",
       "label": "DRV2605 Haptic",
       "summary": "TI DRV2605 haptic motor driver over I2C.",
-      "detail": "Waveform library + realtime playback for ERM/LRA actuators.              Alias type `drv2605l` is accepted by the I2C factory construct path.",
+      "detail": "Waveform library + realtime playback for ERM/LRA actuators. Alias type `drv2605l` is accepted by the I2C factory construct path.",
       "transport": "i2c",
       "category": "i2c",
       "config_keys": [

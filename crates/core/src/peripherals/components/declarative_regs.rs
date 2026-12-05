@@ -853,13 +853,66 @@ impl TimerBank {
     /// several times over one advance fires once per elapsed period, in order,
     /// so a late service pass sees exactly the samples that accrued while the
     /// CPU was elsewhere.
-    /// Start (or restart) a timer by NAME, from `now`. The Tier-2 `timer:`
-    /// action goes through here, so a rule and a `start_on_write` arm the same
-    /// deadline list rather than two.
-    pub(crate) fn start_named(&mut self, name: &str, now: u64) {
+    // Start/stop any timer with an optional dynamic `after_us` delay.
+    pub(crate) fn start_named_after(&mut self, name: &str, now: u64, after_us: Option<u64>) {
         for i in 0..self.timers.len() {
             if self.timers[i].name == name {
-                self.deadlines[i] = self.interval(i).map(|us| now.saturating_add(us));
+                let delay = after_us.or_else(|| self.interval(i));
+                self.deadlines[i] = delay.map(|us| now.saturating_add(us));
+            }
+        }
+    }
+
+    pub(crate) fn next_deadline_at_or_before(&self, up_to: u64) -> Option<u64> {
+        self.deadlines
+            .iter()
+            .filter_map(|d| d.filter(|deadline| *deadline <= up_to))
+            .min()
+    }
+
+    fn pop_index(&mut self, i: usize, deadline: u64) -> (u64, String, Vec<TimingAction>) {
+        self.deadlines[i] = self.timers[i]
+            .period_us
+            .and(self.periods[i])
+            .filter(|p| *p > 0)
+            .map(|period| deadline.saturating_add(period));
+        (
+            deadline,
+            self.timers[i].name.clone(),
+            self.timers[i].on_fire.clone(),
+        )
+    }
+
+    pub(crate) fn pop_next_due(&mut self, up_to: u64) -> Option<(u64, String, Vec<TimingAction>)> {
+        let (deadline, i) = self
+            .deadlines
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| d.filter(|deadline| *deadline <= up_to).map(|d| (d, i)))
+            .min()?;
+        Some(self.pop_index(i, deadline))
+    }
+
+    pub(crate) fn reset(&mut self, now: u64) {
+        for (i, t) in self.timers.iter().enumerate() {
+            self.periods[i] = Self::declared_interval(t);
+            self.deadlines[i] = match t.start {
+                TimerStart::OnReset => self.periods[i].map(|us| now.saturating_add(us)),
+                TimerStart::Manual => None,
+            };
+        }
+    }
+
+    pub(crate) fn pop_named_due(&mut self, name: &str, up_to: u64) -> Option<Vec<TimingAction>> {
+        let i = self.timers.iter().position(|t| t.name == name)?;
+        let deadline = self.deadlines[i].filter(|&d| d <= up_to)?;
+        Some(self.pop_index(i, deadline).2)
+    }
+
+    pub(crate) fn reanchor_overdue(&mut self, now: u64) {
+        for d in self.deadlines.iter_mut() {
+            if d.is_some_and(|deadline| deadline <= now) {
+                *d = Some(now.saturating_add(1));
             }
         }
     }
@@ -1957,7 +2010,7 @@ mod period_from_tests {
             bank.due_by_timer(1_000_000).is_empty(),
             "resolving a period must not arm a manual timer"
         );
-        bank.start_named("sample", 0);
+        bank.start_named_after("sample", 0, None);
         assert_eq!(
             bank.due_by_timer(1_250).len(),
             1,

@@ -570,6 +570,8 @@ impl SystemBus {
             legacy_tick_peer_write_indices: Vec::new(),
             resident_tick_interval_override: None,
             gpio_devices: Vec::new(),
+            gpio_devices_borrowed: false,
+            physical_pad_watchers_dirty: false,
             device_pin_pads: Vec::new(),
             device_output_observers: Vec::new(),
             device_open_drain_nets: Default::default(),

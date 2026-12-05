@@ -1,0 +1,48 @@
+# ams-OSRAM TCS3200 programmable color light-to-frequency converter (DS000107).
+type: tcs3200
+
+behavior:
+  primitive: gpio_device
+  pins: { S0: s0_pin, S1: s1_pin, S2: s2_pin, S3: s3_pin, OE: oe_pin }
+  pin_config_defaults: { oe_pin: GND }
+  pin_sampling: { S0: pad_or_output, S1: pad_or_output, S2: pad_or_output, S3: pad_or_output, OE: pad_or_output }
+  outputs: [OUT]
+  output_pins: { OUT: out_pin }
+  oscillators:
+    - output: OUT
+      initial_level: true
+      enable: "pin(OE) == 0 && (pin(S0) || pin(S1))"
+      frequency_mhz: >-
+        (((pin(S0) == 0 && pin(S1) == 1) * 2)
+        + ((pin(S0) == 1 && pin(S1) == 0) * 20)
+        + ((pin(S0) == 1 && pin(S1) == 1) * 100))
+        * (765000000 + 5999 * (
+          ((pin(S2) == 0 && pin(S3) == 0) * (3 * input(red)))
+          + ((pin(S2) == 0 && pin(S3) == 1) * (3 * input(blue)))
+          + ((pin(S2) == 1 && pin(S3) == 0) * (input(red) + input(green) + input(blue)))
+          + ((pin(S2) == 1 && pin(S3) == 1) * (3 * input(green)))
+        ))
+      frequency_divisor: "765000"
+
+metadata:
+  label: "TCS3200 color sensor"
+  summary: "Programmable RGB light-to-frequency converter (S0/S1 scale, S2/S3 filter, OE)."
+  detail: >-
+    ams-OSRAM TCS3200 (DS000107): OUT is a 50 % duty square wave. S0/S1 select
+    power-down / 2 % / 20 % / 100 % scaling; S2/S3 select red / blue / clear /
+    green photodiodes; OE is an active-low output enable. Host channels red,
+    green and blue (0–255) set the target colour; (0, 0, 0) is no object.
+    Datasheet: https://look.ams-osram.com/m/664723bdb31f55db/original/TCS3200-DS000107.pdf
+  category: gpio
+  config_keys:
+    - { name: s0_pin, ty: str, doc: "MCU output wired to S0 (output frequency scaling)." }
+    - { name: s1_pin, ty: str, doc: "MCU output wired to S1 (output frequency scaling)." }
+    - { name: s2_pin, ty: str, doc: "MCU output wired to S2 (photodiode / filter select)." }
+    - { name: s3_pin, ty: str, doc: "MCU output wired to S3 (photodiode / filter select)." }
+    - { name: out_pin, ty: str, doc: "MCU input wired to OUT (50 % duty light-to-frequency square wave)." }
+    - { name: oe_pin, ty: str, doc: "Optional MCU output wired to OE (active low). Omit when OE is tied to GND." }
+    - { name: cpu_hz, ty: int, doc: "Simulated CPU clock in Hz, used to convert fo into cycle periods." }
+  inputs:
+    - { key: red, label: Red, unit: level, min: 0, max: 255, default: 0, expr_scale: 1000000 }
+    - { key: green, label: Green, unit: level, min: 0, max: 255, default: 0, expr_scale: 1000000 }
+    - { key: blue, label: Blue, unit: level, min: 0, max: 255, default: 0, expr_scale: 1000000 }

@@ -33,7 +33,6 @@ pub mod declarative_spi;
 pub mod declarative_stepper;
 pub mod declarative_transceiver;
 pub mod declarative_uart;
-pub mod drv2605;
 pub mod dvp_sensor;
 pub mod esp32c3_esp_at;
 pub mod gpio_schedule;
@@ -63,7 +62,6 @@ pub mod st7920;
 pub mod supply;
 pub mod supply_domain;
 pub mod tca9548a;
-pub mod tcs3200;
 pub mod tiol112;
 pub mod ydlidar;
 
@@ -82,7 +80,6 @@ pub use declarative_led_strip::{
 pub use declarative_logic::DeclarativeLogicDevice;
 pub use declarative_pwm_servo::{LedcServoDriver, McpwmServoDriver, Servo, ServoCal};
 pub use declarative_spi::{DeclarativeSpiKit, GenericSpiDevice};
-pub use drv2605::{Drv2605, DRV2605_ADDR};
 pub use dvp_sensor::DvpSensor;
 pub use i2c_factory::{
     build_external_i2c_device, build_i2c_device, build_i2c_tree, i2c_mux_child_ids,
