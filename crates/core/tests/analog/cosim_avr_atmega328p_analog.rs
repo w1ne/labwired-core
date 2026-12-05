@@ -59,6 +59,9 @@ const SIMAVR_TINY13: &str = "configs/systems/onboarding/simavr-attiny13.yaml";
 const SIMAVR_TINY25: &str = "configs/systems/onboarding/simavr-attiny25.yaml";
 const SIMAVR_TINY45: &str = "configs/systems/onboarding/simavr-attiny45.yaml";
 const SIMAVR_TINY85: &str = "configs/systems/onboarding/simavr-attiny85.yaml";
+const SIMAVR_TINY24: &str = "configs/systems/onboarding/simavr-attiny24.yaml";
+const SIMAVR_TINY44: &str = "configs/systems/onboarding/simavr-attiny44.yaml";
+const SIMAVR_TINY84: &str = "configs/systems/onboarding/simavr-attiny84.yaml";
 
 /// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
 struct AdcRegs {
@@ -190,6 +193,16 @@ const TINY_X5: Family = Family {
     pads: &[("PB2", 1), ("PB3", 3), ("PB4", 2), ("PB5", 0)],
     ntc_pad: "PB5",
     diode_pad: "PB2",
+    regs: CLASSIC_IO_ADC,
+    refs_vcc: 0x00,
+};
+
+/// ATtiny24/44/84 (DS8006, "Pin Configurations"): PA0..PA7 = ADC0..ADC7,
+/// the same pads as the ATmega164 family. REFS = 00 is Vcc.
+const TINY_X4: Family = Family {
+    pads: MEGA_X4.pads,
+    ntc_pad: "PA0",
+    diode_pad: "PA1",
     regs: CLASSIC_IO_ADC,
     refs_vcc: 0x00,
 };
@@ -382,6 +395,9 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_TINY25, "status_led", &TINY_X5),
         (SIMAVR_TINY45, "status_led", &TINY_X5),
         (SIMAVR_TINY85, "status_led", &TINY_X5),
+        (SIMAVR_TINY24, "status_led", &TINY_X4),
+        (SIMAVR_TINY44, "status_led", &TINY_X4),
+        (SIMAVR_TINY84, "status_led", &TINY_X4),
     ] {
         let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
@@ -488,6 +504,9 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_TINY25,
             SIMAVR_TINY45,
             SIMAVR_TINY85,
+            SIMAVR_TINY24,
+            SIMAVR_TINY44,
+            SIMAVR_TINY84,
         ],
         "every classic AVR profile on the shared converter runs the generic decks"
     );
