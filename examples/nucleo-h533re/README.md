@@ -18,7 +18,8 @@ evidence and the sensor's availability are in
 
 Connect the breakout's SCL to D15/PB6, SDA to D14/PB7, and share GND. The
 Adafruit breakout supports 3.3 V logic and includes pull-ups and level shifting.
-The profile exposes RCC, GPIOA, GPIOB, USART2, I2C1, and the five pins above.
+The profile exposes RCC, GPIOA, GPIOB, USART2, I2C1, ADC1, and the five pins
+above. ADC1 converts solved co-simulation voltages on its 10 PA/PB pads.
 Other H533 peripherals and pins remain unmodeled. The routes follow ST's
 [MB1814 C-02 schematic](https://www.st.com/resource/en/schematic_pack/mb1814-h533re-c02-schematic.pdf)
 and [STM32H533RE datasheet](https://www.st.com/resource/en/datasheet/stm32h533re.pdf).
