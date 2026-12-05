@@ -299,8 +299,8 @@ fn weact_bluepill_ch32v203_ntc_and_diode_reach_12_bit_adc1() {
 
 /// The CH32V307V-EVT-R1 runs the same decks through the same `stm32f1` ADC1
 /// as the V203: only its chip descriptor gained the ADC blocks and the
-/// sixteen-pad map. Channel 15 (PC5, the top external input) is the undriven
-/// slot, so the conversion also proves the map's high end is a real channel.
+/// sixteen-pad map. The decks prove PA2/PA1 routing by conversion; the other
+/// fourteen pads are checked against the datasheet table statically.
 #[test]
 fn ch32v307v_evt_r1_ntc_and_diode_reach_12_bit_adc1() {
     let system_path = root("configs/systems/ch32v307v-evt-r1.yaml");
@@ -315,10 +315,18 @@ fn ch32v307v_evt_r1_ntc_and_diode_reach_12_bit_adc1() {
     let chip = ChipDescriptor::from_file(system_path.parent().unwrap().join(&profile.chip))
         .expect("load CH32V307VCT6 descriptor");
     // CH32V307DS0 V3.9 pin table: ADC_IN8/IN9 on PB0/PB1, IN10..IN15 on PC0..PC5.
-    for (pad, channel) in [("PA0", 0), ("PB1", 9), ("PC0", 10), ("PC5", 15)] {
-        assert_eq!(chip.analog_pins[pad].peripheral, "adc1", "{pad}");
-        assert_eq!(chip.analog_pins[pad].channel, channel, "{pad}");
+    let pads = [
+        "PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0", "PB1", "PC0", "PC1", "PC2",
+        "PC3", "PC4", "PC5",
+    ];
+    for (channel, pad) in pads.iter().enumerate() {
+        assert_eq!(chip.analog_pins[*pad].peripheral, "adc1", "{pad}");
+        assert_eq!(
+            usize::from(chip.analog_pins[*pad].channel),
+            channel,
+            "{pad}"
+        );
     }
-    assert_eq!(chip.analog_pins.len(), 16);
+    assert_eq!(chip.analog_pins.len(), pads.len());
     run_board("configs/systems/ch32v307v-evt-r1.yaml", 2, 15, 12);
 }
