@@ -13,7 +13,8 @@ Authoritative sources used by this example (retrieved 2026-10-29):
 The chip descriptor (`configs/chips/stm32l552.yaml`) carries the same values
 transcribed with its own citations; this package does not restate them.
 
-Open item: the L5 non-secure FLASH controller, EXTI, ADC, FDCAN and USB are
-out of scope for this L1 slice and declared stubs in the descriptor.
+Open item: the L5 non-secure FLASH controller, EXTI, FDCAN and USB are
+out of scope for this L1 slice and declared stubs in the descriptor. ADC1 is
+modelled (generic `adc`, `stm32l4` profile) but no firmware exercises it.
 TrustZone/SAU/GTZC and MPU/PMSAv8 enforcement are engine gaps, not board
 documentation gaps.
