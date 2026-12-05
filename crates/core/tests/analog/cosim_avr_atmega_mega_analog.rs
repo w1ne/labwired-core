@@ -405,6 +405,22 @@ fn mega64_ntc_and_diode_netlists_reach_pf0_pf1_adc_end_to_end() {
     }
 }
 
+/// The imported simavr ATmega1281 profile has its own descriptor with an
+/// `analog_pins:` block for Port F. The diode sits on PF6 (ADC6) so the
+/// conversion does not depend on the two lowest mux codes alone.
+#[test]
+fn simavr_atmega1281_ntc_and_diode_reach_adc0_and_adc6_end_to_end() {
+    assert_decks_reach_the_adc(&MegaProfile {
+        system: "configs/systems/onboarding/simavr-atmega1281.yaml",
+        deck: MEGA64_DECK_1281,
+        first_io: "status_led",
+        pads: &PORT_F_PADS,
+        ntc: ("PF0", 0),
+        diode: ("PF6", 6),
+        idle: 2,
+    });
+}
+
 /// The imported simavr ATmega2560 profile: the NTC lands on PF1 (ADC1) and the
 /// diode on PK2 (ADC10). ADC10 and ADC2 share MUX4:0 = 2 and differ only in
 /// `ADCSRB.MUX5`, so the idle ADC2 reading proves the conversion honours MUX5
