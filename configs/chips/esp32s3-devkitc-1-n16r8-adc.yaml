@@ -34,3 +34,9 @@ peripherals:
     type: "esp32s3_sens"
     base_address: 0x60008800
     size: "1KB"
+
+# The one ADC pad this narrow profile publishes: GPIO4 is ADC1_CH3 (ESP32-S3
+# datasheet, pin table). Consumed by co-simulation
+# `board.analog.gpio4_volts`; every other pad is refused.
+analog_pins:
+  GPIO4: { peripheral: "sens_s3", channel: 3 }

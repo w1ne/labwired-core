@@ -20,6 +20,9 @@
 //! digital APB_SARADC controller, which shares the physical ADC1 pad bank.
 //! Each profile is asserted separately, so an uncovered board cannot hide
 //! behind a sibling that happens to be wired correctly.
+//!
+//! The narrow `esp32-s3-devkitc-1-n16r8-adc` profile loads its own descriptor,
+//! which bonds GPIO4 only; it runs the NTC netlist of the same deck alone.
 
 use crate::common;
 use common::root;
@@ -328,5 +331,85 @@ fn esp32s3_router_refuses_a_deck_route_to_an_adc2_pad() {
             pad: "gpio11".to_string(),
         }],
         "GPIO11 is ADC2_CH0 on silicon but not on the board's ADC1 map"
+    );
+}
+
+/// The narrow N16R8 ADC profile declares only GPIO4 (ADC1_CH3) and no
+/// APB_SARADC, so it runs the NTC netlist of the shared deck alone. The diode
+/// netlist publishes GPIO5, which this descriptor does not bond: the pad map
+/// must refuse it instead of seeding a neighbouring channel.
+#[test]
+fn narrow_n16r8_adc_profile_converts_the_ntc_divider_on_its_single_pad() {
+    const SYSTEM: &str = "configs/systems/esp32-s3-devkitc-1-n16r8-adc.yaml";
+    let (mut profile, chip) = load(SYSTEM);
+    profile
+        .cosim_models
+        .retain(|model| model.id == "ntc_divider");
+    assert_eq!(profile.cosim_models.len(), 1, "the NTC netlist is kept");
+    assert_eq!(
+        chip.analog_pins.len(),
+        1,
+        "the narrow descriptor publishes exactly one ADC pad"
+    );
+    assert_eq!(
+        (
+            chip.analog_pins["GPIO4"].peripheral.as_str(),
+            chip.analog_pins["GPIO4"].channel
+        ),
+        ("sens_s3", 3),
+        "GPIO4 is ADC1 channel 3 on the datasheet"
+    );
+
+    let mut bus = SystemBus::from_config(&chip, &profile).expect("build the narrow S3 bus");
+    let mut session = CosimSession::new(&profile.cosim_models, Path::new("."), &bus)
+        .expect("build analog co-simulation")
+        .expect("fixture carries the NTC divider");
+    assert_eq!(session.binding_errors(), &[] as &[RoutingError]);
+
+    let mut cycles = 0;
+    let mut codes = Vec::new();
+    for temperature_c in [-20.0_f64, 25.0, 85.0] {
+        session
+            .set_signal_number("ui.ntc.temperature_c", temperature_c)
+            .expect("set generic NTC temperature");
+        cycles += session.cycles_until_boundary(cycles);
+        let (steps, errors) = session
+            .advance_to(cycles, &mut bus)
+            .expect("solve the NTC divider");
+        assert_eq!(steps.len(), 1, "one netlist crosses the boundary");
+        assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
+
+        let ntc_v = signal_voltage(&session, "board.analog.gpio4_volts");
+        let expected_ntc_v = SUPPLY_V * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
+        assert!(
+            (ntc_v - expected_ntc_v).abs() < 1e-9,
+            "at {temperature_c} C the Beta divider on GPIO4 should be {expected_ntc_v} V, got {ntc_v} V"
+        );
+        let code = sample_sens_sar1(&mut bus, 3);
+        assert_eq!(
+            code,
+            expected_adc_count(ntc_v),
+            "SENS ADC1 channel 3 (GPIO4) must report the solved NTC voltage"
+        );
+        codes.push(code);
+    }
+    assert!(
+        codes[2] > codes[1] && codes[1] > codes[0],
+        "ADC counts track the solved temperature-dependent voltage: {codes:?}"
+    );
+    assert_eq!(
+        codes[1],
+        u32::from(esp32s3_adc1_mv_to_raw(1_650, 3)),
+        "the 25 C NTC divider is the 1650 mV ATTEN3 code"
+    );
+
+    assert!(
+        !bus.set_analog_pad_mv("GPIO5", 1_650),
+        "GPIO5 is not bonded on the narrow profile"
+    );
+    assert_eq!(
+        sample_sens_sar1(&mut bus, 4),
+        SENS_UNSET_SAMPLE,
+        "ADC1 channel 4 keeps the unset placeholder"
     );
 }
