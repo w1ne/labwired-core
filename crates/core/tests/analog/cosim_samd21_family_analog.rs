@@ -221,7 +221,7 @@ fn bench_on_pads(
         *output = format!("board.analog.{to}_volts");
     }
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
-    let chip = ChipDescriptor::from_file(&chip_path).expect("load the ATSAMD21G18A descriptor");
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load the SAMD21 descriptor");
 
     // The descriptor map must be exactly the CMSIS `PIN_PxyyB_ADC_AINn` table
     // the converter converts against (`SAMD21G18A_AIN_PADS`), so a typo cannot
@@ -480,6 +480,15 @@ fn nano_33_iot_header_a0_a1_a2_convert_the_generic_decks() {
             "the divider on A2 should be {expected_divider_v} V, got {divider_v} V"
         );
 
+        // PA2 and PB2 share bit 2. With only PA2 muxed to the ADC, AIN10
+        // must convert 0: the model must read group B's mux for PB2.
+        if ntc_codes.is_empty() {
+            assert_eq!(
+                samd21_adc_read(&mut machine, PORT_A, 2, 10),
+                0,
+                "AIN10 must not convert while only PA2 is muxed to the ADC"
+            );
+        }
         let ntc_code = samd21_adc_read(&mut machine, PORT_A, 2, 0);
         assert_eq!(
             ntc_code,
@@ -496,8 +505,7 @@ fn nano_33_iot_header_a0_a1_a2_convert_the_generic_decks() {
             expected_code(divider_v),
             "RESULT for AIN19 (A2) must report the solved divider voltage"
         );
-        // The decks left PA4 and PA6. Both pads are muxed to the ADC, so a
-        // zero code proves the route follows the manifest, not the deck file.
+        // The decks left PA4 and PA6: no route drives AIN4 or AIN6.
         assert_eq!(samd21_adc_read(&mut machine, PORT_A, 4, 4), 0);
         assert_eq!(samd21_adc_read(&mut machine, PORT_A, 6, 6), 0);
         ntc_codes.push(ntc_code);

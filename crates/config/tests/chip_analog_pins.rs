@@ -419,10 +419,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             // SAM D pads are `PA<n>` / `PB<n>`; one LabWired port is one PORT
             // GROUP, not one package bank. The `atsamd21g18a` family declares
             // the groups as `gpio_a` / `gpio_b`; the SAMD51 descriptors and
-            // the Nano 33 IoT `atsamd21` one as `porta` / `portb`. The AINn input number is checked against the ATDF/CMSIS
-            // table by the core's end-to-end tests; here the label, the owning
-            // port and the AIN window (20 on the D21, 16 per D51 ADC) are
-            // structural.
+            // the Nano 33 IoT `atsamd21` one as `porta` / `portb`. The AINn
+            // input number is checked against the ATDF/CMSIS table by the
+            // core's end-to-end tests; here the label, the owning port and
+            // the AIN window (20 on the D21, 16 per D51 ADC) are structural.
             let ain_count = if samd51 { 16 } else { 20 };
             if u64::from(*channel) >= ain_count {
                 problems.push(format!(

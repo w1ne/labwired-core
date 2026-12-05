@@ -38,6 +38,9 @@ INTVCC1).
 No silicon diff (no Nano 33 IoT has been benched against an SWD oracle), and
 no executing-fidelity differential of its own. Clock gating is a register
 bank, so firmware that forgets `APBCMASK` works here and fails on hardware.
+The ADC is the exception: it checks `APBCMASK` bit 16, and `sam_pm` resets the
+register to 0 (silicon resets it with the ADC bit set), so firmware must set
+the bit as the Arduino core does.
 SERCOM SPI/I²C modes, EIC, USB, TCC/TC and DMAC are unmodelled. The ADC has
 no averaging, freerun, scan, window, external reference or differential mode.
 
