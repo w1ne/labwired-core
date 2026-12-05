@@ -988,12 +988,40 @@ pub(crate) fn run_firmware(
         }
     };
 
+    // Parse `--system` before configuring the bus so a manifest-level `cpu_hz:`
+    // override propagates into both `Esp32s3Opts` (SYSTIMER) and `bus.cpu_hz`.
+    let parsed_system: Option<(&std::path::PathBuf, labwired_config::SystemManifest)> =
+        if let Some(sys_path) = &args.system {
+            let mut manifest = match labwired_config::SystemManifest::from_file(sys_path) {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
+                    return ExitCode::from(EXIT_CONFIG_ERROR);
+                }
+            };
+            if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
+                eprintln!("error: invalid plugin part packs: {e:#}");
+                return ExitCode::from(EXIT_CONFIG_ERROR);
+            }
+            Some((sys_path, manifest))
+        } else {
+            None
+        };
+
     // Wire the bus + CPU.
     let mut bus = SystemBus::new();
     // One read of the descriptor for every property this path takes from it.
     let chip_desc = labwired_config::ChipDescriptor::from_file(args.chip_path()).ok();
     // `--rom-boot` runs the real ROM from reset, which programs the flash MMU;
     // select the MMU XIP model for it. Fast-boot uses identity per-window XIP.
+    let base_opts = chip_desc
+        .as_ref()
+        .map(Esp32s3Opts::for_chip)
+        .unwrap_or_default();
+    let base_opts = match parsed_system.as_ref() {
+        Some((_, manifest)) => base_opts.with_manifest_cpu_hz(manifest),
+        None => base_opts,
+    };
     let opts = Esp32s3Opts {
         real_reset_boot: args.rom_boot,
         // Size the flash backing from the chip descriptor, not the 4 MiB
@@ -1004,14 +1032,10 @@ pub(crate) fn run_firmware(
         flash_size: chip_desc
             .as_ref()
             .map(|c| c.flash.size as u32)
-            .unwrap_or(Esp32s3Opts::default().flash_size),
-        // Same rule for the core clock: the YAML's `cpu_hz` is the one home,
-        // so the SYSTIMER divides the cycle stream by what this part actually
-        // runs at (`Esp32s3Opts::for_chip`).
-        ..chip_desc
-            .as_ref()
-            .map(Esp32s3Opts::for_chip)
-            .unwrap_or_default()
+            .unwrap_or(base_opts.flash_size),
+        // Same rule for the core clock: `manifest.cpu_hz` → `chip.cpu_hz` is
+        // the one home, clocking both SYSTIMER and `bus.cpu_hz`.
+        ..base_opts
     };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     if let Some(chip) = chip_desc.as_ref() {
@@ -1043,20 +1067,9 @@ pub(crate) fn run_firmware(
     // builds the peripheral bank in Rust and never runs `from_config`'s
     // peripheral loop, so the external devices are attached here through the
     // same canonical resolver every other family uses.
-    if let Some(sys_path) = &args.system {
-        let mut manifest = match labwired_config::SystemManifest::from_file(sys_path) {
-            Ok(m) => m,
-            Err(e) => {
-                eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
-                return ExitCode::from(EXIT_CONFIG_ERROR);
-            }
-        };
-        if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
-            eprintln!("error: invalid plugin part packs: {e:#}");
-            return ExitCode::from(EXIT_CONFIG_ERROR);
-        }
+    if let Some((sys_path, manifest)) = parsed_system.as_ref() {
         if let Err(e) =
-            labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, &manifest)
+            labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, manifest)
         {
             eprintln!("error: cannot attach external devices from {sys_path:?}: {e:#}");
             return ExitCode::from(EXIT_CONFIG_ERROR);
