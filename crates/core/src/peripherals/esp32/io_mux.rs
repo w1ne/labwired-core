@@ -146,6 +146,10 @@ impl Peripheral for Esp32IoMux {
         false
     }
 
+    fn has_zero_tick_cycle_cost(&self) -> bool {
+        true
+    }
+
     fn read(&self, offset: u64) -> SimResult<u8> {
         let word = self.read_word(offset & !3);
         Ok(((word >> ((offset & 3) * 8)) & 0xFF) as u8)
