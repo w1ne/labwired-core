@@ -281,6 +281,26 @@ require_block_literal "$python_arm64_smoke_block" 'assert platform.machine() == 
 require_block_literal "$python_arm64_smoke_block" 'with labwired.Sim(sys.argv[1], chip="ci-fixture-cortex-m3-uart1") as sim:' 'ARM64 wheel smoke boots the packaged simulator'
 require_block_literal "$python_arm64_smoke_block" 'assert sim.expect("OK", timeout="1ms").text == "OK"' 'ARM64 wheel smoke requires the firmware UART result'
 
+# A release tag that is not the workspace version (for example the GitHub
+# Action's own vX.Y.Z tag) must stop before the cross-platform wheel matrix,
+# not in the publish job after every wheel has been built.
+python_release_job_block() {
+  awk -v job="$1" '
+    $0 == "  " job ":" { inside = 1; next }
+    inside && $0 ~ /^  [[:alnum:]_-]+:$/ { exit }
+    inside { print }
+  ' "$python_release_workflow"
+}
+python_verify_tag_block=$(python_release_job_block verify-tag)
+if [[ -z "$python_verify_tag_block" ]]; then
+  fail 'Python release declares the verify-tag job'
+fi
+require_block_literal "$python_verify_tag_block" '/^\[workspace\.package\]$/ { package_section = 1; next }' 'Python release tag gate reads the workspace version from Cargo.toml'
+require_block_literal "$python_verify_tag_block" '[[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]' 'Python release tag gate fires only for a tag that disagrees with the workspace version'
+require_block_absent_literal "$python_verify_tag_block" 'needs:' 'Python release tag gate runs first, without waiting for another job'
+require_block_literal "$(python_release_job_block wheels)" '    needs: verify-tag' 'Python wheel matrix waits for the release tag gate'
+require_block_literal "$(python_release_job_block sdist)" '    needs: verify-tag' 'Python sdist build waits for the release tag gate'
+
 # macOS 14 GitHub Actions runners retired on 2026-11-02. A queued release
 # matrix leg using that label is rejected before any build step starts.
 require_absent_literal "$python_release_workflow" 'runner: macos-13' 'Python release does not request retired macOS 13 runners'
