@@ -791,9 +791,10 @@ impl Waveform {
     /// to either side, which at a step would pick the value one solver step
     /// early or late. The sum's error grows with the clock, not with the
     /// table time, so the slack is relative to the clock. A long run would
-    /// let that swallow a short table, so the slack also stays far below the
-    /// shortest segment, and with it below any solver step that resolves the
-    /// table.
+    /// let that swallow a short table, so the slack also stays at most 1e-3
+    /// of the shortest segment. A solver step finer than the slack, which
+    /// takes a run of more than 1e9 such steps, can still see the step one
+    /// solver step late.
     fn pwl_slack(clock: f64, points: &[(f64, f64)]) -> f64 {
         let shortest = points
             .windows(2)
@@ -887,9 +888,12 @@ impl Waveform {
         // The table has a step at each repeat when its value at the last
         // time is another one than it repeats from. That value is the first
         // one given for the last time, so a table that steps at its last
-        // point counts. A time on that step is still the end of the span.
+        // point counts. When the repeat point is itself a step, the span
+        // resumes at the last value given for it. A time on that step is
+        // still the end of the span.
         let held = points[points.partition_point(|&(time, _)| time < end)].1;
-        let steps = repeat_from.is_some_and(|index| points[index].1 != held);
+        let resumed = points[points.partition_point(|&(time, _)| time <= start) - 1].1;
+        let steps = repeat_from.is_some_and(|index| points[index].1 != held) || resumed != held;
         if steps && phase <= slack {
             return (cycles - 1.0, end);
         }

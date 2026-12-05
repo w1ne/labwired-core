@@ -1272,6 +1272,33 @@ C1 out 0 100n $ dollar comment
         }
         assert!((wave(1).at(2000.0 + 0.5e-6) - 0.5).abs() < 1e-3);
         assert!((wave(1).at(2000.0 + 0.01e-6) - 0.01).abs() < 1e-3);
+        // `r=` names a step time: each repeat resumes at the later value,
+        // and the jump from the last value is a corner.
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 1m 0 1m 5 2m 0) r=1m\n\
+             V2 b 0 PWL(0 0 1m 4 1m 0 2m 4 3m 0) r=1m\n",
+        )
+        .expect("a repeated PWL time parses");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+        for repeat in [2e-3, 3e-3, 0.2] {
+            assert!(wave(0).at(repeat - 1e-15).abs() < 1e-9);
+            assert_eq!(wave(0).at(repeat + 1e-15), 0.0);
+            assert!(wave(0).has_corner_between(repeat + 1e-15, repeat + 0.5e-6));
+            assert!((wave(0).at(repeat + 0.5e-6) - 5.0).abs() < 1e-2);
+        }
+        assert!((wave(1).at(3.5e-3) - 2.0).abs() < 1e-9);
+        assert_eq!(wave(1).at(5e-3 + 1e-15), 0.0);
+        assert!((wave(1).at(5e-3 + 0.5e-6) - 2e-3).abs() < 1e-9);
+        // A clock a little early at a step on a sloped approach reads the
+        // slope, not the jump, and the jump is still ahead of it.
+        let sloped = Waveform::Pwl(vec![(0.0, 0.0), (1e-3, 1.0), (1e-3, 5.0), (2e-3, 5.0)]);
+        for early in [f64::from_bits(1e-3_f64.to_bits() - 3), 1e-3 - 1e-13] {
+            assert!(early < 1e-3);
+            assert_eq!(sloped.at(early), 1.0);
+            assert!(sloped.has_corner_between(early, early + 0.1e-6));
+            assert_eq!(sloped.at(early + 0.1e-6), 5.0);
+        }
+        assert!((sloped.at(1e-3 - 0.1e-6) - 0.9999).abs() < 1e-9);
         let flat = Waveform::Pwl(vec![(0.0, 2.0), (1e-3, 2.0), (1e-3, 2.0)]);
         assert!(
             !flat.has_corner_between(0.9e-3, 1.1e-3),
