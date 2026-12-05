@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Ten more STM32 profiles solve the generic NTC divider and Shockley diode
+//! Twelve more STM32 profiles solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile            | Chip        | Converter layout | PA0 / PA1    |
@@ -18,6 +18,11 @@
 //! | `stm32f042`        | STM32F042C6 | F0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32l071`        | STM32L071VZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32l072`        | STM32L072VZ | L0 (`CHSELR`)    | IN0 / IN1    |
+//! | `nucleo-l552ze-q`  | STM32L552ZE | L4 (`SQR1`)      | IN5 / IN6    |
+//!
+//! The L552 has no deck of its own: it reuses the NUCLEO-L476RG deck, because
+//! the circuit and the PA0/PA1 endpoints are identical. Its descriptor is the
+//! LQFP144 SMPS ("Q") package, which has no ADC input on PC4/PC5.
 //!
 //! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071` and
 //! `stm32l072` are imported Renode platforms under
@@ -30,7 +35,7 @@
 //! so each descriptor map is compared against the ST table transcribed here:
 //! a map copied from another family fails that comparison.
 //!
-//! The conversion uses each model's register map: the WB55 and G4 select
+//! The conversion uses each model's register map: the WB55, G4 and L552 select
 //! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L0 and F072 set a `CHSELR`
 //! bit behind `RCC_APB2ENR` bit 9. The F072 has no ADC regulator, so its
 //! sequence never writes `ADVREGEN`: `ADEN` alone must raise `ADRDY`. It is
@@ -361,6 +366,40 @@ const BOARDS: &[Board] = &[
         pads: F072_PADS,
         other_pad: ("PC3", 13),
         refused_pad: "PA8",
+    },
+    Board {
+        profile: "nucleo-l552ze-q",
+        system: "configs/systems/nucleo-l552ze-q.yaml",
+        deck: "examples/nucleo-l476rg/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
+        adc_base: 0x4202_8000,
+        // RM0438 / CMSIS stm32l552xx.h: RCC at 0x4002_1000, AHB2ENR at 0x4C,
+        // ADCEN bit 13.
+        rcc_enr: 0x4002_1000 + 0x4C,
+        rcc_adcen: 1 << 13,
+        select: Select::Sqr1,
+        regulator: true,
+        // Zephyr hal_stm32 `stm32l552z(c-e)txq-pinctrl.dtsi`.
+        pads: &[
+            ("PC0", 1),
+            ("PC1", 2),
+            ("PC2", 3),
+            ("PC3", 4),
+            ("PA0", 5),
+            ("PA1", 6),
+            ("PA2", 7),
+            ("PA3", 8),
+            ("PA4", 9),
+            ("PA5", 10),
+            ("PA6", 11),
+            ("PA7", 12),
+            ("PB0", 15),
+            ("PB1", 16),
+        ],
+        // PA3 is the board's Arduino A0.
+        other_pad: ("PA3", 8),
+        // PC4 is ADC1_IN13 on the non-SMPS package only.
+        refused_pad: "PC4",
     },
 ];
 
