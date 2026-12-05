@@ -2,7 +2,8 @@
 #
 # This is a deliberately narrow fast-boot profile: one LX7 CPU, the S2's
 # internal DRAM/IRAM alias, UART0 TX, GPIO data/enable and output-matrix
-# selection for the DevKitC-1's addressable RGB LED, plus the S2 RMT TX engine.
+# selection for the DevKitC-1's addressable RGB LED, the S2 RMT TX engine, and
+# the RTC SENS SAR ADC1 one-shot path.
 # The mask ROM, flash cache/MMU, IO_MUX, Wi-Fi, USB OTG, PSRAM and the remaining
 # S2 peripherals are not modelled by this descriptor.
 #
@@ -45,6 +46,22 @@ pins:
     bit: 44
     functions: [{ type: uart, peripheral: "uart0", role: rx }]
 
+# ESP32-S2 datasheet, pin overview: ADC1_CH0..CH9 are GPIO1..GPIO10, the same
+# assignment as ESP-IDF components/soc/esp32s2/include/soc/adc_channel.h. The
+# map is ADC1-only: the SENS model's SAR2 one-shot returns a fixed
+# placeholder, so GPIO11..GPIO20 (ADC2_CH0..CH9) are not board analog pads.
+analog_pins:
+  GPIO1: { peripheral: "sens", channel: 0 }
+  GPIO2: { peripheral: "sens", channel: 1 }
+  GPIO3: { peripheral: "sens", channel: 2 }
+  GPIO4: { peripheral: "sens", channel: 3 }
+  GPIO5: { peripheral: "sens", channel: 4 }
+  GPIO6: { peripheral: "sens", channel: 5 }
+  GPIO7: { peripheral: "sens", channel: 6 }
+  GPIO8: { peripheral: "sens", channel: 7 }
+  GPIO9: { peripheral: "sens", channel: 8 }
+  GPIO10: { peripheral: "sens", channel: 9 }
+
 peripherals:
   # ESP32-S2 UART0 TX FIFO is UART_FIFO (offset 0) at DR_REG_UART_BASE.
   # The narrow smoke writes the FIFO directly; it does not claim baud-rate,
@@ -73,3 +90,11 @@ peripherals:
     base_address: 0x3F416000
     size: "2KB" # RMTMEM occupies +0x400..+0x7FF on the S2.
     irq: 50 # ETS_RMT_INTR_SOURCE
+  # RTC SENS SAR controller (esp-idf S2 reg_base.h DR_REG_SENS_BASE
+  # 0x3F40_8800). ADC1 one-shot: SAR1_EN_PAD, MEAS1_START_SAR, MEAS1_DONE_SAR
+  # and the 13-bit MEAS1_DATA_SAR. Touch, DAC, TSENS and ULP are register-file
+  # only.
+  - id: "sens"
+    type: "esp32s2_sens"
+    base_address: 0x3F408800
+    size: "1KB"

@@ -30,6 +30,9 @@
 //! file at 0x24..0x27, so the firmware sequence stores to those addresses.
 //! The ATmega8 bonds ADC0..5 on Port C, the ATmega16/32 ADC0..7 on Port A and
 //! the 64-pin ATmega128 ADC0..7 on Port F.
+//!
+//! The imported simavr ATmega169P profile has the 328P's extended-I/O
+//! registers and ADC0..7 on Port F.
 
 use crate::common;
 use common::root;
@@ -62,6 +65,7 @@ const SIMAVR_TINY85: &str = "configs/systems/onboarding/simavr-attiny85.yaml";
 const SIMAVR_TINY24: &str = "configs/systems/onboarding/simavr-attiny24.yaml";
 const SIMAVR_TINY44: &str = "configs/systems/onboarding/simavr-attiny44.yaml";
 const SIMAVR_TINY84: &str = "configs/systems/onboarding/simavr-attiny84.yaml";
+const SIMAVR_MEGA169P: &str = "configs/systems/onboarding/simavr-atmega169p.yaml";
 
 /// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
 struct AdcRegs {
@@ -205,6 +209,16 @@ const TINY_X4: Family = Family {
     diode_pad: "PA1",
     regs: CLASSIC_IO_ADC,
     refs_vcc: 0x00,
+};
+
+/// ATmega169P (DS8018, "Pin Configurations"): PF0..PF7 = ADC0..ADC7, on
+/// the 328P-layout extended I/O registers.
+const MEGA169: Family = Family {
+    pads: MEGA128.pads,
+    ntc_pad: "PF0",
+    diode_pad: "PF1",
+    regs: EXTENDED_IO_ADC,
+    refs_vcc: 0x40,
 };
 
 fn signal_path(pad: &str) -> String {
@@ -398,6 +412,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_TINY24, "status_led", &TINY_X4),
         (SIMAVR_TINY44, "status_led", &TINY_X4),
         (SIMAVR_TINY84, "status_led", &TINY_X4),
+        (SIMAVR_MEGA169P, "status_led", &MEGA169),
     ] {
         let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
@@ -507,6 +522,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_TINY24,
             SIMAVR_TINY44,
             SIMAVR_TINY84,
+            SIMAVR_MEGA169P,
         ],
         "every classic AVR profile on the shared converter runs the generic decks"
     );

@@ -419,7 +419,6 @@ impl AvrModel {
             | AvrModel::Atmega164
             | AvrModel::Atmega324
             | AvrModel::Atmega644
-            | AvrModel::Atmega169
             | AvrModel::Atmega16m1
             | AvrModel::Atmega64m1
             | AvrModel::Atmega128rfa1
@@ -427,8 +426,9 @@ impl AvrModel {
             | AvrModel::At90usb162 => AVR_ADC_INPUT_BASE,
             // The 32U4's PINF (0x2F) mirror sits where the 328P window starts,
             // the classic megas keep PIND..PINA at 0x30..0x3B, the
-            // ATtiny13/25/45/85 keep PINB at 0x36 and the ATtiny24/44/84
-            // PINB/PINA at 0x36/0x39.
+            // ATtiny13/25/45/85 keep PINB at 0x36, the ATtiny24/44/84
+            // PINB/PINA at 0x36/0x39, and the ATmega169P mirrors DDRF/PORTF
+            // and port G at 0x30..0x34.
             AvrModel::Attiny13
             | AvrModel::Attiny24
             | AvrModel::Attiny44
@@ -442,6 +442,7 @@ impl AvrModel {
             | AvrModel::Atmega128
             | AvrModel::Atmega1281
             | AvrModel::Atmega2560
+            | AvrModel::Atmega169
             | AvrModel::Atmega32u4 => AVR_MEGA_ADC_INPUT_BASE,
             AvrModel::Atmega4809
             | AvrModel::Attiny202
@@ -2496,6 +2497,9 @@ impl Avr {
     /// 1.1 V. The ATtiny24/44/84 take REFS = 10 as the internal 1.1 V and
     /// 01 (AREF on PA0) as Vcc.
     ///
+    /// The ATmega169P keeps the 328P reference table (11 is the internal
+    /// 1.1 V) with the five-bit MUX table above: no temperature sensor.
+    ///
     /// The ATmega2560 family has its own converter (`avr/mega_adc.rs`).
     fn adc_convert(&self, bus: &dyn Bus) -> SimResult<u16> {
         let channel: Option<u8> = if self.is_32u4() {
@@ -2540,9 +2544,13 @@ impl Avr {
                 0x0E => None,
                 _ => Some(0xFF),
             }
-        } else if self.is_mega_x4() || self.model.has_classic_adc() {
-            // DS40002070 Table 23-4 (DS2466 Table 84 for the ATmega16/32, and
-            // the DS2467 ADMUX table for the ATmega128):
+        } else if self.is_mega_x4()
+            || self.model.has_classic_adc()
+            || self.model == AvrModel::Atmega169
+        {
+            // DS40002070 Table 23-4 (DS2466 Table 84 for the ATmega16/32, the
+            // DS2467 ADMUX table for the ATmega128, DS8018 Table 23-4 for the
+            // ATmega169P):
             // MUX4:0 = 0x00..0x07 are ADC0..7, 0x1E the bandgap, 0x1F GND.
             // The differential and gain codes (0x08..0x1D) are not modelled
             // and read 0. There is no temperature sensor channel.
@@ -4344,6 +4352,23 @@ mod tests {
         );
         assert_eq!(adc_code("atmega32u4", 0xC0), 400, "32U4 REFS=11 is 2.56 V");
         assert_eq!(adc_code("atmega32u4", 0x40), 204, "32U4 REFS=01 is AVcc");
+    }
+
+    /// ATmega169P (DS8018 Tables 23-3/23-4): MUX4:0 = 0x00..0x07 are
+    /// ADC0..7, 0x1E the 1.1 V bandgap, 0x1F GND; there is no temperature
+    /// sensor, so MUX 0x08 is not the 328P's. REFS = 11 is the internal 1.1 V
+    /// and 10 is reserved.
+    #[test]
+    fn atmega169_adc_decodes_five_mux_bits_without_a_temperature_sensor() {
+        // AVcc: 1000 mV on ADC0 -> 204, 2000 mV on ADC7 -> 409.
+        assert_eq!(adc_code("atmega169", 0x40), 204, "ADC0 at AVcc");
+        assert_eq!(adc_code("atmega169", 0x47), 409, "ADC7 at AVcc");
+        assert_eq!(adc_code("atmega169", 0x48), 0, "MUX 0x08 is not a sensor");
+        assert_eq!(adc_code("atmega169", 0x50), 0, "MUX 0x10 is not ADC0");
+        assert_eq!(adc_code("atmega169", 0x5E), 225, "bandgap at AVcc");
+        assert_eq!(adc_code("atmega169", 0x5F), 0, "GND");
+        assert_eq!(adc_code("atmega169", 0xC0), 930, "ADC0 at 1.1 V");
+        assert_eq!(adc_code("atmega169", 0x80), 204, "REFS=10 is reserved");
     }
 
     /// A conversion reads the selected channel's millivolts from the bus-side
