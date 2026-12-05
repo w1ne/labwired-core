@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Twelve more STM32 profiles solve the generic NTC divider and Shockley diode
+//! Thirteen more STM32 profiles solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile            | Chip        | Converter layout | PA0 / PA1    |
@@ -19,10 +19,14 @@
 //! | `stm32l071`        | STM32L071VZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32l072`        | STM32L072VZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //! | `nucleo-l552ze-q`  | STM32L552ZE | L4 (`SQR1`)      | IN5 / IN6    |
+//! | `nucleo_wba52cg`   | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
 //!
 //! The L552 has no deck of its own: it reuses the NUCLEO-L476RG deck, because
 //! the circuit and the PA0/PA1 endpoints are identical. Its descriptor is the
 //! LQFP144 SMPS ("Q") package, which has no ADC input on PC4/PC5.
+//!
+//! The WBA52 reuses the NUCLEO-L073RZ deck for the same reason. Its converter
+//! is ADC4, and its pad numbering runs backwards: PA0 is IN9 and PA1 is IN8.
 //!
 //! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071` and
 //! `stm32l072` are imported Renode platforms under
@@ -37,7 +41,8 @@
 //!
 //! The conversion uses each model's register map: the WB55, G4 and L552 select
 //! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L0 and F072 set a `CHSELR`
-//! bit behind `RCC_APB2ENR` bit 9. The F072 has no ADC regulator, so its
+//! bit behind `RCC_APB2ENR` bit 9, the WBA52 sets a `CHSELR` bit behind
+//! `RCC_AHB4ENR` bit 5. The F072 has no ADC regulator, so its
 //! sequence never writes `ADVREGEN`: `ADEN` alone must raise `ADRDY`. It is
 //! not a silicon bring-up sequence (it skips the ADC clock source, regulator
 //! delay and calibration).
@@ -401,6 +406,34 @@ const BOARDS: &[Board] = &[
         // PC4 is ADC1_IN13 on the non-SMPS package only.
         refused_pad: "PC4",
     },
+    Board {
+        profile: "nucleo_wba52cg",
+        system: "configs/systems/nucleo_wba52cg.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc4",
+        adc_base: 0x4602_1000,
+        // stm32wba52.svd / CMSIS stm32wba52xx.h: RCC at 0x4602_0C00, AHB4ENR
+        // at 0x94, ADC4EN bit 5.
+        rcc_enr: 0x4602_0C00 + 0x94,
+        rcc_adcen: 1 << 5,
+        select: Select::Chselr,
+        regulator: true,
+        // Zephyr hal_stm32 `stm32wba52cgux-pinctrl.dtsi` (UFQFPN48).
+        pads: &[
+            ("PA8", 1),
+            ("PA7", 2),
+            ("PA6", 3),
+            ("PA5", 4),
+            ("PA3", 6),
+            ("PA2", 7),
+            ("PA1", 8),
+            ("PA0", 9),
+            ("PB9", 10),
+        ],
+        other_pad: ("PA7", 2),
+        // PA4 has no ADC4 input on the UFQFPN48 package.
+        refused_pad: "PA4",
+    },
 ];
 
 fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
@@ -618,7 +651,7 @@ fn boards_solve_generic_decks_and_convert() {
 /// on the G431 and ADC_IN8 on the L031; PA8 is ADC1_IN15 on the WB55; PB14 is
 /// ADC1_IN5 on the G474; PC0 is ADC_IN10 on the L073 and F072; PB1 is ADC_IN9
 /// on the F042; PC5 and PC3 are ADC_IN15 and IN13 on the L071 and L072; PA3
-/// is ADC1_IN8 on the L552. The solved voltage must arrive on that channel,
+/// is ADC1_IN8 on the L552; PA7 is ADC4_IN2 on the WBA52. The solved voltage must arrive on that channel,
 /// and the channel PA1 used before must no longer carry it.
 #[test]
 fn a_rerouted_diode_converts_on_the_channel_each_descriptor_names() {

@@ -22,6 +22,7 @@ models:
   - crates/core/src/peripherals/gpio.rs
   - crates/core/src/peripherals/nrf52/clock.rs
   - crates/core/src/peripherals/nrf52/rtc.rs
+  - crates/core/src/peripherals/nrf52/saadc.rs
   - crates/core/src/peripherals/nrf52/timer.rs
   - crates/core/src/peripherals/nrf52/uarte.rs
   - crates/core/src/peripherals/stub.rs

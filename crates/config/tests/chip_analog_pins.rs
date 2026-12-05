@@ -52,6 +52,9 @@ fn every_analog_pin_names_a_real_adc_and_a_real_port() {
 
 const NRF51_AIN_PADS: [u8; 8] = [26, 27, 1, 2, 3, 4, 5, 6];
 const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
+/// nRF5340 PS v1.5 aQFN94: the same SAADC IP on other pads (AIN0..3 on
+/// P0.04..P0.07, AIN4..7 on P0.25..P0.28).
+const NRF5340_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 25, 26, 27, 28];
 
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
@@ -104,6 +107,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .find(|p| &p.id == peripheral)
             .and_then(|p| match p.r#type.as_str() {
                 "nrf51_adc" => Some(&NRF51_AIN_PADS),
+                "nrf52840_saadc" if chip == "nrf5340" => Some(&NRF5340_AIN_PADS),
                 "nrf52840_saadc" => Some(&NRF52_AIN_PADS),
                 _ => None,
             });

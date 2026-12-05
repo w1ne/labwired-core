@@ -12,6 +12,7 @@ models:
   # its list omitted, so they were invisible to the drift digest. This
   # board records no silicon capture, so there is no "silicon-verified"
   # claim for the corrected digest to invalidate — no ack is implied.
+  - crates/core/src/peripherals/adc.rs
   - crates/core/src/peripherals/crc.rs
   - crates/core/src/peripherals/dbgmcu.rs
   - crates/core/src/peripherals/flash.rs
