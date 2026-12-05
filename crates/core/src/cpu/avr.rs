@@ -944,13 +944,14 @@ pub const AVR_PINC: u16 = 0x0026;
 pub const AVR_PIND: u16 = 0x0029;
 /// `PINE` data-space address (ATmega328PB only); `DDRE`/`PORTE` follow it.
 pub const AVR_PINE: u16 = 0x002C;
-/// Classic megaAVR ADC registers (ATmega8/16/32/128), data-space addresses.
-/// ATtiny24/44/84 ADCSRB (I/O 0x03); the other classic parts have none here.
-const CLASSIC_ADCSRB: u16 = 0x0023;
+/// Classic I/O-file ADC registers (ATmega8/16/32/128, ATtiny13/x4/x5),
+/// data-space addresses.
 const CLASSIC_ADCL: u16 = 0x0024;
 const CLASSIC_ADCH: u16 = 0x0025;
 const CLASSIC_ADCSRA: u16 = 0x0026;
 const CLASSIC_ADMUX: u16 = 0x0027;
+/// ATtiny24/44/84 ADCSRB (I/O 0x03); the other classic parts have none here.
+const CLASSIC_ADCSRB: u16 = 0x0023;
 /// Bus base of the `avr_adc` input window: two bytes of millivolts per channel.
 pub const AVR_ADC_INPUT_BASE: u64 = 0x0001_0030;
 /// Bus base of the ATmega2560's 16-channel `avr_adc` input window.
