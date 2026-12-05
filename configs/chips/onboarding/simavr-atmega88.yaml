@@ -56,9 +56,9 @@ provenance:
   license: GPL-3.0
   retrieved: '2026-10-18'
 # ADC inputs (Microchip DS40002061, "Pin Configurations"): PC0..PC5 = ADC0..ADC5; ADC6 and
-# ADC7 are dedicated analog pins on the 32-lead TQFP/QFN package, absent on
-# DIP-28. Co-simulation `board.analog.<pad>_volts` resolves through this map;
-# pads not listed are refused.
+# ADC7 are dedicated analog pins on the 32-lead TQFP/QFN package, absent on the
+# 28-pin DIP and QFN. Co-simulation `board.analog.<pad>_volts` resolves through
+# this map; pads not listed are refused.
 analog_pins:
   PC0: { peripheral: "adc", channel: 0 }
   PC1: { peripheral: "adc", channel: 1 }

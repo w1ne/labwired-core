@@ -81,7 +81,10 @@ def analog_pads(chip: Path, seen: frozenset[Path] = frozenset()) -> set[str]:
         )
     for pad, _channel in ADC_PIN_FUNCTION.findall(text):
         pads.add(pad)
-    for include in re.findall(r"^include:\s*[\"']?([^\"'\s#]+)", text, re.MULTILINE):
+    # `include:` is one path or a list of paths (`ChipDescriptor::from_file`).
+    block = re.search(r"^include:(.*\n(?:[ \t]+-.*\n)*)", text, re.MULTILINE)
+    listed = re.sub(r"#.*", "", block.group(1)) if block else ""
+    for include in re.findall(r"[^\s\"'\[\],-][^\s\"'\[\],]*", listed):
         pads |= analog_pads((chip.parent / include).resolve(), seen | {chip})
     return pads
 
