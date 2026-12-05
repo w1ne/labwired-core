@@ -5008,6 +5008,11 @@ the mask ROM, second-stage bootloader, or physical USB-to-UART bridge. PCR is
 limited to the UART0 clock-control registers. The GPIO mapping exposes only the
 common data/enable register head, with no matrix routing, GPIO interrupt, or pad
 electrical claim.</p>
+<p>The SAR ADC one-shot path converts a solved analog net on GPIO1..GPIO5
+(ADC1_CH0..CH4). The proof is the co-simulation test
+<code>crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs</code>, not the board
+smoke. ADC DMA/continuous mode, calibration and the PCR SARADC clock gate are
+not modelled.</p>
 <p>Bluetooth LE, IEEE 802.15.4, Thread, Zigbee, USB, the RGB LED protocol, and the
 rest of the H2 peripheral map are outside this profile. No live-silicon
 differential has been run.</p>

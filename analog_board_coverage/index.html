@@ -4956,8 +4956,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
 <li>Profiles in <code>configs/systems/</code>: <strong>446</strong></li>
-<li>Covered end to end: <strong>226</strong></li>
-<li>Not covered: <strong>220</strong></li>
+<li>Covered end to end: <strong>228</strong></li>
+<li>Not covered: <strong>218</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -5031,18 +5031,8 @@ the generic decks can reach without new routing.</p>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
-<td><code>esp32h2-devkitm-1-n4s</code></td>
-<td><code>esp32h2</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
 <td><code>esp32p4x-c5-function-ev-board</code></td>
 <td><code>esp32p4</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>esp8684-devkitm-1-h4x</code></td>
-<td><code>esp32c2</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -6378,6 +6368,11 @@ the generic decks can reach without new routing.</p>
 <td><code>crates/core/tests/analog/cosim_esp32c61_boards_analog.rs</code></td>
 </tr>
 <tr>
+<td><code>esp32h2-devkitm-1-n4s</code></td>
+<td><code>esp32h2</code></td>
+<td><code>crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs</code></td>
+</tr>
+<tr>
 <td><code>esp32s2-devkitc-1-n8r2</code></td>
 <td><code>esp32s2</code></td>
 <td><code>crates/core/tests/analog/cosim_esp32s2_boards_analog.rs</code></td>
@@ -6416,6 +6411,11 @@ the generic decks can reach without new routing.</p>
 <td><code>esp32s3</code></td>
 <td><code>esp32s3</code></td>
 <td><code>crates/core/tests/analog/cosim_esp32s3_boards_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>esp8684-devkitm-1-h4x</code></td>
+<td><code>esp32c2</code></td>
+<td><code>crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>feather-f405</code></td>
