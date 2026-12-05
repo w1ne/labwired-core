@@ -5189,7 +5189,7 @@
 </tr>
 </tbody>
 </table>
-<p>The tree also has a hand-written ST7735R colour decoder (<code>st7735_color.rs</code>, the PyBadge path). That decoder is separate and unchanged; this page describes the catalog part.</p>
+<p>The tree also has the shared serial-colour codec (<code>crates/core/src/peripherals/components/declarative_display_color.rs</code>, the PyBadge path) used by the generic display primitive. That codec is separate from this descriptor; this page describes the catalog part.</p>
 <h2 id="how-to-run">How to run</h2>
 <ol>
 <li>Place the part and an MCU in Playground, or add it to a system YAML:

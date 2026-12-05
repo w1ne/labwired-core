@@ -4931,7 +4931,9 @@
 
 
 <h1 id="st7735-colour-pipeline-board-integration-still-pending">ST7735 colour pipeline — board integration still pending</h1>
-<p><code>crates/core/src/peripherals/components/st7735_color.rs</code> is a pure byte codec.
+<p><code>crates/core/src/peripherals/components/declarative_display_color.rs</code> is the
+shared serial-colour codec (a pure byte codec, included privately by
+<code>declarative_display.rs</code>).
 The draft generic-display integration opts into it using <code>serial_color</code> and
 <code>load_rgb_lut</code>; it is not a shipped PyBadge display or
 performance result. Existing fixed-format panels do not opt in, and the
@@ -4950,8 +4952,8 @@ channel-distinct table, RGB666 low-bit exclusion, delivery chunk splits, partial
 pixel discard, table invalidation/replacement and reset/depth changes. These
 controls are not evidence of a working native screen. Hosted checks must pass
 on the exact source before adopting the codec.</p>
-<p><code>.github/workflows/st7735-color-controls.yml</code> compiles this dependency-free
-module directly with Rust 1.95.0 and requires all eleven controls to be listed
+<p><code>.github/workflows/serial-color-codec.yml</code> compiles this dependency-free
+codec directly with Rust 1.95.0 and requires all eleven controls to be listed
 before execution. This focused hosted check supplements, not replaces, the
 normal crate/workspace checks; it does not execute a guest or measure RTx.</p>
 <h2 id="draft-parser-and-memory-integration">Draft parser and memory integration</h2>
