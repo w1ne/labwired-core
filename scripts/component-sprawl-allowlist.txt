@@ -44,7 +44,6 @@ pn532.rs
 rc522.rs
 rc522_tests.rs
 shm_i2c.rs
-st7735_color.rs
 st7920.rs
 supply.rs
 supply_domain.rs
@@ -52,5 +51,4 @@ supply_domain/spi.rs
 tca9548a.rs
 tcs3200.rs
 tiol112.rs
-tm1637_trace.rs
 ydlidar.rs

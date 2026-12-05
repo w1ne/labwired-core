@@ -255,6 +255,19 @@ behavior:
       - { key: brightness, value: "var(bright)" }
       # The colon on the clock-style module is the decimal point of GRID 1.
       - { key: colon, value: "var(g1) & 0x80", type: bool }
+    # Bus + panel history (meta `ack_count`, `bus_frames`, `frames_seen`,
+    # `framing_errors`, live `grids`). Every name below is this descriptor's own
+    # rule-machine var: the recorder knows the shape (bytes between START and
+    # STOP, each closed by the ninth ACK clock, RAM in four GRID vars), not the
+    # part. Drop the block and the cost disappears with it.
+    trace:
+      in_txn: in_txn # 1 between START and STOP
+      expect_ack: expect_ack # ninth clock pending after a byte closed
+      byte: bit_buf # last shifted byte, low 8 bits
+      grids: [g0, g1, g2, g3] # displayed RAM, artifact byte order
+      display_on: display_on
+      brightness: bright
+      data_write: [0xC0, 0xC5] # GRID-write command range (auto-increment C0..C5)
 
 metadata:
   label: "TM1637 7-Segment (4-digit)"

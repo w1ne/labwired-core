@@ -1,6 +1,8 @@
 # ST7735 colour pipeline — board integration still pending
 
-`crates/core/src/peripherals/components/st7735_color.rs` is a pure byte codec.
+`crates/core/src/peripherals/components/declarative_display_color.rs` is the
+shared serial-colour codec (a pure byte codec, included privately by
+`declarative_display.rs`).
 The draft generic-display integration opts into it using `serial_color` and
 `load_rgb_lut`; it is not a shipped PyBadge display or
 performance result. Existing fixed-format panels do not opt in, and the

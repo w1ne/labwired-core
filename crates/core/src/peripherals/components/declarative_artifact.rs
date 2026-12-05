@@ -75,6 +75,54 @@ pub struct CompiledArtifact {
     fill_when: Option<Expr>,
     blank_when: Option<Expr>,
     bytes: bool,
+    /// Declared bus/panel history recorder, when the descriptor named one. See
+    /// [`ArtifactSpec::trace`]; nothing here knows the part.
+    trace: Option<CompiledTrace>,
+}
+
+/// A [`ArtifactSpec::trace`] block with its variable names resolved, ready for
+/// the rule-machine observer.
+#[derive(Debug, Clone)]
+pub struct CompiledTrace {
+    in_txn: String,
+    expect_ack: String,
+    byte: String,
+    grids: Vec<String>,
+    display_on: Option<String>,
+    brightness: Option<String>,
+    data_write: Option<(u8, u8)>,
+}
+
+impl CompiledTrace {
+    /// Var that is 1 between START and STOP.
+    pub fn in_txn(&self) -> &str {
+        &self.in_txn
+    }
+    /// Var raised while a byte's ACK clock is still pending.
+    pub fn expect_ack(&self) -> &str {
+        &self.expect_ack
+    }
+    /// Var holding the byte most recently shifted in.
+    pub fn byte(&self) -> &str {
+        &self.byte
+    }
+    /// Var names of the displayed RAM, in artifact byte order.
+    pub fn grids(&self) -> &[String] {
+        &self.grids
+    }
+    /// Var holding the display-enable bit, when declared.
+    pub fn display_on(&self) -> Option<&str> {
+        self.display_on.as_deref()
+    }
+    /// Var holding the brightness level, when declared.
+    pub fn brightness(&self) -> Option<&str> {
+        self.brightness.as_deref()
+    }
+    /// Inclusive range a transaction's first byte must fall in to count as a
+    /// panel-RAM write, when declared.
+    pub fn data_write(&self) -> Option<(u8, u8)> {
+        self.data_write
+    }
 }
 
 #[derive(Debug)]
@@ -129,6 +177,15 @@ impl CompiledArtifact {
             fill_when: parse_gate(spec.fill_when.as_deref(), part, "fill_when")?,
             blank_when: parse_gate(spec.blank_when.as_deref(), part, "blank_when")?,
             bytes: spec.bytes,
+            trace: spec.trace.as_ref().map(|t| CompiledTrace {
+                in_txn: t.in_txn.clone(),
+                expect_ack: t.expect_ack.clone(),
+                byte: t.byte.clone(),
+                grids: t.grids.clone(),
+                display_on: t.display_on.clone(),
+                brightness: t.brightness.clone(),
+                data_write: t.data_write.map(|[lo, hi]| (lo, hi)),
+            }),
         })
     }
 
@@ -243,6 +300,19 @@ impl CompiledArtifact {
     /// Artifact `format:` string, when the descriptor named one (e.g. `tm1637_grid`).
     pub fn format(&self) -> Option<&str> {
         self.format.as_deref()
+    }
+
+    /// The declared bus/panel history recorder, when the descriptor named one.
+    ///
+    /// [`ArtifactSpec::trace`] is what turns history on; a descriptor that names
+    /// no vars gets `None` here and the caller allocates no recorder.
+    pub fn trace(&self) -> Option<&CompiledTrace> {
+        self.trace.as_ref()
+    }
+
+    /// The font this artifact's RAM decodes through (see [`ArtifactFont`]).
+    pub fn font(&self) -> ArtifactFont {
+        self.font
     }
 }
 
