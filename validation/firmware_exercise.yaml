@@ -280,7 +280,7 @@ chips:
         fw: nrf5340-zephyr
         ev: "firmware_survival::test_nrf5340_zephyr_survival"
         gate: pr
-    advanced_unit_only: [GPIO, "TIMER0-2", RTC0, "TWIM1 + BMI270 CHIP_ID EasyDMA transaction", "FICR INFO.PART + flash geometry", "GPIOTE0 TASKS_SET0 → GPIO0.IN", "UICR erased APPROTECT/ERASEPROTECT + OTP/KEYSLOT"]
+    advanced_unit_only: [GPIO, "TIMER0-2", RTC0, "TWIM1 + BMI270 CHIP_ID EasyDMA transaction", "SAADC AIN0/AIN1 EasyDMA scan of solved netlist voltages", "FICR INFO.PART + flash geometry", "GPIOTE0 TASKS_SET0 → GPIO0.IN", "UICR erased APPROTECT/ERASEPROTECT + OTP/KEYSLOT"]
     advanced_dead: []
     shim:
       - {p: "DCNF/CACHE/SPU/OSC_REG/IPC_S", ev: "nrf5340_*_stub", note: "STRUCTURAL: these five windows remain bounded zero-answering stubs. Zephyr writes IPC_S.RECEIVE_CNF[10] at 0x5002A5B8; the address-only IPC stub permits the banner path, but channel delivery, event/IRQ routing, GPMEM state, and network-core communication are not modeled. FPU_S aliases DCNF_S at 0x50000000 in the vendor SVD; no separate MMIO window is declared, and the fabricated 0x50002000 window is intentionally unmapped after the Zephyr boot passed without it. GPIOTE0 uses the shared Nordic task/event model for task-to-GPIO input-latch readback (external pad routing is not asserted), FICR is declarative from the vendor SVD, UICR is the SVD register file in its erased state (NVMC write gating not modelled), and DPPIC models its channel-enable subset."}

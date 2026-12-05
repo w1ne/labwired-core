@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **221**
-- Not covered: **225**
+- Covered end to end: **224**
+- Not covered: **222**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -60,7 +60,6 @@ None.
 | `mimxrt595-evk` | `mimxrt595s` | 0 |
 | `mpfs-disco-kit` | `mpfs095t` | 0 |
 | `nano-33-iot` | `atsamd21` | 0 |
-| `nrf5340dk` | `nrf5340` | 0 |
 | `nrf54l05-sim` | `nrf54l05` | 0 |
 | `nrf54l10-sim` | `nrf54l10` | 0 |
 | `nrf54l15dk` | `nrf54l15` | 0 |
@@ -341,6 +340,7 @@ None.
 | `mimxrt1062-teensy41` | `mimxrt1062-teensy41` | `crates/core/tests/analog/cosim_teensy41_analog.rs` |
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840-dk` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
+| `nrf5340dk` | `nrf5340` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo-c031c6` | `stm32c031c6` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `nucleo-f103rb-epaper` | `stm32f103rb` | `crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs` |
 | `nucleo-f103rb` | `stm32f103rb` | `crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs` |
