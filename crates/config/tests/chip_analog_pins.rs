@@ -84,6 +84,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32_sar_adc"
                         | "esp32c3_apb_saradc"
                         | "esp32s3_sens"
+                        | "esp32s2_sens"
                         | "imxrt_adc"
                         | "efr32s2_iadc"
                 ) =>
@@ -151,25 +152,26 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "efr32s2_iadc");
-        let esp32s3_sens = desc
-            .peripherals
-            .iter()
-            .any(|p| &p.id == peripheral && p.r#type == "esp32s3_sens");
-        if esp32s3_sens {
-            // ESP32-S3 datasheet analog-function table: ADC1_CH0..CH9 are
+        let esp32s2_s3_sens = desc.peripherals.iter().any(|p| {
+            &p.id == peripheral && matches!(p.r#type.as_str(), "esp32s3_sens" | "esp32s2_sens")
+        });
+        if esp32s2_s3_sens {
+            // ESP32-S3 and ESP32-S2 datasheet pin tables: ADC1_CH0..CH9 are
             // GPIO1..GPIO10, so the channel is the GPIO number minus one.
             // ADC2 (GPIO11..GPIO20) is excluded: the model's SAR2 one-shot
             // returns a fixed placeholder, not the pad level.
             match esp_gpio_number(pad) {
                 Some(_) if *channel >= 10 => problems.push(format!(
-                    "{chip}: {pad} names channel {channel}; S3 SAR ADC1 has 10 inputs"
+                    "{chip}: {pad} names channel {channel}; S2/S3 SAR ADC1 has 10 inputs"
                 )),
                 Some(gpio) if gpio != *channel + 1 => problems.push(format!(
-                    "{chip}: {pad} must be GPIO{} for S3 SAR ADC1 channel {channel}",
+                    "{chip}: {pad} must be GPIO{} for S2/S3 SAR ADC1 channel {channel}",
                     *channel + 1
                 )),
                 Some(_) => {}
-                None => problems.push(format!("{chip}: {pad} is not a GPIO<n> ESP32-S3 pad label")),
+                None => problems.push(format!(
+                    "{chip}: {pad} is not a GPIO<n> ESP32-S2/S3 pad label"
+                )),
             }
         } else if esp32c3_sar {
             // The C3 APB_SARADC one-shot engine also serves the C5, C6 and C61.
