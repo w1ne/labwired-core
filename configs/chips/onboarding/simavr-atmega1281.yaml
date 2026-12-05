@@ -14,9 +14,9 @@ ram:
   base: 512
   size: 8KB
 peripherals:
-  # This bounded smoke claims only GPIOA and polled USART0. Other ports,
-  # timers, ADC, SPI, TWI, USART1 and interrupts remain outside this
-  # imported profile.
+  # The bounded smoke claims only GPIOA and polled USART0. Other ports,
+  # timers, SPI, TWI, USART1 and interrupts remain outside this imported
+  # profile.
   - id: porta
     type: avr_gpio
     base_address: 0x00010020
@@ -27,6 +27,20 @@ peripherals:
     size: 8
     config:
       profile: avr
+  # PORTF carries ADC0..ADC7; declared so each analog pad has its port.
+  - id: portf
+    type: avr_gpio
+    base_address: 0x0001002F
+    size: 3
+  # ADC input side: millivolts on ADC0..ADC7, two bytes per channel, the same
+  # window as configs/chips/atmega1281.yaml. The converter and its registers
+  # are the mega core's timed ADC on the CPU.
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010200
+    size: 16
+    config:
+      channels: 8
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -35,3 +49,15 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+# ADC inputs (Microchip DS40002211, Table 2-1): PF0..PF7 = ADC0..ADC7 on the
+# 64-pin package. Co-simulation `board.analog.<pad>_volts` resolves through
+# this map; pads not listed are refused.
+analog_pins:
+  PF0: { peripheral: "adc", channel: 0 }
+  PF1: { peripheral: "adc", channel: 1 }
+  PF2: { peripheral: "adc", channel: 2 }
+  PF3: { peripheral: "adc", channel: 3 }
+  PF4: { peripheral: "adc", channel: 4 }
+  PF5: { peripheral: "adc", channel: 5 }
+  PF6: { peripheral: "adc", channel: 6 }
+  PF7: { peripheral: "adc", channel: 7 }

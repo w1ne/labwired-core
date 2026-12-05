@@ -11,8 +11,10 @@ prints `M1281 IO bits=7F` on USART0, and toggles PA0 in a loop. The smoke
 asserts the UART text, the result byte 0x7F, at least two PA0 edges and the
 bounded `max_steps` stop after 100,000 instructions.
 
-Not claimed: other ports, timers, ADC, SPI, TWI, USART1+, interrupts and
-EEPROM. The run assumes an ideal power rail. Result JSON, JUnit assertions,
+Not exercised by this smoke: other ports, timers, SPI, TWI, USART1+, interrupts and
+EEPROM. The ADC input side is tested separately:
+`crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` routes solved NTC and
+diode voltages to ADC0 (PF0) and ADC6 (PF6). The run assumes an ideal power rail. Result JSON, JUnit assertions,
 simulator logs, and the snapshot are under
 [`docs/coverage/renode-onboarding/metrics/simavr-atmega1281/`](../coverage/renode-onboarding/metrics/simavr-atmega1281/).
 This is local CLI smoke evidence against the imported manifest, not full

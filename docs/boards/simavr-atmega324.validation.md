@@ -4,7 +4,7 @@ This profile measures bounded AVR8 instruction execution and SRAM access
 against the imported 32 KiB flash / 2 KiB SRAM geometry, with SRAM at
 `0x0100..0x08FF`. The fixture increments a volatile SRAM counter, and the smoke
 asserts the bounded `max_steps` stop after 100,000 instructions. It makes no
-peripheral or board-I/O claims: timers, USART0/1, SPI, TWI, ADC, analog comparator, JTAG, GPIO ports, EEPROM and the watchdog are not modelled for this profile.
+peripheral or board-I/O claims: timers, USART0/1, SPI, TWI, analog comparator, JTAG, GPIO ports, EEPROM and the watchdog are not exercised by this smoke. The ADC input side is tested separately: `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` routes solved NTC and diode voltages to ADC0 (PA0) and ADC1 (PA1) on this profile.
 
 The run assumes an ideal power rail; power-on and brown-out behavior are not
 measured. Build the fixture with
