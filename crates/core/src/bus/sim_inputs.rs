@@ -394,31 +394,28 @@ impl SystemBus {
     /// Apply pending contact levels in attachment order, then service the
     /// addressed GPIO resident if it relies on stimulus and MMIO edges.
     pub(crate) fn flush_gpio_device_inputs(&mut self, component: Option<&str>, channel: &str) {
-        if self.gpio_devices.is_empty() {
-            return;
-        }
         let now = self.current_cycle;
-        let mut devices = std::mem::take(&mut self.gpio_devices);
-        let mut addressed = None;
-        for (index, device) in devices.iter_mut().enumerate() {
-            let owner_matches = component.is_none_or(|name| name == device.id());
-            let matches = {
-                let si = device.as_sim_input();
-                (owner_matches || si.component_id() == component)
-                    && si.input_channels().iter().any(|c| c.key == channel)
-            };
-            device.flush_pending_input_drives(self);
-            if matches {
-                addressed = Some(index);
+        self.with_gpio_devices(|bus, devices| {
+            let mut addressed = None;
+            for (index, device) in devices.iter_mut().enumerate() {
+                let owner_matches = component.is_none_or(|name| name == device.id());
+                let matches = {
+                    let si = device.as_sim_input();
+                    (owner_matches || si.component_id() == component)
+                        && si.input_channels().iter().any(|c| c.key == channel)
+                };
+                device.flush_pending_input_drives(bus);
+                if matches {
+                    addressed = Some(index);
+                }
             }
-        }
-        if let Some(index) = addressed {
-            let device = &mut devices[index];
-            if device.can_service_on_input() {
-                device.service(self, now);
+            if let Some(index) = addressed {
+                let device = &mut devices[index];
+                if device.can_service_on_input() {
+                    device.service(bus, now);
+                }
             }
-        }
-        self.gpio_devices = devices;
+        });
     }
 
     /// Apply several input sets as ONE transaction: every set is resolved and
