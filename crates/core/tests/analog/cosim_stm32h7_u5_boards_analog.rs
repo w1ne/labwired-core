@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Four more STM32 boards solve the generic NTC divider and Shockley diode
+//! Five more STM32 boards solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile           | Chip        | Converter        | PA0 / PA1     |
@@ -11,6 +11,7 @@
 //! | `nucleo-h753zi`   | STM32H753ZI | H7, 16-bit `DR`  | INP16 / INP17 |
 //! | `stm32h735-smoke` | STM32H735VG | H7, 16-bit `DR`  | INP16 / INP17 |
 //! | `nucleo-u545re`   | STM32U545RE | U5, 14-bit `DR`  | IN5 / IN6     |
+//! | `nucleo-h563zi-demo` | STM32H563ZI | H5, 12-bit `DR` | INP0 / INP1 |
 //!
 //! The decks are byte-identical circuits to the NUCLEO-L476RG deck and name
 //! only `board.analog.pa0_volts` / `board.analog.pa1_volts`. Each descriptor
@@ -28,15 +29,19 @@
 //!   the channel number.
 //! * The 100-pin H735 bonds no port F pad and the U545 "Q" package gives up
 //!   PC4. Those pads are refused, although a larger package of the same die
-//!   carries them.
+//!   carries them. The H563 descriptor models ADC1 only, so PF13 (ADC2 only)
+//!   is refused there.
+//! * The H563 reroute reads PA5 on INP19. The H5 converter shares the L4
+//!   register file, whose IN0..IN18 range would refuse that channel.
 //!
 //! The H7 sequence follows the bring-up order of RM0433/RM0468 (leave deep
 //! power-down, regulator, calibration, `ADEN`, `PCSEL`, `SQR1`, `ADSTART`).
 //! It skips the ADC clock source selection and the regulator delay. The model
 //! gates on the clock, `DEEPPWD`, `ADVREGEN` and `SQR1`; it stores `PCSEL` and
 //! the calibration command without acting on them, so those two writes follow
-//! the manual but a wrong value there would not fail this test. The U5
+//! the manual but a wrong value there would not fail this test. The U5 and H5
 //! sequence is the shorter one `cosim_stm32l4u5_pin_functions_analog.rs` uses.
+//! The H5 converter has the L4 register map (`CFGR.RES` resets to 12 bits).
 
 use crate::common;
 use common::root;
@@ -77,13 +82,15 @@ enum Layout {
     H7,
     /// RM0456: `RCC_AHB2ENR1` (+0x8C) bit 10 gates ADC1.
     U5,
+    /// RM0481: `RCC_AHB2ENR` (+0x8C) bit 10 gates ADC1 and ADC2.
+    H5,
 }
 
 impl Layout {
     fn clock_gate(self) -> (u64, u32) {
         match self {
             Layout::H7 => (0xD8, 1 << 5),
-            Layout::U5 => (0x8C, 1 << 10),
+            Layout::U5 | Layout::H5 => (0x8C, 1 << 10),
         }
     }
 
@@ -92,6 +99,7 @@ impl Layout {
         match self {
             Layout::H7 => 16,
             Layout::U5 => 14,
+            Layout::H5 => 12,
         }
     }
 }
@@ -210,6 +218,38 @@ const BOARDS: &[Board] = &[
         other_pad: ("PB2", "adc1", 17),
         // PC4 is ADC1_IN13 on the non-Q package; the SMPS package gives it up.
         refused_pad: "PC4",
+    },
+    // The deck names no part, so the H723 deck loads unchanged.
+    Board {
+        profile: "nucleo-h563zi-demo",
+        system: "configs/systems/nucleo-h563zi-demo.yaml",
+        deck: "examples/nucleo-h723zg/analog-ntc-diode-pa0-pa1-system.yaml",
+        layout: Layout::H5,
+        // `STM32H563ZITx.xml`.
+        pads: &[
+            ("PA0", "adc1", 0),
+            ("PA1", "adc1", 1),
+            ("PA2", "adc1", 14),
+            ("PA3", "adc1", 15),
+            ("PA4", "adc1", 18),
+            ("PA5", "adc1", 19),
+            ("PA6", "adc1", 3),
+            ("PA7", "adc1", 7),
+            ("PB0", "adc1", 9),
+            ("PB1", "adc1", 5),
+            ("PC0", "adc1", 10),
+            ("PC1", "adc1", 11),
+            ("PC2", "adc1", 12),
+            ("PC3", "adc1", 13),
+            ("PC4", "adc1", 4),
+            ("PC5", "adc1", 8),
+            ("PF11", "adc1", 2),
+            ("PF12", "adc1", 6),
+        ],
+        // INP19 is one channel past the L4 range: the H5 converter must take it.
+        other_pad: ("PA5", "adc1", 19),
+        // PF13 is ADC2_INP2 only; the descriptor models ADC1 only.
+        refused_pad: "PF13",
     },
 ];
 
@@ -386,7 +426,7 @@ fn bench(
 }
 
 #[test]
-fn h7_and_u545_boards_solve_generic_decks_and_convert_at_native_width() {
+fn h7_u545_and_h563_boards_solve_generic_decks_and_convert_at_native_width() {
     let expected_diode_v = diode_load_line_voltage();
     for board in BOARDS {
         let name = board.profile;

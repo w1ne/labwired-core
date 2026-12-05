@@ -1126,15 +1126,39 @@ fn stm32u545_descriptor_carries_the_lqfp64_smps_assignment() {
     }
 }
 
-/// Families whose assignment differs from the F1/F4 map were deliberately NOT
-/// transcribed. An entry there must come from that part's own pin data, not
-/// from this map.
+/// STM32H563ZI LQFP144 (ST STM32_open_pin_data `STM32H563ZITx.xml`): the H7
+/// ADC1 pad set renumbered (PA0/PA1 = INP0/INP1, not INP16/INP17), plus
+/// PC2/PC3 = INP12/INP13 and PF11/PF12 = INP2/INP6. The descriptor models ADC1
+/// only, so the ADC2-only PF13/PF14 are absent.
 #[test]
-fn families_with_a_different_assignment_declare_nothing_yet() {
-    assert!(
-        load("stm32h563").analog_pins.is_empty(),
-        "stm32h563 gained analog_pins; check it against its own datasheet and update this test"
+fn stm32h563_descriptor_carries_the_lqfp144_adc1_assignment() {
+    let map = load("stm32h563").analog_pins;
+    assert_eq!(
+        map,
+        adc1_map(&[
+            ("PA0", 0),
+            ("PA1", 1),
+            ("PF11", 2),
+            ("PA6", 3),
+            ("PC4", 4),
+            ("PB1", 5),
+            ("PF12", 6),
+            ("PA7", 7),
+            ("PC5", 8),
+            ("PB0", 9),
+            ("PC0", 10),
+            ("PC1", 11),
+            ("PC2", 12),
+            ("PC3", 13),
+            ("PA2", 14),
+            ("PA3", 15),
+            ("PA4", 18),
+            ("PA5", 19),
+        ])
     );
+    for pad in ["PF13", "PF14"] {
+        assert!(!map.contains_key(pad), "{pad} reaches ADC2 only");
+    }
 }
 
 #[test]
