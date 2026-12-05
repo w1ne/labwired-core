@@ -28,7 +28,8 @@
 //! The imported simavr ATmega8, 16 and 32 profiles are the classic parts. Their
 //! converter has the same bits, but ADCL/ADCH/ADCSRA/ADMUX sit in the I/O
 //! file at 0x24..0x27, so the firmware sequence stores to those addresses.
-//! The ATmega8 bonds ADC0..5 on Port C, the ATmega16/32 ADC0..7 on Port A.
+//! The ATmega8 bonds ADC0..5 on Port C, the ATmega16/32 ADC0..7 on Port A and
+//! the 64-pin ATmega128 ADC0..7 on Port F.
 
 use crate::common;
 use common::root;
@@ -53,6 +54,11 @@ const SIMAVR_MEGA1284P: &str = "configs/systems/onboarding/simavr-atmega1284p.ya
 const SIMAVR_MEGA8: &str = "configs/systems/onboarding/simavr-atmega8.yaml";
 const SIMAVR_MEGA16: &str = "configs/systems/onboarding/simavr-atmega16.yaml";
 const SIMAVR_MEGA32: &str = "configs/systems/onboarding/simavr-atmega32.yaml";
+const SIMAVR_MEGA128: &str = "configs/systems/onboarding/simavr-atmega128.yaml";
+const SIMAVR_TINY13: &str = "configs/systems/onboarding/simavr-attiny13.yaml";
+const SIMAVR_TINY25: &str = "configs/systems/onboarding/simavr-attiny25.yaml";
+const SIMAVR_TINY45: &str = "configs/systems/onboarding/simavr-attiny45.yaml";
+const SIMAVR_TINY85: &str = "configs/systems/onboarding/simavr-attiny85.yaml";
 
 /// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
 struct AdcRegs {
@@ -71,7 +77,7 @@ const EXTENDED_IO_ADC: AdcRegs = AdcRegs {
 };
 
 /// The classic I/O-file registers (ATmega8 DS2486, ATmega16 DS2466,
-/// ATmega32 DS2503, "Register Summary").
+/// ATmega32 DS2503, ATmega128 DS2467, "Register Summary").
 const CLASSIC_IO_ADC: AdcRegs = AdcRegs {
     admux: 0x27,
     adcsra: 0x26,
@@ -88,6 +94,8 @@ struct Family {
     ntc_pad: &'static str,
     diode_pad: &'static str,
     regs: AdcRegs,
+    /// The ADMUX REFS bits that select the 5 V supply as reference.
+    refs_vcc: u8,
 }
 
 /// ATmega48/88/168/328 (Microchip DS40002061): Port C, plus the two
@@ -106,6 +114,7 @@ const MEGA_X8: Family = Family {
     ntc_pad: "PC0",
     diode_pad: "PC1",
     regs: EXTENDED_IO_ADC,
+    refs_vcc: 0x40,
 };
 
 /// ATmega164/324/644/1284 (Microchip DS40002070, "Pin Configurations"):
@@ -124,6 +133,7 @@ const MEGA_X4: Family = Family {
     ntc_pad: "PA0",
     diode_pad: "PA1",
     regs: EXTENDED_IO_ADC,
+    refs_vcc: 0x40,
 };
 
 /// ATmega8 (Microchip DS2486, "Pin Configurations"): PC0..PC5 = ADC0..ADC5.
@@ -140,6 +150,7 @@ const MEGA8: Family = Family {
     ntc_pad: "PC0",
     diode_pad: "PC1",
     regs: CLASSIC_IO_ADC,
+    refs_vcc: 0x40,
 };
 
 /// ATmega16/32 (Microchip DS2466/DS2503, "Pin Configurations"):
@@ -149,6 +160,38 @@ const MEGA16_32: Family = Family {
     ntc_pad: "PA0",
     diode_pad: "PA1",
     regs: CLASSIC_IO_ADC,
+    refs_vcc: 0x40,
+};
+
+/// ATmega128 (Microchip DS2467, "Pin Configurations"): PF0..PF7 =
+/// ADC0..ADC7.
+const MEGA128: Family = Family {
+    pads: &[
+        ("PF0", 0),
+        ("PF1", 1),
+        ("PF2", 2),
+        ("PF3", 3),
+        ("PF4", 4),
+        ("PF5", 5),
+        ("PF6", 6),
+        ("PF7", 7),
+    ],
+    ntc_pad: "PF0",
+    diode_pad: "PF1",
+    regs: CLASSIC_IO_ADC,
+    refs_vcc: 0x40,
+};
+
+/// ATtiny13 (DS2535) and ATtiny25/45/85 (DS2586), "Pin Configurations":
+/// ADC0 PB5, ADC1 PB2, ADC2 PB4, ADC3 PB3. REFS = 0 is Vcc on both ADMUX
+/// layouts (REFS0 = 1 is the internal 1.1 V on the ATtiny13, AREF on the
+/// ATtiny25/45/85).
+const TINY_X5: Family = Family {
+    pads: &[("PB2", 1), ("PB3", 3), ("PB4", 2), ("PB5", 0)],
+    ntc_pad: "PB5",
+    diode_pad: "PB2",
+    regs: CLASSIC_IO_ADC,
+    refs_vcc: 0x00,
 };
 
 fn signal_path(pad: &str) -> String {
@@ -227,6 +270,7 @@ struct Bench {
     machine: Machine<Avr>,
     session: CosimSession,
     regs: &'static AdcRegs,
+    refs_vcc: u8,
 }
 
 impl Bench {
@@ -277,7 +321,7 @@ impl Bench {
 
         let bus = SystemBus::from_config(&chip, &profile).expect("build AVR bus");
         let mut cpu = Avr::for_chip_name(&chip.name);
-        cpu.load_words(0, &convert_and_read_program(&family.regs, 0x40));
+        cpu.load_words(0, &convert_and_read_program(&family.regs, family.refs_vcc));
         let machine = Machine::new(cpu, bus);
         let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
             .expect("build analog co-simulation")
@@ -291,15 +335,17 @@ impl Bench {
             machine,
             session,
             regs: &family.regs,
+            refs_vcc: family.refs_vcc,
         }
     }
 
     /// One firmware conversion of `channel`: rewrite the program's ADMUX
     /// immediate and execute the register sequence from reset.
     fn convert(&mut self, channel: u8) -> (u16, u8) {
-        self.machine
-            .cpu
-            .load_words(0, &convert_and_read_program(self.regs, 0x40 | channel));
+        self.machine.cpu.load_words(
+            0,
+            &convert_and_read_program(self.regs, self.refs_vcc | channel),
+        );
         self.machine.cpu.pc = 0;
         for _ in 0..6 {
             self.machine.step().expect("execute one AVR instruction");
@@ -331,6 +377,11 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_MEGA8, "status_led", &MEGA8),
         (SIMAVR_MEGA16, "status_led", &MEGA16_32),
         (SIMAVR_MEGA32, "status_led", &MEGA16_32),
+        (SIMAVR_MEGA128, "status_led", &MEGA128),
+        (SIMAVR_TINY13, "status_led", &TINY_X5),
+        (SIMAVR_TINY25, "status_led", &TINY_X5),
+        (SIMAVR_TINY45, "status_led", &TINY_X5),
+        (SIMAVR_TINY85, "status_led", &TINY_X5),
     ] {
         let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
@@ -432,7 +483,12 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_MEGA8,
             SIMAVR_MEGA16,
             SIMAVR_MEGA32,
+            SIMAVR_MEGA128,
+            SIMAVR_TINY13,
+            SIMAVR_TINY25,
+            SIMAVR_TINY45,
+            SIMAVR_TINY85,
         ],
-        "every megaAVR profile on the shared converter runs the generic decks"
+        "every classic AVR profile on the shared converter runs the generic decks"
     );
 }
