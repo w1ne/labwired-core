@@ -123,5 +123,19 @@ cosim_models:
 `,
   'config.output_nodes must be a mapping',
 );
+expectError(
+  `schema_version: 1
+name: non-empty-config-missing-output-nodes
+ports: []
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: ./rail.cir
+    step_ns: 500000
+    config:
+      input_sampling: previous_boundary
+`,
+  'config.output_nodes must be a mapping',
+);
 
 console.log('PASS: browser WASM ngspice trace_amps & #branch contract verified end-to-end');

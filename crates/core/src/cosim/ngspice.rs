@@ -886,19 +886,14 @@ pub fn validate_output_nodes(
 
 /// Validate the `trace_volts` / `trace_amps`, `input_sources` and `output_nodes`
 /// contract for a browser WASM `adapter: ngspice` model. Enforces identical
-/// rules to [`NgspiceModelSpec::from_config`] whenever `output_nodes`,
-/// `input_sources`, or `trace_amps` is declared, while still allowing minimal
-/// mock callback tests that omit netlist mappings.
+/// rules to [`NgspiceModelSpec::from_config`] whenever routes or any `config`
+/// entry are declared, while still allowing empty mock callback models.
 pub fn validate_browser_config(config: &CosimModelConfig) -> Result<Vec<String>, String> {
     let id = &config.id;
     let output_names =
         expected_outputs_checked(config).map_err(|err| format!("ngspice model '{id}' {err}"))?;
-    let requires_mappings = !config.inputs.is_empty()
-        || !config.outputs.is_empty()
-        || config.config.contains_key("output_nodes")
-        || config.config.contains_key("input_sources")
-        || config.config.contains_key("trace_volts")
-        || config.config.contains_key("trace_amps");
+    let requires_mappings =
+        !config.inputs.is_empty() || !config.outputs.is_empty() || !config.config.is_empty();
     if requires_mappings {
         validate_input_sources(config)?;
         validate_output_nodes(config)?;
