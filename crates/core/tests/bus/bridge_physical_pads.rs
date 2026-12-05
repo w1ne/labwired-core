@@ -200,22 +200,25 @@ fn external_pad_drive_updates_bridge_without_per_cycle_tick() {
 
 #[test]
 fn h_bridge_does_not_force_cycle_accurate_or_pin_tick_interval() {
+    let mut baseline = SystemBus::new();
+    baseline.legacy_walk_disabled = true;
+
     let mut rp_bus = bridge("rp2040", "l298n", "{IN1: GP2, IN2: GP3, ENA: GP4}");
     assert!(
         !rp_bus.requires_cycle_accurate(),
         "passive H-bridge pad watcher must not pin the CPU to cycle-accurate stepping"
     );
     rp_bus.legacy_walk_disabled = true;
-    if cfg!(feature = "event-scheduler") {
-        assert!(
-            rp_bus.max_safe_tick_interval() > 1,
-            "passive H-bridge pad watcher must not pin max_safe_tick_interval to 1"
-        );
-        assert!(
-            rp_bus.per_cycle_tick_is_trivial(),
-            "passive H-bridge pad watcher must preserve the walk-free per-cycle fast path"
-        );
-    }
+    assert_eq!(
+        rp_bus.max_safe_tick_interval(),
+        baseline.max_safe_tick_interval(),
+        "passive H-bridge pad watcher must not pin max_safe_tick_interval to 1"
+    );
+    assert_eq!(
+        rp_bus.per_cycle_tick_is_trivial(),
+        baseline.per_cycle_tick_is_trivial(),
+        "passive H-bridge pad watcher must preserve the walk-free per-cycle fast path"
+    );
 
     let mut esp_bus = bridge(
         "esp32",
@@ -224,10 +227,14 @@ fn h_bridge_does_not_force_cycle_accurate_or_pin_tick_interval() {
     );
     assert!(!esp_bus.requires_cycle_accurate());
     esp_bus.legacy_walk_disabled = true;
-    if cfg!(feature = "event-scheduler") {
-        assert!(esp_bus.max_safe_tick_interval() > 1);
-        assert!(esp_bus.per_cycle_tick_is_trivial());
-    }
+    assert_eq!(
+        esp_bus.max_safe_tick_interval(),
+        baseline.max_safe_tick_interval()
+    );
+    assert_eq!(
+        esp_bus.per_cycle_tick_is_trivial(),
+        baseline.per_cycle_tick_is_trivial()
+    );
 }
 
 #[test]
