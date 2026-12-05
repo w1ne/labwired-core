@@ -934,6 +934,78 @@ const DIFFERENTIALS: &[Differential] = &[
         nonlinear: false,
     },
     Differential {
+        name: "delayed repeating piecewise-linear drive into an RC",
+        // `td=` holds the table 100 us late and `r=` repeats the span from
+        // 200 us to 600 us, a 400 us sawtooth. The repeat point and the last
+        // point are both 1 V, so the wave has no step for the two engines to
+        // place differently. Ignoring the delay, repeating from the first
+        // point, or holding the last value moves `out`. Every shifted point
+        // and every repeat is on the solver grid.
+        deck: "* repeating PWL into a 100 us RC: PWL r= td= + R + C\n\
+               Vin in 0 PWL(0 0 200u 1 500u 5 600u 1) r=200u td=100u\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 2.5,
+        nonlinear: false,
+    },
+    Differential {
+        name: "stepped piecewise-linear drive into an RC",
+        // A time given twice is a step: up from a flat, down from a flat, and
+        // down at the last point. ngspice holds the earlier value at the
+        // repeated time and jumps in the step that leaves it. An engine that
+        // jumped one 0.5 us solver step early or late moves `out` by 0.5 % of
+        // the jump. Every point is on the solver grid.
+        deck: "* stepped PWL into a 100 us RC: PWL + R + C\n\
+               Vin in 0 PWL(0 0 200u 0 200u 5 600u 5 600u 1 1m 3 1.4m 3 1.4m 0)\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 4.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "repeating piecewise-linear drive with a step at each repeat",
+        // The span from 200 us to 600 us starts at 1 V and ends at 4 V, so
+        // each repeat is a 3 V step back down, on top of the step inside the
+        // span at 400 us. The 100 us shift puts every one on the solver grid.
+        deck: "* repeating stepped PWL into a 100 us RC: PWL r= td= + R + C\n\
+               Vin in 0 PWL(0 0 200u 1 400u 5 400u 2 600u 4) r=200u td=100u\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 2.5,
+        nonlinear: false,
+    },
+    Differential {
+        name: "stepped piecewise-linear current into an RC",
+        // The same step rule for a current source, which ngspice-45 and
+        // earlier read with other code than a voltage source.
+        deck: "* stepped PWL current into a 100 us RC: PWL + R + C\n\
+               Iin 0 out PWL(0 0 300u 0 300u 2m 900u 2m 900u 0.5m 1.5m 1m)\n\
+               R1 out 0 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 2.0,
+        minimum_swing: 1.5,
+        nonlinear: false,
+    },
+    Differential {
         name: "double-exponential drive into an RC",
         // The rise and the fall overlap from 1 ms on, so dropping the second
         // exponential, or subtracting it from the wrong delay, leaves `out`
@@ -953,12 +1025,12 @@ const DIFFERENTIALS: &[Differential] = &[
     Differential {
         name: "frequency-modulated sine into an RC",
         // A 2 kHz carrier swept by a 250 Hz signal with index 3, in the
-        // ngspice-43 order `SFFM(vo va fm mdi fc)`; the RC
-        // passes the low instantaneous frequencies and cuts the high ones,
-        // so a dropped offset, a swapped carrier and signal, or an index
-        // applied to the wrong sine reshapes the envelope at `out`.
+        // ngspice-46 order `SFFM(vo va fc mdi fm)`; the RC passes the low
+        // instantaneous frequencies and cuts the high ones, so a dropped
+        // offset, a swapped carrier and signal, or an index applied to the
+        // wrong sine reshapes the envelope at `out`.
         deck: "* SFFM into a 10 us RC: SFFM + R + C\n\
-               Vin in 0 SFFM(0.5 2 250 3 2k)\n\
+               Vin in 0 SFFM(0.5 2 2k 3 250)\n\
                R1 in out 1k\n\
                C1 out 0 10n\n",
         node: "out",
@@ -984,6 +1056,44 @@ const DIFFERENTIALS: &[Differential] = &[
         substeps: 10,
         samples: 800,
         full_scale: 3.0,
+        minimum_swing: 3.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "delayed frequency-modulated sine into an RC",
+        // `SFFM(vo va fc mdi fm td phasem phasec)`: the source holds 0 V for
+        // 200 us. The signal and the carrier both start at 180 degrees, so
+        // the waveform leaves 0 V without a step (the in-core corner at `td`,
+        // which ngspice does not set, then changes nothing). A dropped delay starts the
+        // sweep 200 us early; a dropped phase inverts the carrier or the
+        // sweep.
+        deck: "* delayed SFFM into a 10 us RC: SFFM + R + C\n\
+               Vin in 0 SFFM(0 2 2k 3 250 200u 180 180)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 2.0,
+        minimum_swing: 3.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "delayed amplitude-modulated sine into an RC",
+        // `AM(vo vmo vma fm fc td phasem phasec)`: as for the delayed SFFM
+        // row, 0 V for 200 us, and a carrier at 180 degrees leaves 0 V
+        // without a step. The signal starts at 60 degrees, so a dropped or
+        // swapped phase changes the envelope.
+        deck: "* delayed AM into a 10 us RC: AM + R + C\n\
+               Vin in 0 AM(0 1.5 1 250 2k 200u 60 180)\n\
+               R1 in out 1k\n\
+               C1 out 0 10n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 800,
+        full_scale: 2.5,
         minimum_swing: 3.0,
         nonlinear: false,
     },
@@ -1048,7 +1158,7 @@ fn ngspice_series(case: &Differential) -> Vec<f64> {
              wrdata {data} v({node})\n\
              .endc\n\
              .end\n",
-            deck = case.deck,
+            deck = deck_for_ngspice(case.deck, ngspice_major()),
             sample = case.sample,
             tstop = tstop,
             tmax = tmax,
@@ -1115,10 +1225,77 @@ fn ngspice_major() -> Option<u32> {
     digits.parse().ok()
 }
 
-/// ngspice-43 swapped the third and fifth `SFFM` values and rewrote `AM`. The
+/// ngspice-43 added the `SFFM` delay and `mdi` clamp and rewrote `AM`. The
 /// in-core engine follows ngspice-43 and later, so an SFFM or AM row only
 /// means something against those releases.
 const NGSPICE43_SOURCE_FORMS_SINCE: u32 = 43;
+
+/// ngspice-43 to 45 read the third and fifth `SFFM` values the other way
+/// round; ngspice-46 (upstream commit `b5112b18e5`) put them back, and the
+/// in-core engine follows ngspice-46. For those releases the reference deck
+/// gets the two values swapped, so it is the same source.
+const NGSPICE_SFFM_SWAPPED: std::ops::RangeInclusive<u32> = 43..=45;
+
+/// `deck` as the ngspice on PATH must read it to drive the same sources.
+fn deck_for_ngspice(deck: &str, major: Option<u32>) -> String {
+    if !major.is_some_and(|major| NGSPICE_SFFM_SWAPPED.contains(&major)) {
+        return deck.to_string();
+    }
+    deck.lines()
+        .map(|line| {
+            // Any spelling `uses_ngspice43_source_form` finds: any case, a
+            // space before `(`, commas between values. ASCII upper-casing
+            // keeps the byte offsets.
+            // The first `SFFM` can be part of the source name (`Vsffm`), so
+            // every match is tried. Comment lines stay as they are.
+            let upper = line.to_ascii_uppercase();
+            let open = upper
+                .match_indices("SFFM")
+                .filter(|_| !line.trim_start().starts_with('*'))
+                .find_map(|(at, _)| {
+                    let rest = &upper[at + 4..];
+                    rest.trim_start()
+                        .starts_with('(')
+                        .then(|| at + 4 + rest.len() - rest.trim_start().len())
+                });
+            let Some(open) = open else {
+                return format!("{line}\n");
+            };
+            let close = open
+                + line[open..]
+                    .find(')')
+                    .expect("SFFM( has its `)` on the same line");
+            let mut args: Vec<&str> = line[open + 1..close]
+                .split([',', ' ', '\t'])
+                .filter(|arg| !arg.is_empty())
+                .collect();
+            assert!(args.len() >= 5, "SFFM needs five values: {line}");
+            args.swap(2, 4);
+            let (head, tail) = (&line[..=open], &line[close..]);
+            format!("{head}{}{tail}\n", args.join(" "))
+        })
+        .collect()
+}
+
+#[test]
+fn ngspice_43_to_45_get_the_sffm_carrier_and_signal_swapped() {
+    let deck = "* t\nV1 a 0 SFFM(0 2 2k 3 250 1u 60 -45) ; x\nR1 a 0 1k\n";
+    let swapped = "* t\nV1 a 0 SFFM(0 2 250 3 2k 1u 60 -45) ; x\nR1 a 0 1k\n";
+    for major in [43, 44, 45] {
+        assert_eq!(deck_for_ngspice(deck, Some(major)), swapped, "{major}");
+    }
+    for major in [Some(42), Some(46), Some(47), None] {
+        assert_eq!(deck_for_ngspice(deck, major), deck, "{major:?}");
+    }
+    assert_eq!(
+        deck_for_ngspice("V1 a 0 sffm (0, 2, 2k, 3, 250)\n", Some(45)),
+        "V1 a 0 sffm (0 2 250 3 2k)\n"
+    );
+    assert_eq!(
+        deck_for_ngspice("* SFFM (fm)\nVsffm a 0 SFFM(0 2 2k 3 250)\n", Some(45)),
+        "* SFFM (fm)\nVsffm a 0 SFFM(0 2 250 3 2k)\n"
+    );
+}
 
 /// True when `deck` drives a source with `SFFM(...)` or `AM(...)`, in any
 /// spelling the in-core parser accepts (any case, space before `(`).
@@ -1292,6 +1469,78 @@ fn a_bare_relative_script_path_resolves_the_ngspice_model_from_its_directory() {
     assert_eq!(result["run_report"]["execution_path"], "flex_portable_wasm");
     // The external ngspice deck really was loaded from the script directory.
     assert_eq!(result["run_report"]["models"][1]["adapter"], "ngspice");
+}
+
+#[test]
+fn flex_runs_an_ngspice_deck_at_the_validated_byte_limit() {
+    use sha2::{Digest, Sha256};
+
+    const DECK_LIMIT: usize = 256 * 1024;
+    if !ngspice_available() {
+        return;
+    }
+    let fixture = repo_root().join("crates/wasm/tests/fixtures/flex-mixed-signal");
+    let dir = labwired_cli::test_support::unique_temp_dir("flex-large-ngspice");
+    std::fs::create_dir_all(&dir).unwrap();
+    for name in [
+        "ngspice-enable.yaml",
+        "system-ngspice.yaml",
+        "firmware.wasm",
+    ] {
+        std::fs::copy(fixture.join(name), dir.join(name)).unwrap();
+    }
+    let circuit = std::fs::read_to_string(fixture.join("rc.cir")).unwrap();
+    // Keep individual comment lines short while crossing Linux's argv limit.
+    let comment = format!("*{}\n", "x".repeat(510));
+    let padding = DECK_LIMIT - circuit.len();
+    let mut deck = comment.repeat((padding - 2) / comment.len());
+    deck.push_str(&format!("*{}\n", "x".repeat(padding - deck.len() - 2)));
+    deck.push_str(&circuit);
+    assert_eq!(deck.len(), DECK_LIMIT);
+    let digest = format!("{:x}", Sha256::digest(deck.as_bytes()));
+    let run = |case, deck: &str| {
+        std::fs::write(dir.join("rc.cir"), deck).unwrap();
+        let output = Command::new(cli_binary())
+            .current_dir(&dir)
+            .args([
+                "test",
+                "--script",
+                "ngspice-enable.yaml",
+                "--output-dir",
+                case,
+            ])
+            .arg("--no-uart-stdout")
+            .env_remove("LABWIRED_API_KEY")
+            .output()
+            .expect("run labwired test");
+        let result_file = std::fs::read_to_string(dir.join(case).join("result.json"));
+        (output, result_file)
+    };
+    let (output, result_file) = run("at-limit", &deck);
+    deck.insert(1, 'x');
+    let (rejected, rejection_file) = run("above-limit", &deck);
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        output.status.success(),
+        "{}\n{}\n{result_file:?}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let result: serde_json::Value = serde_json::from_str(&result_file.unwrap()).unwrap();
+    assert_eq!(result["status"], "pass");
+    assert_eq!(result["entry_result"], 1025);
+    assert_eq!(
+        result["run_report"]["models"][1]["source"]["sha256"],
+        digest
+    );
+    assert_eq!(rejected.status.code(), Some(2), "{rejection_file:?}");
+    let rejection: serde_json::Value = serde_json::from_str(&rejection_file.unwrap()).unwrap();
+    assert_eq!(rejection["stop_reason"], "config_error");
+    assert_eq!(rejection["steps_executed"], 0);
+    assert!(rejection["message"]
+        .as_str()
+        .unwrap()
+        .contains(&format!("netlist exceeds {DECK_LIMIT} bytes")));
 }
 
 #[test]

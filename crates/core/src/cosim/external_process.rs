@@ -70,7 +70,18 @@ impl ExternalProcessCosimAdapter {
         args: &[&str],
         options: ExternalProcessCosimOptions,
     ) -> SimResult<Self> {
-        Self::spawn_inner(program, args, options, None)
+        Self::spawn_inner(program, args, options, None, None)
+    }
+
+    /// Send a caller-validated JSON line before the first step, using the
+    /// transport's write deadline. The child consumes it without a response.
+    pub(super) fn spawn_with_jsonl_header(
+        program: &str,
+        args: &[&str],
+        options: ExternalProcessCosimOptions,
+        header: &str,
+    ) -> SimResult<Self> {
+        Self::spawn_inner(program, args, options, None, Some(header))
     }
 
     /// Spawn the child offering the shared-memory transport for the named model
@@ -88,13 +99,13 @@ impl ExternalProcessCosimAdapter {
         #[cfg(not(unix))]
         {
             let _ = (in_names, out_names, handshake);
-            Self::spawn_inner(program, args, options, None)
+            Self::spawn_inner(program, args, options, None, None)
         }
         #[cfg(unix)]
         {
             let region = ShmRegion::create(in_names, out_names)
                 .map_err(|err| error(format!("co-sim shm create failed: {err}")))?;
-            let mut adapter = Self::spawn_inner(program, args, options, Some(&region))?;
+            let mut adapter = Self::spawn_inner(program, args, options, Some(&region), None)?;
             match adapter.await_hello(handshake) {
                 Ok(true) => {
                     // Both sides hold the mapping; the name is no longer needed.
@@ -188,6 +199,7 @@ impl ExternalProcessCosimAdapter {
         options: ExternalProcessCosimOptions,
         #[cfg(unix)] region: Option<&ShmRegion>,
         #[cfg(not(unix))] _region: Option<()>,
+        header: Option<&str>,
     ) -> SimResult<Self> {
         // Hard ceilings keep even caller-selected settings bounded.
         if options.timeout.is_zero()
@@ -201,7 +213,7 @@ impl ExternalProcessCosimAdapter {
         }
         #[cfg(not(unix))]
         {
-            let _ = (program, args, options);
+            let _ = (program, args, options, header);
             Err(SimulationError::NotImplemented("bounded external-process co-simulation requires native Unix; unsupported on browser/Windows".into()))
         }
         #[cfg(unix)]
@@ -240,6 +252,11 @@ impl ExternalProcessCosimAdapter {
                     .ok_or_else(|| error("missing co-sim stdout"))?;
                 nonblocking(stdin.as_raw_fd())?;
                 nonblocking(stdout.as_raw_fd())?;
+                if let Some(header) = header {
+                    let deadline = Instant::now() + options.timeout;
+                    adapter.write_request(header.as_bytes(), deadline)?;
+                    adapter.write_request(b"\n", deadline)?;
+                }
                 Ok(())
             })();
             if let Err(err) = result {
@@ -397,24 +414,7 @@ impl ExternalProcessCosimAdapter {
                 .ok_or_else(|| error("co-sim process failed"))?,
             deadline,
         )?;
-        let stdin = self
-            .stdin
-            .as_mut()
-            .ok_or_else(|| error("co-sim process failed"))?;
-        let mut written = 0;
-        while written < request.bytes.len() {
-            ready(stdin.as_raw_fd(), libc::POLLOUT, deadline)?;
-            match stdin.write(&request.bytes[written..]) {
-                Ok(0) => return Err(error("co-sim stdin closed")),
-                Ok(n) => written += n,
-                Err(e)
-                    if matches!(
-                        e.kind(),
-                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
-                    ) => {}
-                Err(e) => return Err(error(format!("co-sim write failed: {e}"))),
-            }
-        }
+        self.write_request(&request.bytes, deadline)?;
         let stdout = self
             .stdout
             .as_mut()
@@ -462,6 +462,28 @@ impl ExternalProcessCosimAdapter {
                 Err(e) => return Err(error(format!("co-sim read failed: {e}"))),
             }
         }
+    }
+
+    #[cfg(unix)]
+    fn write_request(&mut self, mut bytes: &[u8], deadline: Instant) -> SimResult<()> {
+        let stdin = self
+            .stdin
+            .as_mut()
+            .ok_or_else(|| error("co-sim process failed"))?;
+        while !bytes.is_empty() {
+            ready(stdin.as_raw_fd(), libc::POLLOUT, deadline)?;
+            match stdin.write(bytes) {
+                Ok(0) => return Err(error("co-sim stdin closed")),
+                Ok(n) => bytes = &bytes[n..],
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+                    ) => {}
+                Err(e) => return Err(error(format!("co-sim write failed: {e}"))),
+            }
+        }
+        Ok(())
     }
 }
 impl Drop for ExternalProcessCosimAdapter {

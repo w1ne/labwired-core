@@ -12,6 +12,7 @@ use crate::*;
 pub(crate) fn run_machine_load(
     args: LoadArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> ExitCode {
     info!("Loading machine from snapshot: {:?}", args.snapshot);
 
@@ -45,7 +46,7 @@ pub(crate) fn run_machine_load(
     };
 
     // Reconstruct bus
-    let reconstructed_system = match config
+    let mut reconstructed_system = match config
         .system
         .as_deref()
         .map(labwired_config::ResolvedSystem::from_manifest_file)
@@ -57,6 +58,12 @@ pub(crate) fn run_machine_load(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
+    if let Some(system) = &mut reconstructed_system {
+        if let Err(e) = part_packs.add_to_system_manifest(&mut system.manifest) {
+            error!("Invalid plugin part packs: {e:#}");
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+    }
     let mut bus = match labwired_core::system::builder::build_system_bus_with_plugins(
         reconstructed_system.as_ref(),
         plugins,

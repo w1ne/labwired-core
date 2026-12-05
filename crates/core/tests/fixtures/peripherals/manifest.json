@@ -672,68 +672,6 @@
       "inputs": []
     },
     {
-      "device_type": "a4988",
-      "label": "STEP/DIR stepper driver",
-      "summary": "A4988/DRV8825/TMC2209-class STEP/DIR twin (step count + angle).",
-      "detail": "Counts rising STEP edges while EN is active (low); DIR selects direction. Type aliases drv8825, tmc2209, and nema17 map here (tmc2209 uses 1/16 microstep cal).",
-      "transport": "gpio_group",
-      "category": "gpio",
-      "config_keys": [
-        {
-          "name": "step_pin",
-          "ty": "str",
-          "doc": "STEP pin (default GPIO16)."
-        },
-        {
-          "name": "dir_pin",
-          "ty": "str",
-          "doc": "DIR pin (default GPIO17)."
-        },
-        {
-          "name": "en_pin",
-          "ty": "str",
-          "doc": "Optional EN pin."
-        },
-        {
-          "name": "initial_steps",
-          "ty": "int",
-          "doc": "Signed shaft position at reset, in configured steps."
-        },
-        {
-          "name": "min_steps",
-          "ty": "int",
-          "doc": "Optional lower travel stop in signed steps."
-        },
-        {
-          "name": "max_steps",
-          "ty": "int",
-          "doc": "Optional upper travel stop in signed steps."
-        },
-        {
-          "name": "min_limit_pin",
-          "ty": "str",
-          "doc": "Optional MCU input asserted at min_steps."
-        },
-        {
-          "name": "max_limit_pin",
-          "ty": "str",
-          "doc": "Optional MCU input asserted at max_steps."
-        },
-        {
-          "name": "limit_active_high",
-          "ty": "bool",
-          "doc": "Limit output polarity; false is active-low (default)."
-        },
-        {
-          "name": "powered",
-          "ty": "bool",
-          "doc": "Whether the module's supply pins (VCC, GND) are connected. Omit for a powered part -- ABSENT MEANS POWERED, because curated labs state signals and leave the rails implicit. Only an explicit `false`, which the diagram compiler emits when it can see the supply pins are on no net, changes anything: the part then ignores its bus entirely and reports the dark/idle state it has on a bench."
-        }
-      ],
-      "labs": [],
-      "inputs": []
-    },
-    {
       "device_type": "acs712",
       "label": "ACS712 Current Sensor (5 A)",
       "summary": "Ratiometric Hall current sensor, 185 mV/A and VCC/2 at zero current.",
@@ -2354,6 +2292,11 @@
           "name": "connected",
           "ty": "float",
           "doc": "1 while the probe is on the bus, 0 when disconnected. Default 1."
+        },
+        {
+          "name": "cpu_hz",
+          "ty": "int",
+          "doc": "Simulated CPU clock that converts bus cycles to slot time. Default: the system clock."
         }
       ],
       "labs": [],
@@ -3502,7 +3445,7 @@
       "device_type": "l298n",
       "label": "H-bridge motor driver",
       "summary": "L298N/TB6612/L293D-class dual H-bridge twin (direction + enable effort).",
-      "detail": "Channel A from IN1/IN2/ENA (or AIN1/AIN2/PWMA). Optional channel B when IN3/IN4 or BIN* keys are present. IBT-2 / BTS7960 boards use LPWM/RPWM plus L_EN/R_EN: RPWM drives M+, LPWM drives M-, both enables must be high, and unwired enables are low. Digital on/off effort ±1; PWM duty is not observed. Aliases: tb6612, l293d, bts7960, ibt-2, ibt2.",
+      "detail": "Channel A from IN1/IN2/ENA (also AIN1/AIN2/PWMA, or in1_pin/in2_pin/en_pin). Channel B appears when in3_pin/IN3/BIN1 or bin1_pin is present and drives IN3/IN4/ENB (also in4_pin/BIN2/bin2_pin and enb_pin/ENB/PWMB/pwmb_pin). Both channels accept MCU pads or device-output://<device>/<role> references on their terminals; the enable terminals may be omitted. IBT-2 / BTS7960 boards switch to LPWM/RPWM plus L_EN/R_EN (also lpwm/rpwm and l_en_pin/LEN/len_pin, r_en_pin/REN/ren_pin): RPWM drives M+, LPWM drives M-, and an omitted enable defaults to the GND rail. Both enables must be high to drive. IBT-2 terminals accept MCU pads or logic rails (GND/VCC). Digital on/off effort 1/-1; PWM duty is not observed. Aliases: tb6612, l293d, bts7960, ibt-2, ibt2.",
       "transport": "gpio_group",
       "category": "gpio",
       "config_keys": [
@@ -3544,7 +3487,7 @@
         {
           "name": "powered",
           "ty": "bool",
-          "doc": "Whether the module's supply pins (VCC, GND) are connected. Omit for a powered part -- ABSENT MEANS POWERED, because curated labs state signals and leave the rails implicit. Only an explicit `false`, which the diagram compiler emits when it can see the supply pins are on no net, changes anything: the part then ignores its bus entirely and reports the dark/idle state it has on a bench."
+          "doc": "Whether the module's supply pins (VCC, GND) are connected. Omit for a powered part -- ABSENT MEANS POWERED, because curated labs state signals and leave the rails implicit. Only an explicit `false`, which the diagram compiler emits when it can see the supply pins are on no net, changes anything: both outputs then stay off and effort reads zero, while GPIO edges still update the observer like a dark board's do on a bench."
         }
       ],
       "labs": [],
@@ -5346,6 +5289,71 @@
       ]
     },
     {
+      "device_type": "pushbutton",
+      "label": "Push Button",
+      "summary": "Passive momentary contact on one shared GPIO pad.",
+      "detail": "The released level models the pull resistor. Contact bounce is not modeled. All channels drive the same pad, and the last applied channel sets its level.",
+      "transport": "gpio_group",
+      "category": "gpio",
+      "config_keys": [
+        {
+          "name": "pin",
+          "ty": "str",
+          "doc": "MCU input connected to SIG."
+        },
+        {
+          "name": "active_high",
+          "ty": "bool",
+          "doc": "false = contact to GND with pull-up (reads LOW when pressed); true = contact to VCC with pull-down."
+        }
+      ],
+      "labs": [],
+      "inputs": [
+        {
+          "key": "pressed",
+          "label": "Pressed",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "obstacle",
+          "label": "Obstacle detected",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "field",
+          "label": "Magnetic field",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "vibration",
+          "label": "Vibration",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "motion",
+          "label": "Motion detected",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        },
+        {
+          "key": "touch",
+          "label": "Touched",
+          "unit": "bool",
+          "min": 0.0,
+          "max": 1.0
+        }
+      ]
+    },
+    {
       "device_type": "pybadge_buttons",
       "label": "PyBadge buttons",
       "summary": "Eight active-low buttons through the board's SN74HC165.",
@@ -6134,9 +6142,9 @@
     },
     {
       "device_type": "sps30",
-      "label": "Sensirion SPS30 PM",
-      "summary": "Laser particulate-matter sensor (PM1/2.5/4/10) over I2C.",
-      "detail": "Sensirion SPS30 at fixed address 0x69, speaking the real Sensirion command protocol with CRC-8 (poly 0x31) in both float and uint16 output modes. The four mass concentrations are externally driven inputs (channels pm1_0 / pm2_5 / pm4_0 / pm10); config seeds them from one pm2_5 value. Drive it in uint16 mode on the ESP32-C3 (30-byte frame fits the controller's 32-byte FIFO).",
+      "label": "Sensirion SPS30 PM sensor",
+      "summary": "Particulate matter PM1.0/2.5/4.0/10 over I2C, float or uint16 mode.",
+      "detail": "Sensirion SPS30 at address 0x69 speaking the real Sensirion command protocol (16-bit commands, 16-bit words + CRC-8 poly 0x31), including its two measurement encodings: `start_measurement` takes the mode word (0x0300 float, 0x0500 uint16) and `read_measured_values` answers ten values in that encoding, so the unmodified `embedded-i2c-sps30` driver decodes it on-target. Mass concentrations are externally driven inputs (channels pm1_0 / pm2_5 / pm4_0 / pm10); number concentrations are derived from pm2_5 and the typical particle size is the 0.55 µm the part reports.",
       "transport": "i2c",
       "category": "i2c",
       "config_keys": [
@@ -6146,9 +6154,24 @@
           "doc": "7-bit slave address. Defaults to the SPS30 fixed address 0x69."
         },
         {
+          "name": "pm1_0",
+          "ty": "float",
+          "doc": "Initial PM1.0 mass concentration, µg/m³. Default 4.68. Runtime channel: `pm1_0`."
+        },
+        {
           "name": "pm2_5",
           "ty": "float",
-          "doc": "Initial PM2.5 mass, µg/m³. Default 6.0 (clean indoor air). The other mass bins are seeded from it with the typical urban-aerosol ratios; each bin is drivable at runtime via its own input channel."
+          "doc": "Initial PM2.5 mass concentration, µg/m³. Default 6.0. Runtime channel: `pm2_5`."
+        },
+        {
+          "name": "pm4_0",
+          "ty": "float",
+          "doc": "Initial PM4.0 mass concentration, µg/m³. Default 6.6. Runtime channel: `pm4_0`."
+        },
+        {
+          "name": "pm10",
+          "ty": "float",
+          "doc": "Initial PM10 mass concentration, µg/m³. Default 7.08. Runtime channel: `pm10`."
         }
       ],
       "labs": [
@@ -6165,28 +6188,32 @@
           "label": "PM1.0",
           "unit": "µg/m³",
           "min": 0.0,
-          "max": 1000.0
+          "max": 1000.0,
+          "default": 4.68
         },
         {
           "key": "pm2_5",
           "label": "PM2.5",
           "unit": "µg/m³",
           "min": 0.0,
-          "max": 1000.0
+          "max": 1000.0,
+          "default": 6.0
         },
         {
           "key": "pm4_0",
           "label": "PM4.0",
           "unit": "µg/m³",
           "min": 0.0,
-          "max": 1000.0
+          "max": 1000.0,
+          "default": 6.6
         },
         {
           "key": "pm10",
           "label": "PM10",
           "unit": "µg/m³",
           "min": 0.0,
-          "max": 1000.0
+          "max": 1000.0,
+          "default": 7.08
         }
       ]
     },
@@ -6326,6 +6353,113 @@
           "name": "cs_active_high",
           "ty": "bool",
           "doc": "CS polarity. Defaults to true (the ST7920 is selected while CS is high)."
+        }
+      ],
+      "labs": [],
+      "inputs": []
+    },
+    {
+      "device_type": "stepper",
+      "label": "Stepper motor",
+      "summary": "GPIO coil or step and direction motor.",
+      "detail": "Counts coil sequence changes or step pulses and reports shaft position. Mechanical dynamics are not modeled.",
+      "transport": "gpio_group",
+      "category": "gpio",
+      "config_keys": [
+        {
+          "name": "in1_pin",
+          "ty": "str",
+          "doc": "First coil control pin (coil mode); may also be placed as the IN1 alias."
+        },
+        {
+          "name": "in2_pin",
+          "ty": "str",
+          "doc": "Second coil control pin (coil mode); may also be placed as the IN2 alias."
+        },
+        {
+          "name": "in3_pin",
+          "ty": "str",
+          "doc": "Third coil control pin (coil mode); may also be placed as the IN3 alias."
+        },
+        {
+          "name": "in4_pin",
+          "ty": "str",
+          "doc": "Fourth coil control pin (coil mode); may also be placed as the IN4 alias."
+        },
+        {
+          "name": "step_pin",
+          "ty": "str",
+          "doc": "Step pulse pin (step_dir mode); may also be placed as the STEP alias."
+        },
+        {
+          "name": "dir_pin",
+          "ty": "str",
+          "doc": "Direction pin (step_dir mode); may also be placed as the DIR alias."
+        },
+        {
+          "name": "en_pin",
+          "ty": "str",
+          "doc": "Optional enable pin (step_dir mode); may also be placed as the EN alias."
+        },
+        {
+          "name": "mode",
+          "ty": "str",
+          "doc": "Winding family: 'coil' for a four-coil unipolar motor or 'step_dir' for a step/direction driver. Takes precedence over the family implied by the wired pins. When omitted the device alias decides first (a4988, drv8825, tmc2209 and nema17 are step_dir; uln2003 and stepper-28byj48 are coil); only an unaliased placement infers from the pins, where any of in1_pin..in4_pin selects coil, step_pin or dir_pin selects step_dir, en_pin never counts, and wiring both families or neither is an error."
+        },
+        {
+          "name": "initial_steps",
+          "ty": "int",
+          "doc": "Initial step position; coil mode always starts at zero."
+        },
+        {
+          "name": "min_steps",
+          "ty": "int",
+          "doc": "Optional lower travel stop (step_dir mode)."
+        },
+        {
+          "name": "max_steps",
+          "ty": "int",
+          "doc": "Optional upper travel stop (step_dir mode)."
+        },
+        {
+          "name": "microsteps",
+          "ty": "float",
+          "doc": "Microsteps per full step (step_dir mode)."
+        },
+        {
+          "name": "steps_per_rev",
+          "ty": "float",
+          "doc": "Coil sequence steps per revolution (coil mode)."
+        },
+        {
+          "name": "full_steps_per_rev",
+          "ty": "float",
+          "doc": "Full steps per revolution (step_dir mode)."
+        },
+        {
+          "name": "enable_active_low",
+          "ty": "bool",
+          "doc": "Enable is active low (step_dir mode)."
+        },
+        {
+          "name": "min_limit_pin",
+          "ty": "str",
+          "doc": "Optional lower limit output (step_dir mode); requires min_steps and must resolve to an MCU input."
+        },
+        {
+          "name": "max_limit_pin",
+          "ty": "str",
+          "doc": "Optional upper limit output (step_dir mode); requires max_steps and must resolve to an MCU input."
+        },
+        {
+          "name": "limit_active_high",
+          "ty": "bool",
+          "doc": "Limit output is active high (step_dir mode); defaults to active low."
+        },
+        {
+          "name": "powered",
+          "ty": "bool",
+          "doc": "Whether the motor has power."
         }
       ],
       "labs": [],
@@ -6797,38 +6931,6 @@
           "name": "retries",
           "ty": "int",
           "doc": "Times a timed-out request is sent again before the tester fails (default 0)."
-        }
-      ],
-      "labs": [],
-      "inputs": []
-    },
-    {
-      "device_type": "uln2003",
-      "label": "ULN2003 / 28BYJ-48 stepper",
-      "summary": "Four-phase unipolar stepper twin (IN1..IN4).",
-      "detail": "Alias stepper-28byj48 maps to this kit. Half-step sequencing from GPIO edges.",
-      "transport": "gpio_group",
-      "category": "gpio",
-      "config_keys": [
-        {
-          "name": "in1_pin",
-          "ty": "str",
-          "doc": "Phase 1 pin (default GPIO16)."
-        },
-        {
-          "name": "in2_pin",
-          "ty": "str",
-          "doc": "Phase 2 pin (default GPIO17)."
-        },
-        {
-          "name": "in3_pin",
-          "ty": "str",
-          "doc": "Phase 3 pin (default GPIO18)."
-        },
-        {
-          "name": "in4_pin",
-          "ty": "str",
-          "doc": "Phase 4 pin (default GPIO19)."
         }
       ],
       "labs": [],

@@ -41,7 +41,7 @@ def test_stm32_map_is_covered():
 
 def test_batch_measurement_uses_three_slope_median(monkeypatch, tmp_path):
     monkeypatch.setattr(bp, "STEPS_LOW", 10)
-    monkeypatch.setattr(bp, "STEPS_HIGH", 20)
+    monkeypatch.setattr(bp, "BATCH_STEPS_HIGH", 20)
     runs = iter(
         [
             bp.Run(100),
@@ -52,13 +52,20 @@ def test_batch_measurement_uses_three_slope_median(monkeypatch, tmp_path):
             bp.Run(160, 20, 504.0, 512),
         ]
     )
-    monkeypatch.setattr(bp, "measure_once", lambda *args: next(runs))
+    budgets = []
+
+    def measure_once(_cli, _chip, _firmware, steps, _mode):
+        budgets.append(steps)
+        return next(runs)
+
+    monkeypatch.setattr(bp, "measure_once", measure_once)
 
     measured = bp.measure_board(
         Path("labwired"), "atsamd21", tmp_path / "spin.elf", bp.MODE_BATCH
     )
 
     assert measured.ir_per_step == 6.0
+    assert budgets == [10, 20] * 3
     assert measured.steps_per_batch == 504.0
     assert measured.tick_interval == 512
 

@@ -214,7 +214,7 @@
     },
     {
       "path": "crates/core/src/cosim/external_process.rs",
-      "sha256": "14226cccdc958721db0b15247602b28c574c315ae65fb6c8310b27873b781244"
+      "sha256": "2bc125630ad0e9b565c85c665d91cda92e3f863817251a3208ba3ca789ea6a89"
     }
   ],
   "load_schedule": {

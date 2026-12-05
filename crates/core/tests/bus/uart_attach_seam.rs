@@ -458,3 +458,55 @@ mod real_baud_host {
             .contains_key(labwired_core::fidelity::UART_BAUD_MISMATCH));
     }
 }
+
+// Catalog UART parts on a UART model other than the generic `Uart`: the i.MX
+// RT LPUART hosts stream peers (`UartStreamHost`), so a declarative
+// `uart_device` attaches to it; an RS-485 transceiver is refused with the
+// reason, since the LPUART has no transceiver gate.
+mod lpuart_peers {
+    use labwired_core::bus::SystemBus;
+
+    fn teensy41_bus(external_devices: &str) -> anyhow::Result<SystemBus> {
+        let chip_path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../configs/chips/mimxrt1062-teensy41.yaml"
+        );
+        let chip = labwired_config::ChipDescriptor::from_file(chip_path).unwrap();
+        let manifest: labwired_config::SystemManifest = serde_yaml::from_str(&format!(
+            "name: lpuart-peers\nchip: ignored\nexternal_devices:\n{external_devices}"
+        ))
+        .unwrap();
+        SystemBus::from_config(&chip, &manifest)
+    }
+
+    #[test]
+    fn a_declarative_uart_device_attaches_to_an_imxrt_lpuart() {
+        let mut bus =
+            match teensy41_bus("  - { id: bt, type: hc-05, connection: lpuart4, config: {} }\n") {
+                Ok(bus) => bus,
+                Err(error) => panic!("{error:#}"),
+            };
+        let idx = bus.find_peripheral_index_by_name("lpuart4").unwrap();
+        let host = bus.peripherals[idx]
+            .dev
+            .as_uart_stream_host()
+            .expect("lpuart4 hosts stream peers");
+        assert_eq!(host.peer_ids(), vec!["bt".to_string()]);
+    }
+
+    #[test]
+    fn a_transceiver_on_an_imxrt_lpuart_is_refused_with_the_reason() {
+        let error = match teensy41_bus(
+            "  - { id: xcvr, type: max485, connection: lpuart4, config: { de: high, re: low } }\n",
+        ) {
+            Ok(_) => panic!("max485 attached to an LPUART that has no transceiver gate"),
+            Err(error) => format!("{error:#}"),
+        };
+        assert!(
+            error.contains(
+                "max485 'xcvr': UART 'lpuart4': this UART model has no RS-485 transceiver gate"
+            ),
+            "{error}"
+        );
+    }
+}

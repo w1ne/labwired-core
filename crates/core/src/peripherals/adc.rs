@@ -589,6 +589,12 @@ pub struct Adc {
     /// `default = true`, or a CH32V003 restores with IN16/IN17 present.
     #[serde(skip)]
     f1_internal_channels: bool,
+    /// Does the L4 register file convert INP19? `true` on the H5 only: its
+    /// ADC1 has pad inputs up to INP19 (PA5 on ST STM32_open_pin_data
+    /// `STM32H563ZITx.xml`), one more than the L4's IN0..IN18. Fixed by the
+    /// layout, so not serialized.
+    #[serde(skip)]
+    h5_channels: bool,
 }
 
 impl Adc {
@@ -672,6 +678,7 @@ impl Adc {
             ambient_temp_c: DEFAULT_AMBIENT_TEMPERATURE_C,
             f1_bits: 12,
             f1_internal_channels: true,
+            h5_channels: layout == AdcRegisterLayout::Stm32H5,
         }
     }
 
@@ -911,8 +918,9 @@ impl Adc {
     /// * F1 layout — the SR/CR1/CR2/SMPRx/SQRx block shared by F1, F2 and F4.
     ///   Regular channels 0..=18: IN0..IN15 on pads, then the internal
     ///   temperature sensor, V_REFINT and (on F4) V_BAT on IN16..IN18.
-    /// * L4 layout (L4, H5, F7, G0) — 0..=18, where ADC1 IN0 is V_REFINT and
+    /// * L4 layout (L4, F7, G0) — 0..=18, where ADC1 IN0 is V_REFINT and
     ///   IN17/IN18 are the temperature sensor and V_BAT.
+    /// * H5 — the L4 register file with 0..=19: ADC1 INP0..INP19 reach pads.
     /// * H7 — 0..=19, the `PCSEL` bitmap's width.
     /// * U5 — 0..=19, the `PCSEL` bitmap's width.
     pub fn channel_count(&self) -> u8 {
@@ -921,6 +929,7 @@ impl Adc {
             // channels (DS0 Table 3-2): IN0..IN9, where IN8 V_REFINT and IN9
             // V_cal are not built. The flag is only meaningful on this layout.
             AdcRegs::Stm32F1(_) if !self.f1_internal_channels => 10,
+            AdcRegs::Stm32L4(_) if self.h5_channels => 20,
             AdcRegs::Stm32F1(_)
             | AdcRegs::Stm32F4(_)
             | AdcRegs::Stm32L4(_)
@@ -2933,6 +2942,29 @@ mod tests {
         assert_eq!(l4_adc_code(12), 3723);
         assert_eq!(l4_adc_code(10), 930);
         assert_ne!(l4_adc_code(12), l4_adc_code(10));
+    }
+
+    /// The H5 shares the L4 register file but its ADC1 reaches INP19 (PA5 on
+    /// `STM32H563ZITx.xml`). A held INP19 must convert on the H5; the L4 has
+    /// no channel 19, so the same hold is dropped there.
+    #[test]
+    fn h5_converts_inp19_and_the_l4_has_no_channel_19() {
+        let convert_19 = |layout: AdcRegisterLayout| -> (u8, u32) {
+            let mut adc = Adc::new_with_layout(layout);
+            adc.set_channel_input(19, 1651);
+            adc.write_u32(0x08, 0).unwrap(); // DEEPPWD = 0
+            adc.write_u32(0x08, (1 << 28) | 1).unwrap(); // ADVREGEN | ADEN
+            adc.write_u32(0x30, 19 << 6).unwrap(); // SQR1.SQ1 = 19
+            adc.write_u32(0x08, adc.read_u32(0x08).unwrap() | (1 << 2))
+                .unwrap(); // ADSTART
+            (adc.channel_count(), adc.read_u32(0x40).unwrap() & 0xFFFF)
+        };
+        assert_eq!(convert_19(AdcRegisterLayout::Stm32H5), (20, 2048));
+        assert_eq!(
+            convert_19(AdcRegisterLayout::Stm32L4),
+            (19, 3723),
+            "the L4 drops the INP19 hold and converts the fixed source"
+        );
     }
 
     // ── STM32U5 ADC1 (RM0456; vendored tests/fixtures/real_world/stm32u575.svd) ──

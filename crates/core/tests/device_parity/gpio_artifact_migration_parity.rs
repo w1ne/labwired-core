@@ -49,7 +49,7 @@ use std::path::PathBuf;
 // ─── the oracles: the deleted models, verbatim ─────────────────────────────
 
 /// The shared 7-segment font, copied verbatim from
-/// `components/seven_seg_font.rs`.
+/// `components/declarative_segment_display.rs` (`SEVEN_SEGMENT_FONT`).
 ///
 /// ⚠️ COPIED, NOT IMPORTED, and that is the whole point of an oracle. Importing
 /// the engine's font would make every `text` assertion below compare the
@@ -265,6 +265,18 @@ fn rig(device_type: &str, config: &[(&str, &str)]) -> SystemBus {
 }
 
 fn rig_for_chip(chip_name: &str, device_type: &str, config: &[(&str, &str)]) -> SystemBus {
+    let mut bus = try_rig_for_chip(chip_name, device_type, config).expect("build bus");
+    if chip_name == "stm32f103" {
+        bus.write_u32(RCC_APB2ENR, 0xFFFF).expect("ungate GPIOA");
+    }
+    bus
+}
+
+fn try_rig_for_chip(
+    chip_name: &str,
+    device_type: &str,
+    config: &[(&str, &str)],
+) -> anyhow::Result<SystemBus> {
     let chip_path = repo(&format!("configs/chips/{chip_name}.yaml"));
     let chip = ChipDescriptor::from_file(&chip_path).expect("load chip descriptor");
     let mut cfg = HashMap::new();
@@ -295,11 +307,7 @@ fn rig_for_chip(chip_name: &str, device_type: &str, config: &[(&str, &str)]) -> 
         parts: Default::default(),
         memory_overrides: Default::default(),
     };
-    let mut bus = SystemBus::from_config(&chip, &manifest).expect("build bus");
-    if chip_name == "stm32f103" {
-        bus.write_u32(RCC_APB2ENR, 0xFFFF).expect("ungate GPIOA");
-    }
-    bus
+    SystemBus::from_config(&chip, &manifest)
 }
 
 /// One BSRR store. `set` bits go high, `clear` bits go low — in ONE write, the
@@ -899,6 +907,81 @@ fn common_anode_matches_the_deleted_model() {
     let got = inspect_artifact(bus);
     assert_same_artifact(&got, &oracle.artifact(), "text_display", "common anode");
     assert_eq!(got.meta["text"], "1");
+}
+
+/// Segments on PA0..PA7 with COM strapped to a rail instead of an MCU pad:
+/// the usual bench wiring, and what a canvas emits for `COM -> GND`.
+fn rail_tied_seven_segment_rig(com_rail: &str) -> SystemBus {
+    rig(
+        "seven-segment",
+        &[
+            ("a_pin", "PA0"),
+            ("b_pin", "PA1"),
+            ("c_pin", "PA2"),
+            ("d_pin", "PA3"),
+            ("e_pin", "PA4"),
+            ("f_pin", "PA5"),
+            ("g_pin", "PA6"),
+            ("dp_pin", "PA7"),
+            ("com_pin", com_rail),
+        ],
+    )
+}
+
+/// COM on GND is common cathode with a FIXED common level. The digit must
+/// match the oracle for COM held low, and PA8 must not stand in for COM.
+#[test]
+fn com_strapped_to_ground_reads_as_common_cathode() {
+    let oracle = seven_segment_oracle(&[(0x3Fu8, false)]);
+
+    let mut bus = rail_tied_seven_segment_rig("GND");
+    // PA8 high in the same store: an attach that fell back to a pad would
+    // fold common-anode polarity and report the complement.
+    drive_digit(&mut bus, 0x3F, true);
+    let got = inspect_artifact(bus);
+    assert_same_artifact(&got, &oracle.artifact(), "text_display", "COM on GND");
+    assert_eq!(got.meta["text"], "0");
+    assert_eq!(got.meta["segments"], 0x3F);
+}
+
+/// COM on a supply rail is common anode: the inverted drive lights the digit.
+#[test]
+fn com_strapped_to_supply_reads_as_common_anode() {
+    let oracle = seven_segment_oracle(&[(!0x06u8, true)]);
+    assert_eq!(oracle.lit, 0x06);
+
+    let mut bus = rail_tied_seven_segment_rig("3V3");
+    drive_digit(&mut bus, !0x06, false);
+    let got = inspect_artifact(bus);
+    assert_same_artifact(&got, &oracle.artifact(), "text_display", "COM on 3V3");
+    assert_eq!(got.meta["text"], "1");
+}
+
+/// A label that is neither a pad nor a rail is still a configuration error.
+#[test]
+fn an_unknown_com_label_is_still_refused() {
+    let err = match try_rig_for_chip(
+        "stm32f103",
+        "seven-segment",
+        &[
+            ("a_pin", "PA0"),
+            ("b_pin", "PA1"),
+            ("c_pin", "PA2"),
+            ("d_pin", "PA3"),
+            ("e_pin", "PA4"),
+            ("f_pin", "PA5"),
+            ("g_pin", "PA6"),
+            ("dp_pin", "PA7"),
+            ("com_pin", "NOT_A_PIN"),
+        ],
+    ) {
+        Ok(_) => panic!("an unresolvable COM label attached"),
+        Err(err) => format!("{err:#}"),
+    };
+    assert!(
+        err.contains("pin 'COM' (NOT_A_PIN) could not be resolved to a GPIO output"),
+        "{err}"
+    );
 }
 
 /// The decimal point is its own `meta` field and must NOT change the glyph —

@@ -490,12 +490,15 @@ fn build_cortex_m_node(
         .with_context(|| format!("node '{id}': build bus"))?;
     let (cpu, _nvic) = crate::system::cortex_m::configure_cortex_m(&mut bus);
     let mut machine = Machine::new(cpu, bus);
+    // `load_firmware` leaves the core at the image's boot entry, as the
+    // single-machine builder (`system/builder/arm.rs`) uses it: the vector
+    // table at the flash base or at `reset_vector_offset`, or an i.MX RT IVT
+    // entry. A `reset()` on top of that re-entered through the vectors at
+    // address 0 instead, which on the RP2350 is the boot-ROM window (the core
+    // parked in `rom_park`) and on the i.MX RT is empty ITCM.
     machine
         .load_firmware(&image)
         .map_err(|e| anyhow::anyhow!("node '{id}': load firmware: {e:?}"))?;
-    machine
-        .reset()
-        .map_err(|e| anyhow::anyhow!("node '{id}': reset: {e:?}"))?;
     Ok(Box::new(machine))
 }
 
@@ -656,6 +659,7 @@ fn build_xtensa_node(
     // second core starts halted until PRO releases it — the same construction
     // the single-chip ESP32 path uses.
     let mut bus = crate::bus::SystemBus::new();
+    bus.cpu_hz = system.cpu_hz.unwrap_or(chip.cpu_hz);
     let pro_cpu = crate::system::xtensa::configure_xtensa_esp32(&mut bus);
     crate::system::xtensa::attach_esp32_external_devices(&mut bus, system)
         .with_context(|| format!("node '{id}': attach external devices"))?;
@@ -752,12 +756,13 @@ fn build_esp32s3_node(
         NodeFirmware::FlashImage(bytes) => Some(bytes.clone()),
         NodeFirmware::Elf(_) => None,
     };
-    // The chip descriptor is authoritative, exactly as on the single-chip
-    // engine (`builder::xtensa`, the browser's S3 constructors): its `cpu_hz`
-    // clocks the SYSTIMER, and on the flash path its flash size is the part's
-    // capacity the model reports over RDID — a 16 MiB module booted on a
-    // 4 MiB backing fails `esp_flash`'s size check before `app_main`.
-    let base = Esp32s3Opts::for_chip(chip);
+    // The manifest override or chip descriptor is authoritative, exactly as on
+    // the single-chip engine (`builder::xtensa`, the browser's S3 constructors):
+    // its `cpu_hz` clocks both the SYSTIMER and `bus.cpu_hz`, and on the flash
+    // path its flash size is the part's capacity the model reports over RDID —
+    // a 16 MiB module booted on a 4 MiB backing fails `esp_flash`'s size check
+    // before `app_main`.
+    let base = Esp32s3Opts::for_system(chip, system);
     let opts = match &flash_image {
         Some(image) => Esp32s3Opts {
             real_reset_boot: true,
@@ -1133,7 +1138,18 @@ fn validate_cortex_m_firmware(
         && reset_target.is_some_and(|target| {
             target >= chip.flash.base && target < chip.flash.base.saturating_add(flash_size)
         });
-    if !valid_stack || !valid_reset {
+    // i.MX RT serial-NOR boot (FlexSPI): `flash.base + reset_vector_offset`
+    // holds an Image Vector Table, not a vector table (IMXRT1060RM §9.7.1:
+    // header tag 0xD1, version 0x40..=0x43, then the entry address). The
+    // machine reset already enters such an image at the IVT entry (see
+    // `Machine::reset`); accept the same image here, with the entry in flash.
+    let ivt_entry_in_flash = chip.reset_vector_offset != 0
+        && stack_pointer
+            .is_some_and(|header| header & 0xFF == 0xD1 && (0x40..=0x43).contains(&(header >> 24)))
+        && reset_target.is_some_and(|target| {
+            target >= chip.flash.base && target < chip.flash.base.saturating_add(flash_size)
+        });
+    if (!valid_stack || !valid_reset) && !ivt_entry_in_flash {
         anyhow::bail!(
             "node '{node_id}': firmware does not contain a valid Cortex-M Thumb reset vector for chip '{}'",
             chip.name

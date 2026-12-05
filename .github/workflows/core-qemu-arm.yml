@@ -118,7 +118,11 @@ jobs:
   native-system:
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) && (github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # 70 min, not an exact sum of the step budgets: 10 + 20 + 30 explicit
+    # timeouts plus ~12 min of untimed cargo checks. A 45-min cap would starve
+    # the RPU build on a slow-mirror day (2026-12-02), so it is a deliberate
+    # bound that leaves the final build its budget.
+    timeout-minutes: 70
     env:
       CARGO_BUILD_JOBS: "2"
       CARGO_INCREMENTAL: "0"
@@ -134,7 +138,8 @@ jobs:
         timeout-minutes: 10
         run: sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y cmake ninja-build clang device-tree-compiler busybox
       - name: Install pinned ARM C compiler
-        timeout-minutes: 10
+        # 20 min: a cold 110 MB .deb fetch ran ~175 KB/s on 2026-12-02 and hit 10 min.
+        timeout-minutes: 20
         uses: ./.github/actions/apt-install-cached
         with:
           packages: gcc-arm-none-eabi=15:13.2.rel1-2 libnewlib-arm-none-eabi
@@ -258,7 +263,8 @@ jobs:
           node-version: "22.22.0"
       - uses: dtolnay/rust-toolchain@1.95.0
       - name: Install exact reviewed helper compiler
-        timeout-minutes: 10
+        # 20 min: a cold 110 MB .deb fetch ran ~175 KB/s on 2026-12-02 and hit 10 min.
+        timeout-minutes: 20
         uses: ./.github/actions/apt-install-cached
         with:
           packages: gcc-arm-none-eabi=15:13.2.rel1-2 libnewlib-arm-none-eabi

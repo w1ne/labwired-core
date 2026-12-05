@@ -541,7 +541,7 @@ _WeAct Black Pill. Its tier-1 fixture (PR-gated `firmware_survival::test_stm32f4
 
 ### `stm32f746`
 
-_Sim-derived F7 (no bench part) and no tier-1 target — absent from TIER1_TARGETS and tier1-matrix.json: the only firmware that runs is the bare-metal Discovery smoke, PR-gated as `firmware_survival::test_stm32f746_discovery_smoke_survival` and rebuilt by the nightly coverage-matrix cell (examples/stm32f7-discovery/uart-smoke.yaml, crate firmware-stm32f746-demo). It un-gates GPIOIEN/USART1EN, configures PI1, prints `OK` over USART1 and sets PI1 via BSRR; beyond that the descriptor adds only five zero-window stubs to the F4-shared RCC/GPIO/systick set. FMC/SDRAM, SAI, SDMMC, DCMI, RNG and GPIOJ/K are unmapped holes, not stubs._
+_Sim-derived F7 (no bench part) and no tier-1 target — absent from TIER1_TARGETS and tier1-matrix.json: the only firmware that runs is the bare-metal Discovery smoke, PR-gated as `firmware_survival::test_stm32f746_discovery_smoke_survival` and rebuilt by the nightly coverage-matrix cell (examples/stm32f7-discovery/uart-smoke.yaml, crate firmware-stm32f746-demo). It un-gates GPIOIEN/USART1EN, configures PI1, prints `OK` over USART1 and sets PI1 via BSRR; beyond that the descriptor adds five zero-window stubs and ADC1/ADC3 (F4-layout `adc` model plus a zero-window common block; no firmware opens them, covered by the analog co-simulation test `cosim_stm32f7_discovery_analog`) to the F4-shared RCC/GPIO/systick set. FMC/SDRAM, SAI, SDMMC, DCMI, RNG and GPIOJ/K are unmapped holes, not stubs._
 
 **Shims** (hardcoded stubs or engine-less declarative register files — not real fidelity):
 - `LTDC` (configs/chips/stm32f746.yaml:151 (type: stub; no schema)) — CLOSABLE: zero window — the display controller is not modelled and the smoke never opens it.
@@ -842,7 +842,7 @@ _No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware th
 
 ### `nrf51822`
 
-_S110 application-region descriptor (micro:bit V1 / Calliope mini 1): flash from 0x18000 only, the MBR/SoftDevice range an empty hole, the SoftDevice API served by crates/nrf-softdevice-hle. Every block is a reused nRF52 model (legacy-UART personality for UART0, 1 KiB NVMC pages) plus an nRF51 FICR. No beyond-rubric content is recorded: the only gated firmware is the bare legacy-UART smoke (PR-gated as firmware_survival::test_nrf51822_microbit_v1_smoke_survival, rebuilt by the nightly coverage-matrix cell examples/microbit-v1/io-smoke.yaml); official MakeCode images (radio, Bluetooth bonding + Nordic UART round trip) run under crates/core/examples/sd_hle_run.rs and renode-spike-prime's e2e_bond_uart.py, which no labwired-core lane runs._
+_S110 application-region descriptor for micro:bit V1 and Calliope mini 1.x. Application flash starts at 0x18000, and crates/nrf-softdevice-hle provides SoftDevice API emulation. The gated boot fixture covers legacy UART through firmware_survival::test_nrf51822_microbit_v1_smoke_survival. The mixed-signal integration test cosim_nrf51_boards_analog exercises the nRF51 ADC on both boards with a RAM-loaded Thumb polling loop, using a solved NTC divider and diode load line as inputs. Official MakeCode images can be exercised separately through crates/core/examples/sd_hle_run.rs and renode-spike-prime's e2e_bond_uart.py._
 
 ### `rv1103`
 

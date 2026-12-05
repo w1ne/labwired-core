@@ -72,9 +72,13 @@ fn load_plan(args: &FaultInjectArgs) -> Result<FaultPlan, String> {
 fn open(
     args: &FaultInjectArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> Result<Session, String> {
     let mut manifest = labwired_config::SystemManifest::from_file(&args.system)
         .map_err(|e| format!("system {}: {e:#}", args.system.display()))?;
+    part_packs
+        .add_to_system_manifest(&mut manifest)
+        .map_err(|e| format!("invalid plugin part packs: {e:#}"))?;
     let chip_dir = args
         .system
         .parent()
@@ -111,9 +115,10 @@ fn open(
 pub fn run_fault_inject(
     args: FaultInjectArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> ExitCode {
     let result = load_plan(&args).and_then(|plan| {
-        let session = open(&args, plugins)?;
+        let session = open(&args, plugins, part_packs)?;
         session.fault_experiment(&plan).map_err(|e| format!("{e}"))
     });
     let report = match result {

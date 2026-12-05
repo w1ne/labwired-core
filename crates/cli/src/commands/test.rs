@@ -265,16 +265,21 @@ fn esp32s3_rom_boot_opts(
 ) -> labwired_core::system::xtensa::Esp32s3Opts {
     use labwired_core::system::xtensa::Esp32s3Opts;
     let defaults = Esp32s3Opts::default();
+    let base = system
+        .and_then(|system| system.chip().ok())
+        .as_ref()
+        .map(Esp32s3Opts::for_chip)
+        .unwrap_or(defaults);
+    let base = match system {
+        Some(system) => base.with_manifest_cpu_hz(&system.manifest),
+        None => base,
+    };
     Esp32s3Opts {
         real_reset_boot: true,
         flash_size: system
             .map(esp32s3_rom_boot_flash_size)
-            .unwrap_or(defaults.flash_size),
-        ..system
-            .and_then(|system| system.chip().ok())
-            .as_ref()
-            .map(Esp32s3Opts::for_chip)
-            .unwrap_or(defaults)
+            .unwrap_or(base.flash_size),
+        ..base
     }
 }
 
@@ -798,6 +803,7 @@ fn run_c3_rom_boot_no_elf(
 pub(crate) fn run_test(
     args: TestArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
     rtt_flag: bool,
     semihost_flag: bool,
     itm_flag: bool,
@@ -947,7 +953,8 @@ pub(crate) fn run_test(
             )
         }
         LoadedTestScript::Env(script) => {
-            let outcome = super::environment_test::run_environment_test(&args, script, plugins);
+            let outcome =
+                super::environment_test::run_environment_test(&args, script, plugins, part_packs);
             if let Some(ref key) = api_key_opt {
                 let duration_ms = run_start.elapsed().as_millis() as u64;
                 api_client::record_run(
@@ -961,7 +968,7 @@ pub(crate) fn run_test(
             return outcome.exit_code;
         }
         LoadedTestScript::Flex(script) => {
-            let outcome = super::flex_test::run_flex_test(&args, script);
+            let outcome = super::flex_test::run_flex_test(&args, script, part_packs);
             if let Some(ref key) = api_key_opt {
                 let duration_ms = run_start.elapsed().as_millis() as u64;
                 // No target CPU is emulated on this path, so no cycles ran.
@@ -976,6 +983,11 @@ pub(crate) fn run_test(
             return outcome.exit_code;
         }
     };
+
+    if !args.world_gpio.is_empty() || args.graph_revision.is_some() {
+        eprintln!("error: --world-gpio and --graph-revision require an environment test script");
+        return ExitCode::from(EXIT_CONFIG_ERROR);
+    }
 
     // Fault injection (schema_version 1.1): the verdict's safe_when entries are
     // evaluated as ordinary assertions; require_fault_fired gates the run on the
@@ -1094,7 +1106,7 @@ pub(crate) fn run_test(
     // Resolve the system once, from either a manifest file or an `inputs.chip`
     // name. Every site below that needs the chip, the debug UART, or the wifi
     // AP reads it from here instead of re-parsing the manifest.
-    let resolved_system = match (&system_path, &script_chip) {
+    let mut resolved_system = match (&system_path, &script_chip) {
         (Some(path), _) => match labwired_config::ResolvedSystem::from_manifest_file(path) {
             Ok(s) => Some(s),
             Err(e) => {
@@ -1120,6 +1132,14 @@ pub(crate) fn run_test(
         }
         (None, None) => None,
     };
+    if let Some(system) = &mut resolved_system {
+        if let Err(error) = part_packs.add_to_system_manifest(&mut system.manifest) {
+            let message = format!("invalid plugin part packs: {error:#}");
+            error!("{}", message);
+            write_config_error_outputs(&args, None, system_path.as_ref(), None, None, message);
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+    }
 
     // `--semihosting` or the assertion. Either one turns capture on; neither
     // leaves `result.json` without a `semihosting` object.
@@ -1587,7 +1607,11 @@ pub(crate) fn run_test(
                     if factory_layout {
                         std::env::set_var("LABWIRED_ESP32S3_MMU_XIP", "1");
                     }
-                    let opts = Esp32s3Opts::default();
+                    let opts = resolved_xtensa_chip
+                        .as_ref()
+                        .map(Esp32s3Opts::for_chip)
+                        .unwrap_or_default()
+                        .with_manifest_cpu_hz(manifest);
                     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
                     if let Some(chip) = resolved_xtensa_chip.as_ref() {
                         bus.attach_chip_io_levels(chip);

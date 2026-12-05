@@ -530,6 +530,15 @@ internal junction voltage with the same device law as the solver. It includes
 Diode observations add no MNA branch unknown and do not make a diode a valid
 `F`/`H` control branch. Unknown or unsupported probes fail at construction.
 
+CPU-free Flex uses this same adapter and probe parser with an inline
+`netlist_text` and explicit `input_sampling: previous_boundary`. Its optional
+`config.trace` accepts at most 16 distinct, nonempty, trimmed expression
+strings. They add read-only oscilloscope channels, named
+`<model id>.<expression>`, to the existing analog trace and series APIs. They
+do not add routed outputs or firmware ports. The adapter rejects unknown
+nodes and unsupported current targets before the run starts. Flex keeps the
+default trace buffer depth; `trace_samples` is not an admitted Flex key.
+
 ### Netlist subset
 
 | Element | Line |
@@ -599,9 +608,9 @@ element line.
 | `SIN(vo va freq [td [theta]])` | `vo + va·exp(−(t−td)·theta)·sin(2π·freq·(t−td))` after `td`, `vo` before |
 | `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])` | a trapezoidal pulse train |
 | `EXP(v1 v2 td1 tau1 td2 tau2)` | `v1` until `td1`, then `v1 + (v2−v1)·(1−exp(−(t−td1)/tau1))`; from `td2` add `(v1−v2)·(1−exp(−(t−td2)/tau2))`. All six values are required: the SPICE defaults depend on the `.tran` step, which this engine does not read |
-| `PWL(t1 v1 [t2 v2 ...])` | straight lines between the points; `v1` before `t1`, the last value after the last point. Times must increase. The ngspice `r=` and `td=` options are rejected |
-| `SFFM(vo va fm mdi fc)` | 0 at `t <= 0`, then `vo + va·sin(2π·fc·t + mdi·sin(2π·fm·t))`. This is the ngspice-43 and later order (native CI runs ngspice-45, the browser ngspice-47); ngspice-42 and earlier swap `fm` and `fc`. All five values are required, and `0 <= mdi <= fc/fm`. The delay and phase values are rejected. The source starts at 0 V, so the operating point does not see `vo` |
-| `AM(vo vmo vma fm fc)` | 0 at `t <= 0`, then `vo + (vmo + vma·sin(2π·fm·t))·sin(2π·fc·t)`. This is the ngspice-43 and later order and formula; ngspice-42 and earlier read `AM(va vo mf fc td)` with a different formula. All five values are required, and both frequencies must be positive. The delay and phase values are rejected. The source starts at 0 V, as for `SFFM` |
+| `PWL(t1 v1 [t2 v2 ...]) [r=<time>] [td=<shift>]` | Straight lines between points. Times must not decrease. A time given twice is a step: the source has the earlier value at that time and the later value after it. The source holds the first value before the first point and the last value after the last point. For voltage sources, `td=` shifts the table in seconds and `r=` repeats the span from the named point to the last point. When the span ends on another value than it starts from, each repeat is a step, and the source has the value of the end of the span at the repeat time. Use a point before the last one or `r=-1` to disable repetition. Options can appear inside the parentheses. |
+| `SFFM(vo va fc mdi fm [td [phasem [phasec]]])` | With `τ = t - td`: 0 at `τ <= 0`, then `vo + va·sin(2π·fc·τ + phasec + mdi·sin(2π·fm·τ + phasem))`, phases in degrees. This is the ngspice-46 and later order, which the browser (ngspice-47) runs; ngspice-43 to 45 swap `fc` and `fm` (native CI runs ngspice-45, so the differential gives it the swapped deck). The first five values are required, and `0 <= mdi <= fc/fm`. The source starts at 0 V, so the operating point does not see `vo`; a `td > 0` is a corner, as for a delayed `SIN` |
+| `AM(vo vmo vma fm fc [td [phasem [phasec]]])` | With `τ = t - td`: 0 at `τ <= 0`, then `vo + (vmo + vma·sin(2π·fm·τ + phasem))·sin(2π·fc·τ + phasec)`, phases in degrees. This is the ngspice-43 and later order and formula; ngspice-42 and earlier read `AM(va vo mf fc td)` with a different formula. The first five values are required, and both frequencies must be positive. The source starts at 0 V and treats `td` as for `SFFM` |
 
 Sources are evaluated at the END of each internal step, which is the point the
 companion models are written about, and is what SPICE does. The operating point
@@ -922,7 +931,7 @@ frames.
 (`labwired_core::cosim::ngspice::NgspiceModelSpec`; `labwired validate`
 reports the same issues), then starts the libngspice host from
 `tools/cosim/labwired_ngspice.py` (embedded in `labwired-core`, run as
-`python3 -I -c ... --bridge-spec <json>`) over the `external_process` JSONL
+`python3 -I -c ... --bridge-spec -`) over the `external_process` JSONL
 transport: one process per model, a 20 s bound per exchange, and the process
 group is killed on failure. A host failure is one `{"error": "..."}` frame;
 the transport reports it and the adapter is terminally failed. Requirements:
@@ -944,9 +953,10 @@ Confinement of the native host:
   checked and could carry a control block or read any file). The check is
   case-insensitive, after leading whitespace. Put device models in the
   netlist itself. The browser host has no host file system to include from.
-- Core sends the validated netlist text in the `--bridge-spec` JSON
-  (`"netlist"`); the host does not read the path again, repeats the directive
-  check, and does not change its working directory.
+- Core sends the model specification, including the validated `"netlist"`
+  text, as the first JSON line on stdin before the boundary requests. This
+  supports decks up to the manifest limit of 256 KiB independently of OS
+  argument-size limits. The host repeats the directive check on those bytes.
 - Python runs isolated (`-I`): the working directory, `PYTHONPATH` and the
   user site directory add no module to the host, so a `json.py` or `ctypes/`
   beside the manifest cannot replace the standard library.

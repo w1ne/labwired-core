@@ -1,4 +1,4 @@
-# Calliope mini 1.x (Nordic nRF51822) — system manifest only
+# Calliope mini 1.x (Nordic nRF51822)
 
 The **Calliope mini 1.x** uses the same MCU as the BBC micro:bit V1: Nordic
 **nRF51822** — Cortex-M0 at 16 MHz with an S110 SoftDevice below the
@@ -19,15 +19,23 @@ LED matrix on the micro:bit V1's row and column lines with the same map. The
 motor driver is not a modelled device: its three inputs (nSLEEP P0.28, IN1
 P0.29, IN2 P0.30) are ordinary GPIO lines a host can watch.
 
-The pin facts come from the board's open runtime
+The manifest pin assignments come from the board's open runtime
 ([calliope-mini/microbit-dal](https://github.com/calliope-mini/microbit-dal),
-MIT) and its mbed target pin names (Apache-2.0). None was checked against
-hardware or a schematic.
+MIT) and its mbed target pin names (Apache-2.0).
+
+## Mixed-signal simulation
+
+The shared nRF51 ADC supports single conversions of held pad voltages using the
+internal bandgap. An integration test routes a Beta NTC divider and a Shockley
+diode load line through P0.02 and P0.03 and checks that a guest Thumb polling
+loop reads the expected codes. The two signals are available on the revision
+1.3i expansion header and edge rings. [Calliope mini rev 1.3i schematic](https://calliope-mini.github.io/assets/v10/img/Calliope%20mini%20rev1.3.pdf#page=1)
+
+Run `cargo test -p labwired-core --test analog cosim_nrf51_boards_analog`.
 
 ## Not modelled / not claimed
 
 The motor driver and any motor, the speaker, the RGB LED, the microphone, the
-accelerometer/magnetometer/gyroscope, the ADC and the Grove connectors. No
-labwired-core lane runs firmware on this manifest, so there is no boot, radio,
-timing or fidelity claim for the board; official MakeCode images additionally
-need the SoftDevice emulation, as on the micro:bit V1.
+accelerometer/magnetometer/gyroscope and the Grove connectors. Boot, radio,
+ADC conversion timing and physical accuracy are unverified. Official MakeCode
+images require SoftDevice emulation, as on the micro:bit V1.

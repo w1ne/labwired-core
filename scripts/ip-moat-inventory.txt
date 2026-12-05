@@ -1,6 +1,6 @@
 # [V3-IP-MOAT] inventory of public device models and analog fixtures.
 # New Flex/device models go to private w1ne/labwired-ip, never here.
-# Entries may only be REMOVED (regenerate: bash scripts/check-ip-moat.sh --write).
+# Entries may only be REMOVED except the legacy starter migration (see check-ip-moat.sh).
 configs/devices/74cbtlv3257.yaml
 configs/devices/74hc00.yaml
 configs/devices/74hc04.yaml
@@ -59,11 +59,15 @@ configs/devices/ina219.yaml
 configs/devices/ina226.yaml
 configs/devices/ina260.yaml
 configs/devices/ina3221.yaml
+configs/devices/inmp441.yaml
 configs/devices/ir_receiver_tsop38238.yaml
 configs/devices/ir_remote_nec.yaml
+configs/devices/joystick.yaml
 configs/devices/keypad.yaml
+configs/devices/l298n.yaml
 configs/devices/ldr.yaml
 configs/devices/led_matrix_mux.yaml
+configs/devices/limit-switch.yaml
 configs/devices/lipo_charger.yaml
 configs/devices/lm393_moisture.yaml
 configs/devices/logic_level_shifter_4ch.yaml
@@ -91,7 +95,9 @@ configs/devices/pcd8544.yaml
 configs/devices/pcf8574.yaml
 configs/devices/pcf8575.yaml
 configs/devices/pmsa003i.yaml
+configs/devices/pn532.yaml
 configs/devices/potentiometer.yaml
+configs/devices/pushbutton.yaml
 configs/devices/pybadge_buttons.yaml
 configs/devices/rain_sensor.yaml
 configs/devices/rc522.yaml
@@ -100,6 +106,7 @@ configs/devices/rm67162.yaml
 configs/devices/rotary_encoder.yaml
 configs/devices/scd41.yaml
 configs/devices/segment_display_mux.yaml
+configs/devices/servo.yaml
 configs/devices/seven_segment.yaml
 configs/devices/sgp40.yaml
 configs/devices/sgp41.yaml
@@ -112,12 +119,14 @@ configs/devices/sk6812.yaml
 configs/devices/sn74hc165.yaml
 configs/devices/soil_moisture.yaml
 configs/devices/sound_sensor.yaml
+configs/devices/sps30.yaml
 configs/devices/ssd1306.yaml
 configs/devices/ssd1306_128x32.yaml
 configs/devices/ssd1309.yaml
 configs/devices/ssd1680_tricolor_290.yaml
 configs/devices/st7735.yaml
 configs/devices/st7789.yaml
+configs/devices/stepper.yaml
 configs/devices/sx1262.yaml
 configs/devices/sx1276.yaml
 configs/devices/tm1637_7seg.yaml

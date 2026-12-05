@@ -47,14 +47,14 @@ This page covers the public models. For every chip we model — public and priva
 | esp32s3 | **L1** | ✓ | 15 | — | — | firmware_survival::test_esp32s3_tier1_survival |
 | esp32s3-zero | **L1** | ✓ | 17 | — | — | firmware_survival::test_esp32s3_zero_tier1_survival |
 | esp32s3-devkitc-1-n16r8-adc | **L0** | ✓ | 3 | — | — | — |
-| esp32s3-feather-4m | **L0** | ✓ | 17 | — | — | — |
+| esp32s3-feather-4m | **L0** | ✓ | 20 | — | — | — |
 | esp32-devkitc-32e-gpio-smoke | **L1** | ✓ | 3 | — | — | firmware_survival::test_esp32_devkitc_32e_gpio_smoke_tier1_survival |
 | esp32-devkitc-32e-uart1 | **L0** | ✓ | 3 | — | — | — |
 | stm32f401cdu6 | **L1** | ✓ | 45 | — | — | firmware_survival::test_stm32f401cdu6_demo_survival |
 | stm32f411ceu6 | **L1** | ✓ | 46 | — | — | firmware_survival::test_stm32f411_tier1_survival |
 | stm32f411re | **L0** | ✓ | 46 | — | — | — |
 | stm32f446re | **L0** | ✓ | 34 | — | — | — |
-| nrf51822 | **L1** | ✓ | 22 | — | — | firmware_survival::test_nrf51822_microbit_v1_smoke_survival |
+| nrf51822 | **L1** | ✓ | 23 | — | — | firmware_survival::test_nrf51822_microbit_v1_smoke_survival |
 | nrf52832 | **L1** | ✓ | 19 | — | — | firmware_survival::test_nrf52832_demo_survival |
 | nrf52833 | **L1** | ✓ | 48 | — | — | firmware_survival::test_nrf52833_microbit_v2_smoke_survival |
 | nrf52840 | **L1** | ✓ | 53 | — | — | firmware_survival::test_nrf52840_demo_survival |
@@ -127,7 +127,7 @@ This page covers the public models. For every chip we model — public and priva
 | mspm0g3507 | **L0** | ✓ | 1 | — | — | — |
 | ra4m1 | **L1** | ✓ | 34 | — | — | firmware_survival::test_ra4m1_uno_r4_smoke_survival |
 | imxrt1064 | **L1** | ✓ | 6 | — | — | firmware_survival::test_imxrt1064_teensy41_smoke_survival |
-| stm32f746 | **L1** | ✓ | 17 | — | — | firmware_survival::test_stm32f746_discovery_smoke_survival |
+| stm32f746 | **L1** | ✓ | 20 | — | — | firmware_survival::test_stm32f746_discovery_smoke_survival |
 | stm32g071 | **L1** | ✓ | 41 | — | — | firmware_survival::test_nucleo_g071rb_smoke_survival |
 | dspic33fj32mc204 | **L1** | ✓ | 3 | — | — | pic24_m0_smoke::pic24_fixture_boots_and_writes_h_to_uart |
 | dspic33fj32mc202 | **L1** | ✓ | 3 | — | — | pic24_xc16_202_smoke::xc16_202_firmware_boots_and_writes_hi_to_uart |
@@ -157,7 +157,7 @@ This page covers the public models. For every chip we model — public and priva
 | nrf54l05 | **L0** | ✓ | 6 | — | — | — |
 | nrf54l10 | **L0** | ✓ | 6 | — | — | — |
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |
-| esp32s2 | **L0** | ✓ | 3 | — | — | — |
+| esp32s2 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2-arduino | **L1** | ✓ | 32 | — | — | esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0 |
 | rp2040-feather | **L0** | ✓ | 27 | — | — | — |
 | rp2350-feather | **L0** | ✓ | 29 | — | — | — |

@@ -47,7 +47,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// The native ngspice host, run as `python3 -I -c <source> --bridge-spec <json>`.
+/// The native ngspice host, run as `python3 -I -c <source> --bridge-spec -`.
 const NATIVE_HOST_SOURCE: &str = include_str!("../../../../tools/cosim/labwired_ngspice.py");
 
 /// Netlist limits shared with the browser runtime (`MAX_BROWSER_SPICE_NETLIST_*`).
@@ -57,12 +57,12 @@ pub const MAX_NETLIST_LINES: usize = 1024;
 /// The interpreter of the native host.
 pub const NATIVE_HOST_PROGRAM: &str = "python3";
 
-/// The native host's arguments for one `--bridge-spec` (see
-/// [`NgspiceModelSpec::host_json`]). `-I` isolates the interpreter: the
-/// working directory, `PYTHONPATH` and the user site directory add no module,
-/// so a `json.py` beside the manifest cannot replace the standard library.
-pub fn native_host_args(spec_json: &str) -> [&str; 5] {
-    ["-I", "-c", NATIVE_HOST_SOURCE, "--bridge-spec", spec_json]
+/// The native host's arguments for `--bridge-spec`. Pass `-` to read
+/// [`NgspiceModelSpec::host_json`] from the first line of stdin, or pass the
+/// JSON inline. `-I` isolates the interpreter from working-directory and user
+/// site modules and ignores `PYTHONPATH`.
+pub fn native_host_args(spec: &str) -> [&str; 5] {
+    ["-I", "-c", NATIVE_HOST_SOURCE, "--bridge-spec", spec]
 }
 
 /// One native exchange may include libngspice start-up and netlist parsing.
@@ -690,7 +690,7 @@ impl NgspiceModelSpec {
         })
     }
 
-    /// The `--bridge-spec` argument of the native host.
+    /// The JSON model specification consumed by the native host.
     pub fn host_json(&self) -> String {
         let signal = |value: &Option<CosimSignalValue>| match value {
             Some(CosimSignalValue::Bool(level)) => json!(level),
@@ -922,13 +922,14 @@ pub fn build_native_adapter(
     );
     let latch = NgspiceInputLatch::new(config).map_err(SimulationError::Other)?;
     let spec_json = spec.host_json();
-    let process = ExternalProcessCosimAdapter::spawn_with_options(
+    let process = ExternalProcessCosimAdapter::spawn_with_jsonl_header(
         NATIVE_HOST_PROGRAM,
-        &native_host_args(&spec_json),
+        &native_host_args("-"),
         ExternalProcessCosimOptions {
             timeout: NATIVE_STEP_TIMEOUT,
             ..ExternalProcessCosimOptions::default()
         },
+        &spec_json,
     )
     .map_err(|err| SimulationError::Other(format!("ngspice model '{}': {err}", config.id)))?;
     Ok(Box::new(NativeNgspiceAdapter {

@@ -16,8 +16,8 @@
 //! is the one we exercise every day rather than a side door that rots.
 //!
 //! What is NOT here is any new modelling. A pack names one of the irreducible
-//! primitives (`i2c_device`, `spi_device`, `analog_source`,
-//! `gpio_device`, `onewire_device`) and this module routes it to the same
+//! primitives (`i2c_device`, `spi_device`, `analog_source`, `analog_resistance`,
+//! `gpio_device`, `onewire_device`, `part_group`) and this module routes it to the same
 //! construction the built-in parts use. A part with a genuinely new wire protocol needs a new primitive,
 //! which is a change to this crate — that boundary is real and worth being
 //! straight about.
@@ -41,9 +41,11 @@
 //!   `configs/devices/*.yaml` descriptors take.
 
 use anyhow::{Context, Result};
-use labwired_config::{DeviceDescriptor, SystemManifest};
+use labwired_config::{DeviceDescriptor, PartPack, SystemManifest};
 
 use crate::peripherals::components::declarative_analog::DeclarativeAnalogKit;
+use crate::peripherals::components::declarative_part_group::{self, DeclarativePartGroupKit};
+use crate::peripherals::components::declarative_pwm_servo::DeclarativePwmServoKit;
 use crate::peripherals::components::{DeclarativeI2cKit, DeclarativeSpiKit};
 use crate::peripherals::kit::PeripheralKit;
 use crate::sim_input::SimInput;
@@ -51,7 +53,7 @@ use crate::sim_input::SimInput;
 /// Built-in `type:` strings a pack would shadow. Both built-in registries are
 /// consulted, because "already built in" must mean the same thing to a pack
 /// author regardless of which of our two internal paths happens to own the part.
-fn builtin_owns(device_type: &str) -> bool {
+pub(crate) fn builtin_owns(device_type: &str) -> bool {
     crate::peripherals::kit::registry::lookup(device_type).is_some()
         || labwired_config::embedded_device_yaml(device_type).is_some()
 }
@@ -111,22 +113,37 @@ pub(crate) fn validate_manifest(manifest: &SystemManifest) -> Result<()> {
             )
         })?;
         validate_shadowing(pack)?;
-        validate_runtime_descriptor(pack)?;
+        validate_runtime_descriptor_with_packs(pack, &manifest.parts)?;
     }
     Ok(())
 }
 
 /// Validate one pack against the primitive that will eventually interpret it,
-/// without constructing a runtime kit. The same eight primitive
-/// names are the public `labwired.part/v1` contract.
+/// without constructing a runtime kit.
 pub(crate) fn validate_runtime_descriptor(pack: &DeviceDescriptor) -> Result<()> {
+    validate_runtime_descriptor_with_packs(pack, &[])
+}
+
+fn validate_runtime_descriptor_with_packs(
+    pack: &DeviceDescriptor,
+    parts: &[PartPack],
+) -> Result<()> {
     let result = match pack.behavior.primitive.as_str() {
         "i2c_device" => crate::peripherals::components::declarative_i2c::validate_descriptor(pack),
         "spi_device" => crate::peripherals::components::declarative_spi::validate_descriptor(pack),
         "analog_source" => {
             crate::peripherals::components::declarative_analog::validate_descriptor(pack)
         }
+        "part_group" => declarative_part_group::validate_descriptor_with_packs(pack, parts),
+        "stepper" => crate::peripherals::components::declarative_stepper::DeclarativeStepperKit::from_descriptor(pack.clone()).map(|_| ()),
+        "pwm_servo" => DeclarativePwmServoKit::from_descriptor(pack.clone()).map(|_| ()),
+        "analog_resistance" => {
+            crate::peripherals::components::declarative_resistance::validate_descriptor(pack)
+        }
         "display" => crate::peripherals::components::declarative_display::validate_descriptor(pack),
+        "h_bridge" => {
+            crate::peripherals::components::declarative_h_bridge::validate_descriptor(pack)
+        }
         "gpio_device" | "onewire_device" => super::declarative_device::validate_descriptor(pack),
         "uart_device" => {
             crate::peripherals::components::declarative_uart::validate_descriptor(pack)
@@ -134,10 +151,14 @@ pub(crate) fn validate_runtime_descriptor(pack: &DeviceDescriptor) -> Result<()>
         "uart_transceiver" => {
             crate::peripherals::components::declarative_transceiver::validate_descriptor(pack)
         }
+        "i2s_device" => {
+            crate::peripherals::components::declarative_i2s::validate_descriptor(pack).map(|_| ())
+        }
         primitive => anyhow::bail!(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
-             i2c_device, spi_device, analog_source, display, \
-             gpio_device, onewire_device, uart_device, uart_transceiver",
+             i2c_device, i2s_device, spi_device, analog_source, analog_resistance, display, \
+             gpio_device, onewire_device, uart_device, uart_transceiver, part_group, stepper, \
+             h_bridge, pwm_servo",
             pack.r#type,
             primitive
         ),
@@ -157,8 +178,27 @@ pub(crate) fn validate_runtime_descriptor(pack: &DeviceDescriptor) -> Result<()>
 pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn PeripheralKit>>> {
     let transport = match pack.behavior.primitive.as_str() {
         "i2c_device" => Transport::I2c,
+        "i2s_device" => {
+            return Ok(Some(Box::new(
+                crate::peripherals::components::declarative_i2s::DeclarativeI2sKit::from_descriptor(
+                    pack.clone(),
+                )?,
+            )))
+        }
         "spi_device" => Transport::Spi,
         "analog_source" => Transport::Analog,
+        "part_group" => {
+            return Ok(Some(Box::new(DeclarativePartGroupKit::from_descriptor(
+                pack.clone(),
+            ))))
+        }
+        "stepper" => return Ok(Some(Box::new(crate::peripherals::components::declarative_stepper::DeclarativeStepperKit::from_descriptor(pack.clone())?))),
+        "pwm_servo" => {
+            return Ok(Some(Box::new(DeclarativePwmServoKit::from_descriptor(
+                pack.clone(),
+            )?)))
+        }
+        "analog_resistance" => Transport::AnalogResistance,
         // A display is bus-resident too, but which bus it hangs off is decided
         // by its FRAMING (a D/C pad means SPI, a control byte means I²C), not by
         // the primitive name — so the one kit covers both.
@@ -189,6 +229,7 @@ pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn Peripher
                     format!("part pack '{}' is not a valid analog_source", pack.r#type)
                 })?)
             }
+            Transport::AnalogResistance => Box::new(crate::peripherals::components::declarative_resistance::DeclarativeResistanceKit::from_yaml(&key)?),
             Transport::Uart => Box::new(
                 crate::peripherals::components::declarative_uart::DeclarativeUartKit::from_yaml(
                     &key,
@@ -217,6 +258,7 @@ enum Transport {
     I2c,
     Spi,
     Analog,
+    AnalogResistance,
     Display,
     Uart,
     Transceiver,

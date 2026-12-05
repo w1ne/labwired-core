@@ -277,9 +277,9 @@ fn build_esp32s3_flash(
         // byte count: the model publishes it as the JEDEC capacity, and
         // esp_flash refuses to boot when that disagrees with the image header.
         flash_size: esp32s3_flash_backing_size(chip.flash.size, flash.len()),
-        // Core clock from the same descriptor: the SYSTIMER divides the CPU
-        // cycle stream by it.
-        ..Esp32s3Opts::for_chip(chip)
+        // Core clock from the manifest override or chip descriptor: both the
+        // SYSTIMER divider and `bus.cpu_hz` derive from this.
+        ..Esp32s3Opts::for_system(chip, manifest)
     };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     bus.attach_chip_io_levels(chip);
@@ -353,8 +353,9 @@ fn build_esp32s3(
     // Default XIP model (fast-boot identity) + the injected faithful ROM.
     let opts = Esp32s3Opts {
         rom_images,
-        // Core clock from the chip descriptor, the one home for `cpu_hz`.
-        ..Esp32s3Opts::for_chip(chip)
+        // Core clock from the manifest override or chip descriptor, the one
+        // home for `cpu_hz`.
+        ..Esp32s3Opts::for_system(chip, manifest)
     };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     bus.attach_chip_io_levels(chip);

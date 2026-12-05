@@ -40,11 +40,11 @@ use std::collections::BTreeMap;
 use anyhow::{anyhow, Context, Result};
 use labwired_config::{DeviceDescriptor, Event, PinEdge};
 
+use self::bus_frame_trace::PanelBusTrace;
 use super::declarative_artifact::CompiledArtifact;
 use super::declarative_regs::{apply_timing_action, TimerBank};
 use super::gpio_schedule::ScheduleBank;
 use super::rule_machine::{PinOnlyCtx, RuleMachine};
-use super::tm1637_trace::Tm1637Trace;
 use crate::bus::{BusResidentDevice, DevicePins};
 use crate::sim_input::{InputChannel, SimInput, SimInputError};
 
@@ -59,10 +59,28 @@ pub struct BoundPin {
     pub bit: u8,
 }
 
+impl BoundPin {
+    fn drive(
+        &self,
+        pins: &mut dyn DevicePins,
+        driver: &str,
+        level: bool,
+        write_idr: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        let accepted = pins.present_pad_bit(self.addr, self.bit, driver, level, strength);
+        if write_idr {
+            pins.drive_idr_bit(self.addr, self.bit, level);
+        }
+        accepted
+    }
+}
+
 /// A pins-only declarative device.
 #[derive(Debug)]
 pub struct DeclarativeGpioDevice {
     id: String,
+    descriptor_type: String,
     machine: RuleMachine,
     grid_eligible: bool,
     seed_input_clamp: bool,
@@ -82,13 +100,18 @@ pub struct DeclarativeGpioDevice {
     timers: TimerBank,
     /// Pads the MCU drives and this device observes (ODR).
     observed: Vec<BoundPin>,
-    /// Last level seen on each observed pad; `None` until the first service.
+    /// Event baseline, optionally seeded by the descriptor before first service.
     last_seen: Vec<Option<bool>>,
     /// Declared fallback for unreadable pads, resolved once at construction.
     observed_defaults: Vec<bool>,
     /// Last physical output levels, distinct from queued rule transitions.
     last_driven: Vec<Option<bool>>,
     settle_outputs: bool,
+    /// Opts in to the ordered contact pass and names the input that can
+    /// request the first reassertion directly, including without a bus.
+    redrive_on_first_input: Option<String>,
+    first_input_redrive_pending: bool,
+    redrive_outputs: bool,
     /// Which pads moved in the store currently being serviced. Written in
     /// phase 1 and consumed in phase 3, so the per-pad events are raised from
     /// the SAME snapshot the simultaneous-pad event saw rather than from a
@@ -102,11 +125,13 @@ pub struct DeclarativeGpioDevice {
     /// `input()` sees. See [`labwired_config::InputSpec::expr_scale`].
     expr_scale: BTreeMap<String, f64>,
     channels: std::borrow::Cow<'static, [InputChannel]>,
+    exposed_channels: Option<Vec<InputChannel>>,
     cpu_hz: u64,
     cycle_timers: bool,
     input_timer_start_on_service: bool,
     pending_input_timers: BTreeMap<String, bool>,
     elapsed_cycles: u64,
+    start_pending: bool,
     /// Simulated cycle at the previous service, for the derived clock.
     last_cycle: Option<u64>,
     /// Remainder of cycles × 1,000,000 divided by cpu_hz. Retaining this
@@ -134,13 +159,24 @@ pub struct DeclarativeGpioDevice {
     /// and drives no output, and its RAM stays at its power-on value BY
     /// CONSTRUCTION rather than being blanked at readback.
     powered: bool,
+    /// Passive contacts act on the external pad, never through an MMIO write.
+    passive: bool,
+    /// `behavior.open_levels` as declared, held until `Start` has seeded the
+    /// config vars and inputs its expressions read, then resolved into
+    /// [`Self::open_levels`].
+    open_level_specs: BTreeMap<String, String>,
+    /// Per driven role, the level this part presents while its contact is OPEN —
+    /// the harness pull level. Evaluated from `behavior.open_levels` once after
+    /// the `Start` pass; see [`Self::claim_strength`].
+    open_levels: BTreeMap<String, bool>,
     /// Output-register addresses this device must be serviced on SYNCHRONOUSLY,
     /// from the MMIO write hook rather than the peripheral tick. Non-empty when
     /// a rule listens for a pin EDGE — see
     /// [`BusResidentDevice::edge_service_addrs`].
     edge_addrs: Vec<u64>,
-    /// TM1637 bus/panel history when `artifact.format` is `tm1637_grid`.
-    tm1637_trace: Option<Tm1637Trace>,
+    /// Framed-bus + panel history, attached when the descriptor declares
+    /// `artifact.trace` (see [`PanelBusTrace`]). Absent ⇒ no recorder, no cost.
+    bus_trace: Option<PanelBusTrace>,
 }
 
 impl DeclarativeGpioDevice {
@@ -210,27 +246,37 @@ impl DeclarativeGpioDevice {
             descriptor.behavior.timer_clock == labwired_config::GpioTimerClock::CyclesFloor;
         let listens_for_pin_sets = machine.listens_for_pin_sets();
         let artifact = CompiledArtifact::from_descriptor(descriptor)?;
-        let tm1637_trace = artifact
-            .as_ref()
-            .and_then(|a| a.format())
-            .filter(|f| *f == "tm1637_grid")
-            .map(|_| Tm1637Trace::new());
+        let bus_trace = artifact.as_ref().and_then(|a| {
+            let font = a.font();
+            a.trace().map(|trace| {
+                let decode = match font {
+                    labwired_config::ArtifactFont::SevenSegment => Some(
+                        super::declarative_segment_display::decode_seven_segment as fn(u8) -> char,
+                    ),
+                    labwired_config::ArtifactFont::None => None,
+                };
+                PanelBusTrace::new(trace.clone(), decode)
+            })
+        });
         Ok(Self {
             id,
+            descriptor_type: descriptor.r#type.clone(),
             powered: true,
+            passive: descriptor.behavior.passive,
+            open_level_specs: descriptor.behavior.open_levels.clone(),
+            open_levels: BTreeMap::new(),
             artifact,
-            tm1637_trace,
+            bus_trace,
             listens_for_pin_sets,
             moved: Vec::new(),
             seed_input_clamp: descriptor.behavior.seed_input_clamp,
-            // Pin/Pins *and* Input count as host/firmware-clocked: no
-            // autonomous timer of the part's own. Open-drain matrix parts
-            // (keypad) still need the tick — see `needs_per_cycle_service`.
+            // Start fires at attach. Pin and input rules are clocked by the
+            // guest or host. Open-drain matrix parts still need the tick.
             grid_eligible: descriptor.behavior.timers.is_empty()
                 && descriptor.behavior.rules.iter().all(|r| {
                     matches!(
                         r.on,
-                        Event::Pin { .. } | Event::Pins { .. } | Event::Input { .. }
+                        Event::Start | Event::Pin { .. } | Event::Pins { .. } | Event::Input { .. }
                     )
                 }),
             schedules: descriptor.behavior.schedules.clone(),
@@ -290,6 +336,9 @@ impl DeclarativeGpioDevice {
             last_driven: vec![None; driven.len()],
             settle_outputs: descriptor.behavior.output_update
                 == labwired_config::GpioOutputUpdate::FinalLevel,
+            redrive_on_first_input: descriptor.behavior.redrive_on_first_input.clone(),
+            first_input_redrive_pending: descriptor.behavior.redrive_on_first_input.is_some(),
+            redrive_outputs: false,
             last_changed: vec![false; observed.len()],
             observed,
             driven,
@@ -297,7 +346,13 @@ impl DeclarativeGpioDevice {
             slots,
             expr_scale,
             channels,
+            exposed_channels: None,
             cpu_hz: cpu_hz.max(1),
+            start_pending: descriptor
+                .behavior
+                .rules
+                .iter()
+                .any(|rule| rule.on == Event::Start),
             last_cycle: None,
             cycle_remainder: 0,
             elapsed_us: 0,
@@ -312,6 +367,37 @@ impl DeclarativeGpioDevice {
         self
     }
 
+    /// Fix the level of pads the placement straps to a supply or ground rail.
+    /// Such a pad has no MCU register behind it, so it is never sampled and
+    /// never raises an edge; `pin()` reads the rail level for the whole run.
+    pub fn with_tied_levels(mut self, tied: &[(String, bool)]) -> Self {
+        for (role, level) in tied {
+            self.machine.set_observed_level(role, *level);
+        }
+        self
+    }
+
+    /// Restrict host discovery and stimulus to a subset of declared inputs.
+    /// Rules and placement values still see every declared input.
+    pub fn with_exposed_inputs(mut self, keys: &[&str]) -> Result<Self> {
+        for key in keys {
+            anyhow::ensure!(
+                self.channels.iter().any(|channel| channel.key == *key),
+                "gpio_device '{}' (model '{}') cannot expose unknown input '{key}'",
+                self.id,
+                self.descriptor_type
+            );
+        }
+        self.exposed_channels = Some(
+            self.channels
+                .iter()
+                .filter(|channel| keys.contains(&channel.key.as_ref()))
+                .cloned()
+                .collect(),
+        );
+        Ok(self)
+    }
+
     /// True when the module has a supply. See the `powered` field.
     pub fn powered(&self) -> bool {
         self.powered
@@ -319,6 +405,12 @@ impl DeclarativeGpioDevice {
 
     /// Seed a measurement slot from a `config:` override, like every other
     /// declarative primitive does.
+    ///
+    /// Seeds are deliberately keyed by every *declared* input, not by the
+    /// exposed subset: rules and placement config legitimately seed channels
+    /// that host discovery must not offer (a contact's closed vocabulary is
+    /// seeded through its own model). `with_exposed_inputs` therefore gates
+    /// host discovery and stimulus only — it is not a write barrier.
     pub fn seed_input(&mut self, key: &str, value: f64) {
         if self.channels.iter().any(|c| c.key == key) {
             let channel = self.channels.iter().find(|c| c.key == key).unwrap();
@@ -370,24 +462,176 @@ impl DeclarativeGpioDevice {
         }
     }
 
-    fn drive_output(&mut self, pins: &mut dyn DevicePins, role: &str, sensor_level: bool) {
+    fn drive_output(
+        &mut self,
+        pins: &mut dyn DevicePins,
+        role: &str,
+        sensor_level: bool,
+        allow_legacy_idr_write: bool,
+    ) -> bool {
         self.sensor_levels.insert(role.to_string(), sensor_level);
         let Some(i) = self.driven.iter().position(|p| p.role == role) else {
-            return;
+            return true;
         };
         let mut level = sensor_level;
         if self.pin_sampling.get(role) == Some(&labwired_config::PinSampling::OpenDrainRelease) {
             if let Some(j) = self.observed.iter().position(|p| p.role == role) {
-                level &= self.last_seen[j].unwrap_or(self.observed_defaults[j]);
+                level &= self
+                    .machine
+                    .observed_level(role)
+                    .or(self.last_seen[j])
+                    .unwrap_or(self.observed_defaults[j]);
             }
         }
         if self.last_driven[i] == Some(level) {
-            return;
+            return true;
         }
-        self.last_driven[i] = Some(level);
-        let pin = &self.driven[i];
-        let _ = pins.drive_input_bit(pin.addr, pin.bit, level);
-        pins.drive_idr_bit(pin.addr, pin.bit, level);
+        let legacy_idr_write = allow_legacy_idr_write && !self.passive;
+        let strength = self.claim_strength(role, level);
+        let accepted = self.driven[i].drive(pins, &self.id, level, legacy_idr_write, strength);
+        if accepted || legacy_idr_write {
+            self.last_driven[i] = Some(level);
+        }
+        accepted
+    }
+
+    /// The strength with which this part claims `level` on `role`.
+    ///
+    /// A part with an output stage forces every level it drives
+    /// ([`DriveStrength::Hard`]). A passive part (`passive: true`) is a
+    /// two-terminal contact with no drive of its own, so exactly one of its two
+    /// levels is a real connection to a rail and the other is the level the pad
+    /// shows while its contact is OPEN — the harness pull, which any closed
+    /// contact sharing that pad must win against
+    /// ([`DriveStrength::Resting`]).
+    ///
+    /// Which level is which is a property of the part, so the descriptor states
+    /// it once in `behavior.open_levels` (role → level its open contact
+    /// presents). It is deliberately NOT derived from the level a role happens
+    /// to present at `Start`: a normally-closed contact STARTS closed, so its
+    /// start level is the connection it holds against the pull, and reading that
+    /// as a resting claim inverts the arbitration for the one contact shape that
+    /// needs it most. See `open_levels`.
+    fn claim_strength(&self, role: &str, level: bool) -> crate::pins::DriveStrength {
+        if self.passive && self.open_levels.get(role) == Some(&level) {
+            crate::pins::DriveStrength::Resting
+        } else {
+            crate::pins::DriveStrength::Hard
+        }
+    }
+
+    pub(crate) fn seed_config_bools(
+        &mut self,
+        descriptor: &DeviceDescriptor,
+        config_bool: impl Fn(&str) -> Option<bool>,
+    ) {
+        for (var, key) in &descriptor.behavior.config_bool_vars {
+            if let Some(value) = config_bool(key) {
+                self.machine.set_var(var, i64::from(value));
+            }
+        }
+    }
+
+    /// Run startup rules once, after placement values and bound pads are ready.
+    pub(crate) fn initialize(&mut self, pins: &mut dyn DevicePins, now: u64) -> Result<()> {
+        if !self.powered || !std::mem::take(&mut self.start_pending) {
+            return Ok(());
+        }
+        // Give Start a complete pin snapshot while leaving edge and pin-set
+        // detection to the first service pass.
+        for i in 0..self.observed.len() {
+            self.sample_observed_level(pins, i);
+        }
+        self.last_cycle = Some(now);
+        self.fire(Event::Start);
+        self.drain_timer_requests();
+        self.drain_schedule_requests(now);
+        // Resolve the level each role presents while its contact is OPEN — the
+        // harness pull it must yield from, which `claim_strength` needs before
+        // the `Start` outputs are presented. Both packs state the actuator starts
+        // released, so `Start` has just put every input and config var in the
+        // state these expressions describe. See `behavior.open_levels`.
+        if self.passive && !self.open_level_specs.is_empty() {
+            let specs = std::mem::take(&mut self.open_level_specs);
+            let mut resolved = BTreeMap::new();
+            for (role, src) in &specs {
+                let expr = labwired_config::expr::Expr::parse(src).map_err(|e| {
+                    anyhow!(
+                        "gpio_device '{}' behavior.open_levels.{role}: {e} — in `{src}`",
+                        self.id
+                    )
+                })?;
+                let ctx = PinOnlyCtx {
+                    slots: &mut self.slots,
+                    expr_scale: &self.expr_scale,
+                    expr_precision: &self.expr_precision,
+                };
+                resolved.insert(role.clone(), self.machine.eval_expr(&expr, &ctx) != 0);
+            }
+            self.open_levels = resolved;
+        }
+        for (role, level) in self.take_pin_drives(false) {
+            anyhow::ensure!(
+                self.drive_output(pins, &role, level, false),
+                "gpio_device '{}' output '{role}' could not be driven as a GPIO input",
+                self.id,
+            );
+        }
+        Ok(())
+    }
+
+    fn sample_observed_level(&mut self, pins: &dyn DevicePins, i: usize) -> bool {
+        // Unreadable pads use the descriptor's pull level, low by default.
+        let pin = &self.observed[i];
+        let level = if self.pin_sampling.get(&pin.role)
+            == Some(&labwired_config::PinSampling::OpenDrainRelease)
+        {
+            pins.released_output_bit(pin.addr, pin.bit)
+        } else {
+            pins.output_bit(pin.addr, pin.bit)
+        }
+        .unwrap_or(self.observed_defaults[i]);
+        self.machine.set_observed_level(&pin.role, level);
+        level
+    }
+
+    fn take_pin_drives(&mut self, redrive: bool) -> Vec<(String, bool)> {
+        let mut pending = self.machine.take_pin_drives();
+        if redrive {
+            // Rule actions queue transitions only. Include steady outputs and
+            // bypass the physical delivery cache for this one service pass.
+            self.last_driven.fill(None);
+            for pin in &self.driven {
+                if pending.iter().any(|(role, _)| *role == pin.role) {
+                    continue;
+                }
+                if let Some(level) = self.machine.pin_level(&pin.role) {
+                    pending.push((pin.role.clone(), level));
+                }
+            }
+        }
+        if !self.settle_outputs {
+            return pending;
+        }
+        // Combinational outputs settle to the last level per bound role in
+        // wiring order. Protocol devices retain every transition.
+        self.driven
+            .iter()
+            .filter_map(|pin| {
+                pending
+                    .iter()
+                    .rev()
+                    .find(|(role, _)| *role == pin.role)
+                    .cloned()
+            })
+            .collect()
+    }
+
+    fn drive_pending_outputs(&mut self, pins: &mut dyn DevicePins) {
+        let redrive = std::mem::take(&mut self.redrive_outputs);
+        for (role, level) in self.take_pin_drives(redrive) {
+            self.drive_output(pins, &role, level, true);
+        }
     }
 
     fn samples_open_drain(&self) -> bool {
@@ -514,18 +758,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         self.moved.clear();
         let mut changed_any = false;
         for i in 0..self.observed.len() {
-            // An address that does not read back means the MCU is driving
-            // nothing there; a declared fallback represents its pull-up/down.
-            // Existing descriptors keep their default LOW.
-            let pin = &self.observed[i];
-            let level = if self.pin_sampling.get(&pin.role)
-                == Some(&labwired_config::PinSampling::OpenDrainRelease)
-            {
-                pins.released_output_bit(pin.addr, pin.bit)
-            } else {
-                pins.output_bit(pin.addr, pin.bit)
-            }
-            .unwrap_or(self.observed_defaults[i]);
+            let level = self.sample_observed_level(pins, i);
             let was = self.last_seen[i].replace(level);
             self.preceding_hold[i] = None;
             if was.is_some() && was != Some(level) {
@@ -533,8 +766,6 @@ impl BusResidentDevice for DeclarativeGpioDevice {
                     self.observed_since[i].map(|start| now.saturating_sub(start));
                 self.observed_since[i] = Some(now);
             }
-            self.machine
-                .set_observed_level(&self.observed[i].role, level);
             // ⚠️ THE TWO PAD EVENTS DIFFER ON THE FIRST SAMPLE, AND THEY MUST.
             //
             // `on: { pin: X, edge: … }` is an EDGE event: it needs a previous
@@ -608,7 +839,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
 
         self.advance_clock(now);
-        if let Some(trace) = self.tm1637_trace.as_mut() {
+        if let Some(trace) = self.bus_trace.as_mut() {
             // Observe after Pins+edges and the clock tick so STOP / ACK /
             // GRID changes are stamped with the current device time.
             if changed_any {
@@ -617,26 +848,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
         self.drain_schedule_requests(now);
 
-        let pending = self.machine.take_pin_drives();
-        // Combinational parts may settle several host/row events before one
-        // service. Protocol parts retain every transition and its action order.
-        let pending = if self.settle_outputs {
-            self.driven
-                .iter()
-                .filter_map(|pin| {
-                    pending
-                        .iter()
-                        .rev()
-                        .find(|(role, _)| *role == pin.role)
-                        .cloned()
-                })
-                .collect()
-        } else {
-            pending
-        };
-        for (role, level) in pending {
-            self.drive_output(pins, &role, level);
-        }
+        self.drive_pending_outputs(pins);
         let interval = pins.peripheral_tick_interval();
         self.service_scheduled_edges(pins, now, interval);
         let composed: Vec<_> = self
@@ -651,7 +863,27 @@ impl BusResidentDevice for DeclarativeGpioDevice {
             })
             .collect();
         for (role, level) in composed {
-            self.drive_output(pins, &role, level);
+            self.drive_output(pins, &role, level, true);
+        }
+    }
+
+    fn flush_pending_input_drives(&mut self, pins: &mut dyn DevicePins) {
+        if !self.powered || self.redrive_on_first_input.is_none() {
+            return;
+        }
+        if self.can_service_on_input() {
+            self.drive_pending_outputs(pins);
+        }
+        if !self.first_input_redrive_pending || self.last_driven.iter().all(Option::is_none) {
+            return;
+        }
+        self.first_input_redrive_pending = false;
+        // Reassert delivered levels without sampling pins or advancing the clock.
+        for (pin, level) in self.driven.iter().zip(&self.last_driven) {
+            if let Some(level) = *level {
+                let strength = self.claim_strength(&pin.role, level);
+                pin.drive(pins, &self.id, level, !self.passive, strength);
+            }
         }
     }
 
@@ -668,7 +900,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
         for (role, level) in self.schedule_bank.service(now, interval) {
             self.machine.set_scheduled_pin_level(&role, level);
-            self.drive_output(pins, &role, level);
+            self.drive_output(pins, &role, level, true);
         }
     }
     fn schedule_revision(&self) -> u64 {
@@ -781,7 +1013,7 @@ impl crate::inspect::DeviceEvidence for DeclarativeGpioDevice {
             expr_precision: &self.expr_precision,
         };
         let mut rendered = artifact.render(&self.machine, &ctx, id, opts);
-        if let Some(trace) = &self.tm1637_trace {
+        if let Some(trace) = &self.bus_trace {
             // History rings are Acc/prove evidence. Always publish them (they
             // are small, CAP=64) so `include_bytes: false` inspect still sees
             // frames_seen / bus_frames / ack_count. `grids` mirrors the live
@@ -801,7 +1033,7 @@ impl crate::inspect::DeviceEvidence for DeclarativeGpioDevice {
 
 impl SimInput for DeclarativeGpioDevice {
     fn input_channels(&self) -> &[InputChannel] {
-        &self.channels
+        self.exposed_channels.as_deref().unwrap_or(&self.channels)
     }
 
     fn set_input(&mut self, key: &str, value: f64) -> Result<(), SimInputError> {
@@ -810,6 +1042,10 @@ impl SimInput for DeclarativeGpioDevice {
         self.fire(Event::Input {
             key: key.to_string(),
         });
+        if self.first_input_redrive_pending && self.redrive_on_first_input.as_deref() == Some(key) {
+            self.first_input_redrive_pending = false;
+            self.redrive_outputs = true;
+        }
         if self.input_timer_start_on_service {
             self.pending_input_timers
                 .extend(self.machine.take_timer_requests());
@@ -836,6 +1072,29 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
         );
     }
     let b = &desc.behavior;
+    for role in &b.optional_outputs {
+        anyhow::ensure!(
+            b.outputs.contains(role) && !role.contains('['),
+            "gpio_device '{}' optional_outputs names an undeclared or non-scalar output '{role}'",
+            desc.r#type,
+        );
+    }
+    for (var, key) in &b.config_bool_vars {
+        anyhow::ensure!(
+            b.vars.contains_key(var) && !key.trim().is_empty(),
+            "gpio_device '{}' config_bool_vars must map a declared var to a config key: '{var}'",
+            desc.r#type,
+        );
+    }
+    if let Some(key) = &b.redrive_on_first_input {
+        anyhow::ensure!(
+            desc.metadata
+                .as_ref()
+                .is_some_and(|metadata| metadata.inputs.iter().any(|input| input.key == *key)),
+            "gpio_device '{}' redrive_on_first_input names undeclared input '{key}'",
+            desc.r#type,
+        );
+    }
     if b.pins.is_empty() && b.outputs.is_empty() {
         anyhow::bail!(
             "gpio_device '{}' binds no pins: a pins-only part with neither `pins:` nor \
@@ -1125,6 +1384,214 @@ pub static HX711_KIT: std::sync::LazyLock<DeclarativeGpioKit> = std::sync::LazyL
     .expect("hx711.yaml is a valid declarative gpio descriptor")
 });
 
+// ---------------------------------------------------------------------------
+// Framed-bus + panel-history recorder
+//
+// Absorbed from the former part-specific `components/tm1637_trace.rs` in V3
+// Phase 2 Batch 8. What it knows is a protocol SHAPE, not a part: bytes shifted
+// between START and STOP, each closed by a ninth (ACK) clock, and a panel whose
+// RAM lives in named variables. Every variable it reads is a name the descriptor
+// declares in `artifact.trace`, so a different panel bus with the same shape
+// gets identical history by naming its own vars — nothing here mentions TM1637.
+// ---------------------------------------------------------------------------
+pub mod bus_frame_trace {
+    use std::collections::VecDeque;
+
+    use serde_json::{json, Value};
+
+    use crate::peripherals::components::declarative_artifact::CompiledTrace;
+    use crate::peripherals::components::rule_machine::RuleMachine;
+
+    /// Cap on each history ring (oldest dropped). Enough for a multi-step Acc
+    /// prove without ballooning the artifact.
+    const CAP: usize = 64;
+
+    /// Live framed-bus + panel history for one declarative peripheral, driven by
+    /// the descriptor's `artifact.trace` block.
+    #[derive(Debug)]
+    pub struct PanelBusTrace {
+        trace: CompiledTrace,
+        /// How a RAM byte becomes a glyph, when the artifact declared a font.
+        decode: Option<fn(u8) -> char>,
+        last_in_txn: i64,
+        last_expect_ack: i64,
+        seeded: bool,
+        txn_bytes: Vec<u8>,
+        current_grids: Vec<u8>,
+        last_grids: Vec<u8>,
+        last_display_on: i64,
+        last_bright: i64,
+        frames_seen: VecDeque<Value>,
+        bus_frames: VecDeque<Value>,
+        ack_count: u64,
+        framing_errors: u64,
+    }
+
+    impl PanelBusTrace {
+        /// Attach a recorder to a compiled `artifact.trace`, with the artifact's
+        /// font decoder so panel frames carry the same `text` the renderer shows.
+        pub fn new(trace: CompiledTrace, decode: Option<fn(u8) -> char>) -> Self {
+            let grids = trace.grids().len();
+            Self {
+                trace,
+                decode,
+                last_in_txn: 0,
+                last_expect_ack: 0,
+                seeded: false,
+                txn_bytes: Vec::new(),
+                current_grids: vec![0; grids],
+                last_grids: vec![0; grids],
+                last_display_on: 0,
+                last_bright: 0,
+                frames_seen: VecDeque::new(),
+                bus_frames: VecDeque::new(),
+                ack_count: 0,
+                framing_errors: 0,
+            }
+        }
+
+        /// Observe post-rule state after a Pins (or equivalent) event.
+        pub fn observe(&mut self, machine: &RuleMachine, t_us: u64) {
+            let in_txn = machine.var(self.trace.in_txn());
+            let expect_ack = machine.var(self.trace.expect_ack());
+            let byte = machine.var(self.trace.byte()) as u8;
+            let grids: Vec<u8> = self
+                .trace
+                .grids()
+                .iter()
+                .map(|name| machine.var(name) as u8)
+                .collect();
+            let display_on = self
+                .trace
+                .display_on()
+                .map(|name| machine.var(name))
+                .unwrap_or(0);
+            let bright = self
+                .trace
+                .brightness()
+                .map(|name| machine.var(name))
+                .unwrap_or(0);
+            self.current_grids.clone_from(&grids);
+
+            if !self.seeded {
+                self.last_in_txn = in_txn;
+                self.last_expect_ack = expect_ack;
+                self.last_grids.clone_from(&grids);
+                self.last_display_on = display_on;
+                self.last_bright = bright;
+                self.seeded = true;
+                return;
+            }
+
+            if self.last_in_txn == 0 && in_txn == 1 {
+                // Fresh START. A prior STOP may leave a partial bit count from the
+                // CLK↑/DIO↓ prelude (the sample rule fires before STOP); that is
+                // normal, not a framing error. Only a pending ACK is corrupt.
+                if self.last_expect_ack != 0 {
+                    self.framing_errors = self.framing_errors.saturating_add(1);
+                }
+                self.txn_bytes.clear();
+            }
+
+            // Byte completed: the close-byte rule raises expect_ack 0→1 with the
+            // shifted byte latched.
+            if self.last_expect_ack == 0 && expect_ack == 1 {
+                self.txn_bytes.push(byte);
+            }
+
+            // ACK clock consumed: expect_ack 1→0 while still in the transaction.
+            if self.last_expect_ack == 1 && expect_ack == 0 && in_txn == 1 {
+                self.ack_count = self.ack_count.saturating_add(1);
+            }
+
+            // STOP: publish the transaction. A pending ACK (byte closed, ninth
+            // clock never seen) is a framing error. A non-zero bit count is the
+            // normal STOP prelude and is not.
+            //
+            // Panel frames are recorded here (not mid-byte) so each completed RAM
+            // write — including an identical re-paint — gets one timestamp.
+            // Countdown timing needs that re-paint of the start value.
+            if self.last_in_txn == 1 && in_txn == 0 {
+                if self.last_expect_ack == 1 {
+                    self.framing_errors = self.framing_errors.saturating_add(1);
+                }
+                if !self.txn_bytes.is_empty() {
+                    let bytes = std::mem::take(&mut self.txn_bytes);
+                    let is_data_write = self.is_ram_write(&bytes);
+                    self.push_bus(t_us, bytes);
+                    // One frame per RAM write (incl. identical re-paint). A control
+                    // write alone only records when on/brightness actually change —
+                    // avoids doubling every repaint into CAP.
+                    if is_data_write
+                        || grids != self.last_grids
+                        || display_on != self.last_display_on
+                        || bright != self.last_bright
+                    {
+                        let mut frame = json!({
+                            "t_us": t_us,
+                            "grids": grids,
+                            "display_on": display_on != 0,
+                            "brightness": bright,
+                        });
+                        if let Some(decode) = self.decode {
+                            let text: String = grids.iter().map(|b| decode(*b)).collect();
+                            frame["text"] = Value::String(text);
+                        }
+                        self.push_frame(frame);
+                        self.last_grids.clone_from(&grids);
+                        self.last_display_on = display_on;
+                        self.last_bright = bright;
+                    }
+                }
+            }
+
+            self.last_in_txn = in_txn;
+            self.last_expect_ack = expect_ack;
+        }
+
+        /// A transaction counts as a panel-RAM write when its first byte falls in
+        /// the declared command range and it carries at least one byte per grid.
+        fn is_ram_write(&self, bytes: &[u8]) -> bool {
+            match self.trace.data_write() {
+                Some((lo, hi)) => {
+                    bytes.len() > self.trace.grids().len()
+                        && bytes.first().is_some_and(|b| (lo..=hi).contains(b))
+                }
+                None => false,
+            }
+        }
+
+        fn push_bus(&mut self, t_us: u64, bytes: Vec<u8>) {
+            if self.bus_frames.len() >= CAP {
+                self.bus_frames.pop_front();
+            }
+            self.bus_frames
+                .push_back(json!({ "t_us": t_us, "bytes": bytes }));
+        }
+
+        fn push_frame(&mut self, frame: Value) {
+            if self.frames_seen.len() >= CAP {
+                self.frames_seen.pop_front();
+            }
+            self.frames_seen.push_back(frame);
+        }
+
+        /// Merge history into an artifact meta map (caller owns include_bytes gate).
+        pub fn write_meta(&self, meta: &mut serde_json::Map<String, Value>) {
+            meta.insert("grids".into(), json!(self.current_grids));
+            meta.insert(
+                "frames_seen".into(),
+                Value::Array(self.frames_seen.iter().cloned().collect()),
+            );
+            meta.insert(
+                "bus_frames".into(),
+                Value::Array(self.bus_frames.iter().cloned().collect()),
+            );
+            meta.insert("ack_count".into(), json!(self.ack_count));
+            meta.insert("framing_errors".into(), json!(self.framing_errors));
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1251,6 +1718,22 @@ data_ready:
         )
         .expect("constructs");
         (dev, FakePads::default())
+    }
+
+    #[test]
+    fn exposure_error_names_the_placement_and_its_model() {
+        let (dev, _) = device();
+        let error = format!(
+            "{:#}",
+            dev.with_exposed_inputs(&["nope"])
+                .expect_err("an undeclared input must be rejected")
+        );
+        assert!(error.contains("gpio_device 'scale'"), "{error}");
+        assert!(error.contains("model 'test_gpio_device'"), "{error}");
+        assert!(
+            !error.contains("gpio_device 'test_gpio_device'"),
+            "the placement id slot must not be filled with the model type: {error}"
+        );
     }
 
     fn sensor(kind: &str, hz: u64) -> (DeclarativeGpioDevice, FakePads) {

@@ -1,0 +1,44 @@
+schema_version: "1.0"
+type: pn532
+source: "NXP PN532 User Manual (UM0701-02) — I²C GetFirmwareVersion probe shell (no RF)"
+
+metadata:
+  label: "PN532 NFC"
+  summary: "NXP PN532 I²C NFC controller probe shell (no RF)."
+  detail: >-
+    Responds to GetFirmwareVersion so library init succeeds.
+    ISO14443 card UID / peer-to-peer is not simulated.
+  config_keys:
+    - name: i2c_address
+      ty: int
+      doc: "7-bit slave address. Defaults to 0x24."
+
+behavior:
+  primitive: i2c_device
+  i2c:
+    default_address: 0x24
+    stream_idle_byte: 0x00
+    stream_responses:
+      # GetFirmwareVersion (TFI 0xD4, command 0x02) anywhere in the write
+      # stream queues the ACK frame followed by IC=0x32, Ver=1.6, Rev=0x07.
+      - match_bytes: [0xD4, 0x02]
+        reply:
+          - 0x00
+          - 0x00
+          - 0xFF
+          - 0x00
+          - 0xFF
+          - 0x00
+          - 0x00
+          - 0x00
+          - 0xFF
+          - 0x06
+          - 0xFA
+          - 0xD5
+          - 0x03
+          - 0x32
+          - 0x01
+          - 0x06
+          - 0x07
+          - 0xE8
+          - 0x00

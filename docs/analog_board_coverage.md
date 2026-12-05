@@ -8,14 +8,15 @@ A profile is **covered** only when an integration test advances a
 `examples/<dir>/analog-*.yaml` decks) and reaches an endpoint route the
 manifest declares: `board.analog.<pad>_volts`, which the chip's
 `analog_pins:` map or the pad's `adc` pin function resolves to an ADC
-channel, or an explicit `adc.<peripheral>.<channel>_volts` route.
+channel, an explicit `adc.<peripheral>.<channel>_volts` route, or a
+`board.gpio_in.<pad>` route driven by a solved circuit voltage.
 Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **160**
-- Not covered: **286**
+- Covered end to end: **216**
+- Not covered: **230**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -35,10 +36,6 @@ None.
 
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
-| `adafruit-feather-esp32s3-4m` | `esp32s3-feather-4m` | 0 |
-| `adafruit-feather-esp32s3-reverse-tft` | `esp32s3-feather-4m` | 0 |
-| `arty-litex-vexriscv` | `arty-litex-vexriscv` | 0 |
-| `calliope-mini-v1` | `nrf51822` | 0 |
 | `ch32v307v-evt-r1` | `ch32v307vct6` | 0 |
 | `ci-fixture-l476-readonly` | `ci-fixture-stm32l476-readonly` | 0 |
 | `ci-fixture-riscv-uart1` | `ci-fixture-riscv` | 0 |
@@ -50,10 +47,8 @@ None.
 | `ek-rx261` | `r5f52618bgfp` | 0 |
 | `esp32-devkitc-32e-gpio-smoke` | `esp32-devkitc-32e-gpio-smoke` | 0 |
 | `esp32-devkitc-32e-uart1` | `esp32-devkitc-32e-uart1` | 0 |
-| `esp32-s3-devkitc-1-n16r8-adc` | `esp32s3-devkitc-1-n16r8-adc` | 0 |
 | `esp32h2-devkitm-1-n4s` | `esp32h2` | 0 |
 | `esp32p4x-c5-function-ev-board` | `esp32p4` | 0 |
-| `esp32s2-devkitc-1-n8r2` | `esp32s2` | 0 |
 | `esp8684-devkitm-1-h4x` | `esp32c2` | 0 |
 | `frdm-k64f` | `mk64f12` | 0 |
 | `frdm-kw41z-lcd` | `mkw41z4` | 0 |
@@ -62,7 +57,6 @@ None.
 | `litex-vexriscv` | `litex-vexriscv` | 0 |
 | `lp-mspm0g3507` | `mspm0g3507` | 0 |
 | `luckfox-pico-mini-a` | `rv1103` | 0 |
-| `microbit-v1` | `nrf51822` | 0 |
 | `mimxrt595-evk` | `mimxrt595s` | 0 |
 | `mpfs-disco-kit` | `mpfs095t` | 0 |
 | `nano-33-iot` | `atsamd21` | 0 |
@@ -74,8 +68,6 @@ None.
 | `nucleo-f103rb-bme280` | `stm32f103rb-nucleo-bme280-smoke` | 0 |
 | `nucleo-h533re-bme280` | `stm32h533re` | 0 |
 | `nucleo-h533re` | `stm32h533re` | 0 |
-| `nucleo-h563zi-demo` | `stm32h563` | 0 |
-| `nucleo-l073rz` | `stm32l073` | 0 |
 | `nucleo-l552ze-q` | `stm32l552` | 0 |
 | `nucleo_wba52cg` | `stm32wba52` | 0 |
 | `A2_CV32E40P` | `A2_CV32E40P` | 0 |
@@ -85,7 +77,6 @@ None.
 | `ambiq-apollo4` | `ambiq-apollo4` | 0 |
 | `andes_ae350_n25` | `andes_ae350_n25` | 0 |
 | `arduino_101-shield` | `arduino_101-shield` | 0 |
-| `arduino_nano_33_ble` | `arduino_nano_33_ble` | 0 |
 | `arduino_uno_r4_minima` | `arduino_uno_r4_minima` | 0 |
 | `arty_litex_vexriscv` | `arty_litex_vexriscv` | 0 |
 | `arvsom` | `arvsom` | 0 |
@@ -94,14 +85,7 @@ None.
 | `atsamd51g19a` | `atsamd51g19a` | 0 |
 | `beaglev-fire` | `beaglev-fire` | 0 |
 | `beaglev_starlight` | `beaglev_starlight` | 0 |
-| `brd4116a` | `brd4116a` | 0 |
-| `brd4117a` | `brd4117a` | 0 |
-| `brd4118a` | `brd4118a` | 0 |
-| `brd4120a` | `brd4120a` | 0 |
-| `brd4121a` | `brd4121a` | 0 |
 | `brd4162a` | `brd4162a` | 0 |
-| `brd4186c` | `brd4186c` | 0 |
-| `brd4402a` | `brd4402a` | 0 |
 | `colibri-vf61` | `colibri-vf61` | 0 |
 | `core-v-mcu` | `core-v-mcu` | 0 |
 | `cortex-a53-gicv2` | `cortex-a53-gicv2` | 0 |
@@ -134,9 +118,6 @@ None.
 | `efr32mg1` | `efr32mg1` | 0 |
 | `efr32mg12` | `efr32mg12` | 0 |
 | `efr32mg13` | `efr32mg13` | 0 |
-| `efr32mg24` | `efr32mg24` | 0 |
-| `efr32mg26` | `efr32mg26` | 0 |
-| `efr32xg22` | `efr32xg22` | 0 |
 | `egis_et171` | `egis_et171` | 0 |
 | `eos-s3-qomu` | `eos-s3-qomu` | 0 |
 | `eos-s3-quickfeather` | `eos-s3-quickfeather` | 0 |
@@ -151,7 +132,6 @@ None.
 | `gr716-devboard` | `gr716-devboard` | 0 |
 | `gr716` | `gr716` | 0 |
 | `ice40up5k-mdp-evn` | `ice40up5k-mdp-evn` | 0 |
-| `imxrt1064` | `imxrt1064` | 0 |
 | `imxrt500` | `imxrt500` | 0 |
 | `kendryte_k210` | `kendryte_k210` | 0 |
 | `leon3` | `leon3` | 0 |
@@ -177,7 +157,6 @@ None.
 | `max32652-evkit` | `max32652-evkit` | 0 |
 | `max32652` | `max32652` | 0 |
 | `microwatt` | `microwatt` | 0 |
-| `mimxrt1064_evk` | `mimxrt1064_evk` | 0 |
 | `mimxrt700_evk` | `mimxrt700_evk` | 0 |
 | `mimxrt798s` | `mimxrt798s` | 0 |
 | `miv-board-additional-uarts` | `miv-board-additional-uarts` | 0 |
@@ -193,8 +172,6 @@ None.
 | `mspsim-msp430f5437` | `mspsim-msp430f5437` | 0 |
 | `murax_vexriscv` | `murax_vexriscv` | 0 |
 | `murax_vexriscv_verilated_uart` | `murax_vexriscv_verilated_uart` | 0 |
-| `nrf52840` | `nrf52840` | 0 |
-| `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | 0 |
 | `nucleo_h753zi` | `nucleo_h753zi` | 0 |
 | `nucleo_wba52cg` | `nucleo_wba52cg` | 0 |
 | `nuvoton_npcx9` | `nuvoton_npcx9` | 0 |
@@ -236,39 +213,15 @@ None.
 | `sifive-fu540` | `sifive-fu540` | 0 |
 | `sifive-fu740` | `sifive-fu740` | 0 |
 | `simavr-at90usb162` | `simavr-at90usb162` | 0 |
-| `simavr-atmega128` | `simavr-atmega128` | 0 |
-| `simavr-atmega1280` | `simavr-atmega1280` | 0 |
-| `simavr-atmega1281` | `simavr-atmega1281` | 0 |
-| `simavr-atmega1284p` | `simavr-atmega1284p` | 0 |
 | `simavr-atmega128rfa1` | `simavr-atmega128rfa1` | 0 |
 | `simavr-atmega128rfr2` | `simavr-atmega128rfr2` | 0 |
-| `simavr-atmega16` | `simavr-atmega16` | 0 |
-| `simavr-atmega164` | `simavr-atmega164` | 0 |
-| `simavr-atmega168` | `simavr-atmega168` | 0 |
-| `simavr-atmega169p` | `simavr-atmega169p` | 0 |
 | `simavr-atmega16m1` | `simavr-atmega16m1` | 0 |
-| `simavr-atmega2560` | `simavr-atmega2560` | 0 |
-| `simavr-atmega32` | `simavr-atmega32` | 0 |
-| `simavr-atmega324` | `simavr-atmega324` | 0 |
-| `simavr-atmega328` | `simavr-atmega328` | 0 |
-| `simavr-atmega328pb` | `simavr-atmega328pb` | 0 |
 | `simavr-atmega32u4` | `simavr-atmega32u4` | 0 |
-| `simavr-atmega48` | `simavr-atmega48` | 0 |
-| `simavr-atmega644` | `simavr-atmega644` | 0 |
 | `simavr-atmega64m1` | `simavr-atmega64m1` | 0 |
-| `simavr-atmega8` | `simavr-atmega8` | 0 |
-| `simavr-atmega88` | `simavr-atmega88` | 0 |
-| `simavr-attiny13` | `simavr-attiny13` | 0 |
 | `simavr-attiny1634` | `simavr-attiny1634` | 0 |
 | `simavr-attiny2313` | `simavr-attiny2313` | 0 |
 | `simavr-attiny2313a` | `simavr-attiny2313a` | 0 |
-| `simavr-attiny24` | `simavr-attiny24` | 0 |
-| `simavr-attiny25` | `simavr-attiny25` | 0 |
 | `simavr-attiny4313` | `simavr-attiny4313` | 0 |
-| `simavr-attiny44` | `simavr-attiny44` | 0 |
-| `simavr-attiny45` | `simavr-attiny45` | 0 |
-| `simavr-attiny84` | `simavr-attiny84` | 0 |
-| `simavr-attiny85` | `simavr-attiny85` | 0 |
 | `sltb001a` | `sltb001a` | 0 |
 | `sltb004a` | `sltb004a` | 0 |
 | `slwstk6220a` | `slwstk6220a` | 0 |
@@ -277,12 +230,6 @@ None.
 | `stk3600` | `stk3600` | 0 |
 | `stk3700` | `stk3700` | 0 |
 | `stk3800` | `stk3800` | 0 |
-| `stm32f042` | `stm32f042` | 0 |
-| `stm32f072` | `stm32f072` | 0 |
-| `stm32f072b_discovery` | `stm32f072b_discovery` | 0 |
-| `stm32f401cdu6-blackpill` | `stm32f401cdu6-blackpill` | 0 |
-| `stm32l071` | `stm32l071` | 0 |
-| `stm32l072` | `stm32l072` | 0 |
 | `stm32l151` | `stm32l151` | 0 |
 | `stm32l552` | `stm32l552` | 0 |
 | `stm32w108` | `stm32w108` | 0 |
@@ -300,7 +247,6 @@ None.
 | `x86` | `x86` | 0 |
 | `xtensa-sample-controller` | `xtensa-sample-controller` | 0 |
 | `zedboard` | `zedboard` | 0 |
-| `zolertia-firefly` | `zolertia-firefly` | 0 |
 | `zynq-7000` | `zynq-7000` | 0 |
 | `zynqmp-zcu102-revA` | `zynqmp-zcu102-revA` | 0 |
 | `zynqmp-zcu102-revB` | `zynqmp-zcu102-revB` | 0 |
@@ -317,17 +263,17 @@ None.
 | `sk-am62` | `am6234` | 0 |
 | `smart-ring` | `nrf54l15` | 0 |
 | `stm32f103-integrated-test` | `-` | 0 |
-| `stm32f7-discovery` | `stm32f746` | 0 |
 | `teensy-41` | `imxrt1064` | 0 |
 | `vegaboard-ri5cy` | `vegaboard-ri5cy` | 0 |
-| `weact-bluepill-plus-ch32v203` | `ch32v203c8t6` | 0 |
 
 ## Covered
 
 | Profile | Chip | Evidence |
 | --- | --- | --- |
 | `adafruit-feather-esp32-v2-bme280` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
-| `adafruit-feather-esp32-v2` | `esp32` | `crates/core/tests/analog/cosim_esp32_analog_diode.rs` |
+| `adafruit-feather-esp32-v2` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
+| `adafruit-feather-esp32s3-4m` | `esp32s3-feather-4m` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
+| `adafruit-feather-esp32s3-reverse-tft` | `esp32s3-feather-4m` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `adafruit-feather-rp2040-bme280` | `rp2040-feather` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `adafruit-feather-rp2040` | `rp2040-feather` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `adafruit-feather-rp2350` | `rp2350-feather` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
@@ -348,16 +294,19 @@ None.
 | `arduino-uno-r4-minima` | `ra4m1` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
 | `arduino-uno` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `arduino-zero` | `atsamd21g18a` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
+| `arty-litex-vexriscv` | `arty-litex-vexriscv` | `crates/core/tests/analog/cosim_arty_litex_analog.rs` |
 | `at32f421g8u7` | `at32f421g8u7` | `crates/core/tests/analog/cosim_at32f421_analog.rs` |
 | `atmega1281` | `atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `atmega2561` | `atmega2561` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `brd2709a` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `calliope-mini-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
 | `cc2538dk` | `cc2538sf53` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
 | `controllino-mini` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `ek-ra6m5` | `r7fa6m5bh` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `ek-ra8m1` | `r7fa8m1ah` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `esp32-devkitm-1-bme280` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `esp32-devkitm-1` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
+| `esp32-s3-devkitc-1-n16r8-adc` | `esp32s3-devkitc-1-n16r8-adc` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32-wroom-32` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `esp32-wroom-epaper` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `esp32c3-ble-pong` | `esp32c3` | `crates/core/tests/analog/cosim_esp32c3_boards_analog.rs` |
@@ -378,6 +327,7 @@ None.
 | `esp32c6-zero-m-bme280` | `esp32c6fh4` | `crates/core/tests/analog/cosim_esp32c6_boards_analog.rs` |
 | `esp32c61-devkitc-1-n8r2-bme280` | `esp32c61` | `crates/core/tests/analog/cosim_esp32c61_boards_analog.rs` |
 | `esp32c61-devkitc-1-n8r2` | `esp32c61` | `crates/core/tests/analog/cosim_esp32c61_boards_analog.rs` |
+| `esp32s2-devkitc-1-n8r2` | `esp32s2` | `crates/core/tests/analog/cosim_esp32s2_boards_analog.rs` |
 | `esp32s3-devkitc-1-n16r8-bme280` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-devkitc-1-v1.1-rgb` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-devkitc-1-v1.1` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
@@ -392,6 +342,7 @@ None.
 | `lilygo-t-display-esp32` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `mb1355c` | `stm32wb55` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `metro-m4` | `atsamd51` | `crates/core/tests/analog/cosim_samd51_boards_analog.rs` |
+| `microbit-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
 | `microbit-v2` | `nrf52833` | `crates/core/tests/analog/cosim_microbit_v2_analog.rs` |
 | `mimxrt1062-teensy41` | `mimxrt1062-teensy41` | `crates/core/tests/analog/cosim_teensy41_analog.rs` |
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
@@ -407,19 +358,64 @@ None.
 | `nucleo-g071rb` | `stm32g071` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `nucleo-g0b1re` | `stm32g0b1re` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `nucleo-g431rb` | `stm32g431rb` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `nucleo-h563zi-demo` | `stm32h563` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-h723zg` | `stm32h723zg` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-h753zi` | `stm32h753zi` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-l031k6` | `stm32l031k6` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `nucleo-l073rz` | `stm32l073` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `nucleo-l432kc` | `stm32l432kc` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo-l476rg` | `stm32l476` | `crates/core/tests/analog/cosim_stm32l476_analog.rs` |
 | `nucleo-u545re` | `stm32u545` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `nucleo-u575zi` | `stm32u575` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo-u5a5zj` | `stm32u5a5zj` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo_g474re` | `stm32g474re` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `arduino_nano_33_ble` | `arduino_nano_33_ble` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
+| `brd4116a` | `brd4116a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4117a` | `brd4117a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4118a` | `brd4118a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4120a` | `brd4120a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4121a` | `brd4121a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4186c` | `brd4186c` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `brd4402a` | `brd4402a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `cc2538` | `cc2538sf53` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
+| `efr32mg24` | `efr32mg24` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `efr32mg26` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `efr32xg22` | `efr32xg22` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
+| `imxrt1064` | `imxrt1064` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
+| `mimxrt1064_evk` | `mimxrt1064_evk` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
+| `nrf52840` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
+| `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
+| `simavr-atmega128` | `simavr-atmega128` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega1280` | `simavr-atmega1280` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
+| `simavr-atmega1281` | `simavr-atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
+| `simavr-atmega1284p` | `simavr-atmega1284p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega16` | `simavr-atmega16` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega164` | `simavr-atmega164` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega168` | `simavr-atmega168` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega169p` | `simavr-atmega169p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega2560` | `simavr-atmega2560` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
+| `simavr-atmega32` | `simavr-atmega32` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega324` | `simavr-atmega324` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega328` | `simavr-atmega328` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega328pb` | `simavr-atmega328pb` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega48` | `simavr-atmega48` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega644` | `simavr-atmega644` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega8` | `simavr-atmega8` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega88` | `simavr-atmega88` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-attiny13` | `simavr-attiny13` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-attiny24` | `simavr-attiny24` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-attiny25` | `simavr-attiny25` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-attiny44` | `simavr-attiny44` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-attiny45` | `simavr-attiny45` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-attiny84` | `simavr-attiny84` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-attiny85` | `simavr-attiny85` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `stm32f042` | `stm32f042` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `stm32f072` | `stm32f072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `stm32f072b_discovery` | `stm32f072b_discovery` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32f103` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f4` | `stm32f4` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
+| `stm32f401cdu6-blackpill` | `stm32f401cdu6-blackpill` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f412` | `stm32f412` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f429` | `stm32f429` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f4_discovery-kit` | `stm32f4_discovery-kit` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
@@ -432,6 +428,9 @@ None.
 | `stm32h747-disco` | `stm32h747-disco` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
 | `stm32h747` | `stm32h747` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
 | `stm32h753` | `stm32h753` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
+| `stm32l071` | `stm32l071` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `stm32l072` | `stm32l072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `zolertia-firefly` | `zolertia-firefly` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
 | `pico-bme280` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `pico-selftest` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `pico-w-bme280` | `rp2040` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
@@ -482,10 +481,12 @@ None.
 | `stm32f401cdu6-blackpill` | `stm32f401cdu6` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f401cdu6` | `stm32f401cdu6` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f411ceu6-blackpill` | `stm32f411ceu6` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
+| `stm32f7-discovery` | `stm32f746` | `crates/core/tests/analog/cosim_stm32f7_discovery_analog.rs` |
 | `stm32h735-smoke` | `stm32h735` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
 | `wch-ch32v003evt-bme280` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 | `wch-ch32v003evt-max31855` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 | `wch-ch32v003evt` | `ch32v003f4p6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
+| `weact-bluepill-plus-ch32v203` | `ch32v203c8t6` | `crates/core/tests/analog/cosim_ch32v003_analog.rs` |
 
 ## How to add a board
 

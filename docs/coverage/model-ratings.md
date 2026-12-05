@@ -48,14 +48,14 @@ same fields but never their source, chip YAML, binary or build paths.
 | esp32s3 | open | L1 | 15 | 991.9 | 2.4 | ≥1× (CI) | [doc](docs/boards/esp32s3.md) |
 | esp32s3-zero | open | L1 | 17 | 991.9 | 2.4 | ≥1× (CI) | — |
 | esp32s3-devkitc-1-n16r8-adc | open | L0 | 3 | 991.9 | 2.4 | ≥1× (CI) | — |
-| esp32s3-feather-4m | open | L0 | 17 | 991.9 | 2.4 | ≥1× (CI) | — |
+| esp32s3-feather-4m | open | L0 | 20 | 991.9 | 2.4 | ≥1× (CI) | — |
 | esp32-devkitc-32e-gpio-smoke | open | L1 | 3 | 977.8 | 1.4 | ≥1× (CI) | — |
 | esp32-devkitc-32e-uart1 | open | L0 | 3 | 977.8 | 1.4 | ≥1× (CI) | — |
 | stm32f401cdu6 | open | L1 | 45 | 835.7 | 1.6 | ≥1× (CI) | — |
 | stm32f411ceu6 | open | L1 | 46 | 835.5 | 1.6 | ≥1× (CI) | — |
 | stm32f411re | open | L0 | 46 | 835.5 | 1.7 | ≥1× (CI) | [doc](docs/boards/stm32f411re.md) |
 | stm32f446re | open | L0 | 34 | 834.4 | 1.5 | ≥1× (CI) | [doc](docs/boards/stm32f446re.md) |
-| nrf51822 | open | L1 | 22 | 965.1 | 2.0 | ≥1× (CI) | — |
+| nrf51822 | open | L1 | 23 | 965.1 | 2.0 | ≥1× (CI) | — |
 | nrf52832 | open | L1 | 19 | 835.5 | 1.4 | ≥1× (CI) | [doc](docs/boards/nrf52832.md) |
 | nrf52833 | open | L1 | 48 | 995.9 | 2.1 | ≥1× (CI) | — |
 | nrf52840 | open | L1 | 53 | 995.9 | 2.1 | ≥1× (CI) | [doc](docs/boards/nrf52840.md) |
@@ -128,7 +128,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | mspm0g3507 | open | L0 | 1 | — | — | ≥1× (CI) | — |
 | ra4m1 | open | L1 | 34 | 895.0 | 1.4 | ≥1× (CI) | — |
 | imxrt1064 | open | L1 | 6 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/imxrt1064.md) |
-| stm32f746 | open | L1 | 17 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/stm32f746.md) |
+| stm32f746 | open | L1 | 20 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/stm32f746.md) |
 | stm32g071 | open | L1 | 41 | 835.5 | 1.6 | ≥1× (CI) | — |
 | dspic33fj32mc204 | open | L1 | 3 | — | — | ≥1× (CI) | — |
 | dspic33fj32mc202 | open | L1 | 3 | — | — | ≥1× (CI) | — |
@@ -158,7 +158,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | nrf54l05 | open | L0 | 6 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l05.md) |
 | nrf54l10 | open | L0 | 6 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l10.md) |
 | esp32p4 | open | L0 | 4 | — | — | ≥1× (CI) | — |
-| esp32s2 | open | L0 | 3 | — | — | ≥1× (CI) | — |
+| esp32s2 | open | L0 | 4 | — | — | ≥1× (CI) | — |
 | esp32s2-arduino | open | L1 | 32 | — | — | ≥1× (CI) | — |
 | rp2040-feather | open | L0 | 27 | 906.8 | 1.6 | ≥1× (CI) | — |
 | rp2350-feather | open | L0 | 29 | 906.8 | 1.7 | ≥1× (CI) | — |

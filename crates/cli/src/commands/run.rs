@@ -686,7 +686,10 @@ fn run_firmware_riscv_batched(
 /// `configure_xtensa_esp32` + ELF load + set_pc(entry) + set_sp + step loop.
 /// UART0 (0x3FF4_0000, STM32F1 layout, echo_stdout=true) carries the TIER1
 /// protocol lines to the tier1 harness via stdout.
-pub(crate) fn run_firmware_esp32(args: &RunArgs) -> ExitCode {
+pub(crate) fn run_firmware_esp32(
+    args: &RunArgs,
+    part_packs: &labwired_core::plugin::PartPackRegistry,
+) -> ExitCode {
     use labwired_core::bus::SystemBus;
     use labwired_core::system::xtensa::configure_xtensa_esp32;
     use labwired_core::SimulationError;
@@ -718,13 +721,17 @@ pub(crate) fn run_firmware_esp32(args: &RunArgs) -> ExitCode {
     // resolver as the ESP32-S3 path. Without this the LX6 path dropped the
     // manifest silently and `--display-out` found no panel.
     if let Some(sys_path) = &args.system {
-        let manifest = match labwired_config::SystemManifest::from_file(sys_path) {
+        let mut manifest = match labwired_config::SystemManifest::from_file(sys_path) {
             Ok(m) => m,
             Err(e) => {
                 eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
                 return ExitCode::from(EXIT_CONFIG_ERROR);
             }
         };
+        if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
+            eprintln!("error: invalid plugin part packs: {e:#}");
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
         if let Err(e) =
             labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, &manifest)
         {
@@ -864,6 +871,7 @@ fn run_firmware_xtensa_batched(
 pub(crate) fn run_firmware(
     args: RunArgs,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
     json: bool,
 ) -> ExitCode {
     use labwired_core::boot::esp32s3::{fast_boot, BootOpts};
@@ -875,7 +883,7 @@ pub(crate) fn run_firmware(
     // guarantees --system). With --chip present, `--system` keeps its
     // attach-the-manifest meaning for the chip paths (ESP32-S3).
     if args.chip.is_none() {
-        return super::run_system::run_firmware_with_system(&args, plugins, json);
+        return super::run_system::run_firmware_with_system(&args, plugins, part_packs, json);
     }
 
     if !args.stimulus.is_empty() {
@@ -956,7 +964,7 @@ pub(crate) fn run_firmware(
     // that never executed. It is lifted only because the path is real, and
     // only for this chip.
     if chip_yaml.contains("xtensa-lx6") {
-        return run_firmware_esp32(&args);
+        return run_firmware_esp32(&args, part_packs);
     }
 
     if !chip_yaml.contains("xtensa-lx7") {
@@ -980,12 +988,40 @@ pub(crate) fn run_firmware(
         }
     };
 
+    // Parse `--system` before configuring the bus so a manifest-level `cpu_hz:`
+    // override propagates into both `Esp32s3Opts` (SYSTIMER) and `bus.cpu_hz`.
+    let parsed_system: Option<(&std::path::PathBuf, labwired_config::SystemManifest)> =
+        if let Some(sys_path) = &args.system {
+            let mut manifest = match labwired_config::SystemManifest::from_file(sys_path) {
+                Ok(m) => m,
+                Err(e) => {
+                    eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
+                    return ExitCode::from(EXIT_CONFIG_ERROR);
+                }
+            };
+            if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
+                eprintln!("error: invalid plugin part packs: {e:#}");
+                return ExitCode::from(EXIT_CONFIG_ERROR);
+            }
+            Some((sys_path, manifest))
+        } else {
+            None
+        };
+
     // Wire the bus + CPU.
     let mut bus = SystemBus::new();
     // One read of the descriptor for every property this path takes from it.
     let chip_desc = labwired_config::ChipDescriptor::from_file(args.chip_path()).ok();
     // `--rom-boot` runs the real ROM from reset, which programs the flash MMU;
     // select the MMU XIP model for it. Fast-boot uses identity per-window XIP.
+    let base_opts = chip_desc
+        .as_ref()
+        .map(Esp32s3Opts::for_chip)
+        .unwrap_or_default();
+    let base_opts = match parsed_system.as_ref() {
+        Some((_, manifest)) => base_opts.with_manifest_cpu_hz(manifest),
+        None => base_opts,
+    };
     let opts = Esp32s3Opts {
         real_reset_boot: args.rom_boot,
         // Size the flash backing from the chip descriptor, not the 4 MiB
@@ -996,14 +1032,10 @@ pub(crate) fn run_firmware(
         flash_size: chip_desc
             .as_ref()
             .map(|c| c.flash.size as u32)
-            .unwrap_or(Esp32s3Opts::default().flash_size),
-        // Same rule for the core clock: the YAML's `cpu_hz` is the one home,
-        // so the SYSTIMER divides the cycle stream by what this part actually
-        // runs at (`Esp32s3Opts::for_chip`).
-        ..chip_desc
-            .as_ref()
-            .map(Esp32s3Opts::for_chip)
-            .unwrap_or_default()
+            .unwrap_or(base_opts.flash_size),
+        // Same rule for the core clock: `manifest.cpu_hz` → `chip.cpu_hz` is
+        // the one home, clocking both SYSTIMER and `bus.cpu_hz`.
+        ..base_opts
     };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     if let Some(chip) = chip_desc.as_ref() {
@@ -1035,16 +1067,9 @@ pub(crate) fn run_firmware(
     // builds the peripheral bank in Rust and never runs `from_config`'s
     // peripheral loop, so the external devices are attached here through the
     // same canonical resolver every other family uses.
-    if let Some(sys_path) = &args.system {
-        let manifest = match labwired_config::SystemManifest::from_file(sys_path) {
-            Ok(m) => m,
-            Err(e) => {
-                eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
-                return ExitCode::from(EXIT_CONFIG_ERROR);
-            }
-        };
+    if let Some((sys_path, manifest)) = parsed_system.as_ref() {
         if let Err(e) =
-            labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, &manifest)
+            labwired_core::system::xtensa::attach_esp32_external_devices(&mut bus, manifest)
         {
             eprintln!("error: cannot attach external devices from {sys_path:?}: {e:#}");
             return ExitCode::from(EXIT_CONFIG_ERROR);
@@ -1621,7 +1646,7 @@ fn run_firmware_avr(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
-    let mut cpu = labwired_core::cpu::Avr::new();
+    let mut cpu = labwired_core::cpu::Avr::for_chip_name(&chip.name);
     cpu.load_program_image(&image);
     // SPI kits stay on the parking controller; SPDR clocks via
     // SystemBus::clock_parking_spi. I²C slaves move onto the CPU TWI model.
@@ -1765,6 +1790,7 @@ fn run_firmware_pic24(
 pub(crate) fn run_interactive(
     cli: Cli,
     plugins: &[&dyn labwired_core::plugin::ChipPlugin],
+    part_packs: &labwired_core::plugin::PartPackRegistry,
 ) -> ExitCode {
     info!("Starting LabWired Simulator");
 
@@ -1780,7 +1806,7 @@ pub(crate) fn run_interactive(
     };
 
     let system_path = cli.system.clone();
-    let resolved_system = match system_path
+    let mut resolved_system = match system_path
         .as_deref()
         .map(labwired_config::ResolvedSystem::from_manifest_file)
         .transpose()
@@ -1797,6 +1823,18 @@ pub(crate) fn run_interactive(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
+    if let Some(system) = &mut resolved_system {
+        if let Err(error) = part_packs.add_to_system_manifest(&mut system.manifest) {
+            emit_error(
+                cli.json,
+                "ConfigError",
+                format!("invalid plugin part packs: {error:#}"),
+                None,
+                EXIT_CONFIG_ERROR,
+            );
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+    }
     let bus = match labwired_core::system::builder::build_system_bus_with_plugins(
         resolved_system.as_ref(),
         plugins,

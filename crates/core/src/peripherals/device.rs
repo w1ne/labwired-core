@@ -23,11 +23,11 @@
 //! produced the duplication directly: a component that wanted to watch pad
 //! edges on both ESP32 families had to write the same `impl` twice, because
 //! the two families each owned a private copy of the same three-line contract.
-//! Six components did (`servo`, `ws2812`, `step_dir_motor`, `h_bridge_motor`,
-//! `unipolar_stepper`, `ili9341_parallel`) and every call site that accepted
+//! Five components did (`servo`, `ws2812`, `stepper`, `declarative_h_bridge`,
+//! `ili9341_parallel`) and every call site that accepted
 //! an observer carried a two-trait bound (`SystemBus::install_gpio_observer`,
 //! `AttachCtx::install_gpio_observer`) that no third family could satisfy
-//! without a third declaration and a third `impl` on all six.
+//! without a third declaration and a third `impl` on each.
 //!
 //! What is here
 //! ============
@@ -565,6 +565,17 @@ pub trait UartStreamHost {
     /// Low-level binding for a validated ordinary peer. Fallible attachment
     /// seams should use `try_attach_stream_device` instead.
     fn attach_stream_device(&mut self, dev: Box<dyn UartStreamDevice>);
+
+    /// Wire an RS-485 transceiver (`uart_transceiver` primitive) between this
+    /// UART and its stream peers. The default refuses: only a model that gates
+    /// its TX and peer RX through [`crate::peripherals::rs485::Rs485Gate`] can
+    /// honour DE and /RE.
+    fn try_set_rs485_gate(
+        &mut self,
+        _gate: crate::peripherals::rs485::Rs485Gate,
+    ) -> Result<(), String> {
+        Err("this UART model has no RS-485 transceiver gate".into())
+    }
 
     /// Stop mirroring TX to the console/capture sink. A cross-linked UART
     /// carries raw protocol octets, not console text, and letting those into

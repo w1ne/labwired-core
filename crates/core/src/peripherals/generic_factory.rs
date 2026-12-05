@@ -204,7 +204,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "esp32p4_gpio",
     "esp32c5_gpio",
     "esp32c61_gpio",
-    // nRF52 behavioral models (nrf52 factory).
+    // Nordic behavioral models (nrf52 factory).
+    "nrf51_adc",
     "nrf52840_twim",
     "nrf52_saadc",
     "nrf52_qspi",
@@ -539,6 +540,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "imxrt_usbphy",
     "imxrt_edma",
     "imxrt_gpt",
+    "imxrt_pit",
     "imxrt_flexio",
     "imxrt_sai",
     // LiteX countdown timer (first modelled LiteX peripheral besides the UART
@@ -3257,6 +3259,13 @@ pub fn try_build(
                 },
             ))
         }
+        "imxrt_pit" => Box::new(crate::peripherals::imxrt::pit::ImxrtPit::new(
+            p_cfg
+                .config
+                .get("clock_hz")
+                .and_then(|v| v.as_u64())
+                .unwrap_or(crate::peripherals::imxrt::pit::DEFAULT_PIT_CLK_HZ),
+        )),
         "imxrt_flexio" => {
             let clk = p_cfg
                 .config

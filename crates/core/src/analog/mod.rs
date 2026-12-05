@@ -41,7 +41,10 @@ pub mod mna;
 pub mod netlist;
 pub mod trace;
 
-pub use adapter::{AnalogConfig, AnalogCosimAdapter, PhotoresistorConfig, Probe, ThermistorConfig};
+pub use adapter::{
+    netlist_source, netlist_source_with_registry, AnalogConfig, AnalogCosimAdapter,
+    PhotoresistorConfig, Probe, ThermistorConfig,
+};
 pub use mna::{Integration, Solver, MAX_STEP_CUTS, MAX_UNKNOWNS};
 pub use netlist::{
     parse_netlist, parse_spice_value, AnalogError, Bjt, BjtModel, Capacitor, Cccs, Ccvs, Circuit,

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+type: joystick
+metadata:
+  label: Analog Joystick
+  summary: Two ratiometric potentiometer axes and a push contact.
+  detail: >-
+    x/y range -1..1, centered at zero. Each connected axis spans GND to VCC.
+    SW is an active-low momentary contact. Mechanical bounce, axis noise and
+    spring dynamics are not modeled.
+  category: analog
+  labs: []
+  config_keys:
+    - {name: x_channel, ty: int, doc: "ADC channel for VRX; absent when unwired."}
+    - {name: y_channel, ty: int, doc: "ADC channel for VRY; absent when unwired."}
+    - {name: x_connection, ty: str, doc: "Optional ADC controller for VRX; defaults to connection."}
+    - {name: y_connection, ty: str, doc: "Optional ADC controller for VRY; defaults to connection."}
+    - {name: sw_pin, ty: str, doc: "MCU input wired to the active-low SW contact; optional."}
+    - {name: supply_mv, ty: float, doc: "Voltage across the axis potentiometers, millivolts; default 3300."}
+    - {name: x, ty: float, doc: "Initial X axis position (-1..1, default 0)."}
+    - {name: y, ty: float, doc: "Initial Y axis position (-1..1, default 0)."}
+  inputs:
+    - {key: x, label: X axis, unit: normalized, min: -1.0, max: 1.0, default: 0.0}
+    - {key: y, label: Y axis, unit: normalized, min: -1.0, max: 1.0, default: 0.0}
+    - {key: pressed, label: Pressed, unit: bool, min: 0.0, max: 1.0, default: 0.0}
+behavior:
+  primitive: part_group
+  parts:
+    - input: x
+      part: potentiometer
+      channel_key: x_channel
+      connection_key: x_connection
+      child_input: position
+      map: {from: [-1.0, 1.0], to: [0.0, 100.0]}
+      config: {supply_mv: supply_mv}
+    - input: y
+      part: potentiometer
+      channel_key: y_channel
+      connection_key: y_connection
+      child_input: position
+      map: {from: [-1.0, 1.0], to: [0.0, 100.0]}
+      config: {supply_mv: supply_mv}
+    - input: pressed
+      part: pushbutton
+      pin_key: sw_pin
+      connection: gpio

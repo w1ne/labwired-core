@@ -3,8 +3,8 @@
 
 The report is mechanical on purpose: a profile counts as covered only when an
 integration test loads that profile (or one of its `examples/<dir>/analog-*.yaml`
-fixtures) and routes a solved `board.analog.<pad>_volts` signal to a board
-endpoint. Device-only unit tests, ADC register tests with no netlist, and
+fixtures) and routes a solved voltage to a board ADC or GPIO input.
+Device-only unit tests, ADC register tests with no netlist, and
 `analog_*` helper tests do not count, because they prove the model and not the
 board.
 
@@ -33,6 +33,7 @@ PROFILE_REF = re.compile(r"configs/systems/([\w./-]+)\.ya?ml")
 EXAMPLE_REF = re.compile(r"examples/([\w./-]+)/analog-[\w.-]+\.ya?ml")
 ADC_ROUTE = re.compile(r"adc\.[A-Za-z0-9_]+\.\d+_volts")
 ANALOG_ROUTE = "board.analog."
+GPIO_INPUT_ROUTE = "board.gpio_in."
 # One flow-style pin-table entry that names an ADC function:
 #   PA0: { gpio: gpioa, bit: 0, functions: [{ type: adc, peripheral: adc1, channel: 5 }, ...] }
 ADC_PIN_FUNCTION = re.compile(
@@ -66,18 +67,10 @@ def read_chip(path: Path) -> Path | None:
     return None
 
 
-def analog_pad_count(chip: Path | None) -> int:
-    """Pads this chip can hand to an ADC, from either table that may name one.
-
-    `analog_pins:` is the dedicated block. A chip that transcribes its pin
-    table can instead (or as well) record `{ type: adc, peripheral, channel }`
-    in a pad's `functions:` list — that is the list the analog router reads
-    (`ChipDescriptor::analog_pin_table`), so a pad named there is reachable
-    without a duplicate block. Counting both keeps this inventory and the
-    engine's answer to "can this pad reach an ADC?" the same number.
-    """
-    if chip is None or not chip.is_file():
-        return 0
+def analog_pads(chip: Path, seen: frozenset[Path] = frozenset()) -> set[str]:
+    """Pad labels `chip` hands to an ADC, its `include:` chain counted in."""
+    if not chip.is_file() or chip in seen:
+        return set()
     text = chip.read_text(encoding="utf-8", errors="replace")
     pads: set[str] = set()
     match = re.search(r"^analog_pins:\n((?:[ \t]+.*\n)+)", text, re.MULTILINE)
@@ -88,7 +81,31 @@ def analog_pad_count(chip: Path | None) -> int:
         )
     for pad, _channel in ADC_PIN_FUNCTION.findall(text):
         pads.add(pad)
-    return len(pads)
+    # `include:` is one path or a list of paths (`ChipDescriptor::from_file`).
+    block = re.search(r"^include:(.*\n(?:[ \t]+-.*\n)*)", text, re.MULTILINE)
+    listed = re.sub(r"#.*", "", block.group(1)) if block else ""
+    for include in re.findall(r"[^\s\"'\[\],-][^\s\"'\[\],]*", listed):
+        pads |= analog_pads((chip.parent / include).resolve(), seen | {chip})
+    return pads
+
+
+def analog_pad_count(chip: Path | None) -> int:
+    """Pads this chip can hand to an ADC, from either table that may name one.
+
+    `analog_pins:` is the dedicated block. A chip that transcribes its pin
+    table can instead (or as well) record `{ type: adc, peripheral, channel }`
+    in a pad's `functions:` list — that is the list the analog router reads
+    (`ChipDescriptor::analog_pin_table`), so a pad named there is reachable
+    without a duplicate block. Counting both keeps this inventory and the
+    engine's answer to "can this pad reach an ADC?" the same number.
+
+    A board descriptor that is `include: <chip>.yaml` plus board facts
+    inherits the included map, as the loader does; without following it the
+    "next queue" hides every such board.
+    """
+    if chip is None:
+        return 0
+    return len(analog_pads(chip.resolve()))
 
 
 def resolve_profile_keys() -> tuple[dict[str, Path], list[str]]:
@@ -101,7 +118,7 @@ def resolve_profile_keys() -> tuple[dict[str, Path], list[str]]:
     (`configs/systems/stm32-catalog/stm32f103c4.yaml` names
     `stm32-catalog/stm32f103c4`). Registering a bare stem for a nested file as
     well would make `stm32f401cdu6-blackpill` ambiguous: the onboarding tree
-    keeps a file of that name whose chip declares no analog pad at all.
+    keeps a file of that name with its own chip descriptor.
     """
     by_key: dict[str, Path] = {}
     names: list[str] = []
@@ -135,12 +152,15 @@ def evidence() -> dict[Path, str]:
     a name-keyed map credited that uncovered board from its sibling's test.
     Example-deck directories resolve through the declared name, first manifest
     in path order winning, because a directory carries no path of its own.
+    A test that names the manifest path outranks one that only reuses that
+    board's example deck on another profile.
     """
     by_key, names = resolve_profile_keys()
     by_name: dict[str, Path] = {}
     for name, path in profiles():
         by_name.setdefault(name, path)
     by_profile: dict[Path, str] = {}
+    by_deck: dict[Path, str] = {}
     for test in sorted(TESTS.rglob("*.rs")):
         text = test.read_text(encoding="utf-8", errors="replace")
         fixtures = EXAMPLE_REF.findall(text)
@@ -150,9 +170,10 @@ def evidence() -> dict[Path, str]:
         if "advance_to(" not in text:
             continue
         # The endpoint must be a route the manifest declares: `board.analog.`
-        # (ADC channel or digital pad through the pack map) or an explicit
-        # `adc.<peripheral>.<channel>_volts` route such as the Mega's ADC8.
-        routed = ANALOG_ROUTE in text or ADC_ROUTE.search(text) is not None
+        # or an explicit ADC channel. A GPIO input only counts when a
+        # circuit adapter supplies its voltage rather than a digital stimulus.
+        gpio_voltage = GPIO_INPUT_ROUTE in text and "adapter: analog" in text
+        routed = ANALOG_ROUTE in text or ADC_ROUTE.search(text) is not None or gpio_voltage
         if not routed and not fixtures:
             continue
         rel = test.relative_to(ROOT).as_posix()
@@ -163,7 +184,9 @@ def evidence() -> dict[Path, str]:
         for directory in fixtures:
             name = profile_for_example_dir(directory, names)
             if name and name in by_name:
-                by_profile.setdefault(by_name[name], rel)
+                by_deck.setdefault(by_name[name], rel)
+    for path, rel in by_deck.items():
+        by_profile.setdefault(path, rel)
     return by_profile
 
 
@@ -195,7 +218,8 @@ def report() -> str:
         "`examples/<dir>/analog-*.yaml` decks) and reaches an endpoint route the",
         "manifest declares: `board.analog.<pad>_volts`, which the chip's",
         "`analog_pins:` map or the pad's `adc` pin function resolves to an ADC",
-        "channel, or an explicit `adc.<peripheral>.<channel>_volts` route.",
+        "channel, an explicit `adc.<peripheral>.<channel>_volts` route, or a",
+        "`board.gpio_in.<pad>` route driven by a solved circuit voltage.",
         "Device-only unit tests, ADC register tests with no netlist, files that only",
         "list fixture paths, and helper tests do not count: they prove the model,",
         "not the board.",
