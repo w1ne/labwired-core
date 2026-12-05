@@ -129,10 +129,62 @@ fn uart_fixture_reports_the_engine_that_actually_drives_its_bytes() {
     assert_eq!(master.backend_name_for_test(), "hand-rolled");
 }
 
+/// IFM-inspired multi-port IO-Link master station — a product/profile model.
+///
+/// This is the product/profile layer for which sensor profile is plugged into
+/// each port, and it is used by the station test at the bottom of this file, so
+/// it lives here: it is a test-side product profile, not a device model, and
+/// `components/` holds only part kits and generic primitives.
+#[derive(Debug, Clone)]
+enum PortModel {
+    Empty,
+    Proximity { present: bool },
+    Pressure { bar: f32 },
+    Distance { mm: u16 },
+}
+
+#[derive(Debug)]
+struct IolinkStation {
+    ports: Vec<PortModel>,
+}
+
+impl IolinkStation {
+    fn new_4port() -> Self {
+        Self {
+            ports: vec![PortModel::Empty; 4],
+        }
+    }
+
+    fn connect_proximity(&mut self, port: usize, present: bool) {
+        self.ports[port - 1] = PortModel::Proximity { present };
+    }
+
+    fn connect_pressure(&mut self, port: usize, bar: f32) {
+        self.ports[port - 1] = PortModel::Pressure { bar };
+    }
+
+    fn connect_distance(&mut self, port: usize, mm: u16) {
+        self.ports[port - 1] = PortModel::Distance { mm };
+    }
+
+    fn port_profiles(&self) -> Vec<String> {
+        self.ports
+            .iter()
+            .map(|p| match p {
+                PortModel::Empty => "empty".to_string(),
+                PortModel::Proximity { present } => {
+                    format!("proximity:{}", if *present { "present" } else { "clear" })
+                }
+                PortModel::Pressure { bar } => format!("pressure:{bar:.2}bar"),
+                PortModel::Distance { mm } => format!("distance:{mm}mm"),
+            })
+            .collect()
+    }
+}
+
 #[test]
 fn four_port_station_reports_connected_profiles() {
-    let mut station =
-        labwired_core::peripherals::components::iolink_station::IolinkStation::new_4port();
+    let mut station = IolinkStation::new_4port();
     station.connect_proximity(1, true);
     station.connect_pressure(2, 6.25);
     station.connect_distance(3, 420);

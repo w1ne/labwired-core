@@ -37,6 +37,7 @@ configs/devices/dfplayer_mini.yaml
 configs/devices/dht11.yaml
 configs/devices/dht20.yaml
 configs/devices/dht22.yaml
+configs/devices/drv2605.yaml
 configs/devices/ds18b20.yaml
 configs/devices/ds3231.yaml
 configs/devices/ens160.yaml
@@ -59,6 +60,7 @@ configs/devices/ina219.yaml
 configs/devices/ina226.yaml
 configs/devices/ina260.yaml
 configs/devices/ina3221.yaml
+configs/devices/inmp441.yaml
 configs/devices/ir_receiver_tsop38238.yaml
 configs/devices/ir_remote_nec.yaml
 configs/devices/joystick.yaml
@@ -94,6 +96,7 @@ configs/devices/pcd8544.yaml
 configs/devices/pcf8574.yaml
 configs/devices/pcf8575.yaml
 configs/devices/pmsa003i.yaml
+configs/devices/pn532.yaml
 configs/devices/potentiometer.yaml
 configs/devices/pushbutton.yaml
 configs/devices/pybadge_buttons.yaml
@@ -127,6 +130,7 @@ configs/devices/st7789.yaml
 configs/devices/stepper.yaml
 configs/devices/sx1262.yaml
 configs/devices/sx1276.yaml
+configs/devices/tcs3200.yaml
 configs/devices/tm1637_7seg.yaml
 configs/devices/tm1638.yaml
 configs/devices/tmp102.yaml

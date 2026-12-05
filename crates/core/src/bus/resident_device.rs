@@ -126,6 +126,13 @@ pub trait DevicePins {
         let _ = (driver, strength);
         self.drive_input_bit(addr, bit, level)
     }
+
+    /// Withdraw a previously presented pad claim so the net returns to high-Z
+    /// (or any remaining drivers / pull). Defaults to a no-op for test doubles
+    /// without pad arbitration.
+    fn release_pad_bit(&mut self, _addr: u64, _bit: u8, _driver: &str) -> bool {
+        false
+    }
 }
 
 /// The bus is the one real port. The devices never learn that.
@@ -226,6 +233,10 @@ impl DevicePins for SystemBus {
         strength: crate::pins::DriveStrength,
     ) -> bool {
         SystemBus::present_pad_bit(self, addr, bit, driver, level, strength)
+    }
+
+    fn release_pad_bit(&mut self, addr: u64, bit: u8, driver: &str) -> bool {
+        SystemBus::release_pad_bit(self, addr, bit, driver)
     }
 }
 
@@ -406,6 +417,20 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
     /// A pad may also change on writes to a separate mux or pad-control
     /// peripheral. Opt in when those dependencies cannot be enumerated here.
     fn service_on_any_peripheral_write(&self) -> bool {
+        false
+    }
+
+    /// Whether this device passively samples resolved physical pads directly
+    /// (rather than only MCU output registers) without owning an internal clock,
+    /// waveform schedule, or driven pad outputs.
+    ///
+    /// Passive watchers only read pads (they do not drive pads back onto the
+    /// bus), do not force cycle-accurate stepping or disable idle fast-forward
+    /// (`needs_per_cycle_service` stays `false`), and are serviced whenever an
+    /// external pad drive (`set_pad_external`), a pad-claim route update, a
+    /// routed peripheral wire event, or a non-trivial peripheral tick may have
+    /// changed a physical pad.
+    fn watches_physical_pads(&self) -> bool {
         false
     }
 

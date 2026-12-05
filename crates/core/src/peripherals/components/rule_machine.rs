@@ -259,7 +259,8 @@ pub struct RuleMachine {
     timer_names: Vec<String>,
     /// Timers a rule asked to start or stop, for the device to hand to its
     /// bank. Drained by [`take_timer_requests`](Self::take_timer_requests).
-    pending_timers: Vec<(String, bool)>,
+    /// Each tuple is `(name, start, optional_after_us_override)`.
+    pending_timers: Vec<(String, bool, Option<u64>)>,
     pending_schedules: Vec<ScheduleRequest>,
     schedule_values: BTreeMap<String, Vec<Expr>>,
     schedule_inputs: BTreeMap<String, Vec<String>>,
@@ -311,6 +312,10 @@ impl RuleMachine {
             behavior.schedules.is_empty() || behavior.primitive == "gpio_device",
             "behavior.schedules requires gpio_device"
         );
+        anyhow::ensure!(
+            behavior.oscillators.is_empty() || behavior.primitive == "gpio_device",
+            "behavior.oscillators requires gpio_device"
+        );
         for (index, rule) in behavior.rules.iter().enumerate() {
             anyhow::ensure!(
                 rule.min_hold_us.is_none()
@@ -340,6 +345,8 @@ impl RuleMachine {
             && behavior.states.is_empty()
             && behavior.vars.is_empty()
             && behavior.schedules.is_empty()
+            && behavior.oscillators.is_empty()
+            && behavior.metrics.is_empty()
         {
             return Ok(None);
         }
@@ -560,8 +567,8 @@ impl RuleMachine {
     }
 
     /// Timer requests a rule queued, for the device to apply to its bank.
-    /// `(name, start)` — `false` stops it.
-    pub fn take_timer_requests(&mut self) -> Vec<(String, bool)> {
+    /// `(name, start, optional_after_us)` — `false` stops it.
+    pub fn take_timer_requests(&mut self) -> Vec<(String, bool, Option<u64>)> {
         std::mem::take(&mut self.pending_timers)
     }
 
@@ -844,6 +851,12 @@ impl RuleMachine {
         self.elapsed_us = self.elapsed_us.saturating_add(us);
     }
 
+    /// Set the machine's observed device time in µs (used when stepping
+    /// chronologically across intermediate timer deadlines).
+    pub fn set_time_us(&mut self, now_us: u64) {
+        self.elapsed_us = now_us;
+    }
+
     /// Device time in µs as this machine has observed it.
     pub fn elapsed_us(&self) -> u64 {
         self.elapsed_us
@@ -945,13 +958,18 @@ impl RuleMachine {
                 // (`validate_rule_names`), so anything arriving here is declared.
                 self.state = state.clone();
             }
-            CompiledAction::Timer { name, start } => {
+            CompiledAction::Timer {
+                name,
+                start,
+                after_us,
+            } => {
                 // The machine owns no timer state: it queues the request and
                 // the device applies it to the ONE bank. A name the part does
                 // not declare is refused at load, so anything arriving here is
                 // real.
                 if self.timer_names.iter().any(|t| t == name) {
-                    self.pending_timers.push((name.clone(), *start));
+                    let delay = after_us.as_ref().map(|e| self.eval(e, &*ctx).max(0) as u64);
+                    self.pending_timers.push((name.clone(), *start, delay));
                 }
             }
             CompiledAction::Push { fifo, value } => {
@@ -1113,6 +1131,9 @@ impl EvalCtx for Env<'_> {
     fn fifo_len(&self, name: &str) -> i64 {
         self.m.fifo_len(name) as i64
     }
+    fn elapsed_us(&self) -> u64 {
+        self.m.elapsed_us
+    }
     /// Byte `index` of the frame the owning device installed before raising.
     /// Out of range is 0 — a SHORT frame (one closed by CS↑ before the declared
     /// length was clocked) really did carry no such byte, and a declared index
@@ -1212,10 +1233,16 @@ mod tests {
         );
         let mut regs = Regs::default();
         m.fire(&Event::Start, 0, &mut regs);
-        assert_eq!(m.take_timer_requests(), vec![("sample".to_string(), true)]);
+        assert_eq!(
+            m.take_timer_requests(),
+            vec![("sample".to_string(), true, None)]
+        );
         assert!(m.take_timer_requests().is_empty(), "the queue drains");
         m.fire(&Event::Stop, 0, &mut regs);
-        assert_eq!(m.take_timer_requests(), vec![("sample".to_string(), false)]);
+        assert_eq!(
+            m.take_timer_requests(),
+            vec![("sample".to_string(), false, None)]
+        );
     }
 
     /// A timer EVENT still reaches the rules — it just arrives from the device,

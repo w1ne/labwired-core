@@ -200,18 +200,28 @@ impl SystemBus {
             }
         }
         let mut observed = Vec::new();
+        let mut tied = Vec::new();
         for (role, label) in &bindings {
             if list_roles.contains(role) && desc.behavior.outputs.contains(role) {
                 continue;
             }
-            let (addr, bit) = Self::resolve_pin_odr(self, label).ok_or_else(|| {
-                anyhow!(
+            let Some((addr, bit)) = Self::resolve_pin_odr(self, label) else {
+                // A pad the part only reads may be strapped to a rail instead
+                // of an MCU pad (a common-cathode COM on GND). Its level is
+                // then fixed. A real pad wins first: `0` is also a pin label.
+                if !desc.behavior.outputs.contains(role) {
+                    if let Some(level) = super::classify_logic_rail(label) {
+                        tied.push((role.clone(), level));
+                        continue;
+                    }
+                }
+                return Err(anyhow!(
                     "gpio_device '{}' pin '{}' ({}) could not be resolved to a GPIO output",
                     ext.id,
                     role,
                     label
-                )
-            })?;
+                ));
+            };
             observed.push(BoundPin {
                 role: role.clone(),
                 addr,
@@ -279,7 +289,8 @@ impl SystemBus {
                 .with_powered(
                     desc.behavior.passive
                         || crate::peripherals::components::supply::powered_from_placement(ext),
-                );
+                )
+                .with_tied_levels(&tied);
         let specs = desc
             .metadata
             .as_ref()
@@ -644,10 +655,17 @@ pub(super) fn param_cpu_hz(
     if system_cpu_hz > 0 {
         return system_cpu_hz;
     }
-    entry
+    let fallback = entry
         .and_then(|v| v.get("default"))
         .and_then(|d| d.as_u64())
-        .unwrap_or(DEFAULT_DEVICE_CPU_HZ)
+        .unwrap_or(DEFAULT_DEVICE_CPU_HZ);
+    tracing::warn!(
+        device_id = %ext.id,
+        device_type = %ext.r#type,
+        fallback_cpu_hz = fallback,
+        "timing-dependent external device attached without a system or device cpu_hz; falling back to default clock"
+    );
+    fallback
 }
 
 /// An integer `behavior.params` entry: the placement `config:` value under

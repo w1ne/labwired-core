@@ -55,7 +55,8 @@
 //!
 //! `<source>` is `[dc] <value>`, `SIN(vo va freq [td [theta]])`,
 //! `PULSE(v1 v2 [td [tr [tf [pw [per]]]]])`, `EXP(v1 v2 td1 tau1 td2 tau2)`,
-//! `PWL(t1 v1 [t2 v2 ...])`, `SFFM(vo va fm mdi fc)` or `AM(vo vmo vma fm fc)`,
+//! `PWL(t1 v1 [t2 v2 ...])`, `SFFM(vo va fc mdi fm [td [phasem [phasec]]])` or
+//! `AM(vo vmo vma fm fc [td [phasem [phasec]]])`,
 //! spelled as in SPICE. A source that
 //! carries a function is driven by the clock, so it cannot also be a routed
 //! input — [`super::adapter`] rejects a manifest that wires one.
@@ -474,7 +475,8 @@ pub enum Waveform {
     },
     /// `PWL(t1 v1 [t2 v2 ...])`: straight lines between `(time, value)`
     /// points, `v1` before the first point and the last value after the last
-    /// point. Times are strictly increasing.
+    /// point. Times do not decrease; a time given twice is a step that holds
+    /// the earlier value at that time.
     Pwl(Vec<(f64, f64)>),
     /// Voltage-source PWL with a time shift (`td=`) or a repeating span (`r=`).
     PwlWithOptions {
@@ -485,14 +487,15 @@ pub enum Waveform {
         /// Index of the point that `r=` names, where each repeat starts.
         repeat_from: Option<usize>,
     },
-    /// `SFFM(vo va fm mdi fc)`: a single-frequency FM sine,
-    /// `vo + va·sin(2π·fc·t + mdi·sin(2π·fm·t))` for `t > 0` and 0 at
-    /// `t <= 0`.
+    /// `SFFM(vo va fc mdi fm [td [phasem [phasec]]])`: a single-frequency FM
+    /// sine, `vo + va·sin(2π·fc·τ + phasec + mdi·sin(2π·fm·τ + phasem))` with
+    /// `τ = t - td`, for `τ > 0`, and 0 at `τ <= 0`. The phases are in
+    /// degrees.
     ///
-    /// This is the ngspice-43 and later order, which the native CI
-    /// (ngspice-45) and the browser (ngspice-47) both run. ngspice-42 and
-    /// earlier read the third and fifth values the other way round. Only the
-    /// five-value form is accepted, with `0 <= mdi <= fc/fm`, the range
+    /// This is the ngspice-46 and later order, which the browser
+    /// (ngspice-47) runs. ngspice-43 to 45 read the third and fifth values
+    /// the other way round (upstream commit `b5112b18e5` put them back). The
+    /// first five values are required, with `0 <= mdi <= fc/fm`, the range
     /// ngspice clamps `mdi` into.
     Sffm {
         /// Offset, volts or amps.
@@ -505,14 +508,21 @@ pub enum Waveform {
         index: f64,
         /// Modulating frequency in hertz.
         signal: f64,
+        /// `td`: seconds at 0 before the waveform starts.
+        delay: f64,
+        /// `phasem`: phase of the modulating sine, degrees.
+        signal_phase: f64,
+        /// `phasec`: phase of the carrier, degrees.
+        carrier_phase: f64,
     },
-    /// `AM(vo vmo vma fm fc)`: an amplitude-modulated sine,
-    /// `vo + (vmo + vma·sin(2π·fm·t))·sin(2π·fc·t)` for `t > 0` and 0 at
-    /// `t <= 0`.
+    /// `AM(vo vmo vma fm fc [td [phasem [phasec]]])`: an amplitude-modulated
+    /// sine, `vo + (vmo + vma·sin(2π·fm·τ + phasem))·sin(2π·fc·τ + phasec)`
+    /// with `τ = t - td`, for `τ > 0`, and 0 at `τ <= 0`. The phases are in
+    /// degrees.
     ///
     /// This is the ngspice-43 and later order and formula. ngspice-42 and
-    /// earlier read `AM(va vo mf fc td)` with a different formula. Only the
-    /// five-value form is accepted.
+    /// earlier read `AM(va vo mf fc td)` with a different formula. The first
+    /// five values are required.
     Am {
         /// Offset, volts or amps.
         offset: f64,
@@ -524,7 +534,18 @@ pub enum Waveform {
         signal: f64,
         /// Carrier frequency in hertz.
         carrier: f64,
+        /// `td`: seconds at 0 before the waveform starts.
+        delay: f64,
+        /// `phasem`: phase of the modulating sine, degrees.
+        signal_phase: f64,
+        /// `phasec`: phase of the carrier, degrees.
+        carrier_phase: f64,
     },
+}
+
+/// A SPICE phase in degrees, in radians, with ngspice's arithmetic.
+fn radians(degrees: f64) -> f64 {
+    degrees * core::f64::consts::PI / 180.0
 }
 
 impl Waveform {
@@ -551,12 +572,16 @@ impl Waveform {
                 }
                 value
             }
-            Self::Pwl(ref points) => Self::pwl_at(t, points),
+            Self::Pwl(ref points) => Self::pwl_at(t, points, Self::pwl_slack(t, points)),
             Self::PwlWithOptions {
                 ref points,
                 delay,
                 repeat_from,
-            } => Self::pwl_at(Self::pwl_phase(t, points, delay, repeat_from).1, points),
+            } => Self::pwl_at(
+                Self::pwl_phase(t, points, delay, repeat_from).1,
+                points,
+                Self::pwl_slack(t, points),
+            ),
             Self::Dc(value) => value,
             Self::Sffm {
                 offset,
@@ -564,15 +589,24 @@ impl Waveform {
                 carrier,
                 index,
                 signal,
+                delay,
+                signal_phase,
+                carrier_phase,
             } => {
-                // ngspice holds the source at 0 until the (zero) delay has
-                // passed, so the operating point sees 0 even when `vo` is not.
+                // ngspice holds the source at 0 until the delay has passed,
+                // so the operating point sees 0 even when `vo` is not.
+                let t = t - delay;
                 if t <= 0.0 {
                     return 0.0;
                 }
                 let tau = 2.0 * core::f64::consts::PI;
+                let (phasem, phasec) = (radians(signal_phase), radians(carrier_phase));
                 offset
-                    + amplitude * libm::sin(tau * carrier * t + index * libm::sin(tau * signal * t))
+                    + amplitude
+                        * libm::sin(
+                            (tau * carrier * t + phasec)
+                                + index * libm::sin(tau * signal * t + phasem),
+                        )
             }
             Self::Am {
                 offset,
@@ -580,15 +614,20 @@ impl Waveform {
                 modulation,
                 signal,
                 carrier,
+                delay,
+                signal_phase,
+                carrier_phase,
             } => {
                 // The same 0 V start as SFFM.
+                let t = t - delay;
                 if t <= 0.0 {
                     return 0.0;
                 }
                 let tau = 2.0 * core::f64::consts::PI;
+                let (phasem, phasec) = (radians(signal_phase), radians(carrier_phase));
                 offset
-                    + (amplitude + modulation * libm::sin(tau * signal * t))
-                        * libm::sin(tau * carrier * t)
+                    + (amplitude + modulation * libm::sin(tau * signal * t + phasem))
+                        * libm::sin(tau * carrier * t + phasec)
             }
             Self::Sin {
                 offset,
@@ -668,9 +707,13 @@ impl Waveform {
             return false;
         }
         match *self {
-            // Smooth for `t > 0`. ngspice sets no breakpoint at the step
-            // from the operating point to `vo`, so neither does this engine.
-            Self::Dc(_) | Self::Sffm { .. } | Self::Am { .. } => false,
+            Self::Dc(_) => false,
+            // Smooth for `t > td`. ngspice sets no breakpoint at the step
+            // from the operating point to `vo` at `td = 0`, so neither does
+            // this engine. A later start is a corner, as for a delayed sine.
+            Self::Sffm { delay, .. } | Self::Am { delay, .. } => {
+                delay > 0.0 && from < delay && to >= delay
+            }
             Self::Exp {
                 v1,
                 v2,
@@ -683,7 +726,9 @@ impl Waveform {
                         .iter()
                         .any(|&corner| from < corner && corner <= to)
             }
-            Self::Pwl(ref points) => Self::pwl_has_corner(points, from, to, false),
+            Self::Pwl(ref points) => {
+                Self::pwl_has_corner(points, from, to, false, Self::pwl_slack(to, points))
+            }
             Self::PwlWithOptions {
                 ref points,
                 delay,
@@ -691,7 +736,13 @@ impl Waveform {
             } => {
                 let (from_cycles, from_time) = Self::pwl_phase(from, points, delay, repeat_from);
                 let (to_cycles, to_time) = Self::pwl_phase(to, points, delay, repeat_from);
-                Self::pwl_has_corner(points, from_time, to_time, from_cycles != to_cycles)
+                Self::pwl_has_corner(
+                    points,
+                    from_time,
+                    to_time,
+                    from_cycles != to_cycles,
+                    Self::pwl_slack(to, points),
+                )
             }
             Self::Sin {
                 amplitude, delay, ..
@@ -734,10 +785,38 @@ impl Waveform {
         }
     }
 
-    fn pwl_at(t: f64, points: &[(f64, f64)]) -> f64 {
+    /// How far a solver clock at `clock` seconds can be from a table time it
+    /// was meant to land on. ngspice lands on a table time exactly, with a
+    /// breakpoint. A fixed-step clock is a sum of steps and arrives a little
+    /// to either side, which at a step would pick the value one solver step
+    /// early or late. The sum's error grows with the clock, not with the
+    /// table time, so the slack is relative to the clock. A long run would
+    /// let that swallow a short table, so the slack also stays at most 1e-3
+    /// of the shortest segment. A solver step finer than the slack, which
+    /// takes a run of more than 1e9 such steps, can still see the step one
+    /// solver step late.
+    fn pwl_slack(clock: f64, points: &[(f64, f64)]) -> f64 {
+        let shortest = points
+            .windows(2)
+            .map(|pair| pair[1].0 - pair[0].0)
+            .filter(|&gap| gap > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        (clock.abs() * 1e-9).min(shortest * 1e-3)
+    }
+
+    /// `t`, or the time of the step (a time given twice) within `slack` of it.
+    fn pwl_snap(t: f64, points: &[(f64, f64)], slack: f64) -> f64 {
+        points
+            .windows(2)
+            .find(|pair| pair[0].0 == pair[1].0 && (t - pair[0].0).abs() <= slack)
+            .map_or(t, |pair| pair[0].0)
+    }
+
+    fn pwl_at(t: f64, points: &[(f64, f64)], slack: f64) -> f64 {
         let Some(&(first_time, first_value)) = points.first() else {
             return 0.0;
         };
+        let t = Self::pwl_snap(t, points, slack);
         if t <= first_time {
             return first_value;
         }
@@ -758,10 +837,25 @@ impl Waveform {
         }
     }
 
-    fn pwl_has_corner(points: &[(f64, f64)], from: f64, to: f64, crosses_repeat: bool) -> bool {
+    fn pwl_has_corner(
+        points: &[(f64, f64)],
+        from: f64,
+        to: f64,
+        crosses_repeat: bool,
+        slack: f64,
+    ) -> bool {
+        let from = Self::pwl_snap(from, points, slack);
+        let to = Self::pwl_snap(to, points, slack);
         // Every point counts, including points on a straight segment.
         points.iter().any(|&(_, value)| value != points[0].1)
-            && (crosses_repeat || points.iter().any(|&(time, _)| from < time && time <= to))
+            && (crosses_repeat
+                || points.iter().any(|&(time, _)| from < time && time <= to)
+                // A time given twice is a step. `pwl_at` holds the earlier
+                // value at that time, as ngspice does, so the jump is inside
+                // the step that leaves it.
+                || points
+                    .windows(2)
+                    .any(|pair| pair[0].0 == pair[1].0 && from <= pair[0].0 && pair[0].0 < to))
     }
 
     /// Maps `t` onto the PWL table time, as ngspice's `vsrcload.c` does:
@@ -774,6 +868,7 @@ impl Waveform {
         delay: f64,
         repeat_from: Option<usize>,
     ) -> (f64, f64) {
+        let slack = Self::pwl_slack(t, points);
         let t = t - delay;
         let end = points.last().map_or(0.0, |&(time, _)| time);
         let Some(start) = repeat_from.and_then(|index| points.get(index)).map(|p| p.0) else {
@@ -790,6 +885,21 @@ impl Waveform {
         } else {
             libm::fmod(elapsed, period)
         };
+        // The table has a step at each repeat when its value at the last
+        // time is another one than it repeats from. That value is the first
+        // one given for the last time, so a table that steps at its last
+        // point counts. When the repeat point is itself a step, the span
+        // resumes at the last value given for it. A time on that step is
+        // still the end of the span.
+        let held = points[points.partition_point(|&(time, _)| time < end)].1;
+        let resumed = points[points.partition_point(|&(time, _)| time <= start) - 1].1;
+        let steps = repeat_from.is_some_and(|index| points[index].1 != held) || resumed != held;
+        if steps && phase <= slack {
+            return (cycles - 1.0, end);
+        }
+        if steps && period - phase <= slack {
+            return (cycles, end);
+        }
         (cycles, phase + start)
     }
 
@@ -4190,9 +4300,9 @@ fn parse_source(
             if points[0].0 < 0.0 {
                 return Err(ctx.parse_err("PWL times must not be negative"));
             }
-            if points.windows(2).any(|pair| pair[1].0 <= pair[0].0) {
+            if points.windows(2).any(|pair| pair[1].0 < pair[0].0) {
                 return Err(ctx.parse_err(
-                    "PWL times must increase from point to point; draw a step as a short ramp",
+                    "PWL times must not decrease from point to point; give a time twice to draw a step",
                 ));
             }
             if options.is_empty() {
@@ -4239,18 +4349,18 @@ fn parse_source(
         }
 
         if keyword == "SFFM" {
-            // SPICE defaults `fm` and `fc` from the `.tran` stop time, which
-            // this engine does not read, so exactly five values are required.
-            // ngspice-42 and earlier read the third and fifth values the other
-            // way round; this follows ngspice-43 and later.
-            if args.len() != 5 {
+            // SPICE defaults `fc` and `fm` from the `.tran` stop time, which
+            // this engine does not read, so the first five values are
+            // required. ngspice-43 to 45 read the third and fifth values the
+            // other way round; this follows ngspice-46 and later.
+            if !(5..=8).contains(&args.len()) {
                 return Err(ctx.parse_err(
-                    "expected `SFFM(vo va fm mdi fc)` (ngspice-43 order) with all five \
-                     values; the SPICE defaults depend on the `.tran` stop time, and the \
-                     delay and phase values are not supported in-core",
+                    "expected `SFFM(vo va fc mdi fm [td [phasem [phasec]]])` (ngspice-46 \
+                     order) with at least the first five values; the SPICE defaults depend \
+                     on the `.tran` stop time",
                 ));
             }
-            let (signal, index, carrier) = (args[2], args[3], args[4]);
+            let (carrier, index, signal) = (args[2], args[3], args[4]);
             if carrier <= 0.0 || signal <= 0.0 {
                 return Err(ctx.parse_err("SFFM frequencies must be positive"));
             }
@@ -4266,17 +4376,20 @@ fn parse_source(
                 carrier,
                 index,
                 signal,
+                delay: arg(5, 0.0),
+                signal_phase: arg(6, 0.0),
+                carrier_phase: arg(7, 0.0),
             });
         }
         if keyword == "AM" {
             // ngspice-43 changed the `AM` argument list and formula outright;
             // this follows ngspice-43 and later. As for SFFM, the SPICE
             // defaults for `fm` and `fc` depend on the `.tran` stop time.
-            if args.len() != 5 {
+            if !(5..=8).contains(&args.len()) {
                 return Err(ctx.parse_err(
-                    "expected `AM(vo vmo vma fm fc)` (ngspice-43 order) with all five \
-                     values; the SPICE defaults depend on the `.tran` stop time, and the \
-                     delay and phase values are not supported in-core",
+                    "expected `AM(vo vmo vma fm fc [td [phasem [phasec]]])` (ngspice-43 \
+                     order) with at least the first five values; the SPICE defaults depend \
+                     on the `.tran` stop time",
                 ));
             }
             let (signal, carrier) = (args[3], args[4]);
@@ -4289,6 +4402,9 @@ fn parse_source(
                 modulation: args[2],
                 signal,
                 carrier,
+                delay: arg(5, 0.0),
+                signal_phase: arg(6, 0.0),
+                carrier_phase: arg(7, 0.0),
             });
         }
         if keyword == "SIN" {

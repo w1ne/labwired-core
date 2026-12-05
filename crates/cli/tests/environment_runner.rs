@@ -1709,6 +1709,58 @@ assertions:
 }
 
 #[test]
+fn environment_runner_reports_the_value_a_memory_assertion_read() {
+    // A world prints no "expected/got" line: result.json carries what each
+    // node's memory held, as `evidence.observed`, pass or fail.
+    let dir = unique_dir("memory-evidence");
+    let (_environment, _firmware, _system) = write_two_node_environment(&dir);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: "two-node.yaml"
+limits:
+  max_steps: 100
+assertions:
+  - memory_value:
+      node: alpha
+      address: 0x20000000
+      expected_value: 0
+      size: 8
+      mask: 0xff
+  - memory_value:
+      node: beta
+      address: 0x20000000
+      expected_value: 0x5a
+      size: 8
+      mask: 0xff
+  - memory_value:
+      node: beta
+      address: 0xfffffff0
+      expected_value: 0
+      size: 32
+"#,
+        &[],
+    );
+
+    assert_eq!(output.status.code(), Some(1));
+    let result: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("artifacts").join("result.json"))
+            .expect("read result.json"),
+    )
+    .expect("parse result.json");
+    let assertions = result["assertions"].as_array().expect("assertions");
+    assert_eq!(assertions[0]["passed"], true);
+    assert_eq!(assertions[0]["evidence"]["type"], "memory_value");
+    assert_eq!(assertions[0]["evidence"]["observed"], 0);
+    assert_eq!(assertions[1]["passed"], false);
+    assert_eq!(assertions[1]["evidence"]["observed"], 0);
+    assert_eq!(assertions[2]["passed"], false);
+    assert!(assertions[2]["evidence"]["observed"].is_null());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn environment_runner_rejects_explicit_default_trace_max() {
     let dir = unique_dir("explicit-trace-max");
     let (_environment, _firmware, _system) = write_two_node_environment(&dir);
@@ -2434,6 +2486,84 @@ assertions:
         message.contains(
             "node-level co-simulation models are not supported in worlds; node 'plant' declares 1"
         ),
+        "{message}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn read_result(dir: &Path) -> serde_json::Value {
+    serde_json::from_str(
+        &std::fs::read_to_string(dir.join("artifacts").join("result.json"))
+            .expect("read result.json"),
+    )
+    .expect("parse result.json")
+}
+
+#[test]
+fn environment_runner_admits_a_wall_bounded_step_budget_above_the_default_ceiling() {
+    // 60M rounds is above the 50M default ceiling; a wall-clock cap admits it,
+    // as it does for a single-machine script. The 1 ms cap ends the run.
+    let dir = unique_dir("wall-bounded-budget");
+    let (_environment, _firmware, _system) = write_two_node_environment(&dir);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: "two-node.yaml"
+limits:
+  max_steps: 60000000
+  wall_time_ms: 1
+assertions:
+  - memory_value:
+      node: alpha
+      address: 0x20000000
+      expected_value: 0
+      size: 8
+      mask: 0xff
+"#,
+        &[],
+    );
+
+    let result = read_result(&dir);
+    assert_eq!(
+        result["stop_reason"],
+        "wall_time",
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn environment_runner_refuses_an_unbounded_step_budget_above_the_default_ceiling() {
+    let dir = unique_dir("unbounded-budget");
+    let (_environment, _firmware, _system) = write_two_node_environment(&dir);
+    let output = run_environment_script(
+        &dir,
+        r#"schema_version: "1.0"
+inputs:
+  env: "two-node.yaml"
+limits:
+  max_steps: 60000000
+assertions:
+  - memory_value:
+      node: alpha
+      address: 0x20000000
+      expected_value: 0
+      size: 8
+      mask: 0xff
+"#,
+        &[],
+    );
+
+    assert_eq!(output.status.code(), Some(2));
+    let result = read_result(&dir);
+    assert_eq!(result["stop_reason"], "config_error");
+    let message = result["message"].as_str().expect("config error message");
+    assert!(
+        message.contains("environment max_steps must be between 1 and 50000000 (got 60000000)")
+            && message.contains("limits.wall_time_ms may use up to 20000000000"),
         "{message}"
     );
     let _ = std::fs::remove_dir_all(&dir);

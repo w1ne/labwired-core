@@ -688,6 +688,11 @@ sampled on a schedule and **wrong for a part clocked by firmware**: a
 one tick interval, so a tick-only pass samples the pad after both and sees no
 change. A 24-bit shift-out clocked by 48 stores would deliver one edge, or none.
 
+An observed pad may be strapped to a rail instead of an MCU pad. A placement
+that sets its config key to a ground label (`GND`, `VSS`) or a supply label
+(`3V3`, `5V`, `VCC`) fixes `pin()` low or high for the whole run and raises no
+edge. An MCU pad with the same label wins, and a driven pad is never a rail.
+
 A descriptor whose `rules:` listen for a pin EDGE is therefore serviced
 synchronously inside the MMIO write path, and nothing extra is declared to get
 it — the engine reads the rules:

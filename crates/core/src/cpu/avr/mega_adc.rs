@@ -69,7 +69,7 @@ const MUX5: u8 = 1 << 3;
 /// `ADC_vect` in this core's 328P numbering.
 pub(super) const VEC_ADC: u32 = 22;
 /// Internal 2.56 V reference.
-const AVR_REF_2V56_MV: u32 = 2560;
+pub(super) const AVR_REF_2V56_MV: u32 = 2560;
 
 #[derive(Debug, Default)]
 pub(super) struct MegaAdc {

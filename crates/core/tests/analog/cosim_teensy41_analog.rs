@@ -28,9 +28,9 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 const SYSTEM: &str = "configs/systems/mimxrt1062-teensy41.yaml";
-const DECK: &str = "examples/mimxrt1062-teensy41/analog-ntc-diode-system.yaml";
+pub(super) const DECK: &str = "examples/mimxrt1062-teensy41/analog-ntc-diode-system.yaml";
 
-const ADC1_BASE: u64 = 0x400C_4000;
+pub(super) const ADC1_BASE: u64 = 0x400C_4000;
 const ADC2_BASE: u64 = 0x400C_8000;
 
 /// `imxrt_adc` register offsets, IMXRT1060RM 66.8.
@@ -47,9 +47,9 @@ const GS_CALF: u32 = 1 << 1;
 /// Teensyduino `analog_init()` CFG fields (async clock, ADIV /2).
 const CFG_ASYNC_DIV2: u32 = 3 | (1 << 5);
 /// Default `analog_config_bits == 10`: MODE(1) | ADSTS(2) | ADLSMP.
-const CFG_10BIT: u32 = (1 << 2) | (2 << 8) | (1 << 4) | CFG_ASYNC_DIV2;
+pub(super) const CFG_10BIT: u32 = (1 << 2) | (2 << 8) | (1 << 4) | CFG_ASYNC_DIV2;
 /// `analogReadRes(12)`: MODE(2) | ADSTS(3) | ADLSMP.
-const CFG_12BIT: u32 = (2 << 2) | (3 << 8) | (1 << 4) | CFG_ASYNC_DIV2;
+pub(super) const CFG_12BIT: u32 = (2 << 2) | (3 << 8) | (1 << 4) | CFG_ASYNC_DIV2;
 
 const VREFH_MV: u64 = 3_300;
 
@@ -80,12 +80,12 @@ const HEADER_PADS: [(&str, &str); 18] = [
     ("A17", "GPIO_AD_B1_05"),
 ];
 
-fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
+pub(super) fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
     10_000.0 * (3950.0 * (1.0 / (temperature_c + 273.15) - 1.0 / 298.15)).exp()
 }
 
 /// Independent Shockley load line on the deck's 3.3 V rail, including RS.
-fn diode_load_line_voltage() -> f64 {
+pub(super) fn diode_load_line_voltage() -> f64 {
     const SUPPLY_V: f64 = 3.3;
     const LIMIT_OHMS: f64 = 1_000.0;
     const DIODE_IS_A: f64 = 2.52e-9;
@@ -111,7 +111,7 @@ fn diode_load_line_voltage() -> f64 {
     junction_v + current_at_junction_voltage(junction_v) * DIODE_RS_OHMS
 }
 
-fn signal_voltage(session: &CosimSession, path: &str) -> f64 {
+pub(super) fn signal_voltage(session: &CosimSession, path: &str) -> f64 {
     match session.signals().get(path) {
         Some(CosimSignalValue::F64(volts)) => *volts,
         other => panic!("expected solved voltage at {path}, got {other:?}"),
@@ -119,19 +119,24 @@ fn signal_voltage(session: &CosimSession, path: &str) -> f64 {
 }
 
 /// Nearest code for the solved level on VREFH: round(mV * (2^bits - 1) / 3300).
-fn expected_code(volts: f64, bits: u32) -> u32 {
+pub(super) fn expected_code(volts: f64, bits: u32) -> u32 {
     let millivolts = ((volts * 1000.0).round() as u64).min(VREFH_MV);
     let full = (1u64 << bits) - 1;
     ((millivolts * full + VREFH_MV / 2) / VREFH_MV) as u32
 }
 
-fn board_machine(chip: &ChipDescriptor, manifest: &SystemManifest) -> Machine<CortexM> {
+pub(super) fn board_machine(
+    chip: &ChipDescriptor,
+    manifest: &SystemManifest,
+    spin_pc: u32,
+    stack_top: u32,
+) -> Machine<CortexM> {
     let mut bus = SystemBus::from_config(chip, manifest).expect("build the board bus");
-    bus.write_u16(u64::from(SPIN_PC), 0xe7fe)
+    bus.write_u16(u64::from(spin_pc), 0xe7fe)
         .expect("write b .");
     let (mut cpu, _nvic) = configure_cortex_m(&mut bus);
-    cpu.pc = SPIN_PC;
-    cpu.sp = STACK_TOP;
+    cpu.pc = spin_pc;
+    cpu.sp = stack_top;
     let mut machine = Machine::new(cpu, bus);
     machine.config.peripheral_tick_interval = 1;
     machine.bus.config.peripheral_tick_interval = 1;
@@ -152,7 +157,7 @@ fn wait_coco(machine: &mut Machine<CortexM>, base: u64, what: &str) {
 
 /// Teensyduino `analog_init()` for one converter: CFG, then the
 /// auto-calibration (GS.CALF w1c, GC.CAL, wait for CAL to clear).
-fn init_adc(machine: &mut Machine<CortexM>, base: u64, cfg: u32) {
+pub(super) fn init_adc(machine: &mut Machine<CortexM>, base: u64, cfg: u32) {
     let bus = &mut machine.bus;
     bus.write_u32(base + ADC_CFG, cfg).expect("write CFG");
     bus.write_u32(base + ADC_GS, GS_CALF).expect("clear CALF");
@@ -166,7 +171,7 @@ fn init_adc(machine: &mut Machine<CortexM>, base: u64, cfg: u32) {
 }
 
 /// `analogRead()`: write the input to HC0, wait for COCO0, read R0.
-fn read_input(machine: &mut Machine<CortexM>, base: u64, input: u8) -> u32 {
+pub(super) fn read_input(machine: &mut Machine<CortexM>, base: u64, input: u8) -> u32 {
     machine
         .bus
         .write_u32(base + ADC_HC0, u32::from(input))
@@ -193,7 +198,7 @@ fn bench() -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
     let chip = ChipDescriptor::from_file(&chip_path).expect("load the MIMXRT1062 descriptor");
 
-    let machine = board_machine(&chip, &profile);
+    let machine = board_machine(&chip, &profile, SPIN_PC, STACK_TOP);
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
         .expect("build analog co-simulation")
         .expect("fixture carries the analog devices");

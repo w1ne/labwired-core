@@ -256,9 +256,12 @@ impl crate::bus::BusResidentDevice for BridgePadWatch {
         }
     }
     fn needs_per_cycle_service(&self) -> bool {
-        true
+        false
     }
     fn service_on_any_peripheral_write(&self) -> bool {
+        true
+    }
+    fn watches_physical_pads(&self) -> bool {
         true
     }
     fn is_attached_device(&self) -> bool {
