@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: MIT
 
-//! ST7735R serial colour-decoding foundation, NOT a connected display model.
+//! Serial colour codec for the declarative display primitive: RGB444, RGB565 and
+//! RGB666 word unpacking plus the `RGBSET` look-up table.
 //!
-//! Register/bit facts: ST7735R v0.2, sections 9.8.20–22, 9.15, 9.18 and
+//! Absorbed from the former part-specific `components/st7735_color.rs` in V3
+//! Phase 2 Batch 8: its only consumer is `declarative_display`, which already
+//! imported it, and `configs/devices/st7735.yaml` describes the panel, so the
+//! codec is engine code rather than a part. Any controller with COLMOD 3/5/6 and
+//! an RGBSET LUT (ST7735R-family, ST7789, ILI9341-class) shares it.
+//!
+//! Register/bit facts: ST7735R v0.2, sections 9.8.20-22, 9.15, 9.18 and
 //! 10.1.22: <https://cdn-shop.adafruit.com/datasheets/ST7735R_V0.2.pdf>.
 //! The output is the controller's six-bit-per-channel memory value, not an
-//! RGB888 rendering or a physical glass coordinate. MADCTL/BGR, address
-//! windows, CS/DC command parsing, reset GPIO and backlight belong to the
-//! future integration. No shipping descriptor uses this module yet.
-
+//! RGB888 rendering or a physical glass coordinate. MADCTL/BGR, address windows,
+//! CS/DC command parsing, reset GPIO and backlight stay in the display primitive.
+//! Test names keep the moved assertions' original prefix so they stay traceable.
 /// A complete pixel consumes a counter step even if its colour is undefined.
 /// Never substitute black or a guessed linear LUT for `UndefinedLookup`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,14 +47,14 @@ impl SerialFormat {
 /// discards partial pixels at a command/stream boundary. Ordinary delivery
 /// chunks do not reset it. This API makes no assertion about CS edge framing.
 #[derive(Clone, Debug)]
-pub struct St7735ColorDecoder {
+pub struct SerialColorDecoder {
     format: SerialFormat,
     lut: Option<[u8; 128]>,
     bytes: [u8; 3],
     have: usize,
 }
 
-impl Default for St7735ColorDecoder {
+impl Default for SerialColorDecoder {
     fn default() -> Self {
         Self {
             format: SerialFormat::Rgb666,
@@ -60,7 +66,10 @@ impl Default for St7735ColorDecoder {
     }
 }
 
-impl St7735ColorDecoder {
+impl SerialColorDecoder {
+    /// Current serial depth. Only the codec's own tests read it back — the
+    /// display path learns the depth from the bytes themselves.
+    #[cfg(test)]
     pub fn format(&self) -> SerialFormat {
         self.format
     }
@@ -164,16 +173,16 @@ mod tests {
         std::array::from_fn(|i| ((i * 19 + i / 32 * 7 + 11) & 63) as u8)
     }
 
-    fn ready(colmod: u8) -> St7735ColorDecoder {
-        let mut decoder = St7735ColorDecoder::default();
+    fn ready(colmod: u8) -> SerialColorDecoder {
+        let mut decoder = SerialColorDecoder::default();
         assert!(decoder.set_colmod(colmod));
         decoder.install_complete_lut(&lut());
         decoder
     }
 
     #[test]
-    fn st7735_color_hardware_default_and_rgb666_ignore_low_bits_and_lut() {
-        let mut decoder = St7735ColorDecoder::default();
+    fn color_codec_hardware_default_and_rgb666_ignore_low_bits_and_lut() {
+        let mut decoder = SerialColorDecoder::default();
         assert_eq!(decoder.format(), SerialFormat::Rgb666);
         for value in 0..64u8 {
             for low in 0..4 {
@@ -192,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_packed_rgb444_distinct_pixels_and_continuous_groups() {
+    fn color_codec_packed_rgb444_distinct_pixels_and_continuous_groups() {
         let mut decoder = ready(3);
         let table = lut();
         for _ in 0..3 {
@@ -209,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_all_rgb444_values_use_first_sixteen_entries_per_channel() {
+    fn color_codec_all_rgb444_values_use_first_sixteen_entries_per_channel() {
         let mut decoder = ready(3);
         let table = lut();
         for bits in 0..4096u16 {
@@ -228,7 +237,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_all_rgb565_values_use_full_lut_segments() {
+    fn color_codec_all_rgb565_values_use_full_lut_segments() {
         let mut decoder = ready(5);
         let table = lut();
         for bits in 0..=u16::MAX {
@@ -246,8 +255,8 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_unknown_lut_consumes_pixels_without_inventing_colours() {
-        let mut decoder = St7735ColorDecoder::default();
+    fn color_codec_unknown_lut_consumes_pixels_without_inventing_colours() {
+        let mut decoder = SerialColorDecoder::default();
         assert!(decoder.set_colmod(3));
         assert_eq!(decoder.push(0x12), None);
         assert_eq!(decoder.push(0x34), Some(DecodedPixel::UndefinedLookup));
@@ -258,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_complete_lut_masks_reserved_bits_and_affects_future_only() {
+    fn color_codec_complete_lut_masks_reserved_bits_and_affects_future_only() {
         let mut decoder = ready(5);
         assert_eq!(decoder.push(0x00), None);
         let old_pixel = decoder.push(0x00);
@@ -273,7 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_aborted_lut_upload_cannot_reuse_previous_valid_table() {
+    fn color_codec_aborted_lut_upload_cannot_reuse_previous_valid_table() {
         let mut decoder = ready(5);
         decoder.invalidate_lut();
         decoder.software_reset();
@@ -285,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_delivery_chunks_do_not_change_pixel_sequence() {
+    fn color_codec_delivery_chunks_do_not_change_pixel_sequence() {
         let bytes = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc];
         for depth in [3, 5, 6] {
             let mut reference = ready(depth);
@@ -311,7 +320,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_discard_every_partial_position_and_restart() {
+    fn color_codec_discard_every_partial_position_and_restart() {
         for (depth, group) in [(3, 3), (5, 2), (6, 3)] {
             for prefix in 0..group {
                 let mut decoder = ready(depth);
@@ -328,7 +337,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_software_reset_retains_format_and_lut_hardware_does_not() {
+    fn color_codec_software_reset_retains_format_and_lut_hardware_does_not() {
         let mut decoder = ready(3);
         assert_eq!(decoder.push(0xff), None);
         decoder.software_reset();
@@ -347,7 +356,7 @@ mod tests {
     }
 
     #[test]
-    fn st7735_color_colmod_change_discards_partial_reserved_depth_rejects_unchanged() {
+    fn color_codec_colmod_change_discards_partial_reserved_depth_rejects_unchanged() {
         let mut decoder = ready(3);
         assert_eq!(decoder.push(0xff), None);
         assert!(decoder.set_colmod(0x65));
