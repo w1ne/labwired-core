@@ -965,7 +965,8 @@ pub(super) fn decode_extend_misc_early(h1: u16, h2: u16) -> Option<Instruction> 
     // Register-extend, wide (T2): the plain {S,U}XT{B,H}.W (Rn=0xF) and the
     // extend-and-add {S,U}XTA{B,H}.W (Rn!=0xF).
     //   h1 = 1111 1010 0 op nnnn ; op: 000=SXT(A)H 001=UXT(A)H 100=SXT(A)B
-    //   101=UXT(A)B (010/011 = ..B16, not modeled). nnnn = Rn (0xF = no add).
+    //   101=UXT(A)B, 010=SXT(A)B16 011=UXT(A)B16 (ExtendB16, DSP extension).
+    //   nnnn = Rn (0xF = no add).
     //   h2 = 1111 dddd 10 rr mmmm  (rr = rotate/8).
     // clang emits e.g. `uxth.w r2, ip` = FA1F F28C (extend via high register)
     // and `uxtah r6, r3, r0` = FA13 F680 (4 + path_len). Without this the insn
@@ -976,6 +977,15 @@ pub(super) fn decode_extend_misc_early(h1: u16, h2: u16) -> Option<Instruction> 
         let rm = (h2 & 0xF) as u8;
         let rotate = (((h2 >> 4) & 0x3) * 8) as u8;
         let op = ((h1 >> 4) & 0x7) as u8;
+        if op == 0b010 || op == 0b011 {
+            return Some(Instruction::ExtendB16 {
+                rd,
+                rn,
+                rm,
+                rotate,
+                signed: op == 0b010,
+            });
+        }
         if op == 0b000 || op == 0b001 || op == 0b100 || op == 0b101 {
             return Some(Instruction::ExtendW {
                 rd,
@@ -1042,6 +1052,15 @@ pub(super) fn decode_simd(h1: u16, h2: u16) -> Option<Instruction> {
         if (h1 & 0xFFF0) == 0xFAA0 && h2op == 0x8 {
             return Some(Instruction::Sel { rd, rn, rm });
         }
+        // Saturating add/sub: QADD FA8n/Fd8m, QDADD ..9m, QSUB ..Am, QDSUB ..Bm.
+        if (h1 & 0xFFF0) == 0xFA80 && (h2 & 0x00C0) == 0x0080 {
+            return Some(Instruction::SatArith {
+                rd,
+                rn,
+                rm,
+                op: ((h2 >> 4) & 3) as u8,
+            });
+        }
         // Parallel halfword add/sub: h1 = FA9n (ADD16) / FADn (SUB16), with
         // h2[7:4] selecting the signed/saturating/halving variant. The FA9n
         // REV/RBIT block above claims h2[7:4] = 8..B and returns before this,
@@ -1058,6 +1077,33 @@ pub(super) fn decode_simd(h1: u16, h2: u16) -> Option<Instruction> {
                 sub: group16 == 0xFAD0,
             });
         }
+        // Everything else in the parallel add/subtract space: ADD8/SUB8 with
+        // Q/SH/UQ/UH, and ASX/SAX with every prefix. op1 = h1[6:4]
+        // (0 ADD8, 1 ADD16, 2 ASX, 4 SUB8, 5 SUB16, 6 SAX); op2 = h2[6:4]
+        // (0 S, 1 Q, 2 SH, 4 U, 5 UQ, 6 UH); h2[7] = 0 (h2[7] = 1 is SEL/REV).
+        let op1 = ((h1 >> 4) & 0x7) as u8;
+        if (h1 & 0xFF80) == 0xFA80
+            && (h2 & 0x0080) == 0
+            && matches!(op1, 0 | 1 | 2 | 4 | 5 | 6)
+            && matches!(h2op, 0 | 1 | 2 | 4 | 5 | 6)
+        {
+            return Some(Instruction::SimdParallel {
+                rd,
+                rn,
+                rm,
+                op1,
+                op2: h2op as u8,
+            });
+        }
+    }
+    // USAD8 / USADA8: 1111 1011 0111 Rn | Ra Rd 0000 Rm.
+    if (h1 & 0xFFF0) == 0xFB70 && (h2 & 0x00F0) == 0 {
+        return Some(Instruction::Usad8 {
+            rd: ((h2 >> 8) & 0xF) as u8,
+            rn: (h1 & 0xF) as u8,
+            rm: (h2 & 0xF) as u8,
+            ra: ((h2 >> 12) & 0xF) as u8,
+        });
     }
 
     None
