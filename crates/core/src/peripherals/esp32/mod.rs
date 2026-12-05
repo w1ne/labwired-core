@@ -20,6 +20,7 @@ pub mod factory;
 pub mod flash_mmu;
 pub mod gpio;
 pub mod i2c;
+pub mod io_mux;
 pub mod ledc;
 pub mod mcpwm;
 pub mod pcnt;

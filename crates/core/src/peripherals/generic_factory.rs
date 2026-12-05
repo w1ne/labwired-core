@@ -313,6 +313,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "esp32_efuse",
     "esp32_gpio",
     "esp32_i2c",
+    "esp32_io_mux",
     "esp32_ledc",
     "esp32_mcpwm",
     "esp32_pcnt",
