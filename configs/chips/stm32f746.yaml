@@ -21,8 +21,10 @@
 #   - rcc   profile stm32f4   @ 0x40023800 (same AHB1/APB enable layout as F4)
 #   - gpio  profile stm32v2   @ 0x40020000… (MODER/BSRR — F7 shared IP)
 #   - uart  profile stm32v2   USART1 @ 0x40011000 (ISR/RDR/TDR)
+#   - adc   profile stm32f4   ADC1 @ 0x40012000, ADC3 @ 0x40012200
 #
-# Stubbed (MMIO window only; no model): LTDC, ETH, DMA2D, USB OTG FS, QUADSPI.
+# Stubbed (MMIO window only; no model): LTDC, ETH, DMA2D, USB OTG FS, QUADSPI,
+# ADC common block.
 # Known omissions: FMC/SDRAM, SAI, SDMMC, DCMI, RNG, full GPIOJ/K — unmapped
 # holes until needed.
 
@@ -168,3 +170,65 @@ peripherals:
     type: "stub"
     base_address: 0xA0001000
     size: "1KB"
+  # ADC1 and ADC3 (RM0385 §15): F2/F4 legacy control registers, SWSTART at CR2
+  # bit 30, one shared ADC_IRQn (18). ADC1EN / ADC3EN are RCC_APB2ENR bits 8
+  # and 10. ADC2 is not instantiated; its window 0x40012100 is an unmapped hole.
+  - id: "adc1"
+    type: "adc"
+    base_address: 0x40012000
+    size: "256B"
+    irq: 18
+    clock: { reg: "apb2enr", bit: 8 }
+    config:
+      profile: "stm32f4"
+  - id: "adc3"
+    type: "adc"
+    base_address: 0x40012200
+    size: "256B"
+    irq: 18
+    clock: { reg: "apb2enr", bit: 10 }
+    config:
+      profile: "stm32f4"
+  # ADC common block (ADC_CSR, ADC_CCR, ADC_CDR at +0x300). Window only, so a
+  # HAL ADC init that writes ADC_CCR.ADCPRE does not fault. No model: the
+  # prescaler, VBAT and temperature-sensor enables have no effect.
+  - id: "adc_common"
+    type: "stub"
+    base_address: 0x40012300
+    size: "256B"
+
+# ADC pads of the STM32F746NGH6 TFBGA216 (ST STM32_open_pin_data
+# STM32F746NGHx.xml; DS10916 pin definitions). PA0..PA7, PB0/PB1 and PC0..PC5
+# are ADC1_IN0..IN15. Port F reaches ADC3 only: PF6..PF10 = ADC3_IN4..IN8,
+# PF3 = IN9, PF4 = IN14, PF5 = IN15.
+# Limitation: the map holds one converter per pad. PA0..PA3 and PC0..PC3 are
+# ADC123 inputs on silicon; here they reach ADC1 only, so firmware that
+# samples them through ADC3 reads the model's undriven fallback.
+# 32F746GDISCOVERY Arduino header (UM1907): A0 = PA0, A1 = PF10, A2 = PF9,
+# A3 = PF8, A4 = PF7, A5 = PF6.
+# Consumed by co-simulation `board.analog.<pad>_volts`; pads not listed are refused.
+analog_pins:
+  PA0: { peripheral: "adc1", channel: 0 }    # A0
+  PA1: { peripheral: "adc1", channel: 1 }
+  PA2: { peripheral: "adc1", channel: 2 }
+  PA3: { peripheral: "adc1", channel: 3 }
+  PA4: { peripheral: "adc1", channel: 4 }
+  PA5: { peripheral: "adc1", channel: 5 }
+  PA6: { peripheral: "adc1", channel: 6 }
+  PA7: { peripheral: "adc1", channel: 7 }
+  PB0: { peripheral: "adc1", channel: 8 }
+  PB1: { peripheral: "adc1", channel: 9 }
+  PC0: { peripheral: "adc1", channel: 10 }
+  PC1: { peripheral: "adc1", channel: 11 }
+  PC2: { peripheral: "adc1", channel: 12 }
+  PC3: { peripheral: "adc1", channel: 13 }
+  PC4: { peripheral: "adc1", channel: 14 }
+  PC5: { peripheral: "adc1", channel: 15 }
+  PF6: { peripheral: "adc3", channel: 4 }    # A5
+  PF7: { peripheral: "adc3", channel: 5 }    # A4
+  PF8: { peripheral: "adc3", channel: 6 }    # A3
+  PF9: { peripheral: "adc3", channel: 7 }    # A2
+  PF10: { peripheral: "adc3", channel: 8 }   # A1
+  PF3: { peripheral: "adc3", channel: 9 }
+  PF4: { peripheral: "adc3", channel: 14 }
+  PF5: { peripheral: "adc3", channel: 15 }

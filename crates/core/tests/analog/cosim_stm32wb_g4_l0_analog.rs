@@ -14,13 +14,15 @@
 //! | `nucleo-l073rz`    | STM32L073RZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32f072b-disco` | STM32F072RB | F0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32f072`        | STM32F072RB | F0 (`CHSELR`)    | IN0 / IN1    |
+//! | `stm32f072b_discovery` | STM32F072RB | F0 (`CHSELR`) | IN0 / IN1   |
 //! | `stm32f042`        | STM32F042C6 | F0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32l071`        | STM32L071VZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32l072`        | STM32L072VZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //!
-//! `stm32f072`, `stm32f042`, `stm32l071` and `stm32l072` are imported Renode
-//! platforms under `configs/systems/onboarding/`. Each has its own chip
-//! descriptor, so each pad map is checked separately.
+//! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071` and
+//! `stm32l072` are imported Renode platforms under
+//! `configs/systems/onboarding/`. Each has its own chip descriptor (the
+//! Discovery one includes `stm32f072`), so each pad map is checked separately.
 //!
 //! The decks are byte-identical circuits to the NUCLEO-L476RG deck and name
 //! only `board.analog.pa0_volts` / `board.analog.pa1_volts`. The same two pads
@@ -273,6 +275,24 @@ const BOARDS: &[Board] = &[
     Board {
         profile: "stm32f072",
         system: "configs/systems/onboarding/stm32f072.yaml",
+        deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc",
+        adc_base: 0x4001_2400,
+        rcc_enr: 0x4002_1000 + 0x18,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: false,
+        pads: F072_PADS,
+        other_pad: ("PC0", 10),
+        refused_pad: "PA8",
+    },
+    // The imported Renode STM32F072B-DISCO board: its descriptor includes the
+    // onboarding STM32F072 one, so the pad map arrives through `include:`.
+    // The profile's fixture potentiometer sits on IN1; the routed diode
+    // voltage on PA1 has to win over it.
+    Board {
+        profile: "stm32f072b_discovery",
+        system: "configs/systems/onboarding/stm32f072b_discovery.yaml",
         deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
         adc: "adc",
         adc_base: 0x4001_2400,

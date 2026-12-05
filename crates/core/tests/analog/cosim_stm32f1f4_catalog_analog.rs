@@ -330,6 +330,13 @@ const PROFILES: &[Profile] = &[
         "configs/systems/onboarding/stm32f103.yaml",
         Family::F1,
     ),
+    // Same manifest name as the top-level black pill, different descriptor:
+    // the onboarding import carries its own UFQFPN48 pad map.
+    pa0_pa1(
+        "stm32f401cdu6-blackpill",
+        "configs/systems/onboarding/stm32f401cdu6-blackpill.yaml",
+        Family::F4,
+    ),
     Profile {
         // One analog pad only (PA1), so the NTC runs alone.
         name: "stm32f4",
@@ -701,6 +708,7 @@ fn sweep_covers_every_uncovered_stm32f1f4_profile_with_an_adc1_pad_map() {
         "nucleo-f446re",
         "nucleo-f767zi",
         "stm32f4-discovery",
+        "stm32f7-discovery",
     ];
     let mut found = Vec::new();
     for name in config_files() {

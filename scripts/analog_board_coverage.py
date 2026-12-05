@@ -67,18 +67,10 @@ def read_chip(path: Path) -> Path | None:
     return None
 
 
-def analog_pad_count(chip: Path | None) -> int:
-    """Pads this chip can hand to an ADC, from either table that may name one.
-
-    `analog_pins:` is the dedicated block. A chip that transcribes its pin
-    table can instead (or as well) record `{ type: adc, peripheral, channel }`
-    in a pad's `functions:` list — that is the list the analog router reads
-    (`ChipDescriptor::analog_pin_table`), so a pad named there is reachable
-    without a duplicate block. Counting both keeps this inventory and the
-    engine's answer to "can this pad reach an ADC?" the same number.
-    """
-    if chip is None or not chip.is_file():
-        return 0
+def analog_pads(chip: Path, seen: frozenset[Path] = frozenset()) -> set[str]:
+    """Pad labels `chip` hands to an ADC, its `include:` chain counted in."""
+    if not chip.is_file() or chip in seen:
+        return set()
     text = chip.read_text(encoding="utf-8", errors="replace")
     pads: set[str] = set()
     match = re.search(r"^analog_pins:\n((?:[ \t]+.*\n)+)", text, re.MULTILINE)
@@ -89,7 +81,31 @@ def analog_pad_count(chip: Path | None) -> int:
         )
     for pad, _channel in ADC_PIN_FUNCTION.findall(text):
         pads.add(pad)
-    return len(pads)
+    # `include:` is one path or a list of paths (`ChipDescriptor::from_file`).
+    block = re.search(r"^include:(.*\n(?:[ \t]+-.*\n)*)", text, re.MULTILINE)
+    listed = re.sub(r"#.*", "", block.group(1)) if block else ""
+    for include in re.findall(r"[^\s\"'\[\],-][^\s\"'\[\],]*", listed):
+        pads |= analog_pads((chip.parent / include).resolve(), seen | {chip})
+    return pads
+
+
+def analog_pad_count(chip: Path | None) -> int:
+    """Pads this chip can hand to an ADC, from either table that may name one.
+
+    `analog_pins:` is the dedicated block. A chip that transcribes its pin
+    table can instead (or as well) record `{ type: adc, peripheral, channel }`
+    in a pad's `functions:` list — that is the list the analog router reads
+    (`ChipDescriptor::analog_pin_table`), so a pad named there is reachable
+    without a duplicate block. Counting both keeps this inventory and the
+    engine's answer to "can this pad reach an ADC?" the same number.
+
+    A board descriptor that is `include: <chip>.yaml` plus board facts
+    inherits the included map, as the loader does; without following it the
+    "next queue" hides every such board.
+    """
+    if chip is None:
+        return 0
+    return len(analog_pads(chip.resolve()))
 
 
 def resolve_profile_keys() -> tuple[dict[str, Path], list[str]]:
@@ -102,7 +118,7 @@ def resolve_profile_keys() -> tuple[dict[str, Path], list[str]]:
     (`configs/systems/stm32-catalog/stm32f103c4.yaml` names
     `stm32-catalog/stm32f103c4`). Registering a bare stem for a nested file as
     well would make `stm32f401cdu6-blackpill` ambiguous: the onboarding tree
-    keeps a file of that name whose chip declares no analog pad at all.
+    keeps a file of that name with its own chip descriptor.
     """
     by_key: dict[str, Path] = {}
     names: list[str] = []
