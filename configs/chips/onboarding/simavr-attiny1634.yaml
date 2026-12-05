@@ -14,9 +14,9 @@ ram:
   base: 256
   size: 1KB
 peripherals:
-  # This bounded smoke claims only GPIOA/GPIOB. Port C, the PUEx pull-up
-  # registers, USART0/1, TWI, SPI, timers, ADC, analog comparator,
-  # touch controller and interrupts remain outside this profile.
+  # This bounded smoke claims GPIOA/GPIOB and the ADC. Port C, the PUEx
+  # pull-up registers, USART0/1, TWI, SPI, timers, analog comparator, touch
+  # controller and interrupts remain outside this profile.
   - id: portb
     type: avr_gpio
     base_address: 0x0001002B
@@ -25,6 +25,15 @@ peripherals:
     type: avr_gpio
     base_address: 0x0001002F
     size: 3
+  # ADC input side: millivolts on ADC0..ADC11, two bytes per channel. The
+  # ADC registers sit at 0x20..0x24 and PINA..PUEA fill 0x1_002F..0x1_0032,
+  # so the window sits at 0x1_0200 like the ATmega1281.
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010200
+    size: 24
+    config:
+      channels: 12
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -33,3 +42,19 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+
+# ADC pads (Atmel-8303H, "Pin Configurations" and Table 19-4): ADC0..ADC4 are
+# PA3..PA7, ADC5..ADC8 are PB0..PB3 and ADC9..ADC11 are PC0..PC2.
+analog_pins:
+  PA3: { peripheral: adc, channel: 0 }
+  PA4: { peripheral: adc, channel: 1 }
+  PA5: { peripheral: adc, channel: 2 }
+  PA6: { peripheral: adc, channel: 3 }
+  PA7: { peripheral: adc, channel: 4 }
+  PB0: { peripheral: adc, channel: 5 }
+  PB1: { peripheral: adc, channel: 6 }
+  PB2: { peripheral: adc, channel: 7 }
+  PB3: { peripheral: adc, channel: 8 }
+  PC0: { peripheral: adc, channel: 9 }
+  PC1: { peripheral: adc, channel: 10 }
+  PC2: { peripheral: adc, channel: 11 }
