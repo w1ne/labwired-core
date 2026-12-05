@@ -34,6 +34,8 @@
 //! The imported simavr ATmega169P profile has the 328P's extended-I/O
 //! registers and ADC0..7 on Port F. The ATtiny1634 has its own register
 //! file at 0x20..0x24 and ADC0..11 on PA3..PA7, PB0..PB3 and PC0..PC2.
+//! The ATmega16M1/64M1 keep the 328P registers with ADC0..10 spread over
+//! ports B, C, D and E.
 
 use crate::common;
 use common::root;
@@ -68,6 +70,8 @@ const SIMAVR_TINY44: &str = "configs/systems/onboarding/simavr-attiny44.yaml";
 const SIMAVR_TINY84: &str = "configs/systems/onboarding/simavr-attiny84.yaml";
 const SIMAVR_MEGA169P: &str = "configs/systems/onboarding/simavr-atmega169p.yaml";
 const SIMAVR_TINY1634: &str = "configs/systems/onboarding/simavr-attiny1634.yaml";
+const SIMAVR_MEGA16M1: &str = "configs/systems/onboarding/simavr-atmega16m1.yaml";
+const SIMAVR_MEGA64M1: &str = "configs/systems/onboarding/simavr-atmega64m1.yaml";
 
 /// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
 struct AdcRegs {
@@ -253,6 +257,29 @@ const TINY1634: Family = Family {
     diode_pad: "PA4",
     regs: TINY1634_ADC,
     refs_vcc: 0x00,
+};
+
+/// ATmega16M1/64M1 (Atmel-8209F Table 22-5 and "Pin Descriptions"): ADC0 =
+/// PE2, ADC1..3 = PD4..PD6, ADC4 = PB7, ADC5 = PB2, ADC6 = PB5, ADC7 = PB6,
+/// ADC8..10 = PC4..PC6. REFS = 01 is AVcc.
+const MEGA_M1: Family = Family {
+    pads: &[
+        ("PB2", 5),
+        ("PB5", 6),
+        ("PB6", 7),
+        ("PB7", 4),
+        ("PC4", 8),
+        ("PC5", 9),
+        ("PC6", 10),
+        ("PD4", 1),
+        ("PD5", 2),
+        ("PD6", 3),
+        ("PE2", 0),
+    ],
+    ntc_pad: "PE2",
+    diode_pad: "PD4",
+    regs: EXTENDED_IO_ADC,
+    refs_vcc: 0x40,
 };
 
 fn signal_path(pad: &str) -> String {
@@ -448,6 +475,8 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_TINY84, "status_led", &TINY_X4),
         (SIMAVR_MEGA169P, "status_led", &MEGA169),
         (SIMAVR_TINY1634, "status_led", &TINY1634),
+        (SIMAVR_MEGA16M1, "status_led", &MEGA_M1),
+        (SIMAVR_MEGA64M1, "status_led", &MEGA_M1),
     ] {
         let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
@@ -559,6 +588,8 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_TINY84,
             SIMAVR_MEGA169P,
             SIMAVR_TINY1634,
+            SIMAVR_MEGA16M1,
+            SIMAVR_MEGA64M1,
         ],
         "every classic AVR profile on the shared converter runs the generic decks"
     );

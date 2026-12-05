@@ -972,6 +972,8 @@ const AVR_BANDGAP_MV: u32 = 1100;
 const AVR_TEMP_SENSOR_25C_MV: u32 = 314;
 /// `adc_convert`'s channel marker for the temperature sensor (mux 0x08).
 const AVR_ADC_TEMP_SENSOR: u8 = 0xFE;
+/// `adc_convert`'s channel marker for the ATmega16M1/64M1 Vcc/4 input.
+const AVR_ADC_VCC_QUARTER: u8 = 0xFD;
 
 pub const VEC_TIMER0_OVF: u32 = 17; // datasheet 1-based; @0x40 = __vector_16
 /// TWI_vect is `_VECTOR(24)` → PC 0x60; pending bit uses vec=25 (`(vec-1)*4`).
@@ -1312,6 +1314,13 @@ impl Avr {
     #[inline]
     fn is_32u4(&self) -> bool {
         self.model == AvrModel::Atmega32u4
+    }
+
+    /// ATmega16M1/64M1: eleven inputs, MUX4:0 with Vcc/4 and a 2.56 V
+    /// reference. The registers sit at the 328P addresses.
+    #[inline]
+    fn is_mega_m1(&self) -> bool {
+        matches!(self.model, AvrModel::Atmega16m1 | AvrModel::Atmega64m1)
     }
 
     /// ATtiny1634: ADC registers at I/O 0x00..0x04 and twelve inputs.
@@ -2585,6 +2594,17 @@ impl Avr {
                 0x0D => None,
                 _ => Some(0xFF),
             }
+        } else if self.is_mega_m1() {
+            // Atmel-8209F Table 22-5: MUX4:0 = 0x00..0x0A are ADC0..10, 0x0C
+            // Vcc/4, 0x11 the 1.1 V bandgap, 0x12 GND. The temperature
+            // sensor (0x0B), ISRC (0x0D) and the AMP0..2 amplifiers
+            // (0x0E..0x10) are not modelled and read 0.
+            match self.admux & 0x1F {
+                m @ 0x00..=0x0A => Some(m),
+                0x0C => Some(AVR_ADC_VCC_QUARTER),
+                0x11 => None,
+                _ => Some(0xFF),
+            }
         } else if self.model == AvrModel::Attiny13 {
             // DS2535 Table 14-4: MUX1:0 = ADC0..3; there is no bandgap or
             // GND channel.
@@ -2623,6 +2643,7 @@ impl Avr {
         let input_mv: u32 = match channel {
             Some(0xFF) => 0,
             Some(AVR_ADC_TEMP_SENSOR) => AVR_TEMP_SENSOR_25C_MV,
+            Some(AVR_ADC_VCC_QUARTER) => AVR_AVCC_MV / 4,
             Some(ch) => {
                 let base = self.model.adc_input_base() + u64::from(ch) * 2;
                 let lo = bus.read_u8(base)?;
@@ -2647,7 +2668,13 @@ impl Avr {
             // taken as Vcc.
             0b10 if self.model.is_tiny_x4() || self.is_tiny1634() => AVR_BANDGAP_MV,
             _ if self.model.is_tiny_x4() || self.is_tiny1634() => AVR_AVCC_MV,
-            0b11 if self.is_mega_x4() || self.is_32u4() || self.model.has_classic_adc() => {
+            // Atmel-8209F Table 22-4: the 16M1/64M1 REFS = 11 is 2.56 V and
+            // 10 is reserved (taken as Vcc).
+            0b11 if self.is_mega_x4()
+                || self.is_32u4()
+                || self.is_mega_m1()
+                || self.model.has_classic_adc() =>
+            {
                 mega_adc::AVR_REF_2V56_MV
             }
             0b10 if self.is_mega_x4() => AVR_BANDGAP_MV,
@@ -4423,6 +4450,27 @@ mod tests {
         assert_eq!(adc_code("atmega169", 0x5F), 0, "GND");
         assert_eq!(adc_code("atmega169", 0xC0), 930, "ADC0 at 1.1 V");
         assert_eq!(adc_code("atmega169", 0x80), 204, "REFS=10 is reserved");
+    }
+
+    /// ATmega16M1/64M1 (Atmel-8209F Tables 22-4/22-5): MUX4:0 = 0x00..0x0A
+    /// are ADC0..10, 0x0C Vcc/4, 0x11 the 1.1 V bandgap, 0x12 GND. With the
+    /// 328P decode, MUX 0x08 read a temperature sensor instead of ADC8 and
+    /// REFS = 11 scaled against 1.1 V instead of 2.56 V.
+    #[test]
+    fn atmega_m1_adc_decodes_eleven_inputs_vcc_quarter_and_2v56() {
+        for chip in ["atmega16m1", "atmega64m1"] {
+            // adc_code drives 1000 mV on ADC0 and 2000 mV on ADC1..7 only.
+            assert_eq!(adc_code(chip, 0x40), 204, "{chip}: ADC0 at AVcc");
+            assert_eq!(adc_code(chip, 0x47), 409, "{chip}: ADC7 at AVcc");
+            assert_eq!(adc_code(chip, 0x48), 0, "{chip}: MUX 0x08 is ADC8");
+            assert_eq!(adc_code(chip, 0x4B), 0, "{chip}: temperature sensor");
+            assert_eq!(adc_code(chip, 0x4C), 256, "{chip}: Vcc/4 at AVcc");
+            assert_eq!(adc_code(chip, 0x51), 225, "{chip}: bandgap at AVcc");
+            assert_eq!(adc_code(chip, 0x52), 0, "{chip}: GND");
+            assert_eq!(adc_code(chip, 0x50), 0, "{chip}: MUX 0x10 is not ADC0");
+            assert_eq!(adc_code(chip, 0xC0), 400, "{chip}: ADC0 at 2.56 V");
+            assert_eq!(adc_code(chip, 0x80), 204, "{chip}: REFS=10 is reserved");
+        }
     }
 
     /// A conversion reads the selected channel's millivolts from the bus-side
