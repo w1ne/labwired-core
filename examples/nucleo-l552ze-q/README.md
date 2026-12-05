@@ -73,6 +73,6 @@ modelled**. The PMSAv8 MPU is enforced (MemManage on denied data accesses and
 fetches). FP state is stacked eagerly, not lazily. Stock Zephyr
 `hello_world`, `synchronization`, `tests/kernel/fpu_sharing/generic` and
 `tests/kernel/mem_protect/protection` and `.../userspace` run from `zephyr-*.yaml` (see `VALIDATION.md`). The L5 non-secure FLASH controller, EXTI,
-ADC1, FDCAN1 and USB are declared stubs. SPI/I2C/timers/DMA/RNG/RTC are
+FDCAN1 and USB are declared stubs; ADC1 is modelled for analog co-simulation. SPI/I2C/timers/DMA/RNG/RTC are
 modelled but unexercised in this L1 slice. See `VALIDATION.md` for the tier
 table.

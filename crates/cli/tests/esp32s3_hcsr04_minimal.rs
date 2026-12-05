@@ -212,4 +212,83 @@ fn generic_hcsr04_inherits_system_and_chip_cpu_hz_without_device_clock() {
     );
     assert_distance_observed(&mismatch_uart, 8);
     assert_distance_observed(&mismatch_uart, 30);
+
+    // 4. Config-error artifact hygiene: re-running with an unsupported S3 clock
+    //    (120 MHz, not an 80 MHz APB multiple) in the same `--output-dir` as a
+    //    prior passing run must exit non-zero and overwrite `result.json` with
+    //    `stop_reason == "config_error"` rather than leaving stale pass output.
+    let reused_out_dir = root.join("target/esp32s3-hcsr04-minimal-mismatch-80mhz");
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(
+            &std::fs::read(reused_out_dir.join("result.json")).expect("prior passing result.json")
+        )
+        .expect("valid prior result.json")["status"],
+        "pass"
+    );
+    let stale_manifest = reused_out_dir.join("run-manifest.json");
+    std::fs::write(&stale_manifest, "{\"results\":{\"status\":\"pass\"}}")
+        .expect("seed stale run-manifest.json");
+    let invalid_sys = tmp_dir.join("system-invalid-120mhz.yaml");
+    let invalid_script = tmp_dir.join("script-invalid-120mhz.yaml");
+    std::fs::write(
+        &invalid_sys,
+        format!(
+            "name: \"esp32s3-hcsr04-invalid-120mhz\"\nchip: \"{}\"\ncpu_hz: 120_000_000\ndebug_uart: \"uart0\"\nexternal_devices:\n  - id: \"sonar\"\n    type: \"hc-sr04\"\n    connection: \"gpio\"\n    config:\n      trig_pin: \"GPIO4\"\n      echo_pin: \"GPIO5\"\n      distance_cm: 25.0\nboard_io: []\n",
+            chip_path.display()
+        ),
+    )
+    .expect("write invalid-clock system manifest");
+    std::fs::write(
+        &invalid_script,
+        format!(
+            "schema_version: \"1.2\"\ninputs:\n  profile: \"arduino-esp32\"\n  firmware: \"{}\"\n  system: \"{}\"\nlimits:\n  max_steps: 17000000\n  max_uart_bytes: 4096\nassertions:\n  - uart_contains: \"SONAR_READY\"\n",
+            fixture.display(),
+            invalid_sys.display()
+        ),
+    )
+    .expect("write invalid-clock script");
+    let invalid_output = Command::new(env!("CARGO_BIN_EXE_labwired"))
+        .current_dir(&root)
+        .env(
+            "LABWIRED_ESP32S3_DROM",
+            root.join("crates/core/roms/esp32s3/esp32s3_drom.bin"),
+        )
+        .env_remove("LABWIRED_ESP32S3_FLASH")
+        .env_remove("LABWIRED_ESP32C3_FLASH")
+        .arg("test")
+        .arg("--script")
+        .arg(&invalid_script)
+        .arg("--output-dir")
+        .arg(&reused_out_dir)
+        .arg("--no-uart-stdout")
+        .output()
+        .expect("run invalid-clock script");
+    assert_eq!(
+        invalid_output.status.code(),
+        Some(2),
+        "unsupported 120 MHz S3 clock must exit with CONFIG_ERROR (2)"
+    );
+    let overwritten_result: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(reused_out_dir.join("result.json")).expect("overwritten result.json"),
+    )
+    .expect("valid overwritten result.json");
+    assert_eq!(
+        overwritten_result["status"], "error",
+        "{overwritten_result}"
+    );
+    assert_eq!(
+        overwritten_result["stop_reason"], "config_error",
+        "{overwritten_result}"
+    );
+    let message = overwritten_result["message"]
+        .as_str()
+        .expect("config_error message string");
+    assert!(
+        message.contains("cpu_hz") && message.contains("120000000"),
+        "expected ESP32-S3 120 MHz clock validation message, got: {message}"
+    );
+    assert!(
+        !stale_manifest.exists(),
+        "stale passing run-manifest.json must be removed on config_error"
+    );
 }
