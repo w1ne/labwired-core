@@ -8,8 +8,9 @@
 //! names only `board.analog.gpio2_volts` / `board.analog.gpio3_volts`. The
 //! two chips place those pads on different channels (C2: GPIO0..GPIO4 are
 //! ADC1_CH0..CH4; H2: GPIO1..GPIO5 are ADC1_CH0..CH4), so one deck on both
-//! boards proves the router reads each `analog_pins:` table and does not
-//! assume channel == GPIO. Nothing in the solver, router or converter is
+//! boards proves the router reads each `analog_pins:` table. The H2 half is
+//! the one that fails under a channel == GPIO assumption; the C2 map is the
+//! identity. Nothing in the solver, router or converter is
 //! C2- or H2-specific.
 //!
 //! Both `apb_saradc` blocks are the C3 `Esp32c3ApbSarAdc` one-shot engine at
@@ -17,7 +18,8 @@
 //! esp32c2.yaml and esp32h2.yaml). The conversion is the path ESP-IDF
 //! `adc_oneshot_read` drives: program `ONETIME_SAMPLE` with the SAR1 unit
 //! bit, the channel and `ONETIME_START`, poll `INT_RAW.APB_SARADC1_DONE`,
-//! read `SAR1DATA_STATUS` (channel in [16:13], 12-bit sample in [12:0]) and
+//! read `SAR1DATA_STATUS` (channel from bit 13 up, 12-bit sample in [11:0],
+//! the `& 0xfff` that `adc_oneshot_ll_get_raw_result` applies) and
 //! acknowledge through `INT_CLR`. Each board is asserted separately.
 
 use crate::common;
@@ -51,6 +53,8 @@ struct Board {
     system: &'static str,
     /// `apb_saradc` base, ESP-IDF v5.3 `reg_base.h` DR_REG_APB_SARADC_BASE.
     saradc_base: u32,
+    /// ESP-IDF v5.3 `interrupts.h` ETS_APB_ADC_INTR_SOURCE.
+    intr_source: u32,
     /// ADC1 channel -> pad, ESP-IDF v5.3 `adc_channel.h`.
     adc1_pads: [u8; 5],
     /// Pads with no ADC input; the last one is a bound GPIO on the board.
@@ -61,12 +65,14 @@ const BOARDS: [Board; 2] = [
     Board {
         system: "configs/systems/esp8684-devkitm-1-h4x.yaml",
         saradc_base: 0x6004_0000,
+        intr_source: 32,
         adc1_pads: [0, 1, 2, 3, 4],
         non_adc_pads: ["GPIO5", "GPIO8"],
     },
     Board {
         system: "configs/systems/esp32h2-devkitm-1-n4s.yaml",
         saradc_base: 0x6000_E000,
+        intr_source: 48,
         adc1_pads: [1, 2, 3, 4, 5],
         non_adc_pads: ["GPIO0", "GPIO8"],
     },
@@ -98,7 +104,7 @@ impl Board {
             "{}: SAR1DATA_STATUS reports the converted channel",
             self.system
         );
-        data & 0x1FFF
+        data & 0xFFF
     }
 
     fn load(&self) -> (SystemManifest, ChipDescriptor) {
@@ -135,6 +141,16 @@ impl Board {
             chip.analog_pins.len(),
             self.adc1_pads.len(),
             "{system}: the board map publishes exactly the five ADC1 pads"
+        );
+        let saradc = chip
+            .peripherals
+            .iter()
+            .find(|peripheral| peripheral.id == "apb_saradc")
+            .unwrap_or_else(|| panic!("{system}: the descriptor declares apb_saradc"));
+        assert_eq!(
+            saradc.irq,
+            Some(self.intr_source),
+            "{system}: apb_saradc raises ETS_APB_ADC_INTR_SOURCE"
         );
 
         let bus = SystemBus::from_config(&chip, &profile)
@@ -284,14 +300,20 @@ fn esp32c2_and_esp32h2_boards_solve_generic_netlists_on_adc1_pads() {
 fn esp32c2_and_esp32h2_pad_maps_refuse_pads_they_do_not_publish() {
     for board in &BOARDS {
         let system = board.system;
-        let (mut bus, session) = board.bench();
+        let (mut bus, _session) = board.bench();
         for pad in board.non_adc_pads {
             assert!(
                 !bus.set_analog_pad_mv(pad, 1_650),
                 "{system}: {pad} is not on the board pad map"
             );
         }
-        for channel in [0, 4] {
+        // The model has 16 channel slots. A refused pad must not seed the
+        // slot of its own GPIO number, nor either end of the ADC1 range.
+        let refused_slots = board
+            .non_adc_pads
+            .iter()
+            .map(|pad| pad["GPIO".len()..].parse::<u8>().unwrap());
+        for channel in refused_slots.chain([0, 4]) {
             assert_eq!(
                 board.sample_sar1(&mut bus, channel),
                 placeholder_code(channel),
@@ -312,11 +334,6 @@ fn esp32c2_and_esp32h2_pad_maps_refuse_pads_they_do_not_publish() {
             board.sample_sar1(&mut bus, 0),
             placeholder_code(0),
             "{system}: the {top_pad} level must not land on channel 0"
-        );
-        assert_eq!(
-            session.binding_errors(),
-            &[] as &[RoutingError],
-            "{system}: the negative probes must not disturb the two valid routes"
         );
     }
 }

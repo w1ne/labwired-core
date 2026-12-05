@@ -55,10 +55,14 @@ void loop() {}
 
 - Modeled for this profile: RISC-V fast-boot ELF loading, UART0 FIFO/console,
   UART0 clock gating, the common GPIO data/enable register head, and a
-  single-pixel WS2812 observer on GPIO8.
+  single-pixel WS2812 observer on GPIO8. The SAR ADC one-shot path converts
+  a solved analog net on GPIO1..GPIO5 (ADC1_CH0..CH4); the proof is
+  `crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs`, not this
+  smoke.
 - Not modeled: mask-ROM/bootloader startup, USB-to-UART bridge, IO_MUX pad
   electrical routing, RMT, button/strap behavior, GPIO interrupts, Bluetooth
-  LE, IEEE 802.15.4, Thread, Zigbee, USB, and the remaining H2 peripherals.
+  LE, IEEE 802.15.4, Thread, Zigbee, USB, ADC DMA/continuous mode and calibration, and the
+  remaining H2 peripherals.
 - This is simulator evidence, not a live-silicon differential.
 
 Vendor availability evidence: [`evidence/vendor-status.md`](evidence/vendor-status.md).

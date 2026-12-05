@@ -997,7 +997,7 @@ fn every_shipped_descriptor_is_ratcheted() {
         "ch32v003f4u6",
         "ch32v003a4m6",
         "ch32v003j4m6",
-        // ESP32-H2/C5/P4/S2 UART0-only board profiles; C61 also checks the
+        // ESP32-H2/C5/P4/S2 narrow UART0 board profiles; C61 also checks the
         // GPIO4 output-register head, and the H2 converts the generic
         // NTC/diode decks through APB_SARADC ADC1 (GPIO1..GPIO5). Each has a
         // descriptor, system manifest and committed board smoke, but no

@@ -17,7 +17,7 @@
 # esp-hal 1.2 (examples/esp32c2/esp-hal). It reuses the ESP32-C3 peripheral
 # engines only where the esp-idf v5.3 register headers are offset-identical
 # between C2 and C3 (uart_reg.h, gpio_reg.h, systimer_reg.h,
-# timer_group_reg.h). The vendored mask ROM is mapped and its `.data` unpack
+# timer_group_reg.h, apb_saradc_reg.h). The vendored mask ROM is mapped and its `.data` unpack
 # is replayed at fast boot (crates/core/src/boot/esp32c2_rom.rs); the ROM
 # boot itself is not run. SYSTEM, RTC_CNTL, EFUSE, interrupt matrix, cache
 # and MSPI blocks are declarative register files from the C2 SVD (store and
@@ -55,7 +55,10 @@ pins:
 # Pad -> ADC input map for co-simulation routes (`board.analog.<pad>_volts`).
 # The C2 has one SAR ADC unit: ADC1_CH0..CH4 are GPIO0..GPIO4.
 # Source: esp-idf v5.3 components/soc/esp32c2/include/soc/adc_channel.h
-# (ADC1_CHANNEL_0_GPIO_NUM 0 .. ADC1_CHANNEL_4_GPIO_NUM 4).
+# (ADC1_CHANNEL_0_GPIO_NUM 0 .. ADC1_CHANNEL_4_GPIO_NUM 4) and soc_caps.h
+# (SOC_ADC_PERIPH_NUM 1, SOC_ADC_MAX_CHANNEL_NUM 5). adc_channel.h still
+# defines ADC2_CHANNEL_0_GPIO_NUM 5; soc_caps.h declares no second unit, so
+# GPIO5 is not published.
 analog_pins:
   GPIO0: { peripheral: "apb_saradc", channel: 0 }
   GPIO1: { peripheral: "apb_saradc", channel: 1 }
@@ -147,12 +150,14 @@ peripherals:
   # ONETIME_START [29], ONETIME_CHANNEL [28:25]), SARADC1_DATA_STATUS@0x2C
   # (DATA [16:0]), INT_RAW@0x44 (SARADC1_DONE [31]), INT_CLR@0x4C.
   # reg_base.h DR_REG_APB_SARADC_BASE = 0x60040000; interrupts.h
-  # ETS_APB_ADC_INTR_SOURCE = 35. Register reset seeds are the C3 capture.
+  # ETS_APB_ADC_INTR_SOURCE = 32 (APB_ADC_INT_MAP at +0x80 in
+  # ../peripherals/esp32c2/interrupt_core0.yaml). Register reset seeds are
+  # the C3 capture.
   # No clock gate, as on the C3: SYSTEM.PERIP_CLK_EN0.APB_SARADC_CLK_EN
   # (bit 28) is stored by the declarative SYSTEM file and not enforced.
   - id: "apb_saradc"
     type: "esp32c3_apb_saradc"
-    irq: 35
+    irq: 32
     base_address: 0x60040000
     size: "4KB"
     config:

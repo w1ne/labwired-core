@@ -41,7 +41,7 @@ memory_regions:
 # The DevKitM-1-N4S exposes UART0 on GPIO24 (TX) and GPIO23 (RX). GPIO8 is
 # the addressable RGB LED data pin; GPIO9 is BOOT. Their pin identities are
 # recorded, while the WS2812 protocol and button/strap behavior remain outside
-# this UART-only board profile.
+# this board profile.
 pins:
   GPIO8: { gpio: "gpio", bit: 8 }
   GPIO9: { gpio: "gpio", bit: 9 }
