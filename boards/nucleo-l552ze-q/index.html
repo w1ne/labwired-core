@@ -4975,7 +4975,8 @@ fetches (MemManage DACCVIOL/IACCVIOL), but MAIR memory types, faults on
 exception stacking (MSTKERR/MUNSTKERR) and lazy FP preservation (MLSPERR)
 are not (<a href="../../isa_coverage/">ISA coverage</a>). FP state is stacked
 eagerly, not lazily (<code>FPCCR.LSPACT</code> reads 0). The L5 non-secure FLASH controller,
-EXTI, ADC, FDCAN and USB are declared stubs.</p>
+EXTI, FDCAN and USB are declared stubs. ADC1 converts regular
+software-triggered channels only (no calibration, injected group or ADC2).</p>
 </div>
 <div class="admonition tip">
 <p class="admonition-title">Live status</p>
@@ -5120,7 +5121,12 @@ EXTI, ADC, FDCAN and USB are declared stubs.</p>
 <td>modelled — <code>IDCODE 0x2001_6472</code> (DEV_ID 0x472, rev Z)</td>
 </tr>
 <tr>
-<td>FLASH controller, EXTI, ADC1, FDCAN1, USB</td>
+<td>ADC1</td>
+<td><code>0x4202_8000</code></td>
+<td>modelled — generic <code>adc</code>, <code>stm32l4</code> profile; 14 Q-package pads in <code>analog_pins:</code> (co-simulation <code>board.analog.&lt;pad&gt;_volts</code>)</td>
+</tr>
+<tr>
+<td>FLASH controller, EXTI, FDCAN1, USB</td>
 <td>see descriptor</td>
 <td><code>type: stub</code> — zeros (so <code>FLASH_ACR.LATENCY</code> does not read back)</td>
 </tr>
