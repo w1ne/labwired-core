@@ -421,13 +421,40 @@ impl NgspiceInputLatch {
     }
 }
 
-/// Voltage routes are already expressed in volts by the manifest contract.
-/// Boolean and unitless routes are deliberately not presented as scope volts.
+/// Voltage and current routes expressed in volts or amps by the manifest
+/// contract. Boolean and untyped routes are deliberately not presented as
+/// dimensioned scope channels.
 pub struct NgspiceTrace {
     names: Vec<String>,
+    current_names: Vec<String>,
     handle: Option<AnalogTraceHandle>,
     base: usize,
     steps: u64,
+}
+
+fn is_voltage_route(path: &str) -> bool {
+    matches!(
+        SignalPath::parse(path),
+        Some(
+            SignalPath::AnalogPad { .. }
+                | SignalPath::AdcChannel { .. }
+                | SignalPath::SupplyRail { .. }
+        )
+    )
+}
+
+fn trace_list(config: &CosimModelConfig, key: &str) -> Vec<String> {
+    let mut names: Vec<String> = config
+        .config
+        .get(key)
+        .and_then(Yaml::as_sequence)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_owned))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 impl NgspiceTrace {
@@ -435,26 +462,17 @@ impl NgspiceTrace {
         let mut names: Vec<_> = config
             .outputs
             .iter()
-            .filter_map(|(name, path)| match SignalPath::parse(path) {
-                Some(
-                    SignalPath::AnalogPad { .. }
-                    | SignalPath::AdcChannel { .. }
-                    | SignalPath::SupplyRail { .. },
-                ) => Some(name.clone()),
-                _ => None,
-            })
+            .filter(|(_, path)| is_voltage_route(path))
+            .map(|(name, _)| name.clone())
             .collect();
-        if let Some(extra) = config
-            .config
-            .get("trace_volts")
-            .and_then(|v| v.as_sequence())
-        {
-            names.extend(extra.iter().filter_map(|v| v.as_str().map(str::to_owned)));
-        }
+        names.extend(trace_list(config, "trace_volts"));
+        let current_names = trace_list(config, "trace_amps");
+        names.extend(current_names.iter().cloned());
         names.sort();
         names.dedup();
         Self {
             names,
+            current_names,
             handle: None,
             base: 0,
             steps: 0,
@@ -465,7 +483,14 @@ impl NgspiceTrace {
         let channels: Vec<_> = self
             .names
             .iter()
-            .map(|name| AnalogChannel::volts(format!("{prefix}{name}")))
+            .map(|name| {
+                let label = format!("{prefix}{name}");
+                if self.current_names.contains(name) {
+                    AnalogChannel::amps(label)
+                } else {
+                    AnalogChannel::volts(label)
+                }
+            })
             .collect();
         let mut trace = handle
             .lock()
@@ -488,7 +513,7 @@ impl NgspiceTrace {
                 }
                 _ => {
                     return Err(format!(
-                        "ngspice voltage output {name} must be a finite number"
+                        "ngspice analog output {name} must be a finite number"
                     ))
                 }
             }
@@ -571,113 +596,8 @@ impl NgspiceModelSpec {
             .map_err(|err| fail(format!("netlist '{}': {err}", netlist_path.display())))?;
         check_netlist(&netlist).map_err(fail)?;
 
-        let no_sources = serde_yaml::Mapping::new();
-        let input_sources = mapping(config, "input_sources")?.unwrap_or(&no_sources);
-        let mut inputs = BTreeMap::new();
-        for (name, route) in &config.inputs {
-            let entry = input_sources
-                .get(name.as_str())
-                .and_then(Yaml::as_mapping)
-                .ok_or_else(|| fail(format!("config.input_sources.{name} is required")))?;
-            let (scale, offset) = scale_offset(entry).ok_or_else(|| {
-                fail(format!(
-                    "config.input_sources.{name} scale and offset must be finite numbers"
-                ))
-            })?;
-            let element = entry
-                .get("element")
-                .and_then(Yaml::as_str)
-                .filter(|element| valid_element(element))
-                .ok_or_else(|| fail(format!("config.input_sources.{name}.element is invalid")))?;
-            let logic = route.starts_with("board.gpio");
-            let default_value = match entry.get("default_value") {
-                None => None,
-                Some(Yaml::Bool(level)) if logic => Some(CosimSignalValue::Bool(*level)),
-                Some(value) if !logic && value.as_f64().is_some_and(f64::is_finite) => {
-                    Some(CosimSignalValue::F64(value.as_f64().unwrap()))
-                }
-                Some(_) => {
-                    return Err(fail(format!(
-                    "config.input_sources.{name}.default_value must match its routed signal type"
-                )))
-                }
-            };
-            inputs.insert(
-                name.clone(),
-                NgspiceInputSource {
-                    element: element.to_string(),
-                    scale,
-                    offset,
-                    default_value,
-                    logic,
-                },
-            );
-        }
-        if let Some(extra) = input_sources
-            .keys()
-            .filter_map(Yaml::as_str)
-            .find(|key| !config.inputs.contains_key(*key))
-        {
-            return Err(fail(format!(
-                "config.input_sources.{extra} has no matching declared route"
-            )));
-        }
-
-        let output_names = expected_outputs_checked(config).map_err(fail)?;
-        let output_nodes = mapping(config, "output_nodes")?
-            .ok_or_else(|| fail("config.output_nodes must be a mapping".into()))?;
-        let mut outputs = BTreeMap::new();
-        for name in &output_names {
-            let entry = output_nodes
-                .get(name.as_str())
-                .and_then(Yaml::as_mapping)
-                .ok_or_else(|| fail(format!("config.output_nodes.{name} is required")))?;
-            let (scale, offset) = scale_offset(entry).ok_or_else(|| {
-                fail(format!(
-                    "config.output_nodes.{name} scale and offset must be finite numbers"
-                ))
-            })?;
-            let node = entry
-                .get("node")
-                .and_then(Yaml::as_str)
-                .filter(|node| valid_node(node))
-                .ok_or_else(|| fail(format!("config.output_nodes.{name}.node is invalid")))?;
-            let threshold = match entry.get("threshold") {
-                None => None,
-                Some(value) => Some(value.as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
-                    fail(format!(
-                        "config.output_nodes.{name}.threshold must be a finite number"
-                    ))
-                })?),
-            };
-            let gpio_in = config
-                .outputs
-                .get(name)
-                .is_some_and(|route| route.starts_with("board.gpio_in."));
-            if gpio_in && threshold.is_none() {
-                return Err(fail(format!(
-                    "config.output_nodes.{name}.threshold is required for a board.gpio_in route"
-                )));
-            }
-            outputs.insert(
-                name.clone(),
-                NgspiceOutputNode {
-                    node: node.to_string(),
-                    scale,
-                    offset,
-                    threshold,
-                },
-            );
-        }
-        if let Some(extra) = output_nodes
-            .keys()
-            .filter_map(Yaml::as_str)
-            .find(|key| !output_names.iter().any(|name| name == key))
-        {
-            return Err(fail(format!(
-                "config.output_nodes.{extra} has no matching declared route"
-            )));
-        }
+        let inputs = validate_input_sources(config)?;
+        let outputs = validate_output_nodes(config)?;
         Ok(Self {
             model_id: id.clone(),
             netlist_path,
@@ -779,19 +699,216 @@ fn mapping<'a>(
     }
 }
 
-fn expected_outputs_checked(config: &CosimModelConfig) -> Result<Vec<String>, String> {
-    if let Some(value) = config.config.get("trace_volts") {
-        let list = value
-            .as_sequence()
-            .ok_or("config.trace_volts must be a list of output names")?;
-        if list
-            .iter()
-            .any(|entry| entry.as_str().is_none_or(|name| name.trim().is_empty()))
-        {
-            return Err("config.trace_volts must be a list of output names".into());
+pub fn expected_outputs_checked(config: &CosimModelConfig) -> Result<Vec<String>, String> {
+    for key in ["trace_volts", "trace_amps"] {
+        if let Some(value) = config.config.get(key) {
+            let list = value
+                .as_sequence()
+                .ok_or_else(|| format!("config.{key} must be a list of output names"))?;
+            if list
+                .iter()
+                .any(|entry| entry.as_str().is_none_or(|name| name.trim().is_empty()))
+            {
+                return Err(format!("config.{key} must be a list of output names"));
+            }
+        }
+    }
+    let trace_volts = trace_list(config, "trace_volts");
+    let trace_amps = trace_list(config, "trace_amps");
+    for name in &trace_amps {
+        let voltage_route = config
+            .outputs
+            .get(name)
+            .is_some_and(|path| is_voltage_route(path));
+        if voltage_route || trace_volts.contains(name) {
+            return Err(format!(
+                "ngspice output '{name}' cannot be both volts and amps"
+            ));
         }
     }
     Ok(expected_outputs(config))
+}
+
+/// Validate `config.input_sources` against routed inputs. Shared by native
+/// `NgspiceModelSpec` and browser WASM validation.
+pub fn validate_input_sources(
+    config: &CosimModelConfig,
+) -> Result<BTreeMap<String, NgspiceInputSource>, String> {
+    let id = &config.id;
+    let fail = |message: String| format!("ngspice model '{id}' {message}");
+    let no_sources = serde_yaml::Mapping::new();
+    let input_sources = mapping(config, "input_sources")?.unwrap_or(&no_sources);
+    let mut inputs = BTreeMap::new();
+    for (name, route) in &config.inputs {
+        let entry = input_sources
+            .get(name.as_str())
+            .and_then(Yaml::as_mapping)
+            .ok_or_else(|| fail(format!("config.input_sources.{name} is required")))?;
+        let (scale, offset) = scale_offset(entry).ok_or_else(|| {
+            fail(format!(
+                "config.input_sources.{name} scale and offset must be finite numbers"
+            ))
+        })?;
+        let element = entry
+            .get("element")
+            .and_then(Yaml::as_str)
+            .filter(|element| valid_element(element))
+            .ok_or_else(|| fail(format!("config.input_sources.{name}.element is invalid")))?;
+        let logic = route.starts_with("board.gpio");
+        let default_value = match entry.get("default_value") {
+            None => None,
+            Some(Yaml::Bool(level)) if logic => Some(CosimSignalValue::Bool(*level)),
+            Some(value) if !logic && value.as_f64().is_some_and(f64::is_finite) => {
+                Some(CosimSignalValue::F64(value.as_f64().unwrap()))
+            }
+            Some(_) => {
+                return Err(fail(format!(
+                    "config.input_sources.{name}.default_value must match its routed signal type"
+                )))
+            }
+        };
+        inputs.insert(
+            name.clone(),
+            NgspiceInputSource {
+                element: element.to_string(),
+                scale,
+                offset,
+                default_value,
+                logic,
+            },
+        );
+    }
+    if let Some(extra) = input_sources
+        .keys()
+        .filter_map(Yaml::as_str)
+        .find(|key| !config.inputs.contains_key(*key))
+    {
+        return Err(fail(format!(
+            "config.input_sources.{extra} has no matching declared route"
+        )));
+    }
+    Ok(inputs)
+}
+
+/// Validate `config.output_nodes` against routed outputs, `trace_volts` and
+/// `trace_amps`. Shared by the native host and browser WASM validation so both
+/// accept and refuse the same branch-vector and unit contracts.
+pub fn validate_output_nodes(
+    config: &CosimModelConfig,
+) -> Result<BTreeMap<String, NgspiceOutputNode>, String> {
+    let id = &config.id;
+    let fail = |message: String| format!("ngspice model '{id}' {message}");
+    let output_names = expected_outputs_checked(config).map_err(fail)?;
+    let trace_volts = trace_list(config, "trace_volts");
+    let trace_amps = trace_list(config, "trace_amps");
+    let output_nodes = mapping(config, "output_nodes")?
+        .ok_or_else(|| fail("config.output_nodes must be a mapping".into()))?;
+    let mut outputs = BTreeMap::new();
+    for name in &output_names {
+        let entry = output_nodes
+            .get(name.as_str())
+            .and_then(Yaml::as_mapping)
+            .ok_or_else(|| fail(format!("config.output_nodes.{name} is required")))?;
+        let (scale, offset) = scale_offset(entry).ok_or_else(|| {
+            fail(format!(
+                "config.output_nodes.{name} scale and offset must be finite numbers"
+            ))
+        })?;
+        let node = entry
+            .get("node")
+            .and_then(Yaml::as_str)
+            .filter(|node| valid_node(node))
+            .ok_or_else(|| fail(format!("config.output_nodes.{name}.node is invalid")))?;
+        let threshold = match entry.get("threshold") {
+            None => None,
+            Some(value) => Some(value.as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                fail(format!(
+                    "config.output_nodes.{name}.threshold must be a finite number"
+                ))
+            })?),
+        };
+        let is_current = trace_amps.contains(name);
+        let is_volts_trace = trace_volts.contains(name);
+        let is_volts_route = config
+            .outputs
+            .get(name)
+            .is_some_and(|path| is_voltage_route(path));
+        if is_current && (!node.ends_with("#branch") || threshold.is_some()) {
+            return Err(fail(format!(
+                "config.output_nodes.{name}: current traces require a branch vector without threshold"
+            )));
+        }
+        if (is_volts_trace || is_volts_route) && node.ends_with("#branch") {
+            return Err(fail(format!(
+                "config.output_nodes.{name}: voltage outputs cannot read a branch vector"
+            )));
+        }
+        if is_volts_trace && threshold.is_some() {
+            return Err(fail(format!(
+                "config.trace_volts.{name} is a voltage trace and cannot declare a threshold"
+            )));
+        }
+        if is_volts_route && threshold.is_some() {
+            return Err(fail(format!(
+                "config.output_nodes.{name}: voltage outputs cannot declare a threshold"
+            )));
+        }
+        let gpio_in = config
+            .outputs
+            .get(name)
+            .is_some_and(|route| route.starts_with("board.gpio_in."));
+        if gpio_in && threshold.is_none() {
+            return Err(fail(format!(
+                "config.output_nodes.{name}.threshold is required for a board.gpio_in route"
+            )));
+        }
+        outputs.insert(
+            name.clone(),
+            NgspiceOutputNode {
+                node: node.to_string(),
+                scale,
+                offset,
+                threshold,
+            },
+        );
+    }
+    if let Some(extra) = output_nodes
+        .keys()
+        .filter_map(Yaml::as_str)
+        .find(|key| !output_names.iter().any(|name| name == key))
+    {
+        return Err(fail(format!(
+            "config.output_nodes.{extra} has no matching declared route"
+        )));
+    }
+    Ok(outputs)
+}
+
+/// Validate the `trace_volts` / `trace_amps`, `input_sources` and `output_nodes`
+/// contract for a browser WASM `adapter: ngspice` model. Enforces identical
+/// rules to [`NgspiceModelSpec::from_config`] whenever `output_nodes`,
+/// `input_sources`, or `trace_amps` is declared, while still allowing minimal
+/// mock callback tests that omit netlist mappings.
+pub fn validate_browser_config(config: &CosimModelConfig) -> Result<Vec<String>, String> {
+    let id = &config.id;
+    let output_names =
+        expected_outputs_checked(config).map_err(|err| format!("ngspice model '{id}' {err}"))?;
+    if config.config.contains_key("input_sources") {
+        validate_input_sources(config)?;
+    }
+    let trace_amps = trace_list(config, "trace_amps");
+    if config.config.contains_key("output_nodes") || !trace_amps.is_empty() {
+        validate_output_nodes(config)?;
+        return Ok(output_names);
+    }
+    for name in trace_list(config, "trace_volts") {
+        if !config.outputs.contains_key(&name) {
+            return Err(format!(
+                "co-sim model {id} config.trace_volts references unknown output {name}"
+            ));
+        }
+    }
+    Ok(output_names)
 }
 
 fn scale_offset(entry: &serde_yaml::Mapping) -> Option<(f64, f64)> {
@@ -807,6 +924,9 @@ fn valid_element(name: &str) -> bool {
 }
 
 fn valid_node(name: &str) -> bool {
+    if let Some(element) = name.strip_suffix("#branch") {
+        return name.len() <= 64 && valid_element(element);
+    }
     (1..=64).contains(&name.len())
         && name
             .chars()
