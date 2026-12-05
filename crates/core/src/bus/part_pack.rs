@@ -151,9 +151,12 @@ fn validate_runtime_descriptor_with_packs(
         "uart_transceiver" => {
             crate::peripherals::components::declarative_transceiver::validate_descriptor(pack)
         }
+        "i2s_device" => {
+            crate::peripherals::components::declarative_i2s::validate_descriptor(pack).map(|_| ())
+        }
         primitive => anyhow::bail!(
             "part pack '{}' names unsupported primitive '{}'. Supported primitives are \
-             i2c_device, spi_device, analog_source, analog_resistance, display, \
+             i2c_device, i2s_device, spi_device, analog_source, analog_resistance, display, \
              gpio_device, onewire_device, uart_device, uart_transceiver, part_group, stepper, \
              h_bridge, pwm_servo",
             pack.r#type,
@@ -175,6 +178,13 @@ fn validate_runtime_descriptor_with_packs(
 pub(crate) fn kit_for(pack: &DeviceDescriptor) -> Result<Option<Box<dyn PeripheralKit>>> {
     let transport = match pack.behavior.primitive.as_str() {
         "i2c_device" => Transport::I2c,
+        "i2s_device" => {
+            return Ok(Some(Box::new(
+                crate::peripherals::components::declarative_i2s::DeclarativeI2sKit::from_descriptor(
+                    pack.clone(),
+                )?,
+            )))
+        }
         "spi_device" => Transport::Spi,
         "analog_source" => Transport::Analog,
         "part_group" => {
