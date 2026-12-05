@@ -73,6 +73,7 @@ mod cosim_samd21_family_analog;
 mod cosim_samd51_boards_analog;
 mod cosim_stm32f1f4_catalog_analog;
 mod cosim_stm32f4_family_analog;
+mod cosim_stm32f7_discovery_analog;
 mod cosim_stm32g0b1_analog;
 mod cosim_stm32h7_analog;
 mod cosim_stm32h7_u5_boards_analog;
