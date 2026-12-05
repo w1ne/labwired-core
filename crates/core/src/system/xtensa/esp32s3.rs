@@ -32,19 +32,22 @@ use std::sync::{Arc, Mutex};
 /// S3's simulated wall clock ran exactly three times too fast.
 pub const ESP32S3_CPU_CLOCK_HZ: u32 = 240_000_000;
 
-/// Minimum supported CPU clock for the ESP32-S3 model, in Hz.
+/// APB clock of the ESP32-S3 model, in Hz.
 ///
-/// Matches the S3 SYSTIMER's 16 MHz counter rate: below this frequency
-/// `Systimer::tick_ratio` clamps to 1 tick per CPU cycle, which would split
-/// SYSTIMER time from `bus.cpu_hz`.
-pub const ESP32S3_MIN_CPU_CLOCK_HZ: u32 = 16_000_000;
+/// Matches `timer_group::APB_CLOCK_HZ` (80 MHz). Both TIMG0/TIMG1
+/// (`cpu_clock_hz / 80 MHz` integer ratio) and SYSTIMER (16 MHz counter,
+/// an exact divisor of 80 MHz) stay in exact lockstep with `bus.cpu_hz`
+/// when `cpu_clock_hz` is a positive multiple of 80 MHz (80 / 160 / 240 MHz
+/// on real ESP32-S3 silicon).
+pub const ESP32S3_APB_CLOCK_HZ: u32 = 80_000_000;
 
-/// Validate a CPU clock override for ESP32-S3 (`16 MHz ..= u32::MAX`).
+/// Validate a CPU clock override for ESP32-S3 (positive multiple of 80 MHz,
+/// `<= u32::MAX`) so SYSTIMER, TIMG0/TIMG1, and `bus.cpu_hz` stay aligned.
 pub fn validate_esp32s3_cpu_hz(hz: u64) -> anyhow::Result<u32> {
-    if hz < u64::from(ESP32S3_MIN_CPU_CLOCK_HZ) || hz > u64::from(u32::MAX) {
+    let apb = u64::from(ESP32S3_APB_CLOCK_HZ);
+    if hz < apb || hz > u64::from(u32::MAX) || hz % apb != 0 {
         anyhow::bail!(
-            "unsupported ESP32-S3 cpu_hz {hz} Hz: must be in {}..={} Hz so SYSTIMER and bus clocks stay aligned",
-            ESP32S3_MIN_CPU_CLOCK_HZ,
+            "unsupported ESP32-S3 cpu_hz {hz} Hz: must be a positive multiple of {apb} Hz (<= {} Hz) so SYSTIMER, TIMG0/TIMG1, and bus clocks stay aligned",
             u32::MAX
         );
     }
@@ -130,10 +133,7 @@ impl Esp32s3Opts {
     /// (see `ChipDescriptor::cpu_hz`); that is not a clock, so it falls back to
     /// [`ESP32S3_CPU_CLOCK_HZ`] rather than dividing by zero downstream.
     pub fn for_chip(chip: &labwired_config::ChipDescriptor) -> Self {
-        let cpu_clock_hz = u32::try_from(chip.cpu_hz)
-            .ok()
-            .filter(|hz| *hz > 0)
-            .unwrap_or(ESP32S3_CPU_CLOCK_HZ);
+        let cpu_clock_hz = validate_esp32s3_cpu_hz(chip.cpu_hz).unwrap_or(ESP32S3_CPU_CLOCK_HZ);
         Self {
             cpu_clock_hz,
             ..Self::default()
@@ -141,13 +141,13 @@ impl Esp32s3Opts {
     }
 
     /// Apply a system manifest's `cpu_hz:` override, when within the supported
-    /// ESP32-S3 range (`ESP32S3_MIN_CPU_CLOCK_HZ..=u32::MAX`).
+    /// ESP32-S3 range (positive multiple of [`ESP32S3_APB_CLOCK_HZ`], `<= u32::MAX`).
     ///
     /// Mirrors [`crate::bus::SystemBus::from_config`], where `manifest.cpu_hz`
-    /// beats `chip.cpu_hz`, so the SYSTIMER divider and `bus.cpu_hz` stay in
-    /// lockstep on boards that run slower than the chip's nominal rating.
-    /// Out-of-range manifest values are left unapplied here and rejected
-    /// fail-closed by [`crate::system::xtensa::attach_esp32_external_devices`].
+    /// beats `chip.cpu_hz`, so the SYSTIMER, TIMG0/TIMG1, and `bus.cpu_hz`
+    /// stay in lockstep on boards that run slower than the chip's nominal
+    /// rating. Out-of-range or non-multiple values are left unapplied here and
+    /// rejected fail-closed by [`crate::system::xtensa::attach_esp32_external_devices`].
     pub fn with_manifest_cpu_hz(mut self, manifest: &labwired_config::SystemManifest) -> Self {
         if let Some(hz) = manifest
             .cpu_hz
@@ -158,13 +158,9 @@ impl Esp32s3Opts {
         self
     }
 
-    /// Resolved non-zero core clock used for both `bus.cpu_hz` and SYSTIMER.
+    /// Resolved valid core clock used for `bus.cpu_hz`, SYSTIMER, and TIMG0/TIMG1.
     pub fn resolved_cpu_clock_hz(&self) -> u32 {
-        if self.cpu_clock_hz >= ESP32S3_MIN_CPU_CLOCK_HZ {
-            self.cpu_clock_hz
-        } else {
-            ESP32S3_CPU_CLOCK_HZ
-        }
+        validate_esp32s3_cpu_hz(u64::from(self.cpu_clock_hz)).unwrap_or(ESP32S3_CPU_CLOCK_HZ)
     }
 
     /// Defaults with the core clock resolved from `manifest.cpu_hz` →

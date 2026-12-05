@@ -566,7 +566,7 @@ fn esp32s3_timer_groups_follow_manifest_cpu_hz() {
     let chip = ChipDescriptor::from_file(configs_dir().join("chips").join("esp32s3.yaml"))
         .expect("read esp32s3 chip descriptor");
 
-    let count_after_60_cycles = |manifest_clock: Option<u64>| -> u32 {
+    let counts_after_60_cycles = |manifest_clock: Option<u64>| -> (u32, u32) {
         let manifest_line = manifest_clock
             .map(|hz| format!("cpu_hz: {hz}\n"))
             .unwrap_or_default();
@@ -579,23 +579,32 @@ fn esp32s3_timer_groups_follow_manifest_cpu_hz() {
         let _wiring =
             configure_xtensa_esp32s3(&mut bus, &Esp32s3Opts::for_system(&chip, &manifest));
 
-        // TIMG0 @ 0x6001_F000: enable T0, count up, divider = 2.
+        // TIMG0 @ 0x6001_F000 and TIMG1 @ 0x6002_0000: enable T0, count up, divider = 2.
         // cpu_per_count = divider * (cpu_clock_hz / 80 MHz):
         //   240 MHz -> 2 * 3 = 6 CPU cycles/count -> 60 cycles = 10 counts
         //   160 MHz -> 2 * 2 = 4 CPU cycles/count -> 60 cycles = 15 counts
         const TIMG0_BASE: u64 = 0x6001_F000;
+        const TIMG1_BASE: u64 = 0x6002_0000;
         let t0_config: u32 = (1 << 31) | (1 << 30) | (2 << 13);
         bus.write_u32(TIMG0_BASE, t0_config)
-            .expect("write T0CONFIG");
+            .expect("write TIMG0 T0CONFIG");
+        bus.write_u32(TIMG1_BASE, t0_config)
+            .expect("write TIMG1 T0CONFIG");
         for _ in 0..60 {
             bus.tick_peripherals();
         }
-        bus.write_u32(TIMG0_BASE + 0x0C, 1).expect("latch T0UPDATE");
-        bus.read_u32(TIMG0_BASE + 0x04).expect("read T0LO")
+        bus.write_u32(TIMG0_BASE + 0x0C, 1)
+            .expect("latch TIMG0 T0UPDATE");
+        bus.write_u32(TIMG1_BASE + 0x0C, 1)
+            .expect("latch TIMG1 T0UPDATE");
+        (
+            bus.read_u32(TIMG0_BASE + 0x04).expect("read TIMG0 T0LO"),
+            bus.read_u32(TIMG1_BASE + 0x04).expect("read TIMG1 T0LO"),
+        )
     };
 
-    assert_eq!(count_after_60_cycles(None), 10);
-    assert_eq!(count_after_60_cycles(Some(160_000_000)), 15);
+    assert_eq!(counts_after_60_cycles(None), (10, 10));
+    assert_eq!(counts_after_60_cycles(Some(160_000_000)), (15, 15));
 }
 
 /// Reject zero, out-of-range, or post-SYSTIMER mismatched `manifest.cpu_hz`
@@ -639,8 +648,15 @@ board_io: []
         .and_then(|p| p.dev.sim_time_us());
     assert_eq!(systimer_us, Some(1_000_000));
 
-    // Invalid manifest overrides fail closed on S3.
-    for invalid_hz in [0_u64, 8_000_000, u64::from(u32::MAX) + 1] {
+    // Invalid manifest overrides fail closed on S3 (zero, sub-APB, non-multiple
+    // of 80 MHz APB such as 120 MHz, and > u32::MAX).
+    for invalid_hz in [
+        0_u64,
+        8_000_000,
+        40_000_000,
+        120_000_000,
+        u64::from(u32::MAX) + 1,
+    ] {
         let manifest = make_manifest(invalid_hz);
         let mut bus = SystemBus::new();
         let opts = Esp32s3Opts::default().with_manifest_cpu_hz(&manifest);
