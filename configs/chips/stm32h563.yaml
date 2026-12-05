@@ -64,6 +64,33 @@ ram:
   base: 0x20000000
   # 640 KiB = 655,360 bytes, matching silicon (initial SP read = 0x200A0000 = RAM top).
   size: "640KiB"
+
+# ADC1 single-ended inputs of the LQFP144 package, from ST
+# STM32_open_pin_data `mcu/STM32H563ZITx.xml` (ADC1_INPx signals). Most pads
+# also reach ADC2 on the same channel number; the map names ADC1 because this
+# descriptor models ADC1 only. PF13 (INP2) and PF14 (INP6) reach ADC2 only, so
+# they are refused instead of being put on an ADC1 channel. The INNx
+# (differential negative) functions are not modelled. Consumed by
+# co-simulation `board.analog.<pad>_volts`.
+analog_pins:
+  PA0: { peripheral: "adc1", channel: 0 }
+  PA1: { peripheral: "adc1", channel: 1 }
+  PA2: { peripheral: "adc1", channel: 14 }
+  PA3: { peripheral: "adc1", channel: 15 }
+  PA4: { peripheral: "adc1", channel: 18 }
+  PA5: { peripheral: "adc1", channel: 19 }
+  PA6: { peripheral: "adc1", channel: 3 }
+  PA7: { peripheral: "adc1", channel: 7 }
+  PB0: { peripheral: "adc1", channel: 9 }
+  PB1: { peripheral: "adc1", channel: 5 }
+  PC0: { peripheral: "adc1", channel: 10 }
+  PC1: { peripheral: "adc1", channel: 11 }
+  PC2: { peripheral: "adc1", channel: 12 }
+  PC3: { peripheral: "adc1", channel: 13 }
+  PC4: { peripheral: "adc1", channel: 4 }
+  PC5: { peripheral: "adc1", channel: 8 }
+  PF11: { peripheral: "adc1", channel: 2 }
+  PF12: { peripheral: "adc1", channel: 6 }
 peripherals:
   - id: "rcc"
     type: "rcc"
