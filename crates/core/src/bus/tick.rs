@@ -666,6 +666,11 @@ impl SystemBus {
             dev.tick_with_bus(self);
             self.peripherals[i].dev = dev;
             self.finish_pad_claim_write(pad_claim_capture);
+            if self.peripherals[i].dev.wire_lines().is_some()
+                || self.peripherals[i].dev.claims_pads()
+            {
+                self.service_physical_pad_watchers();
+            }
             // A level source may have raised its line inside the bus tick
             // (nRF52 UARTE EasyDMA completion). Reconcile it here, the same
             // way the walk and the MMIO write path do.
@@ -713,6 +718,11 @@ impl SystemBus {
             let mut dev = std::mem::replace(&mut self.peripherals[i].dev, placeholder);
             dev.tick_with_bus_forced(self);
             self.peripherals[i].dev = dev;
+            if self.peripherals[i].dev.wire_lines().is_some()
+                || self.peripherals[i].dev.claims_pads()
+            {
+                self.service_physical_pad_watchers();
+            }
             // Keep the cached sets honest for the models that DO live on the
             // ordinary pass (a WiFi MAC that just went quiet), mirroring
             // `run_bus_tick_pass`.

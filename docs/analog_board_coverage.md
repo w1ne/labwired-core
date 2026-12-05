@@ -212,9 +212,7 @@ None.
 | `simavr-at90usb162` | `simavr-at90usb162` | 0 |
 | `simavr-atmega128rfa1` | `simavr-atmega128rfa1` | 0 |
 | `simavr-atmega128rfr2` | `simavr-atmega128rfr2` | 0 |
-| `simavr-atmega16m1` | `simavr-atmega16m1` | 0 |
 | `simavr-atmega32u4` | `simavr-atmega32u4` | 0 |
-| `simavr-atmega64m1` | `simavr-atmega64m1` | 0 |
 | `simavr-attiny2313` | `simavr-attiny2313` | 0 |
 | `simavr-attiny2313a` | `simavr-attiny2313a` | 0 |
 | `simavr-attiny4313` | `simavr-attiny4313` | 0 |
@@ -393,6 +391,7 @@ None.
 | `simavr-atmega164` | `simavr-atmega164` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega168` | `simavr-atmega168` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega169p` | `simavr-atmega169p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega16m1` | `simavr-atmega16m1` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega2560` | `simavr-atmega2560` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `simavr-atmega32` | `simavr-atmega32` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega324` | `simavr-atmega324` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
@@ -400,6 +399,7 @@ None.
 | `simavr-atmega328pb` | `simavr-atmega328pb` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega48` | `simavr-atmega48` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega644` | `simavr-atmega644` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega64m1` | `simavr-atmega64m1` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega8` | `simavr-atmega8` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega88` | `simavr-atmega88` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-attiny13` | `simavr-attiny13` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |

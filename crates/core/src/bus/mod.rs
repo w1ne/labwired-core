@@ -835,6 +835,11 @@ pub struct SystemBus {
     ///
     /// [`service_gpio_devices`]: Self::service_gpio_devices
     pub gpio_devices: Vec<Box<dyn BusResidentDevice>>,
+    /// True while a bus pass holds `gpio_devices` via `std::mem::take`, so
+    /// nested physical-pad updates defer until the Vec is restored.
+    pub(crate) gpio_devices_borrowed: bool,
+    /// Set when a physical pad changed while `gpio_devices` was borrowed.
+    pub(crate) physical_pad_watchers_dirty: bool,
     /// **Tier-2 device output pins**: `outputs:` roles of declarative I²C / SPI
     /// parts, resolved to `(input-register address, bit)` at attach.
     ///

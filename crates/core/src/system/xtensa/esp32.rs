@@ -90,7 +90,7 @@ pub fn attach_esp32_external_devices(
 
     // Devices wired behind an I²C bus switch are attached as part of that
     // switch by `build_i2c_tree`, never straight onto a controller.
-    let mux_children = crate::peripherals::components::i2c_mux_child_ids(manifest);
+    let mux_children = crate::peripherals::components::validate_i2c_mux_topology(manifest)?;
 
     for ext in &manifest.external_devices {
         if mux_children.contains(&ext.id.as_str()) {
