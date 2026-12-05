@@ -893,10 +893,9 @@ pub fn validate_browser_config(config: &CosimModelConfig) -> Result<Vec<String>,
     let id = &config.id;
     let output_names =
         expected_outputs_checked(config).map_err(|err| format!("ngspice model '{id}' {err}"))?;
-    let trace_amps = trace_list(config, "trace_amps");
     let has_netlist_mappings = config.config.contains_key("output_nodes")
         || config.config.contains_key("input_sources")
-        || !trace_amps.is_empty();
+        || config.config.contains_key("trace_amps");
     if has_netlist_mappings {
         validate_input_sources(config)?;
         validate_output_nodes(config)?;
