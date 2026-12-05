@@ -225,6 +225,9 @@ fn generic_hcsr04_inherits_system_and_chip_cpu_hz_without_device_clock() {
         .expect("valid prior result.json")["status"],
         "pass"
     );
+    let stale_manifest = reused_out_dir.join("run-manifest.json");
+    std::fs::write(&stale_manifest, "{\"results\":{\"status\":\"pass\"}}")
+        .expect("seed stale run-manifest.json");
     let invalid_sys = tmp_dir.join("system-invalid-120mhz.yaml");
     let invalid_script = tmp_dir.join("script-invalid-120mhz.yaml");
     std::fs::write(
@@ -276,5 +279,16 @@ fn generic_hcsr04_inherits_system_and_chip_cpu_hz_without_device_clock() {
     assert_eq!(
         overwritten_result["stop_reason"], "config_error",
         "{overwritten_result}"
+    );
+    let message = overwritten_result["message"]
+        .as_str()
+        .expect("config_error message string");
+    assert!(
+        message.contains("cpu_hz") && message.contains("120000000"),
+        "expected ESP32-S3 120 MHz clock validation message, got: {message}"
+    );
+    assert!(
+        !stale_manifest.exists(),
+        "stale passing run-manifest.json must be removed on config_error"
     );
 }
