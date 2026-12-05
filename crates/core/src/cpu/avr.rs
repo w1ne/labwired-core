@@ -483,13 +483,14 @@ impl AvrModel {
     }
 
     /// Classic megaAVR parts whose ADC registers sit in the I/O file: ADCL
-    /// 0x24, ADCH 0x25, ADCSRA 0x26, ADMUX 0x27 (ATmega8 DS2486 and
-    /// ATmega16/32 DS2466/DS2503, "Register Summary"). The core moves them
-    /// onto the 328P converter (`adcl`/`adch`/`adcsra`/`admux`).
+    /// 0x24, ADCH 0x25, ADCSRA 0x26, ADMUX 0x27 (ATmega8 DS2486,
+    /// ATmega16/32 DS2466/DS2503 and ATmega128 DS2467, "Register Summary").
+    /// The core moves them onto the 328P converter
+    /// (`adcl`/`adch`/`adcsra`/`admux`).
     pub const fn has_classic_adc(self) -> bool {
         matches!(
             self,
-            AvrModel::Atmega8 | AvrModel::Atmega16 | AvrModel::Atmega32
+            AvrModel::Atmega8 | AvrModel::Atmega16 | AvrModel::Atmega32 | AvrModel::Atmega128
         )
     }
 
@@ -914,7 +915,7 @@ pub const AVR_PINC: u16 = 0x0026;
 pub const AVR_PIND: u16 = 0x0029;
 /// `PINE` data-space address (ATmega328PB only); `DDRE`/`PORTE` follow it.
 pub const AVR_PINE: u16 = 0x002C;
-/// Classic megaAVR ADC registers (ATmega8/16/32), data-space addresses.
+/// Classic megaAVR ADC registers (ATmega8/16/32/128), data-space addresses.
 const CLASSIC_ADCL: u16 = 0x0024;
 const CLASSIC_ADCH: u16 = 0x0025;
 const CLASSIC_ADCSRA: u16 = 0x0026;
@@ -2447,8 +2448,9 @@ impl Avr {
     /// The ATmega164/324/644/1284 and the ATmega32U4 have a different
     /// reference table: 11 is the internal 2.56 V, and on the former 10 is the
     /// internal 1.1 V (DS40002070 Table 23-3; DS7766 Table 24-3). The classic
-    /// ATmega8/16/32 also take 11 as 2.56 V (10 is reserved) and have their
-    /// own bandgap: 1.30 V on the ATmega8, 1.22 V on the ATmega16/32.
+    /// ATmega8/16/32/128 also take 11 as 2.56 V (10 is reserved) and have
+    /// their own bandgap: 1.30 V on the ATmega8, 1.22 V on the ATmega16/32,
+    /// 1.23 V on the ATmega128.
     ///
     /// The ATmega2560 family has its own converter (`avr/mega_adc.rs`).
     fn adc_convert(&self, bus: &dyn Bus) -> SimResult<u16> {
@@ -2473,7 +2475,8 @@ impl Avr {
                 _ => Some(0xFF),
             }
         } else if self.is_mega_x4() || self.model.has_classic_adc() {
-            // DS40002070 Table 23-4 (and DS2466 Table 84 for the ATmega16/32):
+            // DS40002070 Table 23-4 (DS2466 Table 84 for the ATmega16/32, and
+            // the DS2467 ADMUX table for the ATmega128):
             // MUX4:0 = 0x00..0x07 are ADC0..7, 0x1E the bandgap, 0x1F GND.
             // The differential and gain codes (0x08..0x1D) are not modelled
             // and read 0. There is no temperature sensor channel.
@@ -2502,6 +2505,7 @@ impl Avr {
             None => match self.model {
                 AvrModel::Atmega8 => 1300,
                 AvrModel::Atmega16 | AvrModel::Atmega32 => 1220,
+                AvrModel::Atmega128 => 1230,
                 _ => AVR_BANDGAP_MV,
             },
         };
@@ -4316,11 +4320,12 @@ mod tests {
         assert_eq!(u16::from(cpu.adch) << 8 | u16::from(cpu.adcl), 292);
     }
 
-    /// ATmega8/16/32 keep the converter in the I/O file (ADCL 0x04, ADCH
+    /// ATmega8/16/32/128 keep the converter in the I/O file (ADCL 0x04, ADCH
     /// 0x05, ADCSRA 0x06, ADMUX 0x07; data 0x24..0x27), reached here with
     /// OUT/IN as avr-libc does. Each part has its own bandgap code and value
     /// (ATmega8 DS2486 Table 75: MUX 0xE = 1.30 V; ATmega16/32 DS2466 Table
-    /// 84: MUX 0x1E = 1.22 V), and REFS = 11 is the internal 2.56 V.
+    /// 84: MUX 0x1E = 1.22 V; ATmega128 DS2467 ADMUX table: 1.23 V), and REFS =
+    /// 11 is the internal 2.56 V.
     #[test]
     fn classic_megas_convert_through_the_io_file_adc_registers() {
         let cfg = SimulationConfig::default();
@@ -4357,6 +4362,7 @@ mod tests {
             ("atmega8", 0x0E, 1300),
             ("atmega16", 0x1E, 1220),
             ("atmega32", 0x1E, 1220),
+            ("atmega128", 0x1E, 1230),
         ] {
             let mut cpu = Avr::for_chip_name(name);
             // AVcc, ADC2: 2000 * 1024 / 5000 = 409; ADSC clears, ADIF sets.
