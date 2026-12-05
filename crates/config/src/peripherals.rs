@@ -1025,7 +1025,7 @@ pub enum I2sAlign {
 /// stereo half and tri-states (reads 0) on the other.
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct I2sSpec {
-    /// Sample width in bits (`1..=32`, e.g. `24`).
+    /// Sample width in bits (`2..=32`, e.g. `24`).
     pub data_bits: u8,
     /// Channel slot width in bits (`data_bits..=32`, default `32`).
     #[serde(default = "default_i2s_slot_bits")]

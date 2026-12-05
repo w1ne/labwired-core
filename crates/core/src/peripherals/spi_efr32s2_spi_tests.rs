@@ -54,15 +54,25 @@ fn i2sctrl_is_zero_out_of_reset() {
 /// must be told to be. Without `I2SCTRL.EN` a TXDATA write is an ordinary
 /// byte transfer, so a driver that programmed SYNC but forgot I2SCTRL gets
 /// SPI behaviour here and on the bench.
+fn test_i2s_mic(
+    id: &str,
+    channel: labwired_config::I2sChannelSide,
+) -> crate::peripherals::components::declarative_i2s::DeclarativeI2sDevice {
+    crate::peripherals::components::declarative_i2s::DeclarativeI2sDevice::from_yaml(
+        id,
+        labwired_config::embedded_device_yaml("inmp441").expect("inmp441 embedded yaml"),
+    )
+    .expect("valid inmp441 descriptor")
+    .with_channel(channel)
+}
+
 #[test]
 fn without_i2sctrl_en_a_write_is_still_a_byte_transfer() {
     let mut spi = ready();
-    spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::declarative_i2s::inmp441(
-            "mic",
-            labwired_config::I2sChannelSide::Left,
-        ),
-    ));
+    spi.i2s_device = Some(Box::new(test_i2s_mic(
+        "mic",
+        labwired_config::I2sChannelSide::Left,
+    )));
     spi.write_u32(EFR_USART_TXDATA, 0x00).unwrap();
     // No SPI device attached and no loopback: a byte transfer reads 0, and
     // crucially NOT a 32-bit audio slot.
@@ -71,9 +81,7 @@ fn without_i2sctrl_en_a_write_is_still_a_byte_transfer() {
 
 fn i2s_ready(channel: labwired_config::I2sChannelSide) -> Spi {
     let mut spi = ready();
-    spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::declarative_i2s::inmp441("mic", channel),
-    ));
+    spi.i2s_device = Some(Box::new(test_i2s_mic("mic", channel)));
     // FORMAT = 2 (W32D24): 32-bit word, 24-bit data — the INMP441's own
     // wire format, per its datasheet and RM section 20.5.22 p.669.
     spi.write_u32(
@@ -128,9 +136,7 @@ fn a_right_strapped_mic_is_silent_on_the_left_slot() {
 fn format_w32d16_hands_back_only_the_top_sixteen_bits() {
     use labwired_config::I2sChannelSide;
     let mut spi = ready();
-    spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::declarative_i2s::inmp441("mic", I2sChannelSide::Left),
-    ));
+    spi.i2s_device = Some(Box::new(test_i2s_mic("mic", I2sChannelSide::Left)));
     spi.write_u32(
         EFR_USART_I2SCTRL,
         EFR_USART_I2SCTRL_EN | (3 << EFR_USART_I2SCTRL_FORMAT_SHIFT),
@@ -147,9 +153,7 @@ fn format_w32d16_hands_back_only_the_top_sixteen_bits() {
 fn mono_mode_never_advances_to_the_right_channel() {
     use labwired_config::I2sChannelSide;
     let mut spi = ready();
-    spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::declarative_i2s::inmp441("mic", I2sChannelSide::Left),
-    ));
+    spi.i2s_device = Some(Box::new(test_i2s_mic("mic", I2sChannelSide::Left)));
     spi.write_u32(
         EFR_USART_I2SCTRL,
         EFR_USART_I2SCTRL_EN | EFR_USART_I2SCTRL_MONO | (2 << EFR_USART_I2SCTRL_FORMAT_SHIFT),

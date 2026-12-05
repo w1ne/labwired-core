@@ -2016,6 +2016,9 @@ impl I2cDevice for GenericI2cDevice {
         id: &str,
         _: &crate::inspect::InspectOpts,
     ) -> Vec<crate::inspect::Artifact> {
+        if !self.stream_responses.is_empty() {
+            return Vec::new();
+        }
         let registers: std::collections::BTreeMap<_, _> = self
             .registers
             .iter()
@@ -2158,9 +2161,9 @@ impl I2cDevice for GenericI2cDevice {
         // rather than continue off the end of the word just clocked out.
         self.commit_short_msb_write();
         self.absorb_absent_state_param();
-        self.write_buf.clear();
         self.latched = false;
         if self.stream_responses.is_empty() {
+            self.write_buf.clear();
             self.read_idx = 0;
         }
         self.raise_and_settle(Event::Stop, 0);

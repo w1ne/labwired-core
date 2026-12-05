@@ -38,9 +38,9 @@ pub fn validate_descriptor(descriptor: &DeviceDescriptor) -> Result<&I2sSpec> {
         .i2s
         .as_ref()
         .context("i2s_device descriptor missing `behavior.i2s` block")?;
-    if spec.data_bits == 0 || spec.data_bits > 32 {
+    if spec.data_bits < 2 || spec.data_bits > 32 {
         bail!(
-            "behavior.i2s.data_bits must be in 1..=32 (got {})",
+            "behavior.i2s.data_bits must be in 2..=32 (got {})",
             spec.data_bits
         );
     }
@@ -152,10 +152,13 @@ impl DeclarativeI2sDevice {
             (1u32 << self.spec.data_bits) - 1
         };
         let masked = (sample as u32) & mask;
-        match self.spec.align {
+        let in_slot = match self.spec.align {
             I2sAlign::Msb => masked << (self.spec.slot_bits - self.spec.data_bits),
             I2sAlign::Lsb => masked,
-        }
+        };
+        // `I2sDevice::next_slot` delivers a 32-bit MSB-aligned word to host
+        // controllers (which mask the upper `slot_bits` bits per FORMAT).
+        in_slot << (32 - self.spec.slot_bits)
     }
 }
 
@@ -251,8 +254,7 @@ impl PeripheralKit for DeclarativeI2sKit {
             Some("left" | "LEFT" | "Left") => I2sChannelSide::Left,
             Some("right" | "RIGHT" | "Right") => I2sChannelSide::Right,
             Some(other) => bail!(
-                "{} '{}': channel '{}' is not a side of an I2S frame. Use \"left\" \
-                 (L/R tied low) or \"right\" (L/R tied high) -- the mic drives exactly one.",
+                "{} '{}': channel '{}' is not a side of an I2S frame. Use \"left\" or \"right\".",
                 self.meta.device_type,
                 ctx.device_id(),
                 other,
@@ -281,13 +283,3 @@ pub static INMP441_KIT: LazyLock<DeclarativeI2sKit> = LazyLock::new(|| {
     )
     .expect("inmp441.yaml is a valid declarative i2s descriptor")
 });
-
-/// Construct an INMP441 declarative I²S microphone on the given stereo channel.
-pub fn inmp441(id: impl Into<String>, channel: I2sChannelSide) -> DeclarativeI2sDevice {
-    DeclarativeI2sDevice::from_yaml(
-        id,
-        labwired_config::embedded_device_yaml("inmp441").expect("inmp441 descriptor is embedded"),
-    )
-    .expect("inmp441.yaml is a valid declarative i2s descriptor")
-    .with_channel(channel)
-}

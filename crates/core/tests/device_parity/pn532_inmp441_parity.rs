@@ -10,11 +10,20 @@ use labwired_config::{embedded_device_yaml, DeviceDescriptor, I2sChannelSide};
 use labwired_core::inspect::InspectOpts;
 use labwired_core::peripherals::components::declarative_i2c::{GenericI2cDevice, PN532_KIT};
 use labwired_core::peripherals::components::declarative_i2s::{
-    inmp441, validate_descriptor as validate_i2s_descriptor, DeclarativeI2sDevice, INMP441_KIT,
+    validate_descriptor as validate_i2s_descriptor, DeclarativeI2sDevice, INMP441_KIT,
 };
 use labwired_core::peripherals::device::I2sDevice;
 use labwired_core::peripherals::i2c::I2cDevice;
 use labwired_core::peripherals::kit::PeripheralKit;
+
+fn make_inmp441(id: &str, channel: I2sChannelSide) -> DeclarativeI2sDevice {
+    DeclarativeI2sDevice::from_yaml(
+        id,
+        embedded_device_yaml("inmp441").expect("inmp441 embedded yaml"),
+    )
+    .expect("valid inmp441 declarative i2s device")
+    .with_channel(channel)
+}
 
 #[test]
 fn pn532_declarative_get_firmware_version_protocol_parity() {
@@ -65,6 +74,20 @@ fn pn532_declarative_get_firmware_version_protocol_parity() {
     d.stop();
     assert_eq!(d.read(), 0x00);
 
+    // STOP is a no-op on partial rx bytes in stream mode (matches legacy Pn532).
+    d.start();
+    d.write(0xD4);
+    d.stop();
+    d.write(0x02);
+    let after_stop: Vec<u8> = (0..6).map(|_| d.read()).collect();
+    assert_eq!(after_stop, [0x00, 0x00, 0xFF, 0x00, 0xFF, 0x00]);
+    for _ in 0..13 {
+        let _ = d.read();
+    }
+
+    // Stream-mode devices emit no spurious empty i2c_registers artifact.
+    assert!(d.artifacts("nfc", &InspectOpts::default()).is_empty());
+
     // Unknown command leaves reply idle.
     d.start();
     for &b in &[0x00, 0x00, 0xFF, 0x02, 0xFE, 0xD4, 0x99] {
@@ -113,19 +136,19 @@ fn inmp441_declarative_channel_selection_alignment_and_artifacts() {
     assert_eq!(INMP441_KIT.metadata().device_type, "inmp441");
 
     // Left mic drives only left slot; right slot tri-states to 0.
-    let mut left_mic = inmp441("mic", I2sChannelSide::Left);
+    let mut left_mic = make_inmp441("mic", I2sChannelSide::Left);
     assert_ne!(left_mic.next_slot(false), 0);
     assert_eq!(left_mic.next_slot(true), 0);
     assert_eq!(left_mic.driven_slots(), 1);
     assert_eq!(left_mic.declined_slots(), 1);
 
     // Right mic is the mirror.
-    let mut right_mic = inmp441("mic", I2sChannelSide::Right);
+    let mut right_mic = make_inmp441("mic", I2sChannelSide::Right);
     assert_eq!(right_mic.next_slot(false), 0);
     assert_ne!(right_mic.next_slot(true), 0);
 
     // Wrong-channel reads are silence with rising declined_slots counter.
-    let mut wrong = inmp441("mic", I2sChannelSide::Left);
+    let mut wrong = make_inmp441("mic", I2sChannelSide::Left);
     for _ in 0..32 {
         assert_eq!(wrong.next_slot(true), 0);
     }
@@ -133,13 +156,13 @@ fn inmp441_declarative_channel_selection_alignment_and_artifacts() {
     assert_eq!(wrong.declined_slots(), 32);
 
     // 24-bit MSB-aligned in 32-bit slots: low byte is always 0.
-    let mut aligned = inmp441("mic", I2sChannelSide::Left);
+    let mut aligned = make_inmp441("mic", I2sChannelSide::Left);
     for _ in 0..128 {
         assert_eq!(aligned.next_slot(false) & 0xFF, 0);
     }
 
     // Zero level still clocks driven slots with value 0.
-    let mut quiet = inmp441("mic", I2sChannelSide::Left);
+    let mut quiet = make_inmp441("mic", I2sChannelSide::Left);
     quiet.set_level_pct(0.0);
     for _ in 0..8 {
         assert_eq!(quiet.next_slot(false), 0);
@@ -149,7 +172,7 @@ fn inmp441_declarative_channel_selection_alignment_and_artifacts() {
 
     // Integer-exact reproducible tone across two runs and full inspect artifact contract.
     let take = || {
-        let mut m = inmp441("mic", I2sChannelSide::Left);
+        let mut m = make_inmp441("mic", I2sChannelSide::Left);
         (0..128).map(|_| m.next_slot(false)).collect::<Vec<_>>()
     };
     assert_eq!(take(), take());
@@ -197,7 +220,44 @@ behavior:
     let desc = DeviceDescriptor::from_yaml(bad_period).unwrap();
     assert!(validate_i2s_descriptor(&desc).is_err());
 
-    // LSB alignment works generically for another I2S part shape.
+    let bad_one_bit = r#"
+schema_version: "1.0"
+type: bad_i2s_one_bit
+behavior:
+  primitive: i2s_device
+  i2s:
+    data_bits: 1
+    slot_bits: 32
+"#;
+    let desc = DeviceDescriptor::from_yaml(bad_one_bit).unwrap();
+    assert!(validate_i2s_descriptor(&desc).is_err());
+
+    // Narrow 16-bit slots still land MSB-aligned in the 32-bit controller word.
+    let narrow_slot_yaml = r#"
+schema_version: "1.0"
+type: generic_16bit_slot
+behavior:
+  primitive: i2s_device
+  i2s:
+    data_bits: 16
+    slot_bits: 16
+    align: msb
+    tone_period_frames: 8
+    default_level_pct: 100.0
+"#;
+    let mut narrow = DeclarativeI2sDevice::from_yaml("mic16", narrow_slot_yaml).unwrap();
+    let w = narrow.next_slot(false);
+    assert_ne!(
+        w, 0,
+        "16-bit slot must carry non-zero sample in top 16 bits"
+    );
+    assert_eq!(
+        w & 0x0000_FFFF,
+        0,
+        "16-bit slot must be MSB-aligned in the 32-bit I2sDevice word"
+    );
+
+    // LSB alignment inside a 32-bit slot keeps data in the low 16 bits.
     let lsb_yaml = r#"
 schema_version: "1.0"
 type: generic_lsb_mic
@@ -215,6 +275,6 @@ behavior:
     assert_eq!(
         s & 0xFFFF_0000,
         0,
-        "16-bit LSB-aligned sample stays in low 16 bits"
+        "16-bit LSB-aligned sample stays in low 16 bits of 32-bit slot"
     );
 }
