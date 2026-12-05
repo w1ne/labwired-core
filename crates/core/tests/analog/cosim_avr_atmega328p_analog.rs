@@ -24,6 +24,11 @@
 //! The imported simavr ATmega164, 324, 644 and 1284P profiles are the 40/44-pin
 //! family: the same converter registers, with ADC0..ADC7 on Port A. The decks
 //! are the same netlists with their probes published on PA0 and PA1.
+//!
+//! The imported simavr ATmega8, 16 and 32 profiles are the classic parts. Their
+//! converter has the same bits, but ADCL/ADCH/ADCSRA/ADMUX sit in the I/O
+//! file at 0x24..0x27, so the firmware sequence stores to those addresses.
+//! The ATmega8 bonds ADC0..5 on Port C, the ATmega16/32 ADC0..7 on Port A.
 
 use crate::common;
 use common::root;
@@ -45,6 +50,35 @@ const SIMAVR_MEGA324: &str = "configs/systems/onboarding/simavr-atmega324.yaml";
 const SIMAVR_MEGA644: &str = "configs/systems/onboarding/simavr-atmega644.yaml";
 const SIMAVR_MEGA1284P: &str = "configs/systems/onboarding/simavr-atmega1284p.yaml";
 
+const SIMAVR_MEGA8: &str = "configs/systems/onboarding/simavr-atmega8.yaml";
+const SIMAVR_MEGA16: &str = "configs/systems/onboarding/simavr-atmega16.yaml";
+const SIMAVR_MEGA32: &str = "configs/systems/onboarding/simavr-atmega32.yaml";
+
+/// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
+struct AdcRegs {
+    admux: u16,
+    adcsra: u16,
+    adcl: u16,
+    adch: u16,
+}
+
+/// The 328P-layout extended I/O registers (DS40002061 §24.9).
+const EXTENDED_IO_ADC: AdcRegs = AdcRegs {
+    admux: 0x7C,
+    adcsra: 0x7A,
+    adcl: 0x78,
+    adch: 0x79,
+};
+
+/// The classic I/O-file registers (ATmega8 DS2486, ATmega16 DS2466,
+/// ATmega32 DS2503, "Register Summary").
+const CLASSIC_IO_ADC: AdcRegs = AdcRegs {
+    admux: 0x27,
+    adcsra: 0x26,
+    adcl: 0x24,
+    adch: 0x25,
+};
+
 /// Where a package family bonds its ADC inputs. The decks drive ADC0 and
 /// ADC1 on every family; only the pad names differ.
 struct Family {
@@ -53,6 +87,7 @@ struct Family {
     /// The pads of ADC0 (NTC divider) and ADC1 (diode load line).
     ntc_pad: &'static str,
     diode_pad: &'static str,
+    regs: AdcRegs,
 }
 
 /// ATmega48/88/168/328 (Microchip DS40002061): Port C, plus the two
@@ -70,6 +105,7 @@ const MEGA_X8: Family = Family {
     ],
     ntc_pad: "PC0",
     diode_pad: "PC1",
+    regs: EXTENDED_IO_ADC,
 };
 
 /// ATmega164/324/644/1284 (Microchip DS40002070, "Pin Configurations"):
@@ -87,6 +123,32 @@ const MEGA_X4: Family = Family {
     ],
     ntc_pad: "PA0",
     diode_pad: "PA1",
+    regs: EXTENDED_IO_ADC,
+};
+
+/// ATmega8 (Microchip DS2486, "Pin Configurations"): PC0..PC5 = ADC0..ADC5.
+/// ADC6/7 of the TQFP/MLF packages have no port pin.
+const MEGA8: Family = Family {
+    pads: &[
+        ("PC0", 0),
+        ("PC1", 1),
+        ("PC2", 2),
+        ("PC3", 3),
+        ("PC4", 4),
+        ("PC5", 5),
+    ],
+    ntc_pad: "PC0",
+    diode_pad: "PC1",
+    regs: CLASSIC_IO_ADC,
+};
+
+/// ATmega16/32 (Microchip DS2466/DS2503, "Pin Configurations"):
+/// PA0..PA7 = ADC0..ADC7.
+const MEGA16_32: Family = Family {
+    pads: MEGA_X4.pads,
+    ntc_pad: "PA0",
+    diode_pad: "PA1",
+    regs: CLASSIC_IO_ADC,
 };
 
 fn signal_path(pad: &str) -> String {
@@ -145,18 +207,18 @@ fn expected_adc_count(voltage_v: f64) -> u16 {
 /// `LDI R16,<ADMUX> ; STS ADMUX,R16 ; LDI R17,0xC0 ; STS ADCSRA,R17 ;
 /// LDS R18,ADCL ; LDS R19,ADCH ; RJMP .` — the analogRead sequence, with the
 /// result already in the register pair firmware would use.
-fn convert_and_read_program(admux: u8) -> [u16; 11] {
+fn convert_and_read_program(regs: &AdcRegs, admux: u8) -> [u16; 11] {
     [
         0xE000 | (u16::from(admux & 0xF0) << 4) | u16::from(admux & 0x0F), // LDI R16, ADMUX
         0x9300,                                                            // STS (R16), k
-        0x007C,                                                            //   ADMUX
+        regs.admux,
         0xEC10, // LDI R17, 0xC0 (ADEN|ADSC)
         0x9310, // STS (R17), k
-        0x007A, //   ADCSRA
+        regs.adcsra,
         0x9120, // LDS R18, k
-        0x0078, //   ADCL
+        regs.adcl,
         0x9130, // LDS R19, k
-        0x0079, //   ADCH
+        regs.adch,
         0xCFFF, // RJMP .
     ]
 }
@@ -164,13 +226,14 @@ fn convert_and_read_program(admux: u8) -> [u16; 11] {
 struct Bench {
     machine: Machine<Avr>,
     session: CosimSession,
+    regs: &'static AdcRegs,
 }
 
 impl Bench {
     /// Load one board profile, overlay the generic decks and run the NTC and
     /// diode circuits once per temperature. `first_io` names the profile's
     /// own first `board_io` entry, so the overload cannot silently drop it.
-    fn new(system: &str, first_io: &str, family: &Family) -> Self {
+    fn new(system: &str, first_io: &str, family: &'static Family) -> Self {
         let system_path = root(system);
         let mut profile = SystemManifest::from_file(&system_path).expect("load AVR profile");
         assert!(
@@ -214,7 +277,7 @@ impl Bench {
 
         let bus = SystemBus::from_config(&chip, &profile).expect("build AVR bus");
         let mut cpu = Avr::for_chip_name(&chip.name);
-        cpu.load_words(0, &convert_and_read_program(0x40));
+        cpu.load_words(0, &convert_and_read_program(&family.regs, 0x40));
         let machine = Machine::new(cpu, bus);
         let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
             .expect("build analog co-simulation")
@@ -224,7 +287,11 @@ impl Bench {
             &[] as &[RoutingError],
             "{system}: the generic netlists must resolve to ADC0/ADC1"
         );
-        Self { machine, session }
+        Self {
+            machine,
+            session,
+            regs: &family.regs,
+        }
     }
 
     /// One firmware conversion of `channel`: rewrite the program's ADMUX
@@ -232,7 +299,7 @@ impl Bench {
     fn convert(&mut self, channel: u8) -> (u16, u8) {
         self.machine
             .cpu
-            .load_words(0, &convert_and_read_program(0x40 | channel));
+            .load_words(0, &convert_and_read_program(self.regs, 0x40 | channel));
         self.machine.cpu.pc = 0;
         for _ in 0..6 {
             self.machine.step().expect("execute one AVR instruction");
@@ -261,6 +328,9 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_MEGA324, "status_led", &MEGA_X4),
         (SIMAVR_MEGA644, "status_led", &MEGA_X4),
         (SIMAVR_MEGA1284P, "status_led", &MEGA_X4),
+        (SIMAVR_MEGA8, "status_led", &MEGA8),
+        (SIMAVR_MEGA16, "status_led", &MEGA16_32),
+        (SIMAVR_MEGA32, "status_led", &MEGA16_32),
     ] {
         let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
@@ -359,6 +429,9 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_MEGA324,
             SIMAVR_MEGA644,
             SIMAVR_MEGA1284P,
+            SIMAVR_MEGA8,
+            SIMAVR_MEGA16,
+            SIMAVR_MEGA32,
         ],
         "every megaAVR profile on the shared converter runs the generic decks"
     );

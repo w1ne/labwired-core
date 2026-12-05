@@ -466,7 +466,7 @@ canonical `type:`; the table below is rendered from that file by
 | `sht30` | I²C | Sensirion SHT30 I²C temperature and humidity sensor |
 | `sht31` | I²C | Temperature + humidity sensor over I²C (Sensirion CRC-8) |
 | `sht40` | I²C | Sensirion SHT40 I²C temperature and humidity sensor (single-byte commands, CRC-8) |
-| `sps30` | I²C | Laser particulate-matter sensor (PM1/2.5/4/10) over I2C |
+| `sps30` | I²C | Particulate matter PM1.0/2.5/4.0/10 over I2C, float or uint16 mode |
 | `tmp102` | I²C | 12-bit I²C temperature sensor (self-drifting demo) |
 | `tmp117` | I²C | TI TMP117 high-accuracy digital temperature sensor over I2C |
 | `tsl2591` | I²C | ams TSL2591 high-dynamic-range light sensor (full-spectrum + IR channels) over I²C |
