@@ -1562,3 +1562,318 @@ fn ngspice_previous_boundary_latch_delays_inputs_by_one_boundary() {
     };
     assert!(err.contains("config.input_sampling"), "{err}");
 }
+
+#[test]
+fn trace_amps_and_branch_vector_contract_matches_between_native_and_browser() {
+    use labwired_core::cosim::ngspice::validate_browser_config;
+    let dir = scratch("trace-amps-contract");
+    std::fs::write(dir.join("rc.cir"), RC_NETLIST).unwrap();
+
+    let valid = model(
+        r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+inputs: { r_load: power.load }
+outputs: { v_rail: power.rail, i_load: power.current }
+config:
+  input_sources:
+    r_load: { element: Rload1, scale: 1, offset: 0, default_value: 100 }
+  output_nodes:
+    v_rail: { node: out, scale: 1, offset: 0 }
+    i_load: { node: Vsense1#branch, scale: 1, offset: 0 }
+    i_supply: { node: Vsupply#branch, scale: 1, offset: 0 }
+  trace_volts: [v_rail]
+  trace_amps: [i_load, i_supply]
+"#,
+    );
+    let spec = NgspiceModelSpec::from_config(&valid, &dir).unwrap();
+    assert_eq!(spec.outputs["i_load"].node, "Vsense1#branch");
+    assert_eq!(spec.outputs["i_supply"].node, "Vsupply#branch");
+    let browser_outputs = validate_browser_config(&valid).unwrap();
+    assert_eq!(
+        browser_outputs,
+        vec![
+            "i_load".to_string(),
+            "i_supply".to_string(),
+            "v_rail".to_string()
+        ]
+    );
+
+    let rejected = [
+        (
+            "non-branch node in trace_amps",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { i_load: power.current }
+config:
+  output_nodes: { i_load: { node: out, scale: 1, offset: 0 } }
+  trace_amps: [i_load]
+"#,
+            "current traces require a branch vector",
+        ),
+        (
+            "threshold on trace_amps",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { i_load: power.current }
+config:
+  output_nodes: { i_load: { node: Vsense1#branch, scale: 1, offset: 0, threshold: 0.5 } }
+  trace_amps: [i_load]
+"#,
+            "current traces require a branch vector without threshold",
+        ),
+        (
+            "branch vector in trace_volts",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { v_rail: power.rail }
+config:
+  output_nodes: { v_rail: { node: Vsense1#branch, scale: 1, offset: 0 } }
+  trace_volts: [v_rail]
+"#,
+            "voltage outputs cannot read a branch vector",
+        ),
+        (
+            "branch vector on voltage SignalPath",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { v_rail: board.analog.pa0_volts }
+config:
+  output_nodes: { v_rail: { node: Vsense1#branch, scale: 1, offset: 0 } }
+"#,
+            "voltage outputs cannot read a branch vector",
+        ),
+        (
+            "output declared in both trace_volts and trace_amps",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { both: power.both }
+config:
+  output_nodes: { both: { node: Vsense1#branch, scale: 1, offset: 0 } }
+  trace_volts: [both]
+  trace_amps: [both]
+"#,
+            "cannot be both volts and amps",
+        ),
+        (
+            "voltage route declared in trace_amps",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { v_rail: board.analog.pa0_volts }
+config:
+  output_nodes: { v_rail: { node: Vsense1#branch, scale: 1, offset: 0 } }
+  trace_amps: [v_rail]
+"#,
+            "cannot be both volts and amps",
+        ),
+        (
+            "invalid element prefix in #branch",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { i_load: power.current }
+config:
+  output_nodes: { i_load: { node: "9bad#branch", scale: 1, offset: 0 } }
+  trace_amps: [i_load]
+"#,
+            "node is invalid",
+        ),
+        (
+            "bare #branch without element",
+            r##"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { i_load: power.current }
+config:
+  output_nodes: { i_load: { node: "#branch", scale: 1, offset: 0 } }
+  trace_amps: [i_load]
+"##,
+            "node is invalid",
+        ),
+        (
+            "threshold on trace_volts",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { v_rail: power.rail }
+config:
+  output_nodes: { v_rail: { node: out, scale: 1, offset: 0, threshold: 1.5 } }
+  trace_volts: [v_rail]
+"#,
+            "voltage trace and cannot declare a threshold",
+        ),
+        (
+            "threshold on automatically traced voltage route",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { v_rail: board.analog.pa0_volts }
+config:
+  output_nodes: { v_rail: { node: out, scale: 1, offset: 0, threshold: 1.5 } }
+"#,
+            "voltage outputs cannot declare a threshold",
+        ),
+        (
+            "whitespace-only trace_amps entry",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { i_load: power.current }
+config:
+  output_nodes: { i_load: { node: Vsense1#branch, scale: 1, offset: 0 } }
+  trace_amps: ["  "]
+"#,
+            "config.trace_amps must be a list of output names",
+        ),
+        (
+            "missing output_nodes entry for trace_amps",
+            r#"
+id: rail
+adapter: ngspice
+model: ./rc.cir
+step_ns: 1000
+outputs: { i_load: power.current }
+config:
+  trace_amps: [i_load]
+"#,
+            "config.output_nodes must be a mapping",
+        ),
+    ];
+
+    for (label, yaml, needle) in rejected {
+        let cfg = model(yaml);
+        let native_err = NgspiceModelSpec::from_config(&cfg, &dir).unwrap_err();
+        let browser_err = validate_browser_config(&cfg).unwrap_err();
+        assert!(
+            native_err.contains(needle),
+            "native [{label}] expected '{needle}' in: {native_err}"
+        );
+        assert!(
+            browser_err.contains(needle),
+            "browser [{label}] expected '{needle}' in: {browser_err}"
+        );
+    }
+}
+
+#[test]
+fn native_ngspice_flex_trace_amps_delivers_typed_voltage_and_current() {
+    if !ngspice_ready() {
+        return;
+    }
+    use labwired_core::flex::FlexRuntime;
+
+    let dir = scratch("flex-trace-amps");
+    let netlist = "\
+* Typed voltage + branch current Flex proof
+Vsupply rail 0 dc 5
+Vsense rail load 0
+Rload load 0 100
+.tran 10u 2m
+.end
+";
+    std::fs::write(dir.join("rail.cir"), netlist).unwrap();
+    let base_yaml = r#"
+schema_version: 1
+name: flex-ngspice-trace-amps
+ports:
+  - name: power.load
+    kind: number
+    access: write
+    signal: power.load
+    unit: ohm
+    initial: 100
+  - name: power.rail
+    kind: number
+    access: read
+    signal: power.rail
+    unit: V
+  - name: power.current
+    kind: number
+    access: read
+    signal: power.current
+    unit: A
+cosim_models:
+  - id: rail
+    adapter: ngspice
+    model: ./rail.cir
+    step_ns: 500000
+    inputs:
+      r_load: power.load
+    outputs:
+      v_rail: power.rail
+      i_load: power.current
+    config:
+      input_sampling: previous_boundary
+      input_sources:
+        r_load: { element: Rload, scale: 1, offset: 0, default_value: 100 }
+      output_nodes:
+        v_rail: { node: rail, scale: 1, offset: 0 }
+        i_load: { node: Vsense#branch, scale: 1, offset: 0 }
+        i_supply: { node: Vsupply#branch, scale: 1, offset: 0 }
+      trace_volts: [v_rail]
+      trace_amps: [i_load, i_supply]
+"#;
+    let mut rt = FlexRuntime::from_yaml_with_base(base_yaml, &dir).unwrap();
+    let load_port = rt.port_id("power.load").unwrap();
+    let rail_port = rt.port_id("power.rail").unwrap();
+    let current_port = rt.port_id("power.current").unwrap();
+    assert!((rt.read(rail_port).unwrap() - 5.0).abs() < 1e-3);
+    assert!((rt.read(current_port).unwrap() - 0.05).abs() < 1e-4);
+
+    // Hold 50 ohm for the next boundary (previous_boundary latches on write,
+    // drives the following interval after one boundary).
+    rt.write(load_port, 50.0).unwrap();
+    rt.advance_ns(500_000).unwrap();
+    assert!((rt.read(current_port).unwrap() - 0.05).abs() < 1e-4);
+    rt.advance_ns(500_000).unwrap();
+    assert!((rt.read(rail_port).unwrap() - 5.0).abs() < 1e-3);
+    assert!((rt.read(current_port).unwrap() - 0.10).abs() < 1e-4);
+
+    let trace = rt.analog_trace_snapshot(0);
+    let units: std::collections::BTreeMap<_, _> = trace
+        .channels
+        .iter()
+        .map(|ch| (ch.name.as_str(), ch.unit.as_str()))
+        .collect();
+    assert_eq!(units.get("rail.v_rail"), Some(&"V"));
+    assert_eq!(units.get("rail.i_load"), Some(&"A"));
+    assert_eq!(units.get("rail.i_supply"), Some(&"A"));
+
+    // Negative control: declaring unit V on a trace_amps port must fail closed.
+    let bad_current_yaml = base_yaml.replace("unit: A", "unit: V");
+    let err = match FlexRuntime::from_yaml_with_base(&bad_current_yaml, &dir) {
+        Ok(_) => panic!("unit mismatch on trace_amps port must fail"),
+        Err(err) => err.to_string(),
+    };
+    assert!(err.contains("no implicit unit conversion"), "{err}");
+}

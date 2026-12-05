@@ -1263,6 +1263,294 @@ cosim_models:
 }
 
 #[test]
+fn ngspice_scope_records_trace_amps_and_trace_volts_with_distinct_units() {
+    use labwired_core::cosim::{AnalogTraceRegistry, CosimSignals};
+    let config = manifest(
+        r#"
+name: trace-amps
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {v_rail: power.rail, i_load: power.current}
+    config:
+      output_nodes:
+        v_rail: {node: rail, scale: 1, offset: 0}
+        i_load: {node: Vsense1#branch, scale: 1, offset: 0}
+      trace_volts: [v_rail]
+      trace_amps: [i_load]
+"#,
+    );
+    crate::cosim::check_browser_models(&config.cosim_models, true).unwrap();
+    let registry = AnalogTraceRegistry::new();
+    let mut trace = crate::ngspice::NgspiceTrace::new(&config.cosim_models[0]);
+    trace.attach(&registry.handle(), "plant.");
+    let mut outputs = CosimSignals::new();
+    outputs.insert("v_rail".into(), CosimSignalValue::F64(7.4));
+    outputs.insert("i_load".into(), CosimSignalValue::F64(0.35));
+    trace.record(500_000, &outputs).unwrap();
+    assert_eq!(
+        registry.channels(),
+        vec![
+            AnalogChannel::amps("plant.i_load"),
+            AnalogChannel::volts("plant.v_rail"),
+        ]
+    );
+    let sample = &registry.snapshot(0).samples[0];
+    assert!((sample.values[0] - 0.35).abs() < 1e-6);
+    assert!((sample.values[1] - 7.4).abs() < 1e-5);
+}
+
+#[test]
+fn browser_ngspice_enforces_trace_amps_and_branch_vector_contract() {
+    for (yaml, needle) in [
+        (
+            r#"
+name: bad-amps-node
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {i_load: power.current}
+    config:
+      output_nodes: {i_load: {node: rail, scale: 1, offset: 0}}
+      trace_amps: [i_load]
+"#,
+            "branch vector",
+        ),
+        (
+            r#"
+name: bad-volts-branch
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {v_rail: power.rail}
+    config:
+      output_nodes: {v_rail: {node: Vsense1#branch, scale: 1, offset: 0}}
+      trace_volts: [v_rail]
+"#,
+            "voltage outputs cannot read a branch vector",
+        ),
+        (
+            r#"
+name: bad-overlap
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {both: power.both}
+    config:
+      output_nodes: {both: {node: Vsense1#branch, scale: 1, offset: 0}}
+      trace_volts: [both]
+      trace_amps: [both]
+"#,
+            "cannot be both volts and amps",
+        ),
+        (
+            r#"
+name: bad-volts-threshold
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {v_rail: board.analog.pa0_volts}
+    config:
+      output_nodes: {v_rail: {node: rail, scale: 1, offset: 0, threshold: 1.5}}
+"#,
+            "voltage outputs cannot declare a threshold",
+        ),
+        (
+            r#"
+name: bad-whitespace-amps
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {i_load: power.current}
+    config:
+      output_nodes: {i_load: {node: Vsense1#branch, scale: 1, offset: 0}}
+      trace_amps: ["  "]
+"#,
+            "config.trace_amps must be a list of output names",
+        ),
+        (
+            r#"
+name: missing-output-nodes
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {i_load: power.current}
+    config:
+      trace_amps: [i_load]
+"#,
+            "config.output_nodes must be a mapping",
+        ),
+        (
+            r#"
+name: missing-input-sources
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    inputs: {r_load: power.load}
+    outputs: {i_load: power.current}
+    config:
+      output_nodes: {i_load: {node: Vsense1#branch, scale: 1, offset: 0}}
+      trace_amps: [i_load]
+"#,
+            "config.input_sources.r_load is required",
+        ),
+    ] {
+        let cfg = manifest(yaml);
+        let err = crate::cosim::check_browser_models(&cfg.cosim_models, true).unwrap_err();
+        assert!(err.contains(needle), "expected '{needle}' in: {err}");
+    }
+
+    // Duplicate trace_amps names deduplicate cleanly on browser validation.
+    let dup = manifest(
+        r#"
+name: dup-amps
+chip: stm32f401
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: rail.cir
+    outputs: {v_rail: power.rail, i_load: power.current}
+    config:
+      output_nodes:
+        v_rail: {node: rail, scale: 1, offset: 0}
+        i_load: {node: Vsense1#branch, scale: 1, offset: 0}
+      trace_volts: [v_rail, v_rail]
+      trace_amps: [i_load, i_load]
+"#,
+    );
+    crate::cosim::check_browser_models(&dup.cosim_models, true).unwrap();
+}
+
+#[test]
+fn browser_flex_ngspice_callback_contract_delivers_typed_volts_and_amps() {
+    use labwired_core::cosim::{
+        AnalogTraceHandle, CosimAdapter, CosimSignalValue, CosimStep, CosimStepResult,
+    };
+    use labwired_core::flex::FlexRuntime;
+    use labwired_core::{SimResult, SimulationError};
+
+    struct CallbackHarness {
+        model_id: String,
+        expected: Vec<String>,
+        trace: crate::ngspice::NgspiceTrace,
+    }
+    impl CosimAdapter for CallbackHarness {
+        fn step(&mut self, step: CosimStep) -> SimResult<CosimStepResult> {
+            let r = match step.inputs.get("r_load") {
+                Some(CosimSignalValue::F64(v)) => *v,
+                _ => 100.0,
+            };
+            let json = format!(r#"{{"v_rail": 7.4, "i_load": {}}}"#, 7.4 / r);
+            let result = crate::ngspice::parse_response(&self.model_id, &json)
+                .map_err(SimulationError::Other)?;
+            crate::ngspice::require_outputs(&self.model_id, &result, &self.expected)
+                .map_err(SimulationError::Other)?;
+            self.trace
+                .record(step.time_ns, &result.outputs)
+                .map_err(SimulationError::Other)?;
+            Ok(result)
+        }
+        fn attach_analog_trace(&mut self, handle: &AnalogTraceHandle, prefix: &str) {
+            self.trace.attach(handle, prefix);
+        }
+    }
+
+    let yaml = r#"
+schema_version: 1
+name: browser-flex-ngspice-trace-amps
+ports:
+  - { name: power.load, signal: power.load, access: write, kind: number, unit: ohm, initial: 100 }
+  - { name: power.rail, signal: power.rail, access: read, kind: number, unit: V }
+  - { name: power.current, signal: power.current, access: read, kind: number, unit: A }
+cosim_models:
+  - id: plant
+    adapter: ngspice
+    model: ./rail.cir
+    step_ns: 500000
+    inputs: { r_load: power.load }
+    outputs: { v_rail: power.rail, i_load: power.current }
+    config:
+      input_sources:
+        r_load: { element: Rload1, scale: 1, offset: 0, default_value: 100 }
+      output_nodes:
+        v_rail: { node: rail, scale: 1, offset: 0 }
+        i_load: { node: Vsense1#branch, scale: 1, offset: 0 }
+      trace_volts: [v_rail]
+      trace_amps: [i_load]
+"#;
+
+    let build_browser = |manifest_yaml: &str| {
+        FlexRuntime::from_yaml_with_factory(manifest_yaml, |cfg| {
+            let expected =
+                crate::ngspice::validate_browser_config(cfg).map_err(SimulationError::Other)?;
+            Ok(Box::new(CallbackHarness {
+                model_id: cfg.id.clone(),
+                expected,
+                trace: crate::ngspice::NgspiceTrace::new(cfg),
+            }))
+        })
+    };
+
+    let mut rt = build_browser(yaml).unwrap();
+    let p_load = rt.port_id("power.load").unwrap();
+    let p_rail = rt.port_id("power.rail").unwrap();
+    let p_cur = rt.port_id("power.current").unwrap();
+    assert!((rt.read(p_rail).unwrap() - 7.4).abs() < 1e-6);
+    assert!((rt.read(p_cur).unwrap() - 0.074).abs() < 1e-6);
+
+    rt.write(p_load, 20.0).unwrap();
+    rt.advance_ns(500_000).unwrap();
+    assert!((rt.read(p_cur).unwrap() - 0.37).abs() < 1e-6);
+
+    let snap = rt.analog_trace_snapshot(0);
+    let units: std::collections::BTreeMap<_, _> = snap
+        .channels
+        .iter()
+        .map(|c| (c.name.as_str(), c.unit.as_str()))
+        .collect();
+    assert_eq!(units.get("plant.v_rail"), Some(&"V"));
+    assert_eq!(units.get("plant.i_load"), Some(&"A"));
+
+    // Negative controls through the browser Flex runtime:
+    // 1. Unit mismatch on trace_amps port fails closed.
+    let err = build_browser(&yaml.replace("unit: A", "unit: V"))
+        .err()
+        .expect("unit mismatch must fail")
+        .to_string();
+    assert!(err.contains("no implicit unit conversion"), "{err}");
+
+    // 2. Missing input_sources mapping fails closed on browser Flex too.
+    let no_input_sources = yaml.replace(
+        "      input_sources:\n        r_load: { element: Rload1, scale: 1, offset: 0, default_value: 100 }\n",
+        "",
+    );
+    let err = build_browser(&no_input_sources)
+        .err()
+        .expect("missing input_sources must fail")
+        .to_string();
+    assert!(
+        err.contains("config.input_sources.r_load is required"),
+        "{err}"
+    );
+}
+
+#[test]
 fn ngspice_scope_refuses_values_that_overflow_its_storage() {
     use labwired_core::cosim::{AnalogTraceRegistry, CosimSignals};
     let config = manifest(
