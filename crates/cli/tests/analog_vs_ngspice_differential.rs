@@ -954,6 +954,58 @@ const DIFFERENTIALS: &[Differential] = &[
         nonlinear: false,
     },
     Differential {
+        name: "stepped piecewise-linear drive into an RC",
+        // A time given twice is a step: up from a flat, down from a flat, and
+        // down at the last point. ngspice holds the earlier value at the
+        // repeated time and jumps in the step that leaves it. An engine that
+        // jumped one 0.5 us solver step early or late moves `out` by 0.5 % of
+        // the jump. Every point is on the solver grid.
+        deck: "* stepped PWL into a 100 us RC: PWL + R + C\n\
+               Vin in 0 PWL(0 0 200u 0 200u 5 600u 5 600u 1 1m 3 1.4m 3 1.4m 0)\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 4.0,
+        nonlinear: false,
+    },
+    Differential {
+        name: "repeating piecewise-linear drive with a step at each repeat",
+        // The span from 200 us to 600 us starts at 1 V and ends at 4 V, so
+        // each repeat is a 3 V step back down, on top of the step inside the
+        // span at 400 us. The 100 us shift puts every one on the solver grid.
+        deck: "* repeating stepped PWL into a 100 us RC: PWL r= td= + R + C\n\
+               Vin in 0 PWL(0 0 200u 1 400u 5 400u 2 600u 4) r=200u td=100u\n\
+               R1 in out 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 5.0,
+        minimum_swing: 2.5,
+        nonlinear: false,
+    },
+    Differential {
+        name: "stepped piecewise-linear current into an RC",
+        // The same step rule for a current source, which ngspice-45 and
+        // earlier read with other code than a voltage source.
+        deck: "* stepped PWL current into a 100 us RC: PWL + R + C\n\
+               Iin 0 out PWL(0 0 300u 0 300u 2m 900u 2m 900u 0.5m 1.5m 1m)\n\
+               R1 out 0 1k\n\
+               C1 out 0 100n\n",
+        node: "out",
+        sample: 5e-6,
+        substeps: 10,
+        samples: 400,
+        full_scale: 2.0,
+        minimum_swing: 1.5,
+        nonlinear: false,
+    },
+    Differential {
         name: "double-exponential drive into an RC",
         // The rise and the fall overlap from 1 ms on, so dropping the second
         // exponential, or subtracting it from the wrong delay, leaves `out`

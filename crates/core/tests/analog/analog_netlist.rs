@@ -1186,6 +1186,126 @@ C1 out 0 100n $ dollar comment
         assert!(!flat.has_corner_between(0.0, 2e-3), "one level, no corner");
     }
 
+    /// A time given twice is a step. The expected values follow ngspice's
+    /// `vsrcload.c` and `isrcload.c`, which take the first point at or after
+    /// the time: the earlier value at the repeated time and the later value
+    /// after it.
+    #[test]
+    fn a_pwl_time_given_twice_is_a_step() {
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 1m 0 1m 5 2m 5 2m 1 2m 3 3m 3)\n\
+             V2 b 0 PWL(0 1 0 4 1m 4 2m 2 2m 0)\n\
+             V3 c 0 PWL(0 0 1m 5 1m 1 2m 0) r=0 td=0.5m\n\
+             I1 a 0 PWL(0 0 1m 0 1m 2m)\n",
+        )
+        .expect("a repeated PWL time parses");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+
+        assert_eq!(wave(0).at(0.5e-3), 0.0);
+        assert_eq!(wave(0).at(1e-3), 0.0, "the earlier value at the step");
+        assert_eq!(wave(0).at(1.000_001e-3), 5.0);
+        assert_eq!(wave(0).at(2e-3), 5.0);
+        assert_eq!(wave(0).at(2.000_001e-3), 3.0, "the last of three values");
+        assert_eq!(wave(0).at(1.0), 3.0);
+
+        assert_eq!(circuit.voltage_sources[1].dc, 1.0);
+        assert_eq!(wave(1).at(0.0), 1.0);
+        assert_eq!(wave(1).at(1e-9), 4.0);
+        assert!((wave(1).at(1.5e-3) - 3.0).abs() < 1e-12);
+        assert_eq!(wave(1).at(2e-3), 2.0);
+        assert_eq!(wave(1).at(2.5e-3), 0.0, "a step at the last point");
+
+        // Shifted by `td=` and repeated every 2 ms by `r=`.
+        assert!((wave(2).at(1.5e-3) - 5.0).abs() < 1e-12);
+        assert!((wave(2).at(1.75e-3) - 0.75).abs() < 1e-12);
+        assert!((wave(2).at(3.75e-3) - 0.75).abs() < 1e-12);
+
+        let load = &circuit.current_sources[0].wave;
+        assert_eq!(load.at(1e-3), 0.0);
+        assert_eq!(load.at(1.5e-3), 2e-3);
+
+        // The step that arrives at the repeated time ends a segment. The
+        // step that leaves it holds the jump. Both restart the integration.
+        assert!(!wave(0).has_corner_between(0.1e-3, 0.9e-3));
+        assert!(wave(0).has_corner_between(0.9e-3, 1e-3));
+        assert!(wave(0).has_corner_between(1e-3, 1.1e-3));
+        assert!(!wave(0).has_corner_between(1.1e-3, 1.9e-3));
+        assert!(wave(2).has_corner_between(1.5e-3, 1.6e-3));
+        assert!(wave(2).has_corner_between(3.5e-3, 3.6e-3));
+        // A clock that sums its steps arrives a little to either side of
+        // the step. The value and the corner still belong to the step time.
+        for late in [f64::from_bits(1e-3_f64.to_bits() + 3), 1e-3 + 1e-13] {
+            assert!(late > 1e-3);
+            assert_eq!(wave(0).at(late), 0.0);
+            assert!(wave(0).has_corner_between(late, late + 0.1e-6));
+            assert_eq!(wave(0).at(late + 0.1e-6), 5.0);
+        }
+        // The error grows with the clock, not with the table time: a step
+        // at table time 0 behind `td=`, and a step 200 repeats into a run.
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 0 5 1m 5) td=0.3m\n\
+             V2 b 0 PWL(0 0 1m 1 1m 3 2m 0) r=0\n",
+        )
+        .expect("a repeated PWL time parses");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+        assert_eq!(wave(0).at(0.3e-3 + 6e-18), 0.0);
+        assert_eq!(wave(0).at(0.3e-3 + 0.1e-6), 5.0);
+        assert!(wave(0).has_corner_between(0.3e-3 + 6e-18, 0.3e-3 + 0.1e-6));
+        assert!((wave(1).at(0.401 + 1e-12) - 1.0).abs() < 1e-6);
+        assert!(wave(1).has_corner_between(0.401 + 1e-12, 0.401 + 0.5e-6));
+        assert!((wave(1).at(0.401 + 0.5e-6) - 3.0).abs() < 1e-2);
+        // A table that steps at its last point, back to the value it repeats
+        // from: the repeat time still holds the value before the step, also
+        // when the clock arrives a little late.
+        // A long run does not let the slack swallow a short table.
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 1m 5 2m 5 2m 0) r=0\n\
+             V2 b 0 PWL(0 0 1u 1) r=0\n",
+        )
+        .expect("a repeated PWL time parses");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+        for repeat in [2e-3, 4e-3, 0.4] {
+            assert_eq!(wave(0).at(repeat - 1e-15), 5.0);
+            assert_eq!(wave(0).at(repeat + 1e-15), 5.0);
+            assert!(wave(0).has_corner_between(repeat + 1e-15, repeat + 0.5e-6));
+            assert!((wave(0).at(repeat + 0.5e-6) - 2.5e-3).abs() < 1e-5);
+        }
+        assert!((wave(1).at(2000.0 + 0.5e-6) - 0.5).abs() < 1e-3);
+        assert!((wave(1).at(2000.0 + 0.01e-6) - 0.01).abs() < 1e-3);
+        // `r=` names a step time: each repeat resumes at the later value,
+        // and the jump from the last value is a corner.
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 1m 0 1m 5 2m 0) r=1m\n\
+             V2 b 0 PWL(0 0 1m 4 1m 0 2m 4 3m 0) r=1m\n",
+        )
+        .expect("a repeated PWL time parses");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+        for repeat in [2e-3, 3e-3, 0.2] {
+            assert!(wave(0).at(repeat - 1e-15).abs() < 1e-9);
+            assert_eq!(wave(0).at(repeat + 1e-15), 0.0);
+            assert!(wave(0).has_corner_between(repeat + 1e-15, repeat + 0.5e-6));
+            assert!((wave(0).at(repeat + 0.5e-6) - 5.0).abs() < 1e-2);
+        }
+        assert!((wave(1).at(3.5e-3) - 2.0).abs() < 1e-9);
+        assert_eq!(wave(1).at(5e-3 + 1e-15), 0.0);
+        assert!((wave(1).at(5e-3 + 0.5e-6) - 2e-3).abs() < 1e-9);
+        // A clock a little early at a step on a sloped approach reads the
+        // slope, not the jump, and the jump is still ahead of it.
+        let sloped = Waveform::Pwl(vec![(0.0, 0.0), (1e-3, 1.0), (1e-3, 5.0), (2e-3, 5.0)]);
+        for early in [f64::from_bits(1e-3_f64.to_bits() - 3), 1e-3 - 1e-13] {
+            assert!(early < 1e-3);
+            assert_eq!(sloped.at(early), 1.0);
+            assert!(sloped.has_corner_between(early, early + 0.1e-6));
+            assert_eq!(sloped.at(early + 0.1e-6), 5.0);
+        }
+        assert!((sloped.at(1e-3 - 0.1e-6) - 0.9999).abs() < 1e-9);
+        let flat = Waveform::Pwl(vec![(0.0, 2.0), (1e-3, 2.0), (1e-3, 2.0)]);
+        assert!(
+            !flat.has_corner_between(0.9e-3, 1.1e-3),
+            "one level, no corner"
+        );
+    }
+
     /// `td=` shifts the table and `r=` repeats it from the named point. The
     /// expected values are ngspice-45.2 `print v(a)` output for the same
     /// lines; ngspice also reads the options inside the parentheses.
@@ -1222,7 +1342,13 @@ C1 out 0 100n $ dollar comment
         near(wave(1), 2.44e-3, 2.8);
 
         near(wave(2), 1.056e-3, 0.28);
-        near(wave(2), 2.0e-3, 0.0);
+        // On a repeat that steps, the last value holds, as at the first
+        // repeat. ngspice-45.2 prints 5 at 1 ms and 0 at 2 ms for this line:
+        // its fold maps a later repeat onto the start of the span, give or
+        // take rounding. The transient differential has such a table.
+        near(wave(2), 1.0e-3, 5.0);
+        near(wave(2), 2.0e-3, 5.0);
+        near(wave(2), 2.000_001e-3, 5e-6);
         near(wave(2), 2.12e-3, 0.6);
 
         near(wave(3), 1.0e-3, 2.5);
@@ -1249,8 +1375,8 @@ C1 out 0 100n $ dollar comment
         for (deck, needle) in [
             ("V1 a 0 PWL(0 0 1m)\n", "PWL(t1 v1"),
             ("V1 a 0 PWL()\n", "PWL(t1 v1"),
-            ("V1 a 0 PWL(0 0 1m 5 1m 0)\n", "must increase"),
-            ("V1 a 0 PWL(0 0 2m 5 1m 0)\n", "must increase"),
+            ("V1 a 0 PWL(0 0 2m 5 1m 0)\n", "must not decrease"),
+            ("I1 a 0 PWL(0 0 1m 5 1m 0 0.5m 0)\n", "must not decrease"),
             ("V1 a 0 PWL(-1m 0 1m 5)\n", "negative"),
             ("V1 a 0 PWL(0 0 1e999 5)\n", "must be finite"),
             ("V1 a 0 PWL(0 0 1m 1e999)\n", "must be finite"),
