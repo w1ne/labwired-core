@@ -330,6 +330,13 @@ const PROFILES: &[Profile] = &[
         "configs/systems/onboarding/stm32f103.yaml",
         Family::F1,
     ),
+    // Same manifest name as the top-level black pill, different descriptor:
+    // the onboarding import carries its own UFQFPN48 pad map.
+    pa0_pa1(
+        "stm32f401cdu6-blackpill",
+        "configs/systems/onboarding/stm32f401cdu6-blackpill.yaml",
+        Family::F4,
+    ),
     Profile {
         // One analog pad only (PA1), so the NTC runs alone.
         name: "stm32f4",

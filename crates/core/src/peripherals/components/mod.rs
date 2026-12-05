@@ -60,14 +60,12 @@ pub mod pn532;
 pub mod rc522;
 pub mod rule_machine;
 pub mod shm_i2c;
-pub mod st7735_color;
 pub mod st7920;
 pub mod supply;
 pub mod supply_domain;
 pub mod tca9548a;
 pub mod tcs3200;
 pub mod tiol112;
-pub mod tm1637_trace;
 pub mod ydlidar;
 
 pub use bg770a::QuectelBg770a;

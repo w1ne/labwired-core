@@ -3,7 +3,7 @@
 This profile measures bounded AVR8 instruction execution and SRAM access
 against the imported 16 KiB flash / 1 KiB SRAM geometry. The fixture increments
 a volatile SRAM counter, and the smoke asserts the bounded `max_steps` stop
-after 100,000 instructions. It makes no peripheral or board-I/O claims.
+after 100,000 instructions. It makes no peripheral or board-I/O claims. The ADC input side is tested separately: `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` routes solved NTC and diode voltages to ADC0 and ADC1 on this profile.
 
 The run assumes an ideal power rail; power-on and brown-out behavior are not
 measured. Build the fixture with
