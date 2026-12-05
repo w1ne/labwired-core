@@ -136,6 +136,8 @@ pub enum Expr {
     FrameByte(usize),
     /// `written` — the value the master just wrote (0 outside a `write:` rule).
     Written,
+    /// `elapsed_us` — simulated device time in microseconds.
+    ElapsedUs,
     /// `state == NAME` (`negated` ⇒ `state != NAME`).
     StateIs { name: String, negated: bool },
     /// A prefix operator.
@@ -237,6 +239,10 @@ pub trait EvalCtx {
     fn frame_byte(&self, index: usize) -> i64;
     /// The value the master just wrote, inside a `write:` rule.
     fn written(&self) -> i64;
+    /// Simulated device time in microseconds (`elapsed_us`).
+    fn elapsed_us(&self) -> u64 {
+        0
+    }
     /// The rule machine's current state name.
     fn state(&self) -> &str;
     /// Record that a division or modulo by zero was evaluated to 0. The default
@@ -267,6 +273,7 @@ impl Expr {
             }
             Expr::FrameByte(index) => ctx.frame_byte(*index),
             Expr::Written => ctx.written(),
+            Expr::ElapsedUs => ctx.elapsed_us().min(i64::MAX as u64) as i64,
             Expr::StateIs { name, negated } => {
                 let same = ctx.state() == name.as_str();
                 i64::from(same != *negated)
@@ -775,6 +782,7 @@ impl Parser {
                 self.pos += 1;
                 match t.text.as_str() {
                     "written" => Ok(Expr::Written),
+                    "elapsed_us" => Ok(Expr::ElapsedUs),
                     "state" => {
                         let negated = if self.eat_punct("==") {
                             false

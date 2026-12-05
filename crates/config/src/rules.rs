@@ -651,7 +651,12 @@ pub enum Action {
     /// Move to another declared state.
     Goto { state: String },
     /// Start (`start: true`) or stop (`start: false`) a declared timer.
-    Timer { name: String, start: bool },
+    /// Optional `after_us` overrides the timer's static delay for this arming.
+    Timer {
+        name: String,
+        start: bool,
+        after_us: Option<String>,
+    },
     /// Enqueue into a FIFO: `value:` when given, else the FIFO's `source:`.
     Push { fifo: String, value: Option<String> },
     /// Discard the oldest FIFO entry.
@@ -721,9 +726,16 @@ impl Serialize for Action {
             Action::Goto { state } => {
                 m.insert(Value::from("goto"), Value::from(state.clone()));
             }
-            Action::Timer { name, start } => {
+            Action::Timer {
+                name,
+                start,
+                after_us,
+            } => {
                 m.insert(Value::from("timer"), Value::from(name.clone()));
                 m.insert(Value::from("start"), Value::from(*start));
+                if let Some(after) = after_us {
+                    m.insert(Value::from("after_us"), Value::from(after.clone()));
+                }
             }
             Action::Push { fifo, value } => {
                 m.insert(Value::from("push"), Value::from(fifo.clone()));
@@ -844,7 +856,15 @@ impl<'de> Deserialize<'de> for Action {
             let start = sibling("start", inner)
                 .and_then(|x| x.as_bool())
                 .unwrap_or(true);
-            return Ok(Action::Timer { name, start });
+            let after_us = match sibling("after_us", inner) {
+                Some(v) => Some(yaml_expr::<D::Error>("timer.after_us", &v)?),
+                None => None,
+            };
+            return Ok(Action::Timer {
+                name,
+                start,
+                after_us,
+            });
         }
         if get("push").is_some() {
             let inner = nested("push");
@@ -961,16 +981,43 @@ pub struct CompiledRule {
 pub enum CompiledAction {
     Set(RegBits),
     Clear(RegBits),
-    Write { register: String, value: Expr },
-    Goto { state: String },
-    Timer { name: String, start: bool },
-    Push { fifo: String, value: Option<Expr> },
-    Pop { fifo: String },
-    Pin { name: String, level: Expr },
-    Var { name: String, value: Expr },
-    SetInput { key: String, value: Expr },
-    EmitSchedule { name: String },
-    CancelSchedule { name: String },
+    Write {
+        register: String,
+        value: Expr,
+    },
+    Goto {
+        state: String,
+    },
+    Timer {
+        name: String,
+        start: bool,
+        after_us: Option<Expr>,
+    },
+    Push {
+        fifo: String,
+        value: Option<Expr>,
+    },
+    Pop {
+        fifo: String,
+    },
+    Pin {
+        name: String,
+        level: Expr,
+    },
+    Var {
+        name: String,
+        value: Expr,
+    },
+    SetInput {
+        key: String,
+        value: Expr,
+    },
+    EmitSchedule {
+        name: String,
+    },
+    CancelSchedule {
+        name: String,
+    },
 }
 
 /// A rule that would not compile. Names the rule INDEX, because a rule has no
@@ -1034,9 +1081,17 @@ pub fn compile_rules(rules: &[Rule]) -> Result<Vec<CompiledRule>, RuleCompileErr
                 Action::Goto { state } => CompiledAction::Goto {
                     state: state.clone(),
                 },
-                Action::Timer { name, start } => CompiledAction::Timer {
+                Action::Timer {
+                    name,
+                    start,
+                    after_us,
+                } => CompiledAction::Timer {
                     name: name.clone(),
                     start: *start,
+                    after_us: match after_us {
+                        Some(v) => Some(parse(format!("do[{j}].timer.after_us"), v)?),
+                        None => None,
+                    },
                 },
                 Action::Push { fifo, value } => CompiledAction::Push {
                     fifo: fifo.clone(),
@@ -1308,6 +1363,10 @@ fn rule_expression_sources(rule: &Rule) -> Vec<(String, &'static str)> {
             Action::Push {
                 value: Some(value), ..
             } => out.push((value.clone(), "push.value")),
+            Action::Timer {
+                after_us: Some(after),
+                ..
+            } => out.push((after.clone(), "timer.after_us")),
             Action::Pin { level, .. } => out.push((level.clone(), "pin.level")),
             _ => {}
         }
@@ -1377,7 +1436,8 @@ mod tests {
             rules[0].actions[0],
             Action::Timer {
                 name: "sample".into(),
-                start: true
+                start: true,
+                after_us: None,
             }
         );
         assert_eq!(

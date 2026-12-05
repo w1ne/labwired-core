@@ -150,7 +150,6 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     &components::bmi270_spi::BMI270_SPI_KIT,
     &components::max30102::MAX30102_KIT,
     &components::declarative_i2c::CAP1188_KIT,
-    &components::drv2605::DRV2605_KIT,
     &components::nau88l21::NAU88L21_KIT,
     &components::mlx90640::MLX90640_KIT,
     // GPIO-group actuators migrated off from_config residual arms.
@@ -158,8 +157,6 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     &components::declarative_led_strip::WS2812_KIT,
     &components::declarative_stepper::STEPPER_KIT,
     // Host-side CAN tools (were residual from_config arms).
-    // ams-OSRAM TCS3200 programmable color light-to-frequency converter.
-    &components::tcs3200::TCS3200_KIT,
     &components::can_testers::CAN_DIAGNOSTIC_TESTER_KIT,
     &components::can_testers::CAN_UDS_TESTER_KIT,
     &components::can_testers::CAN_LOG_PLAYER_KIT,

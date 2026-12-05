@@ -37,6 +37,7 @@ configs/devices/dfplayer_mini.yaml
 configs/devices/dht11.yaml
 configs/devices/dht20.yaml
 configs/devices/dht22.yaml
+configs/devices/drv2605.yaml
 configs/devices/ds18b20.yaml
 configs/devices/ds3231.yaml
 configs/devices/ens160.yaml
@@ -129,6 +130,7 @@ configs/devices/st7789.yaml
 configs/devices/stepper.yaml
 configs/devices/sx1262.yaml
 configs/devices/sx1276.yaml
+configs/devices/tcs3200.yaml
 configs/devices/tm1637_7seg.yaml
 configs/devices/tm1638.yaml
 configs/devices/tmp102.yaml

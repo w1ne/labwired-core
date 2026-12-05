@@ -23,3 +23,5 @@ configs/devices/servo.yaml fa77793a532cac89f972101d1d3484f81f96484c crates/core/
 configs/devices/sps30.yaml 8a6f60b4d5e6f781f3794a137994a4ea21c82da5 crates/core/src/peripherals/components/sps30.rs
 configs/devices/pn532.yaml ed1e4a83c949b8c8016a23db8dab4b4eb2bf347c crates/core/src/peripherals/components/pn532.rs
 configs/devices/inmp441.yaml 75680da83edd25340890fa47bebaba8eb67ec630 crates/core/src/peripherals/components/inmp441.rs
+configs/devices/tcs3200.yaml 6fefc0f24daaf379e3434107f5d0777e7b54d2eb crates/core/src/peripherals/components/tcs3200.rs
+configs/devices/drv2605.yaml 24614aa44054f316dab07c9d2b45cd371d987fd3 crates/core/src/peripherals/components/drv2605.rs
