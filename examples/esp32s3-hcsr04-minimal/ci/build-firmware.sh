@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
 project_dir="${repo_root}/examples/esp32s3-hcsr04-minimal/firmware"
-fixture_dir="${repo_root}/tests/fixtures/esp32s3-hcsr04-minimal"
+fixture_dir="${1:-${repo_root}/tests/fixtures/esp32s3-hcsr04-minimal}"
 elf="${fixture_dir}/firmware.elf"
 partitions="${fixture_dir}/partitions.bin"
 manifest="${fixture_dir}/MANIFEST.json"

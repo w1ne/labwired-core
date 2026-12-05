@@ -111,5 +111,12 @@ fn generic_hcsr04_firmware_observes_distance_change_and_miswire_timeout() {
         "miswired negative control failed: {}\nUART:\n{negative_uart}",
         String::from_utf8_lossy(&negative.stderr)
     );
-    assert!(negative_uart.contains("SONAR_TIMEOUT"), "{negative_uart}");
+    assert!(
+        !negative_uart.contains("SONAR_CM"),
+        "miswired sensor produced a distance reading:\n{negative_uart}"
+    );
+    assert!(
+        negative_uart.matches("SONAR_TIMEOUT").count() >= 2,
+        "miswired sensor must produce multiple timeouts:\n{negative_uart}"
+    );
 }
