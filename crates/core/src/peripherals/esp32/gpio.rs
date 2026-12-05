@@ -372,6 +372,11 @@ pub struct Esp32Gpio {
     ext_mask: u32,
     /// Bank-1 twin of `ext_mask` (GPIO32..39 at bit `pad - 32`).
     ext_mask1: u32,
+    /// Pads explicitly driven by `set_pin_input` (button/stimulus override over weak pulls).
+    input_driven: u32,
+    input_driven1: u32,
+    /// Shared IO_MUX pad-control words (`FUN_WPU` / `FUN_WPD`), wired by the bus.
+    pad_controls: Option<super::io_mux::PadControls>,
     /// Matrix-line change detector for the scheduler chain.
     irq_watch: crate::peripherals::esp_gpio_net::IrqLevelWatch,
     /// `GPIO_FUNCn_OUT_SEL_CFG` per pad, flat 0..39 — the output-matrix
@@ -445,6 +450,9 @@ impl Esp32Gpio {
             status1: 0,
             ext_mask: 0,
             ext_mask1: 0,
+            input_driven: 0,
+            input_driven1: 0,
+            pad_controls: None,
             irq_watch: Default::default(),
             out_sel: [FUNC_OUT_SEL_RESET; PAD_COUNT as usize],
             in_sel: Box::new([0; 256]),
@@ -580,18 +588,46 @@ impl Esp32Gpio {
     pub fn set_pin_input(&mut self, pin: u8, level: bool) {
         assert!(pin < PAD_COUNT, "set_pin_input: pin {pin} >= {PAD_COUNT}");
         let before = self.pad_levels();
-        let (data, bit) = if pin < 32 {
-            (&mut self.in_data, 1u32 << pin)
+        let (data, driven, bit) = if pin < 32 {
+            (&mut self.in_data, &mut self.input_driven, 1u32 << pin)
         } else {
-            (&mut self.in_data1, 1u32 << (pin - 32))
+            (
+                &mut self.in_data1,
+                &mut self.input_driven1,
+                1u32 << (pin - 32),
+            )
         };
         if level {
             *data |= bit;
         } else {
             *data &= !bit;
         }
+        *driven |= bit;
         self.latch_input_edges(before);
         self.sync_rtc_inputs();
+    }
+
+    pub(crate) fn set_pad_controls(&mut self, controls: super::io_mux::PadControls) {
+        self.pad_controls = Some(controls);
+    }
+
+    fn weak_pull_up_masks(&self) -> (u32, u32) {
+        let Some(controls) = &self.pad_controls else {
+            return (0, 0);
+        };
+        let pads = controls.read().expect("ESP32 IO_MUX pad controls poisoned");
+        let mut bank0 = 0u32;
+        let mut bank1 = 0u32;
+        for (pin, &word) in pads.iter().enumerate() {
+            if word & super::io_mux::FUN_WPU != 0 && word & super::io_mux::FUN_WPD == 0 {
+                if pin < 32 {
+                    bank0 |= 1u32 << pin;
+                } else if pin < PAD_COUNT as usize {
+                    bank1 |= 1u32 << (pin - 32);
+                }
+            }
+        }
+        (bank0, bank1 & BANK1_MASK)
     }
 
     /// Pads of `bank` (0: GPIO0..31, 1: GPIO32..39) in open drain
@@ -706,7 +742,9 @@ impl Esp32Gpio {
         } else {
             self.driving_bank0()
         };
-        let word = (self.out & driving) | (self.in_data & !driving);
+        let (pull_up, _) = self.weak_pull_up_masks();
+        let floating = !driving & !(self.ext_mask | self.input_driven);
+        let word = (self.out & driving) | (self.in_data & !driving) | (floating & pull_up);
         if self.rtc.is_none() {
             return word;
         }
@@ -730,7 +768,10 @@ impl Esp32Gpio {
             self.out1,
             self.open_drain(1) & self.ext_mask1,
         );
-        let word = ((self.out1 & driving) | (self.in_data1 & !driving)) & BANK1_MASK;
+        let (_, pull_up) = self.weak_pull_up_masks();
+        let floating = !driving & !(self.ext_mask1 | self.input_driven1);
+        let word = ((self.out1 & driving) | (self.in_data1 & !driving) | (floating & pull_up))
+            & BANK1_MASK;
         if self.rtc.is_none() {
             return word;
         }

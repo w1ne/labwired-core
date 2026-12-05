@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **224**
-- Not covered: **222**
+- Covered end to end: **226**
+- Not covered: **220**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -209,8 +209,6 @@ None.
 | `sifive-fu540` | `sifive-fu540` | 0 |
 | `sifive-fu740` | `sifive-fu740` | 0 |
 | `simavr-at90usb162` | `simavr-at90usb162` | 0 |
-| `simavr-atmega128rfa1` | `simavr-atmega128rfa1` | 0 |
-| `simavr-atmega128rfr2` | `simavr-atmega128rfr2` | 0 |
 | `simavr-atmega32u4` | `simavr-atmega32u4` | 0 |
 | `simavr-attiny2313` | `simavr-attiny2313` | 0 |
 | `simavr-attiny2313a` | `simavr-attiny2313a` | 0 |
@@ -387,6 +385,8 @@ None.
 | `simavr-atmega1280` | `simavr-atmega1280` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `simavr-atmega1281` | `simavr-atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `simavr-atmega1284p` | `simavr-atmega1284p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega128rfa1` | `simavr-atmega128rfa1` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega128rfr2` | `simavr-atmega128rfr2` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega16` | `simavr-atmega16` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega164` | `simavr-atmega164` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega168` | `simavr-atmega168` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |

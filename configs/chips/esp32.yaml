@@ -187,7 +187,7 @@ peripherals:
   # These add no behaviour: the peripherals already exist, and the Xtensa
   # builder ignores this list when wiring the bus (see the header note).
   - id: "io_mux"
-    type: "system_stub"
+    type: "esp32_io_mux"
     base_address: 0x3FF49000
     size: "4KB"
     config:
