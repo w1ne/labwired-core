@@ -6044,7 +6044,7 @@ element line.</p>
 </tr>
 <tr>
 <td><code>PWL(t1 v1 [t2 v2 ...]) [r=&lt;time&gt;] [td=&lt;shift&gt;]</code></td>
-<td>Straight lines between points with increasing times. The source holds the first value before the first point and the last value after the last point. For voltage sources, <code>td=</code> shifts the table in seconds and <code>r=</code> repeats the span from the named point to the last point. Use a point before the last one or <code>r=-1</code> to disable repetition. Options can appear inside the parentheses.</td>
+<td>Straight lines between points. Times must not decrease. A time given twice is a step: the source has the earlier value at that time and the later value after it. The source holds the first value before the first point and the last value after the last point. For voltage sources, <code>td=</code> shifts the table in seconds and <code>r=</code> repeats the span from the named point to the last point. When the span ends on another value than it starts from, each repeat is a step, and the source has the value of the end of the span at the repeat time. Use a point before the last one or <code>r=-1</code> to disable repetition. Options can appear inside the parentheses.</td>
 </tr>
 <tr>
 <td><code>SFFM(vo va fc mdi fm [td [phasem [phasec]]])</code></td>
