@@ -1,6 +1,6 @@
 name: "LabWired Circuit & Firmware Verification"
 author: "LabWired"
-description: "Drop-in Wokwi diagram.json, KiCad (.kicad_sch/.kicad_pcb), and firmware CI verification with ERC, PCB DRC, PR summary, and live replay links."
+description: "Verify Wokwi diagram.json, KiCad schematics/PCBs and firmware in CI: ERC, PCB DRC, simulated tests, PR summary, replay link."
 branding:
   icon: "cpu"
   color: "green"
