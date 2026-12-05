@@ -715,6 +715,11 @@ pub(crate) fn run_firmware_esp32(
     };
 
     let mut bus = SystemBus::new();
+    if let Ok(chip_desc) = labwired_config::ChipDescriptor::from_file(args.chip_path()) {
+        if chip_desc.cpu_hz > 0 {
+            bus.cpu_hz = chip_desc.cpu_hz;
+        }
+    }
     let mut cpu = configure_xtensa_esp32(&mut bus);
 
     // Manifest-declared board devices (`--system`), attached through the same

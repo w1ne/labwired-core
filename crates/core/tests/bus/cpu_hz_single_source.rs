@@ -516,3 +516,70 @@ chip: "../chips/esp32.yaml"
         (240_000_000, 80_000_000)
     );
 }
+
+/// Reject zero, out-of-range, or post-SYSTIMER mismatched `manifest.cpu_hz`
+/// overrides on ESP32-S3 rather than silently splitting SYSTIMER from `bus.cpu_hz`,
+/// and ensure `Esp32s3Opts { cpu_clock_hz: 0, .. }` resolves consistently to the
+/// nominal 240 MHz clock for both bus and SYSTIMER.
+#[test]
+fn esp32s3_rejects_invalid_or_split_manifest_cpu_hz() {
+    use labwired_core::system::xtensa::{
+        attach_esp32_external_devices, configure_xtensa_esp32s3, Esp32s3Opts, ESP32S3_CPU_CLOCK_HZ,
+    };
+
+    let make_manifest = |cpu_hz: u64| -> SystemManifest {
+        serde_yaml::from_str(&format!(
+            r#"
+name: "esp32s3-invalid-clock"
+chip: "../chips/esp32s3.yaml"
+cpu_hz: {cpu_hz}
+external_devices: []
+board_io: []
+"#
+        ))
+        .expect("parse manifest")
+    };
+
+    // Zero opts clock resolves to nominal 240 MHz for both bus and SYSTIMER.
+    let mut zero_opts_bus = SystemBus::new();
+    let _wiring = configure_xtensa_esp32s3(
+        &mut zero_opts_bus,
+        &Esp32s3Opts {
+            cpu_clock_hz: 0,
+            ..Esp32s3Opts::default()
+        },
+    );
+    assert_eq!(zero_opts_bus.cpu_hz, u64::from(ESP32S3_CPU_CLOCK_HZ));
+    zero_opts_bus.set_current_cycle(u64::from(ESP32S3_CPU_CLOCK_HZ));
+    let systimer_us = zero_opts_bus
+        .peripherals
+        .iter()
+        .find(|p| p.name == "systimer")
+        .and_then(|p| p.dev.sim_time_us());
+    assert_eq!(systimer_us, Some(1_000_000));
+
+    // Invalid manifest overrides fail closed on S3.
+    for invalid_hz in [0_u64, 8_000_000, u64::from(u32::MAX) + 1] {
+        let manifest = make_manifest(invalid_hz);
+        let mut bus = SystemBus::new();
+        let opts = Esp32s3Opts::default().with_manifest_cpu_hz(&manifest);
+        let _wiring = configure_xtensa_esp32s3(&mut bus, &opts);
+        let err = attach_esp32_external_devices(&mut bus, &manifest)
+            .expect_err(&format!("cpu_hz={invalid_hz} must fail closed on ESP32-S3"));
+        assert!(
+            err.to_string().contains("cpu_hz"),
+            "unexpected error for cpu_hz={invalid_hz}: {err}"
+        );
+    }
+
+    // Mismatch between pre-configured S3 SYSTIMER (240 MHz) and manifest (160 MHz) fails closed.
+    let manifest_160 = make_manifest(160_000_000);
+    let mut split_bus = SystemBus::new();
+    let _wiring = configure_xtensa_esp32s3(&mut split_bus, &Esp32s3Opts::default());
+    let err = attach_esp32_external_devices(&mut split_bus, &manifest_160)
+        .expect_err("post-SYSTIMER manifest cpu_hz mismatch must fail closed");
+    assert!(
+        err.to_string().contains("disagrees"),
+        "unexpected mismatch error: {err}"
+    );
+}

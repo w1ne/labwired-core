@@ -32,6 +32,25 @@ use std::sync::{Arc, Mutex};
 /// S3's simulated wall clock ran exactly three times too fast.
 pub const ESP32S3_CPU_CLOCK_HZ: u32 = 240_000_000;
 
+/// Minimum supported CPU clock for the ESP32-S3 model, in Hz.
+///
+/// Matches the S3 SYSTIMER's 16 MHz counter rate: below this frequency
+/// `Systimer::tick_ratio` clamps to 1 tick per CPU cycle, which would split
+/// SYSTIMER time from `bus.cpu_hz`.
+pub const ESP32S3_MIN_CPU_CLOCK_HZ: u32 = 16_000_000;
+
+/// Validate a CPU clock override for ESP32-S3 (`16 MHz ..= u32::MAX`).
+pub fn validate_esp32s3_cpu_hz(hz: u64) -> anyhow::Result<u32> {
+    if hz < u64::from(ESP32S3_MIN_CPU_CLOCK_HZ) || hz > u64::from(u32::MAX) {
+        anyhow::bail!(
+            "unsupported ESP32-S3 cpu_hz {hz} Hz: must be in {}..={} Hz so SYSTIMER and bus clocks stay aligned",
+            ESP32S3_MIN_CPU_CLOCK_HZ,
+            u32::MAX
+        );
+    }
+    Ok(hz as u32)
+}
+
 #[derive(Debug, Clone)]
 pub struct Esp32s3Opts {
     pub iram_size: u32,
@@ -121,20 +140,31 @@ impl Esp32s3Opts {
         }
     }
 
-    /// Apply a system manifest's `cpu_hz:` override, when present and non-zero.
+    /// Apply a system manifest's `cpu_hz:` override, when within the supported
+    /// ESP32-S3 range (`ESP32S3_MIN_CPU_CLOCK_HZ..=u32::MAX`).
     ///
     /// Mirrors [`crate::bus::SystemBus::from_config`], where `manifest.cpu_hz`
     /// beats `chip.cpu_hz`, so the SYSTIMER divider and `bus.cpu_hz` stay in
     /// lockstep on boards that run slower than the chip's nominal rating.
+    /// Out-of-range manifest values are left unapplied here and rejected
+    /// fail-closed by [`crate::system::xtensa::attach_esp32_external_devices`].
     pub fn with_manifest_cpu_hz(mut self, manifest: &labwired_config::SystemManifest) -> Self {
         if let Some(hz) = manifest
             .cpu_hz
-            .and_then(|hz| u32::try_from(hz).ok())
-            .filter(|&hz| hz > 0)
+            .and_then(|hz| validate_esp32s3_cpu_hz(hz).ok())
         {
             self.cpu_clock_hz = hz;
         }
         self
+    }
+
+    /// Resolved non-zero core clock used for both `bus.cpu_hz` and SYSTIMER.
+    pub fn resolved_cpu_clock_hz(&self) -> u32 {
+        if self.cpu_clock_hz >= ESP32S3_MIN_CPU_CLOCK_HZ {
+            self.cpu_clock_hz
+        } else {
+            ESP32S3_CPU_CLOCK_HZ
+        }
     }
 
     /// Defaults with the core clock resolved from `manifest.cpu_hz` →
@@ -500,9 +530,7 @@ pub fn configure_xtensa_esp32s3(bus: &mut SystemBus, opts: &Esp32s3Opts) -> Esp3
     // this, `bus.cpu_hz` stays `0` and every self-timed external device
     // (`param_cpu_hz`, LED strips, servos, motors) falls back to its legacy
     // default (e.g. 80 MHz instead of 240 MHz — a 3x timing error).
-    if opts.cpu_clock_hz > 0 {
-        bus.cpu_hz = u64::from(opts.cpu_clock_hz);
-    }
+    bus.cpu_hz = u64::from(opts.resolved_cpu_clock_hz());
 
     let Esp32s3MemMap {
         boot_mode,
@@ -767,11 +795,11 @@ pub(crate) fn register_esp32s3_peripherals(bus: &mut SystemBus, opts: &Esp32s3Op
         let mut config: HashMap<String, serde_yaml::Value> = HashMap::new();
         match id {
             // systimer ticks at the configured CPU clock (not the timer-group's
-            // fixed 240 MHz), so thread opts.cpu_clock_hz through as config.
+            // fixed 240 MHz), so thread opts.resolved_cpu_clock_hz() through as config.
             "systimer" => {
                 config.insert(
                     "cpu_clock_hz".to_string(),
-                    serde_yaml::Value::Number((opts.cpu_clock_hz as u64).into()),
+                    serde_yaml::Value::Number(u64::from(opts.resolved_cpu_clock_hz()).into()),
                 );
             }
             // uart0 echoes TX to the host console; uart1/2 are capture-only.

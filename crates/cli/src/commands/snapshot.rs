@@ -74,25 +74,30 @@ pub(crate) fn run_snapshot_capture(
                     eprintln!("error: invalid plugin part packs: {e:#}");
                     return ExitCode::from(EXIT_CONFIG_ERROR);
                 }
+                // Resolve the chip descriptor before attaching external devices
+                // so a custom classic-ESP32 descriptor's `cpu_hz` seeds
+                // `bus.cpu_hz` when the manifest omits `cpu_hz:` (debugger
+                // schemas and IO levels are attached right after).
+                let chip_dir = sys_path
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."));
+                let resolved_chip = labwired_config::ChipDescriptor::resolve_with(
+                    &manifest.chip,
+                    chip_dir,
+                    &crate::plugin_chip_yaml(plugins),
+                );
+                if let Ok(chip) = resolved_chip.as_ref() {
+                    if chip.cpu_hz > 0 {
+                        bus.cpu_hz = chip.cpu_hz;
+                    }
+                }
                 if let Err(e) = labwired_core::system::xtensa::attach_esp32_external_devices(
                     &mut bus, &manifest,
                 ) {
                     eprintln!("error: attaching external devices from {sys_path:?}: {e}");
                     return ExitCode::from(EXIT_CONFIG_ERROR);
                 }
-                // Debugger register NAMES come from the chip YAML even though
-                // the peripheral bank above is programmatic. Without this the
-                // whole ESP32 bank inspects as `registers: []` no matter what
-                // `debug_schema:` the chip declares. Never fatal — a missing
-                // debugger convenience must not stop a capture.
-                let chip_dir = sys_path
-                    .parent()
-                    .unwrap_or_else(|| std::path::Path::new("."));
-                match labwired_config::ChipDescriptor::resolve_with(
-                    &manifest.chip,
-                    chip_dir,
-                    &crate::plugin_chip_yaml(plugins),
-                ) {
+                match resolved_chip {
                     Ok(chip) => {
                         bus.attach_chip_io_levels(&chip);
                         bus.attach_debug_schemas(
