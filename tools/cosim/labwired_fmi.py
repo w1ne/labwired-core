@@ -50,6 +50,10 @@ class Bridge:
                 if v is None or v.causality != direction or v.type != "Real":
                     raise ValueError(f"'{name}' must be an FMI Real {direction}")
                 result.append(v.valueReference)
+            # Two input aliases can write the same FMI storage location.
+            # Reject ambiguous bindings before instantiation, not by write order.
+            if direction == "input" and len(result) != len(set(result)):
+                raise ValueError("duplicate input value reference")
             return result
 
         self.names = inputs
