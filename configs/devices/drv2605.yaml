@@ -1,0 +1,112 @@
+# TI DRV2605L haptic driver — declarative I2C register + rule device (SLOS825D).
+type: drv2605
+
+behavior:
+  primitive: i2c_device
+  i2c:
+    default_address: 0x5A
+    auto_increment: true
+    unmapped_byte: 0x00
+    soft_reset: { register: MODE, mask: 0x80 }
+    registers:
+      - { name: STATUS,    addr: 0x00, width: 1, endian: be, access: r,  reset: 0xE0 }
+      - { name: MODE,      addr: 0x01, width: 1, endian: be, access: rw, reset: 0x40 }
+      - { name: RTP_INPUT, addr: 0x02, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: LIBRARY,   addr: 0x03, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ1,  addr: 0x04, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ2,  addr: 0x05, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ3,  addr: 0x06, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ4,  addr: 0x07, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ5,  addr: 0x08, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ6,  addr: 0x09, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ7,  addr: 0x0A, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: WAVESEQ8,  addr: 0x0B, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: GO,        addr: 0x0C, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: ODT,       addr: 0x0D, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: SPT,       addr: 0x0E, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: SNT,       addr: 0x0F, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: BRT,       addr: 0x10, width: 1, endian: be, access: rw, reset: 0x00 }
+      - { name: FEEDBACK,  addr: 0x1A, width: 1, endian: be, access: rw, reset: 0x36 }
+      - { name: CONTROL1,  addr: 0x1B, width: 1, endian: be, access: rw, reset: 0x93 }
+      - { name: CONTROL2,  addr: 0x1C, width: 1, endian: be, access: rw, reset: 0xF5 }
+      - { name: CONTROL3,  addr: 0x1D, width: 1, endian: be, access: rw, reset: 0xA0 }
+
+  timers: [{ name: seq_slot, after_us: 1 }]
+  vars: { drive_acc_us: 0, drive_start_us: 0, driving: 0, slot_amp: 0, slot_raw: 0, slot_dur_us: 0, slot_rem_us: 0, slot_end_us: 0, paused_in_rtp: 0, seq_idx: -1, seq_played: 0, load_pending: 0 }
+  metrics:
+    is_standby: "(reg(MODE) & 0x40) != 0"
+    mode: "reg(MODE) & 0x07"
+    amplitude: "((reg(MODE) & 0x40) == 0) * (((reg(MODE) & 0x07) == 5) * reg(RTP_INPUT) + ((reg(MODE) & 0x07) != 5) * var(slot_amp))"
+    is_driven: "((reg(MODE) & 0x40) == 0) && ((((reg(MODE) & 0x07) == 5) && (reg(RTP_INPUT) > 0)) || (((reg(MODE) & 0x07) != 5) && (var(slot_amp) > 0)))"
+    is_playing: "var(seq_idx) >= 0"
+    sequences_played: "var(seq_played)"
+    total_drive_time_us: "var(drive_acc_us) + var(driving) * (elapsed_us - var(drive_start_us))"
+
+  rules:
+    - on: { write: MODE }
+      when: "(written & 0x40) != 0"
+      do: [{ var: { name: drive_acc_us, value: "var(drive_acc_us) + var(driving) * (elapsed_us - var(drive_start_us))" } },
+        { var: { name: drive_start_us, value: elapsed_us } }, { var: { name: seq_idx, value: -1 } }, { var: { name: slot_amp, value: 0 } },
+        { var: { name: paused_in_rtp, value: 0 } }, { var: { name: driving, value: 0 } }, { write: { register: GO, value: 0 } }, { timer: seq_slot, start: false }]
+    - on: { write: MODE }
+      when: "(written & 0x40) == 0"
+      do: [{ var: { name: drive_acc_us, value: "var(drive_acc_us) + var(driving) * (elapsed_us - var(drive_start_us))" } }, { var: { name: drive_start_us, value: elapsed_us } },
+        { var: { name: driving, value: "(((reg(MODE) & 0x07) == 5) && (reg(RTP_INPUT) > 0)) || (((reg(MODE) & 0x07) != 5) && (var(slot_amp) > 0))" } }]
+    - on: { write: MODE }
+      when: "(written & 0x40) == 0 && (written & 0x07) == 5 && var(seq_idx) >= 0 && var(paused_in_rtp) == 0"
+      do: [{ var: { name: slot_rem_us, value: "(var(slot_end_us) > elapsed_us) * (var(slot_end_us) - elapsed_us)" } }, { var: { name: paused_in_rtp, value: 1 } }, { timer: seq_slot, start: false }]
+    - on: { write: MODE }
+      when: "(written & 0x40) == 0 && (written & 0x07) != 5 && var(seq_idx) >= 0 && var(paused_in_rtp) != 0"
+      do: [{ var: { name: paused_in_rtp, value: 0 } }, { var: { name: slot_end_us, value: "elapsed_us + var(slot_rem_us)" } }, { timer: seq_slot, start: true, after_us: "var(slot_rem_us)" }]
+    - on: { write: RTP_INPUT }
+      do: [{ var: { name: drive_acc_us, value: "var(drive_acc_us) + var(driving) * (elapsed_us - var(drive_start_us))" } }, { var: { name: drive_start_us, value: elapsed_us } },
+        { var: { name: driving, value: "((reg(MODE) & 0x40) == 0) && ((((reg(MODE) & 0x07) == 5) && (reg(RTP_INPUT) > 0)) || (((reg(MODE) & 0x07) != 5) && (var(slot_amp) > 0)))" } }]
+    - on: { write: GO }
+      when: "(written & 0x01) != 0 && var(seq_idx) < 0 && (reg(MODE) & 0x40) == 0 && (reg(MODE) & 0x07) == 0"
+      do: [{ write: { register: GO, value: 1 } }, { var: { name: seq_idx, value: 0 } }, { var: { name: load_pending, value: 1 } }, { timer: seq_slot, start: true, after_us: 0 }]
+    - on: { write: GO }
+      when: "(written & 0x01) != 0 && var(seq_idx) < 0 && ((reg(MODE) & 0x40) != 0 || (reg(MODE) & 0x07) != 0)"
+      do: [{ write: { register: GO, value: 0 } }]
+    - on: { write: GO }
+      when: "(written & 0x01) != 0 && var(seq_idx) >= 0 && var(load_pending) == 0"
+      do: [{ write: { register: GO, value: 1 } }]
+    - on: { write: GO }
+      when: "(written & 0x01) == 0 && var(seq_idx) >= 0"
+      do: [{ var: { name: drive_acc_us, value: "var(drive_acc_us) + var(driving) * (elapsed_us - var(drive_start_us))" } },
+        { var: { name: drive_start_us, value: elapsed_us } }, { var: { name: seq_played, value: "var(seq_played) + 1" } }, { var: { name: seq_idx, value: -1 } },
+        { var: { name: slot_amp, value: 0 } }, { var: { name: paused_in_rtp, value: 0 } },
+        { var: { name: driving, value: "((reg(MODE) & 0x40) == 0) && ((reg(MODE) & 0x07) == 5) && (reg(RTP_INPUT) > 0)" } }, { write: { register: GO, value: 0 } }, { timer: seq_slot, start: false }]
+    - on: { write: GO }
+      when: "(written & 0x01) == 0 && var(seq_idx) < 0"
+      do: [{ write: { register: GO, value: 0 } }]
+    - on: { timer: seq_slot }
+      when: "var(seq_idx) >= 0"
+      do: [{ var: { name: drive_acc_us, value: "var(drive_acc_us) + var(driving) * (elapsed_us - var(drive_start_us))" } },
+        { var: { name: drive_start_us, value: elapsed_us } }, { var: { name: seq_idx, value: "var(seq_idx) + (var(load_pending) == 0)" } }, { var: { name: load_pending, value: 0 } },
+        { var: { name: slot_raw, value: "(var(seq_idx) == 0) * reg(WAVESEQ1) + (var(seq_idx) == 1) * reg(WAVESEQ2) + (var(seq_idx) == 2) * reg(WAVESEQ3) + (var(seq_idx) == 3) * reg(WAVESEQ4) + (var(seq_idx) == 4) * reg(WAVESEQ5) + (var(seq_idx) == 5) * reg(WAVESEQ6) + (var(seq_idx) == 6) * reg(WAVESEQ7) + (var(seq_idx) == 7) * reg(WAVESEQ8)" } }]
+    - on: { timer: seq_slot }
+      when: "var(seq_idx) >= 8 || (var(seq_idx) >= 0 && var(slot_raw) == 0)"
+      do: [{ var: { name: seq_played, value: "var(seq_played) + 1" } }, { var: { name: seq_idx, value: -1 } }, { var: { name: slot_amp, value: 0 } },
+        { var: { name: paused_in_rtp, value: 0 } }, { var: { name: driving, value: "((reg(MODE) & 0x40) == 0) && ((reg(MODE) & 0x07) == 5) && (reg(RTP_INPUT) > 0)" } },
+        { write: { register: GO, value: 0 } }, { timer: seq_slot, start: false }]
+    - on: { timer: seq_slot }
+      when: "var(seq_idx) >= 0 && (var(slot_raw) & 0x80) != 0"
+      do: [{ var: { name: slot_amp, value: 0 } }, { var: { name: slot_dur_us, value: "(var(slot_raw) & 0x7F) * 10000" } },
+        { var: { name: slot_rem_us, value: "var(slot_dur_us)" } }, { var: { name: slot_end_us, value: "elapsed_us + var(slot_dur_us)" } },
+        { var: { name: driving, value: "((reg(MODE) & 0x40) == 0) && ((reg(MODE) & 0x07) == 5) && (reg(RTP_INPUT) > 0)" } }, { timer: seq_slot, start: true, after_us: "var(slot_dur_us)" }]
+    - on: { timer: seq_slot }
+      when: "var(seq_idx) >= 0 && var(slot_raw) > 0 && (var(slot_raw) & 0x80) == 0"
+      do: [{ var: { name: slot_amp, value: "128 + ((var(slot_raw) * 37) % 128)" } }, { var: { name: slot_dur_us, value: "30000 + (var(slot_raw) % 8) * 10000" } },
+        { var: { name: slot_rem_us, value: "var(slot_dur_us)" } }, { var: { name: slot_end_us, value: "elapsed_us + var(slot_dur_us)" } },
+        { var: { name: driving, value: "((reg(MODE) & 0x40) == 0) && ((((reg(MODE) & 0x07) == 5) && (reg(RTP_INPUT) > 0)) || ((reg(MODE) & 0x07) != 5))" } },
+        { var: { name: drive_start_us, value: elapsed_us } }, { timer: seq_slot, start: true, after_us: "var(slot_dur_us)" }]
+
+metadata:
+  label: "DRV2605 Haptic"
+  summary: "TI DRV2605 haptic motor driver over I2C."
+  detail: >-
+    Waveform library + realtime playback for ERM/LRA actuators.
+    Alias type `drv2605l` is accepted by the I2C factory construct path.
+  category: i2c
+  config_keys:
+    - { name: i2c_address, ty: int, doc: "7-bit slave address. Defaults to 0x5A." }

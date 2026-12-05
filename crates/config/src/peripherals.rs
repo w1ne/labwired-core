@@ -929,6 +929,10 @@ pub struct I2cSpec {
     /// drives rather than accepting the default by omission.
     #[serde(default)]
     pub unmapped_byte: Option<u8>,
+    /// Register + bitmask whose write triggers a device soft reset (restores
+    /// reset register values, clears rule/timer state and resets the I2C pointer).
+    #[serde(default)]
+    pub soft_reset: Option<I2cSoftResetSpec>,
     /// Engineering-unit values derived from the register file, readable by Rust
     /// consumers/tests through the engine's `observable()` API (e.g. the PCA9685
     /// `servo_angle` per channel). Applies to the `register_file:` mode.
@@ -2830,6 +2834,34 @@ pub enum PinSampling {
     #[default]
     Output,
     OpenDrainRelease,
+    /// The pad level when the port reports one (direction-aware ports), else
+    /// the output latch.
+    PadOrOutput,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct I2cSoftResetSpec {
+    pub register: String,
+    pub mask: u32,
+}
+
+/// Free-running 50 % duty square wave on one declared output.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct GpioOscillatorSpec {
+    pub output: String,
+    #[serde(default)]
+    pub enable: Option<String>,
+    pub frequency_mhz: String,
+    #[serde(default)]
+    pub frequency_divisor: Option<String>,
+    #[serde(default = "oscillator_initial_level")]
+    pub initial_level: bool,
+}
+
+fn oscillator_initial_level() -> bool {
+    true
 }
 
 /// A bounded sequence of output holds. Bit segments expand only into holds.
@@ -2951,6 +2983,12 @@ pub struct DeviceBehavior {
     /// Named finite GPIO edge schedules, instantiated by rule actions.
     #[serde(default)]
     pub schedules: BTreeMap<String, GpioScheduleSpec>,
+    /// Free-running square waves on driven outputs (gpio_device only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub oscillators: Vec<GpioOscillatorSpec>,
+    /// Named integer expressions evaluated on demand against live device state.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub metrics: BTreeMap<String, String>,
     /// Default pad labels for missing placement config keys (GPIO only).
     #[serde(default)]
     pub pin_config_defaults: BTreeMap<String, String>,

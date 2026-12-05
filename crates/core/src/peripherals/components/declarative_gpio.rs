@@ -76,6 +76,39 @@ impl BoundPin {
     }
 }
 
+#[derive(Debug)]
+struct Oscillator {
+    output: String,
+    enable: Option<labwired_config::expr::Expr>,
+    frequency_mhz: labwired_config::expr::Expr,
+    frequency_divisor: Option<labwired_config::expr::Expr>,
+    initial_level: bool,
+    half_period_cycles: Option<u64>,
+    level: bool,
+    next_toggle: Option<u64>,
+}
+
+fn parse_osc_expr(field: &str, src: &str) -> Result<labwired_config::expr::Expr> {
+    labwired_config::expr::Expr::parse(src)
+        .map_err(|e| anyhow!("behavior.oscillators {field}: {e} — in `{src}`"))
+}
+
+impl Oscillator {
+    fn from_spec(spec: &labwired_config::GpioOscillatorSpec) -> Result<Self> {
+        let opt = |f, s: &Option<String>| s.as_deref().map(|v| parse_osc_expr(f, v)).transpose();
+        Ok(Self {
+            output: spec.output.clone(),
+            enable: opt("enable", &spec.enable)?,
+            frequency_mhz: parse_osc_expr("frequency_mhz", &spec.frequency_mhz)?,
+            frequency_divisor: opt("frequency_divisor", &spec.frequency_divisor)?,
+            initial_level: spec.initial_level,
+            half_period_cycles: None,
+            level: spec.initial_level,
+            next_toggle: None,
+        })
+    }
+}
+
 /// A pins-only declarative device.
 #[derive(Debug)]
 pub struct DeclarativeGpioDevice {
@@ -129,7 +162,7 @@ pub struct DeclarativeGpioDevice {
     cpu_hz: u64,
     cycle_timers: bool,
     input_timer_start_on_service: bool,
-    pending_input_timers: BTreeMap<String, bool>,
+    pending_input_timers: BTreeMap<String, (bool, Option<u64>)>,
     elapsed_cycles: u64,
     start_pending: bool,
     /// Simulated cycle at the previous service, for the derived clock.
@@ -177,6 +210,9 @@ pub struct DeclarativeGpioDevice {
     /// Framed-bus + panel history, attached when the descriptor declares
     /// `artifact.trace` (see [`PanelBusTrace`]). Absent ⇒ no recorder, no cost.
     bus_trace: Option<PanelBusTrace>,
+    /// Free-running square waves (`behavior.oscillators`).
+    oscillators: Vec<Oscillator>,
+    oscillator_revision: u64,
 }
 
 impl DeclarativeGpioDevice {
@@ -222,7 +258,9 @@ impl DeclarativeGpioDevice {
             .behavior
             .rules
             .iter()
-            .any(|r| matches!(r.on, Event::Pin { .. } | Event::Pins { .. }));
+            .any(|r| matches!(r.on, Event::Pin { .. } | Event::Pins { .. }))
+            // An oscillator's enable and frequency read the observed pads.
+            || !descriptor.behavior.oscillators.is_empty();
         let edge_addrs: Vec<u64> = if edge_driven {
             let mut addrs: Vec<u64> = observed.iter().map(|p| p.addr).collect();
             addrs.sort_unstable();
@@ -246,6 +284,12 @@ impl DeclarativeGpioDevice {
             descriptor.behavior.timer_clock == labwired_config::GpioTimerClock::CyclesFloor;
         let listens_for_pin_sets = machine.listens_for_pin_sets();
         let artifact = CompiledArtifact::from_descriptor(descriptor)?;
+        let oscillators = descriptor
+            .behavior
+            .oscillators
+            .iter()
+            .map(Oscillator::from_spec)
+            .collect::<Result<Vec<_>>>()?;
         let bus_trace = artifact.as_ref().and_then(|a| {
             let font = a.font();
             a.trace().map(|trace| {
@@ -356,6 +400,8 @@ impl DeclarativeGpioDevice {
             last_cycle: None,
             cycle_remainder: 0,
             elapsed_us: 0,
+            oscillators,
+            oscillator_revision: 0,
         })
     }
 
@@ -583,12 +629,19 @@ impl DeclarativeGpioDevice {
     fn sample_observed_level(&mut self, pins: &dyn DevicePins, i: usize) -> bool {
         // Unreadable pads use the descriptor's pull level, low by default.
         let pin = &self.observed[i];
-        let level = if self.pin_sampling.get(&pin.role)
-            == Some(&labwired_config::PinSampling::OpenDrainRelease)
+        let level = match self
+            .pin_sampling
+            .get(&pin.role)
+            .copied()
+            .unwrap_or_default()
         {
-            pins.released_output_bit(pin.addr, pin.bit)
-        } else {
-            pins.output_bit(pin.addr, pin.bit)
+            labwired_config::PinSampling::OpenDrainRelease => {
+                pins.released_output_bit(pin.addr, pin.bit)
+            }
+            labwired_config::PinSampling::PadOrOutput => pins
+                .pad_bit(pin.addr, pin.bit)
+                .or_else(|| pins.output_bit(pin.addr, pin.bit)),
+            labwired_config::PinSampling::Output => pins.output_bit(pin.addr, pin.bit),
         }
         .unwrap_or(self.observed_defaults[i]);
         self.machine.set_observed_level(&pin.role, level);
@@ -673,9 +726,10 @@ impl DeclarativeGpioDevice {
         } else {
             self.elapsed_us
         };
-        for (name, start) in std::mem::take(&mut self.pending_input_timers) {
+        for (name, (start, after_us)) in std::mem::take(&mut self.pending_input_timers) {
             if start {
-                self.timers.start_named(&name, timer_now);
+                let delay = self.after_us_to_timer_units(after_us);
+                self.timers.start_named_after(&name, timer_now, delay);
             } else {
                 self.timers.stop_named(&name);
             }
@@ -703,18 +757,89 @@ impl DeclarativeGpioDevice {
         }
     }
 
+    fn sync_oscillators(&mut self, pins: &mut dyn DevicePins, now: u64) {
+        for i in 0..self.oscillators.len() {
+            let ctx = PinOnlyCtx {
+                slots: &mut self.slots,
+                expr_scale: &self.expr_scale,
+                expr_precision: &self.expr_precision,
+            };
+            let osc = &self.oscillators[i];
+            let enabled = osc
+                .enable
+                .as_ref()
+                .is_none_or(|e| self.machine.eval_expr(e, &ctx) != 0);
+            let half = enabled
+                .then(|| {
+                    let mhz = self.machine.eval_expr(&osc.frequency_mhz, &ctx);
+                    let div = osc
+                        .frequency_divisor
+                        .as_ref()
+                        .map_or(1, |e| self.machine.eval_expr(e, &ctx));
+                    (mhz > 0 && div > 0).then(|| {
+                        let hz = mhz as f64 / (div as f64 * 1000.0);
+                        ((self.cpu_hz as f64) / (2.0 * hz)).round().max(1.0) as u64
+                    })
+                })
+                .flatten();
+            let role = osc.output.clone();
+            if half == osc.half_period_cycles && (half.is_some() || osc.next_toggle.is_none()) {
+                if osc.next_toggle.is_some() {
+                    let level = osc.level;
+                    self.drive_output(pins, &role, level, true);
+                }
+                continue;
+            }
+            self.oscillator_revision = self.oscillator_revision.wrapping_add(1);
+            let driven_idx = self.driven.iter().position(|p| p.role == role);
+            if let Some(idx) = driven_idx {
+                self.last_driven[idx] = None;
+            }
+            let osc = &mut self.oscillators[i];
+            osc.half_period_cycles = half;
+            osc.next_toggle = half.and_then(|period| now.checked_add(period));
+            if half.is_some() {
+                let level = osc.initial_level;
+                osc.level = level;
+                self.machine.set_scheduled_pin_level(&role, level);
+                self.drive_output(pins, &role, level, true);
+            } else if let Some(idx) = driven_idx {
+                let pin = &self.driven[idx];
+                pins.release_pad_bit(pin.addr, pin.bit, &self.id);
+            }
+        }
+    }
+
+    fn service_schedule_bank(&mut self, pins: &mut dyn DevicePins, now: u64, interval: u64) {
+        for (role, level) in self.schedule_bank.service(now, interval) {
+            self.machine.set_scheduled_pin_level(&role, level);
+            self.drive_output(pins, &role, level, true);
+        }
+    }
+
+    fn after_us_to_timer_units(&self, after_us: Option<u64>) -> Option<u64> {
+        after_us.map(|us| match (self.cycle_timers, us) {
+            (true, 0) => 0,
+            (true, _) => ((us as u128 * self.cpu_hz.max(1) as u128) / 1_000_000)
+                .clamp(1, u64::MAX as u128) as u64,
+            (false, _) => us,
+        })
+    }
+
     /// Apply whatever `timer:` actions the rules queued to the bank.
     fn drain_timer_requests(&mut self) {
         let requests = self.machine.take_timer_requests();
-        for (name, start) in requests {
+        for (name, start, after_us) in requests {
             if start {
-                self.timers.start_named(
+                let delay = self.after_us_to_timer_units(after_us);
+                self.timers.start_named_after(
                     &name,
                     if self.cycle_timers {
                         self.elapsed_cycles
                     } else {
                         self.elapsed_us
                     },
+                    delay,
                 );
             } else {
                 self.timers.stop_named(&name);
@@ -850,7 +975,8 @@ impl BusResidentDevice for DeclarativeGpioDevice {
 
         self.drive_pending_outputs(pins);
         let interval = pins.peripheral_tick_interval();
-        self.service_scheduled_edges(pins, now, interval);
+        self.service_schedule_bank(pins, now, interval);
+        self.sync_oscillators(pins, now);
         let composed: Vec<_> = self
             .pin_sampling
             .iter()
@@ -887,24 +1013,57 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
     }
 
-    fn next_edge_deadline_cycle(&self, _now: u64, interval: u64) -> Option<u64> {
-        if self.powered {
-            self.schedule_bank.next_deadline(interval)
-        } else {
-            None
+    fn next_edge_deadline_cycle(&self, now: u64, interval: u64) -> Option<u64> {
+        if !self.powered {
+            return None;
         }
+        let g = interval.max(1);
+        let waves = self.oscillators.iter().filter_map(|o| {
+            let at = o.next_toggle?.div_ceil(g).checked_mul(g)?;
+            if at > now {
+                return Some(at);
+            }
+            let next = at
+                .checked_add(o.half_period_cycles?)?
+                .div_ceil(g)
+                .checked_mul(g)?;
+            (next > now).then_some(next)
+        });
+        self.schedule_bank
+            .next_deadline(interval)
+            .into_iter()
+            .chain(waves)
+            .min()
     }
+
     fn service_scheduled_edges(&mut self, pins: &mut dyn DevicePins, now: u64, interval: u64) {
         if !self.powered {
             return;
         }
-        for (role, level) in self.schedule_bank.service(now, interval) {
+        self.service_schedule_bank(pins, now, interval);
+        for i in 0..self.oscillators.len() {
+            let osc = &mut self.oscillators[i];
+            let Some((half, edge)) = osc
+                .half_period_cycles
+                .zip(osc.next_toggle.filter(|&e| e <= now))
+            else {
+                continue;
+            };
+            let step = half.max(1);
+            let count = (now - edge) / step + 1;
+            if count % 2 == 1 {
+                osc.level = !osc.level;
+            }
+            osc.next_toggle = count.checked_mul(step).and_then(|d| edge.checked_add(d));
+            let (role, level) = (osc.output.clone(), osc.level);
             self.machine.set_scheduled_pin_level(&role, level);
             self.drive_output(pins, &role, level, true);
         }
     }
     fn schedule_revision(&self) -> u64 {
-        self.schedule_bank.revision()
+        self.schedule_bank
+            .revision()
+            .wrapping_add(self.oscillator_revision)
     }
     fn has_grid_schedules(&self) -> bool {
         !self.schedules.is_empty()
@@ -956,9 +1115,11 @@ impl BusResidentDevice for DeclarativeGpioDevice {
     /// this part makes on its own is a schedule edge, and every pad edge is
     /// serviced from the write hook. So it is idle exactly when no schedule
     /// edge is pending: a DHT22 between reads, not during one.
+    /// A running oscillator is never idle.
     fn idle_skip_safe(&self) -> bool {
-        !self.needs_per_cycle_service()
-            || (self.grid_eligible && self.schedule_bank.next_deadline(1).is_none())
+        (!self.needs_per_cycle_service()
+            || (self.grid_eligible && self.schedule_bank.next_deadline(1).is_none()))
+            && self.oscillators.iter().all(|osc| osc.next_toggle.is_none())
     }
 
     fn edge_service_addrs(&self) -> &[u64] {
@@ -1039,6 +1200,12 @@ impl SimInput for DeclarativeGpioDevice {
     fn set_input(&mut self, key: &str, value: f64) -> Result<(), SimInputError> {
         self.require_channel(key, value)?;
         self.slots.insert(key.to_string(), value);
+        if !self.oscillators.is_empty() {
+            for osc in &mut self.oscillators {
+                osc.half_period_cycles = None;
+            }
+            self.oscillator_revision = self.oscillator_revision.wrapping_add(1);
+        }
         self.fire(Event::Input {
             key: key.to_string(),
         });
@@ -1047,8 +1214,9 @@ impl SimInput for DeclarativeGpioDevice {
             self.redrive_outputs = true;
         }
         if self.input_timer_start_on_service {
-            self.pending_input_timers
-                .extend(self.machine.take_timer_requests());
+            for (name, start, after_us) in self.machine.take_timer_requests() {
+                self.pending_input_timers.insert(name, (start, after_us));
+            }
         } else {
             self.drain_timer_requests();
         }
@@ -1102,7 +1270,7 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
             desc.r#type
         );
     }
-    if b.rules.is_empty() {
+    if b.rules.is_empty() && b.oscillators.is_empty() {
         anyhow::bail!(
             "gpio_device '{}' declares no `rules:` — its pins would never move",
             desc.r#type
@@ -1209,6 +1377,23 @@ pub(crate) fn validate_descriptor(desc: &DeviceDescriptor) -> Result<()> {
             }
         }
     }
+    for (i, osc) in b.oscillators.iter().enumerate() {
+        anyhow::ensure!(
+            b.outputs.contains(&osc.output),
+            "gpio_device '{}' oscillators[{i}] names undeclared output '{}'",
+            desc.r#type,
+            osc.output
+        );
+        for (f, s) in [
+            ("enable", osc.enable.as_deref()),
+            ("frequency_mhz", Some(osc.frequency_mhz.as_str())),
+            ("frequency_divisor", osc.frequency_divisor.as_deref()),
+        ] {
+            if let Some(src) = s {
+                parse_osc_expr(f, src)?;
+            }
+        }
+    }
     for role in b.pin_sampling.keys() {
         anyhow::ensure!(
             seen.contains(role),
@@ -1269,6 +1454,26 @@ pub(crate) fn validate_rule_names(desc: &DeviceDescriptor) -> Result<()> {
         .map(|m| m.inputs.iter().map(|i| i.key.clone()).collect())
         .unwrap_or_default();
     let mut rules = b.rules.clone();
+    for src in b
+        .oscillators
+        .iter()
+        .flat_map(|o| {
+            [
+                o.enable.as_deref(),
+                Some(o.frequency_mhz.as_str()),
+                o.frequency_divisor.as_deref(),
+            ]
+        })
+        .flatten()
+        .chain(b.metrics.values().map(String::as_str))
+    {
+        rules.push(labwired_config::Rule {
+            on: Event::Start,
+            min_hold_us: None,
+            when: Some(src.to_string()),
+            actions: Vec::new(),
+        });
+    }
     for spec in b.schedules.values() {
         for segment in &spec.segments {
             if let labwired_config::ScheduleSegment::Bits { bits } = segment {

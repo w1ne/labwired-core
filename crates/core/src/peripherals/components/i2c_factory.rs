@@ -415,14 +415,6 @@ fn build_i2c_device_named(
             }
             Some(Box::new(dev))
         }
-        "drv2605" | "drv2605l" => {
-            use crate::peripherals::components::drv2605::{Drv2605, DRV2605_ADDR};
-            let address = config
-                .get("i2c_address")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(DRV2605_ADDR as u64) as u8;
-            Some(Box::new(Drv2605::new(address)))
-        }
         "nau88l21" => {
             use crate::peripherals::components::nau88l21::{
                 check_address, Nau88l21, NAU88L21_ADDR_CSB_LOW,
