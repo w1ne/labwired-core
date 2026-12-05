@@ -28,7 +28,8 @@
 //! The imported simavr ATmega8, 16 and 32 profiles are the classic parts. Their
 //! converter has the same bits, but ADCL/ADCH/ADCSRA/ADMUX sit in the I/O
 //! file at 0x24..0x27, so the firmware sequence stores to those addresses.
-//! The ATmega8 bonds ADC0..5 on Port C, the ATmega16/32 ADC0..7 on Port A.
+//! The ATmega8 bonds ADC0..5 on Port C, the ATmega16/32 ADC0..7 on Port A and
+//! the 64-pin ATmega128 ADC0..7 on Port F.
 
 use crate::common;
 use common::root;
@@ -53,6 +54,7 @@ const SIMAVR_MEGA1284P: &str = "configs/systems/onboarding/simavr-atmega1284p.ya
 const SIMAVR_MEGA8: &str = "configs/systems/onboarding/simavr-atmega8.yaml";
 const SIMAVR_MEGA16: &str = "configs/systems/onboarding/simavr-atmega16.yaml";
 const SIMAVR_MEGA32: &str = "configs/systems/onboarding/simavr-atmega32.yaml";
+const SIMAVR_MEGA128: &str = "configs/systems/onboarding/simavr-atmega128.yaml";
 
 /// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
 struct AdcRegs {
@@ -71,7 +73,7 @@ const EXTENDED_IO_ADC: AdcRegs = AdcRegs {
 };
 
 /// The classic I/O-file registers (ATmega8 DS2486, ATmega16 DS2466,
-/// ATmega32 DS2503, "Register Summary").
+/// ATmega32 DS2503, ATmega128 DS2467, "Register Summary").
 const CLASSIC_IO_ADC: AdcRegs = AdcRegs {
     admux: 0x27,
     adcsra: 0x26,
@@ -148,6 +150,24 @@ const MEGA16_32: Family = Family {
     pads: MEGA_X4.pads,
     ntc_pad: "PA0",
     diode_pad: "PA1",
+    regs: CLASSIC_IO_ADC,
+};
+
+/// ATmega128 (Microchip DS2467, "Pin Configurations"): PF0..PF7 =
+/// ADC0..ADC7.
+const MEGA128: Family = Family {
+    pads: &[
+        ("PF0", 0),
+        ("PF1", 1),
+        ("PF2", 2),
+        ("PF3", 3),
+        ("PF4", 4),
+        ("PF5", 5),
+        ("PF6", 6),
+        ("PF7", 7),
+    ],
+    ntc_pad: "PF0",
+    diode_pad: "PF1",
     regs: CLASSIC_IO_ADC,
 };
 
@@ -331,6 +351,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_MEGA8, "status_led", &MEGA8),
         (SIMAVR_MEGA16, "status_led", &MEGA16_32),
         (SIMAVR_MEGA32, "status_led", &MEGA16_32),
+        (SIMAVR_MEGA128, "status_led", &MEGA128),
     ] {
         let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
@@ -432,6 +453,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_MEGA8,
             SIMAVR_MEGA16,
             SIMAVR_MEGA32,
+            SIMAVR_MEGA128,
         ],
         "every megaAVR profile on the shared converter runs the generic decks"
     );
