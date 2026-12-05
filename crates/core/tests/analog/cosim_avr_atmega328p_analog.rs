@@ -244,7 +244,7 @@ impl Bench {
 }
 
 #[test]
-fn atmega328p_ntc_and_diode_netlists_reach_pc0_pc1_adc_end_to_end() {
+fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
     let expected_diode_v = diode_load_line_voltage();
     let mut covered = Vec::new();
 

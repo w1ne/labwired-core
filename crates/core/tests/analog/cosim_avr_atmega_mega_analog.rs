@@ -405,12 +405,6 @@ fn mega64_ntc_and_diode_netlists_reach_pf0_pf1_adc_end_to_end() {
     }
 }
 
-/// The imported simavr ATmega2560 profile: the NTC lands on PF1 (ADC1) and the
-/// diode on PK2 (ADC10). ADC10 and ADC2 share MUX4:0 = 2 and differ only in
-/// `ADCSRB.MUX5`, so the idle ADC2 reading proves the conversion honours MUX5
-/// and the router did not alias the Port K pad onto the low bank. The
-/// profile's own fixture potentiometers sit on ADC8 and ADC9, which no deck
-/// uses.
 /// The imported simavr ATmega1281 profile has its own descriptor with an
 /// `analog_pins:` block for Port F. The diode sits on PF6 (ADC6) so the
 /// conversion does not depend on the two lowest mux codes alone.
@@ -427,6 +421,12 @@ fn simavr_atmega1281_ntc_and_diode_reach_adc0_and_adc6_end_to_end() {
     });
 }
 
+/// The imported simavr ATmega2560 profile: the NTC lands on PF1 (ADC1) and the
+/// diode on PK2 (ADC10). ADC10 and ADC2 share MUX4:0 = 2 and differ only in
+/// `ADCSRB.MUX5`, so the idle ADC2 reading proves the conversion honours MUX5
+/// and the router did not alias the Port K pad onto the low bank. The
+/// profile's own fixture potentiometers sit on ADC8 and ADC9, which no deck
+/// uses.
 #[test]
 fn simavr_atmega2560_ntc_and_diode_reach_adc1_and_mux5_adc10_end_to_end() {
     assert_decks_reach_the_adc(&MegaProfile {

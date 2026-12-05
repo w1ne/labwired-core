@@ -30,9 +30,9 @@ peripherals:
   # ADC input side: millivolts on ADC0..ADC7, two bytes per channel, the same
   # window as configs/chips/atmega328p.yaml. The converter registers
   # (ADMUX/ADCSRA/ADCL/ADCH at 0x7C/0x7A/0x78/0x79, shared by the
-  # ATmega164/324/644/1284 family) stay on the CPU. The CPU decodes the
-  # single-ended codes MUX = 0..7 only; this family's differential and gain
-  # codes (MUX4:0 = 0x08..0x1D) are not modelled.
+  # ATmega164/324/644/1284 family) stay on the CPU. The CPU decodes MUX4:0 =
+  # 0..7 (ADC0..ADC7), 0x1E (1.1 V bandgap) and 0x1F (GND); the differential
+  # and gain codes (0x08..0x1D) are not modelled and read 0.
   - id: adc
     type: avr_adc
     base_address: 0x00010030

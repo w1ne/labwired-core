@@ -1255,6 +1255,15 @@ impl Avr {
         self.model == AvrModel::Atmega32u4
     }
 
+    /// ATmega164/324/644/1284: five ADC mux bits and a 2.56 V reference.
+    #[inline]
+    fn is_mega_x4(&self) -> bool {
+        matches!(
+            self.model,
+            AvrModel::Atmega164 | AvrModel::Atmega324 | AvrModel::Atmega644 | AvrModel::Atmega1284p
+        )
+    }
+
     /// INT0/INT1 and PCINT0..2 on the 328P pins (`avr/ext_int.rs`). The mega
     /// and 32U4 bond them elsewhere; there only SMCR is live.
     #[inline]
@@ -2408,6 +2417,10 @@ impl Avr {
     /// REFS selects the reference: 11 is the internal 1.1 V, anything else is
     /// taken as 5 V AVcc (AREF is not a modelled pin).
     ///
+    /// The ATmega164/324/644/1284 and the ATmega32U4 have a different
+    /// reference table: 11 is the internal 2.56 V, and on the former 10 is the
+    /// internal 1.1 V (DS40002070 Table 23-3; DS7766 Table 24-3).
+    ///
     /// The ATmega2560 family has its own converter (`avr/mega_adc.rs`).
     fn adc_convert(&self, bus: &dyn Bus) -> SimResult<u16> {
         let channel: Option<u8> = if self.is_32u4() {
@@ -2419,6 +2432,16 @@ impl Avr {
             match (self.admux & 0x1F) | if mux5 { 0x20 } else { 0 } {
                 m @ 0x00..=0x07 => Some(m),
                 m @ 0x20..=0x25 => Some(m - 0x18),
+                0x1E => None,
+                _ => Some(0xFF),
+            }
+        } else if self.is_mega_x4() {
+            // DS40002070 Table 23-4: MUX4:0 = 0x00..0x07 are ADC0..7, 0x1E
+            // the 1.1 V bandgap, 0x1F GND. The differential and gain codes
+            // (0x08..0x1D) are not modelled and read 0. There is no
+            // temperature sensor channel.
+            match self.admux & 0x1F {
+                m @ 0x00..=0x07 => Some(m),
                 0x1E => None,
                 _ => Some(0xFF),
             }
@@ -2441,10 +2464,11 @@ impl Avr {
             }
             None => AVR_BANDGAP_MV,
         };
-        let reference_mv = if self.admux >> 6 == 0b11 {
-            AVR_BANDGAP_MV
-        } else {
-            AVR_AVCC_MV
+        let reference_mv = match self.admux >> 6 {
+            0b11 if self.is_mega_x4() || self.is_32u4() => mega_adc::AVR_REF_2V56_MV,
+            0b10 if self.is_mega_x4() => AVR_BANDGAP_MV,
+            0b11 => AVR_BANDGAP_MV,
+            _ => AVR_AVCC_MV,
         };
         Ok((input_mv * 1024 / reference_mv).min(1023) as u16)
     }
@@ -4134,6 +4158,70 @@ mod tests {
             assert_eq!(cpu.sreg, 0x80, "BCLR {bclr:#06x} restores SREG");
             assert_eq!(cpu.pc, 4);
         }
+    }
+
+    /// One conversion with the given ADMUX on `chip`, with 1000 mV on ADC0 and
+    /// 2000 mV on every other input.
+    fn adc_code(chip: &str, admux: u8) -> u16 {
+        let mut cpu = Avr::for_chip_name(chip);
+        let mut bus = MockBus::new();
+        let cfg = SimulationConfig::default();
+        let base = cpu.model.adc_input_base();
+        for channel in 0..8u64 {
+            let mv: u16 = if channel == 0 { 1000 } else { 2000 };
+            bus.write_u8(base + channel * 2, (mv & 0xFF) as u8).unwrap();
+            bus.write_u8(base + channel * 2 + 1, (mv >> 8) as u8)
+                .unwrap();
+        }
+        let ldi_r16 = 0xE000 | (u16::from(admux & 0xF0) << 4) | u16::from(admux & 0x0F);
+        // LDI R16,admux; STS ADMUX,R16; LDI R17,0xC0 (ADEN|ADSC); STS ADCSRA,R17
+        cpu.load_words(
+            0,
+            &[ldi_r16, 0x9300, 0x007C, 0xEC10, 0x9310, 0x007A, 0xCFFF],
+        );
+        cpu.set_pc(0);
+        for _ in 0..4 {
+            cpu.step(&mut bus, &[], &cfg).unwrap();
+        }
+        u16::from(cpu.adch) << 8 | u16::from(cpu.adcl)
+    }
+
+    /// DS40002070 Tables 23-3 and 23-4: the ATmega164/324/644/1284 decode
+    /// five mux bits and select 1.1 V with REFS = 10, 2.56 V with REFS = 11.
+    /// With the 328P decode, MUX = 0x10 aliased ADC0, 0x08 read a temperature
+    /// sensor the part does not have, and REFS = 11 scaled against 1.1 V.
+    #[test]
+    fn mega_x4_adc_decodes_five_mux_bits_and_its_own_references() {
+        for chip in ["atmega164", "atmega324", "atmega644", "atmega1284p"] {
+            // AVcc: 1000 mV on ADC0 -> 204, 2000 mV on ADC5 -> 409.
+            assert_eq!(adc_code(chip, 0x40), 204, "{chip} ADC0 at AVcc");
+            assert_eq!(adc_code(chip, 0x45), 409, "{chip} ADC5 at AVcc");
+            // Differential codes are not modelled: 0, never the aliased input.
+            assert_eq!(adc_code(chip, 0x48), 0, "{chip} MUX 0x08 (ADC0-ADC0 x10)");
+            assert_eq!(adc_code(chip, 0x50), 0, "{chip} MUX 0x10 (ADC0-ADC1)");
+            // 0x1E is the bandgap (1100 * 1024 / 5000 = 225), 0x1F is GND.
+            assert_eq!(adc_code(chip, 0x5E), 225, "{chip} bandgap at AVcc");
+            assert_eq!(adc_code(chip, 0x5F), 0, "{chip} GND");
+            // REFS = 10: 1.1 V. 1000 * 1024 / 1100 = 930.
+            assert_eq!(adc_code(chip, 0x80), 930, "{chip} ADC0 at 1.1 V");
+            // REFS = 11: 2.56 V. 1000 * 1024 / 2560 = 400.
+            assert_eq!(adc_code(chip, 0xC0), 400, "{chip} ADC0 at 2.56 V");
+        }
+    }
+
+    /// The other families keep their tables: the 328P reads 1.1 V with
+    /// REFS = 11 and AVcc with the reserved 10; the 32U4's REFS = 11 is its
+    /// internal 2.56 V (DS7766 Table 24-3).
+    #[test]
+    fn adc_reference_table_is_per_family() {
+        assert_eq!(adc_code("atmega328p", 0xC0), 930, "328P REFS=11 is 1.1 V");
+        assert_eq!(
+            adc_code("atmega328p", 0x80),
+            204,
+            "328P REFS=10 is reserved"
+        );
+        assert_eq!(adc_code("atmega32u4", 0xC0), 400, "32U4 REFS=11 is 2.56 V");
+        assert_eq!(adc_code("atmega32u4", 0x40), 204, "32U4 REFS=01 is AVcc");
     }
 
     /// A conversion reads the selected channel's millivolts from the bus-side
