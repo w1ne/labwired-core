@@ -52,6 +52,9 @@ fn every_analog_pin_names_a_real_adc_and_a_real_port() {
 
 const NRF51_AIN_PADS: [u8; 8] = [26, 27, 1, 2, 3, 4, 5, 6];
 const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
+/// nRF5340 application core (PS v1.5, aQFN94): AIN0..AIN3 on P0.04..P0.07,
+/// AIN4..AIN7 on P0.25..P0.28. The part runs the nRF52840 SAADC model.
+const NRF5340_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 25, 26, 27, 28];
 
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
@@ -104,6 +107,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .find(|p| &p.id == peripheral)
             .and_then(|p| match p.r#type.as_str() {
                 "nrf51_adc" => Some(&NRF51_AIN_PADS),
+                "nrf52840_saadc" if chip == "nrf5340" => Some(&NRF5340_AIN_PADS),
                 "nrf52840_saadc" => Some(&NRF52_AIN_PADS),
                 _ => None,
             });
@@ -413,9 +417,9 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             }
         } else if samd21 || samd51 {
             // SAM D pads are `PA<n>` / `PB<n>`; one LabWired port is one PORT
-            // GROUP, not one package bank. The SAMD21 descriptor declares the
-            // groups as `gpio_a` / `gpio_b`, the SAMD51 one as `porta` /
-            // `portb`. The AINn input number is checked against the ATDF/CMSIS
+            // GROUP, not one package bank. The `atsamd21g18a` family declares
+            // the groups as `gpio_a` / `gpio_b`; the SAMD51 descriptors and
+            // the Nano 33 IoT `atsamd21` one as `porta` / `portb`. The AINn input number is checked against the ATDF/CMSIS
             // table by the core's end-to-end tests; here the label, the owning
             // port and the AIN window (20 on the D21, 16 per D51 ADC) are
             // structural.
@@ -425,15 +429,13 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "{chip}: {pad} is outside {peripheral}'s {ain_count} AIN inputs"
                 ));
             }
-            let port_prefix = if samd51 { "port" } else { "gpio_" };
-            match samd21_pad_port_and_bit(pad)
-                .map(|(port, bit)| (port.replacen("gpio_", port_prefix, 1), bit))
-            {
-                Some((port, bit)) => match desc
-                    .peripherals
-                    .iter()
-                    .find(|p| p.id == port && p.r#type == "gpio")
-                {
+            // A descriptor names its groups in one of the two forms; the pad
+            // must sit on a declared GPIO under either.
+            match samd21_pad_port_and_bit(pad) {
+                Some((port, bit)) => match desc.peripherals.iter().find(|p| {
+                    (p.id == port || p.id == port.replacen("gpio_", "port", 1))
+                        && p.r#type == "gpio"
+                }) {
                     Some(p) => {
                         let count = p
                             .config

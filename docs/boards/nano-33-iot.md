@@ -3,7 +3,7 @@
 A Cortex-M0+ board in the Arduino Nano form factor, built on the same
 ATSAMD21G18A silicon as the Zero. On-board NINA-W102 WiFi, ATECC608A crypto
 and the LSM6DS3 IMU are **not attached**; this page covers what the engine
-models: the core, PORT, MCLK/PM+GCLK, SERCOM5 as Serial1, and SysTick.
+models: the core, PORT, MCLK/PM+GCLK, SERCOM5 as Serial1, the ADC, and SysTick.
 
 ## Status at a glance
 
@@ -24,12 +24,22 @@ PM.APBCMASK, WRCONFIG, then `CTRLB` before `CTRLA.ENABLE` on SERCOM5 — and its
 `Session`/`SystemBus::from_config` (`board_config_gates`), and the board LED is
 declared on PA17 per ArduinoCore-samd `variants/nano_33_iot/variant.cpp`.
 
+The ADC (`samd21_adc`) converts solved analog nets. The test
+`nano_33_iot_header_a0_a1_a2_convert_the_generic_decks`
+(`crates/core/tests/analog/cosim_samd21_family_analog.rs`) drives a Beta NTC
+divider on A0 (PA2, AIN0), a diode load line on A1 (PB2, AIN10) and a resistor
+divider on A2 (PA11, AIN19), and reads each solved voltage back from
+`ADC.RESULT`. No firmware runs in that test: it writes the registers that
+`analogRead()` writes (PM.APBCMASK, PORT PMUX function B, 12-bit, GAIN DIV2,
+INTVCC1).
+
 ## What is not proven
 
 No silicon diff (no Nano 33 IoT has been benched against an SWD oracle), and
 no executing-fidelity differential of its own. Clock gating is a register
 bank, so firmware that forgets `APBCMASK` works here and fails on hardware.
-SERCOM SPI/I²C modes, EIC, USB, TCC/TC, ADC and DMAC are unmodelled.
+SERCOM SPI/I²C modes, EIC, USB, TCC/TC and DMAC are unmodelled. The ADC has
+no averaging, freerun, scan, window, external reference or differential mode.
 
 ## How to run
 

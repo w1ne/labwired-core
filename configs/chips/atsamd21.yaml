@@ -5,9 +5,9 @@
 # See the LICENSE file in the project root for full license information.
 #
 # SIM-DERIVED SAMD21G18A descriptor for Arduino Nano 33 IoT bring-up.
-# Not silicon-verified. NINA (WiFi), ATECC608A, and IMU (LSM6DS3) are
-# intentionally omitted / stubbed — only the MCU core, PORT, PM/GCLK,
-# SERCOM5 UART (Serial1), SysTick, and a USB stub window are modelled here.
+# Not silicon-verified. NINA (WiFi), ATECC608A, and IMU (LSM6DS3) are omitted.
+# Only the MCU core, PORT, PM/GCLK, SERCOM5 UART (Serial1), the ADC, SysTick,
+# and a USB stub window are modelled here.
 # Pin labels follow ArduinoCore-samd variants/nano_33_iot/variant.cpp.
 
 name: "atsamd21"
@@ -69,3 +69,36 @@ peripherals:
     type: "stub"
     base_address: 0x41005000
     size: "1KB"
+  # The ADC converts (`samd21_adc`), the same model the `atsamd21g18a`
+  # descriptor declares: single-ended AINn against GND, software START,
+  # 8/10/12-bit, gain 1x..16x and DIV2, internal references. The model reads
+  # PM.APBCMASK bit 16 and the pad's PORT.PINCFG.PMUXEN / PMUX function B at
+  # conversion time. No IRQ line (23) is declared: the model raises none.
+  # Averaging, freerun, scan, window, events, external references and
+  # differential mode are refused, not ignored.
+  - id: "adc"
+    type: "samd21_adc"
+    base_address: 0x42004000
+    size: "64B"
+
+# Analog pad map: which ADC input a pad reaches, so a netlist can publish
+# `board.analog.<pad>_volts`. SOURCE: CMSIS `pio/samd21g18a.h`, the
+# `PIN_PxyyB_ADC_AINn` macros (the AIN inputs bonded on the 48-pin G package).
+# On the Nano 33 IoT header (ArduinoCore-samd variants/nano_33_iot/variant.cpp):
+# A0 = PA2, A1 = PB2, A2 = PA11, A3 = PA10, A4 = PB8, A5 = PB9, A6 = PA9,
+# A7 = PB3; D4..D7 = PA7, PA5, PA4, PA6.
+analog_pins:
+  PA2: { peripheral: "adc", channel: 0 }
+  PA3: { peripheral: "adc", channel: 1 }
+  PA4: { peripheral: "adc", channel: 4 }
+  PA5: { peripheral: "adc", channel: 5 }
+  PA6: { peripheral: "adc", channel: 6 }
+  PA7: { peripheral: "adc", channel: 7 }
+  PA8: { peripheral: "adc", channel: 16 }
+  PA9: { peripheral: "adc", channel: 17 }
+  PA10: { peripheral: "adc", channel: 18 }
+  PA11: { peripheral: "adc", channel: 19 }
+  PB2: { peripheral: "adc", channel: 10 }
+  PB3: { peripheral: "adc", channel: 11 }
+  PB8: { peripheral: "adc", channel: 2 }
+  PB9: { peripheral: "adc", channel: 3 }

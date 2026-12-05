@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 //! Generic MNA devices route through the ARDUINO ZERO and ARDUINO NANO 33 IoT
-//! (ATSAMD21G18A) profiles into the part's `samd21_adc` converter. The same
+//! (ATSAMD21G18A) profiles, including the bare `nano-33-iot` profile on the
+//! narrow `atsamd21` descriptor, into the part's `samd21_adc` converter. The same
 //! decks already proven on the STM32, WCH, nRF52, micro:bit, AVR, Renesas RA
 //! and RP2040 boards run here unchanged: a Beta-parameter NTC divider, a
 //! Shockley diode load line and a plain resistor divider name only
@@ -193,12 +194,32 @@ fn samd21_adc_read(machine: &mut Machine<CortexM>, port: u64, pin: u8, ain: u8) 
 /// Load a SAMD21 profile, overlay the deck's `cosim_models`, and build the
 /// machine and co-simulation.
 fn bench(system: &str) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
+    bench_on_pads(system, &[])
+}
+
+/// As [`bench`], with deck outputs moved to other pads: each `(from, to)`
+/// pair renames the route `board.analog.<from>_volts` to
+/// `board.analog.<to>_volts`. The netlists stay unchanged.
+fn bench_on_pads(
+    system: &str,
+    moved_pads: &[(&str, &str)],
+) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
     let system_path = root(system);
     let mut profile = SystemManifest::from_file(&system_path).expect("load SAMD21 profile");
     let deck =
         SystemManifest::from_file(root("examples/arduino-zero/analog-ntc-diode-system.yaml"))
             .expect("load the generic analog deck");
     profile.cosim_models = deck.cosim_models;
+    for (from, to) in moved_pads {
+        let route = format!("board.analog.{from}_volts");
+        let output = profile
+            .cosim_models
+            .iter_mut()
+            .flat_map(|model| model.outputs.values_mut())
+            .find(|signal| **signal == route)
+            .unwrap_or_else(|| panic!("the deck must publish {route}"));
+        *output = format!("board.analog.{to}_volts");
+    }
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
     let chip = ChipDescriptor::from_file(&chip_path).expect("load the ATSAMD21G18A descriptor");
 
@@ -234,7 +255,7 @@ fn bench(system: &str) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
-        "the generic netlists must resolve through PA2/PA4/PA6 to AIN0/AIN4/AIN6"
+        "the generic netlists must resolve through the descriptor's pad map"
     );
     (chip, machine, session)
 }
@@ -409,5 +430,86 @@ fn nano_33_iot_keeps_the_bme280_and_converts_the_analog_deck() {
         samd21_adc_read(&mut machine, PORT_A, 2, 0),
         expected_code(ntc_v),
         "AIN0 must convert the solved NTC voltage while the BME280 owns PB8/PB9"
+    );
+}
+
+/// The bare `nano-33-iot` profile runs on the narrow `atsamd21` descriptor,
+/// not on `atsamd21g18a`. The decks move to the Nano header's analog pins
+/// (ArduinoCore-samd `variants/nano_33_iot/variant.cpp`): A0 = PA2 (AIN0),
+/// A1 = PB2 (AIN10) and A2 = PA11 (AIN19). That puts one deck on PORT group B
+/// and one on the highest AIN input, which the Zero test does not drive.
+#[test]
+fn nano_33_iot_header_a0_a1_a2_convert_the_generic_decks() {
+    let (chip, mut machine, mut session) = bench_on_pads(
+        "configs/systems/nano-33-iot.yaml",
+        &[("pa4", "pb2"), ("pa6", "pa11")],
+    );
+    assert_eq!(
+        chip.name, "atsamd21",
+        "the profile keeps its own descriptor"
+    );
+    let expected_diode_v = diode_load_line_voltage();
+    let expected_divider_v = 3.3 * 4_700.0 / (10_000.0 + 4_700.0);
+    let mut ntc_codes = Vec::new();
+
+    for temperature_c in [25.0_f64, 85.0] {
+        session
+            .set_signal_number("ui.ntc.temperature_c", temperature_c)
+            .expect("set generic NTC temperature");
+        let cycles = session.cycles_until_boundary(0);
+        let (steps, errors) = session
+            .advance_to(cycles, &mut machine.bus)
+            .expect("solve and route all three analog netlists");
+        assert_eq!(steps.len(), 3, "all three netlists cross the 1 us boundary");
+        assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
+
+        let ntc_v = signal_voltage(&session, "board.analog.pa2_volts");
+        let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
+        assert!(
+            (ntc_v - expected_ntc_v).abs() < 1e-9,
+            "at {temperature_c} C the Beta divider on A0 should be {expected_ntc_v} V, got {ntc_v} V"
+        );
+        let diode_v = signal_voltage(&session, "board.analog.pb2_volts");
+        assert!(
+            (diode_v - expected_diode_v).abs() < 2e-5,
+            "the Shockley diode load line on A1 should be {expected_diode_v} V, got {diode_v} V"
+        );
+        let divider_v = signal_voltage(&session, "board.analog.pa11_volts");
+        assert!(
+            (divider_v - expected_divider_v).abs() < 1e-9,
+            "the divider on A2 should be {expected_divider_v} V, got {divider_v} V"
+        );
+
+        let ntc_code = samd21_adc_read(&mut machine, PORT_A, 2, 0);
+        assert_eq!(
+            ntc_code,
+            expected_code(ntc_v),
+            "RESULT for AIN0 (A0) must report the solved NTC voltage"
+        );
+        assert_eq!(
+            samd21_adc_read(&mut machine, PORT_B, 2, 10),
+            expected_code(diode_v),
+            "RESULT for AIN10 (A1, PORT group B) must report the solved diode voltage"
+        );
+        assert_eq!(
+            samd21_adc_read(&mut machine, PORT_A, 11, 19),
+            expected_code(divider_v),
+            "RESULT for AIN19 (A2) must report the solved divider voltage"
+        );
+        // The decks left PA4 and PA6. Both pads are muxed to the ADC, so a
+        // zero code proves the route follows the manifest, not the deck file.
+        assert_eq!(samd21_adc_read(&mut machine, PORT_A, 4, 4), 0);
+        assert_eq!(samd21_adc_read(&mut machine, PORT_A, 6, 6), 0);
+        ntc_codes.push(ntc_code);
+    }
+
+    assert_eq!(
+        ntc_codes[0],
+        expected_code(1.65),
+        "the 25 C NTC divider is exactly half scale on 3.3 V VDDANA"
+    );
+    assert!(
+        ntc_codes[1] > ntc_codes[0],
+        "the A0 count rises with NTC temperature: {ntc_codes:?}"
     );
 }
