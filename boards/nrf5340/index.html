@@ -5179,6 +5179,12 @@ ERASEALL unprotected. Writes store directly; NVMC write-enable gating and
 <td>nRF GPIO layout (note the unusual 0x_842_500 offset)</td>
 </tr>
 <tr>
+<td>SAADC</td>
+<td>0x5000_E000</td>
+<td>✅ behavioural</td>
+<td>Shared nRF SAADC model; AIN0..AIN7 = P0.04..P0.07, P0.25..P0.28 (PS v1.5). Solved netlist voltages reach it through <code>board.analog.&lt;pad&gt;_volts</code> (<code>cosim_nrf52840_family_analog</code>). DPPI SUBSCRIBE/PUBLISH are not modeled; start a sample with a CPU write to TASKS_SAMPLE</td>
+</tr>
+<tr>
 <td>DPPIC</td>
 <td>0x5001_7000</td>
 <td>✅ bounded model</td>
