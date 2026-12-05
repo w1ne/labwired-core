@@ -14,10 +14,11 @@ ram:
   base: 512
   size: 16KB
 peripherals:
-  # This bounded smoke claims only GPIOA/GPIOB. PINA..PORTB sit at 0x20..0x25
-  # as on the ATmega1281; the CPU owns ports A-G (0x20..0x34) and mirrors them
-  # to these windows. Ports C-G are kept by the CPU but not mapped or claimed.
-  # The 2.4 GHz transceiver, USARTs, SPI, TWI, timers, ADC, analog comparator,
+  # This bounded smoke claims GPIOA/GPIOB and the ADC. PINA..PORTB sit at
+  # 0x20..0x25 as on the ATmega1281; the CPU owns ports A-G (0x20..0x34) and
+  # mirrors them to these windows. Ports C-G are kept by the CPU but not
+  # mapped or claimed.
+  # The 2.4 GHz transceiver, USARTs, SPI, TWI, timers, analog comparator,
   # pull-ups, interrupts, EEPROM and the watchdog remain outside this profile.
   - id: portb
     type: avr_gpio
@@ -27,6 +28,15 @@ peripherals:
     type: avr_gpio
     base_address: 0x00010020
     size: 3
+  # ADC input side: millivolts on ADC0..ADC7, two bytes per channel. The
+  # ADC registers are the 328P's at 0x78..0x7C, but the port F/G mirrors fill
+  # 0x1_002F..0x1_0034, so the window sits at 0x1_0200 like the ATmega1281.
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010200
+    size: 16
+    config:
+      channels: 8
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -35,3 +45,17 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+
+# ADC pads of the 64-pin package: ADC0..ADC7 are PF0..PF7 (Atmel-8266F
+# ATmega128RFA1 datasheet, "Pin Configurations"). The ATmega128RFR2 is its
+# pin-compatible successor; the Microchip ATDF (ATmega_DFP 3.6.299) declares
+# the same ADC module, registers and reference table for both parts.
+analog_pins:
+  PF0: { peripheral: adc, channel: 0 }
+  PF1: { peripheral: adc, channel: 1 }
+  PF2: { peripheral: adc, channel: 2 }
+  PF3: { peripheral: adc, channel: 3 }
+  PF4: { peripheral: adc, channel: 4 }
+  PF5: { peripheral: adc, channel: 5 }
+  PF6: { peripheral: adc, channel: 6 }
+  PF7: { peripheral: adc, channel: 7 }
