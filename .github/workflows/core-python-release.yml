@@ -32,8 +32,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A release tag must name the workspace version. Check that before the
+  # cross-platform wheel matrix starts, so a tag that is not this version
+  # (for example a GitHub Action release tag) stops in seconds.
+  verify-tag:
+    name: verify release tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: Cargo.toml
+          sparse-checkout-cone-mode: false
+
+      - name: Check tag matches the workspace version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk '
+            { sub(/\r$/, "") }
+            /^\[workspace\.package\]$/ { package_section = 1; next }
+            /^\[/ { package_section = 0 }
+            package_section && /^version[[:space:]]*=/ {
+              gsub(/"/, "", $3); print $3; exit
+            }
+          ' Cargo.toml)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Cannot read the workspace release version from Cargo.toml."
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Release tag $GITHUB_REF_NAME disagrees with workspace version v$version; not a Python SDK release."
+            exit 1
+          fi
+
   wheels:
     name: wheel ${{ matrix.name }}
+    needs: verify-tag
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -169,6 +204,7 @@ jobs:
 
   sdist:
     name: sdist
+    needs: verify-tag
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
