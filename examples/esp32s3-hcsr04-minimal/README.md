@@ -40,8 +40,11 @@ examples/esp32s3-hcsr04-minimal/ci/build-firmware.sh
 The build starts clean, fixes the build timestamp, normalizes source paths and
 omits debug information while retaining symbols needed by the simulator.
 
-The sensor placement explicitly sets 240 MHz, matching the firmware's clock;
-this regression does not test propagation of the system clock to devices.
+The baseline `system.yaml` placement explicitly sets 240 MHz, matching the
+firmware's clock; `system-default-clock.yaml` and
+`sonar-distance-change-default-clock.yaml` omit the device-level `cpu_hz` so
+the test suite also verifies generic propagation of the system/chip clock to
+attached external devices (plus an 80 MHz mismatch control).
 The fast-boot harness uses ROM thunks and the checked-in Espressif S3 DROM
 image documented in `crates/core/roms/esp32s3/README.md`; the test pins that
 image so a host environment override cannot change the dependency.
