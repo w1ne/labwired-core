@@ -4889,8 +4889,10 @@ write-one-to-toggle low and high again. It stores the check bits at 0x0224,
 prints <code>M1281 IO bits=7F</code> on USART0, and toggles PA0 in a loop. The smoke
 asserts the UART text, the result byte 0x7F, at least two PA0 edges and the
 bounded <code>max_steps</code> stop after 100,000 instructions.</p>
-<p>Not claimed: other ports, timers, ADC, SPI, TWI, USART1+, interrupts and
-EEPROM. The run assumes an ideal power rail. Result JSON, JUnit assertions,
+<p>Not exercised by this smoke: other ports, timers, SPI, TWI, USART1+, interrupts and
+EEPROM. The ADC input side is tested separately:
+<code>crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs</code> routes solved NTC and
+diode voltages to ADC0 (PF0) and ADC6 (PF6). The run assumes an ideal power rail. Result JSON, JUnit assertions,
 simulator logs, and the snapshot are under
 <a href="../coverage/renode-onboarding/metrics/simavr-atmega1281/"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega1281/</code></a>.
 This is local CLI smoke evidence against the imported manifest, not full
