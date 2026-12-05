@@ -2373,6 +2373,7 @@ impl SystemBus {
             let port = self.pad_claim_links.ports[k];
             self.deliver_wire_input_edges(port);
         }
+        self.service_physical_pad_watchers();
     }
 
     /// Wire the STM32 SPI bit engines' live SCK/MOSI/MISO levels into the
