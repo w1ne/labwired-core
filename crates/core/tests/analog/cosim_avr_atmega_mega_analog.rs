@@ -421,6 +421,25 @@ fn simavr_atmega1281_ntc_and_diode_reach_adc0_and_adc6_end_to_end() {
     });
 }
 
+/// The imported simavr ATmega1280 profile: the 100-pin part runs on the
+/// ATmega1281 CPU model, so this proves that model honours `ADCSRB.MUX5` on a
+/// package that bonds Port K. The NTC lands on PK7 (ADC15) and the diode on
+/// PF3 (ADC3). ADC15 and the idle ADC7 share MUX4:0 = 7 and differ only in
+/// MUX5, so the mid-rail ADC7 reading proves the Port K pad did not alias
+/// onto the low bank.
+#[test]
+fn simavr_atmega1280_ntc_and_diode_reach_mux5_adc15_and_adc3_end_to_end() {
+    assert_decks_reach_the_adc(&MegaProfile {
+        system: "configs/systems/onboarding/simavr-atmega1280.yaml",
+        deck: MEGA64_DECK_2561,
+        first_io: "status_led",
+        pads: &PORT_F_K_PADS,
+        ntc: ("PK7", 15),
+        diode: ("PF3", 3),
+        idle: 7,
+    });
+}
+
 /// The imported simavr ATmega2560 profile: the NTC lands on PF1 (ADC1) and the
 /// diode on PK2 (ADC10). ADC10 and ADC2 share MUX4:0 = 2 and differ only in
 /// `ADCSRB.MUX5`, so the idle ADC2 reading proves the conversion honours MUX5
