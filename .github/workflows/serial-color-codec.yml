@@ -1,10 +1,10 @@
-name: ST7735 colour controls
+name: Serial colour codec controls
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - crates/core/src/peripherals/components/st7735_color.rs
+      - crates/core/src/peripherals/components/declarative_display_color.rs
       - crates/core/src/peripherals/components/declarative_display.rs
       - crates/core/src/peripherals/components/declarative_display_gpio.rs
       - crates/core/src/bus/resident_device.rs
@@ -13,14 +13,14 @@ on:
       - crates/core/tests/fixtures/st7735r-memory.yaml
       - crates/core/src/inspect.rs
       - crates/core/tests/samd/st7735_sam_guest.rs
-      - .github/workflows/st7735-color-controls.yml
+      - .github/workflows/serial-color-codec.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: st7735-color-${{ github.event.pull_request.number || github.ref }}
+  group: serial-color-codec-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -30,15 +30,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.95.0
-      - name: Compile and run pure codec controls, not a panel qualification
+      - name: Compile and run pure serial-colour codec controls, not a panel qualification
         shell: bash
         run: |
           set -euo pipefail
-          source_file=crates/core/src/peripherals/components/st7735_color.rs
-          binary="$RUNNER_TEMP/st7735-color-controls"
+          source_file=crates/core/src/peripherals/components/declarative_display_color.rs
+          binary="$RUNNER_TEMP/serial-color-codec-controls"
           rustc --version
           sha256sum "$source_file"
           rustc --edition=2021 --test -D warnings "$source_file" -o "$binary"
-          "$binary" --list | tee "$RUNNER_TEMP/st7735-color-tests.txt"
-          test "$(grep -c ': test$' "$RUNNER_TEMP/st7735-color-tests.txt")" -eq 11
+          "$binary" --list | tee "$RUNNER_TEMP/serial-color-codec-tests.txt"
+          test "$(grep -c ': test$' "$RUNNER_TEMP/serial-color-codec-tests.txt")" -eq 11
           "$binary" --nocapture

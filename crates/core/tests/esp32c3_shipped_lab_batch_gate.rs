@@ -240,6 +240,8 @@ fn ssd1306_lit_pixels(machine: &Machine<RiscV>) -> usize {
         .sum()
 }
 
+/// Default step budget per lab. A row whose firmware needs longer to reach its
+/// liveness floor sets `step_budget` in the budget file.
 const BUDGET: u64 = 30_000_000;
 
 /// Run a classic-ESP32 Arduino ELF row through the SHARED boot path
@@ -261,6 +263,7 @@ const BUDGET: u64 = 30_000_000;
 fn run_classic_arduino_lab(
     system_yaml: &str,
     elf_path: &PathBuf,
+    step_budget: u64,
 ) -> (labwired_core::StepProfile, usize, u64) {
     use labwired_core::boot::esp32_arduino::{build_arduino_elf_machine, ArduinoElfBootOpts};
 
@@ -282,8 +285,8 @@ fn run_classic_arduino_lab(
 
     booted.machine.reset_step_profile();
     let mut fuel: u64 = 0;
-    while fuel < BUDGET {
-        let n = 1_000_000u32.min((BUDGET - fuel) as u32);
+    while fuel < step_budget {
+        let n = 1_000_000u32.min((step_budget - fuel) as u32);
         // A firmware fault mid-run is not a perf result. Stop and let the
         // liveness floor below report it as the wedge it is.
         if booted.machine.run(Some(n)).is_err() {
@@ -307,6 +310,14 @@ struct LabBudget {
     min_mean_batch: f64,
     min_lit_px: usize,
     min_idle_ff_ratio: f64,
+    /// Guest steps this row runs before it is measured. Defaults to [`BUDGET`].
+    ///
+    /// The budget must reach the firmware's first evidence. The e-reader sketch
+    /// calls `delay(200)` before its first print, which is about 48M cycles of
+    /// real guest time since `delay` stopped being a nop thunk. At the default
+    /// 30M budget that row stopped inside the delay and reported 0 serial
+    /// bytes: a liveness failure for a machine that was only early.
+    step_budget: u64,
     /// Liveness floor for rows whose display this gate cannot read directly.
     ///
     /// `min_lit_px` is the anti-wedge guard for the C3 OLED rows — "a fast engine
@@ -390,6 +401,13 @@ fn load_budget() -> Vec<LabBudget> {
                 .get("max_legacy_ticks_per_cycle")
                 .and_then(|v| v.as_f64())
                 .unwrap_or(0.0),
+            step_budget: match row.get("step_budget") {
+                None => BUDGET,
+                Some(v) => v
+                    .as_u64()
+                    .filter(|steps| *steps > 0)
+                    .expect("step_budget is a positive integer"),
+            },
             min_serial_bytes: row
                 .get("min_serial_bytes")
                 .and_then(|v| v.as_u64())
@@ -436,14 +454,14 @@ fn shipped_labs_keep_batching() {
             eprintln!("{}: shipped ELF {}", b.lab, elf.display());
 
             let (profile, serial_bytes, total_cycles) =
-                run_classic_arduino_lab(&b.system_yaml, &elf);
+                run_classic_arduino_lab(&b.system_yaml, &elf, b.step_budget);
             let mean_batch = profile.cpu_instructions as f64 / profile.cpu_batches.max(1) as f64;
             let walk_per_cycle = profile.legacy_tick_entries as f64 / total_cycles.max(1) as f64;
 
             eprintln!(
                 "SHIPPED_LAB_GATE {} mean_batch={mean_batch:.3} (min {}) serial_bytes={serial_bytes} \
                  (min {}) walk_per_cycle={walk_per_cycle:.3} (max {}) batches={} interpreted={} \
-                 legacy_tick_entries={} total_cycles={total_cycles}",
+                 legacy_tick_entries={} total_cycles={total_cycles} step_budget={}",
                 b.lab,
                 b.min_mean_batch,
                 b.min_serial_bytes,
@@ -451,6 +469,7 @@ fn shipped_labs_keep_batching() {
                 profile.cpu_batches,
                 profile.cpu_instructions,
                 profile.legacy_tick_entries,
+                b.step_budget,
             );
 
             // Liveness FIRST. On this chip the fastest measured configurations
@@ -529,8 +548,8 @@ fn shipped_labs_keep_batching() {
         let mut lab = build_lab(&b.chip_yaml, &b.system_yaml, &flash);
         lab.machine.reset_step_profile();
         let mut fuel: u64 = 0;
-        while fuel < BUDGET {
-            let n = 1_000_000u32.min((BUDGET - fuel) as u32);
+        while fuel < b.step_budget {
+            let n = 1_000_000u32.min((b.step_budget - fuel) as u32);
             lab.machine.run(Some(n)).expect("run shipped lab");
             fuel += u64::from(n);
         }
