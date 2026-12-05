@@ -659,6 +659,7 @@ fn build_xtensa_node(
     // second core starts halted until PRO releases it — the same construction
     // the single-chip ESP32 path uses.
     let mut bus = crate::bus::SystemBus::new();
+    bus.cpu_hz = system.cpu_hz.unwrap_or(chip.cpu_hz);
     let pro_cpu = crate::system::xtensa::configure_xtensa_esp32(&mut bus);
     crate::system::xtensa::attach_esp32_external_devices(&mut bus, system)
         .with_context(|| format!("node '{id}': attach external devices"))?;
@@ -755,12 +756,13 @@ fn build_esp32s3_node(
         NodeFirmware::FlashImage(bytes) => Some(bytes.clone()),
         NodeFirmware::Elf(_) => None,
     };
-    // The chip descriptor is authoritative, exactly as on the single-chip
-    // engine (`builder::xtensa`, the browser's S3 constructors): its `cpu_hz`
-    // clocks the SYSTIMER, and on the flash path its flash size is the part's
-    // capacity the model reports over RDID — a 16 MiB module booted on a
-    // 4 MiB backing fails `esp_flash`'s size check before `app_main`.
-    let base = Esp32s3Opts::for_chip(chip);
+    // The manifest override or chip descriptor is authoritative, exactly as on
+    // the single-chip engine (`builder::xtensa`, the browser's S3 constructors):
+    // its `cpu_hz` clocks both the SYSTIMER and `bus.cpu_hz`, and on the flash
+    // path its flash size is the part's capacity the model reports over RDID —
+    // a 16 MiB module booted on a 4 MiB backing fails `esp_flash`'s size check
+    // before `app_main`.
+    let base = Esp32s3Opts::for_system(chip, system);
     let opts = match &flash_image {
         Some(image) => Esp32s3Opts {
             real_reset_boot: true,

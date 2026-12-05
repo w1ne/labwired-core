@@ -120,6 +120,31 @@ impl Esp32s3Opts {
             ..Self::default()
         }
     }
+
+    /// Apply a system manifest's `cpu_hz:` override, when present and non-zero.
+    ///
+    /// Mirrors [`crate::bus::SystemBus::from_config`], where `manifest.cpu_hz`
+    /// beats `chip.cpu_hz`, so the SYSTIMER divider and `bus.cpu_hz` stay in
+    /// lockstep on boards that run slower than the chip's nominal rating.
+    pub fn with_manifest_cpu_hz(mut self, manifest: &labwired_config::SystemManifest) -> Self {
+        if let Some(hz) = manifest
+            .cpu_hz
+            .and_then(|hz| u32::try_from(hz).ok())
+            .filter(|&hz| hz > 0)
+        {
+            self.cpu_clock_hz = hz;
+        }
+        self
+    }
+
+    /// Defaults with the core clock resolved from `manifest.cpu_hz` →
+    /// `chip.cpu_hz` → [`ESP32S3_CPU_CLOCK_HZ`].
+    pub fn for_system(
+        chip: &labwired_config::ChipDescriptor,
+        manifest: &labwired_config::SystemManifest,
+    ) -> Self {
+        Self::for_chip(chip).with_manifest_cpu_hz(manifest)
+    }
 }
 
 /// Which ROM path the ESP32-S3 model booted on.
@@ -469,6 +494,15 @@ pub fn configure_xtensa_esp32s3(bus: &mut SystemBus, opts: &Esp32s3Opts) -> Esp3
     // single-bit reads of a synthetic peripheral byte instead of going
     // through our FlashXipPeripheral. ESP32-S3 has no bit-band hardware.
     bus.bit_band_enabled = false;
+    // Programmatic S3 builders construct `SystemBus::new()` instead of
+    // `SystemBus::from_config`, so publish the resolved core clock on the bus
+    // before registering peripherals or attaching external devices. Without
+    // this, `bus.cpu_hz` stays `0` and every self-timed external device
+    // (`param_cpu_hz`, LED strips, servos, motors) falls back to its legacy
+    // default (e.g. 80 MHz instead of 240 MHz — a 3x timing error).
+    if opts.cpu_clock_hz > 0 {
+        bus.cpu_hz = u64::from(opts.cpu_clock_hz);
+    }
 
     let Esp32s3MemMap {
         boot_mode,

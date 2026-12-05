@@ -309,6 +309,11 @@ fn esp_chip_descriptors_match_the_engine_constants() {
     // constant, and it is the number the SYSTIMER divides down — so it is
     // pinned here exactly like the C3's.
     assert_eq!(
+        clock("esp32.yaml"),
+        labwired_core::system::xtensa::ESP32_CPU_CLOCK_HZ,
+        "esp32.yaml vs system/xtensa/esp32.rs ESP32_CPU_CLOCK_HZ"
+    );
+    assert_eq!(
         clock("esp32s3.yaml"),
         u64::from(labwired_core::system::xtensa::Esp32s3Opts::default().cpu_clock_hz),
         "esp32s3.yaml vs Esp32s3Opts::default() in system/xtensa/esp32s3.rs"
@@ -371,5 +376,143 @@ fn esp32s3_systimer_keeps_time_at_the_declared_core_clock() {
         "one second of CPU cycles at the declared {} Hz must read as 1 s of \
          simulated time; a wrong divider makes esp_timer_get_time lie by that ratio",
         chip.cpu_hz
+    );
+}
+
+/// Build an ESP32-S3 bus via the programmatic Xtensa path (`configure_xtensa_esp32s3`
+/// + `attach_esp32_external_devices`) and return `(bus_cpu_hz, device_cpu_hz, systimer_us_at_1s)`.
+fn esp32s3_device_clock(
+    device_type: &str,
+    pin_config: &str,
+    manifest_clock: Option<u64>,
+    device_clock: Option<u64>,
+) -> (u64, u64, Option<u64>) {
+    use labwired_core::system::xtensa::{
+        attach_esp32_external_devices, configure_xtensa_esp32s3, Esp32s3Opts,
+    };
+
+    let chip = ChipDescriptor::from_file(configs_dir().join("chips").join("esp32s3.yaml"))
+        .expect("read esp32s3 chip descriptor");
+    let manifest_line = manifest_clock
+        .map(|hz| format!("cpu_hz: {hz}\n"))
+        .unwrap_or_default();
+    let device_line = device_clock
+        .map(|hz| format!("      cpu_hz: {hz}\n"))
+        .unwrap_or_default();
+    let manifest: SystemManifest = serde_yaml::from_str(&format!(
+        r#"
+name: "esp32s3-clock-resolution"
+chip: "../chips/esp32s3.yaml"
+{manifest_line}external_devices:
+  - id: "dev0"
+    type: "{device_type}"
+    connection: "gpio"
+    config:
+{pin_config}{device_line}board_io: []
+"#
+    ))
+    .expect("parse manifest");
+
+    let mut bus = SystemBus::new();
+    let opts = Esp32s3Opts::for_system(&chip, &manifest);
+    let _wiring = configure_xtensa_esp32s3(&mut bus, &opts);
+    attach_esp32_external_devices(&mut bus, &manifest).expect("attach external devices");
+
+    let expected_bus_hz = manifest_clock.unwrap_or(chip.cpu_hz);
+    bus.set_current_cycle(expected_bus_hz);
+    let systimer_us = bus
+        .peripherals
+        .iter()
+        .find(|p| p.name == "systimer")
+        .and_then(|p| p.dev.sim_time_us());
+
+    let devices: Vec<&DeclarativeGpioDevice> =
+        bus.gpio_devices_of::<DeclarativeGpioDevice>().collect();
+    assert_eq!(devices.len(), 1, "exactly one {device_type} attached");
+    (bus.cpu_hz, devices[0].cpu_hz(), systimer_us)
+}
+
+/// Programmatic ESP32-S3 buses skip `SystemBus::from_config`, so `bus.cpu_hz`
+/// used to stay `0` and every self-timed external device silently fell back to
+/// `DEFAULT_DEVICE_CPU_HZ` (80 MHz) instead of inheriting the 240 MHz system
+/// clock — a 3x timing error on HC-SR04 echo pulses, DHT22 bit cells, etc.
+#[test]
+fn esp32s3_external_devices_inherit_system_cpu_hz() {
+    let hcsr04_pins = "      trig_pin: \"GPIO4\"\n      echo_pin: \"GPIO5\"\n";
+    let dht22_pins = "      data_pin: \"GPIO6\"\n";
+
+    // Chip default (240 MHz) reaches both HC-SR04 and DHT22 when neither the
+    // manifest nor the device placement specifies `cpu_hz`.
+    assert_eq!(
+        esp32s3_device_clock("hc-sr04", hcsr04_pins, None, None),
+        (240_000_000, 240_000_000, Some(1_000_000)),
+        "HC-SR04 without device cpu_hz must inherit ESP32-S3 240 MHz chip clock"
+    );
+    assert_eq!(
+        esp32s3_device_clock("dht22", dht22_pins, None, None),
+        (240_000_000, 240_000_000, Some(1_000_000)),
+        "DHT22 without device cpu_hz must inherit ESP32-S3 240 MHz chip clock"
+    );
+
+    // Manifest `cpu_hz:` override wins over the chip rating for bus, device,
+    // and SYSTIMER alike.
+    assert_eq!(
+        esp32s3_device_clock("hc-sr04", hcsr04_pins, Some(160_000_000), None),
+        (160_000_000, 160_000_000, Some(1_000_000)),
+        "manifest cpu_hz override must propagate to bus, device, and SYSTIMER"
+    );
+
+    // Explicit per-device `config.cpu_hz` still wins over the bus clock.
+    assert_eq!(
+        esp32s3_device_clock("hc-sr04", hcsr04_pins, Some(240_000_000), Some(80_000_000)),
+        (240_000_000, 80_000_000, Some(1_000_000)),
+        "explicit device config.cpu_hz must still override the bus clock"
+    );
+}
+
+/// Classic ESP32 programmatic buses (`configure_xtensa_esp32` +
+/// `attach_esp32_external_devices`) follow the same resolution order:
+/// device `config.cpu_hz` -> manifest `cpu_hz` -> chip `ESP32_CPU_CLOCK_HZ`.
+#[test]
+fn esp32_classic_external_devices_inherit_system_cpu_hz() {
+    use labwired_core::system::xtensa::{attach_esp32_external_devices, configure_xtensa_esp32};
+
+    let run = |manifest_clock: Option<u64>, device_clock: Option<u64>| -> (u64, u64) {
+        let manifest_line = manifest_clock
+            .map(|hz| format!("cpu_hz: {hz}\n"))
+            .unwrap_or_default();
+        let device_line = device_clock
+            .map(|hz| format!("      cpu_hz: {hz}\n"))
+            .unwrap_or_default();
+        let manifest: SystemManifest = serde_yaml::from_str(&format!(
+            r#"
+name: "esp32-clock-resolution"
+chip: "../chips/esp32.yaml"
+{manifest_line}external_devices:
+  - id: "sonar"
+    type: "hc-sr04"
+    connection: "gpio"
+    config:
+      trig_pin: "GPIO4"
+      echo_pin: "GPIO5"
+{device_line}board_io: []
+"#
+        ))
+        .expect("parse manifest");
+
+        let mut bus = SystemBus::new();
+        let _cpu = configure_xtensa_esp32(&mut bus);
+        attach_esp32_external_devices(&mut bus, &manifest).expect("attach external devices");
+        let devices: Vec<&DeclarativeGpioDevice> =
+            bus.gpio_devices_of::<DeclarativeGpioDevice>().collect();
+        assert_eq!(devices.len(), 1, "exactly one HC-SR04 attached");
+        (bus.cpu_hz, devices[0].cpu_hz())
+    };
+
+    assert_eq!(run(None, None), (240_000_000, 240_000_000));
+    assert_eq!(run(Some(160_000_000), None), (160_000_000, 160_000_000));
+    assert_eq!(
+        run(Some(240_000_000), Some(80_000_000)),
+        (240_000_000, 80_000_000)
     );
 }
