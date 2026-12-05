@@ -32,7 +32,8 @@
 //! the 64-pin ATmega128 ADC0..7 on Port F.
 //!
 //! The imported simavr ATmega169P profile has the 328P's extended-I/O
-//! registers and ADC0..7 on Port F.
+//! registers and ADC0..7 on Port F. The ATtiny1634 has its own register
+//! file at 0x20..0x24 and ADC0..11 on PA3..PA7, PB0..PB3 and PC0..PC2.
 
 use crate::common;
 use common::root;
@@ -66,6 +67,7 @@ const SIMAVR_TINY24: &str = "configs/systems/onboarding/simavr-attiny24.yaml";
 const SIMAVR_TINY44: &str = "configs/systems/onboarding/simavr-attiny44.yaml";
 const SIMAVR_TINY84: &str = "configs/systems/onboarding/simavr-attiny84.yaml";
 const SIMAVR_MEGA169P: &str = "configs/systems/onboarding/simavr-atmega169p.yaml";
+const SIMAVR_TINY1634: &str = "configs/systems/onboarding/simavr-attiny1634.yaml";
 
 /// Data-space addresses of ADMUX, ADCSRA, ADCL and ADCH.
 struct AdcRegs {
@@ -90,6 +92,15 @@ const CLASSIC_IO_ADC: AdcRegs = AdcRegs {
     adcsra: 0x26,
     adcl: 0x24,
     adch: 0x25,
+};
+
+/// The ATtiny1634 register file (Atmel-8303H, "Register Summary"): ADCL
+/// 0x20, ADCH 0x21, ADCSRA 0x23, ADMUX 0x24.
+const TINY1634_ADC: AdcRegs = AdcRegs {
+    admux: 0x24,
+    adcsra: 0x23,
+    adcl: 0x20,
+    adch: 0x21,
 };
 
 /// Where a package family bonds its ADC inputs. The decks drive ADC0 and
@@ -219,6 +230,29 @@ const MEGA169: Family = Family {
     diode_pad: "PF1",
     regs: EXTENDED_IO_ADC,
     refs_vcc: 0x40,
+};
+
+/// ATtiny1634 (Atmel-8303H Table 19-4): ADC0..ADC4 = PA3..PA7, ADC5..ADC8 =
+/// PB0..PB3, ADC9..ADC11 = PC0..PC2. REFS = 00 is Vcc.
+const TINY1634: Family = Family {
+    pads: &[
+        ("PA3", 0),
+        ("PA4", 1),
+        ("PA5", 2),
+        ("PA6", 3),
+        ("PA7", 4),
+        ("PB0", 5),
+        ("PB1", 6),
+        ("PB2", 7),
+        ("PB3", 8),
+        ("PC0", 9),
+        ("PC1", 10),
+        ("PC2", 11),
+    ],
+    ntc_pad: "PA3",
+    diode_pad: "PA4",
+    regs: TINY1634_ADC,
+    refs_vcc: 0x00,
 };
 
 fn signal_path(pad: &str) -> String {
@@ -413,6 +447,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_TINY44, "status_led", &TINY_X4),
         (SIMAVR_TINY84, "status_led", &TINY_X4),
         (SIMAVR_MEGA169P, "status_led", &MEGA169),
+        (SIMAVR_TINY1634, "status_led", &TINY1634),
     ] {
         let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
@@ -523,6 +558,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
             SIMAVR_TINY44,
             SIMAVR_TINY84,
             SIMAVR_MEGA169P,
+            SIMAVR_TINY1634,
         ],
         "every classic AVR profile on the shared converter runs the generic decks"
     );
