@@ -43,7 +43,7 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     &components::declarative_i2c::PCF8574_KIT,
     &components::rc522::RC522_KIT,
     &components::atecc608a::ATECC608A_KIT,
-    &components::pn532::PN532_KIT,
+    &components::declarative_i2c::PN532_KIT,
     &components::declarative_spi::LORA_SX1278_KIT,
     &components::declarative_uart::SIM800L_KIT,
     // BT201 (Jieli KT1025A) dual-mode Bluetooth module: hand-written, because
@@ -58,7 +58,7 @@ pub static KITS: &[&'static dyn PeripheralKit] = &[
     &components::declarative_display::ILI9488_KIT,
     &components::declarative_display::RM67162_KIT,
     &components::declarative_display::ST7789_KIT,
-    &components::inmp441::INMP441_KIT,
+    &components::declarative_i2s::INMP441_KIT,
     &components::ili9341_parallel::ILI9341_PARALLEL_KIT,
     // OV3660 camera: SCCB on I²C plus DVP frames into the ESP32-S3 LCD_CAM.
     &components::ov3660::OV3660_KIT,

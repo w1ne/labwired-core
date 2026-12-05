@@ -58,7 +58,10 @@ use labwired_config::{
 };
 
 use super::declarative_display_gpio::{DisplayControlPin, DisplayGpioObserver, DisplaySpiHandle};
-use super::st7735_color::{DecodedPixel, St7735ColorDecoder};
+#[path = "declarative_display_color.rs"]
+mod color_codec;
+
+use self::color_codec::{DecodedPixel, SerialColorDecoder};
 use crate::peripherals::i2c::I2cDevice;
 use crate::peripherals::spi::SpiDevice;
 
@@ -160,7 +163,7 @@ enum Framing {
 }
 
 struct SerialColorState {
-    decoder: St7735ColorDecoder,
+    decoder: SerialColorDecoder,
     known: Vec<bool>,
     rejected_colmod: u64,
 }
@@ -1122,7 +1125,7 @@ impl GenericDisplay {
         let plane_names = spec.ram.planes.clone();
         let plane_bytes = spec.ram.bytes as usize / plane_names.len().max(1);
         let serial_color = spec.serial_color.as_ref().map(|_| SerialColorState {
-            decoder: St7735ColorDecoder::default(),
+            decoder: SerialColorDecoder::default(),
             known: vec![false; width * height],
             rejected_colmod: 0,
         });
