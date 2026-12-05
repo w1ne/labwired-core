@@ -104,6 +104,7 @@ impl SystemBus {
                 anyhow::bail!("duplicate external device id '{}'", ext.id);
             }
         }
+        crate::peripherals::components::validate_i2c_mux_topology(manifest)?;
         self.record_external_devices(manifest);
         for ext in &manifest.external_devices {
             if attach_external_device_universal(self, manifest, ext)?

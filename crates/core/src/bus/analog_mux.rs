@@ -28,6 +28,9 @@ use crate::peripherals::components::declarative_analog_mux::{decode, AnalogMux, 
 impl SystemBus {
     /// Attach a mux and push its first routing onto the downstream channel.
     pub(crate) fn attach_analog_mux(&mut self, mux: AnalogMux) -> anyhow::Result<()> {
+        if mux.connection == mux.id {
+            anyhow::bail!("analog mux '{}' cannot connect to itself", mux.id);
+        }
         if self.analog_muxes.iter().any(|m| m.id == mux.id) {
             anyhow::bail!("analog mux '{}' is declared twice", mux.id);
         }
