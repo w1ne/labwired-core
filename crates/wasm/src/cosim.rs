@@ -46,7 +46,6 @@ pub(crate) fn check_browser_models(
             ));
         }
         if model.adapter == CosimAdapter::Ngspice {
-            labwired_core::cosim::ngspice::validate_browser_config(model)?;
             for path in model.inputs.values().chain(model.outputs.values()) {
                 if ["pwm.duty:", "adc.input_mv:", "gpio.pad:", "gpio.input:"]
                     .iter()
@@ -58,6 +57,7 @@ pub(crate) fn check_browser_models(
                     ));
                 }
             }
+            labwired_core::cosim::ngspice::validate_browser_config(model)?;
         }
         let refusal = match model.adapter {
             CosimAdapter::ExternalProcess => Some(EXTERNAL_PROCESS_IN_BROWSER),
