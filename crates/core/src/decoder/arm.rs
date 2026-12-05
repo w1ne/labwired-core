@@ -372,6 +372,19 @@ pub enum Instruction {
         rd: u8,
         rm: u8,
     },
+    /// Dual byte extend, with optional per-halfword add (ARMv7E-M DSP / Armv8-M
+    /// DSP extension): SXTB16 / UXTB16 and SXTAB16 / UXTAB16.
+    /// `rotated = ROR(Rm, rotate)`; the low half takes `rotated[7:0]` and the
+    /// high half `rotated[23:16]`, each sign- or zero-extended to 16 bits, and
+    /// for the accumulate forms (`rn != 0xF`) added to the matching halfword of
+    /// Rn. The two lanes wrap independently; there is no carry between them.
+    ExtendB16 {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        rotate: u8,
+        signed: bool,
+    },
     /// Wide register-extend (T2): {S,U}XT{B,H}.W and the extend-and-add
     /// {S,U}XTA{B,H}.W. `Rd = (Rn==0xF ? 0 : Rn) + extend(ROR(Rm, rotate))`.
     /// `rotate` is 0/8/16/24; `rn`==0xF means the plain extend (no add).
@@ -508,6 +521,32 @@ pub enum Instruction {
         rm: u8,
         op: u8,
         sub: bool,
+    },
+    /// Parallel add/subtract, every form not covered by `SimdAddSub8/16`:
+    /// the signed/saturating/halving/unsigned prefixes (`op2`, h2[6:4]:
+    /// 0=S 1=Q 2=SH 4=U 5=UQ 6=UH) on `op1` (h1[6:4]: 0=ADD8 1=ADD16 2=ASX
+    /// 4=SUB8 5=SUB16 6=SAX). S/U forms set APSR.GE per lane.
+    SimdParallel {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        op1: u8,
+        op2: u8,
+    },
+    /// QADD / QDADD / QSUB / QDSUB (`op`: 0..=3). `Rd = sat(Rm +/- sat(Rn or 2*Rn))`,
+    /// setting Q on any saturation.
+    SatArith {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        op: u8,
+    },
+    /// USAD8 (`ra == 0xF`) / USADA8: sum of absolute byte differences (+ Ra).
+    Usad8 {
+        rd: u8,
+        rn: u8,
+        rm: u8,
+        ra: u8,
     },
     Sel {
         rd: u8,
