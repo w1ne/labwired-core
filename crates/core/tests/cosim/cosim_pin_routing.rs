@@ -1297,7 +1297,7 @@ fn every_drivable_adc_takes_an_input_on_its_last_channel() {
     for (layout, channels) in [
         (AdcRegisterLayout::Stm32F1, 19),
         (AdcRegisterLayout::Stm32L4, 19),
-        (AdcRegisterLayout::Stm32H5, 19),
+        (AdcRegisterLayout::Stm32H5, 20),
         (AdcRegisterLayout::Stm32H7, 20),
     ] {
         let mut adc = Adc::new_with_layout(layout);
