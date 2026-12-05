@@ -68,7 +68,7 @@
 use super::device;
 use super::netlist::{
     AnalogError, BjtModel, Circuit, Diode, DiodeModel, MosChannelChargeModel, Mosfet, NodeRef,
-    MACRO_GAIN_RESISTANCE, POWER_SINK_VMIN,
+    Vcvs, VcvsLimit, MACRO_GAIN_RESISTANCE, POWER_SINK_VMIN,
 };
 
 /// Largest MNA system the in-core engine solves: `N` nodes + `M` branch
@@ -1798,8 +1798,10 @@ impl Solver {
             let row = Some(vcvs_base + index);
             add(matrix, dim, row, source.p, 1.0);
             add(matrix, dim, row, source.n, -1.0);
-            add(matrix, dim, row, source.cp, -source.gain);
-            add(matrix, dim, row, source.cn, source.gain);
+            if source.limit.is_none() {
+                add(matrix, dim, row, source.cp, -source.gain);
+                add(matrix, dim, row, source.cn, source.gain);
+            }
             add(matrix, dim, source.p, row, 1.0);
             add(matrix, dim, source.n, row, -1.0);
         }
@@ -1932,7 +1934,11 @@ impl Solver {
         for (i, s) in circuit.vcvs.iter().enumerate() {
             let row = vcvs_base + i;
             current(rhs, s.p, s.n, origin[row]);
-            rhs[row] = s.gain * node_diff(origin, s.cp, s.cn) - node_diff(origin, s.p, s.n);
+            rhs[row] = if s.limit.is_none() {
+                s.gain * node_diff(origin, s.cp, s.cn) - node_diff(origin, s.p, s.n)
+            } else {
+                -node_diff(origin, s.p, s.n)
+            };
         }
         for s in &circuit.vccs {
             current(rhs, s.p, s.n, s.gm * node_diff(origin, s.cp, s.cn));
@@ -2431,6 +2437,27 @@ impl Solver {
         } else {
             &[]
         };
+
+        // Bounded regulator voltages are exact piecewise-affine constraints.
+        // The ordinary source/KCL entries already exist in the base matrix;
+        // add the active control derivative and its centered residual here.
+        let vcvs_base =
+            self.nodes + self.circuit.voltage_sources.len() + self.circuit.inductors.len();
+        for (index, source) in self.circuit.vcvs.iter().enumerate() {
+            if source.limit.is_none() {
+                continue;
+            }
+            let row = vcvs_base + index;
+            let (voltage, gain, cp, cn) = bounded_vcvs_op(source, &self.solution);
+            add(matrix, dim, Some(row), cp, -gain);
+            add(matrix, dim, Some(row), cn, gain);
+            let origin = if center.is_empty() {
+                0.0
+            } else {
+                node_diff(center, cp, cn)
+            };
+            rhs[row] += voltage - gain * (node_diff(&self.solution, cp, cn) - origin);
+        }
 
         for (index, diode) in self.circuit.diodes.iter().enumerate() {
             if diode.model.rs > 0.0 && !self.diode_series_reduced[index] {
@@ -3117,10 +3144,14 @@ impl Solver {
             let floored = vin < POWER_SINK_VMIN;
             let d = if floored { POWER_SINK_VMIN } else { vin };
             let k = 1.0 / (sink.eff * d);
-            let current = -vo * ib * k;
-            let g_vo = -ib * k;
-            let g_ib = -vo * k;
-            let g_vin = if floored { 0.0 } else { vo * ib * k / d };
+            // The averaged regulator is source-only. Its input balance does
+            // not export energy from a charged or externally driven output.
+            let output_voltage = vo.max(0.0);
+            let output_current = (-ib).max(0.0);
+            let current = output_voltage * output_current * k;
+            let g_vo = if vo > 0.0 { output_current * k } else { 0.0 };
+            let g_ib = if ib < 0.0 { -output_voltage * k } else { 0.0 };
+            let g_vin = if floored { 0.0 } else { -current / d };
             let column = Some(self.nodes + sink.control_branch);
             for (terminal, sign) in [(sink.p, 1.0), (sink.n, -1.0)] {
                 let Some(row) = terminal else { continue };
@@ -3295,6 +3326,39 @@ fn conductance(matrix: &mut [f64], dim: usize, a: NodeRef, b: NodeRef, g: f64) {
     add(matrix, dim, b, b, g);
     add(matrix, dim, a, b, -g);
     add(matrix, dim, b, a, -g);
+}
+
+/// Value and active affine derivative of an internal bounded voltage source.
+/// At a kink choose the zero/headroom or non-sinking piece deterministically;
+/// all pieces agree in value, and no smoothing offset supplies phantom power.
+fn bounded_vcvs_op(source: &Vcvs, nodes: &[f64]) -> (f64, f64, NodeRef, NodeRef) {
+    let command = source.gain * node_diff(nodes, source.cp, source.cn);
+    match source.limit {
+        Some(VcvsLimit::RegulatorCommand {
+            input,
+            reference,
+            dmax,
+            vdo,
+        }) => {
+            let headroom = dmax * node_diff(nodes, input, reference) - vdo;
+            if headroom <= 0.0 || command <= 0.0 {
+                (0.0, 0.0, None, None)
+            } else if command >= headroom {
+                (headroom, dmax, input, reference)
+            } else {
+                (command, source.gain, source.cp, source.cn)
+            }
+        }
+        Some(VcvsLimit::SourceOnly { output }) => {
+            let external = node_diff(nodes, output, source.n);
+            if command <= external {
+                (external, 1.0, output, source.n)
+            } else {
+                (command, source.gain, source.cp, source.cn)
+            }
+        }
+        None => (command, source.gain, source.cp, source.cn),
+    }
 }
 
 /// A linear conductance inside a nonlinear device also needs its centered

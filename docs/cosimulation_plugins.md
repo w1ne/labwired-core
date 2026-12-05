@@ -521,6 +521,41 @@ cosim_models:
 Worked example: [`examples/cosim-spice-rc/system-analog.yaml`](../examples/cosim-spice-rc/system-analog.yaml),
 the same circuit and the same routing as `system.yaml`.
 
+### Averaged regulator power boundaries
+
+The built-in `LDO`, `LDOADJ` and `BUCK` macros use an explicit source-only
+output model. Their command is bounded to
+`[0, max(DMAX * (Vin - Vref) - VDO, 0)]`. The bounds are exact affine pieces
+inside the existing MNA Newton solve. An auxiliary diode still conditions the
+internal error amplifier, but its forward drop does not shift the output bound.
+`ROUT` and the existing soft `ILIM` knee remain part of the model.
+
+With no positive headroom, the command and modeled quiescent current are zero.
+The output cannot sink an externally charged capacitor: that capacitor
+discharges through the external load. For an adjustable linear part, the
+reference is the moving `adj` pin; for an adjustable buck, the error amplifier
+uses its separate feedback pin. Nonzero reference voltages retain these same
+relative-voltage rules.
+
+The buck input balance draws positive delivered output power divided by
+`EFF * max(Vin - Vref, 0.1 V)`, plus the bounded quiescent current. It does not
+export capacitor energy through the input. The output source remains an `E`
+branch. Current controls and probes resolve its existing name and retain their
+sign conventions; internal numeric indices are rebuilt with the circuit.
+
+Source-only behavior is a declared assumption of these averaged models. It is
+not a claim that every physical regulator blocks reverse current. Reverse
+leakage, back-power paths, switching/inductor dynamics, thermal limits and
+minimum-load requirements are outside this model. A circuit that needs those
+behaviors needs a separately qualified component model.
+
+Analytical regressions check zero input, headroom boundaries, external
+backdrive, load/current limit, and capacitor discharge/recovery, including an
+LM317 divider with a moving adjust pin. Independent ngspice 47 reference decks
+check the documented equations and transient trajectories. Those checks
+validate the mathematical model; they do not qualify a physical converter or
+a coupled firmware/mechanical system.
+
 Probes accept a node name, `v(node)`, or `i(element)`, with case-insensitive
 names. Current probes support voltage sources, inductors, `E`/`H` sources,
 and diodes, including the `i(D...)` emitted for an analog LED. A diode probe
