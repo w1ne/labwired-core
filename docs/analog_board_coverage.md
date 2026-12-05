@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **204**
-- Not covered: **242**
+- Covered end to end: **207**
+- Not covered: **239**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -217,13 +217,10 @@ None.
 | `simavr-atmega128` | `simavr-atmega128` | 0 |
 | `simavr-atmega128rfa1` | `simavr-atmega128rfa1` | 0 |
 | `simavr-atmega128rfr2` | `simavr-atmega128rfr2` | 0 |
-| `simavr-atmega16` | `simavr-atmega16` | 0 |
 | `simavr-atmega169p` | `simavr-atmega169p` | 0 |
 | `simavr-atmega16m1` | `simavr-atmega16m1` | 0 |
-| `simavr-atmega32` | `simavr-atmega32` | 0 |
 | `simavr-atmega32u4` | `simavr-atmega32u4` | 0 |
 | `simavr-atmega64m1` | `simavr-atmega64m1` | 0 |
-| `simavr-atmega8` | `simavr-atmega8` | 0 |
 | `simavr-attiny13` | `simavr-attiny13` | 0 |
 | `simavr-attiny1634` | `simavr-attiny1634` | 0 |
 | `simavr-attiny2313` | `simavr-attiny2313` | 0 |
@@ -401,14 +398,17 @@ None.
 | `simavr-atmega1280` | `simavr-atmega1280` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `simavr-atmega1281` | `simavr-atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `simavr-atmega1284p` | `simavr-atmega1284p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega16` | `simavr-atmega16` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega164` | `simavr-atmega164` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega168` | `simavr-atmega168` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega2560` | `simavr-atmega2560` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
+| `simavr-atmega32` | `simavr-atmega32` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega324` | `simavr-atmega324` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega328` | `simavr-atmega328` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega328pb` | `simavr-atmega328pb` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega48` | `simavr-atmega48` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega644` | `simavr-atmega644` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega8` | `simavr-atmega8` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega88` | `simavr-atmega88` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `stm32f042` | `stm32f042` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32f072` | `stm32f072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
