@@ -62,7 +62,7 @@ use std::path::PathBuf;
 // ─── the oracles: the deleted models, verbatim ─────────────────────────────
 
 /// The shared 7-segment font, copied verbatim from
-/// `components/seven_seg_font.rs`.
+/// `components/declarative_segment_display.rs` (`SEVEN_SEGMENT_FONT`).
 ///
 /// ⚠️ COPIED, NOT IMPORTED, for the reason `gpio_artifact_migration_parity`
 /// states: importing the engine's table would make every `text` assertion
