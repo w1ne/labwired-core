@@ -426,9 +426,13 @@ impl AvrModel {
             | AvrModel::Atmega128rfr2
             | AvrModel::At90usb162 => AVR_ADC_INPUT_BASE,
             // The 32U4's PINF (0x2F) mirror sits where the 328P window starts,
-            // the classic megas keep PIND..PINA at 0x30..0x3B, and the
-            // ATtiny13/25/45/85 keep PINB at 0x36.
+            // the classic megas keep PIND..PINA at 0x30..0x3B, the
+            // ATtiny13/25/45/85 keep PINB at 0x36 and the ATtiny24/44/84
+            // PINB/PINA at 0x36/0x39.
             AvrModel::Attiny13
+            | AvrModel::Attiny24
+            | AvrModel::Attiny44
+            | AvrModel::Attiny84
             | AvrModel::Attiny25
             | AvrModel::Attiny45
             | AvrModel::Attiny85
@@ -457,11 +461,8 @@ impl AvrModel {
             | AvrModel::Attiny261
             | AvrModel::Attiny461
             | AvrModel::Attiny861
-            | AvrModel::Attiny44
-            | AvrModel::Attiny84
             | AvrModel::Attiny48
             | AvrModel::Attiny88
-            | AvrModel::Attiny24
             | AvrModel::Attiny4313
             | AvrModel::Attiny1634
             | AvrModel::Attiny10 => AVR_ADC_INPUT_BASE,
@@ -485,9 +486,9 @@ impl AvrModel {
 
     /// Classic parts whose ADC registers sit in the I/O file: ADCL 0x24,
     /// ADCH 0x25, ADCSRA 0x26, ADMUX 0x27 (ATmega8 DS2486, ATmega16/32
-    /// DS2466/DS2503, ATmega128 DS2467, ATtiny13 DS2535 and ATtiny25/45/85
-    /// DS2586, "Register Summary"). The core moves them onto the 328P
-    /// converter (`adcl`/`adch`/`adcsra`/`admux`).
+    /// DS2466/DS2503, ATmega128 DS2467, ATtiny13 DS2535, ATtiny25/45/85
+    /// DS2586 and ATtiny24/44/84 DS8006, "Register Summary"). The core moves
+    /// them onto the 328P converter (`adcl`/`adch`/`adcsra`/`admux`).
     pub const fn has_classic_adc(self) -> bool {
         matches!(
             self,
@@ -499,6 +500,18 @@ impl AvrModel {
                 | AvrModel::Attiny25
                 | AvrModel::Attiny45
                 | AvrModel::Attiny85
+                | AvrModel::Attiny24
+                | AvrModel::Attiny44
+                | AvrModel::Attiny84
+        )
+    }
+
+    /// ATtiny24/44/84: MUX5:0 has its own table and ADLAR is ADCSRB
+    /// (data 0x23) bit 4.
+    const fn is_tiny_x4(self) -> bool {
+        matches!(
+            self,
+            AvrModel::Attiny24 | AvrModel::Attiny44 | AvrModel::Attiny84
         )
     }
 
@@ -932,6 +945,8 @@ pub const AVR_PIND: u16 = 0x0029;
 /// `PINE` data-space address (ATmega328PB only); `DDRE`/`PORTE` follow it.
 pub const AVR_PINE: u16 = 0x002C;
 /// Classic megaAVR ADC registers (ATmega8/16/32/128), data-space addresses.
+/// ATtiny24/44/84 ADCSRB (I/O 0x03); the other classic parts have none here.
+const CLASSIC_ADCSRB: u16 = 0x0023;
 const CLASSIC_ADCL: u16 = 0x0024;
 const CLASSIC_ADCH: u16 = 0x0025;
 const CLASSIC_ADCSRA: u16 = 0x0026;
@@ -2437,7 +2452,13 @@ impl Avr {
         self.adcsra = value;
         if value & ADEN != 0 && value & ADSC != 0 {
             let code = self.adc_convert(bus)?;
-            let adlar = self.admux & (1 << 5) != 0;
+            // ATtiny24/44/84 move ADLAR to ADCSRB bit 4 (DS8006 16.13.4)
+            // because MUX5 takes ADMUX bit 5.
+            let adlar = if self.model.is_tiny_x4() {
+                self.io[(CLASSIC_ADCSRB - 0x20) as usize] & (1 << 4) != 0
+            } else {
+                self.admux & (1 << 5) != 0
+            };
             if adlar {
                 self.adch = (code >> 2) as u8;
                 self.adcl = ((code & 0x03) << 6) as u8;
@@ -2471,7 +2492,8 @@ impl Avr {
     /// The ATtiny25/45/85 decode REFS2:0 (ADMUX bits 4, 7, 6): 010 is the
     /// internal 1.1 V, 11x the internal 2.56 V, the rest Vcc (AREF on PB0 is
     /// not a modelled pin). The ATtiny13 has REFS0 only: 1 is the internal
-    /// 1.1 V.
+    /// 1.1 V. The ATtiny24/44/84 take REFS = 10 as the internal 1.1 V and
+    /// 01 (AREF on PA0) as Vcc.
     ///
     /// The ATmega2560 family has its own converter (`avr/mega_adc.rs`).
     fn adc_convert(&self, bus: &dyn Bus) -> SimResult<u16> {
@@ -2494,6 +2516,15 @@ impl Avr {
             match self.admux & 0x0F {
                 m @ 0x00..=0x03 => Some(m),
                 0x0C => None,
+                _ => Some(0xFF),
+            }
+        } else if self.model.is_tiny_x4() {
+            // DS8006 Table 16-4: MUX5:0 = 0x00..0x07 are ADC0..7, 0x20 GND,
+            // 0x21 the 1.1 V bandgap. The differential/gain codes and the
+            // temperature sensor (0x22) are not modelled and read 0.
+            match self.admux & 0x3F {
+                m @ 0x00..=0x07 => Some(m),
+                0x21 => None,
                 _ => Some(0xFF),
             }
         } else if self.model == AvrModel::Attiny13 {
@@ -2550,6 +2581,9 @@ impl Avr {
                 _ => AVR_AVCC_MV,
             },
             0b01 | 0b11 if self.model == AvrModel::Attiny13 => AVR_BANDGAP_MV,
+            // DS8006 Table 16-3: 11 is reserved and taken as Vcc.
+            0b10 if self.model.is_tiny_x4() => AVR_BANDGAP_MV,
+            _ if self.model.is_tiny_x4() => AVR_AVCC_MV,
             0b11 if self.is_mega_x4() || self.is_32u4() || self.model.has_classic_adc() => {
                 mega_adc::AVR_REF_2V56_MV
             }
@@ -4486,6 +4520,72 @@ mod tests {
         assert_eq!(convert(&mut cpu, &mut bus, 0x43), 465, "attiny13: 1.1 V");
         // Bits 4:2 are reserved: MUX1:0 still selects ADC2.
         assert_eq!(convert(&mut cpu, &mut bus, 0x0E), 409, "attiny13: MUX1:0");
+    }
+
+    /// ATtiny24/44/84 (DS8006 Tables 16-3/16-4): REFS = 00 Vcc, 01 AREF,
+    /// 10 the internal 1.1 V; MUX5:0 = 0x00..0x07 ADC0..7, 0x20 GND, 0x21 the
+    /// bandgap, 0x22 the temperature sensor. ADLAR is ADCSRB (I/O 0x03) bit 4.
+    #[test]
+    fn attiny_x4_decodes_mux5_and_adcsrb_adlar() {
+        let cfg = SimulationConfig::default();
+        let ldi = |rd: u16, k: u8| {
+            0xE000 | (u16::from(k & 0xF0) << 4) | ((rd - 16) << 4) | u16::from(k & 0x0F)
+        };
+        // LDI R20,<ADCSRB> ; OUT ADCSRB,R20 ; LDI R16,<ADMUX> ; OUT ADMUX,R16 ;
+        // LDI R17,0xC0 ; OUT ADCSRA,R17 ; IN R18,ADCL ; IN R19,ADCH ; RJMP .
+        let convert = |cpu: &mut Avr, bus: &mut MockBus, adcsrb: u8, admux: u8| {
+            cpu.load_words(
+                0,
+                &[
+                    ldi(20, adcsrb),
+                    0xB943,
+                    ldi(16, admux),
+                    0xB907,
+                    ldi(17, 0xC0),
+                    0xB916,
+                    0xB124,
+                    0xB135,
+                    0xCFFF,
+                ],
+            );
+            cpu.set_pc(0);
+            for _ in 0..8 {
+                cpu.step(bus, &[], &cfg).unwrap();
+            }
+            u16::from(cpu.r[19]) << 8 | u16::from(cpu.r[18])
+        };
+        let mut bus = MockBus::new();
+        for (channel, mv) in [(2u64, 2000u16), (3, 500), (7, 3000)] {
+            let [lo, hi] = mv.to_le_bytes();
+            bus.write_u8(AVR_MEGA_ADC_INPUT_BASE + channel * 2, lo)
+                .unwrap();
+            bus.write_u8(AVR_MEGA_ADC_INPUT_BASE + channel * 2 + 1, hi)
+                .unwrap();
+        }
+
+        for name in ["attiny24", "attiny44", "attiny84"] {
+            let mut cpu = Avr::for_chip_name(name);
+            let mut code = |admux: u8| convert(&mut cpu, &mut bus, 0x00, admux);
+            // Vcc: 2000 * 1024 / 5000 = 409; AREF and reserved 11 are Vcc.
+            assert_eq!(code(0x02), 409, "{name}: Vcc");
+            assert_eq!(code(0x42), 409, "{name}: AREF");
+            assert_eq!(code(0xC2), 409, "{name}: reserved REFS");
+            // REFS = 10: 500 * 1024 / 1100 = 465.
+            assert_eq!(code(0x83), 465, "{name}: 1.1 V");
+            // ADC7: 3000 * 1024 / 5000 = 614.
+            assert_eq!(code(0x07), 614, "{name}: ADC7");
+            // MUX5 is bit 5: 0x21 the bandgap against Vcc, 0x20 GND, and the
+            // temperature sensor 0x22 is not ADC2.
+            assert_eq!(code(0x21), 225, "{name}: bandgap");
+            assert_eq!(code(0x20), 0, "{name}: GND");
+            assert_eq!(code(0x22), 0, "{name}: temperature sensor");
+            // ADLAR comes from ADCSRB bit 4, not ADMUX bit 5.
+            assert_eq!(
+                convert(&mut cpu, &mut bus, 0x10, 0x02),
+                409 << 6,
+                "{name}: ADLAR"
+            );
+        }
     }
 
     #[test]
