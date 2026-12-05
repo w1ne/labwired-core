@@ -572,12 +572,16 @@ impl Waveform {
                 }
                 value
             }
-            Self::Pwl(ref points) => Self::pwl_at(t, points),
+            Self::Pwl(ref points) => Self::pwl_at(t, points, Self::pwl_slack(t)),
             Self::PwlWithOptions {
                 ref points,
                 delay,
                 repeat_from,
-            } => Self::pwl_at(Self::pwl_phase(t, points, delay, repeat_from).1, points),
+            } => Self::pwl_at(
+                Self::pwl_phase(t, points, delay, repeat_from).1,
+                points,
+                Self::pwl_slack(t),
+            ),
             Self::Dc(value) => value,
             Self::Sffm {
                 offset,
@@ -722,7 +726,9 @@ impl Waveform {
                         .iter()
                         .any(|&corner| from < corner && corner <= to)
             }
-            Self::Pwl(ref points) => Self::pwl_has_corner(points, from, to, false),
+            Self::Pwl(ref points) => {
+                Self::pwl_has_corner(points, from, to, false, Self::pwl_slack(to))
+            }
             Self::PwlWithOptions {
                 ref points,
                 delay,
@@ -730,7 +736,13 @@ impl Waveform {
             } => {
                 let (from_cycles, from_time) = Self::pwl_phase(from, points, delay, repeat_from);
                 let (to_cycles, to_time) = Self::pwl_phase(to, points, delay, repeat_from);
-                Self::pwl_has_corner(points, from_time, to_time, from_cycles != to_cycles)
+                Self::pwl_has_corner(
+                    points,
+                    from_time,
+                    to_time,
+                    from_cycles != to_cycles,
+                    Self::pwl_slack(to),
+                )
             }
             Self::Sin {
                 amplitude, delay, ..
@@ -773,27 +785,30 @@ impl Waveform {
         }
     }
 
-    /// True when `t` is `time` to within the rounding a sum of solver steps
-    /// collects. ngspice lands on a table time exactly, with a breakpoint; a
-    /// fixed-step clock arrives a few ulps to either side, which at a step
-    /// would pick the value one solver step early or late.
-    fn pwl_on_step(t: f64, time: f64) -> bool {
-        (t - time).abs() <= time.abs() * 1e-9
+    /// How far a solver clock at `clock` seconds can be from a table time it
+    /// was meant to land on. ngspice lands on a table time exactly, with a
+    /// breakpoint. A fixed-step clock is a sum of steps and arrives a little
+    /// to either side, which at a step would pick the value one solver step
+    /// early or late. The sum's error grows with the clock, not with the
+    /// table time, so the slack is relative to the clock. It is far below any
+    /// solver step that resolves the table.
+    fn pwl_slack(clock: f64) -> f64 {
+        clock.abs() * 1e-9
     }
 
-    /// `t`, or the time of the step (a time given twice) that `t` is on.
-    fn pwl_snap(t: f64, points: &[(f64, f64)]) -> f64 {
+    /// `t`, or the time of the step (a time given twice) within `slack` of it.
+    fn pwl_snap(t: f64, points: &[(f64, f64)], slack: f64) -> f64 {
         points
             .windows(2)
-            .find(|pair| pair[0].0 == pair[1].0 && Self::pwl_on_step(t, pair[0].0))
+            .find(|pair| pair[0].0 == pair[1].0 && (t - pair[0].0).abs() <= slack)
             .map_or(t, |pair| pair[0].0)
     }
 
-    fn pwl_at(t: f64, points: &[(f64, f64)]) -> f64 {
+    fn pwl_at(t: f64, points: &[(f64, f64)], slack: f64) -> f64 {
         let Some(&(first_time, first_value)) = points.first() else {
             return 0.0;
         };
-        let t = Self::pwl_snap(t, points);
+        let t = Self::pwl_snap(t, points, slack);
         if t <= first_time {
             return first_value;
         }
@@ -814,8 +829,15 @@ impl Waveform {
         }
     }
 
-    fn pwl_has_corner(points: &[(f64, f64)], from: f64, to: f64, crosses_repeat: bool) -> bool {
-        let (from, to) = (Self::pwl_snap(from, points), Self::pwl_snap(to, points));
+    fn pwl_has_corner(
+        points: &[(f64, f64)],
+        from: f64,
+        to: f64,
+        crosses_repeat: bool,
+        slack: f64,
+    ) -> bool {
+        let from = Self::pwl_snap(from, points, slack);
+        let to = Self::pwl_snap(to, points, slack);
         // Every point counts, including points on a straight segment.
         points.iter().any(|&(_, value)| value != points[0].1)
             && (crosses_repeat
@@ -838,6 +860,7 @@ impl Waveform {
         delay: f64,
         repeat_from: Option<usize>,
     ) -> (f64, f64) {
+        let slack = Self::pwl_slack(t);
         let t = t - delay;
         let end = points.last().map_or(0.0, |&(time, _)| time);
         let Some(start) = repeat_from.and_then(|index| points.get(index)).map(|p| p.0) else {
@@ -858,10 +881,10 @@ impl Waveform {
         // than the one it repeats from. A time on that step is still the end
         // of the span, which holds the last value.
         let steps = repeat_from.is_some_and(|index| points[index].1 != points[points.len() - 1].1);
-        if steps && Self::pwl_on_step(t - phase, t) {
+        if steps && phase <= slack {
             return (cycles - 1.0, end);
         }
-        if steps && Self::pwl_on_step(t - phase + period, t) {
+        if steps && period - phase <= slack {
             return (cycles, end);
         }
         (cycles, phase + start)

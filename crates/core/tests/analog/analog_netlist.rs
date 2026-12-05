@@ -1232,13 +1232,28 @@ C1 out 0 100n $ dollar comment
         assert!(!wave(0).has_corner_between(1.1e-3, 1.9e-3));
         assert!(wave(2).has_corner_between(1.5e-3, 1.6e-3));
         assert!(wave(2).has_corner_between(3.5e-3, 3.6e-3));
-        // A clock that sums 0.1 us steps arrives a few ulps off the step.
-        // The value and the corner still belong to the step time.
-        let summed = (0..10_000).fold(0.0, |t, _| t + 0.1e-6);
-        assert_ne!(summed, 1e-3);
-        assert_eq!(wave(0).at(summed), 0.0);
-        assert!(wave(0).has_corner_between(summed, summed + 0.1e-6));
-        assert!(!wave(2).has_corner_between(3.6e-3, 4.4e-3));
+        // A clock that sums its steps arrives a little to either side of
+        // the step. The value and the corner still belong to the step time.
+        for late in [f64::from_bits(1e-3_f64.to_bits() + 3), 1e-3 + 1e-13] {
+            assert!(late > 1e-3);
+            assert_eq!(wave(0).at(late), 0.0);
+            assert!(wave(0).has_corner_between(late, late + 0.1e-6));
+            assert_eq!(wave(0).at(late + 0.1e-6), 5.0);
+        }
+        // The error grows with the clock, not with the table time: a step
+        // at table time 0 behind `td=`, and a step 200 repeats into a run.
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 0 5 1m 5) td=0.3m\n\
+             V2 b 0 PWL(0 0 1m 1 1m 3 2m 0) r=0\n",
+        )
+        .expect("a repeated PWL time parses");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+        assert_eq!(wave(0).at(0.3e-3 + 6e-18), 0.0);
+        assert_eq!(wave(0).at(0.3e-3 + 0.1e-6), 5.0);
+        assert!(wave(0).has_corner_between(0.3e-3 + 6e-18, 0.3e-3 + 0.1e-6));
+        assert!((wave(1).at(0.401 + 1e-12) - 1.0).abs() < 1e-6);
+        assert!(wave(1).has_corner_between(0.401 + 1e-12, 0.401 + 0.5e-6));
+        assert!((wave(1).at(0.401 + 0.5e-6) - 3.0).abs() < 1e-2);
         let flat = Waveform::Pwl(vec![(0.0, 2.0), (1e-3, 2.0), (1e-3, 2.0)]);
         assert!(
             !flat.has_corner_between(0.9e-3, 1.1e-3),
