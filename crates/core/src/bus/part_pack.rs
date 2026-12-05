@@ -445,4 +445,58 @@ behavior:
             assert_eq!(y, want, "AND(PA0, PA1) with ODR {odr:#04b}");
         }
     }
+
+    #[test]
+    fn part_pack_analog_mux_rejects_self_and_cycle_and_respects_override() {
+        use crate::peripherals::components::validate_i2c_mux_topology;
+
+        let mux_pack: serde_yaml::Value = serde_yaml::from_str(
+            "schema: labwired.part/v1\ntype: \"acme:mux4\"\nbehavior:\n  primitive: analog_mux\n  analog_mux: { select: [S0, S1], channels: 4 }\n",
+        )
+        .unwrap();
+
+        // P1a: self-connected packed analog mux must be rejected.
+        let mut self_loop = SystemManifest::from_yaml(
+            "name: self-mux\nchip: stm32f103\nexternal_devices:\n  - id: m0\n    type: \"acme:mux4\"\n    connection: m0\n",
+        )
+        .unwrap();
+        self_loop.parts = vec![serde_yaml::from_value(mux_pack.clone()).unwrap()];
+        let err = validate_i2c_mux_topology(&self_loop)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("own connection"),
+            "expected self-connection error, got: {err}"
+        );
+
+        // P1b: 2-node cycle between packed analog muxes must be rejected.
+        let mut cycle = SystemManifest::from_yaml(
+            "name: cycle-mux\nchip: stm32f103\nexternal_devices:\n  - id: m0\n    type: \"acme:mux4\"\n    connection: m1\n  - id: m1\n    type: \"acme:mux4\"\n    connection: m0\n",
+        )
+        .unwrap();
+        cycle.parts = vec![serde_yaml::from_value(mux_pack).unwrap()];
+        let err = validate_i2c_mux_topology(&cycle).unwrap_err().to_string();
+        assert!(
+            err.contains("connection cycle"),
+            "expected cycle error, got: {err}"
+        );
+
+        // P2: overriding a built-in analog_mux type with logic_gate must NOT classify it as analog_mux.
+        let override_pack: serde_yaml::Value = serde_yaml::from_str(
+            "schema: labwired.part/v1\ntype: cd74hc4051\noverrides: cd74hc4051\nbehavior:\n  primitive: logic_gate\n  logic:\n    inputs: [A]\n    outputs: [Y]\n    table: { Y: \"A\" }\n",
+        )
+        .unwrap();
+        let mut overridden = SystemManifest::from_yaml(
+            "name: override-mux\nchip: stm32f103\nexternal_devices:\n  - id: u1\n    type: cd74hc4051\n    connection: gpio\n  - id: child\n    type: bme280\n    connection: u1\n",
+        )
+        .unwrap();
+        overridden.parts = vec![serde_yaml::from_value(override_pack).unwrap()];
+        let err = validate_i2c_mux_topology(&overridden)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("only an I²C bus switch"),
+            "overridden non-mux pack should fail downstream check, got: {err}"
+        );
+    }
 }

@@ -95,12 +95,13 @@ pub fn i2c_mux_child_ids(manifest: &labwired_config::SystemManifest) -> Vec<&str
         .collect()
 }
 
-/// `device_type` is an analog mux: a built-in one or a manifest-carried pack.
+/// `device_type` is an analog mux: a manifest pack's override wins over the
+/// built-in table, and the built-in table answers when no pack claims the type.
 fn is_analog_mux(manifest: &labwired_config::SystemManifest, device_type: &str) -> bool {
+    if let Some(pack) = manifest.resolve_part(device_type) {
+        return pack.behavior.primitive == "analog_mux";
+    }
     super::declarative_analog_mux::is_analog_mux_type(device_type)
-        || manifest
-            .resolve_part(device_type)
-            .is_some_and(|d| d.behavior.primitive == "analog_mux")
 }
 
 /// Reject a mux topology that cannot be built, BEFORE any peripheral is
@@ -127,16 +128,32 @@ pub fn validate_i2c_mux_topology(
             // `connection` names a controller (or nothing) — not our business.
             continue;
         };
-        if is_analog_mux(manifest, &parent.r#type) {
-            // An analog source on a 74HC4051 Y input: the mux wires it
-            // (`bus/analog_mux.rs`), not the I²C tree.
-            continue;
-        }
         if parent.id == ext.id {
             anyhow::bail!(
                 "external device '{}' declares itself as its own connection",
                 ext.id
             );
+        }
+        // Reject connection cycles (including across packed analog muxes) before
+        // exempting analog mux children from I²C switch validation.
+        let mut cursor = parent;
+        for _ in 0..by_id.len() {
+            let Some(next) = by_id.get(cursor.connection.as_str()) else {
+                break;
+            };
+            if next.id == ext.id {
+                anyhow::bail!(
+                    "external device '{}' is part of a connection cycle through '{}'",
+                    ext.id,
+                    cursor.id
+                );
+            }
+            cursor = next;
+        }
+        if is_analog_mux(manifest, &parent.r#type) {
+            // An analog source on a 74HC4051 Y input: the mux wires it
+            // (`bus/analog_mux.rs`), not the I²C tree.
+            continue;
         }
         let parent_is_mux = resolve_i2c_leaf(manifest, parent)?
             .is_some_and(|device| is_mux_device(device.as_ref()));
