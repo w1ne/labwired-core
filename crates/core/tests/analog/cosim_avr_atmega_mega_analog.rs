@@ -411,6 +411,22 @@ fn mega64_ntc_and_diode_netlists_reach_pf0_pf1_adc_end_to_end() {
 /// and the router did not alias the Port K pad onto the low bank. The
 /// profile's own fixture potentiometers sit on ADC8 and ADC9, which no deck
 /// uses.
+/// The imported simavr ATmega1281 profile has its own descriptor with an
+/// `analog_pins:` block for Port F. The diode sits on PF6 (ADC6) so the
+/// conversion does not depend on the two lowest mux codes alone.
+#[test]
+fn simavr_atmega1281_ntc_and_diode_reach_adc0_and_adc6_end_to_end() {
+    assert_decks_reach_the_adc(&MegaProfile {
+        system: "configs/systems/onboarding/simavr-atmega1281.yaml",
+        deck: MEGA64_DECK_1281,
+        first_io: "status_led",
+        pads: &PORT_F_PADS,
+        ntc: ("PF0", 0),
+        diode: ("PF6", 6),
+        idle: 2,
+    });
+}
+
 #[test]
 fn simavr_atmega2560_ntc_and_diode_reach_adc1_and_mux5_adc10_end_to_end() {
     assert_decks_reach_the_adc(&MegaProfile {

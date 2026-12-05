@@ -20,6 +20,10 @@
 //! `configs/systems/onboarding/` each have their own chip descriptor with the
 //! same family pad map and ADC register addresses (Microchip DS40002061).
 //! They run the same decks, each on the CPU model its descriptor names.
+//!
+//! The imported simavr ATmega164, 324, 644 and 1284P profiles are the 40/44-pin
+//! family: the same converter registers, with ADC0..ADC7 on Port A. The decks
+//! are the same netlists with their probes published on PA0 and PA1.
 
 use crate::common;
 use common::root;
@@ -35,6 +39,59 @@ const SIMAVR_MEGA88: &str = "configs/systems/onboarding/simavr-atmega88.yaml";
 const SIMAVR_MEGA168: &str = "configs/systems/onboarding/simavr-atmega168.yaml";
 const SIMAVR_MEGA328: &str = "configs/systems/onboarding/simavr-atmega328.yaml";
 const SIMAVR_MEGA328PB: &str = "configs/systems/onboarding/simavr-atmega328pb.yaml";
+
+const SIMAVR_MEGA164: &str = "configs/systems/onboarding/simavr-atmega164.yaml";
+const SIMAVR_MEGA324: &str = "configs/systems/onboarding/simavr-atmega324.yaml";
+const SIMAVR_MEGA644: &str = "configs/systems/onboarding/simavr-atmega644.yaml";
+const SIMAVR_MEGA1284P: &str = "configs/systems/onboarding/simavr-atmega1284p.yaml";
+
+/// Where a package family bonds its ADC inputs. The decks drive ADC0 and
+/// ADC1 on every family; only the pad names differ.
+struct Family {
+    /// The descriptor's whole `analog_pins:` map, in pad-name order.
+    pads: &'static [(&'static str, u8)],
+    /// The pads of ADC0 (NTC divider) and ADC1 (diode load line).
+    ntc_pad: &'static str,
+    diode_pad: &'static str,
+}
+
+/// ATmega48/88/168/328 (Microchip DS40002061): Port C, plus the two
+/// dedicated analog pins of the 32-lead packages.
+const MEGA_X8: Family = Family {
+    pads: &[
+        ("ADC6", 6),
+        ("ADC7", 7),
+        ("PC0", 0),
+        ("PC1", 1),
+        ("PC2", 2),
+        ("PC3", 3),
+        ("PC4", 4),
+        ("PC5", 5),
+    ],
+    ntc_pad: "PC0",
+    diode_pad: "PC1",
+};
+
+/// ATmega164/324/644/1284 (Microchip DS40002070, "Pin Configurations"):
+/// PA0..PA7 = ADC0..ADC7.
+const MEGA_X4: Family = Family {
+    pads: &[
+        ("PA0", 0),
+        ("PA1", 1),
+        ("PA2", 2),
+        ("PA3", 3),
+        ("PA4", 4),
+        ("PA5", 5),
+        ("PA6", 6),
+        ("PA7", 7),
+    ],
+    ntc_pad: "PA0",
+    diode_pad: "PA1",
+};
+
+fn signal_path(pad: &str) -> String {
+    format!("board.analog.{}_volts", pad.to_ascii_lowercase())
+}
 
 /// Beta-parameter NTC resistance, the model card in the fixture.
 fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
@@ -113,7 +170,7 @@ impl Bench {
     /// Load one board profile, overlay the generic decks and run the NTC and
     /// diode circuits once per temperature. `first_io` names the profile's
     /// own first `board_io` entry, so the overload cannot silently drop it.
-    fn new(system: &str, first_io: &str) -> Self {
+    fn new(system: &str, first_io: &str, family: &Family) -> Self {
         let system_path = root(system);
         let mut profile = SystemManifest::from_file(&system_path).expect("load AVR profile");
         assert!(
@@ -130,6 +187,15 @@ impl Bench {
             SystemManifest::from_file(root("examples/arduino-uno-io/analog-ntc-diode-system.yaml"))
                 .expect("load generic NTC divider and diode netlists");
         profile.cosim_models = analog.cosim_models;
+        for model in &mut profile.cosim_models {
+            let (probe, pad) = match model.id.as_str() {
+                "ntc_divider" => ("v_sense", family.ntc_pad),
+                "diode_load_line" => ("v_diode", family.diode_pad),
+                other => panic!("unexpected deck model {other}"),
+            };
+            let previous = model.outputs.insert(probe.to_string(), signal_path(pad));
+            assert!(previous.is_some(), "{} has no {probe} output", model.id);
+        }
 
         let chip_path = system_path.parent().unwrap().join(&profile.chip);
         let chip = ChipDescriptor::from_file(&chip_path).expect("load ATmega descriptor");
@@ -142,18 +208,8 @@ impl Bench {
             })
             .collect();
         assert_eq!(
-            pads,
-            [
-                ("ADC6", 6),
-                ("ADC7", 7),
-                ("PC0", 0),
-                ("PC1", 1),
-                ("PC2", 2),
-                ("PC3", 3),
-                ("PC4", 4),
-                ("PC5", 5),
-            ],
-            "{system}: the ATmega48/88/168/328 family ADC pad map"
+            pads, family.pads,
+            "{system}: the descriptor's map is the family's ADC pad map"
         );
 
         let bus = SystemBus::from_config(&chip, &profile).expect("build AVR bus");
@@ -166,7 +222,7 @@ impl Bench {
         assert_eq!(
             session.binding_errors(),
             &[] as &[RoutingError],
-            "the generic netlists must resolve through PC0/PC1 to ADC0/ADC1"
+            "{system}: the generic netlists must resolve to ADC0/ADC1"
         );
         Self { machine, session }
     }
@@ -192,17 +248,21 @@ fn atmega328p_ntc_and_diode_netlists_reach_pc0_pc1_adc_end_to_end() {
     let expected_diode_v = diode_load_line_voltage();
     let mut covered = Vec::new();
 
-    for (system, first_io) in [
-        ("configs/systems/arduino-uno.yaml", "status_led"),
-        ("configs/systems/arduino-nano.yaml", "status_led"),
-        ("configs/systems/controllino-mini.yaml", "in0"),
-        (SIMAVR_MEGA48, "status_led"),
-        (SIMAVR_MEGA88, "status_led"),
-        (SIMAVR_MEGA168, "status_led"),
-        (SIMAVR_MEGA328, "status_led"),
-        (SIMAVR_MEGA328PB, "status_led"),
+    for (system, first_io, family) in [
+        ("configs/systems/arduino-uno.yaml", "status_led", &MEGA_X8),
+        ("configs/systems/arduino-nano.yaml", "status_led", &MEGA_X8),
+        ("configs/systems/controllino-mini.yaml", "in0", &MEGA_X8),
+        (SIMAVR_MEGA48, "status_led", &MEGA_X8),
+        (SIMAVR_MEGA88, "status_led", &MEGA_X8),
+        (SIMAVR_MEGA168, "status_led", &MEGA_X8),
+        (SIMAVR_MEGA328, "status_led", &MEGA_X8),
+        (SIMAVR_MEGA328PB, "status_led", &MEGA_X8),
+        (SIMAVR_MEGA164, "status_led", &MEGA_X4),
+        (SIMAVR_MEGA324, "status_led", &MEGA_X4),
+        (SIMAVR_MEGA644, "status_led", &MEGA_X4),
+        (SIMAVR_MEGA1284P, "status_led", &MEGA_X4),
     ] {
-        let mut bench = Bench::new(system, first_io);
+        let mut bench = Bench::new(system, first_io, family);
         let mut cycles = 0;
         let mut samples = Vec::new();
 
@@ -219,14 +279,14 @@ fn atmega328p_ntc_and_diode_netlists_reach_pc0_pc1_adc_end_to_end() {
             assert_eq!(steps.len(), 2, "both netlists cross the 1 us boundary");
             assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
 
-            let ntc_v = signal_voltage(&bench.session, "board.analog.pc0_volts");
+            let ntc_v = signal_voltage(&bench.session, &signal_path(family.ntc_pad));
             let expected_ntc_v = 5.0 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
             assert!(
                 (ntc_v - expected_ntc_v).abs() < 1e-9,
                 "{system}: at {temperature_c} C the Beta divider should be \
                  {expected_ntc_v} V, got {ntc_v} V"
             );
-            let diode_v = signal_voltage(&bench.session, "board.analog.pc1_volts");
+            let diode_v = signal_voltage(&bench.session, &signal_path(family.diode_pad));
             assert!(
                 (diode_v - expected_diode_v).abs() < 2e-5,
                 "{system}: the Shockley diode load line should be {expected_diode_v} V, \
@@ -295,7 +355,11 @@ fn atmega328p_ntc_and_diode_netlists_reach_pc0_pc1_adc_end_to_end() {
             SIMAVR_MEGA168,
             SIMAVR_MEGA328,
             SIMAVR_MEGA328PB,
+            SIMAVR_MEGA164,
+            SIMAVR_MEGA324,
+            SIMAVR_MEGA644,
+            SIMAVR_MEGA1284P,
         ],
-        "every ATmega48/88/168/328 family profile runs the generic decks"
+        "every megaAVR profile on the shared converter runs the generic decks"
     );
 }
