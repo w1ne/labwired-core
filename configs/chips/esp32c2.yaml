@@ -17,7 +17,7 @@
 # esp-hal 1.2 (examples/esp32c2/esp-hal). It reuses the ESP32-C3 peripheral
 # engines only where the esp-idf v5.3 register headers are offset-identical
 # between C2 and C3 (uart_reg.h, gpio_reg.h, systimer_reg.h,
-# timer_group_reg.h). The vendored mask ROM is mapped and its `.data` unpack
+# timer_group_reg.h, apb_saradc_reg.h). The vendored mask ROM is mapped and its `.data` unpack
 # is replayed at fast boot (crates/core/src/boot/esp32c2_rom.rs); the ROM
 # boot itself is not run. SYSTEM, RTC_CNTL, EFUSE, interrupt matrix, cache
 # and MSPI blocks are declarative register files from the C2 SVD (store and
@@ -26,7 +26,9 @@
 # mirrors source levels into INTR_STATUS_REG_0/1. Not modelled: IO_MUX pad
 # routing (C2 pad offsets differ from C3 above GPIO18: U0RXD/U0TXD are
 # GPIO19/GPIO20 at +0x50/+0x54), edge-type CPU lines, clock trees, I2C,
-# SPI, LEDC, ADC, GDMA, crypto, Wi-Fi and Bluetooth LE.
+# SPI, LEDC, GDMA, crypto, Wi-Fi and Bluetooth LE. The SAR ADC is the C3
+# one-shot engine (see `apb_saradc` below); DMA/continuous mode is not
+# modelled.
 name: "esp32c2"
 arch: "riscv"
 # The die is RV32IMC, the same Espressif core as the C3. The declared core is
@@ -49,6 +51,20 @@ pins:
   GPIO8: { gpio: "gpio", bit: 8 }
   GPIO19: { gpio: "gpio", bit: 19 } # UART0 RXD default pad
   GPIO20: { gpio: "gpio", bit: 20 } # UART0 TXD default pad
+
+# Pad -> ADC input map for co-simulation routes (`board.analog.<pad>_volts`).
+# The C2 has one SAR ADC unit: ADC1_CH0..CH4 are GPIO0..GPIO4.
+# Source: esp-idf v5.3 components/soc/esp32c2/include/soc/adc_channel.h
+# (ADC1_CHANNEL_0_GPIO_NUM 0 .. ADC1_CHANNEL_4_GPIO_NUM 4) and soc_caps.h
+# (SOC_ADC_PERIPH_NUM 1, SOC_ADC_MAX_CHANNEL_NUM 5). adc_channel.h still
+# defines ADC2_CHANNEL_0_GPIO_NUM 5; soc_caps.h declares no second unit, so
+# GPIO5 is not published.
+analog_pins:
+  GPIO0: { peripheral: "apb_saradc", channel: 0 }
+  GPIO1: { peripheral: "apb_saradc", channel: 1 }
+  GPIO2: { peripheral: "apb_saradc", channel: 2 }
+  GPIO3: { peripheral: "apb_saradc", channel: 3 }
+  GPIO4: { peripheral: "apb_saradc", channel: 4 }
 
 flash:
   # IROM cache window: soc.h SOC_IROM_LOW/HIGH = 0x42000000/0x42400000, 4 MiB.
@@ -127,6 +143,25 @@ peripherals:
     size: "4KB"
     config:
       debug_schema: "../peripherals/esp32c3/gpio.yaml"
+  # APB_SARADC: the C3 one-shot conversion engine (`esp32c3_apb_saradc`).
+  # esp-idf v5.3 esp32c2 and esp32c3 apb_saradc_reg.h declare the same 26
+  # registers at the same offsets, and the fields the model drives have the
+  # same bits: ONETIME_SAMPLE@0x20 (SARADC1_ONETIME_SAMPLE [31],
+  # ONETIME_START [29], ONETIME_CHANNEL [28:25]), SARADC1_DATA_STATUS@0x2C
+  # (DATA [16:0]), INT_RAW@0x44 (SARADC1_DONE [31]), INT_CLR@0x4C.
+  # reg_base.h DR_REG_APB_SARADC_BASE = 0x60040000; interrupts.h
+  # ETS_APB_ADC_INTR_SOURCE = 32 (APB_ADC_INT_MAP at +0x80 in
+  # ../peripherals/esp32c2/interrupt_core0.yaml). Register reset seeds are
+  # the C3 capture.
+  # No clock gate, as on the C3: SYSTEM.PERIP_CLK_EN0.APB_SARADC_CLK_EN
+  # (bit 28) is stored by the declarative SYSTEM file and not enforced.
+  - id: "apb_saradc"
+    type: "esp32c3_apb_saradc"
+    irq: 32
+    base_address: 0x60040000
+    size: "4KB"
+    config:
+      debug_schema: "../peripherals/esp32c3/apb_saradc.yaml"
   # SYSTIMER and TIMG0: systimer_reg.h and timer_group_reg.h are identical
   # between C2 and C3. The C2 has one timer group (reg_base.h has no
   # DR_REG_TIMERGROUP1_BASE).

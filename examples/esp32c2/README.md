@@ -52,15 +52,15 @@ the working directory. Build notes are next to each fixture in
 
 ## Scope
 
-The descriptor reuses the ESP32-C3 UART, GPIO, SYSTIMER and TIMG engines.
-Their esp-idf v5.3 register headers (`uart_reg.h`, `gpio_reg.h`,
-`systimer_reg.h`, `timer_group_reg.h`) are offset-identical between C2 and C3;
+The descriptor reuses the ESP32-C3 UART, GPIO, SYSTIMER, TIMG and SAR ADC
+one-shot engines. Their esp-idf v5.3 register headers (`uart_reg.h`,
+`gpio_reg.h`, `systimer_reg.h`, `timer_group_reg.h`, `apb_saradc_reg.h`) are offset-identical between C2 and C3;
 the C2 interrupt source numbers are set with `irq:` in the descriptor. The
 interrupt matrix routes sources to CPU lines with the C2 control offsets,
 read from `configs/peripherals/esp32c2/interrupt_core0.yaml`.
 Not modelled: ROM boot of a flash image (so stock ESP-IDF or Arduino images
 do not run), IO_MUX, edge-type CPU lines, SYSTEM/RTC clocking, I2C, SPI,
-LEDC, ADC, GDMA, crypto, Wi-Fi and Bluetooth LE.
+LEDC, ADC DMA/continuous mode and calibration, GDMA, crypto, Wi-Fi and Bluetooth LE.
 
 PR-gated test: `cargo test -p labwired-core --test vendor esp32c2_compiled_firmware::`.
 This is local simulator evidence. It is not hosted `model_verified` and not
