@@ -849,6 +849,33 @@ fn f1_f4_f7_descriptors_carry_the_datasheet_assignment() {
     }
 }
 
+/// STM32F746NGH6 TFBGA216 (ST STM32_open_pin_data STM32F746NGHx.xml): the
+/// F1/F4 ADC1 assignment, plus the Port F pads that reach ADC3 only. The
+/// 32F746GDISCOVERY Arduino header A1..A5 is PF10, PF9, PF8, PF7, PF6.
+#[test]
+fn stm32f746_descriptor_carries_the_tfbga216_adc1_and_adc3_assignment() {
+    let mut expected = f1_f4_assignment(true);
+    for (pad, channel) in [
+        ("PF3", 9),
+        ("PF4", 14),
+        ("PF5", 15),
+        ("PF6", 4),
+        ("PF7", 5),
+        ("PF8", 6),
+        ("PF9", 7),
+        ("PF10", 8),
+    ] {
+        expected.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: "adc3".to_string(),
+                channel,
+            },
+        );
+    }
+    assert_eq!(load("stm32f746").analog_pins, expected);
+}
+
 /// The L476 numbers its regular inputs from PC0, not PA0 (DS10198 pin definitions,
 /// LQFP64): PC0..PC3 = IN1..IN4, PA0..PA7 = IN5..IN12, PC4/PC5 = IN13/IN14,
 /// PB0/PB1 = IN15/IN16. A copy of the F1/F4 map would put PA0 on IN0.

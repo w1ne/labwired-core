@@ -708,6 +708,7 @@ fn sweep_covers_every_uncovered_stm32f1f4_profile_with_an_adc1_pad_map() {
         "nucleo-f446re",
         "nucleo-f767zi",
         "stm32f4-discovery",
+        "stm32f7-discovery",
     ];
     let mut found = Vec::new();
     for name in config_files() {

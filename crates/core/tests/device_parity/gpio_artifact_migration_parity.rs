@@ -49,7 +49,7 @@ use std::path::PathBuf;
 // ─── the oracles: the deleted models, verbatim ─────────────────────────────
 
 /// The shared 7-segment font, copied verbatim from
-/// `components/seven_seg_font.rs`.
+/// `components/declarative_segment_display.rs` (`SEVEN_SEGMENT_FONT`).
 ///
 /// ⚠️ COPIED, NOT IMPORTED, and that is the whole point of an oracle. Importing
 /// the engine's font would make every `text` assertion below compare the
