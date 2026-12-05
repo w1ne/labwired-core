@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Generic MNA devices route through both CC2538SF53 profiles (the CC2538DK
-//! board and the imported Renode `cc2538` platform) into the part's
+//! Generic MNA devices route through all three CC2538SF53 profiles (the
+//! CC2538DK board, the imported Renode `cc2538` platform and the Zolertia
+//! Firefly) into the part's
 //! `cc2538_soc_adc`. The same NTC, Shockley diode and divider decks proven on
 //! the SAMD, STM32, nRF52, AVR, RA, RP2040, i.MX RT and EFR32 boards name only
 //! `board.analog.<pad>_volts`; the descriptor's `analog_pins:` map turns PA6
@@ -22,9 +23,12 @@ use labwired_core::Bus;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-const PROFILES: [&str; 2] = [
+const PROFILES: [&str; 3] = [
     "configs/systems/cc2538dk.yaml",
     "configs/systems/onboarding/cc2538.yaml",
+    // Zolertia Firefly (Zoul module): its descriptor includes cc2538sf53, so
+    // the same PA0..PA7 pad map arrives through `include:`.
+    "configs/systems/onboarding/zolertia-firefly.yaml",
 ];
 const DECK: &str = "examples/cc2538dk/analog-ntc-diode-system.yaml";
 

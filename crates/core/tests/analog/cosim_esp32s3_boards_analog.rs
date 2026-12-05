@@ -22,7 +22,7 @@
 //! behind a sibling that happens to be wired correctly.
 //!
 //! The narrow `esp32-s3-devkitc-1-n16r8-adc` profile loads its own descriptor,
-//! which bonds GPIO4 only; it runs the NTC netlist of the same deck alone.
+//! which publishes GPIO4 only; it runs the NTC netlist of the same deck alone.
 
 use crate::common;
 use common::root;
