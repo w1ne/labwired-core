@@ -572,7 +572,7 @@ impl Waveform {
                 }
                 value
             }
-            Self::Pwl(ref points) => Self::pwl_at(t, points, Self::pwl_slack(t)),
+            Self::Pwl(ref points) => Self::pwl_at(t, points, Self::pwl_slack(t, points)),
             Self::PwlWithOptions {
                 ref points,
                 delay,
@@ -580,7 +580,7 @@ impl Waveform {
             } => Self::pwl_at(
                 Self::pwl_phase(t, points, delay, repeat_from).1,
                 points,
-                Self::pwl_slack(t),
+                Self::pwl_slack(t, points),
             ),
             Self::Dc(value) => value,
             Self::Sffm {
@@ -727,7 +727,7 @@ impl Waveform {
                         .any(|&corner| from < corner && corner <= to)
             }
             Self::Pwl(ref points) => {
-                Self::pwl_has_corner(points, from, to, false, Self::pwl_slack(to))
+                Self::pwl_has_corner(points, from, to, false, Self::pwl_slack(to, points))
             }
             Self::PwlWithOptions {
                 ref points,
@@ -741,7 +741,7 @@ impl Waveform {
                     from_time,
                     to_time,
                     from_cycles != to_cycles,
-                    Self::pwl_slack(to),
+                    Self::pwl_slack(to, points),
                 )
             }
             Self::Sin {
@@ -790,10 +790,17 @@ impl Waveform {
     /// breakpoint. A fixed-step clock is a sum of steps and arrives a little
     /// to either side, which at a step would pick the value one solver step
     /// early or late. The sum's error grows with the clock, not with the
-    /// table time, so the slack is relative to the clock. It is far below any
-    /// solver step that resolves the table.
-    fn pwl_slack(clock: f64) -> f64 {
-        clock.abs() * 1e-9
+    /// table time, so the slack is relative to the clock. A long run would
+    /// let that swallow a short table, so the slack also stays far below the
+    /// shortest segment, and with it below any solver step that resolves the
+    /// table.
+    fn pwl_slack(clock: f64, points: &[(f64, f64)]) -> f64 {
+        let shortest = points
+            .windows(2)
+            .map(|pair| pair[1].0 - pair[0].0)
+            .filter(|&gap| gap > 0.0)
+            .fold(f64::INFINITY, f64::min);
+        (clock.abs() * 1e-9).min(shortest * 1e-3)
     }
 
     /// `t`, or the time of the step (a time given twice) within `slack` of it.
@@ -860,7 +867,7 @@ impl Waveform {
         delay: f64,
         repeat_from: Option<usize>,
     ) -> (f64, f64) {
-        let slack = Self::pwl_slack(t);
+        let slack = Self::pwl_slack(t, points);
         let t = t - delay;
         let end = points.last().map_or(0.0, |&(time, _)| time);
         let Some(start) = repeat_from.and_then(|index| points.get(index)).map(|p| p.0) else {
@@ -877,10 +884,12 @@ impl Waveform {
         } else {
             libm::fmod(elapsed, period)
         };
-        // The table has a step at each repeat when it ends on another value
-        // than the one it repeats from. A time on that step is still the end
-        // of the span, which holds the last value.
-        let steps = repeat_from.is_some_and(|index| points[index].1 != points[points.len() - 1].1);
+        // The table has a step at each repeat when its value at the last
+        // time is another one than it repeats from. That value is the first
+        // one given for the last time, so a table that steps at its last
+        // point counts. A time on that step is still the end of the span.
+        let held = points[points.partition_point(|&(time, _)| time < end)].1;
+        let steps = repeat_from.is_some_and(|index| points[index].1 != held);
         if steps && phase <= slack {
             return (cycles - 1.0, end);
         }

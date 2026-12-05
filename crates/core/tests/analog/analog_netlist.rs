@@ -1254,6 +1254,24 @@ C1 out 0 100n $ dollar comment
         assert!((wave(1).at(0.401 + 1e-12) - 1.0).abs() < 1e-6);
         assert!(wave(1).has_corner_between(0.401 + 1e-12, 0.401 + 0.5e-6));
         assert!((wave(1).at(0.401 + 0.5e-6) - 3.0).abs() < 1e-2);
+        // A table that steps at its last point, back to the value it repeats
+        // from: the repeat time still holds the value before the step, also
+        // when the clock arrives a little late.
+        // A long run does not let the slack swallow a short table.
+        let circuit = parse_netlist(
+            "V1 a 0 PWL(0 0 1m 5 2m 5 2m 0) r=0\n\
+             V2 b 0 PWL(0 0 1u 1) r=0\n",
+        )
+        .expect("a repeated PWL time parses");
+        let wave = |index: usize| &circuit.voltage_sources[index].wave;
+        for repeat in [2e-3, 4e-3, 0.4] {
+            assert_eq!(wave(0).at(repeat - 1e-15), 5.0);
+            assert_eq!(wave(0).at(repeat + 1e-15), 5.0);
+            assert!(wave(0).has_corner_between(repeat + 1e-15, repeat + 0.5e-6));
+            assert!((wave(0).at(repeat + 0.5e-6) - 2.5e-3).abs() < 1e-5);
+        }
+        assert!((wave(1).at(2000.0 + 0.5e-6) - 0.5).abs() < 1e-3);
+        assert!((wave(1).at(2000.0 + 0.01e-6) - 0.01).abs() < 1e-3);
         let flat = Waveform::Pwl(vec![(0.0, 2.0), (1e-3, 2.0), (1e-3, 2.0)]);
         assert!(
             !flat.has_corner_between(0.9e-3, 1.1e-3),
