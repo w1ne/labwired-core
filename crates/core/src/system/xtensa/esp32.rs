@@ -61,8 +61,24 @@ pub fn attach_esp32_external_devices(
     crate::bus::part_pack::validate_manifest(manifest)?;
     // Honor a manifest-level `cpu_hz:` override on programmatic Xtensa buses
     // before attaching self-timed external devices (mirrors `from_config`,
-    // where `manifest.cpu_hz` beats `chip.cpu_hz`).
-    if let Some(hz) = manifest.cpu_hz.filter(|&hz| hz > 0) {
+    // where `manifest.cpu_hz` beats `chip.cpu_hz`). Reject zero, out-of-range,
+    // or post-SYSTIMER mismatched overrides rather than silently splitting the
+    // bus clock from SYSTIMER.
+    if let Some(hz) = manifest.cpu_hz {
+        if hz == 0 {
+            anyhow::bail!("manifest cpu_hz must be > 0 (got 0)");
+        }
+        let has_systimer = bus.peripherals.iter().any(|p| p.name == "systimer");
+        if has_systimer {
+            crate::system::xtensa::validate_esp32s3_cpu_hz(hz)?;
+            if bus.cpu_hz > 0 && bus.cpu_hz != hz {
+                anyhow::bail!(
+                    "manifest cpu_hz ({hz} Hz) disagrees with configured ESP32-S3 bus/SYSTIMER clock ({} Hz); \
+                     configure Esp32s3Opts via for_system/with_manifest_cpu_hz before configure_xtensa_esp32s3",
+                    bus.cpu_hz
+                );
+            }
+        }
         bus.cpu_hz = hz;
     }
     // Classic ESP32 builds its peripheral bank in Rust and never runs

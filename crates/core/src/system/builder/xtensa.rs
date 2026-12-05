@@ -278,8 +278,8 @@ fn build_esp32s3_flash(
         // esp_flash refuses to boot when that disagrees with the image header.
         flash_size: esp32s3_flash_backing_size(chip.flash.size, flash.len()),
         // Core clock from the manifest override or chip descriptor: both the
-        // SYSTIMER divider and `bus.cpu_hz` derive from this.
-        ..Esp32s3Opts::for_system(chip, manifest)
+        // SYSTIMER/TIMG dividers and `bus.cpu_hz` derive from this.
+        ..Esp32s3Opts::try_for_system(chip, manifest)?
     };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     bus.attach_chip_io_levels(chip);
@@ -355,7 +355,7 @@ fn build_esp32s3(
         rom_images,
         // Core clock from the manifest override or chip descriptor, the one
         // home for `cpu_hz`.
-        ..Esp32s3Opts::for_system(chip, manifest)
+        ..Esp32s3Opts::try_for_system(chip, manifest)?
     };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     bus.attach_chip_io_levels(chip);
