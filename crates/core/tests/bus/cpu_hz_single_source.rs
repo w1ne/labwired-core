@@ -515,6 +515,87 @@ chip: "../chips/esp32.yaml"
         run(Some(240_000_000), Some(80_000_000)),
         (240_000_000, 80_000_000)
     );
+
+    // Non-default chip descriptor clock propagates through `build_arduino_elf_machine`
+    // when the manifest omits `cpu_hz:`.
+    let custom_chip_manifest: SystemManifest = serde_yaml::from_str(
+        r#"
+name: "esp32-custom-chip-clock"
+chip: "../chips/esp32.yaml"
+external_devices:
+  - id: "sonar"
+    type: "hc-sr04"
+    connection: "gpio"
+    config:
+      trig_pin: "GPIO4"
+      echo_pin: "GPIO5"
+board_io: []
+"#,
+    )
+    .expect("parse manifest");
+    let built = labwired_core::boot::esp32_arduino::build_arduino_elf_machine(
+        &labwired_core::memory::ProgramImage::new(0x4008_0000, labwired_core::Arch::XtensaLx7),
+        std::collections::HashMap::new(),
+        &custom_chip_manifest,
+        &labwired_core::boot::esp32_arduino::ArduinoElfBootOpts {
+            chip_cpu_hz: Some(160_000_000),
+            ..labwired_core::boot::esp32_arduino::ArduinoElfBootOpts::default()
+        },
+    )
+    .expect("boot arduino esp32 machine with custom chip clock");
+    let arduino_devices: Vec<&DeclarativeGpioDevice> = built
+        .machine
+        .bus
+        .gpio_devices_of::<DeclarativeGpioDevice>()
+        .collect();
+    assert_eq!(arduino_devices.len(), 1);
+    assert_eq!(
+        (built.machine.bus.cpu_hz, arduino_devices[0].cpu_hz()),
+        (160_000_000, 160_000_000),
+        "custom classic-ESP32 chip_cpu_hz must reach bus and attached external devices"
+    );
+}
+
+/// ESP32-S3 timer groups (`timg0_s3`, `timg1_s3`) must divide from the same
+/// manifest/chip core clock as SYSTIMER and `bus.cpu_hz`.
+#[test]
+fn esp32s3_timer_groups_follow_manifest_cpu_hz() {
+    use labwired_core::system::xtensa::{configure_xtensa_esp32s3, Esp32s3Opts};
+    use labwired_core::Bus;
+
+    let chip = ChipDescriptor::from_file(configs_dir().join("chips").join("esp32s3.yaml"))
+        .expect("read esp32s3 chip descriptor");
+
+    let count_after_60_cycles = |manifest_clock: Option<u64>| -> u32 {
+        let manifest_line = manifest_clock
+            .map(|hz| format!("cpu_hz: {hz}\n"))
+            .unwrap_or_default();
+        let manifest: SystemManifest = serde_yaml::from_str(&format!(
+            "name: \"timg-clock\"\nchip: \"../chips/esp32s3.yaml\"\n{manifest_line}external_devices: []\nboard_io: []\n"
+        ))
+        .expect("parse manifest");
+
+        let mut bus = SystemBus::new();
+        let _wiring =
+            configure_xtensa_esp32s3(&mut bus, &Esp32s3Opts::for_system(&chip, &manifest));
+
+        // TIMG0 @ 0x6001_F000: enable T0, count up, divider = 2.
+        // cpu_per_count = divider * (cpu_clock_hz / 80 MHz):
+        //   240 MHz -> 2 * 3 = 6 CPU cycles/count -> 60 cycles = 10 counts
+        //   160 MHz -> 2 * 2 = 4 CPU cycles/count -> 60 cycles = 15 counts
+        const TIMG0_BASE: u64 = 0x6001_F000;
+        let t0_config: u32 = (1 << 31) | (1 << 30) | (2 << 13);
+        bus.write_u32(TIMG0_BASE, t0_config)
+            .expect("write T0CONFIG");
+        for _ in 0..60 {
+            bus.tick_peripherals();
+        }
+        bus.write_u32(TIMG0_BASE + 0x0C, 1).expect("latch T0UPDATE");
+        bus.read_u32(TIMG0_BASE + 0x04).expect("read T0LO")
+    };
+
+    assert_eq!(count_after_60_cycles(None), 10);
+    assert_eq!(count_after_60_cycles(Some(160_000_000)), 15);
 }
 
 /// Reject zero, out-of-range, or post-SYSTIMER mismatched `manifest.cpu_hz`

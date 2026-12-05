@@ -794,9 +794,10 @@ pub(crate) fn register_esp32s3_peripherals(bus: &mut SystemBus, opts: &Esp32s3Op
         }
         let mut config: HashMap<String, serde_yaml::Value> = HashMap::new();
         match id {
-            // systimer ticks at the configured CPU clock (not the timer-group's
-            // fixed 240 MHz), so thread opts.resolved_cpu_clock_hz() through as config.
-            "systimer" => {
+            // systimer and both timer groups derive their tick dividers from
+            // the configured CPU clock, so thread opts.resolved_cpu_clock_hz()
+            // through to all three.
+            "systimer" | "timg0_s3" | "timg1_s3" => {
                 config.insert(
                     "cpu_clock_hz".to_string(),
                     serde_yaml::Value::Number(u64::from(opts.resolved_cpu_clock_hz()).into()),
