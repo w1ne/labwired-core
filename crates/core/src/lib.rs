@@ -2728,6 +2728,11 @@ impl<C: Cpu> Machine<C> {
             let stub_back = std::mem::replace(&mut self.bus.peripherals[idx].dev, dev);
             self.event_placeholder = Some(stub_back);
             self.bus.finish_pad_claim_write(pad_claim_capture);
+            if self.bus.peripherals[idx].dev.wire_lines().is_some()
+                || self.bus.peripherals[idx].dev.claims_pads()
+            {
+                self.bus.service_physical_pad_watchers();
+            }
             // Phase 2B.3b: a level-triggered peripheral re-arms its own event
             // (same token) while it has active work. We own the idx the
             // scheduler needs, so we do it here.
