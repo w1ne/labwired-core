@@ -659,6 +659,14 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         &["inmp441"],
         include_str!("../../../configs/devices/inmp441.yaml"),
     ),
+    (
+        &["tcs3200"],
+        include_str!("../../../configs/devices/tcs3200.yaml"),
+    ),
+    (
+        &["drv2605", "drv2605l"],
+        include_str!("../../../configs/devices/drv2605.yaml"),
+    ),
 ];
 
 /// The embedded `configs/devices/*.yaml` descriptors, keyed by `type:` string.

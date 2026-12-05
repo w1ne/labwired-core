@@ -126,6 +126,13 @@ pub trait DevicePins {
         let _ = (driver, strength);
         self.drive_input_bit(addr, bit, level)
     }
+
+    /// Withdraw a previously presented pad claim so the net returns to high-Z
+    /// (or any remaining drivers / pull). Defaults to a no-op for test doubles
+    /// without pad arbitration.
+    fn release_pad_bit(&mut self, _addr: u64, _bit: u8, _driver: &str) -> bool {
+        false
+    }
 }
 
 /// The bus is the one real port. The devices never learn that.
@@ -226,6 +233,10 @@ impl DevicePins for SystemBus {
         strength: crate::pins::DriveStrength,
     ) -> bool {
         SystemBus::present_pad_bit(self, addr, bit, driver, level, strength)
+    }
+
+    fn release_pad_bit(&mut self, addr: u64, bit: u8, driver: &str) -> bool {
+        SystemBus::release_pad_bit(self, addr, bit, driver)
     }
 }
 

@@ -461,9 +461,10 @@ impl DeclarativeUartDevice {
     }
 
     fn drain_timer_requests(&mut self) {
-        for (name, start) in self.machine.take_timer_requests() {
+        for (name, start, after_us) in self.machine.take_timer_requests() {
             if start {
-                self.timers.start_named(&name, self.elapsed_us);
+                self.timers
+                    .start_named_after(&name, self.elapsed_us, after_us);
             } else {
                 self.timers.stop_named(&name);
             }
