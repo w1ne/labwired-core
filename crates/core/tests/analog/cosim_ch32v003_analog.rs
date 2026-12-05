@@ -2,13 +2,15 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! The CH32V003EVT and WeAct BluePill Plus CH32V203 solve the same Beta NTC
-//! divider and Shockley diode load line. The decks name PA2 and PA1, and
-//! the chip descriptor routes each voltage to the board's ADC1 channel.
-//! PA2 is channel 0 on the 10-bit V003 and channel 2 on the 12-bit V203.
+//! The CH32V003EVT, WeAct BluePill Plus CH32V203 and CH32V307V-EVT-R1 solve
+//! the same Beta NTC divider and Shockley diode load line. The decks name PA2
+//! and PA1, and the chip descriptor routes each voltage to the board's ADC1
+//! channel. PA2 is channel 0 on the 10-bit V003 and channel 2 on the 12-bit
+//! V203 and V307.
 //!
-//! The V003 variants retain their I2C or SPI devices, and the V203 retains
-//! its PA0 user key. Both ADCs use the same WCH software-trigger sequence.
+//! The V003 variants retain their I2C or SPI devices, the V203 retains its
+//! PA0 user key and the V307 its PD0/PD1 LED jumpers. All three ADCs use the
+//! same WCH software-trigger sequence.
 
 use crate::common;
 use common::root;
@@ -293,4 +295,38 @@ fn weact_bluepill_ch32v203_ntc_and_diode_reach_12_bit_adc1() {
         3,
         12,
     );
+}
+
+/// The CH32V307V-EVT-R1 runs the same decks through the same `stm32f1` ADC1
+/// as the V203: only its chip descriptor gained the ADC blocks and the
+/// sixteen-pad map. The decks prove PA2/PA1 routing by conversion; the other
+/// fourteen pads are checked against the datasheet table statically.
+#[test]
+fn ch32v307v_evt_r1_ntc_and_diode_reach_12_bit_adc1() {
+    let system_path = root("configs/systems/ch32v307v-evt-r1.yaml");
+    let profile = SystemManifest::from_file(&system_path).expect("load CH32V307V-EVT-R1 profile");
+    assert!(
+        profile
+            .board_io
+            .iter()
+            .any(|io| io.id == "user_led1" && io.peripheral == "gpiod" && io.pin == 0),
+        "the mixed-signal run keeps the CH32V307V-EVT-R1 LED1 jumper"
+    );
+    let chip = ChipDescriptor::from_file(system_path.parent().unwrap().join(&profile.chip))
+        .expect("load CH32V307VCT6 descriptor");
+    // CH32V307DS0 V3.9 pin table: ADC_IN8/IN9 on PB0/PB1, IN10..IN15 on PC0..PC5.
+    let pads = [
+        "PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0", "PB1", "PC0", "PC1", "PC2",
+        "PC3", "PC4", "PC5",
+    ];
+    for (channel, pad) in pads.iter().enumerate() {
+        assert_eq!(chip.analog_pins[*pad].peripheral, "adc1", "{pad}");
+        assert_eq!(
+            usize::from(chip.analog_pins[*pad].channel),
+            channel,
+            "{pad}"
+        );
+    }
+    assert_eq!(chip.analog_pins.len(), pads.len());
+    run_board("configs/systems/ch32v307v-evt-r1.yaml", 2, 15, 12);
 }

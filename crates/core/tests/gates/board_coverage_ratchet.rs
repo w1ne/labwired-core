@@ -983,8 +983,9 @@ fn every_shipped_descriptor_is_ratcheted() {
         // differential.
         "ch32v203c8t6",
         // CH32V307VCT6: QingKe V4F (RV32IMAFC) descriptor, first slice:
-        // F1-layout RCC, GPIO A..E, USART1, the V4 SysTick and the debug
-        // printf channel. Booted by committed ch32fun ELFs; the RV32F
+        // F1-layout RCC, GPIO A..E, USART1, the V4 SysTick, the debug
+        // printf channel and F1-layout ADC1/ADC2 (shared PFIC IRQ 34, the
+        // generic NTC/diode decks convert through ADC1). Booted by committed ch32fun ELFs; the RV32F
         // results are compared with a host-built reference. The
         // CH32V307V-EVT-R1 system profile exposes its jumper-connected LEDs.
         // No silicon oracle or differential.
