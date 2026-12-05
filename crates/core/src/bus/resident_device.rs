@@ -420,6 +420,20 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
         false
     }
 
+    /// Whether this device passively samples resolved physical pads directly
+    /// (rather than only MCU output registers) without owning an internal clock,
+    /// waveform schedule, or driven pad outputs.
+    ///
+    /// Passive watchers only read pads (they do not drive pads back onto the
+    /// bus), do not force cycle-accurate stepping or disable idle fast-forward
+    /// (`needs_per_cycle_service` stays `false`), and are serviced whenever an
+    /// external pad drive (`set_pad_external`), a pad-claim route update, a
+    /// routed peripheral wire event, or a non-trivial peripheral tick may have
+    /// changed a physical pad.
+    fn watches_physical_pads(&self) -> bool {
+        false
+    }
+
     /// The service the write hook runs, after a store to a peripheral that
     /// hosts one of [`edge_service_addrs`](Self::edge_service_addrs).
     ///
