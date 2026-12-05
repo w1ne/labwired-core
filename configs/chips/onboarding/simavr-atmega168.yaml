@@ -19,7 +19,7 @@ peripherals:
   # ATmega168 shares the ATmega328P register summary (PINx/DDRx/PORTx at
   # 0x23..0x2B, USART0 at 0xC0..0xC6); the CPU owns those registers and
   # mirrors them to these high windows. PORTC is mapped so PINC reads have
-  # an input source. Timers, ADC, SPI, TWI and all interrupts are not
+  # an input source. Timers, SPI, TWI and all interrupts are not
   # claimed by this profile.
   - id: portb
     type: avr_gpio
@@ -39,6 +39,14 @@ peripherals:
     size: 8
     config:
       profile: avr
+  # ADC input side: millivolts on ADC0..ADC7, two bytes per channel, the same
+  # window as configs/chips/atmega328p.yaml. The converter registers
+  # (ADMUX/ADCSRA/ADCL/ADCH at 0x7C/0x7A/0x78/0x79, shared by the whole
+  # ATmega48/88/168/328 family) stay on the CPU.
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010030
+    size: 16
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -47,3 +55,16 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+# ADC inputs (Microchip DS40002061, "Pin Configurations"): PC0..PC5 = ADC0..ADC5; ADC6 and
+# ADC7 are dedicated analog pins on the 32-lead TQFP/QFN package, absent on
+# DIP-28. Co-simulation `board.analog.<pad>_volts` resolves through this map;
+# pads not listed are refused.
+analog_pins:
+  PC0: { peripheral: "adc", channel: 0 }
+  PC1: { peripheral: "adc", channel: 1 }
+  PC2: { peripheral: "adc", channel: 2 }
+  PC3: { peripheral: "adc", channel: 3 }
+  PC4: { peripheral: "adc", channel: 4 }
+  PC5: { peripheral: "adc", channel: 5 }
+  ADC6: { peripheral: "adc", channel: 6 }
+  ADC7: { peripheral: "adc", channel: 7 }

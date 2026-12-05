@@ -1,8 +1,9 @@
 # Narrow imported simavr ATmega328 profile for the Arduino Uno smoke.
 # The imported core descriptor omitted peripherals. Keep only the modeled
-# ATmega328P flash/SRAM, GPIOB (D8-D13), and USART0 surfaces exercised here;
+# ATmega328P flash/SRAM, GPIOB (D8-D13), USART0 and the ADC input side
+# (GPIOC, A0-A5) surfaces exercised here;
 # Timer0 used by the Arduino delay implementation is part of the AVR core.
-# SPI, TWI, ADC, and other board peripherals are outside this profile.
+# SPI, TWI and other board peripherals are outside this profile.
 #
 # LabWired - Firmware Simulation Platform
 # Copyright (C) 2026 Andrii Shylenko
@@ -31,6 +32,19 @@ peripherals:
     size: 8
     config:
       profile: avr
+  # PORTC carries ADC0..ADC5; declared so each analog pad has its port.
+  - id: portc
+    type: avr_gpio
+    base_address: 0x00010026
+    size: 3
+  # ADC input side: millivolts on ADC0..ADC7, two bytes per channel, the same
+  # window as configs/chips/atmega328p.yaml. The converter registers
+  # (ADMUX/ADCSRA/ADCL/ADCH at 0x7C/0x7A/0x78/0x79, shared by the whole
+  # ATmega48/88/168/328 family) stay on the CPU.
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010030
+    size: 16
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -39,3 +53,16 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+# ADC inputs (Microchip DS40002061, "Pin Configurations"): PC0..PC5 = ADC0..ADC5; ADC6 and
+# ADC7 are dedicated analog pins on the 32-lead TQFP/QFN package, absent on
+# DIP-28. Co-simulation `board.analog.<pad>_volts` resolves through this map;
+# pads not listed are refused.
+analog_pins:
+  PC0: { peripheral: "adc", channel: 0 }
+  PC1: { peripheral: "adc", channel: 1 }
+  PC2: { peripheral: "adc", channel: 2 }
+  PC3: { peripheral: "adc", channel: 3 }
+  PC4: { peripheral: "adc", channel: 4 }
+  PC5: { peripheral: "adc", channel: 5 }
+  ADC6: { peripheral: "adc", channel: 6 }
+  ADC7: { peripheral: "adc", channel: 7 }

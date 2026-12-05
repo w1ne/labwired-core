@@ -15,6 +15,11 @@
 //! register sequence firmware executes rather than poking a model setter.
 //! Three unrelated profiles share the chip map: the Arduino Uno (DIP-28, A0/A1
 //! only), the Arduino Nano (TQFP, A0..A7) and the CONTROLLINO MINI.
+//!
+//! The imported simavr ATmega48, 88, 168, 328 and 328PB profiles under
+//! `configs/systems/onboarding/` each have their own chip descriptor with the
+//! same family pad map and ADC register addresses (Microchip DS40002061).
+//! They run the same decks, each on the CPU model its descriptor names.
 
 use crate::common;
 use common::root;
@@ -24,6 +29,12 @@ use labwired_core::cosim::{CosimSession, CosimSignalValue, RoutingError};
 use labwired_core::cpu::avr::Avr;
 use labwired_core::Machine;
 use std::path::Path;
+
+const SIMAVR_MEGA48: &str = "configs/systems/onboarding/simavr-atmega48.yaml";
+const SIMAVR_MEGA88: &str = "configs/systems/onboarding/simavr-atmega88.yaml";
+const SIMAVR_MEGA168: &str = "configs/systems/onboarding/simavr-atmega168.yaml";
+const SIMAVR_MEGA328: &str = "configs/systems/onboarding/simavr-atmega328.yaml";
+const SIMAVR_MEGA328PB: &str = "configs/systems/onboarding/simavr-atmega328pb.yaml";
 
 /// Beta-parameter NTC resistance, the model card in the fixture.
 fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
@@ -121,14 +132,32 @@ impl Bench {
         profile.cosim_models = analog.cosim_models;
 
         let chip_path = system_path.parent().unwrap().join(&profile.chip);
-        let chip = ChipDescriptor::from_file(&chip_path).expect("load ATmega328P descriptor");
-        assert_eq!(chip.analog_pins["PC0"].channel, 0);
-        assert_eq!(chip.analog_pins["PC1"].channel, 1);
-        assert_eq!(chip.analog_pins["ADC7"].channel, 7);
-        assert_eq!(chip.analog_pins["PC0"].peripheral, "adc");
+        let chip = ChipDescriptor::from_file(&chip_path).expect("load ATmega descriptor");
+        let pads: Vec<(&str, u8)> = chip
+            .analog_pins
+            .iter()
+            .map(|(pad, pin)| {
+                assert_eq!(pin.peripheral, "adc", "{system}: {pad} names the converter");
+                (pad.as_str(), pin.channel)
+            })
+            .collect();
+        assert_eq!(
+            pads,
+            [
+                ("ADC6", 6),
+                ("ADC7", 7),
+                ("PC0", 0),
+                ("PC1", 1),
+                ("PC2", 2),
+                ("PC3", 3),
+                ("PC4", 4),
+                ("PC5", 5),
+            ],
+            "{system}: the ATmega48/88/168/328 family ADC pad map"
+        );
 
         let bus = SystemBus::from_config(&chip, &profile).expect("build AVR bus");
-        let mut cpu = Avr::new();
+        let mut cpu = Avr::for_chip_name(&chip.name);
         cpu.load_words(0, &convert_and_read_program(0x40));
         let machine = Machine::new(cpu, bus);
         let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
@@ -167,6 +196,11 @@ fn atmega328p_ntc_and_diode_netlists_reach_pc0_pc1_adc_end_to_end() {
         ("configs/systems/arduino-uno.yaml", "status_led"),
         ("configs/systems/arduino-nano.yaml", "status_led"),
         ("configs/systems/controllino-mini.yaml", "in0"),
+        (SIMAVR_MEGA48, "status_led"),
+        (SIMAVR_MEGA88, "status_led"),
+        (SIMAVR_MEGA168, "status_led"),
+        (SIMAVR_MEGA328, "status_led"),
+        (SIMAVR_MEGA328PB, "status_led"),
     ] {
         let mut bench = Bench::new(system, first_io);
         let mut cycles = 0;
@@ -256,7 +290,12 @@ fn atmega328p_ntc_and_diode_netlists_reach_pc0_pc1_adc_end_to_end() {
             "configs/systems/arduino-uno.yaml",
             "configs/systems/arduino-nano.yaml",
             "configs/systems/controllino-mini.yaml",
+            SIMAVR_MEGA48,
+            SIMAVR_MEGA88,
+            SIMAVR_MEGA168,
+            SIMAVR_MEGA328,
+            SIMAVR_MEGA328PB,
         ],
-        "all three ATmega328P profiles run the generic decks"
+        "every ATmega48/88/168/328 family profile runs the generic decks"
     );
 }
