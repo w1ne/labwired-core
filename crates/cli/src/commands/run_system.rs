@@ -298,8 +298,8 @@ pub(crate) fn run_firmware_with_system(
         return ExitCode::from(EXIT_RUNTIME_ERROR);
     }
 
-    if let Err(errors) = validate_stimuli(&specs, &mut machine.bus) {
-        let available = inventory(&mut machine.bus);
+    if let Err(errors) = validate_stimuli(&specs, &mut machine) {
+        let available = inventory(&mut machine);
         let message = errors
             .iter()
             .filter_map(|e| e["error"].as_str())
@@ -417,7 +417,7 @@ fn parse_all_stimuli(raw: &[String]) -> Result<Vec<StimulusSpec>, (usize, String
 /// anything. Returns all failures so one message can list them.
 fn validate_stimuli(
     specs: &[StimulusSpec],
-    bus: &mut SystemBus,
+    machine: &mut Machine<Box<dyn Cpu>>,
 ) -> Result<(), Vec<serde_json::Value>> {
     let mut errors = Vec::new();
     for (i, s) in specs.iter().enumerate() {
@@ -431,7 +431,7 @@ fn validate_stimuli(
             }));
             continue;
         };
-        match bus.resolve_input(target.component.as_deref(), &target.channel) {
+        match machine.resolve_input(target.component.as_deref(), &target.channel) {
             Ok(ch) => {
                 let value = s.value();
                 if !value.is_finite() || value < ch.min || value > ch.max {
@@ -465,8 +465,9 @@ fn validate_stimuli(
 
 /// The `{component, channel}` drive points the firmware's board exposes, for
 /// agent self-correction on validation failures.
-fn inventory(bus: &mut SystemBus) -> Vec<serde_json::Value> {
-    bus.list_inputs()
+fn inventory(machine: &mut Machine<Box<dyn Cpu>>) -> Vec<serde_json::Value> {
+    machine
+        .list_inputs()
         .into_iter()
         .map(|(component, ch)| {
             serde_json::json!({

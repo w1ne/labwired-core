@@ -3508,6 +3508,25 @@ impl Cpu for Avr {
         }
     }
 
+    fn for_each_attached_sim_input(
+        &mut self,
+        f: &mut dyn FnMut(&str, &mut dyn crate::sim_input::SimInput) -> bool,
+    ) -> bool {
+        for device in &mut self.spi_devices {
+            if let Some(si) = device.as_sim_input_mut() {
+                if f("spi", si) {
+                    return true;
+                }
+            }
+        }
+        for slave in &mut self.i2c_slaves {
+            if slave.for_each_sim_input(&mut |si| f("i2c", si)) {
+                return true;
+            }
+        }
+        false
+    }
+
     /// A core stopped by `SLEEP` may be skipped until the next thing that can
     /// wake it: a Timer0 overflow or a Timer1/Timer2 compare/overflow with its
     /// interrupt enabled (while clk_I/O runs), or a pad change seen at a later
