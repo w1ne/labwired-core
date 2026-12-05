@@ -14,15 +14,25 @@ ram:
   base: 256
   size: 4KB
 peripherals:
-  # This bounded smoke claims only GPIOB. PINB/DDRB/PORTB sit at 0x23..0x25 as
-  # on the ATmega328P; the CPU owns them and mirrors them to this window.
-  # Ports C, D and E are kept by the CPU but not mapped or claimed. CAN,
-  # LIN/UART, SPI, the PSC, timers, ADC, DAC, analog comparators, pull-ups,
-  # interrupts, EEPROM and the watchdog remain outside this profile.
+  # This bounded smoke claims GPIOB and the ADC. PINB/DDRB/PORTB sit at
+  # 0x23..0x25 as on the ATmega328P; the CPU owns them and mirrors them to this
+  # window. Ports C, D and E are kept by the CPU but not mapped or claimed.
+  # CAN, LIN/UART, SPI, the PSC, timers, DAC, analog comparators, the AMP0..2
+  # amplifiers, pull-ups, interrupts, EEPROM and the watchdog remain outside
+  # this profile.
   - id: portb
     type: avr_gpio
     base_address: 0x00010023
     size: 3
+  # ADC input side: millivolts on ADC0..ADC10, two bytes per channel. The
+  # converter registers stay on the CPU at the 328P addresses (0x78..0x7C).
+  # The port mirrors end at PORTE (0x1_002E), so the 328P window is free.
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010030
+    size: 22
+    config:
+      channels: 11
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -31,3 +41,19 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+
+# ADC pads (Atmel-8209F, "Pin Configurations" and "Pin Descriptions"): ADC0 is
+# PE2, ADC1..ADC3 are PD4..PD6, ADC4 PB7, ADC5 PB2, ADC6 PB5, ADC7 PB6 and
+# ADC8..ADC10 are PC4..PC6.
+analog_pins:
+  PE2: { peripheral: adc, channel: 0 }
+  PD4: { peripheral: adc, channel: 1 }
+  PD5: { peripheral: adc, channel: 2 }
+  PD6: { peripheral: adc, channel: 3 }
+  PB7: { peripheral: adc, channel: 4 }
+  PB2: { peripheral: adc, channel: 5 }
+  PB5: { peripheral: adc, channel: 6 }
+  PB6: { peripheral: adc, channel: 7 }
+  PC4: { peripheral: adc, channel: 8 }
+  PC5: { peripheral: adc, channel: 9 }
+  PC6: { peripheral: adc, channel: 10 }
