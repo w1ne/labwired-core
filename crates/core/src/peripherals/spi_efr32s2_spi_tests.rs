@@ -58,9 +58,9 @@ fn i2sctrl_is_zero_out_of_reset() {
 fn without_i2sctrl_en_a_write_is_still_a_byte_transfer() {
     let mut spi = ready();
     spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::inmp441::Inmp441::new(
+        crate::peripherals::components::declarative_i2s::inmp441(
             "mic",
-            crate::peripherals::components::inmp441::MicChannel::Left,
+            labwired_config::I2sChannelSide::Left,
         ),
     ));
     spi.write_u32(EFR_USART_TXDATA, 0x00).unwrap();
@@ -69,10 +69,10 @@ fn without_i2sctrl_en_a_write_is_still_a_byte_transfer() {
     assert_eq!(spi.read_u32(EFR_USART_RXDATA).unwrap(), 0);
 }
 
-fn i2s_ready(channel: crate::peripherals::components::inmp441::MicChannel) -> Spi {
+fn i2s_ready(channel: labwired_config::I2sChannelSide) -> Spi {
     let mut spi = ready();
     spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::inmp441::Inmp441::new("mic", channel),
+        crate::peripherals::components::declarative_i2s::inmp441("mic", channel),
     ));
     // FORMAT = 2 (W32D24): 32-bit word, 24-bit data — the INMP441's own
     // wire format, per its datasheet and RM section 20.5.22 p.669.
@@ -89,8 +89,8 @@ fn i2s_ready(channel: crate::peripherals::components::inmp441::MicChannel) -> Sp
 /// 20.3.3.7), so a TXDATA write is how firmware advances the frame.
 #[test]
 fn a_left_mic_lands_samples_in_rxdata() {
-    use crate::peripherals::components::inmp441::MicChannel;
-    let mut spi = i2s_ready(MicChannel::Left);
+    use labwired_config::I2sChannelSide;
+    let mut spi = i2s_ready(I2sChannelSide::Left);
     // First word after enable is the LEFT channel (RM section 20.3.3.11).
     spi.write_u32(EFR_USART_TXDATA, 0).unwrap();
     let left = spi.read_u32(EFR_USART_RXDATA).unwrap();
@@ -106,8 +106,8 @@ fn a_left_mic_lands_samples_in_rxdata() {
 /// part answers, and every word the firmware reads is zero.
 #[test]
 fn a_right_strapped_mic_is_silent_on_the_left_slot() {
-    use crate::peripherals::components::inmp441::MicChannel;
-    let mut spi = i2s_ready(MicChannel::Right);
+    use labwired_config::I2sChannelSide;
+    let mut spi = i2s_ready(I2sChannelSide::Right);
     spi.write_u32(EFR_USART_TXDATA, 0).unwrap();
     assert_eq!(
         spi.read_u32(EFR_USART_RXDATA).unwrap(),
@@ -126,10 +126,10 @@ fn a_right_strapped_mic_is_silent_on_the_left_slot() {
 /// sample to its top 16 bits — RM section 20.3.3.9 p.629.
 #[test]
 fn format_w32d16_hands_back_only_the_top_sixteen_bits() {
-    use crate::peripherals::components::inmp441::MicChannel;
+    use labwired_config::I2sChannelSide;
     let mut spi = ready();
     spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::inmp441::Inmp441::new("mic", MicChannel::Left),
+        crate::peripherals::components::declarative_i2s::inmp441("mic", I2sChannelSide::Left),
     ));
     spi.write_u32(
         EFR_USART_I2SCTRL,
@@ -145,10 +145,10 @@ fn format_w32d16_hands_back_only_the_top_sixteen_bits() {
 /// stream never leaves the left channel (RM section 20.3.3.8 p.629).
 #[test]
 fn mono_mode_never_advances_to_the_right_channel() {
-    use crate::peripherals::components::inmp441::MicChannel;
+    use labwired_config::I2sChannelSide;
     let mut spi = ready();
     spi.i2s_device = Some(Box::new(
-        crate::peripherals::components::inmp441::Inmp441::new("mic", MicChannel::Left),
+        crate::peripherals::components::declarative_i2s::inmp441("mic", I2sChannelSide::Left),
     ));
     spi.write_u32(
         EFR_USART_I2SCTRL,
@@ -170,8 +170,8 @@ fn mono_mode_never_advances_to_the_right_channel() {
 /// later sample is attributed to the wrong side.
 #[test]
 fn re_enabling_i2s_restarts_on_the_left_channel() {
-    use crate::peripherals::components::inmp441::MicChannel;
-    let mut spi = i2s_ready(MicChannel::Left);
+    use labwired_config::I2sChannelSide;
+    let mut spi = i2s_ready(I2sChannelSide::Left);
     // Consume the left word, leaving the frame pointing at right.
     spi.write_u32(EFR_USART_TXDATA, 0).unwrap();
     // Disable, then re-enable.

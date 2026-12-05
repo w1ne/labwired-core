@@ -21,3 +21,5 @@ configs/devices/servo.yaml fa77793a532cac89f972101d1d3484f81f96484c crates/core/
 # (poly 0x31, init 0xFF) and 16-bit word framing became generic declarative_i2c
 # primitives; the file had no other consumer.
 configs/devices/sps30.yaml 8a6f60b4d5e6f781f3794a137994a4ea21c82da5 crates/core/src/peripherals/components/sps30.rs
+configs/devices/pn532.yaml ed1e4a83c949b8c8016a23db8dab4b4eb2bf347c crates/core/src/peripherals/components/pn532.rs
+configs/devices/inmp441.yaml 75680da83edd25340890fa47bebaba8eb67ec630 crates/core/src/peripherals/components/inmp441.rs

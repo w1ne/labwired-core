@@ -28,7 +28,6 @@ gpio_schedule.rs
 i2c_factory.rs
 i80_panel.rs
 ili9341_parallel.rs
-inmp441.rs
 iolink_master.rs
 iolink_native.rs
 lcd1602.rs
@@ -40,7 +39,6 @@ mlx90640.rs
 mux_fixture.rs
 nau88l21.rs
 ov3660.rs
-pn532.rs
 rc522.rs
 rc522_tests.rs
 shm_i2c.rs
