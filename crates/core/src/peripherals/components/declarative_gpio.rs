@@ -40,11 +40,11 @@ use std::collections::BTreeMap;
 use anyhow::{anyhow, Context, Result};
 use labwired_config::{DeviceDescriptor, Event, PinEdge};
 
+use self::bus_frame_trace::PanelBusTrace;
 use super::declarative_artifact::CompiledArtifact;
 use super::declarative_regs::{apply_timing_action, TimerBank};
 use super::gpio_schedule::ScheduleBank;
 use super::rule_machine::{PinOnlyCtx, RuleMachine};
-use super::tm1637_trace::Tm1637Trace;
 use crate::bus::{BusResidentDevice, DevicePins};
 use crate::sim_input::{InputChannel, SimInput, SimInputError};
 
@@ -174,8 +174,9 @@ pub struct DeclarativeGpioDevice {
     /// a rule listens for a pin EDGE — see
     /// [`BusResidentDevice::edge_service_addrs`].
     edge_addrs: Vec<u64>,
-    /// TM1637 bus/panel history when `artifact.format` is `tm1637_grid`.
-    tm1637_trace: Option<Tm1637Trace>,
+    /// Framed-bus + panel history, attached when the descriptor declares
+    /// `artifact.trace` (see [`PanelBusTrace`]). Absent ⇒ no recorder, no cost.
+    bus_trace: Option<PanelBusTrace>,
 }
 
 impl DeclarativeGpioDevice {
@@ -245,11 +246,18 @@ impl DeclarativeGpioDevice {
             descriptor.behavior.timer_clock == labwired_config::GpioTimerClock::CyclesFloor;
         let listens_for_pin_sets = machine.listens_for_pin_sets();
         let artifact = CompiledArtifact::from_descriptor(descriptor)?;
-        let tm1637_trace = artifact
-            .as_ref()
-            .and_then(|a| a.format())
-            .filter(|f| *f == "tm1637_grid")
-            .map(|_| Tm1637Trace::new());
+        let bus_trace = artifact.as_ref().and_then(|a| {
+            let font = a.font();
+            a.trace().map(|trace| {
+                let decode = match font {
+                    labwired_config::ArtifactFont::SevenSegment => Some(
+                        super::declarative_segment_display::decode_seven_segment as fn(u8) -> char,
+                    ),
+                    labwired_config::ArtifactFont::None => None,
+                };
+                PanelBusTrace::new(trace.clone(), decode)
+            })
+        });
         Ok(Self {
             id,
             descriptor_type: descriptor.r#type.clone(),
@@ -258,7 +266,7 @@ impl DeclarativeGpioDevice {
             open_level_specs: descriptor.behavior.open_levels.clone(),
             open_levels: BTreeMap::new(),
             artifact,
-            tm1637_trace,
+            bus_trace,
             listens_for_pin_sets,
             moved: Vec::new(),
             seed_input_clamp: descriptor.behavior.seed_input_clamp,
@@ -831,7 +839,7 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
 
         self.advance_clock(now);
-        if let Some(trace) = self.tm1637_trace.as_mut() {
+        if let Some(trace) = self.bus_trace.as_mut() {
             // Observe after Pins+edges and the clock tick so STOP / ACK /
             // GRID changes are stamped with the current device time.
             if changed_any {
@@ -1005,7 +1013,7 @@ impl crate::inspect::DeviceEvidence for DeclarativeGpioDevice {
             expr_precision: &self.expr_precision,
         };
         let mut rendered = artifact.render(&self.machine, &ctx, id, opts);
-        if let Some(trace) = &self.tm1637_trace {
+        if let Some(trace) = &self.bus_trace {
             // History rings are Acc/prove evidence. Always publish them (they
             // are small, CAP=64) so `include_bytes: false` inspect still sees
             // frames_seen / bus_frames / ack_count. `grids` mirrors the live
@@ -1376,6 +1384,214 @@ pub static HX711_KIT: std::sync::LazyLock<DeclarativeGpioKit> = std::sync::LazyL
     .expect("hx711.yaml is a valid declarative gpio descriptor")
 });
 
+// ---------------------------------------------------------------------------
+// Framed-bus + panel-history recorder
+//
+// Absorbed from the former part-specific `components/tm1637_trace.rs` in V3
+// Phase 2 Batch 8. What it knows is a protocol SHAPE, not a part: bytes shifted
+// between START and STOP, each closed by a ninth (ACK) clock, and a panel whose
+// RAM lives in named variables. Every variable it reads is a name the descriptor
+// declares in `artifact.trace`, so a different panel bus with the same shape
+// gets identical history by naming its own vars — nothing here mentions TM1637.
+// ---------------------------------------------------------------------------
+pub mod bus_frame_trace {
+    use std::collections::VecDeque;
+
+    use serde_json::{json, Value};
+
+    use crate::peripherals::components::declarative_artifact::CompiledTrace;
+    use crate::peripherals::components::rule_machine::RuleMachine;
+
+    /// Cap on each history ring (oldest dropped). Enough for a multi-step Acc
+    /// prove without ballooning the artifact.
+    const CAP: usize = 64;
+
+    /// Live framed-bus + panel history for one declarative peripheral, driven by
+    /// the descriptor's `artifact.trace` block.
+    #[derive(Debug)]
+    pub struct PanelBusTrace {
+        trace: CompiledTrace,
+        /// How a RAM byte becomes a glyph, when the artifact declared a font.
+        decode: Option<fn(u8) -> char>,
+        last_in_txn: i64,
+        last_expect_ack: i64,
+        seeded: bool,
+        txn_bytes: Vec<u8>,
+        current_grids: Vec<u8>,
+        last_grids: Vec<u8>,
+        last_display_on: i64,
+        last_bright: i64,
+        frames_seen: VecDeque<Value>,
+        bus_frames: VecDeque<Value>,
+        ack_count: u64,
+        framing_errors: u64,
+    }
+
+    impl PanelBusTrace {
+        /// Attach a recorder to a compiled `artifact.trace`, with the artifact's
+        /// font decoder so panel frames carry the same `text` the renderer shows.
+        pub fn new(trace: CompiledTrace, decode: Option<fn(u8) -> char>) -> Self {
+            let grids = trace.grids().len();
+            Self {
+                trace,
+                decode,
+                last_in_txn: 0,
+                last_expect_ack: 0,
+                seeded: false,
+                txn_bytes: Vec::new(),
+                current_grids: vec![0; grids],
+                last_grids: vec![0; grids],
+                last_display_on: 0,
+                last_bright: 0,
+                frames_seen: VecDeque::new(),
+                bus_frames: VecDeque::new(),
+                ack_count: 0,
+                framing_errors: 0,
+            }
+        }
+
+        /// Observe post-rule state after a Pins (or equivalent) event.
+        pub fn observe(&mut self, machine: &RuleMachine, t_us: u64) {
+            let in_txn = machine.var(self.trace.in_txn());
+            let expect_ack = machine.var(self.trace.expect_ack());
+            let byte = machine.var(self.trace.byte()) as u8;
+            let grids: Vec<u8> = self
+                .trace
+                .grids()
+                .iter()
+                .map(|name| machine.var(name) as u8)
+                .collect();
+            let display_on = self
+                .trace
+                .display_on()
+                .map(|name| machine.var(name))
+                .unwrap_or(0);
+            let bright = self
+                .trace
+                .brightness()
+                .map(|name| machine.var(name))
+                .unwrap_or(0);
+            self.current_grids.clone_from(&grids);
+
+            if !self.seeded {
+                self.last_in_txn = in_txn;
+                self.last_expect_ack = expect_ack;
+                self.last_grids.clone_from(&grids);
+                self.last_display_on = display_on;
+                self.last_bright = bright;
+                self.seeded = true;
+                return;
+            }
+
+            if self.last_in_txn == 0 && in_txn == 1 {
+                // Fresh START. A prior STOP may leave a partial bit count from the
+                // CLK↑/DIO↓ prelude (the sample rule fires before STOP); that is
+                // normal, not a framing error. Only a pending ACK is corrupt.
+                if self.last_expect_ack != 0 {
+                    self.framing_errors = self.framing_errors.saturating_add(1);
+                }
+                self.txn_bytes.clear();
+            }
+
+            // Byte completed: the close-byte rule raises expect_ack 0→1 with the
+            // shifted byte latched.
+            if self.last_expect_ack == 0 && expect_ack == 1 {
+                self.txn_bytes.push(byte);
+            }
+
+            // ACK clock consumed: expect_ack 1→0 while still in the transaction.
+            if self.last_expect_ack == 1 && expect_ack == 0 && in_txn == 1 {
+                self.ack_count = self.ack_count.saturating_add(1);
+            }
+
+            // STOP: publish the transaction. A pending ACK (byte closed, ninth
+            // clock never seen) is a framing error. A non-zero bit count is the
+            // normal STOP prelude and is not.
+            //
+            // Panel frames are recorded here (not mid-byte) so each completed RAM
+            // write — including an identical re-paint — gets one timestamp.
+            // Countdown timing needs that re-paint of the start value.
+            if self.last_in_txn == 1 && in_txn == 0 {
+                if self.last_expect_ack == 1 {
+                    self.framing_errors = self.framing_errors.saturating_add(1);
+                }
+                if !self.txn_bytes.is_empty() {
+                    let bytes = std::mem::take(&mut self.txn_bytes);
+                    let is_data_write = self.is_ram_write(&bytes);
+                    self.push_bus(t_us, bytes);
+                    // One frame per RAM write (incl. identical re-paint). A control
+                    // write alone only records when on/brightness actually change —
+                    // avoids doubling every repaint into CAP.
+                    if is_data_write
+                        || grids != self.last_grids
+                        || display_on != self.last_display_on
+                        || bright != self.last_bright
+                    {
+                        let mut frame = json!({
+                            "t_us": t_us,
+                            "grids": grids,
+                            "display_on": display_on != 0,
+                            "brightness": bright,
+                        });
+                        if let Some(decode) = self.decode {
+                            let text: String = grids.iter().map(|b| decode(*b)).collect();
+                            frame["text"] = Value::String(text);
+                        }
+                        self.push_frame(frame);
+                        self.last_grids.clone_from(&grids);
+                        self.last_display_on = display_on;
+                        self.last_bright = bright;
+                    }
+                }
+            }
+
+            self.last_in_txn = in_txn;
+            self.last_expect_ack = expect_ack;
+        }
+
+        /// A transaction counts as a panel-RAM write when its first byte falls in
+        /// the declared command range and it carries at least one byte per grid.
+        fn is_ram_write(&self, bytes: &[u8]) -> bool {
+            match self.trace.data_write() {
+                Some((lo, hi)) => {
+                    bytes.len() > self.trace.grids().len()
+                        && bytes.first().is_some_and(|b| (lo..=hi).contains(b))
+                }
+                None => false,
+            }
+        }
+
+        fn push_bus(&mut self, t_us: u64, bytes: Vec<u8>) {
+            if self.bus_frames.len() >= CAP {
+                self.bus_frames.pop_front();
+            }
+            self.bus_frames
+                .push_back(json!({ "t_us": t_us, "bytes": bytes }));
+        }
+
+        fn push_frame(&mut self, frame: Value) {
+            if self.frames_seen.len() >= CAP {
+                self.frames_seen.pop_front();
+            }
+            self.frames_seen.push_back(frame);
+        }
+
+        /// Merge history into an artifact meta map (caller owns include_bytes gate).
+        pub fn write_meta(&self, meta: &mut serde_json::Map<String, Value>) {
+            meta.insert("grids".into(), json!(self.current_grids));
+            meta.insert(
+                "frames_seen".into(),
+                Value::Array(self.frames_seen.iter().cloned().collect()),
+            );
+            meta.insert(
+                "bus_frames".into(),
+                Value::Array(self.bus_frames.iter().cloned().collect()),
+            );
+            meta.insert("ack_count".into(), json!(self.ack_count));
+            meta.insert("framing_errors".into(), json!(self.framing_errors));
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
