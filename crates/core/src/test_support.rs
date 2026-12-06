@@ -146,6 +146,83 @@ fn decide_missing_firmware(required: bool, what: &str, build_hint: &str) -> bool
     true
 }
 
+/// A `cargo` command for building a *firmware fixture*, with coverage
+/// instrumentation stripped from the inherited flags.
+///
+/// Six tests hand-rolled this as `.env_remove("RUSTFLAGS")`, and sixteen
+/// others did not — so under `cargo llvm-cov` (which exports
+/// `RUSTFLAGS=-C instrument-coverage`) every uncovered cross-build died with
+/// `error[E0463]: can't find crate for profiler_builtins`, because the
+/// bare-metal sysroot has no profiler runtime. The coverage gate was red for
+/// two months on exactly that. Instrumenting a fixture is pointless anyway:
+/// its source lives outside this crate and its cycles are not part of the
+/// coverage number.
+///
+/// Use this instead of `Command::new("cargo")` for any child build that
+/// targets a firmware (`*-none-eabi*`) triple. It keeps every other flag the
+/// caller set — unlike a blanket `env_remove`, which also threw away
+/// `--cfg`/lint settings a lane may have passed on purpose.
+pub fn fixture_cargo() -> std::process::Command {
+    let mut command = std::process::Command::new("cargo");
+    for var in ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"] {
+        let Ok(value) = std::env::var(var) else {
+            continue;
+        };
+        let scrubbed = scrub_coverage_flags(&value);
+        if scrubbed.is_empty() {
+            command.env_remove(var);
+        } else {
+            command.env(var, scrubbed);
+        }
+    }
+    command
+}
+
+/// Remove `-C instrument-coverage` and `-Z coverage-options=…` from a flag
+/// string, in both the space-separated (`RUSTFLAGS`) and unit-separated
+/// (`CARGO_ENCODED_RUSTFLAGS`) forms, preserving the input's separators.
+pub fn scrub_coverage_flags(flags: &str) -> String {
+    let separator = if flags.contains('\u{1f}') {
+        '\u{1f}'
+    } else {
+        ' '
+    };
+    let parts: Vec<&str> = flags.split(separator).filter(|p| !p.is_empty()).collect();
+    let mut kept: Vec<&str> = Vec::with_capacity(parts.len());
+    let mut i = 0;
+    while i < parts.len() {
+        // `-C instrument-coverage` arrives as its own two tokens.
+        if matches!(parts[i], "-C" | "-Z")
+            && parts
+                .get(i + 1)
+                .is_some_and(|next| is_coverage_option(next))
+        {
+            i += 2;
+            continue;
+        }
+        if is_coverage_flag(parts[i]) {
+            i += 1;
+            continue;
+        }
+        kept.push(parts[i]);
+        i += 1;
+    }
+    kept.join(&separator.to_string())
+}
+
+/// The value half of `-C <value>` / `-Z <value>`.
+fn is_coverage_option(value: &str) -> bool {
+    value == "instrument-coverage" || value.starts_with("coverage-options")
+}
+
+/// The fused half, e.g. `-Cinstrument-coverage` or `-Zcoverage-options=…`.
+fn is_coverage_flag(flag: &str) -> bool {
+    flag == "-Cinstrument-coverage"
+        || flag == "-C=instrument-coverage"
+        || flag.starts_with("-Zcoverage-options")
+        || flag.starts_with("-Z=coverage-options")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -312,6 +389,41 @@ mod tests {
         assert!(
             exe.starts_with(&resolved),
             "resolved target dir {resolved:?} does not contain the running binary {exe:?}"
+        );
+    }
+
+    /// The exact shape `cargo llvm-cov` exports, with an unrelated flag that
+    /// must survive.
+    #[test]
+    fn instrumentation_is_removed_and_other_flags_survive() {
+        assert_eq!(
+            scrub_coverage_flags("--cfg nightly -C instrument-coverage -Copt-level=1"),
+            "--cfg nightly -Copt-level=1"
+        );
+        assert_eq!(
+            scrub_coverage_flags("-Cinstrument-coverage --cfg nightly"),
+            "--cfg nightly"
+        );
+        assert_eq!(
+            scrub_coverage_flags("-Z coverage-options=branch -Zcoverage-options=region"),
+            ""
+        );
+    }
+
+    /// `CARGO_ENCODED_RUSTFLAGS` takes precedence over `RUSTFLAGS` and is
+    /// unit-separated, so the separators have to be preserved exactly.
+    #[test]
+    fn the_encoded_flag_form_keeps_its_separators() {
+        let encoded = "-C\u{1f}instrument-coverage\u{1f}--cfg\u{1f}nightly";
+        assert_eq!(scrub_coverage_flags(encoded), "--cfg\u{1f}nightly");
+    }
+
+    /// A `-C` whose value is *not* coverage must not be swallowed.
+    #[test]
+    fn a_non_coverage_codegen_flag_is_kept() {
+        assert_eq!(
+            scrub_coverage_flags("-C instrument-coverage -C target-cpu=cortex-m4"),
+            "-C target-cpu=cortex-m4"
         );
     }
 }
