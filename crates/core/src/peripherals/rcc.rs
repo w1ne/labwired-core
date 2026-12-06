@@ -73,7 +73,8 @@ pub enum RccRegisterLayout {
     Stm32G4,
     /// STM32WB family (RM0434). Shares the whole modern-V2 clock tree with
     /// WBA/H5 — CR/ICSCR/CFGR/PLLCFGR/BDCR@0x90/CSR@0x94/CRRCR@0x98/
-    /// EXTCFGR@0x108 are identical — but places its enable/reset registers in
+    /// EXTCFGR@0x108 are identical (except WBA 0x94, which is RCC_AHB4ENR)
+    /// — but places its enable/reset registers in
     /// the L4-shaped block (AHB2ENR@0x4C, APB1ENR1@0x58, APB2ENR@0x60), NOT
     /// the H5-style block at 0x8C/0x9C/0xA4. Offsets from the vendored
     /// `tests/fixtures/real_world/stm32wb55.svd` and ST's CMSIS
