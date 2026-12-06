@@ -27,10 +27,29 @@
 //! - A routed voltage source on a `board.gpio*` route scales a logic level by
 //!   `vdd`, as the in-core engine does; other routes pass volts, amps or ohms
 //!   through. An absent input keeps the netlist value, as in-core.
+//! - Directives the in-core engine ignores (`.tran`, `.op`, `.save`,
+//!   `.print`, `.plot`, `.probe`, `.width`, `.nodeset`, `.title`, `.options`,
+//!   `.end`) are dropped, so ngspice runs only the transient written here. A
+//!   route with no `sources` entry is dropped, as in-core ignores it under
+//!   `current_boundary`; so is a `sources` entry with no route, after the
+//!   same element checks in-core makes.
 //!
 //! What has no equivalent here is refused by name, not approximated:
-//! `thermistors`, `photoresistors`, a routed switch, a `tc1`/`tc2` resistor,
-//! extra `trace` expressions, and a probe other than `v(node)` or `i(V…)`.
+//! `thermistors`, `photoresistors`, a routed switch control, a `tc1`/`tc2`
+//! resistor, extra `trace` expressions, a probe other than `v(node)` or
+//! `i(V…)`, a `board.gpio_in` output, a node named `ground`, a GPIO route on
+//! anything but a voltage source, and a GPIO-routed source whose netlist value
+//! is neither 0 nor `vdd` (the shared host holds an absent logic input at a
+//! level, not at an arbitrary voltage). What in-core refuses is refused too:
+//! unsupported model parameters, temperature settings, `.control` blocks, a
+//! source with a transient function in `config.sources`, and an input with no
+//! target under `previous_boundary` sampling. A probe of ground is refused.
+//!
+//! Known difference, from the shared `adapter: ngspice` host contract: a
+//! boolean on a non-GPIO route reaches the circuit as 1 (volt, amp or ohm),
+//! where in-core gives `vdd` on a voltage source and refuses it elsewhere. No
+//! example model routes a boolean that way; solver selection must close this
+//! before it can switch a model to ngspice.
 
 use super::ngspice::{build_native_adapter_from_spec, NgspiceModelSpec};
 use crate::analog::{netlist_source, parse_netlist, Circuit, NodeRef};
@@ -52,6 +71,13 @@ const TRANSLATED_KEYS: [&str; 9] = [
     "integration",
     "input_sampling",
     "trace_samples",
+];
+
+/// Directives the in-core parser accepts and ignores.
+/// `.options` other than temperature (refused above) is ignored in-core too.
+const IGNORED_DIRECTIVES: [&str; 12] = [
+    ".end", ".tran", ".op", ".save", ".print", ".plot", ".probe", ".width", ".nodeset", ".title",
+    ".options", ".option",
 ];
 
 /// An `adapter: analog` model rewritten for the ngspice host.
@@ -81,6 +107,23 @@ pub fn translate_analog_model(
     }
     let deck = netlist_source(&config.config, base_dir).map_err(|err| fail(err.to_string()))?;
     let circuit = parse_netlist(&deck).map_err(|err| fail(err.to_string()))?;
+    // In-core refuses these; ngspice would honor them and diverge.
+    if let Some(item) = circuit.ignored_model_parameters.first() {
+        return Err(fail(format!(
+            "model `{}` parameter `{}` (line {}) is refused in-core",
+            item.model, item.parameter, item.line
+        )));
+    }
+    if let Some(line) = circuit.ignored_temperature_directives.first() {
+        return Err(fail(format!(
+            "a temperature setting (line {line}) is refused in-core"
+        )));
+    }
+    if let Some(line) = circuit.ignored_control_directives.first() {
+        return Err(fail(format!(
+            "a .control script (line {line}) is refused in-core"
+        )));
+    }
     let vdd = number(&config.config, "vdd", 3.3).map_err(fail)?;
     let substeps = number(&config.config, "substeps", 10.0).map_err(fail)?;
     let tstep_ns = config.step_ns as f64 / substeps;
@@ -103,24 +146,46 @@ pub fn translate_analog_model(
     let routed = string_map(&config.config, "sources").map_err(fail)?;
     let mut input_sources = Mapping::new();
     for (input, element) in &routed {
-        let route = config.inputs.get(input).map(String::as_str).unwrap_or("");
-        let logic = route.starts_with("board.gpio");
+        let route = config.inputs.get(input);
+        let logic = route.is_some_and(|route| route.starts_with("board.gpio"));
+        let transient = |name: &str| {
+            fail(format!(
+                "config.sources.{input} routes to `{name}`, which the netlist drives with a transient function"
+            ))
+        };
         let (spice_element, scale, default) = if let Some(source) = circuit
             .voltage_sources
             .iter()
             .find(|s| s.name.eq_ignore_ascii_case(element))
         {
+            if !source.wave.is_constant() {
+                return Err(transient(&source.name));
+            }
+            let near = |a: f64, b: f64| (a - b).abs() <= 16.0 * f64::EPSILON * a.abs().max(b.abs());
             let default = if logic {
-                Value::Bool(source.dc >= vdd / 2.0)
+                if !near(source.dc, 0.0) && !near(source.dc, vdd) {
+                    return Err(fail(format!(
+                        "GPIO input `{input}` drives `{element}` from {} V, which is neither 0 nor vdd",
+                        source.dc
+                    )));
+                }
+                Value::Bool(near(source.dc, vdd))
             } else {
                 source.dc.into()
             };
             (source.name.clone(), if logic { vdd } else { 1.0 }, default)
+        } else if logic {
+            return Err(fail(format!(
+                "GPIO input `{input}` drives `{element}`, which is not a voltage source"
+            )));
         } else if let Some(source) = circuit
             .current_sources
             .iter()
             .find(|s| s.name.eq_ignore_ascii_case(element))
         {
+            if !source.wave.is_constant() {
+                return Err(transient(&source.name));
+            }
             (source.name.clone(), 1.0, source.dc.into())
         } else if let Some((resistor, ntc)) = circuit
             .resistors
@@ -138,12 +203,29 @@ pub fn translate_analog_model(
             .iter()
             .find(|r| r.name.eq_ignore_ascii_case(element))
         {
+            if !(resistor.ohms.is_finite() && resistor.ohms > 0.0) {
+                return Err(fail(format!(
+                    "config.sources.{input} routes to `{}`, which needs a positive finite resistance",
+                    resistor.name
+                )));
+            }
             (resistor.name.clone(), 1.0, resistor.ohms.into())
+        } else if route.is_none()
+            && circuit
+                .switches
+                .iter()
+                .any(|s| s.name.eq_ignore_ascii_case(element))
+        {
+            continue;
         } else {
             return Err(fail(format!(
                 "config.sources.{input} routes to `{element}`, which is not a V, I or R element"
             )));
         };
+        // A source no route drives keeps its netlist value on both engines.
+        if route.is_none() {
+            continue;
+        }
         let mut entry = Mapping::new();
         entry.insert("element".into(), spice_element.into());
         entry.insert("scale".into(), scale.into());
@@ -151,20 +233,46 @@ pub fn translate_analog_model(
         entry.insert("default_value".into(), default);
         input_sources.insert(input.clone().into(), entry.into());
     }
-    if let Some(input) = config
-        .inputs
-        .keys()
-        .find(|input| !routed.contains_key(*input))
+    if let Some(switch) = circuit.switches.iter().find(|s| {
+        !s.ctrl.is_empty() && config.inputs.contains_key(&s.ctrl) && !routed.contains_key(&s.ctrl)
+    }) {
+        return Err(fail(format!(
+            "input `{}` controls switch `{}`; a routed switch control has no ngspice translation",
+            switch.ctrl, switch.name
+        )));
+    }
+    if let Some((output, _)) = config
+        .outputs
+        .iter()
+        .find(|(_, route)| route.starts_with("board.gpio_in."))
     {
         return Err(fail(format!(
-            "input `{input}` has no config.sources entry (a routed switch control has no ngspice translation)"
+            "output `{output}` is a board.gpio_in route, which needs a threshold"
         )));
+    }
+
+    // previous_boundary in-core rejects a routed input with no target.
+    if config.config.get("input_sampling").and_then(Value::as_str) == Some("previous_boundary") {
+        if let Some(input) = config
+            .inputs
+            .keys()
+            .find(|input| !input_sources.contains_key(input.as_str()))
+        {
+            return Err(fail(format!(
+                "input `{input}` has no target, which previous_boundary sampling refuses"
+            )));
+        }
     }
 
     let mut output_nodes = Mapping::new();
     for (output, probe) in string_map(&config.config, "probes").map_err(fail)? {
         let node = probe_vector(&probe)
             .ok_or_else(|| fail(format!("probe `{probe}` is not v(<node>) or i(<V…>)")))?;
+        if matches!(node.as_str(), "0" | "gnd" | "ground") {
+            return Err(fail(format!(
+                "probe `{probe}` reads ground, which is always 0 V"
+            )));
+        }
         let mut entry = Mapping::new();
         entry.insert("node".into(), node.into());
         entry.insert("scale".into(), 1.0.into());
@@ -176,6 +284,9 @@ pub fn translate_analog_model(
     let mut translated = config.clone();
     translated.adapter = ManifestCosimAdapter::Ngspice;
     translated.model = Some(format!("{}.cir", config.id));
+    translated
+        .inputs
+        .retain(|input, _| input_sources.contains_key(input.as_str()));
     translated.config = HashMap::new();
     translated
         .config
@@ -230,9 +341,24 @@ fn ngspice_deck(
     let mut out = format!("* labwired analog model {id}\n");
     let mut lines = deck.lines().peekable();
     while let Some(line) = lines.next() {
-        let name = line.split_whitespace().next().unwrap_or("");
-        if name.eq_ignore_ascii_case(".end") {
+        // In-core cuts a `;`/`$` comment anywhere, then reads the head token;
+        // ngspice needs a space before the comment.
+        let code = line[..line.find([';', '$']).unwrap_or(line.len())].trim_end();
+        let name = code.split_whitespace().next().unwrap_or("");
+        if IGNORED_DIRECTIVES
+            .iter()
+            .any(|directive| name.eq_ignore_ascii_case(directive))
+        {
             continue;
+        }
+        if !name.starts_with(['*', '.'])
+            && code
+                .split_whitespace()
+                .any(|token| token.eq_ignore_ascii_case("ground"))
+        {
+            return Err(format!(
+                "`{name}` uses node `ground`, which ngspice does not read as node 0; write `0`"
+            ));
         }
         let Some((resistor, ntc)) = circuit
             .resistors
@@ -240,7 +366,7 @@ fn ngspice_deck(
             .find(|r| r.name.eq_ignore_ascii_case(name))
             .and_then(|r| r.ntc.map(|ntc| (r, ntc)))
         else {
-            out += line;
+            out += code;
             out.push('\n');
             continue;
         };
@@ -393,5 +519,67 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.contains("probe `v(a,b)`"), "{error}");
+        let error = translate_analog_model(
+            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { pin: board.gpio.pa5 }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 1.2\\nR1 a 0 1k\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { pin: V1 }\n"),
+            Path::new("."),
+        )
+        .unwrap_err();
+        assert!(error.contains("neither 0 nor vdd"), "{error}");
+        let error = translate_analog_model(
+            &model("id: m\nadapter: analog\nstep_ns: 1000\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a ground dc 1\\nR1 a ground 1k\\n\"\n  probes: { v: \"v(a)\" }\n"),
+            Path::new("."),
+        )
+        .unwrap_err();
+        assert!(error.contains("node `ground`"), "{error}");
+        for (netlist, sources, extra, expected) in [
+            (".temp 50", "{}", "", "temperature"),
+            (
+                "V2 b 0 sin(0 1 1k)",
+                "{ drive: V2 }",
+                "",
+                "transient function",
+            ),
+            (
+                "",
+                "{}",
+                "  input_sampling: previous_boundary\n",
+                "no target",
+            ),
+            ("R2 b 0 -1k", "{ load: R2 }", "", "positive finite"),
+            ("R2 b 0 1e-320", "{ load: R2 }", "", "finite conductance"),
+        ] {
+            let error = translate_analog_model(
+                &model(&format!("id: m\nadapter: analog\nstep_ns: 1000\ninputs: {{ other: bench.x }}\noutputs: {{ v: x.v }}\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k\\n{netlist}\\n\"\n  probes: {{ v: \"v(a)\" }}\n  sources: {sources}\n{extra}")),
+                Path::new("."),
+            )
+            .unwrap_err();
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    /// What in-core ignores, the translation drops: an unrelated route, a
+    /// source with no route, and directives such as `.tran` and `.save`.
+    #[test]
+    fn what_in_core_ignores_is_dropped() {
+        let translation = translate_analog_model(
+            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { other: bench.x }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k$ground return\\n.options reltol=1e-6\\n.tran 1u 1m\\n.save;v(a)\\n.tran$x\\n.end;done\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { drive: V1 }\n"),
+            Path::new("."),
+        )
+        .expect("translates");
+        assert!(translation.config.inputs.is_empty());
+        assert!(translation.config.config["input_sources"]
+            .as_mapping()
+            .unwrap()
+            .is_empty());
+        let deck = &translation.netlist;
+        assert!(
+            !deck.contains(".save")
+                && !deck.contains(".tran 1u")
+                && !deck.contains("reltol")
+                && deck.contains("R1 a 0 1k\n"),
+            "{deck}"
+        );
+        assert_eq!(deck.matches(".end").count(), 1, "{deck}");
+        assert_eq!(deck.matches(".tran").count(), 1, "{deck}");
     }
 }
