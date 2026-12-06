@@ -35,8 +35,10 @@
 //!
 //! Timing: one conversion takes (TA + N) ADC_CLK periods (TA = the AT
 //! acquisition cycles, N = resolution bits), with ADC_CLK = HFPERCLK /
-//! (PRESC + 1) in the reset ADCCLKMODE = SYNC. HFPERCLK is taken as the CPU
-//! clock. Warm-up is not added: the CMU and the ADC warm-up are not modelled.
+//! (PRESC + 1) in the reset ADCCLKMODE = SYNC: the Series-0 formula
+//! Tconv = (TA + N) (EZR32HG reference manual eq. 23.1), whose minimum, 13
+//! cycles at 12 bits, is the tADCCONV 7/9/13 cycles both Series-1 data
+//! sheets list. HFPERCLK is taken as the CPU clock. Warm-up is not added: the CMU and the ADC warm-up are not modelled.
 //!
 //! Not modelled, refused: scan sequences (CMD.SCANSTART), repeated
 //! conversions (REP), differential inputs (DIFF or NEGSEL other than VSS),
@@ -184,8 +186,9 @@ pub struct Efm32s1Adc {
     /// The single FIFO, oldest first. A SINGLEDATA read pops it.
     fifo: RefCell<VecDeque<u32>>,
     inputs_mv: [u16; INPUTS],
-    /// CPU cycles until the running conversion completes.
-    remaining: Option<u64>,
+    /// The running conversion: CPU cycles until it completes and the
+    /// SINGLECTRL it latched at CMD.SINGLESTART.
+    running: Option<(u64, u32)>,
     /// First refused store, kept for the snapshot.
     refusal: Option<String>,
 }
@@ -206,7 +209,7 @@ impl Efm32s1Adc {
             aportmasterdis: 0,
             fifo: RefCell::new(VecDeque::with_capacity(FIFO_DEPTH)),
             inputs_mv: [0; INPUTS],
-            remaining: None,
+            running: None,
             refusal: None,
         }
     }
@@ -222,15 +225,15 @@ impl Efm32s1Adc {
         fresh.refusal = self.refusal.take();
         *self = fresh;
     }
-    fn resolution_bits(&self) -> u32 {
-        match (self.singlectrl >> 3) & 3 {
+    fn resolution_bits(sc: u32) -> u32 {
+        match (sc >> 3) & 3 {
             0 => 12,
             1 => 8,
             _ => 6,
         }
     }
-    fn reference_mv(&self) -> u32 {
-        match (self.singlectrl >> 5) & 7 {
+    fn reference_mv(&self, sc: u32) -> u32 {
+        match (sc >> 5) & 7 {
             0 => 1250,
             1 => 2500,
             _ => self.vdd_mv,
@@ -238,8 +241,8 @@ impl Efm32s1Adc {
     }
     /// The model input POSSEL selects: Some(None) for VSS, None when the
     /// selection is not a modelled pad.
-    fn possel_input(&self) -> Option<Option<usize>> {
-        let possel = (self.singlectrl >> 8) & 0xff;
+    fn possel_input(sc: u32) -> Option<Option<usize>> {
+        let possel = (sc >> 8) & 0xff;
         match possel {
             POSSEL_APORT1..POSSEL_APORT3 => Some(Some((possel & 31) as usize)),
             POSSEL_APORT3..POSSEL_END => Some(Some(32 + (possel & 31) as usize)),
@@ -255,30 +258,33 @@ impl Efm32s1Adc {
     }
     fn conversion_cycles(&self) -> u64 {
         let presc = u64::from((self.ctrl >> 8) & 0x7f);
-        (self.acquisition_cycles() + u64::from(self.resolution_bits())) * (presc + 1)
+        let bits = Self::resolution_bits(self.singlectrl);
+        (self.acquisition_cycles() + u64::from(bits)) * (presc + 1)
     }
     fn start(&mut self) -> SimResult<()> {
-        if self.possel_input().is_none() {
+        if Self::possel_input(self.singlectrl).is_none() {
             return Self::refuse("POSSEL other than an APORT1..4 pad or VSS");
         }
         if (self.singlectrl >> 16) & 0xff != SEL_VSS {
             return Self::refuse("NEGSEL other than VSS (differential input)");
         }
-        if self.remaining.is_none() {
-            self.remaining = Some(self.conversion_cycles());
+        if self.running.is_none() {
+            self.running = Some((self.conversion_cycles(), self.singlectrl));
         }
         Ok(())
     }
-    fn complete(&mut self) {
-        let bits = self.resolution_bits();
+    /// Convert with the SINGLECTRL latched at the start: a SINGLECTRL store
+    /// during the conversion does not change the result in flight.
+    fn complete(&mut self, sc: u32) {
+        let bits = Self::resolution_bits(sc);
         let full = 1u32 << bits;
-        let vref = self.reference_mv();
-        let input_mv = match self.possel_input() {
+        let vref = self.reference_mv(sc);
+        let input_mv = match Self::possel_input(sc) {
             Some(Some(input)) => u32::from(self.inputs_mv[input]),
             _ => 0,
         };
         let code = (input_mv.min(vref) * full / vref).min(full - 1);
-        let data = if self.singlectrl & SC_ADJ_LEFT != 0 {
+        let data = if sc & SC_ADJ_LEFT != 0 {
             code << (16 - bits)
         } else {
             code
@@ -313,7 +319,7 @@ impl Efm32s1Adc {
         match offset {
             CTRL => self.ctrl,
             STATUS => {
-                let active = u32::from(self.remaining.is_some()) * STATUS_SINGLEACT;
+                let active = u32::from(self.running.is_some()) * STATUS_SINGLEACT;
                 active | (u32::from(self.single_valid()) * STATUS_SINGLEDV)
             }
             SINGLECTRL => self.singlectrl,
@@ -371,7 +377,7 @@ impl Efm32s1Adc {
             return Self::refuse("scan sequences (CMD.SCANSTART)");
         }
         if value & CMD_SINGLESTOP != 0 {
-            self.remaining = None;
+            self.running = None;
         }
         if value & CMD_SINGLESTART != 0 {
             self.start()?;
@@ -421,11 +427,15 @@ impl Peripheral for Efm32s1Adc {
     fn on_system_reset(&mut self) {
         self.reset();
     }
+    // Any access to SINGLEDATA pops one entry: byte, halfword and word
+    // reads each read the register once.
     fn read(&self, offset: u64) -> SimResult<u8> {
         let aligned = offset & !3;
-        // Only the low byte of SINGLEDATA pops the FIFO.
-        let pop = offset == aligned;
-        Ok((self.read_reg(aligned, pop) >> (8 * (offset - aligned))) as u8)
+        Ok((self.read_reg(aligned, true) >> (8 * (offset - aligned))) as u8)
+    }
+    fn read_u16(&self, offset: u64) -> SimResult<u16> {
+        let aligned = offset & !3;
+        Ok((self.read_reg(aligned, true) >> (8 * (offset & 2))) as u16)
     }
     fn read_u32(&self, offset: u64) -> SimResult<u32> {
         Ok(self.read_reg(offset & !3, true))
@@ -446,18 +456,18 @@ impl Peripheral for Efm32s1Adc {
         true
     }
     fn legacy_tick_active(&self) -> bool {
-        self.remaining.is_some() || self.line()
+        self.running.is_some() || self.line()
     }
     fn irq_line_level(&self) -> Option<bool> {
         Some(self.line())
     }
     fn tick_elapsed(&mut self, cycles: u64) -> PeripheralTickResult {
-        if let Some(remaining) = self.remaining {
+        if let Some((remaining, sc)) = self.running {
             if cycles >= remaining {
-                self.remaining = None;
-                self.complete();
+                self.running = None;
+                self.complete(sc);
             } else {
-                self.remaining = Some(remaining - cycles);
+                self.running = Some((remaining - cycles, sc));
             }
         }
         PeripheralTickResult::with_irq(self.line())
@@ -485,7 +495,7 @@ impl Peripheral for Efm32s1Adc {
             "singlectrl": self.singlectrl, "singlectrlx": self.singlectrlx,
             "ien": self.ien, "if": self.flags(),
             "fifo": self.fifo.borrow().iter().copied().collect::<Vec<u32>>(),
-            "active": self.remaining.is_some(), "refusal": self.refusal})
+            "active": self.running.is_some(), "refusal": self.refusal})
     }
 }
 
@@ -624,6 +634,32 @@ mod tests {
             IF_SINGLEOF,
             "IFS cannot set SINGLE"
         );
+    }
+
+    #[test]
+    fn narrow_reads_pop_once_and_the_start_latches_singlectrl() {
+        let mut adc = adc();
+        adc.write_u32(SINGLECTRL, aport1(10) | REF_VDD).unwrap();
+        for mv in [1650, 825] {
+            adc.set_adc_channel_input(10, mv);
+            adc.write_u32(CMD, CMD_SINGLESTART).unwrap();
+            adc.tick_elapsed(1000);
+        }
+        // 2048 = 0x800 and 1024 = 0x400: a halfword read returns the whole
+        // oldest entry and pops it once; a byte read pops the next one.
+        assert_eq!(adc.read_u16(SINGLEDATA).unwrap(), 0x800);
+        assert_eq!(adc.read_u32(SINGLEFIFOCOUNT).unwrap(), 1);
+        assert_eq!(adc.read(SINGLEDATA + 1).unwrap(), 0x04);
+        assert_eq!(adc.read_u32(SINGLEFIFOCOUNT).unwrap(), 0);
+        assert_eq!(adc.peek(SINGLEDATA), Some(0), "peek never pops");
+
+        // A SINGLECTRL store mid-conversion does not change the result.
+        adc.set_adc_channel_input(10, 1650);
+        adc.write_u32(CMD, CMD_SINGLESTART).unwrap();
+        adc.tick_elapsed(5);
+        adc.write_u32(SINGLECTRL, aport3(6) | RES_8BIT).unwrap();
+        adc.tick_elapsed(1000);
+        assert_eq!(adc.read_u32(SINGLEDATA).unwrap(), 2048);
     }
 
     #[test]
