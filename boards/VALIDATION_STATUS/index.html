@@ -5972,7 +5972,7 @@
 <td><code>teensy-41</code></td>
 <td>🟡 smoke-manual</td>
 <td>—</td>
-<td><code>f6e2b1d9f1707288</code></td>
+<td><code>b4f1cb0aafdc2d64</code></td>
 <td>no silicon capture</td>
 </tr>
 <tr>
@@ -6519,7 +6519,7 @@
 <h2 id="teensy-41-smoke-manual"><code>teensy-41</code> — 🟡 smoke-manual</h2>
 <ul>
 <li>Doc: <a href="../teensy-41/"><code>docs/boards/teensy-41.md</code></a>  ·  Chip: <code>configs/chips/imxrt1064.yaml</code></li>
-<li>Note: Teensy 4.1 (MIMXRT1062 silicon; RT1064-class chip yaml). Bare-metal UART/LED smoke prints OK on LPUART6 after CCM CCGR ungating, toggles GPIO2_IO03; images run from DTCM (XIP skipped), FlexSPI is a stub. SIM-DERIVED — no silicon diff; no executing-fidelity differential.</li>
+<li>Note: Teensy 4.1 (MIMXRT1062 silicon; RT1064-class chip yaml). Bare-metal UART/LED smoke prints OK on LPUART6 after CCM CCGR ungating, toggles GPIO2_IO03; images run from DTCM (XIP skipped), FlexSPI is a stub. ADC1/ADC2 convert solved analog nets on the A0..A17 header pads (cosim_teensy41_analog; register-driven, no firmware). SIM-DERIVED — no silicon diff; no executing-fidelity differential.</li>
 <li>Silicon: none — not validated against real hardware.</li>
 <li>offline (CI): firmware_survival::test_imxrt1064_teensy41_smoke_survival</li>
 <li>Source/capture status: <strong>no silicon capture</strong></li>
