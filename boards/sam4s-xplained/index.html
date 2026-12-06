@@ -5048,6 +5048,11 @@
 <td>physical J-Link OB VCP documented by Zephyr; simulator captures the UART stream, without modeling USB</td>
 </tr>
 <tr>
+<td>ADC</td>
+<td><code>0x4003_8000</code>, AD0..AD14 on PA17..PA22, PB0..PB3, PC12/PC13/PC15/PC29/PC30</td>
+<td>modelled (<code>sam4s_adc</code>) — software-triggered 12-bit conversions against a 3.3 V ADVREF, gated by <code>PCSR0</code> bit 29; <code>cosim_sam4s_boards_analog</code> converts solved NTC, diode and divider voltages (register-driven, no firmware)</td>
+</tr>
+<tr>
 <td>TC0/TC1, SPI0, TWI0/TWI1</td>
 <td>see descriptor</td>
 <td><code>type: stub</code> — zeros</td>
