@@ -34,7 +34,7 @@ ADC0 is the LPADC (`nxp_lpadc`): software-triggered, single-ended 12-bit
 conversions against the EVK's 1.8 V VREFP. The `analog_pins:` map publishes
 the MIMXRT595SFFOC ADC0 pads (P0_5 CH0A, P0_12 CH1A, P0_19 CH2A, P4_18
 CH6A, P0_6 CH0B, P0_13 CH1B), so an analog netlist probe on one of them is
-converted end to end (`cosim_rt5xx_boards_analog`). Hardware triggers, DMA,
+converted end to end (`cosim_nxp_lpadc_boards_analog`). Hardware triggers, DMA,
 differential mode, the compare function and the internal inputs are refused;
 the conversion time is an assumption, not a silicon measurement.
 

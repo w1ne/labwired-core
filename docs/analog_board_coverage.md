@@ -132,8 +132,6 @@ None.
 | `max32652-evkit` | `max32652-evkit` | 0 |
 | `max32652` | `max32652` | 0 |
 | `microwatt` | `microwatt` | 0 |
-| `mimxrt700_evk` | `mimxrt700_evk` | 0 |
-| `mimxrt798s` | `mimxrt798s` | 0 |
 | `miv-board-additional-uarts` | `miv-board-additional-uarts` | 0 |
 | `miv-board` | `miv-board` | 0 |
 | `miv` | `miv` | 0 |
@@ -304,7 +302,7 @@ None.
 | `microbit-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
 | `microbit-v2` | `nrf52833` | `crates/core/tests/analog/cosim_microbit_v2_analog.rs` |
 | `mimxrt1062-teensy41` | `mimxrt1062-teensy41` | `crates/core/tests/analog/cosim_teensy41_analog.rs` |
-| `mimxrt595-evk` | `mimxrt595s` | `crates/core/tests/analog/cosim_rt5xx_boards_analog.rs` |
+| `mimxrt595-evk` | `mimxrt595s` | `crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs` |
 | `nano-33-iot` | `atsamd21` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840-dk` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
@@ -358,8 +356,10 @@ None.
 | `efr32mg26` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `efr32xg22` | `efr32xg22` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `imxrt1064` | `imxrt1064` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
-| `imxrt500` | `imxrt500` | `crates/core/tests/analog/cosim_rt5xx_boards_analog.rs` |
+| `imxrt500` | `imxrt500` | `crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs` |
 | `mimxrt1064_evk` | `mimxrt1064_evk` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
+| `mimxrt700_evk` | `mimxrt700_evk` | `crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs` |
+| `mimxrt798s` | `mimxrt798s` | `crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs` |
 | `nrf52840` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
