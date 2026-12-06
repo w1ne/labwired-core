@@ -51,6 +51,19 @@
 //! The clock gate (CLKCTL0 PSCCTL1) and power (SYSCTL0 PDRUNCFG) are not
 //! modelled. Input voltages are set by the host; no settling, noise or
 //! source impedance is modelled.
+//!
+//! The i.MX RT700 (MIMXRT798S) revision is the `Rt700` variant: the same
+//! register file with 2 triggers (`FSL_FEATURE_LPADC_TCTRL_COUNT`), no
+//! CSCALE (the input is not scaled), CMDL.CTYPE in place of ABSEL/DIFF
+//! (CTYPE 1 = B side, the old ABSEL bit; CTYPE 2/3 are refused like DIFF),
+//! CMDL.MODE (bit 7) for a 16-bit result in D[15:0], TCTRL.FIFO_SEL_B, and
+//! the calibration registers that the SDK and Zephyr init poll (RT700
+//! `PERI_ADC.h`, `MIMXRT798S_cm33_core0_features.h`). Calibration is an
+//! ASSUMPTION of an ideal converter that calibrates at once: CTRL.CALOFS
+//! and CTRL.CAL_REQ complete on the store and read back 0, GCC0/1 read
+//! RDY with GAIN_CAL 0, and STAT.CAL_RDY sets. OFSTRIM, GCR and CAL_GAR/GBR
+//! are stored and have no effect on the code. CFG2.JLEFT and CMDL.ALTBEN
+//! are refused.
 
 use crate::{Peripheral, PeripheralTickResult, SimResult, SimulationError};
 use std::any::Any;
@@ -106,6 +119,38 @@ const CMDL_ABSEL: u32 = 1 << 5;
 const CMDL_DIFF: u32 = 1 << 6;
 const CMDL_CSCALE: u32 = 1 << 13;
 const CMDL_STORED: u32 = CMDL_CSCALE | CMDL_DIFF | CMDL_ABSEL | CMDL_ADCH;
+/// RT700: CTYPE[6:5] (bit 5 is the old ABSEL, bit 6 the old DIFF), MODE.
+const CMDL_MODE: u32 = 1 << 7;
+const CMDL_ALTBEN: u32 = 1 << 21;
+const CMDL_STORED_RT700: u32 = CMDL_MODE | CMDL_DIFF | CMDL_ABSEL | CMDL_ADCH;
+
+/// RT700 calibration: CTRL.CAL_REQ, CALOFS, CALOFSMODE, CAL_AVGS[19:16].
+const CTRL_CAL_REQ: u32 = 1 << 3;
+const CTRL_CALOFS: u32 = 1 << 4;
+const CTRL_CAL_STORED: u32 = (1 << 5) | (0xf << 16);
+const STAT_CAL_RDY: u32 = 1 << 10;
+const GCC_RDY: u32 = 1 << 24;
+/// GCR: RDY, GCALR[15:0].
+const GCR_STORED: u32 = GCC_RDY | 0xffff;
+const TCTRL_FIFO_SEL_B: u32 = 1 << 2;
+const OFSTRIM16: u64 = 0x40;
+const OFSTRIM12: u64 = 0x44;
+const GCC0: u64 = 0xf0;
+const GCR0: u64 = 0xf8;
+const CAL_GAR0: u64 = 0x400;
+const CAL_GBR0: u64 = 0x500;
+const CAL_WORDS: usize = 33;
+const CFG2: u64 = 0xff8;
+const CFG2_JLEFT: u32 = 1 << 8;
+
+/// The LPADC revision: register fields and counts that differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LpadcVariant {
+    /// i.MX RT500: 16 triggers, CMDL.ABSEL/DIFF/CSCALE, 12-bit results.
+    Rt500,
+    /// i.MX RT700: 2 triggers, CMDL.CTYPE/MODE, calibration registers.
+    Rt700,
+}
 
 const CMDH_CMPEN: u32 = 0x3;
 const CMDH_WAIT_TRIG: u32 = 1 << 2;
@@ -123,8 +168,11 @@ const COMPARE_ADCK: u64 = 13;
 /// VERID: 12-bit single-ended (RES = 0), differential (DIFFEN = 1), two
 /// FIFOs (NUM_FIFO = 2). MINOR/MAJOR are not taken from a source and read 0.
 const VERID: u32 = (2 << 12) | (1 << 1);
-/// PARAM: CMD_NUM 15, CV_NUM 4, FIFOSIZE 16 (ASSUMPTION), TRIG_NUM 16.
-const PARAM: u32 = (15 << 24) | (4 << 16) | ((FIFO_DEPTH as u32) << 8) | TRIGGERS as u32;
+/// RT700 VERID: 16-bit mode (RES = 1), CALOFSI, two FIFOs. ASSUMPTION: no
+/// source gives the RT700 value; MINOR/MAJOR read 0.
+const VERID_RT700: u32 = (2 << 12) | (1 << 10) | 1;
+/// PARAM: CMD_NUM 15, CV_NUM 4, FIFOSIZE 16 (ASSUMPTION), TRIG_NUM.
+const PARAM_NO_TRIG: u32 = (15 << 24) | (4 << 16) | ((FIFO_DEPTH as u32) << 8);
 
 /// The running conversion: trigger, command (1-based), loop pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,8 +186,17 @@ struct Job {
 
 #[derive(Debug)]
 pub struct NxpLpadc {
+    variant: LpadcVariant,
     vref_mv: u32,
     ctrl: u32,
+    /// RT700 calibration state (see the module comment).
+    cal_rdy: bool,
+    gcc_rdy: bool,
+    gcr: [u32; 2],
+    ofstrim: [u32; 2],
+    cal_gar: [u32; CAL_WORDS],
+    cal_gbr: [u32; CAL_WORDS],
+    cfg2: u32,
     /// FOF0/FOF1 and TCOMP_INT; RDY and ADC_ACTIVE are derived.
     stat: u32,
     ie: u32,
@@ -162,9 +219,20 @@ pub struct NxpLpadc {
 
 impl NxpLpadc {
     pub fn new(vref_mv: u32) -> Self {
+        Self::with_variant(LpadcVariant::Rt500, vref_mv)
+    }
+    pub fn with_variant(variant: LpadcVariant, vref_mv: u32) -> Self {
         Self {
+            variant,
             vref_mv: vref_mv.max(1),
             ctrl: 0,
+            cal_rdy: false,
+            gcc_rdy: false,
+            gcr: [0; 2],
+            ofstrim: [0; 2],
+            cal_gar: [0; CAL_WORDS],
+            cal_gbr: [0; CAL_WORDS],
+            cfg2: 0,
             stat: 0,
             ie: 0,
             cfg: 0,
@@ -190,7 +258,7 @@ impl NxpLpadc {
     /// CTRL.RST and system reset: every register but CTRL returns to reset.
     /// The pad voltages and VREFP are not ADC register state and survive.
     fn reset_registers(&mut self, ctrl: u32) {
-        let mut fresh = Self::new(self.vref_mv);
+        let mut fresh = Self::with_variant(self.variant, self.vref_mv);
         fresh.inputs_mv = self.inputs_mv;
         fresh.refusal = self.refusal.take();
         fresh.ctrl = ctrl;
@@ -213,7 +281,20 @@ impl NxpLpadc {
         if let Some(job) = self.job {
             stat |= STAT_ADC_ACTIVE | ((job.trigger as u32) << 16) | ((job.cmd as u32) << 24);
         }
+        if self.cal_rdy {
+            stat |= STAT_CAL_RDY;
+        }
         stat
+    }
+    fn rt700(&self) -> bool {
+        self.variant == LpadcVariant::Rt700
+    }
+    fn triggers(&self) -> usize {
+        if self.rt700() {
+            2
+        } else {
+            TRIGGERS
+        }
     }
     fn line(&self) -> bool {
         let stat = self.status();
@@ -228,11 +309,24 @@ impl NxpLpadc {
             adch => Self::refuse(&format!("input ADCH {adch} (only CH0..CH7 A/B)")),
         }
     }
-    fn code(&self, input: usize, cmdl: u32) -> u32 {
-        // CSCALE clear scales the input by 30/64; round once, at the code.
-        let scale = if cmdl & CMDL_CSCALE != 0 { 64 } else { 30 };
+    /// The RESFIFO D field: a 12-bit code in D[14:3], or on the RT700 with
+    /// CMDL.MODE set a 16-bit code in D[15:0].
+    fn data(&self, input: usize, cmdl: u32) -> u32 {
+        // RT500 CSCALE clear scales the input by 30/64; round once, at the
+        // code. The RT700 has no CSCALE and does not scale.
+        let scale = if self.rt700() || cmdl & CMDL_CSCALE != 0 {
+            64
+        } else {
+            30
+        };
+        let (bits, shift) = if self.rt700() && cmdl & CMDL_MODE != 0 {
+            (16, 0)
+        } else {
+            (12, 3)
+        };
         let mv = u64::from(self.inputs_mv[input]);
-        (((mv * scale) << 12) / (64 * u64::from(self.vref_mv))).min(4095) as u32
+        let code = ((mv * scale) << bits) / (64 * u64::from(self.vref_mv));
+        (code.min((1 << bits) - 1) as u32) << shift
     }
     /// CPU cycles of one conversion of command `cmd` (1-based).
     fn conversion_cycles(&self, cmd: usize) -> u64 {
@@ -309,7 +403,7 @@ impl NxpLpadc {
             | ((job.cmd as u32) << 24)
             | ((job.pass & 0xf) << 20)
             | ((job.trigger as u32) << 16)
-            | (self.code(input, cmdl) << 3);
+            | self.data(input, cmdl);
         let n = self.fifo_select(job.trigger);
         {
             let mut fifo = self.fifo.borrow_mut();
@@ -339,9 +433,17 @@ impl NxpLpadc {
         }
     }
     fn read_reg(&self, offset: u64, pop: bool) -> u32 {
+        let rt700 = self.rt700();
         match offset {
+            0x00 if rt700 => VERID_RT700,
             0x00 => VERID,
-            0x04 => PARAM,
+            0x04 => PARAM_NO_TRIG | self.triggers() as u32,
+            o @ (OFSTRIM16 | OFSTRIM12) if rt700 => self.ofstrim[((o - OFSTRIM16) / 4) as usize],
+            GCC0 | 0xf4 if rt700 && self.gcc_rdy => GCC_RDY,
+            o @ (GCR0 | 0xfc) if rt700 => self.gcr[((o - GCR0) / 4) as usize],
+            o @ CAL_GAR0..=0x480 if rt700 => self.cal_gar[((o - CAL_GAR0) / 4) as usize],
+            o @ CAL_GBR0..=0x580 if rt700 => self.cal_gbr[((o - CAL_GBR0) / 4) as usize],
+            CFG2 if rt700 => self.cfg2,
             CTRL => self.ctrl,
             STAT => self.status(),
             IE => self.ie,
@@ -388,6 +490,18 @@ impl NxpLpadc {
                     }
                 }
                 self.ctrl = value & (CTRL_DOZEN | CTRL_ADCEN);
+                if self.rt700() {
+                    self.ctrl |= value & CTRL_CAL_STORED;
+                    // ASSUMPTION: an ideal converter, calibrated on the
+                    // store. CAL_REQ and CALOFS complete and read back 0.
+                    if value & CTRL_CAL_REQ != 0 {
+                        self.gcc_rdy = true;
+                        self.cal_rdy = true;
+                    }
+                    if value & CTRL_CALOFS != 0 {
+                        self.cal_rdy = true;
+                    }
+                }
                 if value & CTRL_ADCEN == 0 {
                     // Disabling the converter abandons the running chain.
                     self.job = None;
@@ -420,6 +534,12 @@ impl NxpLpadc {
                 self.pause = value & 0x1ff;
             }
             SWTRIG => {
+                if value >> self.triggers() != 0 {
+                    return Self::refuse(&format!(
+                        "SWTRIG {value:#x} names a trigger past {}",
+                        self.triggers() - 1
+                    ));
+                }
                 for trigger in (0..TRIGGERS).filter(|t| value & (1 << t) != 0) {
                     self.check_chain(((self.tctrl[trigger] >> 24) & 0xf) as usize)?;
                 }
@@ -435,7 +555,15 @@ impl NxpLpadc {
                     return Self::refuse("hardware triggers (TCTRL.HTEN)");
                 }
                 let i = ((o - TCTRL0) / 4) as usize;
-                let old = std::mem::replace(&mut self.tctrl[i], value & TCTRL_STORED);
+                if i >= self.triggers() {
+                    return Self::refuse(&format!("TCTRL{i} (no such trigger)"));
+                }
+                let stored = if self.rt700() {
+                    TCTRL_STORED | TCTRL_FIFO_SEL_B
+                } else {
+                    TCTRL_STORED
+                };
+                let old = std::mem::replace(&mut self.tctrl[i], value & stored);
                 if let Err(e) = self.check_live() {
                     self.tctrl[i] = old;
                     return Err(e);
@@ -447,10 +575,22 @@ impl NxpLpadc {
                 let old = (self.cmdl[i], self.cmdh[i]);
                 if o & 4 == 0 {
                     if value & CMDL_DIFF != 0 {
-                        return Self::refuse("differential mode (CMDL.DIFF)");
+                        return Self::refuse(if self.rt700() {
+                            "CMDL.CTYPE 2/3 (differential, dual single-ended)"
+                        } else {
+                            "differential mode (CMDL.DIFF)"
+                        });
+                    }
+                    if self.rt700() && value & CMDL_ALTBEN != 0 {
+                        return Self::refuse("the alternate B channel (CMDL.ALTBEN)");
                     }
                     self.input(value)?;
-                    self.cmdl[i] = value & CMDL_STORED;
+                    self.cmdl[i] = value
+                        & if self.rt700() {
+                            CMDL_STORED_RT700
+                        } else {
+                            CMDL_STORED
+                        };
                 } else {
                     if value & CMDH_CMPEN != 0 {
                         return Self::refuse("the compare function (CMDH.CMPEN)");
@@ -467,6 +607,26 @@ impl NxpLpadc {
                 }
             }
             o @ CV0..=0x20c => self.cv[((o - CV0) / 4) as usize] = value,
+            o @ (OFSTRIM16 | OFSTRIM12) if self.rt700() => {
+                self.ofstrim[((o - OFSTRIM16) / 4) as usize] = value;
+            }
+            o @ (GCR0 | 0xfc) if self.rt700() => {
+                self.gcr[((o - GCR0) / 4) as usize] = value & GCR_STORED;
+            }
+            o @ CAL_GAR0..=0x480 if self.rt700() => {
+                self.cal_gar[((o - CAL_GAR0) / 4) as usize] = value;
+            }
+            o @ CAL_GBR0..=0x580 if self.rt700() => {
+                self.cal_gbr[((o - CAL_GBR0) / 4) as usize] = value;
+            }
+            CFG2 if self.rt700() => {
+                if value & CFG2_JLEFT != 0 {
+                    return Self::refuse("left-justified results (CFG2.JLEFT)");
+                }
+                self.cfg2 = value;
+            }
+            // GCC is read-only.
+            GCC0 | 0xf4 if self.rt700() => {}
             // VERID, PARAM and RESFIFO are read-only.
             0x00 | 0x04 | RESFIFO0 | 0x304 => {}
             _ => return Self::refuse("store outside the LPADC register file"),
@@ -766,5 +926,82 @@ mod tests {
         assert!(adc.write(CTRL, 1).is_err(), "byte store");
         assert!(!adc.set_adc_channel_input(16, 1000));
         assert_eq!(adc.adc_channel_count(), Some(16));
+        // The RT700 registers and the high triggers do not exist here.
+        for offset in [OFSTRIM16, GCR0, CAL_GBR0, CFG2] {
+            assert!(adc.write_u32(offset, 0).is_err(), "{offset:#x}");
+        }
+        assert!(adc.write_u32(SWTRIG, 1 << 16).is_err());
+    }
+
+    /// RT700 with the `adc()` inputs.
+    fn rt700() -> NxpLpadc {
+        let mut adc = NxpLpadc::with_variant(LpadcVariant::Rt700, 1800);
+        assert!(adc.set_adc_channel_input(0, 900));
+        assert!(adc.set_adc_channel_input(8, 1800));
+        adc.write_u32(CTRL, CTRL_ADCEN).unwrap();
+        adc
+    }
+
+    fn rt700_convert(adc: &mut NxpLpadc, cmdl: u32) -> u32 {
+        trigger0_cmd1(adc, cmdl, 0);
+        adc.write_u32(SWTRIG, 1).unwrap();
+        adc.tick_elapsed(1_000);
+        let word = adc.read_u32(RESFIFO0).unwrap();
+        assert_ne!(word & RESFIFO_VALID, 0, "VALID set: {word:#x}");
+        word & 0xffff
+    }
+
+    #[test]
+    fn rt700_has_two_triggers_no_cscale_and_a_16_bit_mode() {
+        let mut adc = rt700();
+        assert_eq!(adc.read_u32(0x04).unwrap() & 0xff, 2, "PARAM.TRIG_NUM");
+        assert!(adc.write_u32(TCTRL0 + 8, 1 << 24).is_err(), "TCTRL2");
+        assert!(adc.write_u32(SWTRIG, 1 << 2).is_err(), "SWT2");
+        // No CSCALE: CMDL 0 converts the unscaled input (the RT500 reads
+        // 960 here).
+        assert_eq!(rt700_convert(&mut adc, 0), 2048 << 3, "12-bit D[14:3]");
+        assert_eq!(rt700_convert(&mut adc, CMDL_MODE), 32768, "16-bit D[15:0]");
+        assert_eq!(
+            rt700_convert(&mut adc, CMDL_MODE | CMDL_ABSEL),
+            0xffff,
+            "CTYPE 1 is CH0B; full scale clamps"
+        );
+        assert_eq!(adc.read_u32(CMDL1).unwrap(), CMDL_MODE | CMDL_ABSEL);
+        adc.write_u32(TCTRL0, TCTRL_FIFO_SEL_B | (1 << 24)).unwrap();
+        assert_eq!(adc.read_u32(TCTRL0).unwrap(), TCTRL_FIFO_SEL_B | (1 << 24));
+        for (offset, value) in [(CMDL1, CMDL_DIFF), (CMDL1, CMDL_ALTBEN), (CFG2, CFG2_JLEFT)] {
+            assert!(
+                adc.write_u32(offset, value).is_err(),
+                "{offset:#x} = {value:#x}"
+            );
+        }
+    }
+
+    /// The SDK `LPADC_DoOffsetCalibration` and `LPADC_PrepareAutoCalibration`
+    /// + `LPADC_FinishAutoCalibration` (CALOFSMODE path) handshake.
+    #[test]
+    fn rt700_calibration_handshake_completes() {
+        let mut adc = rt700();
+        assert_eq!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0);
+        assert_eq!(adc.read_u32(GCC0).unwrap(), 0, "GCC0 not ready");
+        let ctrl = CTRL_ADCEN | CTRL_DOZEN | (7 << 16);
+        adc.write_u32(CTRL, ctrl | CTRL_CALOFS).unwrap();
+        assert_ne!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0, "offset");
+        adc.write_u32(CTRL, ctrl | CTRL_CAL_REQ).unwrap();
+        assert_eq!(adc.read_u32(CTRL).unwrap(), ctrl, "requests read back 0");
+        for gcc in [GCC0, GCC0 + 4] {
+            assert_eq!(adc.read_u32(gcc).unwrap(), GCC_RDY, "{gcc:#x}");
+        }
+        adc.write_u32(GCR0, GCC_RDY).unwrap();
+        adc.write_u32(GCR0 + 4, GCC_RDY | 0x1234).unwrap();
+        assert_eq!(adc.read_u32(GCR0 + 4).unwrap(), GCC_RDY | 0x1234);
+        assert_ne!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0);
+        adc.write_u32(OFSTRIM12, 10).unwrap();
+        adc.write_u32(CAL_GAR0 + 4 * 32, 5).unwrap();
+        assert_eq!(adc.read_u32(OFSTRIM12).unwrap(), 10);
+        assert_eq!(adc.read_u32(CAL_GAR0 + 4 * 32).unwrap(), 5);
+        adc.write_u32(CTRL, CTRL_RST).unwrap();
+        assert_eq!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0, "RST");
+        assert_eq!(adc.read_u32(GCC0).unwrap(), 0, "RST");
     }
 }
