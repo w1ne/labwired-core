@@ -9,8 +9,9 @@
 //! | --------------------- | -------------------------- | ------------------- |
 //! | `mimxrt1062-teensy41` | `mimxrt1062-teensy41.yaml` | stock Teensyduino   |
 //! | `teensy-41`           | `imxrt1064.yaml`           | DTCM-linked smoke   |
-//! The same NTC, Shockley diode
-//! and divider decks proven on the SAMD, STM32, nRF52, AVR, RA and RP2040
+//!
+//! The same NTC, Shockley diode and divider decks proven on the SAMD, STM32,
+//! nRF52, AVR, RA and RP2040
 //! boards name only `board.analog.<pad>_volts`; each descriptor's
 //! `analog_pins:` map selects ADC1/IN7 (GPIO_AD_B1_02, header A0), ADC1/IN9
 //! (GPIO_AD_B1_04, A16) and ADC2/IN3 (GPIO_AD_B1_14, A12, an ADC2-only pad).
@@ -183,8 +184,10 @@ fn wait_coco(machine: &mut Machine<CortexM>, base: u64, what: &str) {
     panic!("{what}: HS.COCO0 never set");
 }
 
-/// Teensyduino `analog_init()` for one converter: CFG, then the
-/// auto-calibration (GS.CALF w1c, GC.CAL, wait for CAL to clear).
+/// Bring one converter up: CFG with the Teensyduino `analog_init()` mode
+/// fields, then the auto-calibration as the NXP SDK `ADC_DoAutoCalibration`
+/// runs it (GS.CALF w1c, GC.CAL, wait for CAL to clear). Teensyduino also
+/// sets CFG.ADHSC, GC.AVGE and the CCGR1 gates; those are not written here.
 pub(super) fn init_adc(machine: &mut Machine<CortexM>, base: u64, cfg: u32) {
     let bus = &mut machine.bus;
     bus.write_u32(base + ADC_CFG, cfg).expect("write CFG");
@@ -235,7 +238,7 @@ fn bench(board: &Profile) -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
         root(chip_file).canonicalize().expect("resolve the chip"),
         "{system} runs on {chip_file}"
     );
-    let chip = ChipDescriptor::from_file(&chip_path).expect("load the MIMXRT1062 descriptor");
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load the chip descriptor");
 
     let machine = board_machine(&chip, &profile, spin_pc, stack_top);
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
@@ -256,8 +259,8 @@ fn teensy41_analog_pins_cover_exactly_the_analog_header() {
     let maps: Vec<BTreeMap<String, (String, u8)>> = PROFILES
         .iter()
         .map(|board| {
-            let chip = ChipDescriptor::from_file(root(board.chip))
-                .expect("load the MIMXRT1062 descriptor");
+            let chip =
+                ChipDescriptor::from_file(root(board.chip)).expect("load the chip descriptor");
             let mapped: BTreeSet<&str> = chip.analog_pins.keys().map(String::as_str).collect();
             assert_eq!(
                 mapped, header,
