@@ -77,6 +77,11 @@ use super::netlist::{
 /// Larger circuits belong on the ngspice adapter.
 pub const MAX_UNKNOWNS: usize = 128;
 
+/// A conductance into one node above this, siemens, is no part's: 1 fΩ. Only a
+/// junction driven by an ideal source with no series resistance gets there,
+/// and its `exp` conductance then costs the matrix its pivot.
+const RUNAWAY_SIEMENS: f64 = 1e15;
+
 /// Integration rule for the reactive companion models.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Integration {
@@ -2008,6 +2013,14 @@ impl Solver {
     /// across hosts to buy nothing at this size.
     fn factorize(&mut self) -> Result<(), AnalogError> {
         let dim = self.dim();
+        // The largest conductance into one node, read before elimination
+        // reorders the rows, so a lost pivot can name its likely cause.
+        let (runaway_node, runaway_siemens) = (0..self.nodes)
+            .map(|node| (node, self.matrix[node * dim + node].abs()))
+            .fold(
+                (0, 0.0),
+                |worst, next| if next.1 > worst.1 { next } else { worst },
+            );
         let matrix = &mut self.matrix;
         self.factors.fill(0.0);
 
@@ -2022,6 +2035,15 @@ impl Solver {
                 }
             }
             if pivot_magnitude < 1e-30 {
+                // A runaway junction conductance `g` leaves a pivot of about
+                // `1/g` on the source branch that holds the node: the matrix
+                // is not singular, the circuit has no finite operating point.
+                if runaway_siemens > RUNAWAY_SIEMENS {
+                    return Err(AnalogError::RunawayConductance {
+                        node: self.circuit.node_name(runaway_node).to_string(),
+                        siemens: runaway_siemens,
+                    });
+                }
                 return Err(AnalogError::Singular { row: column });
             }
             self.pivots[column] = pivot_row;

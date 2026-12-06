@@ -5527,17 +5527,47 @@ mod analog {
     /// An ideal voltage source connected straight across a junction with no
     /// series resistance is not a hard circuit, it is an impossible one: the
     /// junction conductance runs away and the matrix loses its pivot. That has
-    /// to be the named `Singular` error rather than a runaway current the trace
-    /// shows as a plausible number.
+    /// to be a named error rather than a runaway current the trace shows as a
+    /// plausible number, and the error must name the junction's node, not send
+    /// the user looking for a floating node the circuit does not have.
     #[test]
-    fn an_ideal_source_straight_across_a_junction_is_reported_as_singular() {
+    fn an_ideal_source_straight_across_a_junction_is_reported_as_runaway() {
         let circuit = parse_netlist("V1 in 0 dc 5\nQ1 in in 0 NPN\n").expect("parses");
         let error = Solver::new(circuit, Integration::BackwardEuler)
             .expect_err("a source hard across a junction has no solution");
-        assert!(
-            matches!(error, AnalogError::Singular { .. }),
-            "expected a Singular error, got {error}"
-        );
+        match &error {
+            AnalogError::RunawayConductance { node, siemens } => {
+                assert_eq!(node, "in");
+                assert!(*siemens > 1e30, "{siemens} S");
+            }
+            other => panic!("expected RunawayConductance, got {other}"),
+        }
+        let message = error.to_string();
+        assert!(message.contains("node `in`"), "{message}");
+        assert!(!message.contains("floating"), "{message}");
+    }
+
+    /// The same overdrive through a JFET gate, from an example deck: up to
+    /// 2 V the gate junction still solves; at 2.6 V its conductance (~2e31 S)
+    /// takes the pivot, and the error names the gate.
+    #[test]
+    fn an_overdriven_jfet_gate_is_reported_as_runaway_at_the_gate() {
+        let netlist = "Vdd supply 0 dc 3.3\n\
+                       Rload supply drain 1k\n\
+                       Vgate gate 0 dc 0\n\
+                       J1 drain gate 0 NJF_TEST\n\
+                       .model NJF_TEST NJF(VTO=-2 BETA=500u LAMBDA=0.025 B=0.8 PB=1 IS=1e-14)\n";
+        let solve = |volts: f64| {
+            let mut solver = build(netlist);
+            let index = solver.voltage_source_index("Vgate").expect("Vgate");
+            solver.set_voltage_source(index, volts);
+            solver.solve_operating_point()
+        };
+        solve(2.0).expect("a 2 V gate still has an operating point");
+        match solve(2.6).expect_err("a 2.6 V ideal gate drive has none") {
+            AnalogError::RunawayConductance { node, .. } => assert_eq!(node, "gate"),
+            other => panic!("expected RunawayConductance, got {other}"),
+        }
     }
 
     /// Failure to converge is a coded error that names the step, not a `NaN`
