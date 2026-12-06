@@ -106,9 +106,24 @@ def _upsert_pr_comment(body: str, marker: str) -> None:
         print(f"Posted LabWired PR comment on #{pr_num} (HTTP {code})")
 
 
+def _format_value(value: object) -> str:
+    """Render an assertion's parameters the way they are written in a test script."""
+    if not isinstance(value, dict):
+        return str(value)
+    fields = []
+    for key, field in value.items():
+        if field is None:
+            continue
+        is_register_field = any(word in key for word in ("address", "mask", "value"))
+        if is_register_field and isinstance(field, int) and not isinstance(field, bool):
+            field = f"0x{field:08X}"
+        fields.append(f"{key}={field}")
+    return " ".join(fields)
+
+
 def _format_assertion(item: dict) -> str:
     if isinstance(item.get("assertion"), dict) and item["assertion"]:
-        parts = [f"`{k}` = `{v}`" for k, v in item["assertion"].items()]
+        parts = [f"`{k}` = `{_format_value(v)}`" for k, v in item["assertion"].items()]
         base = ", ".join(parts)
     else:
         base = str(item.get("name") or item.get("type") or item.get("kind") or "assertion")
