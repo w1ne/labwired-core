@@ -51,8 +51,16 @@
 //! 27) and the reserved inputs. The SIM clock gate is not modelled: the
 //! converter runs with SIM_SCGC6 clear. Input voltages are set by the host;
 //! no settling, noise or source impedance is modelled.
+//!
+//! Scheduling: with the `event-scheduler` feature and a bus [`CycleClock`]
+//! attached, the model leaves the per-cycle walk. The store that starts a
+//! job arms one event at the cycle the walk's countdown would reach zero;
+//! `on_event` completes the job there and, while `COCO & AIEN` holds,
+//! re-pends the line every cycle, as the walk's `tick_elapsed` does. Without
+//! a clock (feature off, a hand-built bus, `force_legacy_walk`) the job
+//! counts down in `tick_elapsed`.
 
-use crate::{Peripheral, PeripheralTickResult, SimResult, SimulationError};
+use crate::{CycleClock, Peripheral, PeripheralTickResult, SimResult, SimulationError};
 use std::any::Any;
 use std::cell::Cell;
 
@@ -123,6 +131,14 @@ pub struct KinetisAdc16 {
     remaining: u64,
     /// First refused store, kept for the snapshot.
     refusal: Option<String>,
+    /// Bus clock; `Some` (with `event-scheduler`) puts the model on the
+    /// scheduler.
+    clock: Option<CycleClock>,
+    /// Event token of the current job; bumped on every job start, abort and
+    /// reset so a superseded event does nothing.
+    generation: u32,
+    /// `(delay, token)` the bus drains after a store.
+    pending_events: Vec<(u64, u32)>,
 }
 
 impl KinetisAdc16 {
@@ -143,6 +159,9 @@ impl KinetisAdc16 {
             job: Job::Idle,
             remaining: 0,
             refusal: None,
+            clock: None,
+            generation: 0,
+            pending_events: Vec::new(),
         }
     }
     fn refuse<T>(what: &str) -> SimResult<T> {
@@ -156,7 +175,25 @@ impl KinetisAdc16 {
         let mut fresh = Self::new(self.vref_mv, self.cpu_hz);
         fresh.inputs_mv = self.inputs_mv;
         fresh.refusal = self.refusal.take();
+        fresh.clock = self.clock.take();
+        fresh.generation = self.generation;
         *self = fresh;
+        self.arm();
+    }
+    fn scheduler_mode(&self) -> bool {
+        cfg!(feature = "event-scheduler") && self.clock.is_some()
+    }
+    /// Supersede any armed event and, in scheduler mode, arm the completion
+    /// of the running job. The walk completes a job on the `remaining`-th
+    /// tick after the start store; the bus adds one cycle to a store's
+    /// delay, so the event fires on that same cycle.
+    fn arm(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.pending_events.clear();
+        if self.scheduler_mode() && self.job != Job::Idle {
+            self.pending_events
+                .push((self.remaining.saturating_sub(1), self.generation));
+        }
     }
     fn resolution_bits(&self) -> u32 {
         match (self.cfg1 >> 2) & 3 {
@@ -288,6 +325,7 @@ impl KinetisAdc16 {
                     }
                     None => Job::Idle,
                 };
+                self.arm();
             }
             0x04 => {
                 if value & SC1_DIFF != 0 {
@@ -334,6 +372,7 @@ impl KinetisAdc16 {
                     self.set_coco(0, false);
                     self.remaining = self.job_cycles(32);
                     self.job = Job::Calibrate;
+                    self.arm();
                 }
             }
             CAL_RESERVED => {}
@@ -393,12 +432,20 @@ impl Peripheral for KinetisAdc16 {
         true
     }
     fn legacy_tick_active(&self) -> bool {
-        self.job != Job::Idle || self.line()
+        !self.scheduler_mode() && (self.job != Job::Idle || self.line())
     }
     fn irq_line_level(&self) -> Option<bool> {
         Some(self.line())
     }
     fn tick_elapsed(&mut self, cycles: u64) -> PeripheralTickResult {
+        // The event chain owns the job in scheduler mode; a stray walk call
+        // must not complete it a second time.
+        if self.scheduler_mode() {
+            return PeripheralTickResult::default();
+        }
+        self.tick_elapsed_forced(cycles)
+    }
+    fn tick_elapsed_forced(&mut self, cycles: u64) -> PeripheralTickResult {
         if self.job != Job::Idle {
             if cycles >= self.remaining {
                 self.complete();
@@ -407,6 +454,49 @@ impl Peripheral for KinetisAdc16 {
             }
         }
         PeripheralTickResult::with_irq(self.line())
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        !self.scheduler_mode()
+    }
+    fn uses_scheduler(&self) -> bool {
+        self.scheduler_mode()
+    }
+    fn attach_cycle_clock(&mut self, clock: CycleClock) {
+        self.clock = Some(clock);
+    }
+    fn force_legacy_walk(&mut self) -> bool {
+        self.clock = None;
+        // A job already armed on the scheduler keeps its walk countdown.
+        self.generation = self.generation.wrapping_add(1);
+        self.pending_events.clear();
+        true
+    }
+    fn take_scheduled_events(&mut self) -> Vec<(u64, u32)> {
+        std::mem::take(&mut self.pending_events)
+    }
+    fn on_event(
+        &mut self,
+        event_token: u32,
+        _sched: &mut crate::sched::EventScheduler,
+        _bus: &mut dyn crate::Bus,
+    ) -> crate::sched::EventResult {
+        if !self.scheduler_mode() || event_token != self.generation {
+            return crate::sched::EventResult::default();
+        }
+        // The first event of a generation is the job's completion cycle.
+        // Every job start or abort bumps the generation, and each of them
+        // also clears SC1A.COCO, so the line can only rise here.
+        if self.job != Job::Idle {
+            self.complete();
+        }
+        // Re-pend while the level holds, as the walk does on every tick; an
+        // RA read or a SC1A store drops it and ends the chain.
+        let line = self.line();
+        crate::sched::EventResult {
+            raise_own_irq: line,
+            reschedule_delay: line.then_some(1),
+            ..Default::default()
+        }
     }
     fn set_adc_channel_input(&mut self, channel: u8, millivolts: u16) -> bool {
         match self.inputs_mv.get_mut(usize::from(channel)) {
@@ -618,5 +708,170 @@ mod tests {
         adc.write_u32(SC1A, 5).unwrap();
         adc.tick_elapsed(1_000);
         assert_eq!(adc.read_u32(RA).unwrap(), 2048, "input kept across reset");
+    }
+
+    #[test]
+    fn without_a_clock_the_model_stays_on_the_walk() {
+        let mut adc = adc();
+        assert!(!adc.uses_scheduler());
+        assert!(adc.needs_legacy_walk());
+        adc.write_u32(SC1A, 5).unwrap();
+        assert!(adc.take_scheduled_events().is_empty());
+        assert!(adc.legacy_tick_active());
+    }
+
+    /// Drives a scheduler-mode ADC the way `Machine` and `SystemBus` do at
+    /// tick interval 1: a store at cycle `c` runs with the bus at `c - 1`,
+    /// its events land at `c - 1 + 1 + delay`, and a rescheduled event lands
+    /// at `c + delay`. Records the cycles the own line is pended.
+    #[cfg(feature = "event-scheduler")]
+    struct SchedHarness {
+        adc: KinetisAdc16,
+        bus: crate::bus::SystemBus,
+        events: Vec<(u64, u32)>,
+        pends: Vec<u64>,
+    }
+
+    #[cfg(feature = "event-scheduler")]
+    impl SchedHarness {
+        fn new() -> Self {
+            let mut adc = adc();
+            adc.attach_cycle_clock(CycleClock::default());
+            assert!(adc.uses_scheduler());
+            assert!(!adc.needs_legacy_walk(), "ADC0 must not force the walk");
+            Self {
+                adc,
+                bus: crate::bus::SystemBus::new(),
+                events: Vec::new(),
+                pends: Vec::new(),
+            }
+        }
+        fn write(&mut self, cycle: u64, offset: u64, value: u32) {
+            self.adc.sync_to(cycle - 1);
+            self.adc.write_u32(offset, value).unwrap();
+            for (delay, token) in self.adc.take_scheduled_events() {
+                self.events.push((cycle + delay, token));
+            }
+        }
+        fn step(&mut self, cycle: u64) {
+            let due: Vec<(u64, u32)> = self
+                .events
+                .iter()
+                .copied()
+                .filter(|(d, _)| *d <= cycle)
+                .collect();
+            self.events.retain(|(d, _)| *d > cycle);
+            let mut sched = crate::sched::EventScheduler::new();
+            sched.advance_to(cycle);
+            for (_, token) in due {
+                let res = self.adc.on_event(token, &mut sched, &mut self.bus);
+                if res.raise_own_irq {
+                    self.pends.push(cycle);
+                }
+                if let Some(delay) = res.reschedule_delay {
+                    self.events.push((cycle + delay, token));
+                }
+            }
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    #[cfg(feature = "event-scheduler")]
+    enum Op {
+        Write(u64, u32),
+        Read(u64),
+    }
+
+    /// Replays one script on the walk and on the event chain; the register
+    /// state, every read value and every pend cycle must agree. Returns the
+    /// pend cycles.
+    #[cfg(feature = "event-scheduler")]
+    fn walk_vs_scheduler(script: &[(u64, Op)], cycles: u64) -> Vec<u64> {
+        let mut walk = adc();
+        let mut sched = SchedHarness::new();
+        let mut walk_pends = Vec::new();
+        for c in 1..=cycles {
+            for &(at, op) in script.iter().filter(|(at, _)| *at == c) {
+                match op {
+                    Op::Write(offset, value) => {
+                        walk.write_u32(offset, value).unwrap();
+                        sched.write(at, offset, value);
+                    }
+                    Op::Read(offset) => assert_eq!(
+                        walk.read_u32(offset).unwrap(),
+                        sched.adc.read_u32(offset).unwrap(),
+                        "read {offset:#x} at cycle {c}"
+                    ),
+                }
+            }
+            if walk.tick_elapsed(1).irq {
+                walk_pends.push(c);
+            }
+            sched.step(c);
+            assert_eq!(walk.snapshot(), sched.adc.snapshot(), "state at cycle {c}");
+        }
+        assert_eq!(walk_pends, sched.pends, "pend cycles");
+        walk_pends
+    }
+
+    #[test]
+    #[cfg(feature = "event-scheduler")]
+    fn scheduler_completes_on_the_walk_cycle() {
+        // 12-bit, bus clock: 23 CPU cycles. A store at cycle 10 completes on
+        // the 23rd tick after it, cycle 32, and AIEN pends the line there
+        // until the RA read at cycle 40.
+        let pends = walk_vs_scheduler(
+            &[
+                (5, Op::Write(CFG1, 1 << 2)),
+                (10, Op::Write(SC1A, SC1_AIEN | 5)),
+                (40, Op::Read(RA)),
+            ],
+            60,
+        );
+        assert_eq!(pends, (32..40).collect::<Vec<_>>());
+    }
+
+    #[test]
+    #[cfg(feature = "event-scheduler")]
+    fn scheduler_matches_the_walk_for_aborts_calibration_and_adack() {
+        walk_vs_scheduler(
+            &[
+                // A conversion aborted mid-way by a new start, then by ADCH 31.
+                (1, Op::Write(SC1A, SC1_AIEN | 5)),
+                (12, Op::Write(SC1A, SC1_AIEN | ADCH_VREFSH)),
+                (20, Op::Write(SC1A, ADCH_DISABLED)),
+                // Calibration: 3 + 32 * 17 cycles at reset settings.
+                (30, Op::Write(SC1A, SC1_AIEN | ADCH_DISABLED)),
+                (31, Op::Write(SC3, SC3_CAL)),
+                (700, Op::Read(SC3)),
+                (701, Op::Read(RA)),
+                // Calibration aborted by a SC1A store.
+                (710, Op::Write(SC3, SC3_CAL)),
+                (800, Op::Write(SC1A, 5)),
+                (900, Op::Read(SC3)),
+                // ADACK, 4 samples, long sample: 1505 cycles, polled.
+                (910, Op::Write(CFG1, CFG1_ADLSMP | (1 << 2) | 3)),
+                (911, Op::Write(SC3, SC3_CALF | 0x4)),
+                (912, Op::Write(SC1A, SC1_AIEN | 5)),
+                (2500, Op::Read(RA)),
+                // A conversion still running when the run ends.
+                (2510, Op::Write(SC1A, SC1_AIEN | 5)),
+            ],
+            2600,
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "event-scheduler")]
+    fn a_reset_supersedes_the_armed_event() {
+        let mut h = SchedHarness::new();
+        h.write(1, SC1A, SC1_AIEN | 5);
+        h.adc.on_system_reset();
+        assert!(h.adc.uses_scheduler(), "the clock survives reset");
+        for c in 1..=100 {
+            h.step(c);
+        }
+        assert!(h.pends.is_empty());
+        assert!(!coco(&h.adc));
     }
 }
