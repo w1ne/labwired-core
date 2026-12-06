@@ -34,8 +34,10 @@
 //! "Alternate functionality overview" rows ADC0_CHn (EFM32GG, EFM32LG,
 //! EFM32WG, EFM32G210/222/232/842/890, EFM32ZG222, EFM32HG and EZR32HG320
 //! data sheets), so a map with a missing, extra or swapped pad fails here.
-//! The G, ZG and HG families differ from GG in ADC0_IRQn (6, 4, 4), so each
-//! descriptor also proves its `family:` and `irq:` agree with the builder.
+//! The G, ZG and HG families differ from GG in ADC0_IRQn (6, 4, 4): each
+//! [`Board`] also states the family and the device header's ADC0_IRQn, and
+//! the descriptor's `adc0` must match both (the builder only checks that the
+//! two agree with each other).
 //!
 //! No firmware runs: the test writes ADC0_SINGLECTRL and ADC0_CMD and reads
 //! ADC0_STATUS and ADC0_SINGLEDATA through the production `Machine` bus.
@@ -53,6 +55,9 @@ use std::path::Path;
 
 struct Board {
     system: &'static str,
+    /// The `efm32s0_adc` family and the device header's ADC0_IRQn.
+    family: Option<&'static str>,
+    irq: u32,
     /// The data sheet's ADC0_CHn pads on this package.
     pads: &'static [(&'static str, u8)],
     /// The NTC probe: the lowest ADC0 pad.
@@ -73,18 +78,28 @@ const PD0_7: &[(&str, u8)] = &[
 ];
 const PD4_7: &[(&str, u8)] = &[("PD4", 4), ("PD5", 5), ("PD6", 6), ("PD7", 7)];
 
-const fn full(system: &'static str) -> Board {
+/// GG, LG and WG descriptors keep the default family (`gg`, IRQ 7).
+const GG: (Option<&str>, u32) = (None, 7);
+const G: (Option<&str>, u32) = (Some("g"), 6);
+const ZG: (Option<&str>, u32) = (Some("zg"), 4);
+const HG: (Option<&str>, u32) = (Some("hg"), 4);
+
+const fn full(system: &'static str, (family, irq): (Option<&'static str>, u32)) -> Board {
     Board {
         system,
+        family,
+        irq,
         pads: PD0_7,
         ntc: ("PD0", 0),
         idle_input: 1,
     }
 }
 
-const fn upper_half(system: &'static str) -> Board {
+const fn upper_half(system: &'static str, (family, irq): (Option<&'static str>, u32)) -> Board {
     Board {
         system,
+        family,
+        irq,
         pads: PD4_7,
         ntc: ("PD4", 4),
         idle_input: 6,
@@ -92,29 +107,33 @@ const fn upper_half(system: &'static str) -> Board {
 }
 
 const BOARDS: [Board; 17] = [
-    full("configs/systems/onboarding/efm32gg942.yaml"),
-    full("configs/systems/onboarding/efm32gg995.yaml"),
-    full("configs/systems/onboarding/stk3700.yaml"),
-    full("configs/systems/onboarding/efm32lg942.yaml"),
-    full("configs/systems/onboarding/efm32lg995.yaml"),
-    full("configs/systems/onboarding/stk3600.yaml"),
-    full("configs/systems/onboarding/efm32wg995.yaml"),
-    full("configs/systems/onboarding/stk3800.yaml"),
-    full("configs/systems/onboarding/efm32g232.yaml"),
-    full("configs/systems/onboarding/efm32g842.yaml"),
-    full("configs/systems/onboarding/efm32g890.yaml"),
-    upper_half("configs/systems/onboarding/efm32g210.yaml"),
-    upper_half("configs/systems/onboarding/efm32g222.yaml"),
-    upper_half("configs/systems/onboarding/efm32zg222.yaml"),
-    upper_half("configs/systems/onboarding/stk3200.yaml"),
+    full("configs/systems/onboarding/efm32gg942.yaml", GG),
+    full("configs/systems/onboarding/efm32gg995.yaml", GG),
+    full("configs/systems/onboarding/stk3700.yaml", GG),
+    full("configs/systems/onboarding/efm32lg942.yaml", GG),
+    full("configs/systems/onboarding/efm32lg995.yaml", GG),
+    full("configs/systems/onboarding/stk3600.yaml", GG),
+    full("configs/systems/onboarding/efm32wg995.yaml", GG),
+    full("configs/systems/onboarding/stk3800.yaml", GG),
+    full("configs/systems/onboarding/efm32g232.yaml", G),
+    full("configs/systems/onboarding/efm32g842.yaml", G),
+    full("configs/systems/onboarding/efm32g890.yaml", G),
+    upper_half("configs/systems/onboarding/efm32g210.yaml", G),
+    upper_half("configs/systems/onboarding/efm32g222.yaml", G),
+    upper_half("configs/systems/onboarding/efm32zg222.yaml", ZG),
+    upper_half("configs/systems/onboarding/stk3200.yaml", ZG),
     Board {
         system: "configs/systems/onboarding/efm32hg350.yaml",
+        family: HG.0,
+        irq: HG.1,
         pads: &[("PD5", 5), ("PD6", 6), ("PD7", 7), ("PE12", 0), ("PE13", 1)],
         ntc: ("PE12", 0),
         idle_input: 1,
     },
     Board {
         system: "configs/systems/onboarding/ezr32hg320.yaml",
+        family: HG.0,
+        irq: HG.1,
         pads: &[
             ("PD4", 4),
             ("PD5", 5),
@@ -239,6 +258,20 @@ fn efm32s0_analog_pins_are_the_adc0_pads() {
         assert_eq!(
             mapped, expected,
             "{system}: analog_pins is the data-sheet ADC0 map"
+        );
+
+        let adc0 = chip
+            .peripherals
+            .iter()
+            .find(|p| p.id == "adc0")
+            .expect("the descriptor declares adc0");
+        assert_eq!(adc0.r#type, "efm32s0_adc", "{system}");
+        assert_eq!(adc0.base_address, ADC0_BASE, "{system}: ADC0_BASE");
+        assert_eq!(adc0.irq, Some(board.irq), "{system}: ADC0_IRQn");
+        assert_eq!(
+            adc0.config.get("family").and_then(|v| v.as_str()),
+            board.family,
+            "{system}: efm32s0_adc family"
         );
     }
 }

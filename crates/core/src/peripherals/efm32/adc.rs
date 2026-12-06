@@ -120,7 +120,8 @@ const BIASPROG: u64 = 0x3c;
 
 const CTRL_RESET: u32 = 0x001f_0000;
 const CAL_RESET: u32 = 0x3f00_3f00;
-const BIASPROG_MASK: u32 = 0x0000_0f7f;
+/// `_ADC_BIASPROG_MASK` (the same on every Series-0 family header).
+const BIASPROG_MASK: u32 = 0x0000_0f4f;
 const BIASPROG_RESET: u32 = 0x0000_0747;
 
 const CMD_SINGLESTART: u32 = 1;
@@ -580,8 +581,8 @@ mod tests {
             assert_eq!(adc.read_u32(SINGLECTRL).unwrap(), singlectrl, "{family:?}");
             adc.write_u32(SCANCTRL, 0xffff_ffff).unwrap();
             assert_eq!(adc.read_u32(SCANCTRL).unwrap(), scanctrl, "{family:?}");
-            adc.on_system_reset();
-            assert_eq!(adc.read_u32(CTRL).unwrap(), CTRL_RESET, "{family:?}");
+            adc.write_u32(BIASPROG, 0xffff_ffff).unwrap();
+            assert_eq!(adc.read_u32(BIASPROG).unwrap(), 0x0f4f, "{family:?}");
         }
         assert_eq!(Efm32s0AdcFamily::from_name("g"), Some(Efm32s0AdcFamily::G));
         assert_eq!(Efm32s0AdcFamily::from_name("tg"), None);
