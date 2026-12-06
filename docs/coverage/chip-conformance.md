@@ -126,7 +126,7 @@ This page covers the public models. For every chip we model — public and priva
 | atsamd51-pybadge | **L0** | ✓ | 28 | — | — | — |
 | mspm0g3507 | **L0** | ✓ | 1 | — | — | — |
 | ra4m1 | **L1** | ✓ | 34 | — | — | firmware_survival::test_ra4m1_uno_r4_smoke_survival |
-| imxrt1064 | **L1** | ✓ | 6 | — | — | firmware_survival::test_imxrt1064_teensy41_smoke_survival |
+| imxrt1064 | **L1** | ✓ | 8 | — | — | firmware_survival::test_imxrt1064_teensy41_smoke_survival |
 | stm32f746 | **L1** | ✓ | 20 | — | — | firmware_survival::test_stm32f746_discovery_smoke_survival |
 | stm32g071 | **L1** | ✓ | 41 | — | — | firmware_survival::test_nucleo_g071rb_smoke_survival |
 | dspic33fj32mc204 | **L1** | ✓ | 3 | — | — | pic24_m0_smoke::pic24_fixture_boots_and_writes_h_to_uart |

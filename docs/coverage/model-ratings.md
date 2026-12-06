@@ -127,7 +127,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | atsamd51-pybadge | open | L0 | 28 | 904.6 | 1.5 | ≥1× (CI) | — |
 | mspm0g3507 | open | L0 | 1 | — | — | ≥1× (CI) | — |
 | ra4m1 | open | L1 | 34 | 895.0 | 1.4 | ≥1× (CI) | — |
-| imxrt1064 | open | L1 | 6 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/imxrt1064.md) |
+| imxrt1064 | open | L1 | 8 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/imxrt1064.md) |
 | stm32f746 | open | L1 | 20 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/stm32f746.md) |
 | stm32g071 | open | L1 | 41 | 835.5 | 1.6 | ≥1× (CI) | — |
 | dspic33fj32mc204 | open | L1 | 3 | — | — | ≥1× (CI) | — |
