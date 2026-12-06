@@ -5,6 +5,12 @@
 //! Converter"; register map from Gecko SDK gsdk_4.5 `efm32gg_adc.h`,
 //! ADC_TypeDef, the same words on EFM32LG/WG), single-conversion slice.
 //!
+//! The Gecko (G), Tiny Gecko (TG), Zero Gecko (ZG), Happy Gecko (HG) and
+//! EZR32HG ADC0 has the same register map, field positions and INPUTSEL,
+//! REF, RES and AT encodings (Gecko SDK `efm32g_adc.h`, `efm32tg_adc.h`,
+//! `efm32zg_adc.h`, `efm32hg_adc.h`, `ezr32hg_adc.h`). Only ADC0_IRQn and
+//! the writable bits differ: see [`Efm32s0AdcFamily`].
+//!
 //! CMD.SINGLESTART converts the SINGLECTRL.INPUTSEL input once. The result
 //! lands in SINGLEDATA (and SINGLEDATAP), sets STATUS.SINGLEDV and IF.SINGLE;
 //! a result that replaces an unread one also sets IF.SINGLEOF. Reading
@@ -36,8 +42,62 @@ use crate::{Peripheral, PeripheralTickResult, SimResult, SimulationError};
 use std::any::Any;
 use std::cell::Cell;
 
-/// ADC0_IRQn on EFM32GG/LG/WG (Gecko SDK `efm32gg990f1024.h`).
-pub const EFM32S0_ADC0_IRQ: u32 = 7;
+/// The per-family ADC0 differences: the IRQ number and the writable bits
+/// of CTRL, SINGLECTRL and SCANCTRL (`_ADC_*_MASK`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Efm32s0AdcFamily {
+    pub irq: u32,
+    ctrl_mask: u32,
+    singlectrl_mask: u32,
+    scanctrl_mask: u32,
+}
+
+impl Efm32s0AdcFamily {
+    /// EFM32GG/LG/WG: ADC0_IRQn 7 (`efm32gg990f1024.h`). CTRL keeps the
+    /// 7-bit EFM32LG TIMEBASE field (GG uses 5 bits); 4-bit PRSSEL.
+    pub const GG: Self = Self {
+        irq: 7,
+        ctrl_mask: 0x0f7f_7f3b,
+        singlectrl_mask: 0xf1f7_0f37,
+        scanctrl_mask: 0xf1f7_ff37,
+    };
+    /// EFM32G and EFM32TG: ADC0_IRQn 6 (`efm32g890f128.h`,
+    /// `efm32tg840f32.h`); 5-bit TIMEBASE, 3-bit PRSSEL.
+    pub const G: Self = Self {
+        irq: 6,
+        ctrl_mask: 0x0f1f_7f3b,
+        singlectrl_mask: 0x71f7_0f37,
+        scanctrl_mask: 0x71f7_ff37,
+    };
+    /// EFM32ZG: ADC0_IRQn 4 (`efm32zg222f32.h`); CTRL.CHCONIDLE (bit 28)
+    /// and a 7-bit TIMEBASE, 2-bit PRSSEL.
+    pub const ZG: Self = Self {
+        irq: 4,
+        ctrl_mask: 0x1f7f_7f3b,
+        singlectrl_mask: 0x31f7_0f37,
+        scanctrl_mask: 0x31f7_ff37,
+    };
+    /// EFM32HG and EZR32HG: ADC0_IRQn 4 (`efm32hg350f64.h`,
+    /// `ezr32hg320f64r55.h`); as ZG with a 3-bit PRSSEL.
+    pub const HG: Self = Self {
+        irq: 4,
+        ctrl_mask: 0x1f7f_7f3b,
+        singlectrl_mask: 0x71f7_0f37,
+        scanctrl_mask: 0x71f7_ff37,
+    };
+
+    /// The `family:` config value: `gg` (also LG, WG), `g` (also TG), `zg`
+    /// or `hg` (also EZR32HG).
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "gg" => Some(Self::GG),
+            "g" => Some(Self::G),
+            "zg" => Some(Self::ZG),
+            "hg" => Some(Self::HG),
+            _ => None,
+        }
+    }
+}
 
 /// CH0..CH7 are pads.
 const INPUTS: usize = 8;
@@ -58,11 +118,7 @@ const SCANDATAP: u64 = 0x30;
 const CAL: u64 = 0x34;
 const BIASPROG: u64 = 0x3c;
 
-/// `_ADC_CTRL_MASK` with the 7-bit EFM32LG TIMEBASE field (GG uses 5 bits).
-const CTRL_MASK: u32 = 0x0f7f_7f3b;
 const CTRL_RESET: u32 = 0x001f_0000;
-const SINGLECTRL_MASK: u32 = 0xf1f7_0f37;
-const SCANCTRL_MASK: u32 = 0xf1f7_ff37;
 const CAL_RESET: u32 = 0x3f00_3f00;
 const BIASPROG_MASK: u32 = 0x0000_0f7f;
 const BIASPROG_RESET: u32 = 0x0000_0747;
@@ -91,6 +147,7 @@ const INPUT_VREFDIV2: u32 = 12;
 
 #[derive(Debug)]
 pub struct Efm32s0Adc {
+    family: Efm32s0AdcFamily,
     vdd_mv: u32,
     ctrl: u32,
     singlectrl: u32,
@@ -110,8 +167,9 @@ pub struct Efm32s0Adc {
 }
 
 impl Efm32s0Adc {
-    pub fn new(vdd_mv: u32) -> Self {
+    pub fn new(family: Efm32s0AdcFamily, vdd_mv: u32) -> Self {
         Self {
+            family,
             vdd_mv: vdd_mv.max(1),
             ctrl: CTRL_RESET,
             singlectrl: 0,
@@ -134,7 +192,7 @@ impl Efm32s0Adc {
     }
     /// Register reset. The pad voltages and VDD are not ADC register state.
     fn reset(&mut self) {
-        let mut fresh = Self::new(self.vdd_mv);
+        let mut fresh = Self::new(self.family, self.vdd_mv);
         fresh.inputs_mv = self.inputs_mv;
         fresh.refusal = self.refusal.take();
         *self = fresh;
@@ -222,7 +280,7 @@ impl Efm32s0Adc {
     }
     fn write_reg(&mut self, offset: u64, value: u32) -> SimResult<()> {
         match offset {
-            CTRL => self.ctrl = value & CTRL_MASK,
+            CTRL => self.ctrl = value & self.family.ctrl_mask,
             CMD => {
                 if value & CMD_SCANSTART != 0 {
                     return Self::refuse("scan sequences (CMD.SCANSTART)");
@@ -235,7 +293,7 @@ impl Efm32s0Adc {
                 }
             }
             SINGLECTRL => {
-                let value = value & SINGLECTRL_MASK;
+                let value = value & self.family.singlectrl_mask;
                 if value & SC_REP != 0 {
                     return Self::refuse("repeated conversions (SINGLECTRL.REP)");
                 }
@@ -260,7 +318,7 @@ impl Efm32s0Adc {
                 }
                 self.singlectrl = value;
             }
-            SCANCTRL => self.scanctrl = value & SCANCTRL_MASK,
+            SCANCTRL => self.scanctrl = value & self.family.scanctrl_mask,
             IEN => self.ien = value & IF_MASK,
             IFS => self.flags |= value & IF_MASK,
             IFC => self.flags &= !value,
@@ -364,7 +422,7 @@ mod tests {
 
     /// A converter on 3.3 V VDD with CH2 = 1.65 V and CH6 = 0.625 V.
     fn adc() -> Efm32s0Adc {
-        let mut adc = Efm32s0Adc::new(3300);
+        let mut adc = Efm32s0Adc::new(Efm32s0AdcFamily::GG, 3300);
         assert!(adc.set_adc_channel_input(2, 1650));
         assert!(adc.set_adc_channel_input(6, 625));
         adc
@@ -485,5 +543,47 @@ mod tests {
         adc.on_system_reset();
         assert_eq!(adc.read_u32(CTRL).unwrap(), CTRL_RESET);
         assert_eq!(convert(&mut adc, input(2) | REF_VDD), 2048, "input kept");
+    }
+
+    #[test]
+    fn family_masks_follow_the_gecko_sdk_headers() {
+        // (family, CTRL, SINGLECTRL readback after writing all ones to the
+        // bits the slice accepts: no REP/DIFF/OVS/PRSEN, REF VDD, INPUTSEL 2,
+        // AT 0, PRSSEL all ones).
+        let ctrl_ones = 0xffff_ffff;
+        let sc = 0xf000_0000 | input(2) | REF_VDD | SC_ADJ_LEFT;
+        for (family, ctrl, singlectrl, scanctrl) in [
+            (Efm32s0AdcFamily::GG, 0x0f7f_7f3b, sc, 0xf1f7_ff37),
+            (
+                Efm32s0AdcFamily::G,
+                0x0f1f_7f3b,
+                sc & 0x7fff_ffff,
+                0x71f7_ff37,
+            ),
+            (
+                Efm32s0AdcFamily::ZG,
+                0x1f7f_7f3b,
+                sc & 0x3fff_ffff,
+                0x31f7_ff37,
+            ),
+            (
+                Efm32s0AdcFamily::HG,
+                0x1f7f_7f3b,
+                sc & 0x7fff_ffff,
+                0x71f7_ff37,
+            ),
+        ] {
+            let mut adc = Efm32s0Adc::new(family, 3300);
+            adc.write_u32(CTRL, ctrl_ones).unwrap();
+            assert_eq!(adc.read_u32(CTRL).unwrap(), ctrl, "{family:?}");
+            adc.write_u32(SINGLECTRL, sc).unwrap();
+            assert_eq!(adc.read_u32(SINGLECTRL).unwrap(), singlectrl, "{family:?}");
+            adc.write_u32(SCANCTRL, 0xffff_ffff).unwrap();
+            assert_eq!(adc.read_u32(SCANCTRL).unwrap(), scanctrl, "{family:?}");
+            adc.on_system_reset();
+            assert_eq!(adc.read_u32(CTRL).unwrap(), CTRL_RESET, "{family:?}");
+        }
+        assert_eq!(Efm32s0AdcFamily::from_name("g"), Some(Efm32s0AdcFamily::G));
+        assert_eq!(Efm32s0AdcFamily::from_name("tg"), None);
     }
 }
