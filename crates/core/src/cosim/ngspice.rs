@@ -594,6 +594,22 @@ impl NgspiceModelSpec {
         let netlist_path = confined_netlist_path(model, base_dir).map_err(fail)?;
         let netlist = std::fs::read_to_string(&netlist_path)
             .map_err(|err| fail(format!("netlist '{}': {err}", netlist_path.display())))?;
+        Self::from_config_and_netlist(config, netlist_path, netlist)
+    }
+
+    /// [`Self::from_config`] for netlist text that is already in memory, such
+    /// as a deck [`super::analog_ngspice`] wrote from an `adapter: analog`
+    /// model. The text gets the same checks as a file.
+    pub fn from_config_and_netlist(
+        config: &CosimModelConfig,
+        netlist_path: PathBuf,
+        netlist: String,
+    ) -> Result<Self, String> {
+        let id = &config.id;
+        let fail = |message: String| format!("ngspice model '{id}' {message}");
+        if config.step_ns == 0 {
+            return Err(fail("step_ns must be greater than zero".into()));
+        }
         check_netlist(&netlist).map_err(fail)?;
 
         let inputs = validate_input_sources(config)?;
@@ -1030,6 +1046,16 @@ pub fn build_native_adapter(
         config.model.as_deref().unwrap_or_default(),
         &spec.netlist,
     );
+    build_native_adapter_from_spec(config, &spec, source_pin)
+}
+
+/// Start the native host for an already validated `spec`. `config` supplies
+/// the input latch and the trace channels; `source_pin` goes to the run report.
+pub fn build_native_adapter_from_spec(
+    config: &CosimModelConfig,
+    spec: &NgspiceModelSpec,
+    source_pin: CosimSourcePin,
+) -> SimResult<Box<dyn CosimAdapter>> {
     let latch = NgspiceInputLatch::new(config).map_err(SimulationError::Other)?;
     let spec_json = spec.host_json();
     let process = ExternalProcessCosimAdapter::spawn_with_jsonl_header(
