@@ -634,7 +634,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "rt5xx_clkctl0",
     "rt5xx_clkctl1",
     "rt5xx_iopctl",
-    // NXP LPADC (`build_nxp_lpadc`): IRQ from the yaml, optional `vref_mv`.
+    // NXP LPADC (`build_nxp_lpadc`): IRQ from the yaml, optional `vref_mv`
+    // and `variant`.
     "nxp_lpadc",
     "rt5xx_ostimer",
     // NXP Kinetis RNGA (K64F `RNG`), not the STM32 `rng` layout.
@@ -1070,13 +1071,24 @@ fn build_npcx_itim(ty: &str, p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn
     )))
 }
 
-// NXP LPADC: `vref_mv` is the board's VREFP (CFG.REFSEL option 1).
+// NXP LPADC: `vref_mv` is the board's VREFP (CFG.REFSEL option 1);
+// `variant` is the IP revision, `rt500` (default) or `rt700`.
 #[cold]
 #[inline(never)]
 fn build_nxp_lpadc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
-    if p_cfg.config.keys().any(|k| k != "vref_mv") {
-        anyhow::bail!("nxp_lpadc admits only the `vref_mv` config key");
+    use crate::peripherals::nxp_lpadc::{LpadcVariant, NxpLpadc};
+    if p_cfg
+        .config
+        .keys()
+        .any(|k| k != "vref_mv" && k != "variant")
+    {
+        anyhow::bail!("nxp_lpadc admits only the `vref_mv` and `variant` config keys");
     }
+    let variant = match p_cfg.config.get("variant").map(|v| v.as_str()) {
+        None | Some(Some("rt500")) => LpadcVariant::Rt500,
+        Some(Some("rt700")) => LpadcVariant::Rt700,
+        _ => anyhow::bail!("nxp_lpadc variant must be `rt500` or `rt700`"),
+    };
     let vref_mv = match p_cfg.config.get("vref_mv") {
         None => 1800,
         Some(v) => match v.as_u64() {
@@ -1085,9 +1097,7 @@ fn build_nxp_lpadc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphera
             _ => anyhow::bail!("nxp_lpadc vref_mv must be 1000..=3600"),
         },
     };
-    Ok(Box::new(crate::peripherals::nxp_lpadc::NxpLpadc::new(
-        vref_mv,
-    )))
+    Ok(Box::new(NxpLpadc::with_variant(variant, vref_mv)))
 }
 
 // Nuvoton NPCX MTC: IRQ required; optional `tick_hz` (default 1, as Renode).
