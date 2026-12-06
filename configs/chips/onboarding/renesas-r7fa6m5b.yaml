@@ -10,10 +10,10 @@
 # unrelated peripherals. This profile keeps the sourced R7FA6M5BH core and
 # memory map (configs/chips/r7fa6m5bh.yaml) and only the model-backed blocks
 # the onboarding smoke exercises: R_SYSTEM (ra6_sysc), the SVD-derived R_MSTP
-# register file, the ICU, PORT0, PFS, SysTick and SCI0. Module-stop gating is
-# not modeled. No stubs are declared; every other RA6M5 peripheral (DMAC/DTC,
-# ELC, RTC, WDTs, IIC, SPI, AGT, GPT, ADC, DAC, CAN, Ethernet, USB) is
-# unmapped and not claimed by this profile.
+# register file, the ICU, PORT0, PFS, SysTick, SCI0 and ADC0. Module-stop
+# gating is not modeled. No stubs are declared; every other RA6M5 peripheral
+# (DMAC/DTC, ELC, RTC, WDTs, IIC, SPI, AGT, GPT, ADC1, DAC, CAN, Ethernet, USB)
+# is unmapped and not claimed by this profile.
 name: renesas-r7fa6m5b
 arch: arm
 core: cortex-m33
@@ -31,6 +31,11 @@ pins:
   P008: { gpio: port0, bit: 8, functions: [{ type: gpio, peripheral: port0 }] }
   P005: { gpio: port0, bit: 5, functions: [{ type: gpio, peripheral: port0 }] }
   P004: { gpio: port0, bit: 4, functions: [{ type: gpio, peripheral: port0 }] }
+# AN000 on P000 (FSP `ra6m5` pin data, the same pad the full r7fa6m5bh
+# descriptor publishes). Only this pad is published; `analog_pins:` is
+# consumed by `board.analog.<pad>_volts`.
+analog_pins:
+  P000: { peripheral: adc0, channel: 0 }
 peripherals:
   - id: "ra_sysc"
     type: "ra6_sysc"
@@ -76,3 +81,14 @@ peripherals:
       elc_event: 384
       clock_hz: 200000000
       baud: 115200
+  # ADC0 (ra_adc12, R_ADC0_Type; FSP ra6m5 R_ADC0_BASE 0x40170000), copied
+  # unchanged from configs/chips/r7fa6m5bh.yaml. Scan end is
+  # ELC_EVENT_ADC0_SCAN_END 0x160. ADC1 is not mapped.
+  - id: adc0
+    type: ra_adc12
+    base_address: 0x40170000
+    size: 512B
+    config:
+      elc_event: 352
+      clock_hz: 200000000
+      vref_mv: 3300
