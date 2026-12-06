@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **253**
-- Not covered: **193**
+- Covered end to end: **257**
+- Not covered: **189**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -46,9 +46,6 @@ None.
 | `esp32-devkitc-32e-gpio-smoke` | `esp32-devkitc-32e-gpio-smoke` | 0 |
 | `esp32-devkitc-32e-uart1` | `esp32-devkitc-32e-uart1` | 0 |
 | `esp32p4x-c5-function-ev-board` | `esp32p4` | 0 |
-| `frdm-k64f` | `mk64f12` | 0 |
-| `frdm-kw41z-lcd` | `mkw41z4` | 0 |
-| `frdm-kw41z` | `mkw41z4` | 0 |
 | `kv260-r5` | `xck26-rpu` | 0 |
 | `litex-vexriscv` | `litex-vexriscv` | 0 |
 | `lp-mspm0g3507` | `mspm0g3507` | 0 |
@@ -158,7 +155,6 @@ None.
 | `nuvoton_npcx9` | `nuvoton_npcx9` | 0 |
 | `nuvoton_npcx9m6fb_evb` | `nuvoton_npcx9m6fb_evb` | 0 |
 | `nxp-frdm-imx8mplus` | `nxp-frdm-imx8mplus` | 0 |
-| `nxp-k6xf` | `nxp-k6xf` | 0 |
 | `nxp-mimx8ml` | `nxp-mimx8ml` | 0 |
 | `nxp-s32k388` | `nxp-s32k388` | 0 |
 | `nxp-s32k388evb` | `nxp-s32k388evb` | 0 |
@@ -304,6 +300,9 @@ None.
 | `esp32s3` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp8684-devkitm-1-h4x` | `esp32c2` | `crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs` |
 | `feather-f405` | `stm32f405` | `crates/core/tests/analog/cosim_stm32f4_family_analog.rs` |
+| `frdm-k64f` | `mk64f12` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
+| `frdm-kw41z-lcd` | `mkw41z4` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
+| `frdm-kw41z` | `mkw41z4` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
 | `iolink-multiport-demo` | `stm32l476` | `crates/core/tests/analog/cosim_stm32l476_analog.rs` |
 | `iolinki-g0-startup` | `stm32g0b1re` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `labwired-demo-board` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
@@ -369,6 +368,7 @@ None.
 | `nrf52840` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
+| `nxp-k6xf` | `nxp-k6xf` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
 | `sam4s` | `sam4s` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s16c` | `sam4s16c` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s8b` | `sam4s8b` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
