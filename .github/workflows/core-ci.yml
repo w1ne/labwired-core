@@ -875,7 +875,8 @@ jobs:
           LABWIRED_REQUIRE_NGSPICE: "1"
         run: >
           scripts/ci/cargo-test-nonvacuous.sh --locked -p labwired-cli
-          --test analog_vs_ngspice_differential --test run_exit_code -- --nocapture
+          --test analog_vs_ngspice_differential --test analog_decks_vs_ngspice
+          --test run_exit_code -- --nocapture
 
   # Manual only: a cold `cargo build -p labwired-core --timings` on CI hardware,
   # so build-time work (crate splits, test-binary consolidation) has a measured

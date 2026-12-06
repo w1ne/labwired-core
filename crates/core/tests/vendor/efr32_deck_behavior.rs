@@ -63,7 +63,7 @@ fn deck_elf() -> PathBuf {
         .ok()
         .map(|o| String::from_utf8_lossy(&o.stdout).contains("thumbv7m-none-eabi"))
         .unwrap_or(false)
-        && std::process::Command::new(env!("CARGO"))
+        && labwired_core::test_support::fixture_cargo()
             .args([
                 "build",
                 "-p",
@@ -72,10 +72,6 @@ fn deck_elf() -> PathBuf {
                 "thumbv7m-none-eabi",
                 "--release",
             ])
-            // Clear coverage instrumentation flags so the no_std cross-build
-            // does not fail with E0463 under llvm-cov.
-            .env_remove("CARGO_ENCODED_RUSTFLAGS")
-            .env_remove("RUSTFLAGS")
             .current_dir(root(""))
             .status()
             .map(|s| s.success())

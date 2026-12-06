@@ -199,7 +199,16 @@ const FEATURE: &str = "event-scheduler";
 // copying its own feature conditional). It is a centralisation point, not a
 // new model fork: no peripheral gained a second-world branch, and the guest
 // that reads it is a test harness outside this crate's `src/**`.
-const MAX_MODEL_SITES: usize = 179;
+//
+// 2026-12-06: 179 -> 183. Kinetis ADC16 leaves the per-cycle walk: one
+// `scheduler_mode()` predicate, the two trait answers that read it
+// (`needs_legacy_walk`, `uses_scheduler`), and the `legacy_tick_active` /
+// `tick_elapsed` pair that must stay correct in the featureless build. These
+// are migration sites in the direction that ENDS the feature — the model now
+// has a scheduler implementation to fall back to, not a second permanent path
+// it prefers — and the next Kinetis ADC16 change is deleting the walk, not
+// adding to the split.
+const MAX_MODEL_SITES: usize = 183;
 
 /// The rest of `crates/**` — test harnesses and downstream crates.
 ///

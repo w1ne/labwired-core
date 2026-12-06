@@ -16,7 +16,6 @@ use labwired_core::peripherals::components::GenericDisplay;
 use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{Cpu, Machine};
 use std::path::PathBuf;
-use std::process::Command;
 
 fn firmware_path() -> PathBuf {
     labwired_core::test_support::target_dir().join("thumbv7m-none-eabi/release/epaper-tricolor-lab")
@@ -33,7 +32,7 @@ fn ensure_firmware_built() -> PathBuf {
             }
         }
     }
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .args([
             "build",
             "-p",
@@ -42,12 +41,6 @@ fn ensure_firmware_built() -> PathBuf {
             "thumbv7m-none-eabi",
             "--release",
         ])
-        // Under `cargo llvm-cov` the parent process exports
-        // RUSTFLAGS=-C instrument-coverage, which injects a profiler_builtins
-        // dependency that has no bare-metal target → the no_std firmware build
-        // fails with E0463. Strip the coverage flags from this child build.
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
         .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .status()
         .expect("cargo build epaper-tricolor-lab");

@@ -516,5 +516,11 @@ labwired cosim-step examples/nucleo-f401re/analog-ntc-diode-ngspice.yaml \
 
 `crates/cli/tests/analog_vs_ngspice_differential.rs` compares the two runs and
 requires the NTC output to change with temperature. It is a solver-parity check
-for this shape, not evidence that every board listing above has been re-run on
-ngspice.
+for this shape.
+
+`crates/cli/tests/analog_decks_vs_ngspice.rs` finds every `adapter: analog`
+model in `examples/*/analog-*.yaml`, solves each distinct netlist's operating
+point in-core and with ngspice at its defaults and across its routed input
+(voltage source or Beta NTC temperature), and requires every probe to agree
+within 10 uV. It compares the circuits the covered boards publish to firmware,
+not a firmware run of each board on ngspice.

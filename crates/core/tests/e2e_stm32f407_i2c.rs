@@ -23,7 +23,6 @@ use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{Bus, Cpu, Machine};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::process::Command;
 
 /// One firmware-issued I²C register access, as captured from silicon
 /// (via OpenOCD `mdw` / SWD reads) or replayed against the simulator.
@@ -243,13 +242,9 @@ fn ensure_f407_firmware_built() -> PathBuf {
     // case a couple of seconds.
     let example_dir =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/nucleo-f407-i2c");
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .arg("build")
         .arg("--release")
-        // See e2e_epaper_tricolor: clear coverage instrumentation flags so the
-        // no_std firmware cross-build doesn't fail with E0463 under llvm-cov.
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
         .current_dir(&example_dir)
         .status()
         .expect("invoke cargo build for nucleo-f407-i2c");
