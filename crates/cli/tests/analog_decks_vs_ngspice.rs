@@ -28,9 +28,10 @@ use std::process::Command;
 
 use labwired_core::analog::{parse_netlist, Integration, Solver};
 
-/// Routed voltage-source values, volts. They span the decks' own operating
-/// ranges: a JFET gate below pinch-off, a MOSFET and BJT drive through
-/// threshold, a Zener supply through breakdown, and the 3.3 V and 5 V rails.
+/// Routed voltage-source values, volts: a JFET gate below pinch-off, a MOSFET
+/// and BJT drive through threshold, a Zener supply through breakdown, and the
+/// 3.3 V and 5 V rails. A deck whose default lies outside (the 24 V IO-Link
+/// L+ rail) is also compared at that default.
 const VOLTAGE_SWEEP: [f64; 8] = [-2.2, -1.0, 0.0, 0.8, 1.5, 2.6, 3.3, 5.0];
 
 /// A routed voltage source that supplies more than this, amps, sets a point no
@@ -39,6 +40,10 @@ const VOLTAGE_SWEEP: [f64; 8] = [-2.2, -1.0, 0.0, 0.8, 1.5, 2.6, 3.3, 5.0];
 /// in ngspice, and at 5 V its drain sits above the 3.3 V supply. Neither
 /// solver's answer means anything there, so the point is reported and skipped.
 const MAX_SOURCE_CURRENT_A: f64 = 1.0;
+
+/// Each routed input must be compared at no fewer than this share of its sweep
+/// points; more skipped points mean the sweep left the deck's operating range.
+const MIN_COMPARED_SHARE: f64 = 0.5;
 
 /// Routed NTC temperatures, Celsius.
 const TEMPERATURE_SWEEP: [f64; 5] = [-20.0, 0.0, 25.0, 50.0, 85.0];
@@ -126,7 +131,14 @@ fn collect_decks() -> Vec<Deck> {
                 })
                 .trim()
                 .to_string();
-            if decks.iter().any(|deck| deck.netlist == netlist) {
+            let sources: Vec<String> = string_map(config.get("sources")).into_values().collect();
+            // A later manifest can route an input that the first one leaves fixed.
+            if let Some(deck) = decks.iter_mut().find(|deck| deck.netlist == netlist) {
+                for source in sources {
+                    if !deck.sources.contains(&source) {
+                        deck.sources.push(source);
+                    }
+                }
                 continue;
             }
             let probes = string_map(config.get("probes"))
@@ -137,10 +149,9 @@ fn collect_decks() -> Vec<Deck> {
                         .strip_prefix("v(")
                         .and_then(|rest| rest.strip_suffix(')'))
                         .unwrap_or_else(|| panic!("{origin}: probe `{probe}` is not v(<node>)"));
-                    (name, node.to_string())
+                    (name, node.to_ascii_lowercase())
                 })
                 .collect();
-            let sources = string_map(config.get("sources")).into_values().collect();
             decks.push(Deck {
                 origin,
                 netlist,
@@ -319,61 +330,71 @@ fn every_in_core_example_deck_matches_ngspice() {
     let mut skipped = Vec::new();
     for deck in &decks {
         assert!(!deck.probes.is_empty(), "{}: no probes", deck.origin);
-        let mut points: Vec<(Option<&str>, Point)> = vec![(None, Point::Default)];
         let circuit =
             parse_netlist(&deck.netlist).unwrap_or_else(|e| panic!("{}: {e}", deck.origin));
+        let mut sweeps: Vec<(Option<&str>, Vec<Point>)> = vec![(None, vec![Point::Default])];
         for source in &deck.sources {
             let is_ntc = circuit
                 .resistors
                 .iter()
                 .any(|r| r.name.eq_ignore_ascii_case(source) && r.ntc.is_some());
-            if is_ntc {
-                points
-                    .extend(TEMPERATURE_SWEEP.map(|c| (Some(source.as_str()), Point::Celsius(c))));
+            let points = if is_ntc {
+                TEMPERATURE_SWEEP.map(Point::Celsius).to_vec()
             } else {
-                points.extend(VOLTAGE_SWEEP.map(|v| (Some(source.as_str()), Point::Volts(v))));
-            }
+                VOLTAGE_SWEEP.map(Point::Volts).to_vec()
+            };
+            sweeps.push((Some(source.as_str()), points));
         }
 
-        let mut seen = Vec::new();
-        for (source, point) in points {
-            let label = match point {
-                Point::Default => "defaults".to_string(),
-                Point::Volts(v) => format!("{} = {v} V", source.unwrap()),
-                Point::Celsius(c) => format!("{} = {c} °C", source.unwrap()),
-            };
-            let (expected, current) = ngspice(deck, source, point);
-            if current.abs() > MAX_SOURCE_CURRENT_A {
-                skipped.push(format!("{} at {label}: {current:e} A", deck.origin));
-                continue;
-            }
-            let actual = in_core(deck, source, point);
-            for (node, reference) in &expected {
-                let value = actual[node];
-                compared += 1;
-                seen.push(value);
-                eprintln!(
-                    "{:<70} {label:<18} v({node}) in-core {value:.6} ngspice {reference:.6}",
-                    deck.origin
-                );
-                if (value - reference).abs() > TOLERANCE_V || !value.is_finite() {
-                    failures.push(format!(
-                        "{} at {label}: v({node}) in-core {value} V, ngspice {reference} V",
-                        deck.origin
-                    ));
+        for (source, points) in sweeps {
+            let swept = points.len();
+            let mut seen = Vec::new();
+            for point in points {
+                let label = match point {
+                    Point::Default => "defaults".to_string(),
+                    Point::Volts(v) => format!("{} = {v} V", source.unwrap()),
+                    Point::Celsius(c) => format!("{} = {c} °C", source.unwrap()),
+                };
+                let (expected, current) = ngspice(deck, source, point);
+                if current.abs() > MAX_SOURCE_CURRENT_A {
+                    skipped.push(format!("{} at {label}: {current:e} A", deck.origin));
+                    continue;
                 }
+                let actual = in_core(deck, source, point);
+                for (node, reference) in &expected {
+                    let value = actual[node];
+                    compared += 1;
+                    eprintln!(
+                        "{:<70} {label:<18} v({node}) in-core {value:.6} ngspice {reference:.6}",
+                        deck.origin
+                    );
+                    if (value - reference).abs() > TOLERANCE_V || !value.is_finite() {
+                        failures.push(format!(
+                            "{} at {label}: v({node}) in-core {value} V, ngspice {reference} V",
+                            deck.origin
+                        ));
+                    }
+                }
+                seen.push(actual);
             }
-        }
-        // A routed input that leaves every probe unchanged would make the
-        // sweep a repeat of the default point.
-        if !deck.sources.is_empty() {
-            let span = seen.iter().cloned().fold(f64::NEG_INFINITY, f64::max)
-                - seen.iter().cloned().fold(f64::INFINITY, f64::min);
+            let Some(source) = source else {
+                continue;
+            };
             assert!(
-                span > 0.01,
-                "{}: the input sweep moved no probe",
-                deck.origin
+                seen.len() as f64 >= MIN_COMPARED_SHARE * swept as f64,
+                "{}: {source} was compared at {} of {swept} points; the rest exceeded {MAX_SOURCE_CURRENT_A} A",
+                deck.origin,
+                seen.len()
             );
+            // A routed input that moves no probe would make its sweep a
+            // repeat of the default point.
+            let moved = deck.probes.values().any(|node| {
+                let values = seen.iter().map(|probes| probes[node]);
+                values.clone().fold(f64::NEG_INFINITY, f64::max)
+                    - values.fold(f64::INFINITY, f64::min)
+                    > 0.01
+            });
+            assert!(moved, "{}: sweeping {source} moved no probe", deck.origin);
         }
     }
     eprintln!(
@@ -381,13 +402,6 @@ fn every_in_core_example_deck_matches_ngspice() {
         decks.len(),
         skipped.len(),
         skipped.join("\n")
-    );
-    // Only the forward-biased JFET gate points exceed the source limit today.
-    // More than that means the sweep or a deck left its operating range.
-    assert!(
-        skipped.len() <= 4,
-        "{} points exceeded {MAX_SOURCE_CURRENT_A} A",
-        skipped.len()
     );
     assert!(
         failures.is_empty(),
