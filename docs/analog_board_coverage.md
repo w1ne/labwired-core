@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **247**
-- Not covered: **199**
+- Covered end to end: **255**
+- Not covered: **191**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -86,17 +86,12 @@ None.
 | `efm32g232` | `efm32g232` | 0 |
 | `efm32g842` | `efm32g842` | 0 |
 | `efm32g890` | `efm32g890` | 0 |
-| `efm32gg942` | `efm32gg942` | 0 |
-| `efm32gg995` | `efm32gg995` | 0 |
 | `efm32hg350` | `efm32hg350` | 0 |
 | `efm32jg1` | `efm32jg1` | 0 |
 | `efm32jg12` | `efm32jg12` | 0 |
-| `efm32lg942` | `efm32lg942` | 0 |
-| `efm32lg995` | `efm32lg995` | 0 |
 | `efm32pg1` | `efm32pg1` | 0 |
 | `efm32pg12` | `efm32pg12` | 0 |
 | `efm32tg840` | `efm32tg840` | 0 |
-| `efm32wg995` | `efm32wg995` | 0 |
 | `efm32zg222` | `efm32zg222` | 0 |
 | `efr32mg1` | `efr32mg1` | 0 |
 | `efr32mg12` | `efr32mg12` | 0 |
@@ -200,9 +195,6 @@ None.
 | `slwstk6220a` | `slwstk6220a` | 0 |
 | `starfive-jh7100` | `starfive-jh7100` | 0 |
 | `stk3200` | `stk3200` | 0 |
-| `stk3600` | `stk3600` | 0 |
-| `stk3700` | `stk3700` | 0 |
-| `stk3800` | `stk3800` | 0 |
 | `stm32l151` | `stm32l151` | 0 |
 | `stm32l552` | `stm32l552` | 0 |
 | `stm32w108` | `stm32w108` | 0 |
@@ -365,6 +357,11 @@ None.
 | `brd4186c` | `brd4186c` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4402a` | `brd4402a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `cc2538` | `cc2538sf53` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
+| `efm32gg942` | `efm32gg942` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
+| `efm32gg995` | `efm32gg995` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
+| `efm32lg942` | `efm32lg942` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
+| `efm32lg995` | `efm32lg995` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
+| `efm32wg995` | `efm32wg995` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efr32mg24` | `efr32mg24` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `efr32mg26` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `efr32xg22` | `efr32xg22` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
@@ -407,6 +404,9 @@ None.
 | `simavr-attiny45` | `simavr-attiny45` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-attiny84` | `simavr-attiny84` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-attiny85` | `simavr-attiny85` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `stk3600` | `stk3600` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
+| `stk3700` | `stk3700` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
+| `stk3800` | `stk3800` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `stm32f042` | `stm32f042` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32f072` | `stm32f072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32f072b_discovery` | `stm32f072b_discovery` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |

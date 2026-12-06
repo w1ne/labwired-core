@@ -265,6 +265,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "kinetis_adc16",
     // EFM32 Series-0 TIMER0..3 (`build_efm32_timer`): IRQ from the yaml.
     "efm32s0_timer",
+    // EFM32 Series-0 ADC0 (`build_efm32s0_adc`): fixed IRQ, optional `vdd_mv`.
+    "efm32s0_adc",
     // EFM32 Series-1 TIMER0/1 (same builder, Series-1 register layout).
     "efm32s1_timer",
     // EFM32/EFR32 Series-1 WTIMER0/1 (same builder, 32-bit counter).
@@ -943,6 +945,29 @@ fn build_kinetis_adc16(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Perip
         anyhow::bail!("kinetis_adc16 requires `cpu_hz`");
     };
     Ok(Box::new(KinetisAdc16::new(vref_mv, cpu_hz)))
+}
+
+// EFM32 Series-0 ADC0: fixed IRQ; `vdd_mv` is the board VDD (the VDD
+// reference and the VDD, VDD/3 inputs).
+#[cold]
+#[inline(never)]
+fn build_efm32s0_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    use crate::peripherals::efm32::adc::{Efm32s0Adc, EFM32S0_ADC0_IRQ};
+    if p_cfg.irq != Some(EFM32S0_ADC0_IRQ) {
+        anyhow::bail!("efm32s0_adc requires IRQ {EFM32S0_ADC0_IRQ} (ADC0_IRQn)");
+    }
+    if p_cfg.config.keys().any(|k| k != "vdd_mv") {
+        anyhow::bail!("efm32s0_adc admits only the `vdd_mv` config key");
+    }
+    let vdd_mv = match p_cfg.config.get("vdd_mv") {
+        None => 3300,
+        Some(v) => match v.as_u64() {
+            // The EFM32GG/LG/WG data sheets give VDD 1.98 V to 3.8 V.
+            Some(mv @ 1980..=3800) => mv as u32,
+            _ => anyhow::bail!("efm32s0_adc vdd_mv must be 1980..=3800"),
+        },
+    };
+    Ok(Box::new(Efm32s0Adc::new(vdd_mv)))
 }
 
 // SAM4S TC block: fixed address and channel-0 IRQ, no config overrides.
@@ -1635,6 +1660,7 @@ pub fn try_build(
             build_efm32_timer(canonical_type, p_cfg)?
         }
         "efm32s1_rtcc" => build_efm32_rtcc(p_cfg)?,
+        "efm32s0_adc" => build_efm32s0_adc(p_cfg)?,
         "npcx_itim32" | "npcx_itim64" => build_npcx_itim(canonical_type, p_cfg)?,
         "npcx_mdma" => build_npcx_mdma(p_cfg)?,
         "npcx_mtc" => build_npcx_mtc(p_cfg)?,
