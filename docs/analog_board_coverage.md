@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **228**
-- Not covered: **218**
+- Covered end to end: **231**
+- Not covered: **215**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -46,9 +46,7 @@ None.
 | `ek-rx261` | `r5f52618bgfp` | 0 |
 | `esp32-devkitc-32e-gpio-smoke` | `esp32-devkitc-32e-gpio-smoke` | 0 |
 | `esp32-devkitc-32e-uart1` | `esp32-devkitc-32e-uart1` | 0 |
-| `esp32h2-devkitm-1-n4s` | `esp32h2` | 0 |
 | `esp32p4x-c5-function-ev-board` | `esp32p4` | 0 |
-| `esp8684-devkitm-1-h4x` | `esp32c2` | 0 |
 | `frdm-k64f` | `mk64f12` | 0 |
 | `frdm-kw41z-lcd` | `mkw41z4` | 0 |
 | `frdm-kw41z` | `mkw41z4` | 0 |
@@ -58,7 +56,6 @@ None.
 | `luckfox-pico-mini-a` | `rv1103` | 0 |
 | `mimxrt595-evk` | `mimxrt595s` | 0 |
 | `mpfs-disco-kit` | `mpfs095t` | 0 |
-| `nano-33-iot` | `atsamd21` | 0 |
 | `nrf54l05-sim` | `nrf54l05` | 0 |
 | `nrf54l10-sim` | `nrf54l10` | 0 |
 | `nrf54l15dk` | `nrf54l15` | 0 |
@@ -317,6 +314,7 @@ None.
 | `esp32c6-zero-m-bme280` | `esp32c6fh4` | `crates/core/tests/analog/cosim_esp32c6_boards_analog.rs` |
 | `esp32c61-devkitc-1-n8r2-bme280` | `esp32c61` | `crates/core/tests/analog/cosim_esp32c61_boards_analog.rs` |
 | `esp32c61-devkitc-1-n8r2` | `esp32c61` | `crates/core/tests/analog/cosim_esp32c61_boards_analog.rs` |
+| `esp32h2-devkitm-1-n4s` | `esp32h2` | `crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs` |
 | `esp32s2-devkitc-1-n8r2` | `esp32s2` | `crates/core/tests/analog/cosim_esp32s2_boards_analog.rs` |
 | `esp32s3-devkitc-1-n16r8-bme280` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-devkitc-1-v1.1-rgb` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
@@ -325,6 +323,7 @@ None.
 | `esp32s3-oled-demo` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3-zero` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `esp32s3` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
+| `esp8684-devkitm-1-h4x` | `esp32c2` | `crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs` |
 | `feather-f405` | `stm32f405` | `crates/core/tests/analog/cosim_stm32f4_family_analog.rs` |
 | `iolink-multiport-demo` | `stm32l476` | `crates/core/tests/analog/cosim_stm32l476_analog.rs` |
 | `iolinki-g0-startup` | `stm32g0b1re` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
@@ -335,6 +334,7 @@ None.
 | `microbit-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
 | `microbit-v2` | `nrf52833` | `crates/core/tests/analog/cosim_microbit_v2_analog.rs` |
 | `mimxrt1062-teensy41` | `mimxrt1062-teensy41` | `crates/core/tests/analog/cosim_teensy41_analog.rs` |
+| `nano-33-iot` | `atsamd21` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840-dk` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf5340dk` | `nrf5340` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |

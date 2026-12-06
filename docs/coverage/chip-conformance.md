@@ -9,7 +9,7 @@ This page covers the public models. For every chip we model — public and priva
 | Chip | Level | Estate | Peripherals | Reg match (verifiable) | Excluded | Behavior gate |
 |------|-------|--------|-------------|------------------------|----------|---------------|
 | esp32c3 | **L2** | ✓ | 40 | 380/402 (94%) | 190 | firmware_survival::test_esp32c3_demo_survival |
-| esp32c2 | **L1** | ✓ | 22 | — | — | esp32c2_compiled_firmware::esp32c2_compiled_rv32imc_firmware_prints_on_uart0_and_toggles_gpio10 |
+| esp32c2 | **L1** | ✓ | 23 | — | — | esp32c2_compiled_firmware::esp32c2_compiled_rv32imc_firmware_prints_on_uart0_and_toggles_gpio10 |
 | esp32c6 | **L1** | ✓ | 69 | — | — | firmware_survival::test_esp32c6_demo_survival |
 | litex-vexriscv | **L1** | ✓ | 5 | — | — | firmware_survival::test_litex_vexriscv_smoke_survival |
 | arty-litex-vexriscv | **L1** | ✓ | 6 | — | — | firmware_survival::test_arty_litex_smoke_survival |
@@ -121,7 +121,7 @@ This page covers the public models. For every chip we model — public and priva
 | atmega32u4 | **L0** | ✓ | 8 | — | — | — |
 | mimxrt1062-teensy41 | **L0** | ✓ | 49 | — | — | — |
 | atmega1281 | **L1** | ✓ | 11 | — | — | avr_atmega1281_firmware::atmega1281_compiled_firmware_prints_and_drives_pb5 |
-| atsamd21 | **L1** | ✓ | 7 | — | — | firmware_survival::test_atsamd21_nano33_smoke_survival |
+| atsamd21 | **L1** | ✓ | 8 | — | — | firmware_survival::test_atsamd21_nano33_smoke_survival |
 | atsamd51 | **L1** | ✓ | 27 | — | — | firmware_survival::test_atsamd51_metro_m4_smoke_survival |
 | atsamd51-pybadge | **L0** | ✓ | 28 | — | — | — |
 | mspm0g3507 | **L0** | ✓ | 1 | — | — | — |
@@ -151,7 +151,7 @@ This page covers the public models. For every chip we model — public and priva
 | ch32v003a4m6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
 | at32f421g8u7 | **L1** | ✓ | 22 | — | — | at32f421_contract::vendor_sdk_smoke_runs_flash_dma_and_timer_irq_paths |
 | ch32v003j4m6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
-| esp32h2 | **L0** | ✓ | 3 | — | — | — |
+| esp32h2 | **L0** | ✓ | 4 | — | — | — |
 | esp32c5 | **L0** | ✓ | 5 | — | — | — |
 | esp32c61 | **L0** | ✓ | 6 | — | — | — |
 | nrf54l05 | **L0** | ✓ | 6 | — | — | — |

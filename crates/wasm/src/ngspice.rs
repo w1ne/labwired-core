@@ -5,7 +5,7 @@
 
 use js_sys::Function;
 pub(crate) use labwired_core::cosim::ngspice::{
-    expected_outputs, parse_response, request_json, require_outputs, NgspiceInputLatch,
+    parse_response, request_json, require_outputs, validate_browser_config, NgspiceInputLatch,
     NgspiceTrace,
 };
 use labwired_core::cosim::{CosimAdapter, CosimSourcePin, CosimStep, CosimStepResult};
@@ -199,6 +199,7 @@ pub(crate) fn adapter(
     config: &labwired_config::CosimModelConfig,
     callback: &Function,
 ) -> SimResult<Box<dyn CosimAdapter>> {
+    let expected_outputs = validate_browser_config(config).map_err(SimulationError::Other)?;
     let latch = NgspiceInputLatch::new(config).map_err(SimulationError::Other)?;
     let source_pin = source_pin_from_callback(config, callback).map_err(SimulationError::Other)?;
     Ok(Box::new(NgspiceCallbackAdapter {
@@ -206,7 +207,7 @@ pub(crate) fn adapter(
         source_pin,
         latch,
         model_id: config.id.clone(),
-        expected_outputs: expected_outputs(config),
+        expected_outputs,
         trace: NgspiceTrace::new(config),
     }))
 }

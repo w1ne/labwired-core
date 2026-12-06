@@ -1053,7 +1053,7 @@ chips:
     advanced_unit_only: []
     advanced_dead: []
     shim:
-      - {p: "USB", ev: "configs/chips/atsamd21.yaml:68 (type: stub; crates/core/src/peripherals/stub.rs:12)", note: "CLOSABLE: author-declared zero window — reads return 0 and writes are dropped, so the SAM D21 native-USB device (the Nano 33 IoT's USB CDC console) is not modelled; the PR-gated smoke drives SERCOM5 (Serial1) only and no gated firmware opens the window (docs/boards/nano-33-iot.md:32 lists USB as unmodelled)."}
+      - {p: "USB", ev: "configs/chips/atsamd21.yaml:68 (type: stub; crates/core/src/peripherals/stub.rs:12)", note: "CLOSABLE: author-declared zero window — reads return 0 and writes are dropped, so the SAM D21 native-USB device (the Nano 33 IoT's USB CDC console) is not modelled; the PR-gated smoke drives SERCOM5 (Serial1) only and no gated firmware opens the window (docs/boards/nano-33-iot.md:44 lists USB as unmodelled)."}
 
   - id: atsamd21g18a
     arch: cortex-m0plus

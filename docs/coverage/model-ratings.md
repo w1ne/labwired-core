@@ -10,7 +10,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | Model | Visibility | Conformance | Peripherals | Step Ir/step | Batch Ir/step | RTx | Public docs |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | esp32c3 | open | L2 | 40 | — | 2.5 | ≥1× (CI) | [doc](docs/boards/esp32c3.md) |
-| esp32c2 | open | L1 | 22 | — | — | ≥1× (CI) | — |
+| esp32c2 | open | L1 | 23 | — | — | ≥1× (CI) | — |
 | esp32c6 | open | L1 | 69 | — | 3.5 | ≥1× (CI) | — |
 | litex-vexriscv | open | L1 | 5 | — | — | ≥1× (CI) | [doc](docs/boards/litex-vexriscv.md) |
 | arty-litex-vexriscv | open | L1 | 6 | — | — | ≥1× (CI) | [doc](docs/boards/arty-litex-vexriscv.md) |
@@ -122,7 +122,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | atmega32u4 | open | L0 | 8 | 1020.0 | 7.7 | ≥1× (CI) | — |
 | mimxrt1062-teensy41 | open | L0 | 49 | — | — | ≥1× (CI) | — |
 | atmega1281 | open | L1 | 11 | — | — | ≥1× (CI) | [doc](docs/boards/atmega1281.md) |
-| atsamd21 | open | L1 | 7 | 895.0 | 1.4 | ≥1× (CI) | — |
+| atsamd21 | open | L1 | 8 | 895.0 | 1.4 | ≥1× (CI) | — |
 | atsamd51 | open | L1 | 27 | 893.5 | 1.4 | ≥1× (CI) | — |
 | atsamd51-pybadge | open | L0 | 28 | 904.6 | 1.5 | ≥1× (CI) | — |
 | mspm0g3507 | open | L0 | 1 | — | — | ≥1× (CI) | — |
@@ -152,7 +152,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | ch32v003a4m6 | open | L1 | 15 | — | — | ≥1× (CI) | — |
 | at32f421g8u7 | open | L1 | 22 | 863.5 | 1.5 | ≥1× (CI) | [doc](docs/boards/at32f421g8u7.md) |
 | ch32v003j4m6 | open | L1 | 15 | — | — | ≥1× (CI) | — |
-| esp32h2 | open | L0 | 3 | — | 2.4 | ≥1× (CI) | — |
+| esp32h2 | open | L0 | 4 | — | 2.4 | ≥1× (CI) | — |
 | esp32c5 | open | L0 | 5 | — | 2.2 | ≥1× (CI) | — |
 | esp32c61 | open | L0 | 6 | — | 2.2 | ≥1× (CI) | — |
 | nrf54l05 | open | L0 | 6 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l05.md) |
