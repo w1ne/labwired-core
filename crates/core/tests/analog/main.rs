@@ -73,6 +73,7 @@ mod cosim_nucleo_f401re_analog;
 mod cosim_nucleo_f767zi_analog;
 mod cosim_ra4m1_analog;
 mod cosim_rp2040_family_analog;
+mod cosim_rt5xx_boards_analog;
 mod cosim_sam4s_boards_analog;
 mod cosim_samd21_family_analog;
 mod cosim_samd51_boards_analog;

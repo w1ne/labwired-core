@@ -119,6 +119,7 @@ pub mod npcx_twd;
 pub mod nrf52;
 pub mod nrf54l;
 pub mod nvic;
+pub mod nxp_lpadc;
 pub mod pad_claims;
 pub mod pad_lines;
 pub mod pad_routing;

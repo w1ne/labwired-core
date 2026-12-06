@@ -322,7 +322,7 @@ fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
 
 /// Independent Shockley load line at `supply_v`, including the diode's
 /// series resistance.
-fn diode_load_line_voltage(supply_v: f64) -> f64 {
+pub(super) fn diode_load_line_voltage(supply_v: f64) -> f64 {
     const LIMIT_OHMS: f64 = 1_000.0;
     const DIODE_IS_A: f64 = 2.52e-9;
     const DIODE_N: f64 = 1.752;

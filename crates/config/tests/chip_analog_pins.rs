@@ -136,6 +136,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32s2_sens"
                         | "imxrt_adc"
                         | "sam4s_adc"
+                        | "nxp_lpadc"
                         | "efr32s2_iadc"
                 ) =>
             {
@@ -213,6 +214,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "efr32s2_iadc");
+        let lpadc = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "nxp_lpadc");
         let esp32s2_s3_sens = desc.peripherals.iter().any(|p| {
             &p.id == peripheral && matches!(p.r#type.as_str(), "esp32s3_sens" | "esp32s2_sens")
         });
@@ -487,6 +492,16 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 }
                 None => problems.push(format!("{chip}: {pad} is not a SAM4S ADC pad")),
             }
+        } else if lpadc {
+            // Zephyr hal_nxp pinctrl ADC0_CHn_PIOx_y signals; CH8.. are the
+            // B side (input 8 = CH0B).
+            match nxp_lpadc_pads(&desc.name) {
+                Some(table) if table.contains(&(pad.as_str(), *channel)) => {}
+                Some(_) => problems.push(format!(
+                    "{chip}: {pad} is not {peripheral} input {channel} on this package"
+                )),
+                None => problems.push(format!("{chip}: no LPADC pad table")),
+            }
         } else if imxrt {
             // IMXRT1060RM External Signals table: GPIO_AD_B1_00..10 are
             // ADC1/ADC2 IN5..IN15, GPIO_AD_B1_11 is IN0 on both,
@@ -604,6 +619,23 @@ fn esp32c3_family_adc1_gpio(chip_name: &str) -> Option<&'static [u8]> {
         "esp32c2" | "esp32c3" | "esp32c6" | "esp32c6fh4" => Some(&[0, 1, 2, 3, 4]),
         "esp32c5" | "esp32h2" => Some(&[1, 2, 3, 4, 5]),
         "esp32c61" => Some(&[1, 3, 4, 5]),
+        _ => None,
+    }
+}
+
+/// MIMXRT595SFFOC pad -> ADC0 input: hal_nxp MIMXRT595SFFOC-pinctrl.h.
+const MIMXRT595SFFOC_ADC0_PADS: [(&str, u8); 6] = [
+    ("P0_5", 0),
+    ("P0_12", 1),
+    ("P0_19", 2),
+    ("P4_18", 6),
+    ("P0_6", 8),
+    ("P0_13", 9),
+];
+
+fn nxp_lpadc_pads(chip_name: &str) -> Option<&'static [(&'static str, u8)]> {
+    match chip_name {
+        "mimxrt595s" => Some(&MIMXRT595SFFOC_ADC0_PADS),
         _ => None,
     }
 }
@@ -834,6 +866,38 @@ fn ra_validation_rejects_bad_models_ports_channels_and_pads() {
         .unwrap()
         .r#type = "uart".into();
     assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
+fn rt595_analog_pins_are_the_ffoc_adc0_pads() {
+    let desc = load("mimxrt595s");
+    let mapped: std::collections::BTreeSet<(&str, u8)> = desc
+        .analog_pins
+        .iter()
+        .map(|(pad, pin)| {
+            assert_eq!(pin.peripheral, "adc0", "{pad}");
+            (pad.as_str(), pin.channel)
+        })
+        .collect();
+    let expected: std::collections::BTreeSet<(&str, u8)> =
+        MIMXRT595SFFOC_ADC0_PADS.iter().copied().collect();
+    assert_eq!(mapped, expected);
+    assert!(analog_pin_problems("mimxrt595s", &desc).is_empty());
+    // A swapped side, a pad with no ADC function and an internal input.
+    for (pad, channel) in [("P0_5", 8u8), ("P0_14", 0), ("P0_19", 10)] {
+        let mut desc = desc.clone();
+        desc.analog_pins.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: "adc0".into(),
+                channel,
+            },
+        );
+        assert!(
+            !analog_pin_problems("bad", &desc).is_empty(),
+            "accepted {pad} -> {channel}"
+        );
+    }
 }
 
 #[test]
