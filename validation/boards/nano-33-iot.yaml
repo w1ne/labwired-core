@@ -2,7 +2,7 @@ id: nano-33-iot
 doc: docs/boards/nano-33-iot.md
 chip: configs/chips/atsamd21.yaml
 tier: smoke-manual
-note: "Arduino Nano 33 IoT (SAMD21G18A). Bare-metal UART/LED smoke prints OK on SERCOM5 (D0/D1 header); on-board NINA/ATECC/IMU are not attached. SIM-DERIVED — no silicon diff; no executing-fidelity differential."
+note: "Arduino Nano 33 IoT (SAMD21G18A). Bare-metal UART/LED smoke prints OK on SERCOM5 (D0/D1 header); the ADC converts solved analog nets on the header pads (cosim_samd21_family_analog); on-board NINA/ATECC/IMU are not attached. SIM-DERIVED — no silicon diff; no executing-fidelity differential."
 offline_tests:
   - "firmware_survival::test_atsamd21_nano33_smoke_survival"
 models:
@@ -17,6 +17,7 @@ models:
   # its list omitted, so they were invisible to the drift digest. This
   # board records no silicon capture, so there is no "silicon-verified"
   # claim for the corrected digest to invalidate — no ack is implied.
+  - crates/core/src/peripherals/sam/adc21.rs
   - crates/core/src/peripherals/stub.rs
   - crates/core/src/peripherals/systick.rs
   - crates/core/src/peripherals/uart.rs
