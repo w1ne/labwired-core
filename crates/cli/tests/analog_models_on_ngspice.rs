@@ -11,8 +11,9 @@
 //! `labwired_core::cosim::analog_ngspice` and stepped through the same
 //! `CosimAdapter` boundaries as its in-core adapter, over a transient with a
 //! step on every routed input. Both must report the same outputs at every
-//! boundary. A model the translation refuses is listed with its reason; the
-//! list must not grow, so a new example cannot silently fall off this path.
+//! boundary. A model the translation refuses must be in [`REFUSED`], so a new
+//! example cannot silently fall off this path, and a model that moves to
+//! ngspice must leave the list.
 //!
 //! Requires python3 with libngspice. Local runs skip with a message; set
 //! `LABWIRED_REQUIRE_NGSPICE=1` to make a missing libngspice fail the test.
@@ -33,8 +34,15 @@ const STEPPED_STEPS: u64 = 20;
 const ABS_V: f64 = 1e-3;
 const REL: f64 = 1e-3;
 
-/// Models the translation refuses today. Lower it when one moves to ngspice.
-const MAX_REFUSED: usize = 3;
+/// Models the translation refuses today, by origin.
+const REFUSED: [&str; 3] = [
+    // A routed input controls an `S` switch.
+    "examples/capacitive-touch-lab/system.yaml#circuit",
+    // `config.trace` lists extra in-core expressions.
+    "examples/cosim-spice-rc/system-analog.yaml#rc_lowpass",
+    // A routed input controls an `S` switch.
+    "examples/stm32f411ceu6-climate-node/system.yaml#circuit",
+];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -160,7 +168,8 @@ fn every_example_analog_model_runs_on_native_ngspice() {
         let translation = match translate_analog_model(model, dir) {
             Ok(translation) => translation,
             Err(reason) => {
-                refused.push(format!("{origin}: {reason}"));
+                eprintln!("refused: {origin}: {reason}");
+                refused.push(origin.clone());
                 continue;
             }
         };
@@ -248,14 +257,9 @@ fn every_example_analog_model_runs_on_native_ngspice() {
         seen.len(),
         refused.len()
     );
-    for reason in &refused {
-        eprintln!("refused: {reason}");
-    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(
-        refused.len() <= MAX_REFUSED,
-        "{} models refused, at most {MAX_REFUSED} allowed:\n{}",
-        refused.len(),
-        refused.join("\n")
+    assert_eq!(
+        refused, REFUSED,
+        "the refused models changed; update REFUSED (and say why in the PR)"
     );
 }
