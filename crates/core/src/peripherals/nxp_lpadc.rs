@@ -30,8 +30,9 @@
 //! scale applied inside the same division. CFG.REFSEL options 1 and 2
 //! both read the board's `vref_mv` (default 1800): on the MIMXRT595-EVK
 //! the NXP SDK `lpadc_polling` example uses option 1 and Zephyr's lpadc0
-//! node option 2 (`voltage-ref = <1>`), each with a 0..1.8 V range. Hardware averaging repeats the conversion 2^AVGS
-//! times; a constant input gives the same code.
+//! node option 2 (`voltage-ref = <1>`), each with a 0..1.8 V range.
+//! Hardware averaging repeats the conversion 2^AVGS times; a constant
+//! input gives the same code.
 //!
 //! Timing is an ASSUMPTION, not checked against silicon: ADCK is taken to
 //! be the CPU clock (the CLKCTL0 ADC clock select and divider are not
@@ -293,7 +294,6 @@ impl NxpLpadc {
         };
         let cmdl = self.cmdl[job.cmd - 1];
         let cmdh = self.cmdh[job.cmd - 1];
-        // `check_chain` kept ADCH + LOOP within CH0..CH7 for LWI commands.
         let step = if cmdh & CMDH_LWI != 0 { job.pass } else { 0 };
         // `check_live` keeps LWI steps within CH0..CH7; never panic the
         // host if that invariant breaks, record it and abandon the chain.
