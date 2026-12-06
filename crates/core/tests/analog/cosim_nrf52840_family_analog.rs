@@ -46,7 +46,13 @@
 //! part, so the deck outputs are moved to AIN0/AIN1 (P1.04/P1.05); the
 //! netlists are unchanged. The smart-ring reference system on the same die
 //! carries four I2C sensors and uses P1.11..P1.13 as digital lines; it passes
-//! the same assertions.
+//! the same assertions. The nRF54L10 and nRF54L05 simulation profiles have
+//! their own descriptors with the same SAADC and pads, and pass unchanged.
+//!
+//! The nRF54LM20-DK has the same nRF54L SAADC at the same base, but nrfx
+//! bonds its AINs to other pads: AIN0 = P1.00, AIN1..AIN3 = P1.31..P1.29 and
+//! AIN4..AIN7 = P1.06..P1.03. Only its descriptor's `ain_pins` and
+//! `analog_pins:` differ; P1.04 converts as AIN6 there, not AIN0.
 
 use crate::common;
 use common::root;
@@ -146,6 +152,19 @@ const NRF54L15_AIN_PADS: &[(&str, u8)] = &[
     ("P1.12", 5),
     ("P1.13", 6),
     ("P1.14", 7),
+];
+
+/// nRF54LM20A AIN0..AIN7 pads (nrfx `nrfx_soc_defines.h`
+/// `SAADC_EXTERNAL_AIN_PSELS`, `NRF54LM20A_XXAA`).
+const NRF54LM20_AIN_PADS: &[(&str, u8)] = &[
+    ("P1.00", 0),
+    ("P1.31", 1),
+    ("P1.30", 2),
+    ("P1.29", 3),
+    ("P1.06", 4),
+    ("P1.05", 5),
+    ("P1.04", 6),
+    ("P1.03", 7),
 ];
 
 /// nRF5340 AIN0..AIN7 pads (PS v1.5 aQFN94 pin assignments).
@@ -275,6 +294,39 @@ const BOARDS: &[Board] = &[
         saadc_base: NRF54L15_SAADC_BASE,
         ain_pads: NRF54L15_AIN_PADS,
         deck_pads: ["P1.04", "P1.05"],
+        pselp: nrf54l_pselp,
+        ch_config: NRF54L_CONFIG,
+        bytes_per_count: 2,
+    },
+    // Smaller dies of the same family, each with its own descriptor.
+    Board {
+        profile: "nrf54l10-sim",
+        system: "configs/systems/nrf54l10-sim.yaml",
+        saadc_base: NRF54L15_SAADC_BASE,
+        ain_pads: NRF54L15_AIN_PADS,
+        deck_pads: ["P1.04", "P1.05"],
+        pselp: nrf54l_pselp,
+        ch_config: NRF54L_CONFIG,
+        bytes_per_count: 2,
+    },
+    Board {
+        profile: "nrf54l05-sim",
+        system: "configs/systems/nrf54l05-sim.yaml",
+        saadc_base: NRF54L15_SAADC_BASE,
+        ain_pads: NRF54L15_AIN_PADS,
+        deck_pads: ["P1.04", "P1.05"],
+        pselp: nrf54l_pselp,
+        ch_config: NRF54L_CONFIG,
+        bytes_per_count: 2,
+    },
+    // The same SAADC with other AIN pads: the decks drive AIN0/AIN1 at
+    // P1.00/P1.31.
+    Board {
+        profile: "nrf54lm20dk",
+        system: "configs/systems/nrf54lm20dk.yaml",
+        saadc_base: NRF54L15_SAADC_BASE,
+        ain_pads: NRF54LM20_AIN_PADS,
+        deck_pads: ["P1.00", "P1.31"],
         pselp: nrf54l_pselp,
         ch_config: NRF54L_CONFIG,
         bytes_per_count: 2,

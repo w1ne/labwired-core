@@ -55,6 +55,24 @@ const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
 /// nRF5340 application core (PS v1.5, aQFN94): AIN0..AIN3 on P0.04..P0.07,
 /// AIN4..AIN7 on P0.25..P0.28. The part runs the nRF52840 SAADC model.
 const NRF5340_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 25, 26, 27, 28];
+/// nRF54L05/10/15 AIN0..AIN7 as `port * 32 + pin`: P1.04..P1.07, P1.11..P1.14
+/// (nrfx `nrfx_soc_defines.h` `SAADC_EXTERNAL_AIN_PSELS`).
+const NRF54L15_AIN_PADS: [u8; 8] = [36, 37, 38, 39, 43, 44, 45, 46];
+/// nRF54LM20A AIN0..AIN7 as `port * 32 + pin`: P1.00, P1.31..P1.29,
+/// P1.06..P1.03 (same nrfx table, `NRF54LM20A_XXAA`).
+const NRF54LM20_AIN_PADS: [u8; 8] = [32, 63, 62, 61, 38, 37, 36, 35];
+
+/// AIN0..AIN7 of a `layout: nrf54l` SAADC as `port * 32 + pin`: the model's
+/// own `ain_pins` list. A malformed list maps no pad, so every analog pin on
+/// that converter is reported.
+fn nrf54l_ain_pins(p: &labwired_config::PeripheralConfig) -> [u8; 8] {
+    let pins: Option<Vec<u8>> = p
+        .config
+        .get("ain_pins")
+        .and_then(serde_yaml::Value::as_sequence)
+        .and_then(|seq| seq.iter().map(|v| v.as_u64()?.try_into().ok()).collect());
+    pins.and_then(|v| v.try_into().ok()).unwrap_or([u8::MAX; 8])
+}
 
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
@@ -107,9 +125,15 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .iter()
             .find(|p| &p.id == peripheral)
             .and_then(|p| match p.r#type.as_str() {
-                "nrf51_adc" => Some(&NRF51_AIN_PADS),
-                "nrf52840_saadc" if chip == "nrf5340" => Some(&NRF5340_AIN_PADS),
-                "nrf52840_saadc" => Some(&NRF52_AIN_PADS),
+                "nrf51_adc" => Some(NRF51_AIN_PADS),
+                "nrf52840_saadc"
+                    if p.config.get("layout").and_then(serde_yaml::Value::as_str)
+                        == Some("nrf54l") =>
+                {
+                    Some(nrf54l_ain_pins(p))
+                }
+                "nrf52840_saadc" if chip == "nrf5340" => Some(NRF5340_AIN_PADS),
+                "nrf52840_saadc" => Some(NRF52_AIN_PADS),
                 _ => None,
             });
         let nordic = nordic_ain_pads.is_some();
@@ -496,8 +520,13 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                                     "{chip}: {pad} is outside {port}'s {count} pins"
                                 ));
                             }
+                            // AIN tables hold `port * 32 + pin`.
+                            let pin = port
+                                .strip_prefix("gpio")
+                                .and_then(|n| n.parse::<u32>().ok())
+                                .map(|n| n * 32 + u32::from(bit));
                             if nordic_ain_pads.is_some_and(|pads| {
-                                port != "gpio0" || pads.get(usize::from(*channel)) != Some(&bit)
+                                pads.get(usize::from(*channel)).map(|&p| u32::from(p)) != pin
                             }) {
                                 problems.push(format!(
                                     "{chip}: {pad} is not Nordic AIN{channel}'s physical pad"
@@ -815,11 +844,15 @@ fn nordic_analog_pins_match_physical_ain_assignment() {
     for (chip, peripheral, pads) in [
         ("nrf51822", "adc", NRF51_AIN_PADS),
         ("nrf52833", "saadc", NRF52_AIN_PADS),
+        ("nrf54l05", "saadc", NRF54L15_AIN_PADS),
+        ("nrf54l10", "saadc", NRF54L15_AIN_PADS),
+        ("nrf54l15", "saadc", NRF54L15_AIN_PADS),
+        ("nrf54lm20a", "saadc", NRF54LM20_AIN_PADS),
     ] {
         let desc = load(chip);
         assert_eq!(desc.analog_pins.len(), pads.len(), "{chip}");
         for (channel, pin) in pads.into_iter().enumerate() {
-            let mapping = &desc.analog_pins[&format!("P0.{pin:02}")];
+            let mapping = &desc.analog_pins[&format!("P{}.{:02}", pin / 32, pin % 32)];
             assert_eq!(mapping.peripheral, peripheral, "{chip}");
             assert_eq!(usize::from(mapping.channel), channel, "{chip}");
         }
@@ -827,10 +860,47 @@ fn nordic_analog_pins_match_physical_ain_assignment() {
     }
 }
 
+/// The nRF54L model converts the pads its `ain_pins` lists, so `analog_pins:`
+/// must name the same pads: a mismatch routes a solved voltage to an input
+/// the model never selects.
+#[test]
+fn nrf54l_analog_pins_must_agree_with_the_model_ain_pins() {
+    let original = load("nrf54lm20a");
+    let with_ain_pins = |ain_pins: &str| {
+        let mut desc = original.clone();
+        let saadc = desc.peripherals.iter_mut().find(|p| p.id == "saadc");
+        saadc
+            .unwrap()
+            .config
+            .insert("ain_pins".into(), serde_yaml::from_str(ain_pins).unwrap());
+        desc
+    };
+    // The nRF54L15 table, AIN0/AIN1 swapped, and a short list.
+    for bad in [
+        "[36, 37, 38, 39, 43, 44, 45, 46]",
+        "[63, 32, 62, 61, 38, 37, 36, 35]",
+        "[32, 63]",
+    ] {
+        assert!(
+            !analog_pin_problems("bad", &with_ain_pins(bad)).is_empty(),
+            "accepted ain_pins {bad}"
+        );
+    }
+}
+
 #[test]
 fn nordic_validation_rejects_bad_models_ports_channels_and_pads() {
     let original = load("nrf52833");
-    for bad_pad in ["P0.99", "P9.05", "P0.06", "P0.5", "P0.05oops", "PA5"] {
+    // P1.05 keeps AIN3's bit on the wrong port.
+    for bad_pad in [
+        "P0.99",
+        "P9.05",
+        "P1.05",
+        "P0.06",
+        "P0.5",
+        "P0.05oops",
+        "PA5",
+    ] {
         let mut desc = original.clone();
         let mapping = desc.analog_pins.remove("P0.05").unwrap();
         desc.analog_pins.insert(bad_pad.to_string(), mapping);
