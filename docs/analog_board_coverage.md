@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **257**
-- Not covered: **189**
+- Covered end to end: **263**
+- Not covered: **183**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -50,7 +50,6 @@ None.
 | `litex-vexriscv` | `litex-vexriscv` | 0 |
 | `lp-mspm0g3507` | `mspm0g3507` | 0 |
 | `luckfox-pico-mini-a` | `rv1103` | 0 |
-| `mimxrt595-evk` | `mimxrt595s` | 0 |
 | `mpfs-disco-kit` | `mpfs095t` | 0 |
 | `nucleo-f103rb-bme280` | `stm32f103rb-nucleo-bme280-smoke` | 0 |
 | `A2_CV32E40P` | `A2_CV32E40P` | 0 |
@@ -110,7 +109,6 @@ None.
 | `gr716-devboard` | `gr716-devboard` | 0 |
 | `gr716` | `gr716` | 0 |
 | `ice40up5k-mdp-evn` | `ice40up5k-mdp-evn` | 0 |
-| `imxrt500` | `imxrt500` | 0 |
 | `kendryte_k210` | `kendryte_k210` | 0 |
 | `leon3` | `leon3` | 0 |
 | `litex_common` | `litex_common` | 0 |
@@ -165,15 +163,11 @@ None.
 | `quark-c1000` | `quark-c1000` | 0 |
 | `quark_c1000-cc2520` | `quark_c1000-cc2520` | 0 |
 | `ramn` | `ramn` | 0 |
-| `renesas-ck_ra6m5` | `renesas-ck_ra6m5` | 0 |
 | `renesas-da14592` | `renesas-da14592` | 0 |
 | `renesas-ek_ra2e1` | `renesas-ek_ra2e1` | 0 |
-| `renesas-ek_ra8m1` | `renesas-ek_ra8m1` | 0 |
 | `renesas-r7fa2e1a9` | `renesas-r7fa2e1a9` | 0 |
 | `renesas-r7fa2l1a` | `renesas-r7fa2l1a` | 0 |
 | `renesas-r7fa4m1a` | `renesas-r7fa4m1a` | 0 |
-| `renesas-r7fa6m5b` | `renesas-r7fa6m5b` | 0 |
-| `renesas-r7fa8m1a` | `renesas-r7fa8m1a` | 0 |
 | `renesas-rz_t2m_rsk` | `renesas-rz_t2m_rsk` | 0 |
 | `renesas_rz_g2l` | `renesas_rz_g2l` | 0 |
 | `renesas_rz_t2m` | `renesas_rz_t2m` | 0 |
@@ -312,6 +306,7 @@ None.
 | `microbit-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
 | `microbit-v2` | `nrf52833` | `crates/core/tests/analog/cosim_microbit_v2_analog.rs` |
 | `mimxrt1062-teensy41` | `mimxrt1062-teensy41` | `crates/core/tests/analog/cosim_teensy41_analog.rs` |
+| `mimxrt595-evk` | `mimxrt595s` | `crates/core/tests/analog/cosim_rt5xx_boards_analog.rs` |
 | `nano-33-iot` | `atsamd21` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840-dk` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
@@ -364,11 +359,16 @@ None.
 | `efr32mg26` | `efr32mg26` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `efr32xg22` | `efr32xg22` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `imxrt1064` | `imxrt1064` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
+| `imxrt500` | `imxrt500` | `crates/core/tests/analog/cosim_rt5xx_boards_analog.rs` |
 | `mimxrt1064_evk` | `mimxrt1064_evk` | `crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs` |
 | `nrf52840` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `nxp-k6xf` | `nxp-k6xf` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
+| `renesas-ck_ra6m5` | `renesas-ck_ra6m5` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-ek_ra8m1` | `renesas-ek_ra8m1` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-r7fa6m5b` | `renesas-r7fa6m5b` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-r7fa8m1a` | `renesas-r7fa8m1a` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `sam4s` | `sam4s` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s16c` | `sam4s16c` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s8b` | `sam4s8b` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
@@ -516,5 +516,11 @@ labwired cosim-step examples/nucleo-f401re/analog-ntc-diode-ngspice.yaml \
 
 `crates/cli/tests/analog_vs_ngspice_differential.rs` compares the two runs and
 requires the NTC output to change with temperature. It is a solver-parity check
-for this shape, not evidence that every board listing above has been re-run on
-ngspice.
+for this shape.
+
+`crates/cli/tests/analog_decks_vs_ngspice.rs` finds every `adapter: analog`
+model in `examples/*/analog-*.yaml`, solves each distinct netlist's operating
+point in-core and with ngspice at its defaults and across its routed input
+(voltage source or Beta NTC temperature), and requires every probe to agree
+within 10 uV. It compares the circuits the covered boards publish to firmware,
+not a firmware run of each board on ngspice.

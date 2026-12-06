@@ -24,7 +24,7 @@ fn core_root() -> PathBuf {
 /// `strict_onboarding` already builds its firmware the same way; this follows
 /// that precedent rather than inventing one.
 fn build_firmwares(root: &Path) {
-    let cargo = Command::new("cargo")
+    let cargo = labwired_core::test_support::fixture_cargo()
         .current_dir(root)
         .args([
             "build",

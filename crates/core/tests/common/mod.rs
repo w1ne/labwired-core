@@ -54,7 +54,7 @@ pub fn ensure_esp_firmware_built(example_dir: &str, elf_rel: &str) -> PathBuf {
             }
         }
     }
-    let status = std::process::Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .args(["+esp", "build", "--release", "--target-dir", "target"])
         .current_dir(&example)
         .status()

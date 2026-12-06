@@ -1,7 +1,6 @@
 use std::fs;
 use std::path::Path;
 use std::path::PathBuf;
-use std::process::Command;
 
 /// Chips that have an example directory but have NOT yet received an
 /// io-smoke.yaml. This list is shrink-only: removing a chip from here when
@@ -165,7 +164,7 @@ fn test_strict_board_onboarding() -> anyhow::Result<()> {
 
                 // 2. Run the smoke test in Emulator mode
                 // cargo run -p labwired-cli -- test --script <path> ...
-                let status = Command::new("cargo")
+                let status = labwired_core::test_support::fixture_cargo()
                     .current_dir(project_root)
                     .args([
                         "run",
@@ -316,12 +315,8 @@ fn ensure_smoke_firmware_exists(project_root: &Path, smoke_test: &Path) -> anyho
     // the build died on "region 'FLASH' already defined". The gate was red for
     // an unrelated reason (an undiscoverable atmega328p example), so nobody saw
     // it.
-    let mut command = Command::new("cargo");
-    command
-        .current_dir(&build_dir)
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
-        .args(args);
+    let mut command = labwired_core::test_support::fixture_cargo();
+    command.current_dir(&build_dir).args(args);
 
     let status = command.status()?;
     if !status.success() {

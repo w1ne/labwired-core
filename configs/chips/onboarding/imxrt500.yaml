@@ -9,7 +9,9 @@
 # without routing electrical pad signals; GPIO is checked through register
 # readback because the imported system has no EVK board wiring. DSP, GPU,
 # PowerQuad, secondary cores, secure aliases, boot-ROM execution, and untested
-# peripherals are outside this profile.
+# peripherals are outside this profile. ADC0 is the MIMXRT595S part's LPADC
+# (`nxp_lpadc`) with the same MIMXRT595SFFOC pad map as
+# configs/chips/mimxrt595s.yaml.
 name: imxrt500
 arch: arm
 core: cortex-m33
@@ -60,3 +62,19 @@ peripherals:
     base_address: 0x40106000
     size: 4KB
     irq: 14
+  # LPADC ADC0 (MIMXRT595S_cm33.h ADC0_BASE, ADC0_IRQn 22), 1.8 V VREFP.
+  - id: adc0
+    type: nxp_lpadc
+    base_address: 0x4013A000
+    size: 4KB
+    irq: 22
+    config:
+      vref_mv: 1800
+# ADC0 pads (Zephyr hal_nxp MIMXRT595SFFOC-pinctrl.h); input 8 is CH0B.
+analog_pins:
+  P0_5: { peripheral: adc0, channel: 0 }
+  P0_12: { peripheral: adc0, channel: 1 }
+  P0_19: { peripheral: adc0, channel: 2 }
+  P4_18: { peripheral: adc0, channel: 6 }
+  P0_6: { peripheral: adc0, channel: 8 }
+  P0_13: { peripheral: adc0, channel: 9 }
