@@ -258,6 +258,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "samd21_rtc",
     // SAM4S TC0..TC2 / TC3..TC5 blocks (`build_sam4s_tc`): fixed addresses.
     "sam4s_tc",
+    // SAM4S 12-bit ADC (`build_sam4s_adc`): fixed IRQ, optional `vref_mv`.
+    "sam4s_adc",
     // EFM32 Series-0 TIMER0..3 (`build_efm32_timer`): IRQ from the yaml.
     "efm32s0_timer",
     // EFM32 Series-1 TIMER0/1 (same builder, Series-1 register layout).
@@ -887,6 +889,30 @@ fn build_samd21_tc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphera
         );
     }
     Ok(Box::new(Samd21Tc::new(*instance)))
+}
+
+// SAM4S ADC: fixed IRQ (PMC id); `vref_mv` is the board's ADVREF.
+#[cold]
+#[inline(never)]
+fn build_sam4s_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    use crate::peripherals::sam::adc4s::{Sam4sAdc, SAM4S_ADC_IRQ};
+    // The IRQ is also the PMC_PCSR0 gate bit, so it is fixed; the base comes
+    // from the chip YAML.
+    if p_cfg.irq != Some(SAM4S_ADC_IRQ) {
+        anyhow::bail!("SAM4S ADC requires IRQ {SAM4S_ADC_IRQ} (PMC peripheral id)");
+    }
+    if p_cfg.config.keys().any(|k| k != "vref_mv") {
+        anyhow::bail!("sam4s_adc admits only the `vref_mv` config key");
+    }
+    let vref_mv = match p_cfg.config.get("vref_mv") {
+        None => 3300,
+        Some(v) => match v.as_u64() {
+            // The datasheet ADVREF range is 2.4 V to VDDIN (3.6 V).
+            Some(mv @ 2400..=3600) => mv as u32,
+            _ => anyhow::bail!("sam4s_adc vref_mv must be 2400..=3600"),
+        },
+    };
+    Ok(Box::new(Sam4sAdc::new(vref_mv)))
 }
 
 // SAM4S TC block: fixed address and channel-0 IRQ, no config overrides.
@@ -1573,6 +1599,7 @@ pub fn try_build(
         "samd21_tc" => build_samd21_tc(p_cfg)?,
         "samd21_rtc" => build_samd21_rtc(p_cfg)?,
         "sam4s_tc" => build_sam4s_tc(p_cfg)?,
+        "sam4s_adc" => build_sam4s_adc(p_cfg)?,
         "efm32s0_timer" | "efm32s1_timer" | "efm32s1_wtimer" => {
             build_efm32_timer(canonical_type, p_cfg)?
         }

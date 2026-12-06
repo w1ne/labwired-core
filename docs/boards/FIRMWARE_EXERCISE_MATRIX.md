@@ -936,7 +936,9 @@ _L1 USART+LED smoke, SIM-DERIVED; no beyond-rubric content. Boot of the Cortex-M
 
 ### `sam4s16c`
 
-_L1 smoke, SIM-DERIVED; no beyond-rubric content. Boot, the PMC clock enables (PCER0) and master-clock-ready status, the UART0 console and the SAM4S PIO LED/button path with ODSR readback are proven by tests/fixtures/sam4s-xplained-smoke.elf and examples/sam4s-xplained/io-smoke.yaml. TC/SPI/TWI/EEFC and the RSTC/SUPC/RTT/WDT/RTC system controller are declared stubs (examples/sam4s-xplained/VALIDATION.md), so no advanced blocks exist to list._
+_L1 smoke, SIM-DERIVED; no beyond-rubric content. Boot, the PMC clock enables (PCER0) and master-clock-ready status, the UART0 console and the SAM4S PIO LED/button path with ODSR readback are proven by tests/fixtures/sam4s-xplained-smoke.elf and examples/sam4s-xplained/io-smoke.yaml. TC/SPI/TWI/EEFC and the RSTC/SUPC/RTT/WDT/RTC system controller are declared stubs (examples/sam4s-xplained/VALIDATION.md). Beyond the rubric there is the ADC converter, below._
+
+**Advanced peripherals — unit-tested only** (no firmware drives them): `ADC (sam4s_adc, configs/chips/sam4s16c.yaml:157-183; crates/core/tests/analog/cosim_sam4s_boards_analog.rs enables PMC_PCER0 bit 29, writes MR/CHER/CR.START and reads solved NTC, diode and divider voltages from CDR0, CDR5 and CDR9 on PA17, PB1 and PA22; no firmware drives the converter, and the model checks the PMC gate but not the PIO pad mux)`
 
 ### `stm32f072`
 

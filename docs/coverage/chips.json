@@ -1882,7 +1882,7 @@
       "name": "sam4s16c",
       "package": "",
       "parity_counted": null,
-      "peripherals": 20,
+      "peripherals": 21,
       "provenance": "public",
       "reg_match": 0,
       "reg_match_excluded": 0,
