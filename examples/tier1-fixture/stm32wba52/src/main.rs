@@ -26,14 +26,14 @@
 //! clock-gate is modelled — then its bit is enabled before the behavioural
 //! round-trip. dma/wdt/rtc are ungated: GPDMA1EN (AHB1) and RTCAPBEN (APB7,
 //! SmartRun) are not surfaced by the V2 RCC model and IWDG has no enable gate
-//! on silicon, so those are pure behavioural checks. The `adc` class is left
-//! `na` (ADC4's enable is on the unsurfaced AHB4ENR.SmartRun domain).
+//! on silicon, so those are pure behavioural checks. ADC4 is gated by
+//! AHB4ENR.ADC4EN (RCC + 0x94, bit 5).
 //!
 //! Every poll is bounded by a fixed iteration count (the simulator is
 //! deterministic — no wall-clock timeouts). Register offsets follow RM0493 and
 //! the simulator's models: rcc.rs (`stm32v2`), gpio.rs (`stm32v2`), uart.rs
 //! (`stm32v2`), timer.rs, i2c.rs (`stm32l4`), spi.rs (`stm32h5`), gpdma.rs,
-//! rtc.rs, iwdg.rs and nvic.rs.
+//! rtc.rs, iwdg.rs, adc.rs (`stm32wba`) and nvic.rs.
 
 #![no_std]
 #![no_main]
@@ -54,11 +54,13 @@ const SPI1_BASE: u32 = 0x4001_3000; // type spi, profile stm32h5
 const GPDMA1_BASE: u32 = 0x4002_0000; // type gpdma (8ch, RM0493 fixed layout)
 const IWDG_BASE: u32 = 0x4000_3000; // type iwdg
 const RTC_BASE: u32 = 0x4600_7800; // type rtc (stm32l4 layout, APB7)
+const ADC4_BASE: u32 = 0x4602_1000; // type adc, profile stm32wba
 
 // V2 RCC clock-enable registers (offsets the stm32v2 RCC model exposes).
 const RCC_AHB2ENR: u32 = RCC_BASE + 0x8C;
 const RCC_APB1ENR: u32 = RCC_BASE + 0x9C; // APB1LENR
 const RCC_APB2ENR: u32 = RCC_BASE + 0xA4;
+const RCC_AHB4ENR: u32 = RCC_BASE + 0x94;
 
 // NVIC (installed for every Cortex-M chip; declared in the yaml as `nvic`).
 const NVIC_ISER0: u32 = 0xE000_E100;
@@ -388,6 +390,62 @@ fn check_spi() -> Result<(), &'static [u8]> {
     Ok(())
 }
 
+/// Run one ADC4 single conversion of IN1 at CFGR1.RES = `res` (bits 3:2 on
+/// this block) and return DR. EOC polls are bounded.
+fn adc_convert(res: u32) -> Result<u32, &'static [u8]> {
+    let cfgr1 = rd32(ADC4_BASE + 0x0C) & !(0x3 << 2);
+    wr32(ADC4_BASE + 0x0C, cfgr1 | (res << 2)); // CFGR1.RES
+    wr32(ADC4_BASE + 0x00, (1 << 3) | (1 << 2)); // ISR rc_w1: clear EOS|EOC
+    wr32(ADC4_BASE + 0x08, rd32(ADC4_BASE + 0x08) | (1 << 2)); // CR.ADSTART
+    let mut n = 0u32;
+    while rd32(ADC4_BASE + 0x00) & (1 << 2) == 0 {
+        n += 1;
+        if n > 100_000 {
+            return Err(b"adc-eoc");
+        }
+    }
+    Ok(rd32(ADC4_BASE + 0x40) & 0xFFFF)
+}
+
+/// adc: ADC4 (`stm32wba` CHSELR model, RM0493). Dead while AHB4ENR.ADC4EN is
+/// off; then regulator (ADVREGEN -> LDORDY), calibration (ADCAL -> EOCAL),
+/// enable (ADEN -> ADRDY) and a conversion of IN1 BY VALUE: no board drives
+/// the pad, so the model converts its fixed 3.0 V source (3723 of 4095), and
+/// the code must narrow to 930 when CFGR1.RES selects 10 bits. A model that
+/// read RES at the G0 position [4:3] would fail the second value.
+fn check_adc() -> Result<(), &'static [u8]> {
+    if rd32(ADC4_BASE + 0x20) != 0 {
+        return Err(b"adc-gated");
+    }
+    wr32(RCC_AHB4ENR, rd32(RCC_AHB4ENR) | (1 << 5)); // ADC4EN
+    if rd32(ADC4_BASE + 0x20) != 0x0FFF_0000 || rd32(ADC4_BASE + 0x08) != 0 {
+        return Err(b"adc-reset");
+    }
+    wr32(ADC4_BASE + 0x08, 1 << 28); // CR: ADVREGEN
+    if rd32(ADC4_BASE + 0x00) & (1 << 12) == 0 {
+        return Err(b"adc-ldordy");
+    }
+    wr32(ADC4_BASE + 0x08, (1 << 28) | (1 << 31)); // CR: ADCAL
+    if rd32(ADC4_BASE + 0x00) & (1 << 11) == 0 {
+        return Err(b"adc-eocal");
+    }
+    if rd32(ADC4_BASE + 0x00) & 0x1 != 0 {
+        return Err(b"adc-adrdy-early");
+    }
+    wr32(ADC4_BASE + 0x08, (1 << 28) | 1); // CR: ADVREGEN | ADEN
+    if rd32(ADC4_BASE + 0x00) & 0x1 == 0 {
+        return Err(b"adc-adrdy");
+    }
+    wr32(ADC4_BASE + 0x28, 1 << 1); // CHSELR: IN1 (PA8)
+    if adc_convert(0)? != 3723 {
+        return Err(b"adc-code12");
+    }
+    if adc_convert(1)? != 930 {
+        return Err(b"adc-code10");
+    }
+    Ok(())
+}
+
 /// wdt: IWDG. Ungated (clocked by the LSI on silicon — no RCC enable bit).
 /// PR/RLR are write-protected until KR (0x00) gets the 0x5555 unlock and
 /// re-protect on any other code; reset PR=0, RLR=0x0FFF.
@@ -461,6 +519,7 @@ fn main() -> ! {
     CONSOLE.report(b"irq", check_irq());
     CONSOLE.report(b"i2c", check_i2c());
     CONSOLE.report(b"spi", check_spi());
+    CONSOLE.report(b"adc", check_adc());
     CONSOLE.report(b"wdt", check_wdt());
     CONSOLE.report(b"rtc", check_rtc());
     CONSOLE.puts(b"TIER1 done\n");
