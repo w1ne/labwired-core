@@ -5547,6 +5547,20 @@ mod analog {
         assert!(!message.contains("floating"), "{message}");
     }
 
+    /// A large legitimate conductance elsewhere must not turn a real floating
+    /// node into a runaway report: a 1e-18 Ω link is 1e18 S, over the runaway
+    /// bound, but node `c` still has no DC path and is the actual fault.
+    #[test]
+    fn a_floating_node_beside_a_tiny_resistor_is_still_singular() {
+        let circuit =
+            parse_netlist("V1 a 0 dc 5\nR1 a b 1e-18\nR2 b 0 1k\nR3 c d 1k\n").expect("parses");
+        let error = Solver::new(circuit, Integration::BackwardEuler).expect_err("node c floats");
+        assert!(
+            matches!(error, AnalogError::Singular { .. }),
+            "expected Singular, got {error}"
+        );
+    }
+
     /// The same overdrive through a JFET gate, from an example deck: up to
     /// 2 V the gate junction still solves; at 2.6 V its conductance (~2e31 S)
     /// takes the pivot, and the error names the gate.

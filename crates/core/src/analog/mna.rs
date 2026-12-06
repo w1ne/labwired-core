@@ -82,6 +82,10 @@ pub const MAX_UNKNOWNS: usize = 128;
 /// and its `exp` conductance then costs the matrix its pivot.
 const RUNAWAY_SIEMENS: f64 = 1e15;
 
+/// Smallest `pivot · g` that a lost pivot of about `1/g` gives. A floating
+/// node's pivot is zero or rounding and stays far under this.
+const RUNAWAY_PIVOT_PRODUCT: f64 = 1e-3;
+
 /// Integration rule for the reactive companion models.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Integration {
@@ -2038,7 +2042,12 @@ impl Solver {
                 // A runaway junction conductance `g` leaves a pivot of about
                 // `1/g` on the source branch that holds the node: the matrix
                 // is not singular, the circuit has no finite operating point.
-                if runaway_siemens > RUNAWAY_SIEMENS {
+                // A real floating node loses its pivot to zero or rounding,
+                // so `pivot · g` near zero still reports `Singular` even when
+                // a large conductance sits elsewhere in the circuit.
+                if runaway_siemens > RUNAWAY_SIEMENS
+                    && pivot_magnitude * runaway_siemens > RUNAWAY_PIVOT_PRODUCT
+                {
                     return Err(AnalogError::RunawayConductance {
                         node: self.circuit.node_name(runaway_node).to_string(),
                         siemens: runaway_siemens,
