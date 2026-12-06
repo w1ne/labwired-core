@@ -891,7 +891,16 @@ fn nrf54l_analog_pins_must_agree_with_the_model_ain_pins() {
 #[test]
 fn nordic_validation_rejects_bad_models_ports_channels_and_pads() {
     let original = load("nrf52833");
-    for bad_pad in ["P0.99", "P9.05", "P0.06", "P0.5", "P0.05oops", "PA5"] {
+    // P1.05 keeps AIN3's bit on the wrong port.
+    for bad_pad in [
+        "P0.99",
+        "P9.05",
+        "P1.05",
+        "P0.06",
+        "P0.5",
+        "P0.05oops",
+        "PA5",
+    ] {
         let mut desc = original.clone();
         let mapping = desc.analog_pins.remove("P0.05").unwrap();
         desc.analog_pins.insert(bad_pad.to_string(), mapping);
