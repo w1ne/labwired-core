@@ -66,6 +66,7 @@ mod cosim_imxrt1064_boards_analog;
 mod cosim_microbit_v2_analog;
 mod cosim_nrf51_boards_analog;
 mod cosim_nrf52840_family_analog;
+mod cosim_nrf54l_boards_analog;
 mod cosim_nucleo_f103rb_analog;
 mod cosim_nucleo_f401re_analog;
 mod cosim_nucleo_f767zi_analog;

@@ -17,6 +17,8 @@ models:
   - crates/core/src/peripherals/gpio.rs
   - crates/core/src/peripherals/nrf52/egu.rs
   - crates/core/src/peripherals/nrf52/gpiote.rs
+  # SAADC engine, nRF54L layout (`nrf54l_saadc`).
+  - crates/core/src/peripherals/nrf52/saadc.rs
   - crates/core/src/peripherals/nrf52/temp.rs
   - crates/core/src/peripherals/nrf52/timer.rs
   - crates/core/src/peripherals/nrf52/wdt.rs

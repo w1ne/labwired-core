@@ -29,6 +29,16 @@
 //!
 //! **TASKS_STOP (0x008):** fires EVENTS_STOPPED (0x114).
 //!
+//! # nRF54L layout
+//!
+//! The nRF54L05/10/15 SAADC keeps every register offset above but changes
+//! three encodings (nrfx MDK `nrf54l15_types.h`, `NRF_SAADC_Type`):
+//! CH[n].PSELP/PSELN name a GPIO pad (PIN[4:0], PORT[11:8], CONNECT[31:30])
+//! or an internal rail (INTERNAL[13:12]) instead of an AIN code;
+//! CONFIG.GAIN[10:8] runs 2, 1, 2/3 ... 2/8; the internal reference is 0.9 V
+//! (REFSEL[12] = 1 selects an external AREF pad, not modelled) and MODE moved
+//! to bit 15. [`SaadcLayout::Nrf54l`] selects that decoding.
+//!
 //! # EVENTS write semantics
 //!
 //! SW writes of 1 are silently ignored (hardware-generated only). SW writes of
@@ -49,6 +59,33 @@ fn resolution_bits(resolution: u32) -> u32 {
         _ => 14, // 3 (and reserved values) → 14-bit
     }
 }
+
+/// Register encoding generation; offsets are shared.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SaadcLayout {
+    /// nRF52 / nRF5340: PSELP is an AIN code, GAIN 1/6..4, 0.6 V reference.
+    #[default]
+    Nrf52,
+    /// nRF54L05/10/15: PSELP is a pad, GAIN 2..2/8, 0.9 V reference.
+    Nrf54l,
+}
+
+/// nRF54L05/10/15 AIN0..AIN7 pads as `(port, pin)`: P1.04..P1.07 and
+/// P1.11..P1.14. Zephyr `samples/drivers/adc/adc_dt` nRF54L15-DK overlay
+/// annotates AIN2 = P1.06, AIN4 = P1.11, AIN6 = P1.13, AIN7 = P1.14.
+const NRF54L_AIN_PADS: [(u32, u32); 8] = [
+    (1, 4),
+    (1, 5),
+    (1, 6),
+    (1, 7),
+    (1, 11),
+    (1, 12),
+    (1, 13),
+    (1, 14),
+];
+
+/// nRF54L internal AVDD/DVDD rails selectable by PSELP.INTERNAL.
+const NRF54L_CORE_RAIL_MV: i64 = 900;
 
 /// No conversion pending.
 const PENDING_NONE: u8 = 0;
@@ -131,11 +168,20 @@ pub struct Nrf52Saadc {
     pending: u8,
     /// Physical AIN inputs, not CH[n] converter slots.
     inputs_mv: [Option<u16>; 8],
+    layout: SaadcLayout,
 }
 
 impl Nrf52Saadc {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The same engine with the nRF54L PSELP/GAIN/REFSEL encodings.
+    pub fn nrf54l() -> Self {
+        Self {
+            layout: SaadcLayout::Nrf54l,
+            ..Self::default()
+        }
     }
 
     fn enabled(&self) -> bool {
@@ -145,11 +191,7 @@ impl Nrf52Saadc {
     fn input_millivolts(&self, selection: u32) -> Option<i64> {
         match selection {
             0 => Some(0),
-            1..=8 => Some(
-                self.inputs_mv[(selection - 1) as usize]
-                    .map(i64::from)
-                    .unwrap_or(0),
-            ),
+            1..=8 => Some(self.ain_millivolts((selection - 1) as usize)),
             9 => Some(SAADC_VDD_MV),
             // VDDHDIV5 (nRF52833/nRF52840). VDDH is not modelled separately;
             // it is taken as VDD.
@@ -158,36 +200,100 @@ impl Nrf52Saadc {
         }
     }
 
+    fn ain_millivolts(&self, ain: usize) -> i64 {
+        self.inputs_mv[ain].map(i64::from).unwrap_or(0)
+    }
+
+    /// nRF54L PSELP/PSELN: CONNECT[31:30] = 0 NC, 1 pad, 2 internal rail.
+    /// `None` = not connected, or a pad that is not one of AIN0..7.
+    fn nrf54l_input_millivolts(&self, selection: u32) -> Option<i64> {
+        match selection >> 30 {
+            1 => {
+                let pad = ((selection >> 8) & 0xf, selection & 0x1f);
+                let ain = NRF54L_AIN_PADS.iter().position(|&p| p == pad)?;
+                Some(self.ain_millivolts(ain))
+            }
+            2 => match (selection >> 12) & 3 {
+                0 | 1 => Some(NRF54L_CORE_RAIL_MV),
+                2 => Some(SAADC_VDD_MV),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// Positive and negative input levels plus differential flag, per layout.
+    fn channel_inputs(&self, base: usize) -> Option<(i64, i64, bool)> {
+        let (pselp, pseln, config) = (self.ch[base], self.ch[base + 1], self.ch[base + 2]);
+        match self.layout {
+            SaadcLayout::Nrf52 => {
+                let positive = pselp & 0x1f;
+                if positive == 0 {
+                    return None;
+                }
+                let differential = config & (1 << 20) != 0;
+                let vp = self.input_millivolts(positive)?;
+                let vn = if differential {
+                    self.input_millivolts(pseln & 0x1f)?
+                } else {
+                    0
+                };
+                Some((vp, vn, differential))
+            }
+            SaadcLayout::Nrf54l => {
+                let differential = config & (1 << 15) != 0;
+                let vp = self.nrf54l_input_millivolts(pselp)?;
+                let vn = if differential {
+                    // A not-connected negative input converts against ground.
+                    if pseln >> 30 == 0 {
+                        0
+                    } else {
+                        self.nrf54l_input_millivolts(pseln)?
+                    }
+                } else {
+                    0
+                };
+                Some((vp, vn, differential))
+            }
+        }
+    }
+
+    /// CONFIG.GAIN[10:8] as a fraction and the selected reference in mV.
+    fn gain_and_reference(&self, config: u32) -> Option<((i64, i64), i64)> {
+        let gain = (config >> 8) & 7;
+        let external = config & (1 << 12) != 0;
+        match self.layout {
+            // Nordic nRF52 SAADC CONFIG.GAIN[10:8], REFSEL[12].
+            SaadcLayout::Nrf52 => Some((
+                match gain {
+                    0 => (1, 6),
+                    1 => (1, 5),
+                    2 => (1, 4),
+                    3 => (1, 3),
+                    4 => (1, 2),
+                    5 => (1, 1),
+                    6 => (2, 1),
+                    _ => (4, 1),
+                },
+                if external { SAADC_VDD_MV / 4 } else { 600 },
+            )),
+            // nRF54L: Gain2, Gain1, Gain2_3 ... Gain2_8; REFSEL 1 = AREF pad.
+            SaadcLayout::Nrf54l if external => None,
+            SaadcLayout::Nrf54l => Some((
+                match gain {
+                    0 => (2, 1),
+                    1 => (1, 1),
+                    g => (2, i64::from(g) + 1),
+                },
+                900,
+            )),
+        }
+    }
+
     fn channel_sample(&self, channel: usize) -> Option<i16> {
         let base = channel * 4;
-        let positive = self.ch[base] & 0x1f;
-        if positive == 0 {
-            return None;
-        }
-        let config = self.ch[base + 2];
-        let differential = config & (1 << 20) != 0;
-        let vp = self.input_millivolts(positive)?;
-        let vn = if differential {
-            self.input_millivolts(self.ch[base + 1] & 0x1f)?
-        } else {
-            0
-        };
-        // Nordic SAADC CONFIG.GAIN[10:8], REFSEL[12], MODE[20].
-        let (numerator, denominator): (i64, i64) = match (config >> 8) & 7 {
-            0 => (1, 6),
-            1 => (1, 5),
-            2 => (1, 4),
-            3 => (1, 3),
-            4 => (1, 2),
-            5 => (1, 1),
-            6 => (2, 1),
-            _ => (4, 1),
-        };
-        let reference = if config & (1 << 12) != 0 {
-            SAADC_VDD_MV / 4
-        } else {
-            600
-        };
+        let (vp, vn, differential) = self.channel_inputs(base)?;
+        let ((numerator, denominator), reference) = self.gain_and_reference(self.ch[base + 2])?;
         let bits = resolution_bits(self.resolution) - u32::from(differential);
         let scale = 1i64 << bits;
         let code = (vp - vn) * numerator * scale / (denominator * reference);
@@ -503,6 +609,71 @@ mod tests {
         assert_eq!(convert(&mut s, 1), vec![3072]);
         s.write_u32(OFF_CH_FIRST + 7 * 0x10, 0x8000_0004).unwrap();
         assert_eq!(convert(&mut s, 1), vec![3072]); // reserved selector bits ignored
+    }
+
+    /// nRF54L PSELP for pad `P<port>.<pin>` (CONNECT = AnalogInput).
+    fn nrf54l_pad(port: u32, pin: u32) -> u32 {
+        (1 << 30) | (port << 8) | pin
+    }
+
+    #[test]
+    fn nrf54l_pselp_selects_the_ain_by_its_gpio_pad() {
+        let mut s = Nrf52Saadc::nrf54l();
+        assert!(s.set_adc_channel_input(4, 450)); // AIN4 = P1.11
+        assert!(s.set_adc_channel_input(0, 100)); // AIN0 = P1.04
+        s.write_u32(OFF_CH_FIRST + 8, 1 << 8).unwrap(); // CONFIG GAIN=Gain1
+        s.write_u32(OFF_CH_FIRST, nrf54l_pad(1, 11)).unwrap();
+        // 450 mV x 1 / 0.9 V x 4096.
+        assert_eq!(convert(&mut s, 1), vec![2048]);
+        s.write_u32(OFF_CH_FIRST, nrf54l_pad(1, 4)).unwrap();
+        assert_eq!(convert(&mut s, 1), vec![455]);
+        // P1.08 is not an AIN pad and the nRF52 AIN code 5 has CONNECT = NC:
+        // neither may borrow a converter input.
+        for pselp in [nrf54l_pad(1, 8), nrf54l_pad(0, 4), 5] {
+            s.write_u32(OFF_CH_FIRST, pselp).unwrap();
+            convert(&mut s, 1);
+            assert_eq!(s.read_u32(OFF_RESULT_AMOUNT).unwrap(), 0, "{pselp:#x}");
+        }
+    }
+
+    #[test]
+    fn nrf54l_gains_use_the_0v9_reference_and_external_ref_is_refused() {
+        let mut s = Nrf52Saadc::nrf54l();
+        s.set_adc_channel_input(0, 225);
+        s.write_u32(OFF_CH_FIRST, nrf54l_pad(1, 4)).unwrap();
+        // 225 mV / 0.9 V x 4096 = 1024 at gain 1; Gain2, Gain1, 2/3 ... 2/8.
+        for (gain, expected) in [2048, 1024, 682, 512, 409, 341, 292, 256]
+            .into_iter()
+            .enumerate()
+        {
+            s.write_u32(OFF_CH_FIRST + 8, (gain as u32) << 8).unwrap();
+            assert_eq!(convert(&mut s, 1), vec![expected], "GAIN={gain}");
+        }
+        // Internal rails: VDD (INTERNAL=2) and AVDD 0.9 V (INTERNAL=0).
+        s.write_u32(OFF_CH_FIRST + 8, 7 << 8).unwrap();
+        s.write_u32(OFF_CH_FIRST, (2 << 30) | (2 << 12)).unwrap();
+        assert_eq!(convert(&mut s, 1), vec![3754]);
+        s.write_u32(OFF_CH_FIRST, 2 << 30).unwrap();
+        assert_eq!(convert(&mut s, 1), vec![1024]);
+        // REFSEL=External needs an AREF pad level the model does not have.
+        s.write_u32(OFF_CH_FIRST + 8, (7 << 8) | (1 << 12)).unwrap();
+        convert(&mut s, 1);
+        assert_eq!(s.read_u32(OFF_RESULT_AMOUNT).unwrap(), 0);
+    }
+
+    #[test]
+    fn nrf54l_differential_mode_is_bit15_not_the_nrf52_bit20() {
+        let mut s = Nrf52Saadc::nrf54l();
+        s.set_adc_channel_input(6, 300); // P1.13
+        s.set_adc_channel_input(7, 600); // P1.14
+        s.write_u32(OFF_CH_FIRST, nrf54l_pad(1, 13)).unwrap();
+        s.write_u32(OFF_CH_FIRST + 4, nrf54l_pad(1, 14)).unwrap();
+        // Bit 20 is TACQ on nRF54L: still single ended, 300 / 900 x 4096.
+        s.write_u32(OFF_CH_FIRST + 8, (1 << 8) | (1 << 20)).unwrap();
+        assert_eq!(convert(&mut s, 1), vec![1365]);
+        // MODE=Diff: (300 - 600) / 900 x 2048, signed.
+        s.write_u32(OFF_CH_FIRST + 8, (1 << 8) | (1 << 15)).unwrap();
+        assert_eq!(convert(&mut s, 1), vec![-682]);
     }
 
     #[test]

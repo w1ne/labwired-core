@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **236**
-- Not covered: **210**
+- Covered end to end: **241**
+- Not covered: **205**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -56,9 +56,6 @@ None.
 | `luckfox-pico-mini-a` | `rv1103` | 0 |
 | `mimxrt595-evk` | `mimxrt595s` | 0 |
 | `mpfs-disco-kit` | `mpfs095t` | 0 |
-| `nrf54l05-sim` | `nrf54l05` | 0 |
-| `nrf54l10-sim` | `nrf54l10` | 0 |
-| `nrf54l15dk` | `nrf54l15` | 0 |
 | `nrf54lm20dk` | `nrf54lm20a` | 0 |
 | `nucleo-f103rb-bme280` | `stm32f103rb-nucleo-bme280-smoke` | 0 |
 | `A2_CV32E40P` | `A2_CV32E40P` | 0 |
@@ -242,7 +239,6 @@ None.
 | `sam-e70-xplained` | `same70q21b` | 0 |
 | `simctl-selftest` | `ci-fixture-cortex-m3-uart1` | 0 |
 | `sk-am62` | `am6234` | 0 |
-| `smart-ring` | `nrf54l15` | 0 |
 | `stm32f103-integrated-test` | `-` | 0 |
 | `vegaboard-ri5cy` | `vegaboard-ri5cy` | 0 |
 
@@ -332,6 +328,9 @@ None.
 | `nrf52-dk` | `nrf52832` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf52840-dk` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf5340dk` | `nrf5340` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
+| `nrf54l05-sim` | `nrf54l05` | `crates/core/tests/analog/cosim_nrf54l_boards_analog.rs` |
+| `nrf54l10-sim` | `nrf54l10` | `crates/core/tests/analog/cosim_nrf54l_boards_analog.rs` |
+| `nrf54l15dk` | `nrf54l15` | `crates/core/tests/analog/cosim_nrf54l_boards_analog.rs` |
 | `nucleo-c031c6` | `stm32c031c6` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `nucleo-f103rb-epaper` | `stm32f103rb` | `crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs` |
 | `nucleo-f103rb` | `stm32f103rb` | `crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs` |
@@ -445,6 +444,7 @@ None.
 | `seeed-xiao-esp32c6` | `esp32c6fh4` | `crates/core/tests/analog/cosim_esp32c6_boards_analog.rs` |
 | `seeed-xiao-esp32s3` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `seeed-xiao-nrf52840-sense` | `nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
+| `smart-ring` | `nrf54l15` | `crates/core/tests/analog/cosim_nrf54l_boards_analog.rs` |
 | `stm32f103c4-smoke` | `stm32f103c4` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f103c6-smoke` | `stm32f103c6` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `stm32f103r4-smoke` | `stm32f103r4` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |

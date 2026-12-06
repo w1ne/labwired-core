@@ -311,6 +311,18 @@ peripherals:
     config:
       debug_schema: "../peripherals/nrf54l15/global_temp_s.yaml"
 
+  # ── SAADC ──────────────────────────────────────────────────────────────
+  # Same register offsets as the nRF52 SAADC; PSELP names a GPIO pad, GAIN is
+  # 2 .. 2/8 and the internal reference is 0.9 V (nrfx MDK nrf54l15_types.h).
+  # Base NRF_SAADC_S_BASE, IRQ SAADC_IRQn = 213.
+  - id: "saadc"
+    type: "nrf54l_saadc"
+    base_address: 0x500D5000
+    size: "4KB"
+    irq: 213
+    config:
+      debug_schema: "../peripherals/nrf54l15/global_saadc_s.yaml"
+
   # ── EGU ────────────────────────────────────────────────────────────────
   - id: "egu10"
     type: "nrf52840_egu"
@@ -524,3 +536,18 @@ peripherals:
     size: "4KB"
     config:
       debug_schema: "../peripherals/nrf54l15/icache_s.yaml"
+
+# SAADC analog inputs. nRF54L15 aQFN48: AIN0..AIN3 on P1.04..P1.07 and
+# AIN4..AIN7 on P1.11..P1.14 (Zephyr samples/drivers/adc/adc_dt nRF54L15-DK
+# overlay: AIN2 = P1.06, AIN4 = P1.11, AIN6 = P1.13, AIN7 = P1.14). Firmware
+# selects the pad itself in CH[n].PSELP; the `nrf54l_saadc` engine maps the
+# pad back to the AIN index used here.
+analog_pins:
+  "P1.04": { peripheral: "saadc", channel: 0 }
+  "P1.05": { peripheral: "saadc", channel: 1 }
+  "P1.06": { peripheral: "saadc", channel: 2 }
+  "P1.07": { peripheral: "saadc", channel: 3 }
+  "P1.11": { peripheral: "saadc", channel: 4 }
+  "P1.12": { peripheral: "saadc", channel: 5 }
+  "P1.13": { peripheral: "saadc", channel: 6 }
+  "P1.14": { peripheral: "saadc", channel: 7 }

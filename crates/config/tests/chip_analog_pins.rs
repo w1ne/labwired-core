@@ -55,6 +55,9 @@ const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
 /// nRF5340 application core (PS v1.5, aQFN94): AIN0..AIN3 on P0.04..P0.07,
 /// AIN4..AIN7 on P0.25..P0.28. The part runs the nRF52840 SAADC model.
 const NRF5340_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 25, 26, 27, 28];
+/// nRF54L05/10/15 (aQFN48): AIN0..AIN3 on P1.04..P1.07, AIN4..AIN7 on
+/// P1.11..P1.14 (Zephyr nRF54L15-DK `adc_dt` overlay).
+const NRF54L_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 11, 12, 13, 14];
 
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
@@ -77,6 +80,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "adc"
                         | "nrf51_adc"
                         | "nrf52840_saadc"
+                        | "nrf54l_saadc"
                         | "avr_adc"
                         | "ra_adc12"
                         | "rp2040_adc"
@@ -107,9 +111,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .iter()
             .find(|p| &p.id == peripheral)
             .and_then(|p| match p.r#type.as_str() {
-                "nrf51_adc" => Some(&NRF51_AIN_PADS),
-                "nrf52840_saadc" if chip == "nrf5340" => Some(&NRF5340_AIN_PADS),
-                "nrf52840_saadc" => Some(&NRF52_AIN_PADS),
+                "nrf51_adc" => Some(("gpio0", &NRF51_AIN_PADS)),
+                "nrf52840_saadc" if chip == "nrf5340" => Some(("gpio0", &NRF5340_AIN_PADS)),
+                "nrf52840_saadc" => Some(("gpio0", &NRF52_AIN_PADS)),
+                "nrf54l_saadc" => Some(("gpio1", &NRF54L_AIN_PADS)),
                 _ => None,
             });
         let nordic = nordic_ain_pads.is_some();
@@ -496,8 +501,8 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                                     "{chip}: {pad} is outside {port}'s {count} pins"
                                 ));
                             }
-                            if nordic_ain_pads.is_some_and(|pads| {
-                                port != "gpio0" || pads.get(usize::from(*channel)) != Some(&bit)
+                            if nordic_ain_pads.is_some_and(|(ain_port, pads)| {
+                                port != ain_port || pads.get(usize::from(*channel)) != Some(&bit)
                             }) {
                                 problems.push(format!(
                                     "{chip}: {pad} is not Nordic AIN{channel}'s physical pad"
@@ -812,14 +817,17 @@ fn ch32v203_lqfp48_analog_pins_match_the_datasheet() {
 
 #[test]
 fn nordic_analog_pins_match_physical_ain_assignment() {
-    for (chip, peripheral, pads) in [
-        ("nrf51822", "adc", NRF51_AIN_PADS),
-        ("nrf52833", "saadc", NRF52_AIN_PADS),
+    for (chip, peripheral, port, pads) in [
+        ("nrf51822", "adc", 0, NRF51_AIN_PADS),
+        ("nrf52833", "saadc", 0, NRF52_AIN_PADS),
+        ("nrf54l05", "saadc", 1, NRF54L_AIN_PADS),
+        ("nrf54l10", "saadc", 1, NRF54L_AIN_PADS),
+        ("nrf54l15", "saadc", 1, NRF54L_AIN_PADS),
     ] {
         let desc = load(chip);
         assert_eq!(desc.analog_pins.len(), pads.len(), "{chip}");
         for (channel, pin) in pads.into_iter().enumerate() {
-            let mapping = &desc.analog_pins[&format!("P0.{pin:02}")];
+            let mapping = &desc.analog_pins[&format!("P{port}.{pin:02}")];
             assert_eq!(mapping.peripheral, peripheral, "{chip}");
             assert_eq!(usize::from(mapping.channel), channel, "{chip}");
         }

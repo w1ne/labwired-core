@@ -29,7 +29,7 @@ This page covers the public models. For every chip we model — public and priva
 | mimxrt595s | **L1** | ✓ | 19 | — | — | firmware_survival::test_mimxrt595_evk_smoke_survival |
 | sam4s16c | **L1** | ✓ | 21 | — | — | firmware_survival::test_sam4s_xplained_smoke_survival |
 | stm32f072 | **L1** | ✓ | 39 | — | — | firmware_survival::test_stm32f072b_disco_smoke_survival |
-| nrf54l15 | **L1** | ✓ | 33 | — | — | firmware_survival::test_nrf54l15_zephyr_survival |
+| nrf54l15 | **L1** | ✓ | 34 | — | — | firmware_survival::test_nrf54l15_zephyr_survival |
 | atsamd21g18a | **L1** | ✓ | 21 | — | — | atsamd21_peripheral_estate::the_estate_answers_at_its_own_addresses |
 | atsamd21e15a | **L0** | ✓ | 13 | — | — | — |
 | atsamd21e16a | **L0** | ✓ | 13 | — | — | — |
@@ -154,8 +154,8 @@ This page covers the public models. For every chip we model — public and priva
 | esp32h2 | **L0** | ✓ | 4 | — | — | — |
 | esp32c5 | **L0** | ✓ | 5 | — | — | — |
 | esp32c61 | **L0** | ✓ | 6 | — | — | — |
-| nrf54l05 | **L0** | ✓ | 6 | — | — | — |
-| nrf54l10 | **L0** | ✓ | 6 | — | — | — |
+| nrf54l05 | **L0** | ✓ | 7 | — | — | — |
+| nrf54l10 | **L0** | ✓ | 7 | — | — | — |
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2-arduino | **L1** | ✓ | 32 | — | — | esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0 |

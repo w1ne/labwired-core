@@ -81,8 +81,14 @@ pub fn try_build(
             Box::new(crate::peripherals::nrf52::temp::Nrf52Temp::new())
         }
         "nrf51_adc" => Box::new(super::nrf51_adc::Nrf51Adc::default()),
-        "nrf52840_adc" | "nrf52840_saadc" | "nrf52_saadc" => {
-            let mut saadc = crate::peripherals::nrf52::saadc::Nrf52Saadc::new();
+        "nrf52840_adc" | "nrf52840_saadc" | "nrf52_saadc" | "nrf54l_saadc" => {
+            // nRF54L keeps the register offsets and changes the PSELP/GAIN
+            // encodings; the engine selects them from the type.
+            let mut saadc = if canonical_type == "nrf54l_saadc" {
+                crate::peripherals::nrf52::saadc::Nrf52Saadc::nrf54l()
+            } else {
+                crate::peripherals::nrf52::saadc::Nrf52Saadc::new()
+            };
             // Board-level static input voltages: `input_mv: { <AIN 0..7>: <mV> }`.
             if let Some(map) = p_cfg.config.get("input_mv").and_then(|v| v.as_mapping()) {
                 for (k, v) in map {

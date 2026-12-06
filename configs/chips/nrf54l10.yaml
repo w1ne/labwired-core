@@ -56,6 +56,13 @@ peripherals:
     # TIMER10 is clocked from HFXO (32 MHz), not the 128 MHz core.
     peripheral_hz: 32000000
     num_cc: 8
+# SAADC: same die family as nRF54L15 (NRF_SAADC_S_BASE, SAADC_IRQn 213).
+- id: saadc
+  type: nrf54l_saadc
+  base_address: 0x500D5000
+  size: 4KB
+  irq: 213
+  config: {}
 
 # GPIO labels for the port widths already cited above from Nordic
 # nrf54l_05_10_15.dtsi (DT ngpios): P0=7, P1=17, P2=11. Not an orderable DK.
@@ -95,3 +102,18 @@ pins:
   "P2.08": { gpio: gpio2, bit: 8 }
   "P2.09": { gpio: gpio2, bit: 9 }
   "P2.10": { gpio: gpio2, bit: 10 }
+
+# SAADC analog inputs. nRF54L05/10/15 aQFN48: AIN0..AIN3 on P1.04..P1.07 and
+# AIN4..AIN7 on P1.11..P1.14 (Zephyr samples/drivers/adc/adc_dt nRF54L15-DK
+# overlay: AIN2 = P1.06, AIN4 = P1.11, AIN6 = P1.13, AIN7 = P1.14). Firmware
+# selects the pad itself in CH[n].PSELP; the `nrf54l_saadc` engine maps the
+# pad back to the AIN index used here.
+analog_pins:
+  "P1.04": { peripheral: "saadc", channel: 0 }
+  "P1.05": { peripheral: "saadc", channel: 1 }
+  "P1.06": { peripheral: "saadc", channel: 2 }
+  "P1.07": { peripheral: "saadc", channel: 3 }
+  "P1.11": { peripheral: "saadc", channel: 4 }
+  "P1.12": { peripheral: "saadc", channel: 5 }
+  "P1.13": { peripheral: "saadc", channel: 6 }
+  "P1.14": { peripheral: "saadc", channel: 7 }

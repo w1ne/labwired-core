@@ -208,6 +208,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "nrf51_adc",
     "nrf52840_twim",
     "nrf52_saadc",
+    "nrf54l_saadc",
     "nrf52_qspi",
     "nrf52840_spis",
     "nrf52840_twis",
