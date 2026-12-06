@@ -228,3 +228,19 @@ peripherals:
   clock: { reg: apb2enr, bit: 9 }
   config:
     profile: stm32f0
+# ADC inputs of the largest package, LQFP48 (ST STM32_open_pin_data
+# `STM32F042C(4-6)Tx.xml`): PA0..PA7 = ADC_IN0..IN7, PB0/PB1 = IN8/IN9. The
+# F042 has no PC0..PC5, so IN10..IN15 do not exist. The peripheral id is this
+# descriptor's `adc`. Co-simulation `board.analog.<pad>_volts` resolves
+# through this map; pads not listed are refused.
+analog_pins:
+  PA0: { peripheral: "adc", channel: 0 }
+  PA1: { peripheral: "adc", channel: 1 }
+  PA2: { peripheral: "adc", channel: 2 }
+  PA3: { peripheral: "adc", channel: 3 }
+  PA4: { peripheral: "adc", channel: 4 }
+  PA5: { peripheral: "adc", channel: 5 }
+  PA6: { peripheral: "adc", channel: 6 }
+  PA7: { peripheral: "adc", channel: 7 }
+  PB0: { peripheral: "adc", channel: 8 }
+  PB1: { peripheral: "adc", channel: 9 }

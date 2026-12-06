@@ -38,7 +38,9 @@
 #     clock: `cpu_hz` sets the instruction rate and SysTick counts it.
 #   - USART1 TX is smoke-tested; USART1 RX and its interrupt are wired but
 #     not smoke-tested on this part.
-#   - Not listed, so absent: USART2..UART8, SPI, I2C, timers, ADC, DAC, DMA,
+#   - ADC1/ADC2 are the `stm32f1` ADC profile (see the block below). The
+#     V30x PGA/BUFEN bits, TKey mode, dual-ADC modes and DMA are not modelled.
+#   - Not listed, so absent: USART2..UART8, SPI, I2C, timers, DAC, DMA,
 #     EXTI, AFIO remaps, CAN, USB FS/HS, Ethernet, SDIO, FSMC, DVP, RNG, RTC,
 #     BKP, IWDG/WWDG, CRC. Firmware that touches one of them faults on the
 #     unmapped address.
@@ -149,6 +151,27 @@ pins:
   PE14: { gpio: "gpioe", bit: 14 }
   PE15: { gpio: "gpioe", bit: 15 }
 
+# ADC pads: CH32V307DS0 V3.9 pin table (LQFP100 column), the "ADC_INx"
+# alternate functions: PA0..PA7 = IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 =
+# IN10..IN15. IN16 (temperature sensor) and IN17 (VREFINT) have no pad.
+analog_pins:
+  PA0: { peripheral: adc1, channel: 0 }
+  PA1: { peripheral: adc1, channel: 1 }
+  PA2: { peripheral: adc1, channel: 2 }
+  PA3: { peripheral: adc1, channel: 3 }
+  PA4: { peripheral: adc1, channel: 4 }
+  PA5: { peripheral: adc1, channel: 5 }
+  PA6: { peripheral: adc1, channel: 6 }
+  PA7: { peripheral: adc1, channel: 7 }
+  PB0: { peripheral: adc1, channel: 8 }
+  PB1: { peripheral: adc1, channel: 9 }
+  PC0: { peripheral: adc1, channel: 10 }
+  PC1: { peripheral: adc1, channel: 11 }
+  PC2: { peripheral: adc1, channel: 12 }
+  PC3: { peripheral: adc1, channel: 13 }
+  PC4: { peripheral: adc1, channel: 14 }
+  PC5: { peripheral: adc1, channel: 15 }
+
 peripherals:
   - id: "rcc"
     type: "rcc"
@@ -235,6 +258,31 @@ peripherals:
     base_address: 0x40011800
     size: "1KB"
     clock: { reg: "apb2enr", bit: 6 }
+    config:
+      profile: "stm32f1"
+
+  # ADC1/ADC2 (ch32v30xhw.h): ADC1_BASE = APB2PERIPH_BASE + 0x2400, ADC2_BASE
+  # = + 0x2800, RCC_APB2Periph_ADC1/ADC2 = APB2PCENR bits 9/10, both on
+  # ADC_IRQn 34. ADC_TypeDef (STATR, CTLR1, CTLR2, SAMPTR1/2, IOFR1..4,
+  # WDHTR, WDLTR, RSQR1..3, ISQR, IDATAR1..4, RDATAR) is the STM32F1 register
+  # file at the F1 offsets, so the `stm32f1` profile applies unchanged, as on
+  # the CH32V203. Not modelled: the V30x CTLR1 PGA/BUFEN bits (stored, no
+  # gain applied), TKey touch-key mode and dual-ADC modes.
+  - id: "adc1"
+    type: "adc"
+    base_address: 0x40012400
+    size: "1KB"
+    irq: 34
+    clock: { reg: "apb2enr", bit: 9 }
+    config:
+      profile: "stm32f1"
+
+  - id: "adc2"
+    type: "adc"
+    base_address: 0x40012800
+    size: "1KB"
+    irq: 34
+    clock: { reg: "apb2enr", bit: 10 }
     config:
       profile: "stm32f1"
 

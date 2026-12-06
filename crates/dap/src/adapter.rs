@@ -451,7 +451,10 @@ impl LabwiredAdapter {
                 &image,
                 symbols,
                 &manifest,
-                &ArduinoElfBootOpts::default(),
+                &ArduinoElfBootOpts {
+                    chip_cpu_hz: Some(chip.cpu_hz),
+                    ..ArduinoElfBootOpts::default()
+                },
             )
             .map_err(|e| anyhow!("Arduino-ESP32 boot: {e}"))?;
             built

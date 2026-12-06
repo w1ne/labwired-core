@@ -28,7 +28,7 @@ mod can_bridge_service;
 mod can_devices;
 mod construct;
 mod debug_watch;
-mod declarative_device;
+pub(crate) mod declarative_device;
 mod declarative_onewire_attach;
 mod device_hooks;
 pub(crate) mod embedded_descriptors;
@@ -686,6 +686,9 @@ pub struct SystemBus {
     /// assigned when the port is attached (`rebuild_peripheral_ranges`). Edge
     /// sinks are addressed by it; `None` for everything else.
     pub(crate) pin_port_ids: Vec<Option<crate::pins::PortId>>,
+    /// The claims of every externally-driven part on a pad, for the pads where
+    /// more than one part can drive. See [`crate::pins::SharedPads`].
+    pub(crate) shared_pads: crate::pins::SharedPads,
     /// Cached index of the "rcc" peripheral, if one is registered. Recomputed in
     /// `rebuild_peripheral_ranges` (same staleness contract as `dport_idx`). Lets
     /// the clock-gate check on the hot read/write path resolve the RCC peripheral
@@ -832,6 +835,11 @@ pub struct SystemBus {
     ///
     /// [`service_gpio_devices`]: Self::service_gpio_devices
     pub gpio_devices: Vec<Box<dyn BusResidentDevice>>,
+    /// True while a bus pass holds `gpio_devices` via `std::mem::take`, so
+    /// nested physical-pad updates defer until the Vec is restored.
+    pub(crate) gpio_devices_borrowed: bool,
+    /// Set when a physical pad changed while `gpio_devices` was borrowed.
+    pub(crate) physical_pad_watchers_dirty: bool,
     /// **Tier-2 device output pins**: `outputs:` roles of declarative I²C / SPI
     /// parts, resolved to `(input-register address, bit)` at attach.
     ///
@@ -1181,7 +1189,9 @@ impl ExternalDeviceDecl {
                 .config
                 .values()
                 .filter_map(|v| v.as_str())
-                .filter_map(crate::peripherals::components::h_bridge_motor::parse_device_output_ref)
+                .filter_map(
+                    crate::peripherals::components::declarative_h_bridge::parse_device_output_ref,
+                )
                 .collect(),
         }
     }

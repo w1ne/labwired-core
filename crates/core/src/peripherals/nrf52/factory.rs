@@ -80,8 +80,40 @@ pub fn try_build(
         "nrf52840_temp" | "nrf52_temp" => {
             Box::new(crate::peripherals::nrf52::temp::Nrf52Temp::new())
         }
+        "nrf51_adc" => Box::new(super::nrf51_adc::Nrf51Adc::default()),
         "nrf52840_adc" | "nrf52840_saadc" | "nrf52_saadc" => {
-            let mut saadc = crate::peripherals::nrf52::saadc::Nrf52Saadc::new();
+            use crate::peripherals::nrf52::saadc::Nrf52Saadc;
+            // `layout: nrf54l` with `ain_pins: [<port * 32 + pin> x 8]`.
+            let mut saadc = match p_cfg.config.get("layout").and_then(|v| v.as_str()) {
+                Some("nrf54l") => {
+                    let pins: Option<Vec<u8>> = p_cfg
+                        .config
+                        .get("ain_pins")
+                        .and_then(|v| v.as_sequence())
+                        .map(|s| {
+                            s.iter()
+                                .filter_map(|p| p.as_u64()?.try_into().ok())
+                                .collect()
+                        });
+                    let pins = pins.and_then(|p| <[u8; 8]>::try_from(p).ok());
+                    if pins.is_none() {
+                        tracing::error!(
+                            "saadc '{}': layout nrf54l wants ain_pins: [<port * 32 + pin> x 8]",
+                            p_cfg.id
+                        );
+                    }
+                    Nrf52Saadc::nrf54l(pins.unwrap_or([u8::MAX; 8]))
+                }
+                Some(other) => {
+                    tracing::error!(
+                        "saadc '{}': unknown layout '{}' (known: nrf54l); using the nRF52 layout",
+                        p_cfg.id,
+                        other
+                    );
+                    Nrf52Saadc::new()
+                }
+                None => Nrf52Saadc::new(),
+            };
             // Board-level static input voltages: `input_mv: { <AIN 0..7>: <mV> }`.
             if let Some(map) = p_cfg.config.get("input_mv").and_then(|v| v.as_mapping()) {
                 for (k, v) in map {

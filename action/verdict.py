@@ -103,14 +103,11 @@ def main() -> int:
         verdict = "unproven"
 
     parts: list[str] = []
+    # Name only the checks that ran: a firmware-only project has no ERC or DRC.
     if erc_checked:
         parts.append(f"ERC {erc_errors}/{erc_warnings}")
-    else:
-        parts.append("ERC —")
     if drc_checked:
         parts.append(f"DRC {drc_errors}/{drc_warnings}")
-    else:
-        parts.append("DRC —")
     if assertions_total > 0 or sim is not None:
         parts.append(f"{assertions_passed}/{assertions_total} firmware assertions passed")
     else:

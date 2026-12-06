@@ -14,6 +14,7 @@ models:
   - crates/core/src/cpu/cortex_m.rs
   - crates/core/src/decoder/arm.rs
   - crates/core/src/peripherals/sam4s.rs
+  - crates/core/src/peripherals/sam/adc4s.rs
   - crates/core/src/peripherals/uart.rs
   - crates/core/src/peripherals/systick.rs
   - crates/core/src/peripherals/stub.rs

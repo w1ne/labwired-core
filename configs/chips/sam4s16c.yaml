@@ -153,3 +153,31 @@ peripherals:
     type: "systick"
     base_address: 0xE000E010
     size: 16
+
+  # 12-bit ADC (peripheral id 29): software-triggered single-ended
+  # conversions of AD0..AD14 against ADVREF. See
+  # crates/core/src/peripherals/sam/adc4s.rs for what it refuses.
+  - id: "adc"
+    type: "sam4s_adc"
+    base_address: 0x40038000
+    size: "1KB"
+    irq: 29
+
+# ADC pads of the 100-pin package (CMSIS pio/sam4s16c.h PIO_PxnnX1_ADn).
+# AD15 is the temperature sensor and has no pad.
+analog_pins:
+  PA17: { peripheral: adc, channel: 0 }
+  PA18: { peripheral: adc, channel: 1 }
+  PA19: { peripheral: adc, channel: 2 }
+  PA20: { peripheral: adc, channel: 3 }
+  PB0: { peripheral: adc, channel: 4 }
+  PB1: { peripheral: adc, channel: 5 }
+  PB2: { peripheral: adc, channel: 6 }
+  PB3: { peripheral: adc, channel: 7 }
+  PA21: { peripheral: adc, channel: 8 }
+  PA22: { peripheral: adc, channel: 9 }
+  PC13: { peripheral: adc, channel: 10 }
+  PC15: { peripheral: adc, channel: 11 }
+  PC12: { peripheral: adc, channel: 12 }
+  PC29: { peripheral: adc, channel: 13 }
+  PC30: { peripheral: adc, channel: 14 }

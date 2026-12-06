@@ -64,8 +64,8 @@
     "source_rev": "45e1e4c2d3c5726de0d8ce07b0a7911868cf0cb1"
   },
   "stm32g071.elf": {
-    "sha256": "706e1f6cbc37c7d81885cbe785f6962123a710597eba2c39fc4e7bd3c225e92e",
-    "source_rev": "a1c9ec61e7f4308a4fc1b371324feffe98b3ea22"
+    "sha256": "c1782aad10f88e45e91f30ce458e8bb5391153a9c801aed42cca038b7679b321",
+    "source_rev": "432ca3a2b55a67b6477d9319b813bbe2a0c8838a"
   },
   "stm32g431rb.elf": {
     "sha256": "3622625d096b8a539d92001c265dde44e32a288ea46de1cb403f9806e7bebf5c",
@@ -96,7 +96,7 @@
     "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
   },
   "stm32wba52.elf": {
-    "sha256": "4e4953b810bca2b1ff9a65383d1fb294e616cfbc6475c2d7c44f7088920348c6",
+    "sha256": "7563c1422fce8452e2468d5072fe8e88458ff2a3a1f20d8e94ac527619f9ee6e",
     "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
   },
   "esp32s3-devkitc1-rgb.elf": {

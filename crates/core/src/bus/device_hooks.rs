@@ -25,16 +25,13 @@ impl SystemBus {
 
     /// The single due-edge service point, independent of ordinary tick work.
     pub(crate) fn service_resident_scheduled_edges(&mut self) {
-        if self.gpio_devices.is_empty() {
-            return;
-        }
         let now = self.current_cycle;
         let interval = DevicePins::peripheral_tick_interval(self);
-        let mut devices = std::mem::take(&mut self.gpio_devices);
-        for device in &mut devices {
-            device.service_scheduled_edges(self, now, interval);
-        }
-        self.gpio_devices = devices;
+        self.with_gpio_devices(|bus, devices| {
+            for device in devices {
+                device.service_scheduled_edges(bus, now, interval);
+            }
+        });
     }
 
     /// Service every bus-resident GPIO-stimulus device (DHT22 / rotary encoder /
@@ -252,6 +249,7 @@ impl SystemBus {
         // per-cycle peripheral walk.
         if change.is_some() {
             self.reconcile_irq_levels_after_write(idx);
+            self.service_physical_pad_watchers();
         }
         change
     }
@@ -397,23 +395,90 @@ impl SystemBus {
         }
     }
 
-    pub(crate) fn service_gpio_devices(&mut self) {
+    /// Borrow `self.gpio_devices` out of the bus for a pass so devices can
+    /// access `&mut Self` through [`DevicePins`], restoring the list afterwards
+    /// and flushing any deferred physical-pad watcher notifications raised
+    /// while the list was borrowed.
+    pub(crate) fn with_gpio_devices(
+        &mut self,
+        f: impl FnOnce(&mut Self, &mut [Box<dyn BusResidentDevice>]),
+    ) {
         if self.gpio_devices.is_empty() {
             return;
         }
-        let now = self.current_cycle;
         let mut devices = std::mem::take(&mut self.gpio_devices);
+        let was_borrowed = self.gpio_devices_borrowed;
+        self.gpio_devices_borrowed = true;
+        f(self, &mut devices);
+        self.gpio_devices = devices;
+        self.gpio_devices_borrowed = was_borrowed;
+        if !self.gpio_devices_borrowed && self.physical_pad_watchers_dirty {
+            self.service_physical_pad_watchers_cold();
+        }
+    }
+
+    pub(crate) fn service_gpio_devices(&mut self) {
+        let now = self.current_cycle;
         // Edge/stimulus-clocked residents (`needs_per_cycle_service == false`)
         // already run from the MMIO write hook and from `flush_gpio_device_inputs`.
         // Re-servicing them every tick was pure host cost with no behavioural
         // effect (displays, pybadge buttons). Open-drain matrix parts (keypad)
         // stay on this walk.
-        for device in &mut devices {
-            if device.needs_per_cycle_service() {
-                device.service(self, now);
+        self.with_gpio_devices(|bus, devices| {
+            for device in devices {
+                if device.needs_per_cycle_service() || device.watches_physical_pads() {
+                    device.service(bus, now);
+                }
+            }
+        });
+    }
+
+    /// Service passive physical-pad watchers after an external pad change,
+    /// pad-claim route change, or routed peripheral wire event.
+    /// Cheap half: a single check when no GPIO devices are attached.
+    #[inline]
+    pub(crate) fn service_physical_pad_watchers(&mut self) {
+        if self.gpio_devices_borrowed {
+            self.physical_pad_watchers_dirty = true;
+            return;
+        }
+        if self.gpio_devices.is_empty() {
+            return;
+        }
+        self.service_physical_pad_watchers_cold();
+    }
+
+    #[inline(never)]
+    fn service_physical_pad_watchers_cold(&mut self) {
+        self.physical_pad_watchers_dirty = false;
+        if !self.gpio_devices.iter().any(|d| d.watches_physical_pads()) {
+            return;
+        }
+        let now = self.current_cycle;
+        let mut devices = std::mem::take(&mut self.gpio_devices);
+        let was_borrowed = self.gpio_devices_borrowed;
+        self.gpio_devices_borrowed = true;
+        const MAX_WATCHER_SETTLE_PASSES: usize = 16;
+        let max_passes = devices.len().max(MAX_WATCHER_SETTLE_PASSES);
+        for _ in 0..max_passes {
+            self.physical_pad_watchers_dirty = false;
+            for device in &mut devices {
+                if device.watches_physical_pads() {
+                    device.service_edge(self, now);
+                }
+            }
+            if !self.physical_pad_watchers_dirty {
+                break;
             }
         }
+        if self.physical_pad_watchers_dirty {
+            tracing::warn!(
+                "physical pad watchers did not settle within {max_passes} passes at cycle {now}"
+            );
+        }
         self.gpio_devices = devices;
+        self.gpio_devices_borrowed = was_borrowed;
+        self.physical_pad_watchers_dirty = false;
     }
 
     /// Write-hook for a bus-resident device that is clocked by FIRMWARE rather
@@ -468,26 +533,27 @@ impl SystemBus {
         if !self
             .gpio_devices
             .iter()
-            .any(|d| !d.edge_service_addrs().is_empty())
+            .any(|d| d.service_on_any_peripheral_write() || !d.edge_service_addrs().is_empty())
         {
             return;
         }
         let now = self.current_cycle;
         let (base, size) = (self.peripherals[idx].base, self.peripherals[idx].size);
-        let mut devices = std::mem::take(&mut self.gpio_devices);
-        for device in &mut devices {
-            // An address outside the written peripheral's window cannot be
-            // hosted by it; only an address inside it needs the routing
-            // lookup (a narrower window may still own it). This keeps the
-            // lookup off the writes to every other peripheral.
-            let hosted = device.edge_service_addrs().iter().any(|a| {
-                a.wrapping_sub(base) < size && self.find_peripheral_index(*a) == Some(idx)
-            });
-            if hosted {
-                device.service_edge(self, now);
+        self.with_gpio_devices(|bus, devices| {
+            for device in devices {
+                // An address outside the written peripheral's window cannot be
+                // hosted by it; only an address inside it needs the routing
+                // lookup (a narrower window may still own it). This keeps the
+                // lookup off the writes to every other peripheral.
+                let hosted = device.service_on_any_peripheral_write()
+                    || device.edge_service_addrs().iter().any(|a| {
+                        a.wrapping_sub(base) < size && bus.find_peripheral_index(*a) == Some(idx)
+                    });
+                if hosted {
+                    device.service_edge(bus, now);
+                }
             }
-        }
-        self.gpio_devices = devices;
+        });
     }
 
     /// Set or clear a single bit of a GPIO input (IDR) register, writing back

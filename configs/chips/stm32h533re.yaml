@@ -6,7 +6,7 @@
 # Sources: ST STM32H533RE datasheet, RM0481, CMSIS stm32h533xx.h, and the
 # NUCLEO-H533RE MB1814-C-02 schematic. The H5 RCC/GPIO/USART models are shared
 # with the existing STM32H563 profile. This board slice exposes the blocks
-# used by LD2, USART2 VCP, and the Arduino-header I2C1 route; all other
+# used by LD2, USART2 VCP, the Arduino-header I2C1 route and ADC1; all other
 # addresses remain unmapped.
 
 name: "stm32h533re"
@@ -20,6 +20,24 @@ flash:
 ram:
   base: 0x20000000
   size: "272KiB"
+
+# Regular ADC1 inputs of the LQFP64 package on the declared GPIO ports, from
+# ST STM32_open_pin_data `mcu/STM32H533RETx.xml` (same channels as the
+# STM32H563ZI). The package also bonds PC0-PC5 (INP10-13, INP4, INP8); they
+# stay out until GPIOC is declared. Each pad also reaches ADC2 at the same
+# channel; the descriptor models ADC1 only. Consumed by co-simulation
+# `board.analog.<pad>_volts`.
+analog_pins:
+  PA0: { peripheral: "adc1", channel: 0 }
+  PA1: { peripheral: "adc1", channel: 1 }
+  PA2: { peripheral: "adc1", channel: 14 }
+  PA3: { peripheral: "adc1", channel: 15 }
+  PA4: { peripheral: "adc1", channel: 18 }
+  PA5: { peripheral: "adc1", channel: 19 }
+  PA6: { peripheral: "adc1", channel: 3 }
+  PA7: { peripheral: "adc1", channel: 7 }
+  PB0: { peripheral: "adc1", channel: 9 }
+  PB1: { peripheral: "adc1", channel: 5 }
 
 peripherals:
   - id: "rcc"
@@ -70,6 +88,19 @@ peripherals:
       debug_schema: "../peripherals/stm32h563/i2c1.yaml"
       profile: "h5"
     clock: { reg: "apb1lenr", bit: 21 }
+  # ADC1: the H563 converter (RM0481, L4 register map with completing
+  # calibration, see stm32h563.yaml). CMSIS `stm32h533xx.h`: ADC1_BASE_NS =
+  # 0x42028000, ADC12_COMMON at +0x300 (inside this window), ADC1_IRQn = 37,
+  # RCC_AHB2ENR.ADCEN bit 10.
+  - id: "adc1"
+    type: "adc"
+    base_address: 0x42028000
+    size: "1KB"
+    irq: 37
+    config:
+      debug_schema: "../peripherals/stm32h563/adc1.yaml"
+      profile: "stm32h5"
+    clock: { reg: "ahb2enr", bit: 10 }
 
 # This is an intentionally narrow authoritative pin map: the board smoke uses
 # PA2/PA3 for USART2, PA5 for LD2, and PB6/PB7 for I2C1 SCL/SDA.

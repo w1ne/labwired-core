@@ -71,6 +71,22 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         include_str!("../../../configs/devices/keypad.yaml"),
     ),
     (
+        &["joystick"],
+        include_str!("../../../configs/devices/joystick.yaml"),
+    ),
+    (
+        &["l298n"],
+        include_str!("../../../configs/devices/l298n.yaml"),
+    ),
+    (
+        &["stepper"],
+        include_str!("../../../configs/devices/stepper.yaml"),
+    ),
+    (
+        &["servo"],
+        include_str!("../../../configs/devices/servo.yaml"),
+    ),
+    (
         &["limit-switch"],
         include_str!("../../../configs/devices/limit-switch.yaml"),
     ),
@@ -141,6 +157,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
     (
         &["lsm303agr_mag"],
         include_str!("../../../configs/devices/lsm303agr_mag.yaml"),
+    ),
+    (
+        &["pushbutton"],
+        include_str!("../../../configs/devices/pushbutton.yaml"),
     ),
     (
         &["pybadge_buttons"],
@@ -420,6 +440,10 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
         include_str!("../../../configs/devices/sgp41.yaml"),
     ),
     (
+        &["sps30"],
+        include_str!("../../../configs/devices/sps30.yaml"),
+    ),
+    (
         &["bmi270"],
         include_str!("../../../configs/devices/bmi270.yaml"),
     ),
@@ -626,6 +650,22 @@ pub static EMBEDDED_DEVICES: &[(&[&str], &str)] = &[
     (
         &["ir_remote_nec", "ir-remote-nec"],
         include_str!("../../../configs/devices/ir_remote_nec.yaml"),
+    ),
+    (
+        &["pn532"],
+        include_str!("../../../configs/devices/pn532.yaml"),
+    ),
+    (
+        &["inmp441"],
+        include_str!("../../../configs/devices/inmp441.yaml"),
+    ),
+    (
+        &["tcs3200"],
+        include_str!("../../../configs/devices/tcs3200.yaml"),
+    ),
+    (
+        &["drv2605", "drv2605l"],
+        include_str!("../../../configs/devices/drv2605.yaml"),
     ),
 ];
 

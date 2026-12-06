@@ -81,7 +81,7 @@ pub fn i2c_mux_child_ids(manifest: &labwired_config::SystemManifest) -> Vec<&str
     let analog_muxes: std::collections::HashSet<&str> = manifest
         .external_devices
         .iter()
-        .filter(|e| super::declarative_analog_mux::is_analog_mux_type(&e.r#type))
+        .filter(|e| is_analog_mux(manifest, &e.r#type))
         .map(|e| e.id.as_str())
         .collect();
     manifest
@@ -93,6 +93,15 @@ pub fn i2c_mux_child_ids(manifest: &labwired_config::SystemManifest) -> Vec<&str
         .filter(|e| !analog_muxes.contains(e.connection.as_str()))
         .map(|e| e.id.as_str())
         .collect()
+}
+
+/// `device_type` is an analog mux: a manifest pack's override wins over the
+/// built-in table, and the built-in table answers when no pack claims the type.
+fn is_analog_mux(manifest: &labwired_config::SystemManifest, device_type: &str) -> bool {
+    if let Some(pack) = manifest.resolve_part(device_type) {
+        return pack.behavior.primitive == "analog_mux";
+    }
+    super::declarative_analog_mux::is_analog_mux_type(device_type)
 }
 
 /// Reject a mux topology that cannot be built, BEFORE any peripheral is
@@ -119,16 +128,32 @@ pub fn validate_i2c_mux_topology(
             // `connection` names a controller (or nothing) — not our business.
             continue;
         };
-        if super::declarative_analog_mux::is_analog_mux_type(&parent.r#type) {
-            // An analog source on a 74HC4051 Y input: the mux wires it
-            // (`bus/analog_mux.rs`), not the I²C tree.
-            continue;
-        }
         if parent.id == ext.id {
             anyhow::bail!(
                 "external device '{}' declares itself as its own connection",
                 ext.id
             );
+        }
+        // Reject connection cycles (including across packed analog muxes) before
+        // exempting analog mux children from I²C switch validation.
+        let mut cursor = parent;
+        for _ in 0..by_id.len() {
+            let Some(next) = by_id.get(cursor.connection.as_str()) else {
+                break;
+            };
+            if next.id == ext.id {
+                anyhow::bail!(
+                    "external device '{}' is part of a connection cycle through '{}'",
+                    ext.id,
+                    cursor.id
+                );
+            }
+            cursor = next;
+        }
+        if is_analog_mux(manifest, &parent.r#type) {
+            // An analog source on a 74HC4051 Y input: the mux wires it
+            // (`bus/analog_mux.rs`), not the I²C tree.
+            continue;
         }
         let parent_is_mux = resolve_i2c_leaf(manifest, parent)?
             .is_some_and(|device| is_mux_device(device.as_ref()));
@@ -414,14 +439,6 @@ fn build_i2c_device_named(
                 dev.set_transaction_advance(on);
             }
             Some(Box::new(dev))
-        }
-        "drv2605" | "drv2605l" => {
-            use crate::peripherals::components::drv2605::{Drv2605, DRV2605_ADDR};
-            let address = config
-                .get("i2c_address")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(DRV2605_ADDR as u64) as u8;
-            Some(Box::new(Drv2605::new(address)))
         }
         "nau88l21" => {
             use crate::peripherals::components::nau88l21::{

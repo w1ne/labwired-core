@@ -1,7 +1,7 @@
 # ESP32-H2 single-core RISC-V profile for the active ESP32-H2-MINI-1 module.
 #
 # This descriptor is intentionally narrow: UART0, the common GPIO data/enable
-# head, and the first three H2 PCR words. The H2 UART SVD matches the C6
+# head, the first three H2 PCR words, and the SAR ADC one-shot engine. The H2 UART SVD matches the C6
 # register offsets through RXD_CNT at 0x84; its CLK_CONF reset value at 0x88
 # differs, so the UART window ends before that register. The H2 PCR diverges
 # from the C6 after UART0_PD_CTRL at 0x08, so its window ends at 0x0B.
@@ -41,7 +41,7 @@ memory_regions:
 # The DevKitM-1-N4S exposes UART0 on GPIO24 (TX) and GPIO23 (RX). GPIO8 is
 # the addressable RGB LED data pin; GPIO9 is BOOT. Their pin identities are
 # recorded, while the WS2812 protocol and button/strap behavior remain outside
-# this UART-only board profile.
+# this board profile.
 pins:
   GPIO8: { gpio: "gpio", bit: 8 }
   GPIO9: { gpio: "gpio", bit: 9 }
@@ -53,6 +53,18 @@ pins:
     gpio: "gpio"
     bit: 24
     functions: [{ type: uart, peripheral: "uart0", role: tx }]
+
+# Pad -> ADC input map for co-simulation routes (`board.analog.<pad>_volts`).
+# The H2 has one SAR ADC unit, and the pad is the channel number plus one:
+# ADC1_CH0..CH4 are GPIO1..GPIO5.
+# Source: esp-idf v5.3 components/soc/esp32h2/include/soc/adc_channel.h
+# (ADC1_CHANNEL_0_GPIO_NUM 1 .. ADC1_CHANNEL_4_GPIO_NUM 5).
+analog_pins:
+  GPIO1: { peripheral: "apb_saradc", channel: 0 }
+  GPIO2: { peripheral: "apb_saradc", channel: 1 }
+  GPIO3: { peripheral: "apb_saradc", channel: 2 }
+  GPIO4: { peripheral: "apb_saradc", channel: 3 }
+  GPIO5: { peripheral: "apb_saradc", channel: 4 }
 
 peripherals:
   - id: "uart0"
@@ -79,3 +91,19 @@ peripherals:
     base_address: 0x60096000
     # UART0_CONF@0, UART0_SCLK_CONF@4, UART0_PD_CTRL@8 only.
     size: "12B"
+
+  # APB_SARADC: the C3 one-shot conversion engine (`esp32c3_apb_saradc`) at
+  # the H2 base. esp-idf v5.3 esp32h2 apb_saradc_reg.h is the esp32c6 file
+  # (the two differ only in the copyright line), so the head map the model
+  # drives is the C6 one: ONETIME_SAMPLE@0x20 (SARADC1_ONETIME_SAMPLE [31],
+  # ONETIME_START [29], ONETIME_CHANNEL [28:25]), SAR1DATA_STATUS@0x2C
+  # (DATA [16:0]), INT_RAW@0x44 (SARADC1_DONE [31]), INT_CLR@0x4C.
+  # reg_base.h DR_REG_APB_SARADC_BASE = 0x6000E000; interrupts.h
+  # ETS_APB_ADC_INTR_SOURCE = 48. Register reset seeds are the C3 capture.
+  # No PCR clock gate: the PCR window above ends before SARADC_CONF (+0x80),
+  # so the converter is always clocked here (documented gap).
+  - id: "apb_saradc"
+    type: "esp32c3_apb_saradc"
+    irq: 48
+    base_address: 0x6000E000
+    size: "4KB"

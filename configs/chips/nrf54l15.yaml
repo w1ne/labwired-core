@@ -524,3 +524,32 @@ peripherals:
     size: "4KB"
     config:
       debug_schema: "../peripherals/nrf54l15/icache_s.yaml"
+
+  # SAADC — the shared Nordic converter in its nRF54L field layout. Register
+  # offsets match the nRF52 block (nrf54l15.svd GLOBAL_SAADC_S at 0x500D5000,
+  # interrupt 213), but PSELP selects a GPIO by PORT/PIN/CONNECT, GAIN runs
+  # 2 … 2/8, the internal reference is 900 mV and RESULT.MAXCNT/AMOUNT count
+  # bytes. `ain_pins` is nrfx `SAADC_EXTERNAL_AIN_PSELS` for NRF54L15_XXAA
+  # (bsp/stable/soc/nrfx_soc_defines.h at 5822caf0), as port * 32 + pin:
+  # AIN0..AIN7 = P1.04..P1.07, P1.11..P1.14. The DPPI SUBSCRIBE_*/PUBLISH_*
+  # registers are not modelled: start a sample with a CPU write to TASKS_SAMPLE.
+  - id: "saadc"
+    type: "nrf52840_saadc"
+    base_address: 0x500D5000
+    size: "4KB"
+    irq: 213
+    config:
+      layout: "nrf54l"
+      ain_pins: [36, 37, 38, 39, 43, 44, 45, 46]
+      debug_schema: "../peripherals/nrf54l15/global_saadc_s.yaml"
+
+# SAADC analog inputs, the same nrfx table as `ain_pins` above.
+analog_pins:
+  P1.04: { peripheral: "saadc", channel: 0 }
+  P1.05: { peripheral: "saadc", channel: 1 }
+  P1.06: { peripheral: "saadc", channel: 2 }
+  P1.07: { peripheral: "saadc", channel: 3 }
+  P1.11: { peripheral: "saadc", channel: 4 }
+  P1.12: { peripheral: "saadc", channel: 5 }
+  P1.13: { peripheral: "saadc", channel: 6 }
+  P1.14: { peripheral: "saadc", channel: 7 }

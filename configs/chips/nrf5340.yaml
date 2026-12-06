@@ -46,6 +46,19 @@ flash:
 ram:
   base: 0x20000000
   size: "512KB"
+# SAADC analog inputs. nRF5340 PS v1.5 aQFN94 pin assignments: AIN0..AIN3 on
+# P0.04..P0.07 and AIN4..AIN7 on P0.25..P0.28. Zephyr agrees
+# (tests/drivers/adc/adc_accuracy_test nrf5340dk overlay: AIN4 is P0.25).
+# The pads differ from the nRF52840 map (P0.04 is AIN2 there).
+analog_pins:
+  P0.04: { peripheral: "saadc", channel: 0 }
+  P0.05: { peripheral: "saadc", channel: 1 }
+  P0.06: { peripheral: "saadc", channel: 2 }
+  P0.07: { peripheral: "saadc", channel: 3 }
+  P0.25: { peripheral: "saadc", channel: 4 }
+  P0.26: { peripheral: "saadc", channel: 5 }
+  P0.27: { peripheral: "saadc", channel: 6 }
+  P0.28: { peripheral: "saadc", channel: 7 }
 peripherals:
   # SysTick: an ARMv6-M/ARMv7-M/ARMv8-M core peripheral every Cortex-M on
   # this family has. The Nordic SVD starts above the PPB, so it is declared
@@ -139,6 +152,21 @@ peripherals:
       peripheral_hz: 16000000
       num_cc: 6
       debug_schema: "../peripherals/nrf5340/timer2_s.yaml"
+
+  # SAADC — the shared nRF52 converter. The local SVD (SAADC_S 0x5000E000,
+  # interrupt 14; MDK nrf5340_application.h NRF_SAADC_S_BASE, SAADC_IRQn = 14)
+  # has the nRF52840 offsets: TASKS 0x000-0x00C, EVENTS_DONE 0x108, ENABLE
+  # 0x500, CH[n] 0x510, RESOLUTION 0x5F0, RESULT 0x62C, and the same PSELP
+  # codes (AIN0 = 1 ... AIN7 = 8, VDD = 9). The nRF53 DPPI SUBSCRIBE_*/PUBLISH_*
+  # registers are not modelled: writes are counted and dropped, so a sample
+  # must be started by a CPU write to TASKS_SAMPLE.
+  - id: "saadc"
+    type: "nrf52840_saadc"
+    base_address: 0x5000E000
+    size: "4KB"
+    irq: 14
+    config:
+      debug_schema: "../peripherals/nrf5340/saadc_s.yaml"
 
   # GPIO P0/P1 — the nRF5340 GPIO block sits at 0x5084_2500, far from the rest
   # of the peripheral window.

@@ -43,8 +43,8 @@ use super::SystemBus;
 /// ([`drive_input_bit`](Self::drive_input_bit), the ESP32 GPIO case). Both
 /// writers are transition-only at the bus, so an idle device costs nothing.
 ///
-/// The port stays primitive on purpose: every argument and return is a `u64`,
-/// `u8` or `bool`. Handing back a `&mut SystemBus` — or any other engine type —
+/// The port stays primitive on purpose: its arguments and returns are scalar
+/// values. Handing back a `&mut SystemBus` — or any other engine type —
 /// through a new method would undo the narrowing without breaking a single
 /// build, so `resident_device_port_stays_narrow` in
 /// `crates/core/tests/bus_resident_device_port.rs` reads this trait's body and
@@ -77,6 +77,17 @@ pub trait DevicePins {
         None
     }
 
+    /// Resolved electrical level of a physical pad, including pulls and
+    /// external drivers. Floating or contended pads have no known level.
+    fn resolved_pad_bit(&self, _peripheral: usize, _pad: u8) -> Option<bool> {
+        None
+    }
+
+    /// Whether a physical pad has an active, uncontended driver.
+    fn resolved_pad_driven(&self, _peripheral: usize, _pad: u8) -> bool {
+        false
+    }
+
     /// Configured waveform grid, independent of coalesced tick accounting.
     fn peripheral_tick_interval(&self) -> u64 {
         1
@@ -90,6 +101,38 @@ pub trait DevicePins {
     /// (`set_gpio_input`), for models where IN is read-only to MMIO and a store
     /// is correctly ignored. Returns whether a peripheral claimed the address.
     fn drive_input_bit(&mut self, addr: u64, bit: u8, high: bool) -> bool;
+
+    /// Claim `level` on the pad at `addr`/`bit` on behalf of `driver`, a name
+    /// stable across the life of that device instance, at `strength`.
+    ///
+    /// This is the seam for an externally-driven part that is not necessarily
+    /// the pad's only external driver — two contacts wired to one input, for
+    /// instance. Claims from every driver on a pad are merged
+    /// ([`SharedPads`](crate::pins::SharedPads)) so the pad's level does not
+    /// depend on service order, and a released driver restores only itself.
+    /// Returns whether a peripheral claimed the address.
+    ///
+    /// Defaults to an unconditional [`drive_input_bit`](Self::drive_input_bit):
+    /// the right answer for a device that is the pad's only driver, so a bus
+    /// with no arbitration behind the seam keeps working unchanged.
+    fn present_pad_bit(
+        &mut self,
+        addr: u64,
+        bit: u8,
+        driver: &str,
+        level: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        let _ = (driver, strength);
+        self.drive_input_bit(addr, bit, level)
+    }
+
+    /// Withdraw a previously presented pad claim so the net returns to high-Z
+    /// (or any remaining drivers / pull). Defaults to a no-op for test doubles
+    /// without pad arbitration.
+    fn release_pad_bit(&mut self, _addr: u64, _bit: u8, _driver: &str) -> bool {
+        false
+    }
 }
 
 /// The bus is the one real port. The devices never learn that.
@@ -143,6 +186,30 @@ impl DevicePins for SystemBus {
         port.read_gpio_pad(bit)
     }
 
+    fn resolved_pad_bit(&self, peripheral: usize, pad: u8) -> Option<bool> {
+        let port = self.peripherals.get(peripheral)?.dev.pins()?;
+        if pad >= port.pin_count() {
+            return None;
+        }
+        let external = port.external(pad);
+        match port.driver(pad) {
+            Some(driver) => {
+                let resolved = crate::pins::resolve(driver, external);
+                (resolved.drive != crate::logic_capture::PadDrive::Contention)
+                    .then_some(resolved.level)
+                    .flatten()
+            }
+            None => external.level(),
+        }
+    }
+
+    fn resolved_pad_driven(&self, peripheral: usize, pad: u8) -> bool {
+        self.peripherals
+            .get(peripheral)
+            .and_then(|entry| entry.dev.read_gpio_pad_drive(pad))
+            == Some(crate::logic_capture::PadDrive::Driven)
+    }
+
     fn peripheral_tick_interval(&self) -> u64 {
         self.resident_tick_interval_override
             .unwrap_or(u64::from(self.config.peripheral_tick_interval.max(1)))
@@ -155,6 +222,21 @@ impl DevicePins for SystemBus {
 
     fn drive_input_bit(&mut self, addr: u64, bit: u8, high: bool) -> bool {
         SystemBus::drive_input_bit(self, addr, bit, high)
+    }
+
+    fn present_pad_bit(
+        &mut self,
+        addr: u64,
+        bit: u8,
+        driver: &str,
+        level: bool,
+        strength: crate::pins::DriveStrength,
+    ) -> bool {
+        SystemBus::present_pad_bit(self, addr, bit, driver, level, strength)
+    }
+
+    fn release_pad_bit(&mut self, addr: u64, bit: u8, driver: &str) -> bool {
+        SystemBus::release_pad_bit(self, addr, bit, driver)
     }
 }
 
@@ -330,6 +412,26 @@ pub trait BusResidentDevice: std::fmt::Debug + Send {
     /// cost the whole engine pays for one part's wiring.
     fn edge_service_addrs(&self) -> &[u64] {
         &[]
+    }
+
+    /// A pad may also change on writes to a separate mux or pad-control
+    /// peripheral. Opt in when those dependencies cannot be enumerated here.
+    fn service_on_any_peripheral_write(&self) -> bool {
+        false
+    }
+
+    /// Whether this device passively samples resolved physical pads directly
+    /// (rather than only MCU output registers) without owning an internal clock,
+    /// waveform schedule, or driven pad outputs.
+    ///
+    /// Passive watchers only read pads (they do not drive pads back onto the
+    /// bus), do not force cycle-accurate stepping or disable idle fast-forward
+    /// (`needs_per_cycle_service` stays `false`), and are serviced whenever an
+    /// external pad drive (`set_pad_external`), a pad-claim route update, a
+    /// routed peripheral wire event, or a non-trivial peripheral tick may have
+    /// changed a physical pad.
+    fn watches_physical_pads(&self) -> bool {
+        false
     }
 
     /// The service the write hook runs, after a store to a peripheral that

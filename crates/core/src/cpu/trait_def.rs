@@ -540,6 +540,17 @@ pub trait Cpu: Send {
         _f: &mut dyn FnMut(Option<&str>, crate::inspect::AttachedDeviceRef<'_>),
     ) {
     }
+
+    /// Walk drivable simulated inputs on SPI/I²C devices held directly by the
+    /// CPU (e.g. AVR TWI slaves and SPI devices moved onto the CPU). Default:
+    /// nothing. [`crate::Machine`] folds these into `list_inputs` /
+    /// `resolve_input` / `set_input` / `set_inputs` alongside bus peripherals.
+    fn for_each_attached_sim_input(
+        &mut self,
+        _f: &mut dyn FnMut(&str, &mut dyn crate::sim_input::SimInput) -> bool,
+    ) -> bool {
+        false
+    }
 }
 
 // Forwarding impl so `Machine<Box<dyn Cpu>>` is valid — used by the WASM
@@ -730,5 +741,12 @@ impl Cpu for Box<dyn Cpu> {
         f: &mut dyn FnMut(Option<&str>, crate::inspect::AttachedDeviceRef<'_>),
     ) {
         (**self).for_each_attached_device(f)
+    }
+
+    fn for_each_attached_sim_input(
+        &mut self,
+        f: &mut dyn FnMut(&str, &mut dyn crate::sim_input::SimInput) -> bool,
+    ) -> bool {
+        (**self).for_each_attached_sim_input(f)
     }
 }

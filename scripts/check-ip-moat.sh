@@ -25,20 +25,57 @@ check_shrinks_vs_base() {
     git rev-parse --verify --quiet "$base^{commit}" >/dev/null \
         || { echo "$tag: --base ref '$base' not found (fetch-depth 0?)" >&2; exit 1; }
     git cat-file -e "$base:$list" 2>/dev/null || return 0   # bootstrap PR
-    local legacy="crates/core/src/peripherals/components/limit_switch.rs"
-    local approved_starter="10bd541660331d54c8ec009b79bc8689b0d59fe9"
+    # A starter admission binds a reviewed descriptor blob to the legacy Rust
+    # kit it replaced, and to that kit's cutover (`$legacy` gone here, present
+    # in the base), so an already-admitted starter cannot be reused to smuggle
+    # a second YAML in later. Changing a pin without a new admission showing up
+    # in the diff is a review stop, not a maintenance edit - which is also why
+    # scripts/ci/test-ip-moat.sh checks the pin against the admitted history,
+    # not against the working tree.
+    #
+    # The list is data, not code: one row per admitted descriptor in
+    # scripts/ip-moat-admissions.txt, so a new cutover adds a visible row
+    # instead of editing a per-part branch in this guard.
+    local admissions="scripts/ip-moat-admissions.txt"
+    admission_row() { # $1 = descriptor; prints "<pin> <legacy>"; rc 2 if ambiguous
+        [[ -f "$admissions" ]] || return 1
+        awk -v want="$1" '
+            !/^#/ && NF >= 3 && $1 == want { hits = hits $2 " " $3; n++ }
+            END {
+                if (n > 1) { print "ambiguous admissions for " want > "/dev/stderr"; exit 2 }
+                if (n == 1) print hits
+                exit !n
+            }
+        ' "$admissions"
+    }
     declare -A base_set=()
     while IFS= read -r l; do base_set["$l"]=1; done < <(git show "$base:$list" | sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' | grep -v '^$' || true)
     while IFS= read -r l; do
         if [[ -z "${base_set[$l]:-}" ]]; then
-            # The public starter is a format migration of the existing passive
-            # SPDT behavior. Admit only the reviewed blob with the Rust deletion.
-            if [[ "$l" == configs/devices/limit-switch.yaml && -f "$l" && ! -e "$legacy" && ! -L "$legacy" ]] \
-                && git cat-file -e "$base:$legacy" 2>/dev/null; then
-                if [[ "$(git hash-object --no-filters -- "$l")" == "$approved_starter" ]]; then
-                    echo "$tag: accepted passive starter descriptor replacing the legacy Rust kit."
+            # The public starter is a format migration of the existing Rust kit
+            # behaviour. Admit only the reviewed blob, and only while its own
+            # legacy module is gone from this tree and was present in the base.
+            local row pin row_legacy rc=0
+            row="$(admission_row "$l")" || rc=$?
+            if [[ "$rc" -eq 2 ]]; then
+                echo "$tag: '$l' has more than one admission row; keep exactly one." >&2
+                bad=1
+                continue
+            fi
+            if [[ "$rc" -eq 0 && -n "$row" ]]; then
+                pin="${row%% *}"
+                row_legacy="${row#* }"
+                if [[ -e "$row_legacy" || -L "$row_legacy" ]] \
+                    || ! git cat-file -e "$base:$row_legacy" 2>/dev/null; then
+                    echo "$tag: '$l' is admitted, but its cutover of '$row_legacy' is not in this diff." >&2
+                    bad=1
+                elif [[ ! -f "$l" ]]; then
+                    echo "$tag: admitted descriptor '$l' is missing from the tree." >&2
+                    bad=1
+                elif [[ "$(git hash-object --no-filters -- "$l")" == "$pin" ]]; then
+                    echo "$tag: accepted starter descriptor '$l' replacing '$row_legacy'."
                 else
-                    echo "$tag: '$l' does not match the approved starter blob." >&2
+                    echo "$tag: '$l' does not match its admitted starter blob ($pin)." >&2
                     bad=1
                 fi
                 continue

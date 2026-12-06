@@ -871,9 +871,9 @@ impl WasmSimulator {
 
     /// Live actuator state for canvas animation.
     ///
-    /// Returns servo states, STEP/DIR steppers, then configured motor-plant states.
+    /// Returns servo states, steppers, then configured motor-plant states.
     /// - hobby servos (`kind: "servo"`) export shaft `angle` in degrees
-    /// - STEP/DIR steppers (`kind` = YAML type, e.g. `nema17` / `a4988`) export
+    /// - steppers (`kind` = YAML type, e.g. `nema17` / `a4988`) export
     ///   shaft `angle` in degrees plus signed `steps`
     /// - `dc-motor` exports scalar `current_a`
     /// - `bldc-motor` exports DC-bus `current_a`, `phase_currents_a`, and
@@ -899,7 +899,7 @@ impl WasmSimulator {
         machine.bus.sync_pwm_sourced_servos();
         for servo in machine
             .bus
-            .observed_of::<labwired_core::peripherals::components::servo::Servo>()
+            .observed_of::<labwired_core::peripherals::components::declarative_pwm_servo::Servo>()
         {
             let id = servo.id();
             if id.is_empty() {
@@ -916,7 +916,7 @@ impl WasmSimulator {
         }
         for stepper in machine
             .bus
-            .observed_of::<labwired_core::peripherals::components::step_dir_motor::StepDirMotor>(
+            .observed_of::<labwired_core::peripherals::components::declarative_stepper::DeclarativeStepper>(
         ) {
             let id = stepper.id();
             if id.is_empty() {
@@ -925,7 +925,7 @@ impl WasmSimulator {
             // Capture fields before the JSON object so string keys sit more than
             // two lines away from device_type() — the device-identity scan
             // treats nearby literals as board_io type keys.
-            let kind = stepper.device_type().to_string();
+            let kind = stepper.kind().to_string();
             let angle = stepper.angle_degrees_f64();
             let steps = stepper.steps();
             let active = stepper.is_enabled();

@@ -1,6 +1,8 @@
 # ST7735 colour pipeline — board integration still pending
 
-`crates/core/src/peripherals/components/st7735_color.rs` is a pure byte codec.
+`crates/core/src/peripherals/components/declarative_display_color.rs` is the
+shared serial-colour codec (a pure byte codec, included privately by
+`declarative_display.rs`).
 The draft generic-display integration opts into it using `serial_color` and
 `load_rgb_lut`; it is not a shipped PyBadge display or
 performance result. Existing fixed-format panels do not opt in, and the
@@ -22,8 +24,8 @@ pixel discard, table invalidation/replacement and reset/depth changes. These
 controls are not evidence of a working native screen. Hosted checks must pass
 on the exact source before adopting the codec.
 
-`.github/workflows/st7735-color-controls.yml` compiles this dependency-free
-module directly with Rust 1.95.0 and requires all eleven controls to be listed
+`.github/workflows/serial-color-codec.yml` compiles this dependency-free
+codec directly with Rust 1.95.0 and requires all eleven controls to be listed
 before execution. This focused hosted check supplements, not replaces, the
 normal crate/workspace checks; it does not execute a guest or measure RTx.
 

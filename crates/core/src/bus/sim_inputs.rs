@@ -6,6 +6,10 @@
 
 use super::*;
 
+pub(crate) type SimInputVisitor<'a> =
+    &'a mut dyn FnMut(&str, &mut dyn crate::sim_input::SimInput) -> bool;
+pub(crate) type ExtraSimInputWalk<'a> = &'a mut dyn FnMut(SimInputVisitor<'_>) -> bool;
+
 /// A component whose stimulus manifests as an analog level on an ADC channel
 /// rather than as bytes on a bus — a potentiometer wiper, a thermistor
 /// divider.
@@ -251,6 +255,13 @@ impl SystemBus {
     /// when stamped (so discovery speaks the SAME vocabulary `set_input`'s
     /// `component` accepts), falling back to the peripheral's bus name.
     pub fn list_inputs(&mut self) -> Vec<(String, crate::sim_input::InputChannel)> {
+        self.list_inputs_with(&mut |_| false)
+    }
+
+    pub(crate) fn list_inputs_with(
+        &mut self,
+        extra: ExtraSimInputWalk<'_>,
+    ) -> Vec<(String, crate::sim_input::InputChannel)> {
         let mut out = Vec::new();
         out.extend(self.motors.iter().flat_map(|motor| {
             let id = match motor {
@@ -274,13 +285,15 @@ impl SystemBus {
             }
             channels
         }));
-        self.for_each_sim_input(&mut |name, si| {
+        let mut push_dev = |name: &str, si: &mut dyn crate::sim_input::SimInput| {
             let owner = si.component_id().unwrap_or(name).to_string();
             for ch in si.input_channels() {
                 out.push((owner.clone(), ch.clone()));
             }
             false
-        });
+        };
+        self.for_each_sim_input(&mut push_dev);
+        extra(&mut push_dev);
         out
     }
 
@@ -295,6 +308,15 @@ impl SystemBus {
         component: Option<&str>,
         channel: &str,
     ) -> Result<crate::sim_input::InputChannel, crate::sim_input::SimInputError> {
+        self.resolve_input_with(component, channel, &mut |_| false)
+    }
+
+    pub(crate) fn resolve_input_with(
+        &mut self,
+        component: Option<&str>,
+        channel: &str,
+        extra: ExtraSimInputWalk<'_>,
+    ) -> Result<crate::sim_input::InputChannel, crate::sim_input::SimInputError> {
         use crate::sim_input::SimInputError;
         // Motor stall inputs are not SimInput devices but answer the same
         // channel vocabulary; count them so resolution and `set_input` agree
@@ -305,7 +327,7 @@ impl SystemBus {
         } else {
             None
         };
-        self.for_each_sim_input(&mut |name, si| {
+        let mut visit = |name: &str, si: &mut dyn crate::sim_input::SimInput| {
             if Self::component_matches(component, name, si) {
                 if let Some(ch) = si.input_channels().iter().find(|c| c.key == channel) {
                     matches += 1;
@@ -313,7 +335,9 @@ impl SystemBus {
                 }
             }
             false
-        });
+        };
+        self.for_each_sim_input(&mut visit);
+        extra(&mut visit);
         if matches == 0 {
             let missing = match component {
                 Some(c) => format!("{c}/{channel}"),
@@ -347,8 +371,18 @@ impl SystemBus {
         channel: &str,
         value: f64,
     ) -> Result<(), crate::sim_input::SimInputError> {
+        self.set_input_with(component, channel, value, &mut |_| false)
+    }
+
+    pub(crate) fn set_input_with(
+        &mut self,
+        component: Option<&str>,
+        channel: &str,
+        value: f64,
+        extra: ExtraSimInputWalk<'_>,
+    ) -> Result<(), crate::sim_input::SimInputError> {
         self.reject_external_input_write(component, channel)?;
-        self.apply_input_at_frontier(component, channel, value)
+        self.apply_input_at_frontier_with(component, channel, value, extra)
     }
 
     /// Private ownership-bypass used only after a complete mechanical-frame
@@ -359,28 +393,51 @@ impl SystemBus {
         channel: &str,
         value: f64,
     ) -> Result<(), crate::sim_input::SimInputError> {
+        self.apply_input_at_frontier_with(component, channel, value, &mut |_| false)
+    }
+
+    pub(crate) fn apply_input_at_frontier_with(
+        &mut self,
+        component: Option<&str>,
+        channel: &str,
+        value: f64,
+        extra: ExtraSimInputWalk<'_>,
+    ) -> Result<(), crate::sim_input::SimInputError> {
         // NoDevice / Ambiguous come from the shared resolution path (motor
         // stall inputs included). The device-level errors (UnknownChannel /
         // OutOfRange) still surface from the apply walk below, which is where
         // `require_channel` runs.
-        self.resolve_input(component, channel)?;
+        self.resolve_input_with(component, channel, extra)?;
         // Motor stall inputs live on the motor runtimes, not on a SimInput
         // device; dispatch them after resolution so validation and dispatch
         // share one uniqueness rule.
         if self.set_motor_input(component, channel, value)? {
             return Ok(());
         }
-        let mut result = Ok(());
+        let mut result = None;
         self.for_each_sim_input(&mut |name, si| {
             if Self::component_matches(component, name, si)
                 && si.input_channels().iter().any(|c| c.key == channel)
             {
-                result = si.set_input(channel, value);
+                result = Some(si.set_input(channel, value));
                 true
             } else {
                 false
             }
         });
+        if result.is_none() {
+            extra(&mut |name, si| {
+                if Self::component_matches(component, name, si)
+                    && si.input_channels().iter().any(|c| c.key == channel)
+                {
+                    result = Some(si.set_input(channel, value));
+                    true
+                } else {
+                    false
+                }
+            });
+        }
+        let result = result.unwrap_or(Ok(()));
         // An analog source's new state only reaches the firmware once its level
         // is on the ADC channel; do it here, at the single apply point, so no
         // caller can drive one and observe a stale conversion.
@@ -394,31 +451,28 @@ impl SystemBus {
     /// Apply pending contact levels in attachment order, then service the
     /// addressed GPIO resident if it relies on stimulus and MMIO edges.
     pub(crate) fn flush_gpio_device_inputs(&mut self, component: Option<&str>, channel: &str) {
-        if self.gpio_devices.is_empty() {
-            return;
-        }
         let now = self.current_cycle;
-        let mut devices = std::mem::take(&mut self.gpio_devices);
-        let mut addressed = None;
-        for (index, device) in devices.iter_mut().enumerate() {
-            let owner_matches = component.is_none_or(|name| name == device.id());
-            let matches = {
-                let si = device.as_sim_input();
-                (owner_matches || si.component_id() == component)
-                    && si.input_channels().iter().any(|c| c.key == channel)
-            };
-            device.flush_pending_input_drives(self);
-            if matches {
-                addressed = Some(index);
+        self.with_gpio_devices(|bus, devices| {
+            let mut addressed = None;
+            for (index, device) in devices.iter_mut().enumerate() {
+                let owner_matches = component.is_none_or(|name| name == device.id());
+                let matches = {
+                    let si = device.as_sim_input();
+                    (owner_matches || si.component_id() == component)
+                        && si.input_channels().iter().any(|c| c.key == channel)
+                };
+                device.flush_pending_input_drives(bus);
+                if matches {
+                    addressed = Some(index);
+                }
             }
-        }
-        if let Some(index) = addressed {
-            let device = &mut devices[index];
-            if device.can_service_on_input() {
-                device.service(self, now);
+            if let Some(index) = addressed {
+                let device = &mut devices[index];
+                if device.can_service_on_input() {
+                    device.service(bus, now);
+                }
             }
-        }
-        self.gpio_devices = devices;
+        });
     }
 
     /// Apply several input sets as ONE transaction: every set is resolved and
@@ -431,13 +485,21 @@ impl SystemBus {
         &mut self,
         sets: &[(Option<&str>, &str, f64)],
     ) -> Result<(), crate::sim_input::SimInputError> {
+        self.set_inputs_with(sets, &mut |_| false)
+    }
+
+    pub(crate) fn set_inputs_with(
+        &mut self,
+        sets: &[(Option<&str>, &str, f64)],
+        extra: ExtraSimInputWalk<'_>,
+    ) -> Result<(), crate::sim_input::SimInputError> {
         use crate::sim_input::SimInputError;
         // A one-element transaction uses the complete single-input resolver,
         // including virtual motor inputs that are not SimInput devices. There
         // is no partial-update risk for one set. Multi-input transactions keep
         // their existing device validation pass below.
         if let [(component, channel, value)] = sets {
-            return self.set_input(*component, channel, *value);
+            return self.set_input_with(*component, channel, *value, extra);
         }
         // Ownership is also a whole-batch preflight, before any writes.
         for &(component, channel, _) in sets {
@@ -447,7 +509,7 @@ impl SystemBus {
         for &(component, channel, value) in sets {
             let mut matches = 0usize;
             let mut range: Result<(), SimInputError> = Ok(());
-            self.for_each_sim_input(&mut |name, si| {
+            let mut visit = |name: &str, si: &mut dyn crate::sim_input::SimInput| {
                 if Self::component_matches(component, name, si)
                     && si.input_channels().iter().any(|c| c.key == channel)
                 {
@@ -455,7 +517,9 @@ impl SystemBus {
                     range = si.require_channel(channel, value).map(|_| ());
                 }
                 false
-            });
+            };
+            self.for_each_sim_input(&mut visit);
+            extra(&mut visit);
             if matches == 0 {
                 let missing = match component {
                     Some(c) => format!("{c}/{channel}"),
@@ -474,7 +538,7 @@ impl SystemBus {
         // Apply pass — validated above, so failures here can't strand a
         // partial batch short of a device error, which set_input surfaces.
         for &(component, channel, value) in sets {
-            self.set_input(component, channel, value)?;
+            self.set_input_with(component, channel, value, extra)?;
         }
         Ok(())
     }
@@ -590,5 +654,99 @@ impl SystemBus {
     /// Events the shared bus-trace ring dropped because it was full.
     pub fn bus_trace_evicted(&self) -> u64 {
         self.bus_trace.evicted()
+    }
+}
+
+#[cfg(test)]
+mod avr_cpu_sim_input_tests {
+    use crate::bus::SystemBus;
+    use crate::cpu::avr::Avr;
+    use crate::peripherals::i2c::I2cDevice;
+    use crate::sim_input::{InputChannel, SimInput, SimInputError};
+    use crate::Machine;
+    use std::borrow::Cow;
+
+    #[derive(Debug)]
+    struct MockI2cSensor {
+        id: String,
+        ax: f64,
+        az: f64,
+    }
+
+    impl SimInput for MockI2cSensor {
+        fn component_id(&self) -> Option<&str> {
+            Some(&self.id)
+        }
+        fn input_channels(&self) -> &[InputChannel] {
+            static CH: [InputChannel; 2] = [
+                InputChannel {
+                    key: Cow::Borrowed("ax"),
+                    label: Cow::Borrowed("Accel X"),
+                    unit: Cow::Borrowed("g"),
+                    min: -16.0,
+                    max: 16.0,
+                    default: Some(0.0),
+                },
+                InputChannel {
+                    key: Cow::Borrowed("az"),
+                    label: Cow::Borrowed("Accel Z"),
+                    unit: Cow::Borrowed("g"),
+                    min: -16.0,
+                    max: 16.0,
+                    default: Some(1.0),
+                },
+            ];
+            &CH
+        }
+        fn set_input(&mut self, channel: &str, value: f64) -> Result<(), SimInputError> {
+            self.require_channel(channel, value)?;
+            match channel {
+                "ax" => self.ax = value,
+                "az" => self.az = value,
+                _ => unreachable!(),
+            }
+            Ok(())
+        }
+    }
+
+    impl I2cDevice for MockI2cSensor {
+        fn address(&self) -> u8 {
+            0x68
+        }
+        fn write(&mut self, _byte: u8) {}
+        fn read(&mut self) -> u8 {
+            0
+        }
+        fn as_sim_input_mut(&mut self) -> Option<&mut dyn SimInput> {
+            Some(self)
+        }
+    }
+
+    #[test]
+    fn avr_attached_i2c_sim_inputs_are_discoverable_and_drivable() {
+        let mut cpu = Avr::new();
+        cpu.push_i2c_slave(Box::new(MockI2cSensor {
+            id: "imu".to_string(),
+            ax: 0.0,
+            az: 1.0,
+        }));
+        let mut machine = Machine::new(cpu, SystemBus::new());
+
+        let inputs = machine.list_inputs();
+        assert!(inputs.iter().any(|(c, ch)| c == "imu" && ch.key == "ax"));
+        assert!(inputs.iter().any(|(c, ch)| c == "imu" && ch.key == "az"));
+
+        let ch = machine
+            .resolve_input(Some("imu"), "ax")
+            .expect("imu/ax resolves");
+        assert_eq!(ch.unit, "g");
+
+        machine
+            .set_input_on("imu", "ax", 0.5)
+            .expect("single set applies");
+        machine
+            .set_inputs(&[(Some("imu"), "ax", -0.5), (Some("imu"), "az", 0.866)])
+            .expect("atomic batch applies");
+        assert!(machine.set_input_on("imu", "ax", 99.0).is_err());
     }
 }

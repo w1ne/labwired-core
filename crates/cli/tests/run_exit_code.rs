@@ -253,14 +253,13 @@ fn a_clean_riscv_run_still_exits_zero() {
 // unsupported-instruction audit judges by that exit status, so an
 // undecodable opcode read as "0 unsupported".
 
-/// A one-segment ELF32 stamped EM_MCHP_PIC (204), loaded at byte address 0,
-/// as `examples/pic18f4520/firmware/hex2elf.py` writes them.
-fn pic18_elf(code: &[u8]) -> Vec<u8> {
+/// A one-segment ELF32 loaded at byte address 0 with the specified e_machine.
+fn elf32(code: &[u8], machine: u16) -> Vec<u8> {
     let (ehsize, phentsize) = (52u32, 32u32);
     let offset = ehsize + phentsize;
     let mut elf = b"\x7fELF\x01\x01\x01\x00".to_vec();
     elf.extend_from_slice(&[0; 8]);
-    for half in [2u16, 204] {
+    for half in [2u16, machine] {
         elf.extend_from_slice(&half.to_le_bytes());
     }
     for word in [1u32, 0, ehsize, 0, 0] {
@@ -282,7 +281,7 @@ fn pic18_run(code: &[u8], name: &str) -> std::process::Output {
     let dir = std::env::temp_dir().join(format!("lw-pic18-exit-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let fw = dir.join("fw.elf");
-    std::fs::write(&fw, pic18_elf(code)).expect("write elf");
+    std::fs::write(&fw, elf32(code, 204)).expect("write elf");
     let out = Command::new(labwired_bin())
         .arg("--firmware")
         .arg(&fw)
@@ -330,7 +329,7 @@ fn pic16_run(code: &[u8], name: &str) -> std::process::Output {
     let dir = std::env::temp_dir().join(format!("lw-pic16-exit-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let fw = dir.join("fw.elf");
-    std::fs::write(&fw, pic18_elf(code)).expect("write elf");
+    std::fs::write(&fw, elf32(code, 204)).expect("write elf");
     let out = Command::new(labwired_bin())
         .arg("--firmware")
         .arg(&fw)
@@ -368,4 +367,47 @@ fn a_clean_pic16_run_still_exits_zero() {
         "a max-steps run is not a fault; stderr was: {}",
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+// The same image reaches byte 4096 on its 2049th NOP. It fits in the
+// ATmega328P but not the ATmega48's 4 KiB flash. The CLI must select the
+// declared chip just as the system builder and test runner do.
+#[test]
+fn avr_run_uses_the_declared_flash_geometry() {
+    let root = workspace_root();
+    let dir = std::env::temp_dir().join(format!("lw-avr-geometry-{}", std::process::id()));
+    std::fs::create_dir(&dir).expect("temp dir");
+    let fw = dir.join("fw.elf");
+    std::fs::write(&fw, elf32(&vec![0; 4098], 83)).expect("write AVR ELF");
+    let mut results = Vec::new();
+    for chip in ["onboarding/simavr-atmega48.yaml", "atmega328p.yaml"] {
+        for batched in [false, true] {
+            let mut cmd = Command::new(labwired_bin());
+            cmd.arg("run")
+                .arg("--chip")
+                .arg(root.join("configs/chips").join(chip))
+                .arg("--firmware")
+                .arg(&fw)
+                .arg("--max-steps")
+                .arg("2049");
+            if batched {
+                cmd.arg("--batched");
+            }
+            results.push((chip, batched, cmd.output().expect("spawn labwired")));
+        }
+    }
+    std::fs::remove_dir_all(&dir).expect("remove test fixture");
+    for (chip, batched, out) in results {
+        let expected = if chip.contains("atmega48") {
+            EXIT_RUNTIME_ERROR
+        } else {
+            0
+        };
+        assert_eq!(
+            out.status.code(),
+            Some(expected),
+            "{chip} batched={batched}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
 }

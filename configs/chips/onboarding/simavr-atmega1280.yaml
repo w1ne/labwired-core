@@ -14,12 +14,20 @@ ram:
   base: 512
   size: 8KB
 peripherals:
-  # This bounded smoke claims only GPIOA and polled USART0. Other ports,
-  # timers, ADC, SPI, TWI, USART1..3 and interrupts remain outside this
-  # imported profile.
+  # This bounded smoke claims GPIOA, polled USART0 and the ADC with its two
+  # analog ports F and K. Other ports, timers, SPI, TWI, USART1..3 and
+  # interrupts remain outside this imported profile.
   - id: porta
     type: avr_gpio
     base_address: 0x00010020
+    size: 3
+  - id: portf
+    type: avr_gpio
+    base_address: 0x0001002F
+    size: 3
+  - id: portk
+    type: avr_gpio
+    base_address: 0x00010106
     size: 3
   - id: usart0
     type: uart
@@ -27,6 +35,14 @@ peripherals:
     size: 8
     config:
       profile: avr
+  # ADC input side: millivolts on ADC0..ADC15, two bytes per channel. The
+  # window starts past the PINF..PING mirrors (0x1_002F..0x1_0034).
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010200
+    size: 32
+    config:
+      channels: 16
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -35,3 +51,24 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+
+# ADC pads of the 100-pin ATmega1280 (Microchip DS2549 Table 1-1 and Figure
+# 1-1, same pinout as the ATmega2560): ADC0..7 on Port F, ADC8..15 on Port K.
+# ADC8..15 are selected with ADCSRB.MUX5.
+analog_pins:
+  PF0: { peripheral: adc, channel: 0 }
+  PF1: { peripheral: adc, channel: 1 }
+  PF2: { peripheral: adc, channel: 2 }
+  PF3: { peripheral: adc, channel: 3 }
+  PF4: { peripheral: adc, channel: 4 }
+  PF5: { peripheral: adc, channel: 5 }
+  PF6: { peripheral: adc, channel: 6 }
+  PF7: { peripheral: adc, channel: 7 }
+  PK0: { peripheral: adc, channel: 8 }
+  PK1: { peripheral: adc, channel: 9 }
+  PK2: { peripheral: adc, channel: 10 }
+  PK3: { peripheral: adc, channel: 11 }
+  PK4: { peripheral: adc, channel: 12 }
+  PK5: { peripheral: adc, channel: 13 }
+  PK6: { peripheral: adc, channel: 14 }
+  PK7: { peripheral: adc, channel: 15 }

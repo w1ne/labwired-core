@@ -438,6 +438,22 @@ pub(crate) fn divide_raw(value: f64, resolution: f64, width: u8) -> u32 {
     (value / resolution).round().clamp(0.0, width_max(width)) as u32
 }
 
+fn pack_register(reg: &RegisterSpec, mut word: u32) -> Vec<u8> {
+    if let Some(c) = reg.crc {
+        let mask = (1u32 << c.width) - 1;
+        let mut crc = c.init;
+        for bit in (0..c.over_bits.unwrap_or(c.shift)).rev() {
+            let top = crc >> (c.width - 1);
+            crc = ((crc << 1) | ((word >> bit) & 1)) & mask;
+            if top != 0 {
+                crc ^= c.poly;
+            }
+        }
+        word = (word & !(mask << c.shift)) | (crc << c.shift);
+    }
+    pack(word, reg.width, reg.endian)
+}
+
 /// The bytes a read of `reg` returns: a sourced+encoded measurement, or the
 /// plain stored value (seeded to reset) for a storage register.
 pub(crate) fn register_read_bytes(
@@ -451,7 +467,7 @@ pub(crate) fn register_read_bytes(
     // alike. See `labwired_config::ZeroWhen` for the modelled scope.
     if let Some(z) = &reg.zero_when {
         if reg_values.get(&z.register).copied().unwrap_or(0) & z.mask != 0 {
-            return pack(0, reg.width, reg.endian);
+            return pack_register(reg, 0);
         }
     }
     // The same gate, the other polarity (`zero_unless`): the part is asleep
@@ -459,7 +475,7 @@ pub(crate) fn register_read_bytes(
     // in the key name — see `labwired_config::RegisterSpec::zero_unless`.
     if let Some(z) = &reg.zero_unless {
         if reg_values.get(&z.register).copied().unwrap_or(0) & z.mask == 0 {
-            return pack(0, reg.width, reg.endian);
+            return pack_register(reg, 0);
         }
     }
     if !reg.fields.is_empty() {
@@ -490,7 +506,7 @@ pub(crate) fn register_read_bytes(
             };
             word |= (raw & mask) << f.shift;
         }
-        return pack(word, reg.width, reg.endian);
+        return pack_register(reg, word);
     }
     // A rate proportional to how many elements are enabled, not to any external
     // stimulus (see `PopcountSource`): count the set bits of the named registers
@@ -505,7 +521,7 @@ pub(crate) fn register_read_bytes(
         let raw = bits
             .saturating_mul(pc.per_bit)
             .min(width_max(reg.width) as u32);
-        return pack(raw, reg.width, reg.endian);
+        return pack_register(reg, raw);
     }
     let raw = if let Some(src) = selected_source(reg, reg_values) {
         let mut value = slots.get(src).copied().unwrap_or(0.0);
@@ -552,7 +568,7 @@ pub(crate) fn register_read_bytes(
             _ => stored,
         }
     };
-    pack(raw, reg.width, reg.endian)
+    pack_register(reg, raw)
 }
 
 /// Read a named observable channel from a byte-addressable register file:
@@ -837,13 +853,66 @@ impl TimerBank {
     /// several times over one advance fires once per elapsed period, in order,
     /// so a late service pass sees exactly the samples that accrued while the
     /// CPU was elsewhere.
-    /// Start (or restart) a timer by NAME, from `now`. The Tier-2 `timer:`
-    /// action goes through here, so a rule and a `start_on_write` arm the same
-    /// deadline list rather than two.
-    pub(crate) fn start_named(&mut self, name: &str, now: u64) {
+    // Start/stop any timer with an optional dynamic `after_us` delay.
+    pub(crate) fn start_named_after(&mut self, name: &str, now: u64, after_us: Option<u64>) {
         for i in 0..self.timers.len() {
             if self.timers[i].name == name {
-                self.deadlines[i] = self.interval(i).map(|us| now.saturating_add(us));
+                let delay = after_us.or_else(|| self.interval(i));
+                self.deadlines[i] = delay.map(|us| now.saturating_add(us));
+            }
+        }
+    }
+
+    pub(crate) fn next_deadline_at_or_before(&self, up_to: u64) -> Option<u64> {
+        self.deadlines
+            .iter()
+            .filter_map(|d| d.filter(|deadline| *deadline <= up_to))
+            .min()
+    }
+
+    fn pop_index(&mut self, i: usize, deadline: u64) -> (u64, String, Vec<TimingAction>) {
+        self.deadlines[i] = self.timers[i]
+            .period_us
+            .and(self.periods[i])
+            .filter(|p| *p > 0)
+            .map(|period| deadline.saturating_add(period));
+        (
+            deadline,
+            self.timers[i].name.clone(),
+            self.timers[i].on_fire.clone(),
+        )
+    }
+
+    pub(crate) fn pop_next_due(&mut self, up_to: u64) -> Option<(u64, String, Vec<TimingAction>)> {
+        let (deadline, i) = self
+            .deadlines
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| d.filter(|deadline| *deadline <= up_to).map(|d| (d, i)))
+            .min()?;
+        Some(self.pop_index(i, deadline))
+    }
+
+    pub(crate) fn reset(&mut self, now: u64) {
+        for (i, t) in self.timers.iter().enumerate() {
+            self.periods[i] = Self::declared_interval(t);
+            self.deadlines[i] = match t.start {
+                TimerStart::OnReset => self.periods[i].map(|us| now.saturating_add(us)),
+                TimerStart::Manual => None,
+            };
+        }
+    }
+
+    pub(crate) fn pop_named_due(&mut self, name: &str, up_to: u64) -> Option<Vec<TimingAction>> {
+        let i = self.timers.iter().position(|t| t.name == name)?;
+        let deadline = self.deadlines[i].filter(|&d| d <= up_to)?;
+        Some(self.pop_index(i, deadline).2)
+    }
+
+    pub(crate) fn reanchor_overdue(&mut self, now: u64) {
+        for d in self.deadlines.iter_mut() {
+            if d.is_some_and(|deadline| deadline <= now) {
+                *d = Some(now.saturating_add(1));
             }
         }
     }
@@ -1054,6 +1123,10 @@ pub(crate) fn validate_timers(
 }
 
 #[cfg(test)]
+#[path = "declarative_regs_crc_tests.rs"]
+mod crc_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use labwired_config::{Endian, RegisterAccess, RegisterSpec};
@@ -1076,6 +1149,7 @@ mod tests {
             resolution: None,
             signed: false,
             fields: vec![],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,
@@ -1120,6 +1194,7 @@ mod tests {
             resolution: None,
             signed: true,
             fields: vec![],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,
@@ -1341,6 +1416,7 @@ mod tests {
                     scale_from: vec![],
                 },
             ],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,
@@ -1398,6 +1474,7 @@ mod tests {
                 }),
                 scale_from: vec![],
             }],
+            crc: None,
             page: None,
             self_clearing: None,
             popcount: None,
@@ -1933,7 +2010,7 @@ mod period_from_tests {
             bank.due_by_timer(1_000_000).is_empty(),
             "resolving a period must not arm a manual timer"
         );
-        bank.start_named("sample", 0);
+        bank.start_named_after("sample", 0, None);
         assert_eq!(
             bank.due_by_timer(1_250).len(),
             1,

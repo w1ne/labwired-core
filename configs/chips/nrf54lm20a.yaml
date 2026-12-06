@@ -269,6 +269,22 @@ peripherals:
     size: "4KB"
     irq: 215
 
+  # ── SAADC ──────────────────────────────────────────────────────────────
+  # The shared Nordic converter in its nRF54L field layout, as on nRF54L15.
+  # Base and interrupt 213 are nrf54lm20a.svd GLOBAL_SAADC_S. `ain_pins` is
+  # nrfx `SAADC_EXTERNAL_AIN_PSELS` for NRF54LM20A_XXAA
+  # (bsp/stable/soc/nrfx_soc_defines.h), as port * 32 + pin: AIN0 = P1.00,
+  # AIN1..AIN3 = P1.31..P1.29, AIN4..AIN7 = P1.06..P1.03. This part moves
+  # BURST to its own register and adds CONFIG.CHOPPING; neither is modelled.
+  - id: "saadc"
+    type: "nrf52840_saadc"
+    base_address: 0x500D5000
+    size: "4KB"
+    irq: 213
+    config:
+      layout: "nrf54l"
+      ain_pins: [32, 63, 62, 61, 38, 37, 36, 35]
+
   # ── EGU ────────────────────────────────────────────────────────────────
   - id: "egu10"
     type: "nrf52840_egu"
@@ -385,3 +401,14 @@ peripherals:
     type: "nrf54l_dppic_stub"
     base_address: 0x50102000
     size: "4KB"
+
+# SAADC analog inputs, the same nrfx table as `ain_pins` above.
+analog_pins:
+  "P1.00": { peripheral: "saadc", channel: 0 }
+  "P1.31": { peripheral: "saadc", channel: 1 }
+  "P1.30": { peripheral: "saadc", channel: 2 }
+  "P1.29": { peripheral: "saadc", channel: 3 }
+  "P1.06": { peripheral: "saadc", channel: 4 }
+  "P1.05": { peripheral: "saadc", channel: 5 }
+  "P1.04": { peripheral: "saadc", channel: 6 }
+  "P1.03": { peripheral: "saadc", channel: 7 }

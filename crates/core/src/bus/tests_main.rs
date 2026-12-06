@@ -1400,7 +1400,8 @@ board_io: []
     .expect("parse servo manifest");
 
     let bus = SystemBus::from_config(&chip, &manifest).expect("build bus with servo");
-    let servos: Vec<&crate::peripherals::components::servo::Servo> = bus.observed_of().collect();
+    let servos: Vec<&crate::peripherals::components::declarative_pwm_servo::Servo> =
+        bus.observed_of().collect();
     assert_eq!(servos.len(), 1, "one servo twin attached");
     assert_eq!(servos[0].id(), "srv1");
     assert_eq!(servos[0].pin(), 5);
@@ -1453,7 +1454,7 @@ board_io: []
         let ticks = us * 16384 / 20000;
         bus.write_u32(LEDC + 2 * 0x14 + 0x08, ticks << 4).unwrap();
         bus.write_u32(LEDC + 2 * 0x14 + 0x0C, 1 << 31).unwrap();
-        let servos: Vec<&crate::peripherals::components::servo::Servo> =
+        let servos: Vec<&crate::peripherals::components::declarative_pwm_servo::Servo> =
             bus.observed_of().collect();
         assert_eq!(servos.len(), 1);
         assert!(
@@ -4122,6 +4123,7 @@ fn test_flash_boot_alias_read_and_write() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4167,6 +4169,8 @@ fn test_flash_boot_alias_read_and_write() {
         mem_aliases: Vec::new(),
         resident_tick_interval_override: None,
         gpio_devices: Vec::new(),
+        gpio_devices_borrowed: false,
+        physical_pad_watchers_dirty: false,
         device_pin_pads: Vec::new(),
         device_output_observers: Vec::new(),
         device_open_drain_nets: Default::default(),
@@ -4280,6 +4284,7 @@ fn h5_flash_bus(gate: bool) -> SystemBus {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4325,6 +4330,8 @@ fn h5_flash_bus(gate: bool) -> SystemBus {
         mem_aliases: Vec::new(),
         resident_tick_interval_override: None,
         gpio_devices: Vec::new(),
+        gpio_devices_borrowed: false,
+        physical_pad_watchers_dirty: false,
         device_pin_pads: Vec::new(),
         device_output_observers: Vec::new(),
         device_open_drain_nets: Default::default(),
@@ -4591,6 +4598,7 @@ fn h5_rww_bus(gate: bool) -> SystemBus {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4636,6 +4644,8 @@ fn h5_rww_bus(gate: bool) -> SystemBus {
         mem_aliases: Vec::new(),
         resident_tick_interval_override: None,
         gpio_devices: Vec::new(),
+        gpio_devices_borrowed: false,
+        physical_pad_watchers_dirty: false,
         device_pin_pads: Vec::new(),
         device_output_observers: Vec::new(),
         device_open_drain_nets: Default::default(),
@@ -4898,6 +4908,7 @@ fn test_peripheral_range_index_lookup() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -4943,6 +4954,8 @@ fn test_peripheral_range_index_lookup() {
         mem_aliases: Vec::new(),
         resident_tick_interval_override: None,
         gpio_devices: Vec::new(),
+        gpio_devices_borrowed: false,
+        physical_pad_watchers_dirty: false,
         device_pin_pads: Vec::new(),
         device_output_observers: Vec::new(),
         device_open_drain_nets: Default::default(),
@@ -5061,6 +5074,7 @@ fn test_dma_tick_executes_copy_and_raises_irq() {
         rtc_io_link: None,
         pad_claim_links: Default::default(),
         pin_port_ids: Vec::new(),
+        shared_pads: Default::default(),
         rcc_idx: None,
         clock_gating_bypass: false,
         fault_unclocked: std::collections::HashMap::new(),
@@ -5106,6 +5120,8 @@ fn test_dma_tick_executes_copy_and_raises_irq() {
         mem_aliases: Vec::new(),
         resident_tick_interval_override: None,
         gpio_devices: Vec::new(),
+        gpio_devices_borrowed: false,
+        physical_pad_watchers_dirty: false,
         device_pin_pads: Vec::new(),
         device_output_observers: Vec::new(),
         device_open_drain_nets: Default::default(),
@@ -6129,8 +6145,8 @@ fn uds_tester_expect_nrc_negative_response_completes() {
 #[test]
 fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     use crate::bus::resident_device::BusResidentDevice;
-    use crate::peripherals::components::button::Button;
     use crate::peripherals::components::declarative_gpio::DeclarativeGpioDevice;
+    use crate::peripherals::gpio::GpioPort;
 
     let mut bus = SystemBus::empty();
     bus.legacy_walk_disabled = true;
@@ -6140,11 +6156,15 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     );
 
     // A button is level-driven on stimulus: the fast path survives.
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    let manifest = SystemManifest::from_yaml(
+        "name: fast-path\nchip: stm32f103\nboard_io:\n  - {id: btn, kind: button, signal: input, peripheral: gpio, pin: 13, active_high: false}",
+    )
+    .unwrap();
+    bus.add_peripheral("gpio", 0x4800_0000, 0x400, None, Box::new(GpioPort::new()));
+    bus.attach_board_io_buttons(&manifest).unwrap();
+    assert_eq!(bus.gpio_devices_of::<DeclarativeGpioDevice>().count(), 1);
+    assert!(!bus.gpio_devices[0].needs_per_cycle_service());
+    assert!(bus.device_pin_pads.is_empty());
     assert!(
         bus.per_cycle_tick_is_trivial(),
         "a button must not cost the bus its walk-free fast path"
@@ -6224,11 +6244,7 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
 
     // Clear keypad so the HX711 half is not confounded; re-seed button.
     bus.gpio_devices.clear();
-    bus.gpio_devices.push(Box::new(Button::new(
-        "btn".into(),
-        (0x4800_0000, 13),
-        false,
-    )));
+    bus.attach_board_io_buttons(&manifest).unwrap();
 
     // HX711 owns a timer: the fast path must yield.
     let hx_desc = labwired_config::DeviceDescriptor::embedded("hx711")
@@ -7322,9 +7338,9 @@ fn bus_without_a_flash_store_owner_commits_as_before() {
 /// four A4988 channels use STM32F411 PB0..PB12 in this exact configuration.
 #[test]
 fn stm32f4_step_dir_kit_counts_firmware_gpio_edges() {
-    use crate::peripherals::components::step_dir_motor::StepDirMotor;
+    use crate::peripherals::components::declarative_stepper::DeclarativeStepper;
     use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
-    use crate::peripherals::kit::{AttachCtx, PeripheralKit};
+    use crate::peripherals::kit::AttachCtx;
 
     const GPIOB: u64 = 0x4002_0400;
     const BSRR: u64 = GPIOB + 0x18;
@@ -7360,7 +7376,8 @@ board_io: []
     assert_eq!(ctx.parse_gpio_pin("PB12"), Some(28));
     assert_eq!(ctx.parse_gpio_pin("PB16"), None);
     assert_eq!(ctx.parse_gpio_pin("PC0"), None); // no fictional port
-    crate::peripherals::components::step_dir_motor::STEP_DIR_MOTOR_KIT
+    crate::peripherals::kit::registry::lookup(ctx.device_type())
+        .unwrap()
         .attach(&mut ctx)
         .expect("A4988 on STM32 GPIOB must attach");
 
@@ -7374,7 +7391,7 @@ board_io: []
         bus.write_u32(BSRR, 1 << 0).unwrap();
         bus.write_u32(BSRR, 1 << 16).unwrap();
     }
-    let motor: &StepDirMotor = bus.observed_of().next().expect("observed A4988");
+    let motor: &DeclarativeStepper = bus.observed_of().next().expect("observed A4988");
     assert_eq!(motor.steps(), 2);
     assert!((motor.angle_degrees_f64() - 3.6).abs() < 1e-9);
 
@@ -7382,13 +7399,19 @@ board_io: []
     bus.write_u32(BSRR, 1 << (1 + 16)).unwrap();
     bus.write_u32(BSRR, 1 << 0).unwrap();
     bus.write_u32(BSRR, 1 << 16).unwrap();
-    assert_eq!(bus.observed_of::<StepDirMotor>().next().unwrap().steps(), 1);
+    assert_eq!(
+        bus.observed_of::<DeclarativeStepper>()
+            .next()
+            .unwrap()
+            .steps(),
+        1
+    );
 
     // Disabled EN HIGH: further STEP pulses cannot move the shaft.
     bus.write_u32(BSRR, 1 << 12).unwrap();
     bus.write_u32(BSRR, 1 << 0).unwrap();
     bus.write_u32(BSRR, 1 << 16).unwrap();
-    let motor: &StepDirMotor = bus.observed_of().next().unwrap();
+    let motor: &DeclarativeStepper = bus.observed_of().next().unwrap();
     assert_eq!(motor.steps(), 1);
     assert!(!motor.is_enabled());
 }
@@ -7399,9 +7422,9 @@ board_io: []
 /// says why. With the key absent the identical pulses step (test above).
 #[test]
 fn stm32f4_step_dir_kit_without_supply_ignores_step_edges() {
-    use crate::peripherals::components::step_dir_motor::StepDirMotor;
+    use crate::peripherals::components::declarative_stepper::DeclarativeStepper;
     use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
-    use crate::peripherals::kit::{AttachCtx, PeripheralKit};
+    use crate::peripherals::kit::AttachCtx;
 
     const GPIOB: u64 = 0x4002_0400;
     const BSRR: u64 = GPIOB + 0x18;
@@ -7432,7 +7455,8 @@ board_io: []
     .unwrap();
     let ext = &manifest.external_devices[0];
     let mut ctx = AttachCtx::new(&mut bus, ext);
-    crate::peripherals::components::step_dir_motor::STEP_DIR_MOTOR_KIT
+    crate::peripherals::kit::registry::lookup(ctx.device_type())
+        .unwrap()
         .attach(&mut ctx)
         .expect("an unpowered A4988 still attaches");
     bus.write_u32(GPIOB, (1 << 0) | (1 << 2)).unwrap();
@@ -7442,7 +7466,7 @@ board_io: []
         bus.write_u32(BSRR, 1 << 0).unwrap();
         bus.write_u32(BSRR, 1 << 16).unwrap();
     }
-    let motor: &StepDirMotor = bus.observed_of().next().expect("observed A4988");
+    let motor: &DeclarativeStepper = bus.observed_of().next().expect("observed A4988");
     assert_eq!(motor.steps(), 0, "no supply, no steps");
     assert!(!motor.is_enabled());
     let snapshot = bus

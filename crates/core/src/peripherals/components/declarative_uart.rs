@@ -461,9 +461,10 @@ impl DeclarativeUartDevice {
     }
 
     fn drain_timer_requests(&mut self) {
-        for (name, start) in self.machine.take_timer_requests() {
+        for (name, start, after_us) in self.machine.take_timer_requests() {
             if start {
-                self.timers.start_named(&name, self.elapsed_us);
+                self.timers
+                    .start_named_after(&name, self.elapsed_us, after_us);
             } else {
                 self.timers.stop_named(&name);
             }
@@ -1203,9 +1204,16 @@ impl crate::peripherals::kit::PeripheralKit for DeclarativeUartKit {
                 device.seed_var(name, v);
             }
         }
-        let uart = ctx.uart()?;
-        uart.attach_stream(Box::new(device));
-        Ok(())
+        // Any UART that hosts stream peers (the generic `Uart`, the i.MX RT
+        // LPUART, ...), not only the generic `Uart`.
+        let (ty, id, connection) = (
+            ctx.device_type().to_string(),
+            ctx.device_id().to_string(),
+            ctx.connection().to_string(),
+        );
+        ctx.uart_stream_host()?
+            .try_attach_stream_device(Box::new(device))
+            .map_err(|e| anyhow::anyhow!("{ty} '{id}': UART '{connection}': {e}"))
     }
 }
 

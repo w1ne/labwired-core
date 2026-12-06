@@ -9,7 +9,7 @@ This page covers the public models. For every chip we model — public and priva
 | Chip | Level | Estate | Peripherals | Reg match (verifiable) | Excluded | Behavior gate |
 |------|-------|--------|-------------|------------------------|----------|---------------|
 | esp32c3 | **L2** | ✓ | 40 | 380/402 (94%) | 190 | firmware_survival::test_esp32c3_demo_survival |
-| esp32c2 | **L1** | ✓ | 22 | — | — | esp32c2_compiled_firmware::esp32c2_compiled_rv32imc_firmware_prints_on_uart0_and_toggles_gpio10 |
+| esp32c2 | **L1** | ✓ | 23 | — | — | esp32c2_compiled_firmware::esp32c2_compiled_rv32imc_firmware_prints_on_uart0_and_toggles_gpio10 |
 | esp32c6 | **L1** | ✓ | 69 | — | — | firmware_survival::test_esp32c6_demo_survival |
 | litex-vexriscv | **L1** | ✓ | 5 | — | — | firmware_survival::test_litex_vexriscv_smoke_survival |
 | arty-litex-vexriscv | **L1** | ✓ | 6 | — | — | firmware_survival::test_arty_litex_smoke_survival |
@@ -18,7 +18,7 @@ This page covers the public models. For every chip we model — public and priva
 | cc2538sf53 | **L1** | ✓ | 24 | — | — | firmware_survival::test_cc2538dk_smoke_survival |
 | mpfs095t | **L1** | ✓ | 13 | — | — | firmware_survival::test_mpfs_disco_kit_zephyr_survival |
 | am6234 | **L1** | ✓ | 9 | — | — | firmware_survival::test_sk_am62_zephyr_survival |
-| r5f52618bgfp | **L1** | ✓ | 10 | — | — | firmware_survival::test_ek_rx261_zephyr_survival |
+| r5f52618bgfp | **L1** | ✓ | 11 | — | — | firmware_survival::test_ek_rx261_zephyr_survival |
 | pic32mz2048efm144 | **L1** | ✓ | 10 | — | — | firmware_survival::test_curiosity_pic32mz_nuttx_survival |
 | r7fa6m5bh | **L1** | ✓ | 49 | — | — | firmware_survival::test_ek_ra6m5_smoke_survival |
 | r7fa8m1ah | **L1** | ✓ | 45 | — | — | firmware_survival::test_ek_ra8m1_smoke_survival |
@@ -27,9 +27,9 @@ This page covers the public models. For every chip we model — public and priva
 | same70q21b | **L1** | ✓ | 24 | — | — | firmware_survival::test_sam_e70_xplained_smoke_survival |
 | s32k388 | **L1** | ✓ | 38 | — | — | firmware_survival::test_s32k388_evb_smoke_survival |
 | mimxrt595s | **L1** | ✓ | 19 | — | — | firmware_survival::test_mimxrt595_evk_smoke_survival |
-| sam4s16c | **L1** | ✓ | 20 | — | — | firmware_survival::test_sam4s_xplained_smoke_survival |
+| sam4s16c | **L1** | ✓ | 21 | — | — | firmware_survival::test_sam4s_xplained_smoke_survival |
 | stm32f072 | **L1** | ✓ | 39 | — | — | firmware_survival::test_stm32f072b_disco_smoke_survival |
-| nrf54l15 | **L1** | ✓ | 33 | — | — | firmware_survival::test_nrf54l15_zephyr_survival |
+| nrf54l15 | **L1** | ✓ | 34 | — | — | firmware_survival::test_nrf54l15_zephyr_survival |
 | atsamd21g18a | **L1** | ✓ | 21 | — | — | atsamd21_peripheral_estate::the_estate_answers_at_its_own_addresses |
 | atsamd21e15a | **L0** | ✓ | 13 | — | — | — |
 | atsamd21e16a | **L0** | ✓ | 13 | — | — | — |
@@ -42,7 +42,7 @@ This page covers the public models. For every chip we model — public and priva
 | atsamd21j16a | **L0** | ✓ | 15 | — | — | — |
 | atsamd21j17a | **L0** | ✓ | 15 | — | — | — |
 | atsamd21j18a | **L0** | ✓ | 15 | — | — | — |
-| nrf54lm20a | **L1** | ✓ | 31 | — | — | nrf54lm20a_peripheral_estate::the_estate_answers_at_its_own_addresses |
+| nrf54lm20a | **L1** | ✓ | 32 | — | — | nrf54lm20a_peripheral_estate::the_estate_answers_at_its_own_addresses |
 | esp32 | **L1** | ✓ | 32 | — | — | firmware_survival::test_esp32_tier1_survival |
 | esp32s3 | **L1** | ✓ | 15 | — | — | firmware_survival::test_esp32s3_tier1_survival |
 | esp32s3-zero | **L1** | ✓ | 17 | — | — | firmware_survival::test_esp32s3_zero_tier1_survival |
@@ -54,11 +54,11 @@ This page covers the public models. For every chip we model — public and priva
 | stm32f411ceu6 | **L1** | ✓ | 46 | — | — | firmware_survival::test_stm32f411_tier1_survival |
 | stm32f411re | **L0** | ✓ | 46 | — | — | — |
 | stm32f446re | **L0** | ✓ | 34 | — | — | — |
-| nrf51822 | **L1** | ✓ | 22 | — | — | firmware_survival::test_nrf51822_microbit_v1_smoke_survival |
+| nrf51822 | **L1** | ✓ | 23 | — | — | firmware_survival::test_nrf51822_microbit_v1_smoke_survival |
 | nrf52832 | **L1** | ✓ | 19 | — | — | firmware_survival::test_nrf52832_demo_survival |
 | nrf52833 | **L1** | ✓ | 48 | — | — | firmware_survival::test_nrf52833_microbit_v2_smoke_survival |
 | nrf52840 | **L1** | ✓ | 53 | — | — | firmware_survival::test_nrf52840_demo_survival |
-| nrf5340 | **L1** | ✓ | 21 | — | — | firmware_survival::test_nrf5340_zephyr_survival |
+| nrf5340 | **L1** | ✓ | 22 | — | — | firmware_survival::test_nrf5340_zephyr_survival |
 | rp2040 | **L1** | ✓ | 27 | — | — | firmware_survival::test_rp2040_demo_survival |
 | stm32f103 | **L1** | ✓ | 31 | — | — | stm32f1_exec_oracle |
 | stm32f103rb | **L0** | ✓ | 32 | — | — | — |
@@ -99,7 +99,7 @@ This page covers the public models. For every chip we model — public and priva
 | stm32g474re | **L1** | ✓ | 23 | — | — | firmware_survival::test_stm32g474_zephyr_survival |
 | stm32g431rb | **L0** | ✓ | 23 | — | — | — |
 | stm32h563 | **L1** | ✓ | 37 | — | — | firmware_survival::test_stm32h563_demo_survival |
-| stm32h533re | **L1** | ✓ | 5 | — | — | stm32h563_walk_differential::stm32h533re_boot_walk_vs_scheduler_is_byte_identical |
+| stm32h533re | **L1** | ✓ | 6 | — | — | stm32h563_walk_differential::stm32h533re_boot_walk_vs_scheduler_is_byte_identical |
 | stm32u575 | **L1** | ✓ | 43 | — | — | firmware_survival::test_stm32u575_zephyr_survival |
 | stm32u545 | **L1** | ✓ | 39 | — | — | firmware_survival::test_stm32u545_blinky_survival |
 | stm32u5a5zj | **L1** | ✓ | 45 | — | — | stm32u5_exec_oracle::u5a5_hash_saes_and_pka_execute_register_level_operations |
@@ -110,7 +110,7 @@ This page covers the public models. For every chip we model — public and priva
 | stm32l031k6 | **L0** | ✓ | 18 | — | — | — |
 | stm32l476 | **L1** | ✓ | 59 | — | — | firmware_survival::test_nucleo_l476rg_demo_survival |
 | stm32wb55 | **L1** | ✓ | 22 | — | — | firmware_survival::test_stm32wb55_zephyr_survival |
-| stm32wba52 | **L1** | ✓ | 21 | — | — | firmware_survival::test_stm32wba52_zephyr_survival |
+| stm32wba52 | **L1** | ✓ | 22 | — | — | firmware_survival::test_stm32wba52_zephyr_survival |
 | mkw41z4 | **L1** | ✓ | 20 | — | — | firmware_survival::test_kw41z_smoke_survival |
 | efr32mg26 | **L2** | ✓ | 34 | 243/243 (100%) | 1 | efr32_deck_behavior::the_deck_firmware_drives_every_part |
 | atmega328p | **L1** | ✓ | 7 | — | — | avr_nano_golden_survival::arduino_nano_golden_prints_and_blinks |
@@ -121,13 +121,13 @@ This page covers the public models. For every chip we model — public and priva
 | atmega32u4 | **L0** | ✓ | 8 | — | — | — |
 | mimxrt1062-teensy41 | **L0** | ✓ | 49 | — | — | — |
 | atmega1281 | **L1** | ✓ | 11 | — | — | avr_atmega1281_firmware::atmega1281_compiled_firmware_prints_and_drives_pb5 |
-| atsamd21 | **L1** | ✓ | 7 | — | — | firmware_survival::test_atsamd21_nano33_smoke_survival |
+| atsamd21 | **L1** | ✓ | 8 | — | — | firmware_survival::test_atsamd21_nano33_smoke_survival |
 | atsamd51 | **L1** | ✓ | 27 | — | — | firmware_survival::test_atsamd51_metro_m4_smoke_survival |
 | atsamd51-pybadge | **L0** | ✓ | 28 | — | — | — |
 | mspm0g3507 | **L0** | ✓ | 1 | — | — | — |
 | ra4m1 | **L1** | ✓ | 34 | — | — | firmware_survival::test_ra4m1_uno_r4_smoke_survival |
-| imxrt1064 | **L1** | ✓ | 6 | — | — | firmware_survival::test_imxrt1064_teensy41_smoke_survival |
-| stm32f746 | **L1** | ✓ | 17 | — | — | firmware_survival::test_stm32f746_discovery_smoke_survival |
+| imxrt1064 | **L1** | ✓ | 8 | — | — | firmware_survival::test_imxrt1064_teensy41_smoke_survival |
+| stm32f746 | **L1** | ✓ | 20 | — | — | firmware_survival::test_stm32f746_discovery_smoke_survival |
 | stm32g071 | **L1** | ✓ | 41 | — | — | firmware_survival::test_nucleo_g071rb_smoke_survival |
 | dspic33fj32mc204 | **L1** | ✓ | 3 | — | — | pic24_m0_smoke::pic24_fixture_boots_and_writes_h_to_uart |
 | dspic33fj32mc202 | **L1** | ✓ | 3 | — | — | pic24_xc16_202_smoke::xc16_202_firmware_boots_and_writes_hi_to_uart |
@@ -146,18 +146,18 @@ This page covers the public models. For every chip we model — public and priva
 | ch32x035c8t6 | **L1** | ✓ | 5 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
 | ch32v006k8u6 | **L1** | ✓ | 6 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
 | ch32v203c8t6 | **L1** | ✓ | 23 | — | — | ch32_compiled_firmware::every_ch32_compiled_blink_toggles_its_pin_and_only_its_pin |
-| ch32v307vct6 | **L1** | ✓ | 11 | — | — | ch32v307_fpu_firmware::ch32v307_fpu_firmware_matches_the_host_reference_on_usart1 |
+| ch32v307vct6 | **L1** | ✓ | 13 | — | — | ch32v307_fpu_firmware::ch32v307_fpu_firmware_matches_the_host_reference_on_usart1 |
 | ch32v003f4u6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
 | ch32v003a4m6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
 | at32f421g8u7 | **L1** | ✓ | 22 | — | — | at32f421_contract::vendor_sdk_smoke_runs_flash_dma_and_timer_irq_paths |
 | ch32v003j4m6 | **L1** | ✓ | 15 | — | — | ch32v003_compiled_firmware::ch32v003_package_variants_toggle_a_bonded_gpioc_pin |
-| esp32h2 | **L0** | ✓ | 3 | — | — | — |
+| esp32h2 | **L0** | ✓ | 4 | — | — | — |
 | esp32c5 | **L0** | ✓ | 5 | — | — | — |
 | esp32c61 | **L0** | ✓ | 6 | — | — | — |
-| nrf54l05 | **L0** | ✓ | 6 | — | — | — |
-| nrf54l10 | **L0** | ✓ | 6 | — | — | — |
+| nrf54l05 | **L0** | ✓ | 7 | — | — | — |
+| nrf54l10 | **L0** | ✓ | 7 | — | — | — |
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |
-| esp32s2 | **L0** | ✓ | 3 | — | — | — |
+| esp32s2 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2-arduino | **L1** | ✓ | 32 | — | — | esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0 |
 | rp2040-feather | **L0** | ✓ | 27 | — | — | — |
 | rp2350-feather | **L0** | ✓ | 29 | — | — | — |

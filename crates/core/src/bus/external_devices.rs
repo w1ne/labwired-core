@@ -35,13 +35,15 @@ pub fn attach_external_device_universal(
     manifest: &labwired_config::SystemManifest,
     ext: &labwired_config::ExternalDevice,
 ) -> anyhow::Result<UniversalResolution> {
+    use crate::peripherals::kit::AttachCtx;
+
     // 1. Parts this manifest CARRIES (`parts:`) — a private catalog, a vendor
     //    library, a customer's own sensor. They resolve first because they
     //    are the most specific thing anyone said about this system;
     //    shadowing a built-in is rejected inside `lookup`.
     if let Some(pack) = super::part_pack::lookup(manifest, &ext.r#type)? {
         if let Some(kit) = super::part_pack::kit_for(pack)? {
-            let mut ctx = crate::peripherals::kit::AttachCtx::new(bus, ext);
+            let mut ctx = AttachCtx::new(bus, ext).with_part_packs(&manifest.parts);
             kit.attach(&mut ctx)?;
         } else {
             // Not bus-resident: GPIO / pin-timing primitives take the same
@@ -53,7 +55,7 @@ pub fn attach_external_device_universal(
     // 2. The PeripheralKit registry: each device ships its own `attach` next
     //    to its model instead of a hand-written arm in a chip path.
     if let Some(kit) = crate::peripherals::kit::registry::lookup(&ext.r#type) {
-        let mut ctx = crate::peripherals::kit::AttachCtx::new(bus, ext);
+        let mut ctx = AttachCtx::new(bus, ext).with_part_packs(&manifest.parts);
         kit.attach(&mut ctx)?;
         return Ok(UniversalResolution::Attached);
     }
@@ -102,6 +104,7 @@ impl SystemBus {
                 anyhow::bail!("duplicate external device id '{}'", ext.id);
             }
         }
+        crate::peripherals::components::validate_i2c_mux_topology(manifest)?;
         self.record_external_devices(manifest);
         for ext in &manifest.external_devices {
             if attach_external_device_universal(self, manifest, ext)?

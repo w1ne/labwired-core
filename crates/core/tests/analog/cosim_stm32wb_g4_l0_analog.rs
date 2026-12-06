@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Five more STM32 boards solve the generic NTC divider and Shockley diode
+//! Thirteen more STM32 profiles solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile            | Chip        | Converter layout | PA0 / PA1    |
@@ -11,7 +11,27 @@
 //! | `nucleo-g431rb`    | STM32G431RB | L4 (`SQR1`)      | IN1 / IN2    |
 //! | `nucleo_g474re`    | STM32G474RE | L4 (`SQR1`)      | IN1 / IN2    |
 //! | `nucleo-l031k6`    | STM32L031K6 | L0 (`CHSELR`)    | IN0 / IN1    |
+//! | `nucleo-l073rz`    | STM32L073RZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //! | `stm32f072b-disco` | STM32F072RB | F0 (`CHSELR`)    | IN0 / IN1    |
+//! | `stm32f072`        | STM32F072RB | F0 (`CHSELR`)    | IN0 / IN1    |
+//! | `stm32f072b_discovery` | STM32F072RB | F0 (`CHSELR`) | IN0 / IN1   |
+//! | `stm32f042`        | STM32F042C6 | F0 (`CHSELR`)    | IN0 / IN1    |
+//! | `stm32l071`        | STM32L071VZ | L0 (`CHSELR`)    | IN0 / IN1    |
+//! | `stm32l072`        | STM32L072VZ | L0 (`CHSELR`)    | IN0 / IN1    |
+//! | `nucleo-l552ze-q`  | STM32L552ZE | L4 (`SQR1`)      | IN5 / IN6    |
+//! | `nucleo_wba52cg`   | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
+//!
+//! The L552 has no deck of its own: it reuses the NUCLEO-L476RG deck, because
+//! the circuit and the PA0/PA1 endpoints are identical. Its descriptor is the
+//! LQFP144 SMPS ("Q") package, which has no ADC input on PC4/PC5.
+//!
+//! The WBA52 reuses the NUCLEO-L073RZ deck for the same reason. Its converter
+//! is ADC4, and its pad numbering runs backwards: PA0 is IN9 and PA1 is IN8.
+//!
+//! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071` and
+//! `stm32l072` are imported Renode platforms under
+//! `configs/systems/onboarding/`. Each has its own chip descriptor (the
+//! Discovery one includes `stm32f072`), so each pad map is checked separately.
 //!
 //! The decks are byte-identical circuits to the NUCLEO-L476RG deck and name
 //! only `board.analog.pa0_volts` / `board.analog.pa1_volts`. The same two pads
@@ -19,9 +39,10 @@
 //! so each descriptor map is compared against the ST table transcribed here:
 //! a map copied from another family fails that comparison.
 //!
-//! The conversion uses each model's register map: the WB55 and G4 select
-//! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L031 and F072 set a `CHSELR`
-//! bit behind `RCC_APB2ENR` bit 9. The F072 has no ADC regulator, so its
+//! The conversion uses each model's register map: the WB55, G4 and L552 select
+//! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L0 and F072 set a `CHSELR`
+//! bit behind `RCC_APB2ENR` bit 9, the WBA52 sets a `CHSELR` bit behind
+//! `RCC_AHB4ENR` bit 5. The F072 has no ADC regulator, so its
 //! sequence never writes `ADVREGEN`: `ADEN` alone must raise `ADRDY`. It is
 //! not a silicon bring-up sequence (it skips the ADC clock source, regulator
 //! delay and calibration).
@@ -62,7 +83,10 @@ enum Select {
 
 struct Board {
     profile: &'static str,
+    system: &'static str,
     deck: &'static str,
+    /// The descriptor's id for the converter the pad map names.
+    adc: &'static str,
     adc_base: u64,
     /// Address of the RCC enable register that gates the ADC, and its bit.
     rcc_enr: u64,
@@ -95,10 +119,33 @@ const G4_PADS: &[(&str, u8)] = &[
     ("PB0", 15),
 ];
 
+/// ADC inputs PA0..PA7, PB0/PB1, PC0..PC5 = IN0..IN15: the STM32F072RB
+/// (LQFP64) and the STM32L071/L072 (LQFP100) share this map.
+const F072_PADS: &[(&str, u8)] = &[
+    ("PA0", 0),
+    ("PA1", 1),
+    ("PA2", 2),
+    ("PA3", 3),
+    ("PA4", 4),
+    ("PA5", 5),
+    ("PA6", 6),
+    ("PA7", 7),
+    ("PB0", 8),
+    ("PB1", 9),
+    ("PC0", 10),
+    ("PC1", 11),
+    ("PC2", 12),
+    ("PC3", 13),
+    ("PC4", 14),
+    ("PC5", 15),
+];
+
 const BOARDS: &[Board] = &[
     Board {
         profile: "mb1355c",
+        system: "configs/systems/mb1355c.yaml",
         deck: "examples/mb1355c/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
         adc_base: 0x5004_0000,
         // RM0434: RCC at 0x5800_0000, AHB2ENR at 0x4C, ADCEN bit 13.
         rcc_enr: 0x5800_0000 + 0x4C,
@@ -129,7 +176,9 @@ const BOARDS: &[Board] = &[
     },
     Board {
         profile: "nucleo-g431rb",
+        system: "configs/systems/nucleo-g431rb.yaml",
         deck: "examples/nucleo-g431rb/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
         adc_base: 0x5000_0000,
         // RM0440: RCC at 0x4002_1000, AHB2ENR at 0x4C, ADC12EN bit 13.
         rcc_enr: 0x4002_1000 + 0x4C,
@@ -143,7 +192,9 @@ const BOARDS: &[Board] = &[
     },
     Board {
         profile: "nucleo_g474re",
+        system: "configs/systems/nucleo_g474re.yaml",
         deck: "examples/nucleo_g474re/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
         adc_base: 0x5000_0000,
         rcc_enr: 0x4002_1000 + 0x4C,
         rcc_adcen: 1 << 13,
@@ -156,7 +207,9 @@ const BOARDS: &[Board] = &[
     },
     Board {
         profile: "nucleo-l031k6",
+        system: "configs/systems/nucleo-l031k6.yaml",
         deck: "examples/nucleo-l031k6/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
         adc_base: 0x4001_2400,
         // RM0377: RCC at 0x4002_1000, APB2ENR at 0x34, ADCEN bit 9.
         rcc_enr: 0x4002_1000 + 0x34,
@@ -179,14 +232,16 @@ const BOARDS: &[Board] = &[
         refused_pad: "PA9",
     },
     Board {
-        profile: "stm32f072b-disco",
-        deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
+        profile: "nucleo-l073rz",
+        system: "configs/systems/nucleo-l073rz.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
         adc_base: 0x4001_2400,
-        // RM0360: RCC at 0x4002_1000, APB2ENR at 0x18, ADCEN bit 9.
-        rcc_enr: 0x4002_1000 + 0x18,
+        // RM0367: RCC at 0x4002_1000, APB2ENR at 0x34, ADCEN bit 9.
+        rcc_enr: 0x4002_1000 + 0x34,
         rcc_adcen: 1 << 9,
         select: Select::Chselr,
-        regulator: false,
+        regulator: true,
         pads: &[
             ("PA0", 0),
             ("PA1", 1),
@@ -208,6 +263,176 @@ const BOARDS: &[Board] = &[
         other_pad: ("PC0", 10),
         // PA8 is MCO / TIM1_CH1; it has no ADC input.
         refused_pad: "PA8",
+    },
+    Board {
+        profile: "stm32f072b-disco",
+        system: "configs/systems/stm32f072b-disco.yaml",
+        deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
+        adc_base: 0x4001_2400,
+        // RM0360: RCC at 0x4002_1000, APB2ENR at 0x18, ADCEN bit 9.
+        rcc_enr: 0x4002_1000 + 0x18,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: false,
+        pads: F072_PADS,
+        other_pad: ("PC0", 10),
+        // PA8 is MCO / TIM1_CH1; it has no ADC input.
+        refused_pad: "PA8",
+    },
+    // The imported Renode STM32F072 platform: its own descriptor, whose
+    // converter id is `adc`, with the same LQFP64 pad map.
+    Board {
+        profile: "stm32f072",
+        system: "configs/systems/onboarding/stm32f072.yaml",
+        deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc",
+        adc_base: 0x4001_2400,
+        rcc_enr: 0x4002_1000 + 0x18,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: false,
+        pads: F072_PADS,
+        other_pad: ("PC0", 10),
+        refused_pad: "PA8",
+    },
+    // The imported Renode STM32F072B-DISCO board: its descriptor includes the
+    // onboarding STM32F072 one, so the pad map arrives through `include:`.
+    // The profile's fixture potentiometer sits on IN1; the routed diode
+    // voltage on PA1 has to win over it.
+    Board {
+        profile: "stm32f072b_discovery",
+        system: "configs/systems/onboarding/stm32f072b_discovery.yaml",
+        deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc",
+        adc_base: 0x4001_2400,
+        rcc_enr: 0x4002_1000 + 0x18,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: false,
+        pads: F072_PADS,
+        other_pad: ("PC0", 10),
+        refused_pad: "PA8",
+    },
+    // STM32F042, LQFP48: only IN0..IN9. The F042 has no PC0..PC5, so a map
+    // copied from the F072 fails on the refused pad.
+    Board {
+        profile: "stm32f042",
+        system: "configs/systems/onboarding/stm32f042.yaml",
+        deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc",
+        adc_base: 0x4001_2400,
+        // RM0091: RCC at 0x4002_1000, APB2ENR at 0x18, ADCEN bit 9.
+        rcc_enr: 0x4002_1000 + 0x18,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: false,
+        pads: &[
+            ("PA0", 0),
+            ("PA1", 1),
+            ("PA2", 2),
+            ("PA3", 3),
+            ("PA4", 4),
+            ("PA5", 5),
+            ("PA6", 6),
+            ("PA7", 7),
+            ("PB0", 8),
+            ("PB1", 9),
+        ],
+        other_pad: ("PB1", 9),
+        refused_pad: "PC0",
+    },
+    // STM32L071 and STM32L072, LQFP100: the L0 converter behind APB2ENR at
+    // 0x34 (RM0377 / RM0376), with the regulator.
+    Board {
+        profile: "stm32l071",
+        system: "configs/systems/onboarding/stm32l071.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc",
+        adc_base: 0x4001_2400,
+        rcc_enr: 0x4002_1000 + 0x34,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: true,
+        pads: F072_PADS,
+        other_pad: ("PC5", 15),
+        refused_pad: "PA8",
+    },
+    Board {
+        profile: "stm32l072",
+        system: "configs/systems/onboarding/stm32l072.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc",
+        adc_base: 0x4001_2400,
+        rcc_enr: 0x4002_1000 + 0x34,
+        rcc_adcen: 1 << 9,
+        select: Select::Chselr,
+        regulator: true,
+        pads: F072_PADS,
+        other_pad: ("PC3", 13),
+        refused_pad: "PA8",
+    },
+    Board {
+        profile: "nucleo-l552ze-q",
+        system: "configs/systems/nucleo-l552ze-q.yaml",
+        deck: "examples/nucleo-l476rg/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
+        adc_base: 0x4202_8000,
+        // RM0438 / CMSIS stm32l552xx.h: RCC at 0x4002_1000, AHB2ENR at 0x4C,
+        // ADCEN bit 13.
+        rcc_enr: 0x4002_1000 + 0x4C,
+        rcc_adcen: 1 << 13,
+        select: Select::Sqr1,
+        regulator: true,
+        // Zephyr hal_stm32 `stm32l552z(c-e)txq-pinctrl.dtsi`.
+        pads: &[
+            ("PC0", 1),
+            ("PC1", 2),
+            ("PC2", 3),
+            ("PC3", 4),
+            ("PA0", 5),
+            ("PA1", 6),
+            ("PA2", 7),
+            ("PA3", 8),
+            ("PA4", 9),
+            ("PA5", 10),
+            ("PA6", 11),
+            ("PA7", 12),
+            ("PB0", 15),
+            ("PB1", 16),
+        ],
+        // PA3 is the board's Arduino A0.
+        other_pad: ("PA3", 8),
+        // PC4 is ADC1_IN13 on the non-SMPS package only.
+        refused_pad: "PC4",
+    },
+    Board {
+        profile: "nucleo_wba52cg",
+        system: "configs/systems/nucleo_wba52cg.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc4",
+        adc_base: 0x4602_1000,
+        // stm32wba52.svd / CMSIS stm32wba52xx.h: RCC at 0x4602_0C00, AHB4ENR
+        // at 0x94, ADC4EN bit 5.
+        rcc_enr: 0x4602_0C00 + 0x94,
+        rcc_adcen: 1 << 5,
+        select: Select::Chselr,
+        regulator: true,
+        // Zephyr hal_stm32 `stm32wba52cgux-pinctrl.dtsi` (UFQFPN48).
+        pads: &[
+            ("PA8", 1),
+            ("PA7", 2),
+            ("PA6", 3),
+            ("PA5", 4),
+            ("PA3", 6),
+            ("PA2", 7),
+            ("PA1", 8),
+            ("PA0", 9),
+            ("PB9", 10),
+        ],
+        other_pad: ("PA7", 2),
+        // PA4 has no ADC4 input on the UFQFPN48 package.
+        refused_pad: "PA4",
     },
 ];
 
@@ -310,7 +535,7 @@ fn bench(
     diode_pad: Option<&str>,
 ) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
     let name = board.profile;
-    let system_path = root(&format!("configs/systems/{name}.yaml"));
+    let system_path = root(board.system);
     let mut profile = SystemManifest::from_file(&system_path)
         .unwrap_or_else(|error| panic!("load {name} profile: {error}"));
     assert_eq!(profile.name, name);
@@ -338,7 +563,7 @@ fn bench(
 }
 
 #[test]
-fn wb55_g4_l031_and_f072_boards_solve_generic_decks_and_convert() {
+fn boards_solve_generic_decks_and_convert() {
     let expected_diode_v = diode_load_line_voltage();
     for board in BOARDS {
         let name = board.profile;
@@ -358,8 +583,9 @@ fn wb55_g4_l031_and_f072_boards_solve_generic_decks_and_convert() {
             let pin = &chip.analog_pins[*pad];
             assert_eq!(
                 (pin.peripheral.as_str(), pin.channel),
-                ("adc1", *channel),
-                "{name}: {pad} must be adc1 channel {channel}"
+                (board.adc, *channel),
+                "{name}: {pad} must be {} channel {channel}",
+                board.adc
             );
         }
         assert_eq!(
@@ -423,9 +649,10 @@ fn wb55_g4_l031_and_f072_boards_solve_generic_decks_and_convert() {
 
 /// The diode moves to a pad the default deck does not use. PB0 is ADC1_IN15
 /// on the G431 and ADC_IN8 on the L031; PA8 is ADC1_IN15 on the WB55; PB14 is
-/// ADC1_IN5 on the G474; PC0 is ADC_IN10 on the F072. The solved voltage must
-/// arrive on that channel, and the channel PA1 used before must no longer
-/// carry it.
+/// ADC1_IN5 on the G474; PC0 is ADC_IN10 on the L073 and F072; PB1 is ADC_IN9
+/// on the F042; PC5 and PC3 are ADC_IN15 and IN13 on the L071 and L072; PA3
+/// is ADC1_IN8 on the L552; PA7 is ADC4_IN2 on the WBA52. The solved voltage must arrive on that channel,
+/// and the channel PA1 used before must no longer carry it.
 #[test]
 fn a_rerouted_diode_converts_on_the_channel_each_descriptor_names() {
     let expected_diode_v = diode_load_line_voltage();
@@ -462,7 +689,7 @@ fn a_rerouted_diode_converts_on_the_channel_each_descriptor_names() {
         assert_ne!(
             convert(board, &mut machine, chip.analog_pins["PA1"].channel),
             diode_code,
-            "{name}: PA1 is no longer driven and must not report the diode voltage"
+            "{name}: PA1 no longer carries the diode and must not report its voltage"
         );
     }
 }
@@ -487,7 +714,8 @@ fn a_pad_without_an_adc1_input_is_refused() {
                 path: format!("board.analog.{lower}_volts"),
                 pad: lower,
             }],
-            "{name}: {pad} has no ADC1 input: the router must say so"
+            "{name}: {pad} has no input on {}: the router must say so",
+            board.adc
         );
     }
 }

@@ -1,0 +1,19 @@
+schema_version: "1.2"
+inputs:
+  profile: "arduino-esp32"
+  firmware: "../../tests/fixtures/esp32s3-hcsr04-minimal/firmware.elf"
+  system: "./system-default-clock.yaml"
+limits:
+  max_steps: 17000000
+  max_uart_bytes: 4096
+stimuli:
+  # Issue #2410 regression: device config omits `cpu_hz`, so the HC-SR04 must
+  # inherit the system's 240 MHz clock rather than silently falling back to
+  # 80 MHz (which would report ~8 cm and ~30 cm instead of 25 cm and 90 cm).
+  - target: { component: "sonar", channel: "distance" }
+    trigger: !after_cycles { cycles: 2000000 }
+    value: 90.0
+assertions:
+  - uart_contains: "SONAR_READY"
+  - uart_regex: "SONAR_CM=(24|25|26)"
+  - uart_regex: "SONAR_CM=(89|90|91)"

@@ -31,6 +31,7 @@ models:
   - crates/core/src/bus/from_config.rs
   - crates/core/src/bus/profiles.rs
   - crates/core/src/peripherals/generic_factory.rs
+  - crates/core/src/peripherals/apollo4_adc.rs
   - crates/core/src/system/builder/arm.rs
   - crates/firmware-apollo4p-evb-smoke
   - crates/firmware-apollo4p-zephyr

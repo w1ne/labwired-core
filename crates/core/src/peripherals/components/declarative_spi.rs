@@ -874,9 +874,10 @@ impl GenericSpiDevice {
         if requests.is_empty() {
             return;
         }
-        for (name, start) in requests {
+        for (name, start, after_us) in requests {
             if start {
-                self.timers.start_named(&name, self.elapsed_us);
+                self.timers
+                    .start_named_after(&name, self.elapsed_us, after_us);
             } else {
                 self.timers.stop_named(&name);
             }
@@ -1086,6 +1087,7 @@ impl SpiDevice for GenericSpiDevice {
                 }
                 self.raise(Event::Timer { name }, 0);
             }
+            self.drain_timer_requests();
         }
     }
 

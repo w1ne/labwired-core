@@ -50,6 +50,58 @@ fn every_analog_pin_names_a_real_adc_and_a_real_port() {
     );
 }
 
+const NRF51_AIN_PADS: [u8; 8] = [26, 27, 1, 2, 3, 4, 5, 6];
+const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
+/// nRF5340 application core (PS v1.5, aQFN94): AIN0..AIN3 on P0.04..P0.07,
+/// AIN4..AIN7 on P0.25..P0.28. The part runs the nRF52840 SAADC model.
+const NRF5340_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 25, 26, 27, 28];
+/// nRF54L05/10/15 AIN0..AIN7 as `port * 32 + pin`: P1.04..P1.07, P1.11..P1.14
+/// (nrfx `nrfx_soc_defines.h` `SAADC_EXTERNAL_AIN_PSELS`).
+const NRF54L15_AIN_PADS: [u8; 8] = [36, 37, 38, 39, 43, 44, 45, 46];
+/// nRF54LM20A AIN0..AIN7 as `port * 32 + pin`: P1.00, P1.31..P1.29,
+/// P1.06..P1.03 (same nrfx table, `NRF54LM20A_XXAA`).
+const NRF54LM20_AIN_PADS: [u8; 8] = [32, 63, 62, 61, 38, 37, 36, 35];
+
+/// AIN0..AIN7 of a `layout: nrf54l` SAADC as `port * 32 + pin`: the model's
+/// own `ain_pins` list. A malformed list maps no pad, so every analog pin on
+/// that converter is reported.
+fn nrf54l_ain_pins(p: &labwired_config::PeripheralConfig) -> [u8; 8] {
+    let pins: Option<Vec<u8>> = p
+        .config
+        .get("ain_pins")
+        .and_then(serde_yaml::Value::as_sequence)
+        .and_then(|seq| seq.iter().map(|v| v.as_u64()?.try_into().ok()).collect());
+    pins.and_then(|v| v.try_into().ok()).unwrap_or([u8::MAX; 8])
+}
+
+/// RX261 100-pin LFQFP AN pads (R01UH1045EJ0100 Table 1.5) with the channel
+/// `ra_adc12` holds them in: AN000-AN007 on P40-P47, AN016-AN023 on PE0-PE7,
+/// AN024-AN028 on PD0-PD4. The RX descriptor models no PORT block, so the
+/// table, not a declared port, is what a pad is checked against.
+const RX261_AN_PADS: [(&str, u8); 21] = [
+    ("P40", 0),
+    ("P41", 1),
+    ("P42", 2),
+    ("P43", 3),
+    ("P44", 4),
+    ("P45", 5),
+    ("P46", 6),
+    ("P47", 7),
+    ("PE0", 16),
+    ("PE1", 17),
+    ("PE2", 18),
+    ("PE3", 19),
+    ("PE4", 20),
+    ("PE5", 21),
+    ("PE6", 22),
+    ("PE7", 23),
+    ("PD0", 24),
+    ("PD1", 25),
+    ("PD2", 26),
+    ("PD3", 27),
+    ("PD4", 28),
+];
+
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
     let mut seen: BTreeMap<(String, u8), String> = BTreeMap::new();
@@ -69,6 +121,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 if !matches!(
                     p.r#type.as_str(),
                     "adc"
+                        | "nrf51_adc"
                         | "nrf52840_saadc"
                         | "avr_adc"
                         | "ra_adc12"
@@ -80,7 +133,9 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32_sar_adc"
                         | "esp32c3_apb_saradc"
                         | "esp32s3_sens"
+                        | "esp32s2_sens"
                         | "imxrt_adc"
+                        | "sam4s_adc"
                         | "efr32s2_iadc"
                 ) =>
             {
@@ -93,10 +148,23 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
         }
         // Validate BOTH alphaport STM32 pads and Nordic P<port>.<bit>.
         // Numeric labels are only accepted for the actual Nordic ADC IP.
-        let nordic = desc
+        let nordic_ain_pads = desc
             .peripherals
             .iter()
-            .any(|p| &p.id == peripheral && p.r#type == "nrf52840_saadc");
+            .find(|p| &p.id == peripheral)
+            .and_then(|p| match p.r#type.as_str() {
+                "nrf51_adc" => Some(NRF51_AIN_PADS),
+                "nrf52840_saadc"
+                    if p.config.get("layout").and_then(serde_yaml::Value::as_str)
+                        == Some("nrf54l") =>
+                {
+                    Some(nrf54l_ain_pins(p))
+                }
+                "nrf52840_saadc" if chip == "nrf5340" => Some(NRF5340_AIN_PADS),
+                "nrf52840_saadc" => Some(NRF52_AIN_PADS),
+                _ => None,
+            });
+        let nordic = nordic_ain_pads.is_some();
         let avr = desc
             .peripherals
             .iter()
@@ -137,29 +205,34 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "imxrt_adc");
+        let sam4s = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "sam4s_adc");
         let efr32_iadc = desc
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "efr32s2_iadc");
-        let esp32s3_sens = desc
-            .peripherals
-            .iter()
-            .any(|p| &p.id == peripheral && p.r#type == "esp32s3_sens");
-        if esp32s3_sens {
-            // ESP32-S3 datasheet analog-function table: ADC1_CH0..CH9 are
+        let esp32s2_s3_sens = desc.peripherals.iter().any(|p| {
+            &p.id == peripheral && matches!(p.r#type.as_str(), "esp32s3_sens" | "esp32s2_sens")
+        });
+        if esp32s2_s3_sens {
+            // ESP32-S3 and ESP32-S2 datasheet pin tables: ADC1_CH0..CH9 are
             // GPIO1..GPIO10, so the channel is the GPIO number minus one.
             // ADC2 (GPIO11..GPIO20) is excluded: the model's SAR2 one-shot
             // returns a fixed placeholder, not the pad level.
             match esp_gpio_number(pad) {
                 Some(_) if *channel >= 10 => problems.push(format!(
-                    "{chip}: {pad} names channel {channel}; S3 SAR ADC1 has 10 inputs"
+                    "{chip}: {pad} names channel {channel}; S2/S3 SAR ADC1 has 10 inputs"
                 )),
                 Some(gpio) if gpio != *channel + 1 => problems.push(format!(
-                    "{chip}: {pad} must be GPIO{} for S3 SAR ADC1 channel {channel}",
+                    "{chip}: {pad} must be GPIO{} for S2/S3 SAR ADC1 channel {channel}",
                     *channel + 1
                 )),
                 Some(_) => {}
-                None => problems.push(format!("{chip}: {pad} is not a GPIO<n> ESP32-S3 pad label")),
+                None => problems.push(format!(
+                    "{chip}: {pad} is not a GPIO<n> ESP32-S2/S3 pad label"
+                )),
             }
         } else if esp32c3_sar {
             // The C3 APB_SARADC one-shot engine also serves the C5, C6 and C61.
@@ -206,6 +279,17 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     )),
                 },
                 None => problems.push(format!("{chip}: {pad} is not a GPIO<n> ESP32 pad label")),
+            }
+        } else if ra && desc.arch == labwired_config::Arch::Rx {
+            // Renesas RX labels are `P<port><bit>` with one digit each
+            // (`P40` is PORT4 bit 0) or a letter port (`PE0`), and each
+            // pad has exactly one ANn.
+            match RX261_AN_PADS.iter().find(|(label, _)| label == pad) {
+                Some((_, an)) if an == channel => {}
+                Some((_, an)) => {
+                    problems.push(format!("{chip}: {pad} is AN{an:03}, not channel {channel}"))
+                }
+                None => problems.push(format!("{chip}: {pad} is not an RX261 AN pad")),
             }
         } else if ra {
             // `ra_adc12` has one data register per channel, ADDR0-ADDR28, so a
@@ -384,6 +468,25 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "{chip}: {pad} is not a P<A..D><nn> EFR32 pad label"
                 )),
             }
+        } else if sam4s {
+            // CMSIS pio/sam4s16c.h PIO_PxnnX1_ADn: the ADn input of each pad
+            // is fixed, and the pad's PIO controller must be declared (the
+            // 64-pin parts have no PIOC, so no AD10..AD14).
+            match SAM4S_AD_PADS.iter().find(|(label, _, _)| label == pad) {
+                Some((_, _, input)) if input != channel => {
+                    problems.push(format!("{chip}: {pad} is AD{input}, not AD{channel}"))
+                }
+                Some((_, port, _)) => {
+                    if !desc
+                        .peripherals
+                        .iter()
+                        .any(|p| p.id == *port && p.r#type == "sam4s_pio")
+                    {
+                        problems.push(format!("{chip}: {pad} needs {port}, not declared"));
+                    }
+                }
+                None => problems.push(format!("{chip}: {pad} is not a SAM4S ADC pad")),
+            }
         } else if imxrt {
             // IMXRT1060RM External Signals table: GPIO_AD_B1_00..10 are
             // ADC1/ADC2 IN5..IN15, GPIO_AD_B1_11 is IN0 on both,
@@ -401,27 +504,25 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             }
         } else if samd21 || samd51 {
             // SAM D pads are `PA<n>` / `PB<n>`; one LabWired port is one PORT
-            // GROUP, not one package bank. The SAMD21 descriptor declares the
-            // groups as `gpio_a` / `gpio_b`, the SAMD51 one as `porta` /
-            // `portb`. The AINn input number is checked against the ATDF/CMSIS
-            // table by the core's end-to-end tests; here the label, the owning
-            // port and the AIN window (20 on the D21, 16 per D51 ADC) are
-            // structural.
+            // GROUP, not one package bank. The `atsamd21g18a` family declares
+            // the groups as `gpio_a` / `gpio_b`; the SAMD51 descriptors and
+            // the Nano 33 IoT `atsamd21` one as `porta` / `portb`. The AINn
+            // input number is checked against the ATDF/CMSIS table by the
+            // core's end-to-end tests; here the label, the owning port and
+            // the AIN window (20 on the D21, 16 per D51 ADC) are structural.
             let ain_count = if samd51 { 16 } else { 20 };
             if u64::from(*channel) >= ain_count {
                 problems.push(format!(
                     "{chip}: {pad} is outside {peripheral}'s {ain_count} AIN inputs"
                 ));
             }
-            let port_prefix = if samd51 { "port" } else { "gpio_" };
-            match samd21_pad_port_and_bit(pad)
-                .map(|(port, bit)| (port.replacen("gpio_", port_prefix, 1), bit))
-            {
-                Some((port, bit)) => match desc
-                    .peripherals
-                    .iter()
-                    .find(|p| p.id == port && p.r#type == "gpio")
-                {
+            // A descriptor names its groups in one of the two forms; the pad
+            // must sit on a declared GPIO under either.
+            match samd21_pad_port_and_bit(pad) {
+                Some((port, bit)) => match desc.peripherals.iter().find(|p| {
+                    (p.id == port || p.id == port.replacen("gpio_", "port", 1))
+                        && p.r#type == "gpio"
+                }) {
                     Some(p) => {
                         let count = p
                             .config
@@ -458,11 +559,14 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                                     "{chip}: {pad} is outside {port}'s {count} pins"
                                 ));
                             }
-                            if nordic
-                                && (port != "gpio0"
-                                    || [2, 3, 4, 5, 28, 29, 30, 31].get(*channel as usize)
-                                        != Some(&bit))
-                            {
+                            // AIN tables hold `port * 32 + pin`.
+                            let pin = port
+                                .strip_prefix("gpio")
+                                .and_then(|n| n.parse::<u32>().ok())
+                                .map(|n| n * 32 + u32::from(bit));
+                            if nordic_ain_pads.is_some_and(|pads| {
+                                pads.get(usize::from(*channel)).map(|&p| u32::from(p)) != pin
+                            }) {
                                 problems.push(format!(
                                     "{chip}: {pad} is not Nordic AIN{channel}'s physical pad"
                                 ));
@@ -491,16 +595,37 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
 /// GPIO5 (ESP-IDF components/soc/esp32c61/include/soc/adc_channel.h).
 /// ESP32-C5: ADC1_CH0..CH5 are GPIO1..GPIO6 (ESP-IDF
 /// components/soc/esp32c5/include/soc/adc_channel.h); CH5 waits for the same
-/// per-chip model channel count as the C6. An unlisted chip returns `None`,
-/// so a new chip on this model must add its own table.
+/// per-chip model channel count as the C6. ESP32-C2: ADC1_CH0..CH4 are
+/// GPIO0..GPIO4; ESP32-H2: ADC1_CH0..CH4 are GPIO1..GPIO5 (ESP-IDF v5.3
+/// components/soc/esp32{c2,h2}/include/soc/adc_channel.h). An unlisted chip
+/// returns `None`, so a new chip on this model must add its own table.
 fn esp32c3_family_adc1_gpio(chip_name: &str) -> Option<&'static [u8]> {
     match chip_name {
-        "esp32c3" | "esp32c6" | "esp32c6fh4" => Some(&[0, 1, 2, 3, 4]),
-        "esp32c5" => Some(&[1, 2, 3, 4, 5]),
+        "esp32c2" | "esp32c3" | "esp32c6" | "esp32c6fh4" => Some(&[0, 1, 2, 3, 4]),
+        "esp32c5" | "esp32h2" => Some(&[1, 2, 3, 4, 5]),
         "esp32c61" => Some(&[1, 3, 4, 5]),
         _ => None,
     }
 }
+
+/// SAM4S pad -> (PIO controller, ADn input), CMSIS pio/sam4s16c.h.
+const SAM4S_AD_PADS: [(&str, &str, u8); 15] = [
+    ("PA17", "pioA", 0),
+    ("PA18", "pioA", 1),
+    ("PA19", "pioA", 2),
+    ("PA20", "pioA", 3),
+    ("PB0", "pioB", 4),
+    ("PB1", "pioB", 5),
+    ("PB2", "pioB", 6),
+    ("PB3", "pioB", 7),
+    ("PA21", "pioA", 8),
+    ("PA22", "pioA", 9),
+    ("PC13", "pioC", 10),
+    ("PC15", "pioC", 11),
+    ("PC12", "pioC", 12),
+    ("PC29", "pioC", 13),
+    ("PC30", "pioC", 14),
+];
 
 /// `GPIO_AD_B1_02` -> the (converter, input) pairs IMXRT1060RM wires it to.
 fn imxrt_pad_adc_inputs(pad: &str) -> Option<Vec<(&'static str, u8)>> {
@@ -712,6 +837,38 @@ fn ra_validation_rejects_bad_models_ports_channels_and_pads() {
 }
 
 #[test]
+fn rx261_analog_pins_are_the_lfqfp100_an_pads() {
+    let desc = load("r5f52618bgfp");
+    let mapped: Vec<(&str, u8)> = desc
+        .analog_pins
+        .iter()
+        .map(|(pad, pin)| {
+            assert_eq!(pin.peripheral, "s12ad", "{pad}");
+            (pad.as_str(), pin.channel)
+        })
+        .collect();
+    let mut expected = RX261_AN_PADS.to_vec();
+    expected.sort();
+    assert_eq!(mapped, expected);
+    assert!(analog_pin_problems("r5f52618bgfp", &desc).is_empty());
+    // A swapped channel, a pad with no AN function and AN029 (past ADDR28).
+    for (pad, channel) in [("P40", 1u8), ("P50", 0), ("PD5", 29)] {
+        let mut desc = desc.clone();
+        desc.analog_pins.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: "s12ad".into(),
+                channel,
+            },
+        );
+        assert!(
+            !analog_pin_problems("bad", &desc).is_empty(),
+            "accepted {pad} -> {channel}"
+        );
+    }
+}
+
+#[test]
 fn efr32_validation_rejects_bad_pads_ports_and_channels() {
     let original = load("efr32mg26");
     assert_eq!(
@@ -755,20 +912,66 @@ fn ch32v203_lqfp48_analog_pins_match_the_datasheet() {
 
 #[test]
 fn nordic_analog_pins_match_physical_ain_assignment() {
-    let desc = load("nrf52833");
-    assert_eq!(desc.analog_pins.len(), 8);
-    for (channel, pin) in [2, 3, 4, 5, 28, 29, 30, 31].into_iter().enumerate() {
-        let mapping = &desc.analog_pins[&format!("P0.{pin:02}")];
-        assert_eq!(mapping.peripheral, "saadc");
-        assert_eq!(usize::from(mapping.channel), channel);
+    for (chip, peripheral, pads) in [
+        ("nrf51822", "adc", NRF51_AIN_PADS),
+        ("nrf52833", "saadc", NRF52_AIN_PADS),
+        ("nrf54l05", "saadc", NRF54L15_AIN_PADS),
+        ("nrf54l10", "saadc", NRF54L15_AIN_PADS),
+        ("nrf54l15", "saadc", NRF54L15_AIN_PADS),
+        ("nrf54lm20a", "saadc", NRF54LM20_AIN_PADS),
+    ] {
+        let desc = load(chip);
+        assert_eq!(desc.analog_pins.len(), pads.len(), "{chip}");
+        for (channel, pin) in pads.into_iter().enumerate() {
+            let mapping = &desc.analog_pins[&format!("P{}.{:02}", pin / 32, pin % 32)];
+            assert_eq!(mapping.peripheral, peripheral, "{chip}");
+            assert_eq!(usize::from(mapping.channel), channel, "{chip}");
+        }
+        assert!(analog_pin_problems(chip, &desc).is_empty());
     }
-    assert!(analog_pin_problems("nrf52833", &desc).is_empty());
+}
+
+/// The nRF54L model converts the pads its `ain_pins` lists, so `analog_pins:`
+/// must name the same pads: a mismatch routes a solved voltage to an input
+/// the model never selects.
+#[test]
+fn nrf54l_analog_pins_must_agree_with_the_model_ain_pins() {
+    let original = load("nrf54lm20a");
+    let with_ain_pins = |ain_pins: &str| {
+        let mut desc = original.clone();
+        let saadc = desc.peripherals.iter_mut().find(|p| p.id == "saadc");
+        saadc
+            .unwrap()
+            .config
+            .insert("ain_pins".into(), serde_yaml::from_str(ain_pins).unwrap());
+        desc
+    };
+    // The nRF54L15 table, AIN0/AIN1 swapped, and a short list.
+    for bad in [
+        "[36, 37, 38, 39, 43, 44, 45, 46]",
+        "[63, 32, 62, 61, 38, 37, 36, 35]",
+        "[32, 63]",
+    ] {
+        assert!(
+            !analog_pin_problems("bad", &with_ain_pins(bad)).is_empty(),
+            "accepted ain_pins {bad}"
+        );
+    }
 }
 
 #[test]
 fn nordic_validation_rejects_bad_models_ports_channels_and_pads() {
     let original = load("nrf52833");
-    for bad_pad in ["P0.99", "P9.05", "P0.06", "P0.5", "P0.05oops", "PA5"] {
+    // P1.05 keeps AIN3's bit on the wrong port.
+    for bad_pad in [
+        "P0.99",
+        "P9.05",
+        "P1.05",
+        "P0.06",
+        "P0.5",
+        "P0.05oops",
+        "PA5",
+    ] {
         let mut desc = original.clone();
         let mapping = desc.analog_pins.remove("P0.05").unwrap();
         desc.analog_pins.insert(bad_pad.to_string(), mapping);
@@ -834,6 +1037,33 @@ fn f1_f4_f7_descriptors_carry_the_datasheet_assignment() {
     ] {
         assert_eq!(load(chip).analog_pins, f1_f4_assignment(with_pc), "{chip}");
     }
+}
+
+/// STM32F746NGH6 TFBGA216 (ST STM32_open_pin_data STM32F746NGHx.xml): the
+/// F1/F4 ADC1 assignment, plus the Port F pads that reach ADC3 only. The
+/// 32F746GDISCOVERY Arduino header A1..A5 is PF10, PF9, PF8, PF7, PF6.
+#[test]
+fn stm32f746_descriptor_carries_the_tfbga216_adc1_and_adc3_assignment() {
+    let mut expected = f1_f4_assignment(true);
+    for (pad, channel) in [
+        ("PF3", 9),
+        ("PF4", 14),
+        ("PF5", 15),
+        ("PF6", 4),
+        ("PF7", 5),
+        ("PF8", 6),
+        ("PF9", 7),
+        ("PF10", 8),
+    ] {
+        expected.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: "adc3".to_string(),
+                channel,
+            },
+        );
+    }
+    assert_eq!(load("stm32f746").analog_pins, expected);
 }
 
 /// The L476 numbers its regular inputs from PC0, not PA0 (DS10198 pin definitions,
@@ -973,6 +1203,20 @@ fn stm32l031k6_descriptor_carries_the_lqfp32_assignment() {
     assert_eq!(load("stm32l031k6").analog_pins, adc1_map(&pads));
 }
 
+/// STM32L073RZ LQFP64 (ST STM32_open_pin_data `STM32L073RZTx.xml`):
+/// PA0..PA7 = IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 = IN10..IN15. This is
+/// the L0x3 die (RM0367), a different part from the L0x1 L031, but the same
+/// CHSELR converter; the LQFP64 package bonds the six port-C inputs the
+/// 32-pin L031 does not.
+#[test]
+fn stm32l073_descriptor_carries_the_lqfp64_assignment() {
+    let mut pads: Vec<(String, u8)> = (0..8).map(|i| (format!("PA{i}"), i)).collect();
+    pads.extend([("PB0".to_string(), 8), ("PB1".to_string(), 9)]);
+    pads.extend((0..6).map(|i| (format!("PC{i}"), 10 + i)));
+    let pads: Vec<(&str, u8)> = pads.iter().map(|(p, c)| (p.as_str(), *c)).collect();
+    assert_eq!(load("stm32l073").analog_pins, adc1_map(&pads));
+}
+
 /// STM32F072RBT6 LQFP64 (ST STM32_open_pin_data `STM32F072R(8-B)Tx.xml`):
 /// PA0..PA7 = IN0..IN7, PB0/PB1 = IN8/IN9, PC0..PC5 = IN10..IN15. The F1/F4
 /// map puts the same pads on the same numbers, but the converter is the
@@ -1072,15 +1316,39 @@ fn stm32u545_descriptor_carries_the_lqfp64_smps_assignment() {
     }
 }
 
-/// Families whose assignment differs from the F1/F4 map were deliberately NOT
-/// transcribed. An entry there must come from that part's own pin data, not
-/// from this map.
+/// STM32H563ZI LQFP144 (ST STM32_open_pin_data `STM32H563ZITx.xml`): the H7
+/// ADC1 pad set renumbered (PA0/PA1 = INP0/INP1, not INP16/INP17), plus
+/// PC2/PC3 = INP12/INP13 and PF11/PF12 = INP2/INP6. The descriptor models ADC1
+/// only, so the ADC2-only PF13/PF14 are absent.
 #[test]
-fn families_with_a_different_assignment_declare_nothing_yet() {
-    assert!(
-        load("stm32h563").analog_pins.is_empty(),
-        "stm32h563 gained analog_pins; check it against its own datasheet and update this test"
+fn stm32h563_descriptor_carries_the_lqfp144_adc1_assignment() {
+    let map = load("stm32h563").analog_pins;
+    assert_eq!(
+        map,
+        adc1_map(&[
+            ("PA0", 0),
+            ("PA1", 1),
+            ("PF11", 2),
+            ("PA6", 3),
+            ("PC4", 4),
+            ("PB1", 5),
+            ("PF12", 6),
+            ("PA7", 7),
+            ("PC5", 8),
+            ("PB0", 9),
+            ("PC0", 10),
+            ("PC1", 11),
+            ("PC2", 12),
+            ("PC3", 13),
+            ("PA2", 14),
+            ("PA3", 15),
+            ("PA4", 18),
+            ("PA5", 19),
+        ])
     );
+    for pad in ["PF13", "PF14"] {
+        assert!(!map.contains_key(pad), "{pad} reaches ADC2 only");
+    }
 }
 
 #[test]
@@ -1554,7 +1822,12 @@ fn esp32s3_validation_rejects_bad_pads_channels_and_types() {
 fn esp32c3_family_pad_table_rejects_an_unlisted_chip() {
     // A new chip on the C3 APB_SARADC model must add its own pad table; a
     // silent channel == GPIO fallback would accept a wrong map.
-    assert_eq!(esp32c3_family_adc1_gpio("esp32h2"), None);
+    assert_eq!(esp32c3_family_adc1_gpio("esp32p4"), None);
+    // The H2 shares the C5 table (pad = channel + 1), not the C3 one.
+    assert_eq!(
+        esp32c3_family_adc1_gpio("esp32h2"),
+        Some(&[1u8, 2, 3, 4, 5][..])
+    );
     assert_eq!(
         esp32c3_family_adc1_gpio("esp32c6fh4"),
         Some(&[0u8, 1, 2, 3, 4][..])

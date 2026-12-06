@@ -703,22 +703,40 @@ impl<C: Cpu> Machine<C> {
         self.logic_capture.poll_active() || self.logic_capture.push_active()
     }
 
-    /// Discover the drivable input channels on this machine (delegates to
-    /// [`bus::SystemBus::list_inputs`]). See [`crate::sim_input`].
+    /// Discover the drivable input channels on this machine (walks both
+    /// [`bus::SystemBus`] peripherals and CPU-attached SPI/I²C devices such as
+    /// AVR TWI slaves). See [`crate::sim_input`].
     pub fn list_inputs(&mut self) -> Vec<(String, crate::sim_input::InputChannel)> {
-        self.bus.list_inputs()
+        let cpu = &mut self.cpu;
+        self.bus
+            .list_inputs_with(&mut |f| cpu.for_each_attached_sim_input(f))
     }
 
-    /// Drive a simulated input channel to `value` (delegates to
-    /// [`bus::SystemBus::set_input`]). The generic entry point an agent, the
-    /// WASM bridge, or a test-script stimulus calls to steer an input device
-    /// mid-run without knowing its concrete type.
+    /// Read-only resolution of a stimulus target across both bus peripherals
+    /// and CPU-attached SPI/I²C devices.
+    pub fn resolve_input(
+        &mut self,
+        component: Option<&str>,
+        channel: &str,
+    ) -> Result<crate::sim_input::InputChannel, crate::sim_input::SimInputError> {
+        let cpu = &mut self.cpu;
+        self.bus.resolve_input_with(component, channel, &mut |f| {
+            cpu.for_each_attached_sim_input(f)
+        })
+    }
+
+    /// Drive a simulated input channel to `value`. The generic entry point an
+    /// agent, the WASM bridge, or a test-script stimulus calls to steer an
+    /// input device mid-run without knowing its concrete type.
     pub fn set_input(
         &mut self,
         channel: &str,
         value: f64,
     ) -> Result<(), crate::sim_input::SimInputError> {
-        self.bus.set_input(None, channel, value)
+        let cpu = &mut self.cpu;
+        self.bus.set_input_with(None, channel, value, &mut |f| {
+            cpu.for_each_attached_sim_input(f)
+        })
     }
 
     /// [`Machine::set_input`] narrowed to the device named `component` — the
@@ -732,19 +750,24 @@ impl<C: Cpu> Machine<C> {
         channel: &str,
         value: f64,
     ) -> Result<(), crate::sim_input::SimInputError> {
-        self.bus.set_input(Some(component), channel, value)
+        let cpu = &mut self.cpu;
+        self.bus
+            .set_input_with(Some(component), channel, value, &mut |f| {
+                cpu.for_each_attached_sim_input(f)
+            })
     }
 
-    /// Apply several input sets as one atomic transaction (delegates to
-    /// [`bus::SystemBus::set_inputs`]): every set is validated first and
-    /// either all apply or none do, with no execution in between — the way to
-    /// drive a multi-channel pose (an IMU's x/y/z, a GPS lat+lon) without the
-    /// firmware ever observing a torn update.
+    /// Apply several input sets as one atomic transaction: every set is
+    /// validated first and either all apply or none do, with no execution in
+    /// between — the way to drive a multi-channel pose (an IMU's x/y/z, a GPS
+    /// lat+lon) without the firmware ever observing a torn update.
     pub fn set_inputs(
         &mut self,
         sets: &[(Option<&str>, &str, f64)],
     ) -> Result<(), crate::sim_input::SimInputError> {
-        self.bus.set_inputs(sets)
+        let cpu = &mut self.cpu;
+        self.bus
+            .set_inputs_with(sets, &mut |f| cpu.for_each_attached_sim_input(f))
     }
 
     /// Install a logic-analyzer watch set, resetting the capture buffer and
@@ -2728,6 +2751,11 @@ impl<C: Cpu> Machine<C> {
             let stub_back = std::mem::replace(&mut self.bus.peripherals[idx].dev, dev);
             self.event_placeholder = Some(stub_back);
             self.bus.finish_pad_claim_write(pad_claim_capture);
+            if self.bus.peripherals[idx].dev.wire_lines().is_some()
+                || self.bus.peripherals[idx].dev.claims_pads()
+            {
+                self.bus.service_physical_pad_watchers();
+            }
             // Phase 2B.3b: a level-triggered peripheral re-arms its own event
             // (same token) while it has active work. We own the idx the
             // scheduler needs, so we do it here.

@@ -280,7 +280,7 @@ chips:
         fw: nrf5340-zephyr
         ev: "firmware_survival::test_nrf5340_zephyr_survival"
         gate: pr
-    advanced_unit_only: [GPIO, "TIMER0-2", RTC0, "TWIM1 + BMI270 CHIP_ID EasyDMA transaction", "FICR INFO.PART + flash geometry", "GPIOTE0 TASKS_SET0 → GPIO0.IN", "UICR erased APPROTECT/ERASEPROTECT + OTP/KEYSLOT"]
+    advanced_unit_only: [GPIO, "TIMER0-2", RTC0, "TWIM1 + BMI270 CHIP_ID EasyDMA transaction", "SAADC AIN0/AIN1 EasyDMA scan of solved netlist voltages", "FICR INFO.PART + flash geometry", "GPIOTE0 TASKS_SET0 → GPIO0.IN", "UICR erased APPROTECT/ERASEPROTECT + OTP/KEYSLOT"]
     advanced_dead: []
     shim:
       - {p: "DCNF/CACHE/SPU/OSC_REG/IPC_S", ev: "nrf5340_*_stub", note: "STRUCTURAL: these five windows remain bounded zero-answering stubs. Zephyr writes IPC_S.RECEIVE_CNF[10] at 0x5002A5B8; the address-only IPC stub permits the banner path, but channel delivery, event/IRQ routing, GPMEM state, and network-core communication are not modeled. FPU_S aliases DCNF_S at 0x50000000 in the vendor SVD; no separate MMIO window is declared, and the fabricated 0x50002000 window is intentionally unmapped after the Zephyr boot passed without it. GPIOTE0 uses the shared Nordic task/event model for task-to-GPIO input-latch readback (external pad routing is not asserted), FICR is declarative from the vendor SVD, UICR is the SVD register file in its erased state (NVMC write gating not modelled), and DPPIC models its channel-enable subset."}
@@ -310,7 +310,7 @@ chips:
         fw: zephyr-soc-flash-nrf
         ev: "crates/core/tests/nrf/nrf54l15_rramc.rs (zephyr_soc_flash_sample_writes_and_reads_back_rram)"
         gate: pr
-    advanced_unit_only: [TEMP, EGU10, EGU20, GPIOTE20, GPIOTE30]
+    advanced_unit_only: [TEMP, EGU10, EGU20, GPIOTE20, GPIOTE30, "SAADC AIN0/AIN1 EasyDMA scan of solved netlist voltages"]
     advanced_dead: []
     shim:
       - {p: TAMPC, ev: "configs/chips/nrf54l15.yaml:363 (nrf54l_tampc_stub)", note: "STRUCTURAL: SystemInit READS the protect-domain signal registers, and the MDK deliberately hangs the part on locked+high — zero is the only boot-safe answer. Read once, never polled."}
@@ -825,7 +825,7 @@ chips:
 
   - id: stm32f746
     arch: cortex-m7
-    headline: "Sim-derived F7 (no bench part) and no tier-1 target — absent from TIER1_TARGETS and tier1-matrix.json: the only firmware that runs is the bare-metal Discovery smoke, PR-gated as `firmware_survival::test_stm32f746_discovery_smoke_survival` and rebuilt by the nightly coverage-matrix cell (examples/stm32f7-discovery/uart-smoke.yaml, crate firmware-stm32f746-demo). It un-gates GPIOIEN/USART1EN, configures PI1, prints `OK` over USART1 and sets PI1 via BSRR; beyond that the descriptor adds only five zero-window stubs to the F4-shared RCC/GPIO/systick set. FMC/SDRAM, SAI, SDMMC, DCMI, RNG and GPIOJ/K are unmapped holes, not stubs."
+    headline: "Sim-derived F7 (no bench part) and no tier-1 target — absent from TIER1_TARGETS and tier1-matrix.json: the only firmware that runs is the bare-metal Discovery smoke, PR-gated as `firmware_survival::test_stm32f746_discovery_smoke_survival` and rebuilt by the nightly coverage-matrix cell (examples/stm32f7-discovery/uart-smoke.yaml, crate firmware-stm32f746-demo). It un-gates GPIOIEN/USART1EN, configures PI1, prints `OK` over USART1 and sets PI1 via BSRR; beyond that the descriptor adds five zero-window stubs and ADC1/ADC3 (F4-layout `adc` model plus a zero-window common block; no firmware opens them, covered by the analog co-simulation test `cosim_stm32f7_discovery_analog`) to the F4-shared RCC/GPIO/systick set. FMC/SDRAM, SAI, SDMMC, DCMI, RNG and GPIOJ/K are unmapped holes, not stubs."
     functional: []
     advanced_unit_only: []
     advanced_dead: []
@@ -968,7 +968,7 @@ chips:
 
   - id: stm32wba52
     arch: cortex-m33
-    headline: "First WBA (Cortex-M33). Its committed tier-1 fixture (nightly-ratcheted by the full-CI `tier1_matrix_ratchet` step (core-ci.yml:2087)) drives all 11 of its declared classes — adc is n/a, ADC4 is not declared (configs/chips/stm32wba52.yaml:205) — including dma through GPDMA1, the descriptor's only DMA controller; on the PR gate both `firmware_survival` boots cover every beyond-rubric block: the Zephyr hello exercises the WBA-specific RCC (CFGR1@0x1C, BDCR1@0xF0, the PLL1CFGR PLL1RCLKPRE → PLL1RCLKPRERDY handshake at 0x28), the PWR VOSR handshake, DBGMCU_CR at 0xE0044004 and ICACHE; the Arduino serial startup calls HAL_PWREx_ControlVoltageScaling (VOSR write + SVMSR ACTVOSRDY poll), writes CRC_POL at 0x4002_3014 (the reason that survival case exists) and HAL_ICACHE_Enable. ICACHE is the descriptor's only shim."
+    headline: "First WBA (Cortex-M33). Its committed tier-1 fixture (nightly-ratcheted by the full-CI `tier1_matrix_ratchet` step (core-ci.yml:2087)) drives all 12 of its declared classes — adc is ADC4 on the `stm32wba` profile behind RCC_AHB4ENR.ADC4EN, converted by value at 12 and 10 bits — including dma through GPDMA1, the descriptor's only DMA controller; on the PR gate both `firmware_survival` boots cover every beyond-rubric block: the Zephyr hello exercises the WBA-specific RCC (CFGR1@0x1C, BDCR1@0xF0, the PLL1CFGR PLL1RCLKPRE → PLL1RCLKPRERDY handshake at 0x28), the PWR VOSR handshake, DBGMCU_CR at 0xE0044004 and ICACHE; the Arduino serial startup calls HAL_PWREx_ControlVoltageScaling (VOSR write + SVMSR ACTVOSRDY poll), writes CRC_POL at 0x4002_3014 (the reason that survival case exists) and HAL_ICACHE_Enable. ICACHE is the descriptor's only shim."
     functional: []
     advanced_unit_only: []
     advanced_dead: []
@@ -1053,7 +1053,7 @@ chips:
     advanced_unit_only: []
     advanced_dead: []
     shim:
-      - {p: "USB", ev: "configs/chips/atsamd21.yaml:68 (type: stub; crates/core/src/peripherals/stub.rs:12)", note: "CLOSABLE: author-declared zero window — reads return 0 and writes are dropped, so the SAM D21 native-USB device (the Nano 33 IoT's USB CDC console) is not modelled; the PR-gated smoke drives SERCOM5 (Serial1) only and no gated firmware opens the window (docs/boards/nano-33-iot.md:32 lists USB as unmodelled)."}
+      - {p: "USB", ev: "configs/chips/atsamd21.yaml:68 (type: stub; crates/core/src/peripherals/stub.rs:12)", note: "CLOSABLE: author-declared zero window — reads return 0 and writes are dropped, so the SAM D21 native-USB device (the Nano 33 IoT's USB CDC console) is not modelled; the PR-gated smoke drives SERCOM5 (Serial1) only and no gated firmware opens the window (docs/boards/nano-33-iot.md:44 lists USB as unmodelled)."}
 
   - id: atsamd21g18a
     arch: cortex-m0plus
@@ -1202,13 +1202,14 @@ chips:
 
   - id: imxrt1064
     arch: cortex-m7
-    headline: "No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware that runs: the committed Teensy 4.1 smoke ELF, PR-gated as firmware_survival::test_imxrt1064_teensy41_smoke_survival (case firmware_survival.rs:1359-1372) and rebuilt by the nightly coverage-matrix cell examples/teensy-41/uart-smoke.yaml (core-coverage-matrix-smoke.yml:96-102); it un-gates CCM CCGR0/CCGR3, configures GPIO2_IO03 and prints OK over LPUART6 from a soft-float image linked in DTCM because FlexSPI/XIP is not modelled — the chip yaml deliberately claims neither 4 MiB SiP flash nor FlexSPI (configs/chips/imxrt1064.yaml:7-9). board_config_gates.rs builds the same descriptor. Beyond the rubric there are exactly two blocks, both below; the CCM is the clock class and is firmware-driven."
+    headline: "No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware that runs: the committed Teensy 4.1 smoke ELF, PR-gated as firmware_survival::test_imxrt1064_teensy41_smoke_survival (case firmware_survival.rs:1922-1935) and rebuilt by the nightly coverage-matrix cell examples/teensy-41/uart-smoke.yaml (core-coverage-matrix-smoke.yml:118-124); it un-gates CCM CCGR0/CCGR3, configures GPIO2_IO03 and prints OK over LPUART6 from a soft-float image linked in DTCM because FlexSPI/XIP is not modelled — the chip yaml deliberately claims neither 4 MiB SiP flash nor FlexSPI (configs/chips/imxrt1064.yaml:7-9). board_config_gates.rs builds the same descriptor. Beyond the rubric there are two shim blocks and the two ADC converters, all below; the CCM is the clock class and is firmware-driven."
     functional: []
-    advanced_unit_only: []
+    advanced_unit_only:
+      - "ADC1/ADC2 (imxrt_adc, configs/chips/imxrt1064.yaml:69-82; crates/core/tests/analog/cosim_teensy41_analog.rs writes the software-trigger register sequence (CFG, GS.CALF clear, GC.CAL, HC0) and reads solved NTC, diode and divider voltages from R0 on A0, A16 and A12; no firmware drives the converters, and the model checks neither CCM CCGR1 nor the IOMUXC pad mux)"
     advanced_dead: []
     shim:
       - {p: iomuxc, ev: "configs/chips/imxrt1064.yaml:37-41 (type imx_iomuxc; crates/core/src/peripherals/imx_iomuxc.rs:7-11)", note: "CLOSABLE: sticky register stub — every SW_MUX_CTL/SW_PAD_CTL/SELECT_INPUT word is stored and read back (2 unit tests pin only that read-back), but no alternate-function routing follows; the smoke never opens the window and a DTCM-linked image cannot reveal a pin-mux mistake."}
-      - {p: flexspi, ev: "configs/chips/imxrt1064.yaml:59-62 (type stub; no schema)", note: "CLOSABLE: zero window at 0x402A8000 — the FlexSPI controller and XIP are not modelled and the descriptor claims no 4 MiB SiP flash; firmware is linked into DTCM because XIP cannot boot here, and nothing opens the window."}
+      - {p: flexspi, ev: "configs/chips/imxrt1064.yaml:64-68 (type stub; no schema)", note: "CLOSABLE: zero window at 0x402A8000 — the FlexSPI controller and XIP are not modelled and the descriptor claims no 4 MiB SiP flash; firmware is linked into DTCM because XIP cannot boot here, and nothing opens the window."}
 
   - id: mimxrt1062-teensy41
     arch: cortex-m7
@@ -1270,7 +1271,7 @@ chips:
 
   - id: nrf51822
     arch: cortex-m0
-    headline: "S110 application-region descriptor (micro:bit V1 / Calliope mini 1): flash from 0x18000 only, the MBR/SoftDevice range an empty hole, the SoftDevice API served by crates/nrf-softdevice-hle. Every block is a reused nRF52 model (legacy-UART personality for UART0, 1 KiB NVMC pages) plus an nRF51 FICR. No beyond-rubric content is recorded: the only gated firmware is the bare legacy-UART smoke (PR-gated as firmware_survival::test_nrf51822_microbit_v1_smoke_survival, rebuilt by the nightly coverage-matrix cell examples/microbit-v1/io-smoke.yaml); official MakeCode images (radio, Bluetooth bonding + Nordic UART round trip) run under crates/core/examples/sd_hle_run.rs and renode-spike-prime's e2e_bond_uart.py, which no labwired-core lane runs."
+    headline: "S110 application-region descriptor for micro:bit V1 and Calliope mini 1.x. Application flash starts at 0x18000, and crates/nrf-softdevice-hle provides SoftDevice API emulation. The gated boot fixture covers legacy UART through firmware_survival::test_nrf51822_microbit_v1_smoke_survival. The mixed-signal integration test cosim_nrf51_boards_analog exercises the nRF51 ADC on both boards with a RAM-loaded Thumb polling loop, using a solved NTC divider and diode load line as inputs. Official MakeCode images can be exercised separately through crates/core/examples/sd_hle_run.rs and renode-spike-prime's e2e_bond_uart.py."
     functional: []
     advanced_unit_only: []
     advanced_dead: []
@@ -1377,7 +1378,7 @@ chips:
     shim: []
   - id: stm32l552
     arch: cortex-m33
-    headline: "L1 smoke, SIM-DERIVED; no beyond-rubric content. Boot from 0x08000000, the new L5 RCC gates (AHB2ENR GPIO, APB1ENR2.LPUART1EN), the LPUART1 console (PG7/PG8, AF8) and the three-LED GPIO walk with ODR readback plus the PC13 button are proven by tests/fixtures/nucleo-l552ze-q-smoke.elf and examples/nucleo-l552ze-q/io-smoke.yaml. TrustZone/SAU/GTZC, MPU/PMSAv8 enforcement and the L5 non-secure FLASH controller are not modelled; FLASH/EXTI/ADC/FDCAN/USB are declared stubs (examples/nucleo-l552ze-q/VALIDATION.md), so no advanced blocks exist to list."
+    headline: "L1 smoke, SIM-DERIVED; no beyond-rubric content. Boot from 0x08000000, the new L5 RCC gates (AHB2ENR GPIO, APB1ENR2.LPUART1EN), the LPUART1 console (PG7/PG8, AF8) and the three-LED GPIO walk with ODR readback plus the PC13 button are proven by tests/fixtures/nucleo-l552ze-q-smoke.elf and examples/nucleo-l552ze-q/io-smoke.yaml. TrustZone/SAU/GTZC, MPU/PMSAv8 enforcement and the L5 non-secure FLASH controller are not modelled; FLASH/EXTI/FDCAN/USB are declared stubs and ADC1 is the generic L4-profile ADC exercised only by analog co-simulation (examples/nucleo-l552ze-q/VALIDATION.md), so no advanced blocks exist to list."
   - id: cc2538sf53
     arch: cortex-m3
     headline: "L1 smoke plus a stock Contiki-NG boot, SIM-DERIVED (not yet L2: no repeated-CI history); beyond the rubric the flash controller and the AES/SHA-256 cryptoprocessor are firmware-driven. UNMODIFIED upstream Contiki-NG v4.9 examples/hello-world (TARGET=cc2538dk, full RPL Lite / 6LoWPAN / CSMA netstack) boots and prints its banner, the link-layer address from the info page's primary IEEE address and \"Hello, world\" every 10 s (tests/fixtures/cc2538dk-contiki-hello.elf, examples/cc2538dk/contiki-hello.yaml). It runs through the in-tree clean-room ROM (SWRU333A CCA boot to VTOR 0x0020_2000, the 0x48 utility API memcpy/memset; NOT a TI dump), SYS_CTRL CLOCK_STA.SYNC_32K, the RF core alone in an empty channel (ISRXON, timed FSM, RSSI_VALID/CCA, RFRND, MTCTRL), the sleep-timer count and SysTick; the sleep-timer compare IRQ is not used by this firmware and is covered by cc2538_sleep_timer_irq. The flash controller (FLASH_CTRL page erase and FCTL/FADDR/FWDATA write sequence, NOR AND rule, CCA lock bits) behind the ROM's PageErase/ProgramFlash runs UNMODIFIED Contiki-NG examples/storage/cfs-coffee test-cfs (CFS test 1/2 completed with 0 errors) and example-coffee (examples/cc2538dk/contiki-test-cfs.yaml, contiki-coffee.yaml), and the steps of Renode's cc2538_flash_controller.robot (examples/cc2538dk/flash-controller.yaml). The AES/SHA-256 cryptoprocessor (two-channel DMA, key store, AES ECB/CBC/CTR/CBC-MAC/CCM/GCM at 128/192/256 bits, SHA-256, level IRQ 143) runs the UNMODIFIED Contiki-NG cc2538-common/crypto suite, every vector OK (examples/cc2538dk/crypto-{ecb,cbc,ctr,cbc-mac,gcm,ccm,sha256}.yaml); cbc, cbc-mac, ctr and ccm are a superset of Renode's cc2538_cryptoprocessor.robot. Three nodes on a shared 802.15.4 air run the UNMODIFIED Contiki-NG examples/rpl-udp (one udp-server RPL root, two udp-clients; tests/fixtures/cc2538dk-contiki-udp-{server,client}.elf, crates/core/tests/cc2538_rpl_udp.rs), the topology of Renode's cc2538_rpl-udp.robot: both clients join the DODAG and get three requests echoed, through the RF core's TX/RX FIFOs, frame filtering, AUTOACK and FIFOP IRQ 141 and the uDMA (software transfers, IRQ 46). The L1 smoke (tests/fixtures/cc2538dk-smoke.elf, examples/cc2538dk/io-smoke.yaml) still proves the SYS_CTRL reset clock and RCGCUART gate, the PL011 UART0 console and the LED2-LED4 address-masked GPIO_DATA walk plus the key pull-ups. The air is lossless (no path loss, range or collisions) and the RF error IRQ, CSP and MAC-timer count are not modelled; the uDMA moves only on software requests; SYS_CTRL gating, the IOC, GPIO interrupts and the watchdog are not modelled; SSI0/SSI1 are modelled in master mode only and the L1 smoke runs an SSI0 loopback self-test (TX-FIFO queueing, 8/16-bit frames, RX overrun); I2CM (byte-command master) and GPTimer0-3 (one-shot/periodic, split 16-bit, prescale) are modelled and exercised by the imported-system onboarding smoke, as is a full PKA SRAM fill/readback (plain RAM); the PKA engine, I2CS, USB and ADC are declared stubs (examples/cc2538dk/VALIDATION.md)."
@@ -1404,7 +1405,12 @@ chips:
     headline: "L1 USART+LED smoke, SIM-DERIVED; no beyond-rubric content. Boot of the Cortex-M33 from the 0x08001000 vector table behind the FlexSPI configuration block (FCB tag 'FCFB' at 0x08000400; the boot ROM is not modelled and the FCB is not parsed), the FLEXCOMM0 USART console (PSELID = USART, FIFO TX, 115384 baud from OSR 16 / BRG 26 on the 48-MHz FRO_DIV4 function clock) and the high-speed GPIO path on the RGB LED (P0_14, P1_0, P3_17: DIRSET, SET, byte B, word W, NOT, MPIN under MASK and CLR with PIN readback) plus the SW1/SW2 released levels (P0_25, P0_10) are proven by tests/fixtures/mimxrt595-evk-smoke.elf and examples/mimxrt595-evk/io-smoke.yaml. The CLKCTL0/1 clock selects and gates (read back by the smoke), the RSTCTL1 reset releases and the IOPCTL pad functions are stored but have no effect; GPIO pin interrupts, the USART interrupt line and baud timing are not modelled; SYSCTL0/1, PMC, CACHE64, WWDT0, INPUTMUX and the FlexSPI0 controller are declared stubs and FLEXCOMM1-16, CTIMER, OS timer, DMA, USB, display, PowerQuad and the HiFi4 DSP are not mapped (examples/mimxrt595-evk/VALIDATION.md), so no advanced blocks exist to list."
   - id: sam4s16c
     arch: cortex-m4
-    headline: "L1 smoke, SIM-DERIVED; no beyond-rubric content. Boot, the PMC clock enables (PCER0) and master-clock-ready status, the UART0 console and the SAM4S PIO LED/button path with ODSR readback are proven by tests/fixtures/sam4s-xplained-smoke.elf and examples/sam4s-xplained/io-smoke.yaml. TC/SPI/TWI/EEFC and the RSTC/SUPC/RTT/WDT/RTC system controller are declared stubs (examples/sam4s-xplained/VALIDATION.md), so no advanced blocks exist to list."
+    headline: "L1 smoke, SIM-DERIVED; no beyond-rubric content. Boot, the PMC clock enables (PCER0) and master-clock-ready status, the UART0 console and the SAM4S PIO LED/button path with ODSR readback are proven by tests/fixtures/sam4s-xplained-smoke.elf and examples/sam4s-xplained/io-smoke.yaml. TC/SPI/TWI/EEFC and the RSTC/SUPC/RTT/WDT/RTC system controller are declared stubs (examples/sam4s-xplained/VALIDATION.md). Beyond the rubric there is the ADC converter, below."
+    functional: []
+    advanced_unit_only:
+      - "ADC (sam4s_adc, configs/chips/sam4s16c.yaml:157-183; crates/core/tests/analog/cosim_sam4s_boards_analog.rs enables PMC_PCER0 bit 29, writes MR/CHER/CR.START and reads solved NTC, diode and divider voltages from CDR0, CDR5 and CDR9 on PA17, PB1 and PA22; no firmware drives the converter, and the model checks the PMC gate but not the PIO pad mux)"
+    advanced_dead: []
+    shim: []
   - id: stm32f072
     arch: cortex-m0
     headline: "L1 smoke, SIM-DERIVED; no beyond-rubric content. Boot, the F0 clock gates (AHBENR/APB2ENR), the USART1 console and the four-LED GPIO walk with GPIOC ODR readback are proven by tests/fixtures/stm32f072b-disco-smoke.elf and examples/stm32f072b-disco/io-smoke.yaml. USB, TSC and CRS are declared stubs (examples/stm32f072b-disco/VALIDATION.md), so no advanced blocks exist to list."

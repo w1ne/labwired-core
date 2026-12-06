@@ -451,8 +451,18 @@ pub trait MachineTrait: Send {
     ) -> Vec<Option<bool>> {
         vec![None; refs.len()]
     }
-    /// A GPIO pin's output latch (`output`) or input level.
+    /// A GPIO pin's output value (`output`) or input level.
     fn gpio_level(&self, _peripheral: &str, _pin: u8, _output: bool) -> Option<bool> {
+        None
+    }
+
+    /// Stored GPIO output latch, when explicitly supported by the model.
+    fn gpio_latch(&self, _peripheral: &str, _pin: u8) -> Option<bool> {
+        None
+    }
+
+    /// Whether a GPIO output stage is enabled; unavailable is not an input.
+    fn gpio_output_enabled(&self, _peripheral: &str, _pin: u8) -> Option<bool> {
         None
     }
     /// Let this node skip idle time (a core parked in WFI or `SLEEP`) when
@@ -917,6 +927,14 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
 
     fn gpio_level(&self, peripheral: &str, pin: u8, output: bool) -> Option<bool> {
         Machine::gpio_level(self, peripheral, pin, output)
+    }
+
+    fn gpio_latch(&self, peripheral: &str, pin: u8) -> Option<bool> {
+        Machine::gpio_latch(self, peripheral, pin)
+    }
+
+    fn gpio_output_enabled(&self, peripheral: &str, pin: u8) -> Option<bool> {
+        Machine::gpio_output_enabled(self, peripheral, pin)
     }
 
     fn set_input_channel(&mut self, channel: &str, value: f64) -> Result<(), String> {
@@ -1638,6 +1656,12 @@ impl World {
         .then_some(self.round.now_ps)
     }
 
+    /// Whether a timed CAN round has started but its requests have not yet
+    /// been resolved. Reports at this point do not cover all executed work.
+    pub fn can_round_unresolved(&self) -> bool {
+        self.can.is_some() && self.round.end_ps.is_some()
+    }
+
     /// Every net delivery applied to a pad so far (node, pad, the cycle it
     /// was applied at, the level), capped at 65 536, ordered by the time the
     /// wire carried the change, then node id. For tests and tools.
@@ -1701,6 +1725,8 @@ impl World {
                     id: id.clone(),
                     bitrate: *bitrate,
                     timed: false,
+                    halted_on_unsupported_fd: false,
+                    pending_unsupported_fd: false,
                     now_ps: self.round.now_ps,
                     nodes: Vec::new(),
                     frames: Vec::new(),

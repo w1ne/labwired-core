@@ -14,7 +14,7 @@ ram:
   base: 96
   size: 512B
 peripherals:
-  # This bounded smoke claims only GPIOA/GPIOB. Timers, USI, ADC, analog
+  # This bounded smoke claims GPIOA/GPIOB and the ADC. Timers, USI, analog
   # comparator and interrupts remain outside this profile.
   - id: portb
     type: avr_gpio
@@ -24,6 +24,16 @@ peripherals:
     type: avr_gpio
     base_address: 0x00010039
     size: 3
+  # ADC input side: millivolts on ADC0..ADC7, two bytes per channel. The
+  # ADC registers are in the I/O file at 0x23..0x27 and PINA/PINB are
+  # mirrored at 0x1_0039/0x1_0036, so the window sits at 0x1_0200 like the
+  # classic megas.
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010200
+    size: 16
+    config:
+      channels: 8
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr
@@ -32,3 +42,15 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
+
+# ADC pads of the 14-pin package (Microchip DS8006, "Pin Configurations"):
+# ADC0..ADC7 are PA0..PA7.
+analog_pins:
+  PA0: { peripheral: adc, channel: 0 }
+  PA1: { peripheral: adc, channel: 1 }
+  PA2: { peripheral: adc, channel: 2 }
+  PA3: { peripheral: adc, channel: 3 }
+  PA4: { peripheral: adc, channel: 4 }
+  PA5: { peripheral: adc, channel: 5 }
+  PA6: { peripheral: adc, channel: 6 }
+  PA7: { peripheral: adc, channel: 7 }

@@ -765,6 +765,14 @@ struct TestArgs {
     #[arg(long = "watch-gpio", value_name = "PERIPHERAL:PIN")]
     watch_gpio: Vec<String>,
 
+    /// Capture a world GPIO pad trace and final output latch as NODE:PERIPHERAL:PIN.
+    #[arg(long = "world-gpio", value_name = "NODE:PERIPHERAL:PIN")]
+    world_gpio: Vec<String>,
+
+    /// Device Graph V3 revision to bind to an environment result.
+    #[arg(long = "graph-revision", value_name = "SHA256")]
+    graph_revision: Option<String>,
+
     /// Liveness file for a supervisor. While the run loop is alive the CLI
     /// rewrites `{"steps":N,"cycles":C}` here (atomically, at most once a
     /// second, and once as the loop starts) so a host can tell a run that is

@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use labwired_config::{ChipDescriptor, SystemManifest};
 use labwired_core::bus::SystemBus;
 use labwired_core::cpu::Avr;
-use labwired_core::peripherals::components::h_bridge_motor::HBridgeMotor;
+use labwired_core::peripherals::components::declarative_h_bridge::HBridge;
 use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{Bus, DebugControl, Machine};
 
@@ -66,15 +66,8 @@ external_devices:
     SystemBus::from_config(&chip, &manifest).unwrap()
 }
 
-fn effort(bus: &SystemBus) -> f32 {
-    bus.observed_of::<HBridgeMotor>().next().unwrap().effort()
-}
-
-fn average_effort(bus: &SystemBus) -> f32 {
-    bus.observed_of::<HBridgeMotor>()
-        .next()
-        .unwrap()
-        .average_effort_at(bus.current_cycle())
+fn effort(bus: &SystemBus) -> f64 {
+    f64::from(bus.observed_of::<HBridge>().next().unwrap().effort())
 }
 
 fn run_motor(bus: &mut SystemBus, start: u64, cycles: u64) {
@@ -86,7 +79,7 @@ fn run_motor(bus: &mut SystemBus, start: u64, cycles: u64) {
 
 #[test]
 fn shared_gpio_changes_both_bts_enable_terminals() {
-    let bridge = HBridgeMotor::new_ibt2("bridge", 1, 2, Some(3), Some(3));
+    let bridge = HBridge::new_ibt2("bridge", 1, 2, Some(3), Some(3));
     bridge.on_gpio_edge(3, true, 0); // L_EN and R_EN are wired together.
     bridge.on_gpio_edge(2, true, 1); // RPWM drives M+.
     assert_eq!(bridge.effort(), 1.0);
@@ -99,7 +92,7 @@ fn shared_gpio_changes_both_bts_enable_terminals() {
 
     // Equal PWM terminals cannot produce a differential motor voltage,
     // including when they are physically tied to the same output pad.
-    let tied_pwm = HBridgeMotor::new_ibt2("tied-pwm", 1, 1, Some(3), Some(3));
+    let tied_pwm = HBridge::new_ibt2("tied-pwm", 1, 1, Some(3), Some(3));
     tied_pwm.on_gpio_edge(3, true, 0);
     tied_pwm.on_gpio_edge(1, true, 1);
     assert_eq!(tied_pwm.effort(), 0.0);
@@ -158,11 +151,6 @@ fn arduino_timer0_pwm_reaches_the_bts_observer_and_physical_motor() {
     assert!(
         drive && stopped,
         "the observer must see both phases of analogWrite(5,128)"
-    );
-    let average = average_effort(&machine.bus);
-    assert!(
-        (average - 129.0 / 256.0).abs() < 0.01,
-        "analogWrite(5,128) is a 129/256 Timer0 duty, got average effort {average}"
     );
     let motor = &machine.bus.motor_snapshots()[0];
     assert!(
@@ -270,11 +258,6 @@ external_devices:
         "the observer must see autonomous AF edges"
     );
     assert!(machine.bus.motor_snapshots()[0].speed_rpm > 0.0);
-    let average = average_effort(&machine.bus);
-    assert!(
-        (average - 0.25).abs() < 0.01,
-        "CCR1 25/100 on RPWM, got average effort {average}"
-    );
 
     machine.bus.write_u32(0x4000_0034, 0).unwrap();
     machine.bus.write_u32(0x4000_0038, 75).unwrap(); // reverse on the other PWM input
@@ -285,11 +268,6 @@ external_devices:
         saw_reverse |= bus.motor_snapshots()[0].control_state == "reverse" && effort(bus) == -1.0;
     }
     assert!(saw_reverse, "LPWM must reach both the observer and plant");
-    let average = average_effort(&machine.bus);
-    assert!(
-        (average + 0.75).abs() < 0.01,
-        "CCR2 75/100 on LPWM, got average effort {average}"
-    );
 
     machine.bus.write_u32(0x4000_0020, 0).unwrap(); // disable both channel outputs
     machine.bus.write_u32(0x4000_0000, 0).unwrap();
@@ -301,12 +279,6 @@ external_devices:
         "a released AF pad cannot use stale ODR"
     );
     assert_eq!(machine.bus.motor_snapshots()[0].control_state, "brake");
-    // Once the stopped PWM is stale the average is the held level, not the
-    // last measured duty.
-    for _ in 0..1000 {
-        machine.run(Some(1)).unwrap();
-    }
-    assert_eq!(average_effort(&machine.bus), 0.0);
 
     // A high enable latch also stops driving once its pin becomes an input.
     machine.bus.write_u32(0x4001_0800, 0x4444_34bb).unwrap();

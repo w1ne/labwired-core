@@ -312,3 +312,70 @@ The Simulation Protocol is designed to be future-proof against upcoming shifts i
 *   **Hybrid Co-Simulation (RTL Integration)**: Future protocol additions will allow binding `peripheral.yaml` registers to Verilator/C++ RTL models via high-speed, zero-copy shared memory IPC interfaces.
 *   **Agentic AI API (MAESTRO Framework)**: The simulator will expose a gRPC/WebSocket streaming endpoint synchronized to this protocol's lifecycle (Reset -> Execution -> Halt). This allows external AI agents to read the virtual memory map, evaluate register states, map vulnerabilities, and trigger `AgentIntervention` limits autonomously.
 *   **Multi-Physics & FMI 3.0**: Future revisions will support `board_io` mapping extensions. IO pins will map not just to basic UI components (LEDs), but to external FMU (Functional Mock-up Unit) properties modeling dynamic Battery State-of-Charge and CPU Thermal throttling behavior in time-sync with the Execution Loop.
+
+### World CAN and GPIO evidence
+
+Environment `labwired test` results include `can_buses` when the world has a
+CAN interconnect. Timed reports include node/controller identities, frame IDs,
+transmitter node, completed outcomes, start and end times in world picoseconds, totals,
+and `frames_dropped` for the bounded recent-frame log. An untimed bus has
+`timed: false` and no frame history; absence of a frame is not proof of no
+traffic on such a bus. A successful bus transmission is not by itself proof
+that receiver firmware processed the frame. In-flight attempts are omitted from
+frames and totals until their modeled end. A timed bus cannot model FD wire
+format, FDCAN transmit mode, or data-phase timing reliably. On an FD-marked
+request it stops resolving that bus and records `result: "unsupported"` for
+all simultaneous contenders; `halted_on_unsupported_fd` and
+`totals.unsupported` make this explicit even if the bounded frame log drops
+the records. These records are requests, not proof of transmission, failure,
+arbitration, timing, acknowledgement, or delivery. Their `fd` and `brs` fields
+are the requested element flags, and `end_ps` equals `t_ps` because no end time
+was modeled. No controller completion or reception is delivered, and later
+bus traffic is unresolved. A fresh world is required to resume that bus.
+An environment test that observes this halt has an inconclusive model result:
+it returns status `error` and a nonzero exit code, even if its assertions pass.
+The result message identifies the halted bus or buses.
+An observed FD request waiting for a busy bus, including one queued behind
+an in-flight classic frame on the same controller, is reported as
+`pending_unsupported_fd` and also makes the environment result inconclusive;
+ordinary pending classic requests do not.
+An FD request exposed while a controller is on the bus remains inconclusive
+if the controller enters INIT or another off-bus mode before the round ends.
+The bus stops resolving at the earliest idle instant when that request could
+have started, even if the request is no longer visible at the boundary. An
+already in-flight classic frame may still complete; no later outcomes are
+invented. When a classic request and a queued FD request first appear at the
+same boundary, the bus may stop before resolving the classic request. If the
+hidden request has no visible frame, the halt may have no corresponding
+`unsupported` frame record.
+An FD request confined to an off-bus mode does not imply bus activity.
+If execution stops during a timed CAN round, controller requests from that
+round have not been resolved. The environment result is inconclusive (status
+`error` and a nonzero exit), even when its assertions pass. Assertion-based
+early completion waits for the current timed CAN round to resolve, subject to
+the configured run limits.
+Frame `dlc` values are derived from the modeled payload length; the original
+classic transmit-element DLC is not preserved when it is greater than eight.
+`timing_approximate` also marks error and arbitration-loss attempts, whose
+event times are modeled approximately.
+
+Pass `--world-gpio NODE:PERIPHERAL:PIN` once per observed pad to include
+`world_gpio` entries in request order. Each entry contains its initial pad
+level, transitions (node cycles and `t_ps` from that node's clock), the final
+output latch (`level`), and `gpio_output_mode` (general-purpose GPIO output
+mode, false for alternate-function pads even when a peripheral drives them).
+Models without an explicit latch capability report null for `level`, even if
+they expose a direction-gated output value elsewhere. Unknown values are null; `error`
+reports an unresolved observer. Pad transitions describe observed logic levels,
+while the final latch and output direction describe separate model state. Up to 64 distinct channels may be requested; duplicates are rejected. Per-pin
+`transitions_dropped` counts edges omitted by the shared 65,536-edge limit. The shared
+per-node `capture_dropped` and `observer_dropped` counters indicate capture
+loss that can affect any watched pin on that node. A zero count is needed to
+interpret a complete trace. Capture is limited by each peripheral model's
+observation support and timing resolution.
+
+An optional `--graph-revision sha256:<64 lowercase hex digits>` is copied into
+the environment result to identify the caller's graph revision. It is a
+caller-supplied binding, not a hash calculated or validated against the world.
+The result also emits `fidelity`, including an empty array when no model gaps
+were recorded. These fields are evidence, not new verification assertions.

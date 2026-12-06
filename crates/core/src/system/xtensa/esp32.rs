@@ -31,6 +31,12 @@ fn build_i2c_external_device(
     crate::peripherals::components::build_i2c_tree(manifest, ext)
 }
 
+/// Default CPU clock of the classic ESP32 model, in Hz.
+///
+/// Matches `configs/chips/esp32.yaml` and the UART/SPI dividers in
+/// `peripherals::esp32`. Pinned by `tests/bus/cpu_hz_single_source.rs`.
+pub const ESP32_CPU_CLOCK_HZ: u64 = 240_000_000;
+
 /// Attach external devices declared in `manifest.external_devices` to an
 /// ESP32-classic bus that was already set up by `configure_xtensa_esp32`.
 ///
@@ -53,6 +59,28 @@ pub fn attach_esp32_external_devices(
     // `SystemBus::from_config`, so this is the runtime contract boundary for
     // browser/WASM manifests as well as native callers.
     crate::bus::part_pack::validate_manifest(manifest)?;
+    // Honor a manifest-level `cpu_hz:` override on programmatic Xtensa buses
+    // before attaching self-timed external devices (mirrors `from_config`,
+    // where `manifest.cpu_hz` beats `chip.cpu_hz`). Reject zero, out-of-range,
+    // or post-SYSTIMER mismatched overrides rather than silently splitting the
+    // bus clock from SYSTIMER.
+    if let Some(hz) = manifest.cpu_hz {
+        if hz == 0 {
+            anyhow::bail!("manifest cpu_hz must be > 0 (got 0)");
+        }
+        let has_systimer = bus.peripherals.iter().any(|p| p.name == "systimer");
+        if has_systimer {
+            crate::system::xtensa::validate_esp32s3_cpu_hz(hz)?;
+            if bus.cpu_hz > 0 && bus.cpu_hz != hz {
+                anyhow::bail!(
+                    "manifest cpu_hz ({hz} Hz) disagrees with configured ESP32-S3 bus/SYSTIMER clock ({} Hz); \
+                     configure Esp32s3Opts via for_system/with_manifest_cpu_hz before configure_xtensa_esp32s3",
+                    bus.cpu_hz
+                );
+            }
+        }
+        bus.cpu_hz = hz;
+    }
     // Classic ESP32 builds its peripheral bank in Rust and never runs
     // `SystemBus::from_config`'s peripheral loop, so it must record the
     // manifest's external-device declarations itself. Without this the devices
@@ -62,7 +90,7 @@ pub fn attach_esp32_external_devices(
 
     // Devices wired behind an I²C bus switch are attached as part of that
     // switch by `build_i2c_tree`, never straight onto a controller.
-    let mux_children = crate::peripherals::components::i2c_mux_child_ids(manifest);
+    let mux_children = crate::peripherals::components::validate_i2c_mux_topology(manifest)?;
 
     for ext in &manifest.external_devices {
         if mux_children.contains(&ext.id.as_str()) {
@@ -113,7 +141,7 @@ pub fn attach_esp32_external_devices(
     // peripherals above. `add_peripheral` rebuilds the peripheral ranges on
     // every registration, so — unlike `from_config`, which pushes entries
     // directly — there is nothing left to rebuild here.
-    bus.attach_board_io_buttons(manifest);
+    bus.attach_board_io_buttons(manifest)?;
     // Motor plants: DeclarativeDeviceKit no-ops `dc_motor` / `bldc_motor` so
     // attach can succeed, then this pass converts `external_devices` motors
     // (and any typed `motor_models:`) into runtime plants — the same call
@@ -159,6 +187,12 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
     // peripherals and disable Cortex-M bit-band — neither applies to Xtensa.
     bus.peripherals.clear();
     bus.bit_band_enabled = false;
+    // Programmatic classic-ESP32 builders skip `SystemBus::from_config`; seed
+    // the chip's nominal core clock when the caller has not already populated
+    // `bus.cpu_hz` from a chip descriptor or manifest override.
+    if bus.cpu_hz == 0 {
+        bus.cpu_hz = ESP32_CPU_CLOCK_HZ;
+    }
 
     // IRAM (SRAM0, 128 KiB).
     bus.add_peripheral(
@@ -534,17 +568,9 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
         Box::new(crate::peripherals::esp_xtensa_common::system_stub::SystemStub::new()),
     );
 
-    // IO_MUX (TRM §4.11). Firmware configures pin function + drive strength
-    // here before VSPI/GPIO signals reach the package pins. Sim doesn't
-    // route through IO_MUX — SPI bytes go straight to attached devices —
-    // so we just round-trip writes.
-    bus.add_peripheral(
-        "io_mux",
-        0x3FF4_9000,
-        0x1000,
-        None,
-        Box::new(crate::peripherals::esp_xtensa_common::system_stub::SystemStub::new()),
-    );
+    // IO_MUX (TRM §4.11) is registered via `ESP32_PERIPHERALS` as `Esp32IoMux`
+    // and shared with `Esp32Gpio` by `bus.wire_esp32_pad_controls()` below so
+    // `FUN_WPU` (Arduino `INPUT_PULLUP`) drives undriven pad reads.
 
     // RTC_CNTL (TRM §13). Real ESP32-classic peripheral — seeds POWERON_RESET
     // for both cores at construction, pre-loads RTC_APB_FREQ_REG with the
@@ -606,6 +632,7 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
     // `pad_lines_arc` CREATES the wire cell, and a controller owning a cell no
     // route reaches narrates into nothing.
     bus.wire_esp32_i2c_pads();
+    bus.wire_esp32_pad_controls();
     // Same for VSPI (the `spi3` instance at 0x3FF6_5000 — the controller
     // arduino-esp32's `SPI` object drives) and each UART's TX, so those buses
     // are measurable on this part rather than reading as a flat line. Must come
@@ -970,6 +997,7 @@ pub(crate) const ESP32_PERIPHERALS: &[(&str, &str, u64, u64, Option<u32>)] = &[
     // between EQUAL starts, and there the LAST registered wins. Getting that
     // backwards is what left SYSCON dead behind apb_ctrl for a year.
     ("sens_sar_adc", "esp32_sar_adc", 0x3FF4_8800, 0x0100, None),
+    ("io_mux",   "esp32_io_mux",   0x3FF4_9000, 0x1000, None),
     ("gpio",     "esp32_gpio",     0x3FF4_4000, 0x1000, None),
     ("dport",    "esp32_dport",    0x3FF0_0000, 0x1000, None),
     ("sha",      "esp32_sha",      0x3FF0_3000, 0x0100, None),
@@ -1277,5 +1305,38 @@ mod dac_tests {
                 "{links} must not attach"
             );
         }
+    }
+
+    #[test]
+    fn io_mux_fun_wpu_drives_undriven_esp32_gpio_inputs() {
+        const IO_MUX_GPIO21: u64 = 0x3FF4_907C;
+        const IO_MUX_GPIO22: u64 = 0x3FF4_9080;
+        const IO_MUX_GPIO34: u64 = 0x3FF4_9014;
+        const GPIO_IN: u64 = 0x3FF4_403C;
+        const GPIO_IN1: u64 = 0x3FF4_4040;
+        const FUN_WPU: u32 = 1 << 8;
+
+        let mut bus = crate::bus::SystemBus::new();
+        let _cpu = configure_xtensa_esp32(&mut bus);
+
+        // Negative control: unpulled GPIO21/22 read LOW before FUN_WPU is set.
+        let initial = bus.read_u32(GPIO_IN).unwrap();
+        assert_eq!(initial & ((1 << 21) | (1 << 22)), 0);
+
+        // Positive control: setting FUN_WPU on GPIO21/22 pulls both inputs HIGH.
+        bus.write_u32(IO_MUX_GPIO21, FUN_WPU | (1 << 9)).unwrap();
+        bus.write_u32(IO_MUX_GPIO22, FUN_WPU | (1 << 9)).unwrap();
+        let pulled = bus.read_u32(GPIO_IN).unwrap();
+        assert_eq!(pulled & ((1 << 21) | (1 << 22)), (1 << 21) | (1 << 22));
+
+        // Negative control: clearing FUN_WPU drops GPIO21 back to LOW.
+        bus.write_u32(IO_MUX_GPIO21, 1 << 9).unwrap();
+        let cleared = bus.read_u32(GPIO_IN).unwrap();
+        assert_eq!(cleared & ((1 << 21) | (1 << 22)), 1 << 22);
+
+        // Negative control: input-only GPIO34 has no internal pull-up on ESP32 silicon.
+        bus.write_u32(IO_MUX_GPIO34, FUN_WPU | (1 << 9)).unwrap();
+        let bank1 = bus.read_u32(GPIO_IN1).unwrap();
+        assert_eq!(bank1 & (1 << (34 - 32)), 0);
     }
 }

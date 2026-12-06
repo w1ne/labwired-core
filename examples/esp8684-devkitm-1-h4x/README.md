@@ -70,9 +70,12 @@ void app_main(void) {
 ## Scope
 
 - Modeled: bare-ELF fast load, UART0 FIFO/console output, and GPIO output
-  register transitions on GPIO0.
+  register transitions on GPIO0. The SAR ADC one-shot path converts a solved
+  analog net on GPIO0..GPIO4 (ADC1_CH0..CH4); the proof is
+  `crates/core/tests/analog/cosim_esp32c2_h2_boards_analog.rs`, not this smoke.
 - Not claimed: mask-ROM or bootloader startup, USB-UART bridge, IO_MUX
-  electrical routing, Wi-Fi, Bluetooth LE, I2C, SPI, ADC, LEDC, RF, buttons,
+  electrical routing, Wi-Fi, Bluetooth LE, I2C, SPI, ADC DMA/continuous mode
+  and calibration, LEDC, RF, buttons,
   power behavior, or physical board validation.
 
 Vendor availability evidence: [`evidence/vendor-status.md`](evidence/vendor-status.md).

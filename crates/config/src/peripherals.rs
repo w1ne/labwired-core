@@ -364,6 +364,15 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
     if pack.r#type.trim().is_empty() {
         anyhow::bail!("part pack {origin} has an empty `type:`");
     }
+    for reg in pack
+        .behavior
+        .i2c
+        .iter()
+        .flat_map(|s| &s.registers)
+        .chain(pack.behavior.spi.iter().flat_map(|s| &s.registers))
+    {
+        reg.validate_crc()?;
+    }
     if let Some(power) = &pack.behavior.power {
         power
             .validate()
@@ -375,6 +384,55 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
             pack.r#type
         );
     }
+    // `open_levels` is the descriptor half of shared-pad arbitration: an open
+    // contact presents the harness pull, so the engine can tell a claim from a
+    // non-connection. Validate it where the pack is loaded so a pack that would
+    // arbitrate unpredictably fails with a pointed message instead of a silent
+    // contention at runtime.
+    for (role, expr) in &pack.behavior.open_levels {
+        anyhow::ensure!(
+            pack.behavior.passive,
+            "part pack '{}' ({origin}) declares `behavior.open_levels.{role}` but not \
+             `behavior.passive: true` — a part with an output stage forces every level it \
+             drives, so it has no open level to declare",
+            pack.r#type
+        );
+        anyhow::ensure!(
+            pack.behavior.outputs.iter().any(|o| o == role),
+            "part pack '{}' ({origin}) declares `behavior.open_levels.{role}`, but `{role}` \
+             is not one of its `behavior.outputs` {:?} — an open level belongs to a pad the \
+             part drives",
+            pack.r#type,
+            pack.behavior.outputs
+        );
+        crate::expr::Expr::parse(expr).map_err(|e| {
+            anyhow::anyhow!(
+                "part pack '{}' ({origin}) has an invalid `behavior.open_levels.{role}` \
+                 expression: {e} — in `{expr}`",
+                pack.r#type
+            )
+        })?;
+    }
+    if pack.behavior.passive {
+        let undeclared: Vec<&str> = pack
+            .behavior
+            .outputs
+            .iter()
+            .map(String::as_str)
+            .filter(|role| !pack.behavior.open_levels.contains_key(*role))
+            .collect();
+        anyhow::ensure!(
+            undeclared.is_empty(),
+            "part pack '{}' ({origin}) drives {:?} as a passive contact but declares no \
+             `behavior.open_levels` for them. An open contact is a wire that is not \
+             connected, and the level it then presents belongs to the harness pull, not to \
+             the part: without that level the engine cannot tell a contact's claim from its \
+             non-connection, so two of them on one pad would have no defined winner. Declare \
+             each role's open level, e.g. `open_levels: {{SIG: \"!var(active_high)\"}}`.",
+            pack.r#type,
+            undeclared
+        );
+    }
     Ok(())
 }
 
@@ -382,6 +440,18 @@ pub fn validate_part_pack(pack: &DeviceDescriptor, origin: &str) -> Result<()> {
 /// consumed by the engine today; the display fields document phase-2 intent.
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct DeviceMetadata {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provenance: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
     #[serde(default)]
     pub label: Option<String>,
     #[serde(default)]
@@ -512,6 +582,22 @@ pub struct InputSpec {
     /// this schema refuses elsewhere.
     #[serde(default)]
     pub config_key: Option<String>,
+    /// **This channel's value FOLLOWS another channel instead of standing
+    /// alone.** Absent ⇒ the channel is independent.
+    ///
+    /// A part whose datasheet defines one bin as a ratio of another (the SPS30
+    /// reports PM1.0 / PM4.0 / PM10 at 0.78 / 1.10 / 1.18 × its PM2.5) has a
+    /// coupling the per-channel [`config_key`](Self::config_key) cannot express:
+    /// a placement that sets only `pm2_5` would leave the other three channels
+    /// at their declared defaults, so the shipped `pm2_5: 12` would report
+    /// 4.68 / 12 / 6.6 / 7.08 instead of the part's 9.36 / 12 / 13.2 / 14.16.
+    ///
+    /// The follow is applied by [`seeded_channel_values`] and is one level
+    /// deep: an explicit `config:` value for the following channel still wins,
+    /// and the base is the base channel's own seeded value (or its `default:`
+    /// when the placement sets nothing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed_from: Option<SeedFrom>,
     /// **One entry that FANS OUT into `count` one-bit channels.** See
     /// [`InputBits`]. Absent ⇒ this entry is one ordinary channel.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -543,6 +629,11 @@ pub struct InputSpec {
 ///
 /// A key the placement does not set seeds nothing and the channel keeps its
 /// declared `default:` — the same contract every descriptor has had.
+///
+/// A [`seed_from`](InputSpec::seed_from) channel is the third shape: a
+/// placement that sets its base channel (and not it) seeds it to
+/// `scale × base`, so a part whose datasheet couples two measurements keeps
+/// that coupling for placements written before the channel existed.
 pub fn seeded_channel_values(
     inputs: &[InputSpec],
     get: impl Fn(&str) -> Option<f64>,
@@ -570,6 +661,37 @@ pub fn seeded_channel_values(
                     out.push((input.key.clone(), v));
                 }
             }
+        }
+    }
+    // A following channel is resolved AFTER the loop, against what the base
+    // channel actually ended up seeded to — an explicit `pm2_5:` in the
+    // placement, or the base's own `default:` when the placement is silent.
+    for input in inputs {
+        let Some(seed) = &input.seed_from else {
+            continue;
+        };
+        if out.iter().any(|(key, _)| *key == input.key) {
+            continue; // the placement sets this channel itself: it wins
+        }
+        let base = out
+            .iter()
+            .find(|(key, _)| *key == seed.key)
+            .map(|(_, value)| *value)
+            .or_else(|| {
+                inputs
+                    .iter()
+                    .find(|candidate| candidate.key == seed.key)
+                    .and_then(|candidate| candidate.default)
+            });
+        if let Some(base) = base {
+            // A followed channel takes the base's value times a ratio, with
+            // only the legacy model's floor: the base is the physical quantity
+            // the placement drives, and the ratio is a distribution assumption
+            // (SPS30's urban-aerosol bins put pm10 above a `pm2_5` of 900).
+            // Clamping to the channel `max` would silently rewrite the physics —
+            // that `max` only bounds what a placement may set directly — while
+            // going negative is not physical and the legacy model floors it.
+            out.push((input.key.clone(), (base * seed.scale).max(0.0)));
         }
     }
     out
@@ -618,6 +740,20 @@ pub struct InputBits {
     /// `inputs: 0xA5` and then override one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config_key: Option<String>,
+}
+
+/// A channel's value as a ratio of another channel's — see
+/// [`InputSpec::seed_from`].
+///
+/// Deliberately tiny and one level deep: `key` may not itself be a
+/// `seed_from` channel (the seeder reads the base channel's *seeded* value, so
+/// a chain would have to be ordered, and no real part has one).
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct SeedFrom {
+    /// The channel this one follows, by its [`InputSpec::key`].
+    pub key: String,
+    /// `this = scale × base`.
+    pub scale: f64,
 }
 
 impl InputSpec {
@@ -692,11 +828,19 @@ pub struct I2cSpec {
     #[serde(default)]
     pub crc8: Option<Crc8Spec>,
     /// Pointer-addressable registers. Present ⇒ this is a register device.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_registers")]
     pub registers: Vec<RegisterSpec>,
     /// Command set. Present ⇒ this is a command device.
     #[serde(default)]
     pub commands: Vec<I2cCommand>,
+    /// **State variables the command set latches** (each with its power-on
+    /// value). A command can write one (`set_state:`) and can answer
+    /// differently depending on one (`response_when:`), which is how a part
+    /// whose RESPONSE SHAPE follows a mode it was put in is described without a
+    /// per-part branch anywhere in the engine. Empty ⇒ no state, and every
+    /// device written before this existed is untouched.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state: Vec<I2cStateVar>,
     /// **Register-pointer width in bytes**: how many bytes after START the
     /// master writes to select an address, big-endian (high byte first — the
     /// order every 16-bit-addressed I²C part on the market uses). `1` (the
@@ -785,6 +929,10 @@ pub struct I2cSpec {
     /// drives rather than accepting the default by omission.
     #[serde(default)]
     pub unmapped_byte: Option<u8>,
+    /// Register + bitmask whose write triggers a device soft reset (restores
+    /// reset register values, clears rule/timer state and resets the I2C pointer).
+    #[serde(default)]
+    pub soft_reset: Option<I2cSoftResetSpec>,
     /// Engineering-unit values derived from the register file, readable by Rust
     /// consumers/tests through the engine's `observable()` API (e.g. the PCA9685
     /// `servo_angle` per channel). Applies to the `register_file:` mode.
@@ -835,6 +983,102 @@ pub struct I2cSpec {
     /// as they do for a pointered part.
     #[serde(default = "default_pointer_bytes")]
     pub pointer_bytes: u8,
+    /// **Byte-stream pattern-response** mode: scans the incoming I²C write
+    /// stream for declared byte patterns at any offset and queues literal reply
+    /// bytes without rewinding across repeated STARTs. Mutually exclusive with
+    /// `registers:`, `commands:`, and `register_file:`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stream_responses: Vec<I2cStreamResponse>,
+    /// Idle byte returned when reading past the end of a queued stream reply
+    /// in `stream_responses` mode. Absent ⇒ `0x00`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream_idle_byte: Option<u8>,
+}
+
+/// One pattern → literal reply rule for [`I2cSpec::stream_responses`].
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct I2cStreamResponse {
+    /// Non-empty byte sequence matched anywhere in the incoming write stream.
+    /// When the write buffer ends with `match_bytes`, `reply` is queued from
+    /// index 0 and the write buffer is cleared.
+    pub match_bytes: Vec<u8>,
+    /// Literal bytes clocked back on subsequent reads after a match.
+    pub reply: Vec<u8>,
+}
+
+/// Which stereo half of an I²S frame a serial-audio slave drives.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum I2sChannelSide {
+    #[default]
+    Left,
+    Right,
+}
+
+/// Alignment of `data_bits` inside an I²S channel slot (`slot_bits`).
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum I2sAlign {
+    #[default]
+    Msb,
+    Lsb,
+}
+
+/// Wire-level specification for the generic `i2s_device` primitive: a
+/// serial-audio slot source (e.g. an I²S MEMS microphone) that drives one
+/// stereo half and tri-states (reads 0) on the other.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
+pub struct I2sSpec {
+    /// Sample width in bits (`2..=32`, e.g. `24`).
+    pub data_bits: u8,
+    /// Channel slot width in bits (`data_bits..=32`, default `32`).
+    #[serde(default = "default_i2s_slot_bits")]
+    pub slot_bits: u8,
+    /// Bit alignment of `data_bits` inside `slot_bits` (`msb` or `lsb`).
+    #[serde(default)]
+    pub align: I2sAlign,
+    /// Stereo half driven when placement `config.channel` is omitted.
+    #[serde(default)]
+    pub default_channel: I2sChannelSide,
+    /// Period of the deterministic integer triangle tone, in frames (`>= 2`, even).
+    #[serde(default = "default_i2s_tone_period")]
+    pub tone_period_frames: u32,
+    /// Initial amplitude percentage (`0.0..=100.0`, default `50.0`).
+    #[serde(default = "default_i2s_level_pct")]
+    pub default_level_pct: f64,
+    /// Artifact `kind` emitted by inspect (default `"i2s_microphone"`).
+    #[serde(default = "default_i2s_artifact_kind")]
+    pub artifact_kind: String,
+    /// Encoding description reported in artifact metadata.
+    #[serde(default = "default_i2s_encoding_label")]
+    pub encoding_label: String,
+    /// Signal provenance statement reported in artifact metadata.
+    #[serde(default = "default_i2s_signal_note")]
+    pub signal_note: String,
+}
+
+fn default_i2s_slot_bits() -> u8 {
+    32
+}
+
+fn default_i2s_tone_period() -> u32 {
+    64
+}
+
+fn default_i2s_level_pct() -> f64 {
+    50.0
+}
+
+fn default_i2s_artifact_kind() -> String {
+    "i2s_microphone".to_string()
+}
+
+fn default_i2s_encoding_label() -> String {
+    "twos_complement_msb_aligned".to_string()
+}
+
+fn default_i2s_signal_note() -> String {
+    "synthesised triangle test tone, not real audio".to_string()
 }
 
 pub(crate) fn default_pointer_bytes() -> u8 {
@@ -1315,7 +1559,7 @@ pub struct SpiSpec {
     #[serde(default)]
     pub framing: SpiFraming,
     /// Register map addressed by the command byte.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_registers")]
     pub registers: Vec<RegisterSpec>,
     /// **Flat RAM behind the declared map.** Present ⇒ every command-byte
     /// address that no [`registers`](Self::registers) entry covers is one byte
@@ -1679,6 +1923,9 @@ pub struct RegisterSpec {
     /// MAX31855 whose 32-bit frame packs temperature + status sub-fields.
     #[serde(default)]
     pub fields: Vec<FieldSpec>,
+    /// Optional checksum embedded in the assembled word.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crc: Option<RegisterCrcSpec>,
     /// Register bank this register decodes in, for a device that declares
     /// [`I2cSpec::page_register`]. Absent ⇒ the register decodes in EVERY bank
     /// (the flat core map). Present ⇒ it decodes only while the bank select
@@ -1812,6 +2059,79 @@ pub struct RegisterSpec {
     /// DS3231 model used, so the port reproduces its transcript.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calendar: Option<CalendarField>,
+}
+
+/// MSB-first checksum embedded in a register word (e.g. 7 bits above 17 data bits).
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
+pub struct RegisterCrcSpec {
+    pub width: u32,
+    pub poly: u32,
+    pub init: u32,
+    pub shift: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_bits: Option<u32>,
+}
+
+impl RegisterSpec {
+    /// Check the checksum parameters against this register's u32 word.
+    pub fn validate_crc(&self) -> Result<()> {
+        let Some(c) = self.crc else { return Ok(()) };
+        anyhow::ensure!(
+            (1..=8).contains(&c.width),
+            "register {:#x} crc width {} must be in 1..=8",
+            self.addr,
+            c.width
+        );
+        anyhow::ensure!(
+            self.width <= 4,
+            "register {:#x} width {} bytes exceeds the 4-byte word",
+            self.addr,
+            self.width
+        );
+        anyhow::ensure!(
+            u64::from(c.shift) + u64::from(c.width) <= u64::from(self.width) * 8,
+            "register {:#x} crc shift {} + width {} exceeds register width {} bits",
+            self.addr,
+            c.shift,
+            c.width,
+            u32::from(self.width) * 8
+        );
+        let over = c.over_bits.unwrap_or(c.shift);
+        anyhow::ensure!(
+            over <= c.shift,
+            "register {:#x} crc over_bits {} exceeds shift {}",
+            self.addr,
+            over,
+            c.shift
+        );
+        let limit = 1u32 << c.width;
+        anyhow::ensure!(
+            c.poly < limit,
+            "register {:#x} crc poly {} must be less than {}",
+            self.addr,
+            c.poly,
+            limit
+        );
+        anyhow::ensure!(
+            c.init < limit,
+            "register {:#x} crc init {} must be less than {}",
+            self.addr,
+            c.init,
+            limit
+        );
+        Ok(())
+    }
+}
+
+fn de_registers<'de, D>(de: D) -> std::result::Result<Vec<RegisterSpec>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let registers = Vec::<RegisterSpec>::deserialize(de)?;
+    for reg in &registers {
+        reg.validate_crc().map_err(serde::de::Error::custom)?;
+    }
+    Ok(registers)
 }
 
 /// One field of a civil calendar instant (see [`RegisterSpec::calendar`]).
@@ -2142,6 +2462,18 @@ pub struct SourceFrom {
     pub table: std::collections::BTreeMap<u32, String>,
 }
 
+/// One declared state variable of a command device (see [`I2cSpec::state`]).
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct I2cStateVar {
+    /// Name used by `set_state:` / `response_when:`.
+    pub name: String,
+    /// Power-on value. A command that never runs leaves the part here, which is
+    /// the state its datasheet defaults to.
+    #[serde(default)]
+    pub default: u16,
+}
+
 /// One command in a command device's command set.
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct I2cCommand {
@@ -2166,6 +2498,77 @@ pub struct I2cCommand {
     /// the response is latched at dispatch, as for a one-shot measurement.
     #[serde(default)]
     pub continuous: bool,
+    /// **Declared state this command moves the part into.** Absent ⇒ the
+    /// command answers the same way for ever, which is what every descriptor
+    /// written before this key does.
+    ///
+    /// A part that answers with one SHAPE in one mode and a different shape in
+    /// another — the SPS30 measures in `float` words until the master starts a
+    /// `uint16` measurement, then answers half as many bytes — cannot say that
+    /// with a single static `response:` list. The mode is not a measurement, so
+    /// it is not an input channel; it is a latch the last command set, which is
+    /// exactly what a state variable is.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub set_state: Vec<StateAssignment>,
+    /// **Response used while the part is in a declared state.** The first
+    /// branch whose conditions ALL hold wins; with none holding, `response:`
+    /// applies. Same framing (`crc8`, `delay_us`, `continuous`) as `response:`
+    /// — only the word list is selected.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub response_when: Vec<StateBranch>,
+}
+
+/// One `set_state:` entry: a command writes a declared state variable.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct StateAssignment {
+    /// Declared state variable (see [`I2cSpec::state`]).
+    pub name: String,
+    /// Literal value to store.
+    #[serde(default)]
+    pub to: Option<u16>,
+    /// Store the **parameter word** the master writes after the command code
+    /// instead of a literal (the SPS30's `0x0010` start_measurement takes its
+    /// measurement mode that way: `0x0300` float, `0x0500` uint16).
+    #[serde(default)]
+    pub param: bool,
+    /// With [`param`](Self::param): the value to store when the master writes
+    /// the command and NO parameter word — the two-byte form the SPS30
+    /// datasheet also allows. Absent ⇒ a parameterless write stores nothing
+    /// and the state keeps its previous value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub absent: Option<u16>,
+    /// With [`param`](Self::param): a bit mask ANDed with the parameter word
+    /// before it is stored. Absent ⇒ the whole word is stored.
+    ///
+    /// For a part that decodes only PART of the word: the SPS30's old model
+    /// selected its encoding from the high byte alone, so a firmware writing
+    /// `0x0501` (or any `0x05xx`) got the uint16 frame. `mask: 0xFF00` keeps
+    /// that decode, which is what unmodified drivers on the wire actually send.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<u16>,
+}
+
+/// One `response_when:` branch: a word list plus the state it applies in.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct StateBranch {
+    /// Conditions that must ALL hold for this branch to be selected.
+    #[serde(default)]
+    pub when: Vec<StateCondition>,
+    /// Response words, in clock-out order.
+    #[serde(default)]
+    pub response: Vec<ResponseWord>,
+}
+
+/// One `when:` condition: `name` equals `equals`.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct StateCondition {
+    /// Declared state variable (see [`I2cSpec::state`]).
+    pub name: String,
+    /// Value the variable must hold.
+    pub equals: u16,
 }
 
 /// One word of a command response — either a live measurement (`source`) or a
@@ -2191,6 +2594,17 @@ pub struct ResponseWord {
     /// would produce a word whose two halves are a different measurement.
     #[serde(default = "default_response_endian")]
     pub endian: Endian,
+    /// **IEEE-754 binary32, sent as the four bytes of the float itself.** A
+    /// `source` word whose register is a floating-point measurement rather than
+    /// a scaled integer (the SPS30's float measurement mode). `width` must be
+    /// 4 and `encode:` does not apply — the value on the channel IS the number
+    /// the part reports, so scaling it would be a different measurement.
+    ///
+    /// Big-endian sends the float's own bytes MSB first; little-endian
+    /// reverses them. Both are byte orders of the same float, not a
+    /// reinterpretation of its bits.
+    #[serde(default)]
+    pub float32: bool,
     /// Linear encoding for a `source` word.
     #[serde(default)]
     pub encode: Option<Encode>,
@@ -2420,6 +2834,34 @@ pub enum PinSampling {
     #[default]
     Output,
     OpenDrainRelease,
+    /// The pad level when the port reports one (direction-aware ports), else
+    /// the output latch.
+    PadOrOutput,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct I2cSoftResetSpec {
+    pub register: String,
+    pub mask: u32,
+}
+
+/// Free-running 50 % duty square wave on one declared output.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct GpioOscillatorSpec {
+    pub output: String,
+    #[serde(default)]
+    pub enable: Option<String>,
+    pub frequency_mhz: String,
+    #[serde(default)]
+    pub frequency_divisor: Option<String>,
+    #[serde(default = "oscillator_initial_level")]
+    pub initial_level: bool,
+}
+
+fn oscillator_initial_level() -> bool {
+    true
 }
 
 /// A bounded sequence of output holds. Bit segments expand only into holds.
@@ -2541,6 +2983,12 @@ pub struct DeviceBehavior {
     /// Named finite GPIO edge schedules, instantiated by rule actions.
     #[serde(default)]
     pub schedules: BTreeMap<String, GpioScheduleSpec>,
+    /// Free-running square waves on driven outputs (gpio_device only).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub oscillators: Vec<GpioOscillatorSpec>,
+    /// Named integer expressions evaluated on demand against live device state.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub metrics: BTreeMap<String, String>,
     /// Default pad labels for missing placement config keys (GPIO only).
     #[serde(default)]
     pub pin_config_defaults: BTreeMap<String, String>,
@@ -2572,11 +3020,18 @@ pub struct DeviceBehavior {
     /// engine's generic SPI device interprets. Absent for non-SPI primitives.
     #[serde(default)]
     pub spi: Option<SpiSpec>,
+    /// For the `i2s_device` primitive: a serial-audio slot source (e.g. an I²S
+    /// MEMS microphone). Absent for non-I²S primitives.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub i2s: Option<I2sSpec>,
     /// For the `analog_source` primitive: the datasheet output curve the
     /// engine's generic analog device interprets. Absent for non-analog
     /// primitives.
     #[serde(default)]
     pub analog: Option<AnalogSpec>,
+    /// Temperature-to-resistance law. Absent for every other primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resistance: Option<ResistanceSpec>,
     /// For the `display` primitive: the datasheet-shaped description of a
     /// framebuffer panel — geometry, pixel format, RAM layout, command/data
     /// framing and the command table. Absent for non-display primitives.
@@ -2614,6 +3069,19 @@ pub struct DeviceBehavior {
     /// other primitive.
     #[serde(default)]
     pub analog_mux: Option<AnalogMuxSpec>,
+    /// Descriptor-defined modes and pin roles for a bridge primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h_bridge: Option<serde_yaml::Value>,
+    /// Configuration for the generic stepper primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stepper: Option<StepperSpec>,
+    /// Calibration presets for the generic PWM servo primitive.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pwm_servo: Option<PwmServoSpec>,
+    /// For the `part_group` primitive: the analog sources and GPIO contacts
+    /// that share one public component (see [`PartGroupEntry`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<PartGroupEntry>>,
 
     // ── Tier 2 (`crates/config/src/rules.rs`) ──────────────────────────────
     //
@@ -2650,8 +3118,32 @@ pub struct DeviceBehavior {
     pub config_bool_vars: BTreeMap<String, String>,
     /// Passive GPIO parts remain active without a module supply and drive only
     /// the external GPIO pad, without writing the MCU's input register.
+    ///
+    /// See [`open_levels`](Self::open_levels) for the electrical fact that makes
+    /// two passive contacts share one pad deterministically, and
+    /// `crate::pins::DriveStrength` for how the engine arbitrates.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub passive: bool,
+    /// **The level each passive role presents while its contact is OPEN** — the
+    /// harness pull level, not a connection the part is asserting. Role → a
+    /// boolean expression over `var()`/`input()`, evaluated once after the
+    /// `start` pass.
+    ///
+    /// This is the descriptor form of the one electrical fact arbitration needs:
+    /// an open contact is a wire that is not connected, so its level belongs to
+    /// the pull resistor and any other contact on the pad wins. A closed contact
+    /// presents whatever the connection forces, which is a claim.
+    ///
+    /// A normally-closed limit switch is why the level cannot be inferred from
+    /// the `start` pass: pressed is CLOSED (a claim, held against the pull), and
+    /// released is OPEN (the pull). Declaring `NC: !var(common_high)` says which
+    /// of the two levels its open state is, for both states alike.
+    ///
+    /// A passive part that presents a role without declaring its open level can
+    /// only ever claim it hard, so contention between two such parts on one pad
+    /// has no defined winner — declare the level (see `docs/part-packs.md`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub open_levels: BTreeMap<String, String>,
     /// Message framing for a command-shell part (see [`FrameSpec`]).
     #[serde(default)]
     pub frames: Option<FrameSpec>,
@@ -2790,6 +3282,65 @@ pub struct ArtifactSpec {
     /// `bytes: None`. A framebuffer says `bytes: true`.
     #[serde(default)]
     pub bytes: bool,
+    /// **Bus-transaction and panel-frame history**, for an artifact whose RAM is
+    /// written over a framed two-wire bus (a bit-banged START/STOP link with a
+    /// ninth ACK clock, as the TM1637 has).
+    ///
+    /// History is a different question from state: every `meta:` entry reads the
+    /// part NOW (`display_on`, `brightness`, `lit_segments`), while firmware
+    /// evidence wants *when* each panel byte landed, how many transfers firmware
+    /// actually made, and whether any byte was left un-ACKed. No expression can
+    /// answer that, so the recorder is a primitive capability.
+    ///
+    /// ⚠️ It is declared in the RULE MACHINE'S OWN variable names, which is what
+    /// keeps it generic: the engine records "the bytes shifted between START and
+    /// STOP" without knowing the part. Any descriptor whose protocol is that
+    /// shape gets identical history by naming its vars here; a descriptor that
+    /// names none gets no recorder and allocates nothing.
+    #[serde(default)]
+    pub trace: Option<ArtifactTrace>,
+}
+
+/// The declared variable names a [`ArtifactSpec::trace`] recorder reads.
+///
+/// Every field is a var the descriptor's rules already keep — the recorder is a
+/// passive observer of the rule machine, never a second state machine. See the
+/// [`ArtifactSpec::trace`] doc for why this is engine capability rather than
+/// part code.
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+pub struct ArtifactTrace {
+    /// Var that is 1 between START and STOP — the transaction window.
+    pub in_txn: String,
+    /// Var raised to 1 when a byte has been shifted in and its ninth (ACK)
+    /// clock is still pending; back to 0 once that clock is consumed.
+    ///
+    /// The two edges are what separate "byte closed" from "byte acknowledged":
+    /// a transaction that ends with this still set left a byte un-ACKed, which
+    /// is a real framing error and is counted as one.
+    pub expect_ack: String,
+    /// Var holding the byte most recently shifted in (its low 8 bits).
+    pub byte: String,
+    /// Vars holding the displayed RAM, in artifact byte order (for a
+    /// four-digit panel, four of them — a module that wires four of six GRID
+    /// registers lists four, exactly as `ram.vars` does).
+    pub grids: Vec<String>,
+    /// Var holding the panel's display-enable bit, when it has one.
+    #[serde(default)]
+    pub display_on: Option<String>,
+    /// Var holding the panel's brightness level, when it has one.
+    #[serde(default)]
+    pub brightness: Option<String>,
+    /// Inclusive range the FIRST byte of a transaction must fall in for that
+    /// transaction to count as a panel-RAM write — the TM1637's address command
+    /// `0xC0..=0xC5`, declared as `[0xC0, 0xC5]`.
+    ///
+    /// A write stamps a frame even when it repaints the RAM identically, and
+    /// that is not a nicety: countdown-style firmware re-sends the same digits
+    /// every tick, and a brief-prove timing check reads those re-paints. Absent
+    /// ⇒ a frame is stamped only when a grid var or `display_on` / `brightness`
+    /// actually changed, which would hide a re-paint.
+    #[serde(default)]
+    pub data_write: Option<[u8; 2]>,
 }
 
 /// Where a declared artifact's bytes come from: the part's own RAM.
@@ -2926,6 +3477,26 @@ impl ArtifactSpec {
             let Some(src) = src else { continue };
             crate::expr::Expr::parse(src)
                 .map_err(|e| anyhow::anyhow!("part '{part}' artifact.{what}: {e} — in `{src}`"))?;
+        }
+        if let Some(trace) = &self.trace {
+            anyhow::ensure!(
+                !trace.grids.is_empty(),
+                "part '{part}' declares `artifact.trace` with no `grids`; a recorder with no \
+                 RAM to watch would publish empty frame history that looks like firmware that \
+                 never wrote"
+            );
+            anyhow::ensure!(
+                !trace.in_txn.is_empty() && !trace.expect_ack.is_empty() && !trace.byte.is_empty(),
+                "part '{part}' declares an empty `artifact.trace` variable name for \
+                 `in_txn` / `expect_ack` / `byte`"
+            );
+            if let Some([lo, hi]) = trace.data_write {
+                anyhow::ensure!(
+                    lo <= hi,
+                    "part '{part}' declares `artifact.trace.data_write: [{lo}, {hi}]`; the range \
+                     is inclusive and must not be reversed"
+                );
+            }
         }
         if let Some(decode) = &self.decode {
             if let Some(digits) = decode.digits {
@@ -3247,6 +3818,121 @@ pub struct TimerStartOnWrite {
     pub mask: Option<u32>,
 }
 
+/// One sub-part of a `part_group` composite.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct PartGroupEntry {
+    /// Public input channel, declared exactly once in `metadata.inputs`.
+    pub input: String,
+    /// Child descriptor type from the embedded catalog or a part pack.
+    /// Supports one owned `analog_source` or one shared-pad `gpio_device`.
+    pub part: String,
+    /// Placement config key holding the analog child's ADC channel.
+    /// If this key is absent from the placement, the child is unwired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel_key: Option<String>,
+    /// Placement config key holding the GPIO child's pad label.
+    /// If this key is absent from the placement, the child is unwired.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin_key: Option<String>,
+    /// Placement config key overriding the analog child's connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection_key: Option<String>,
+    /// Literal child connection. Defaults to the parent connection for an
+    /// analog source or `gpio` for a contact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
+    /// Child input channel. Defaults to `input` and must match it for GPIO.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child_input: Option<String>,
+    /// Affine map from the public input's units into the analog child's units.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<AnalogMap>,
+    /// Analog child config pass-through: child config key to placement config key.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub config: BTreeMap<String, String>,
+}
+
+/// Endpoints of an affine conversion from the public domain to child units.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+pub struct AnalogMap {
+    pub from: [f64; 2],
+    pub to: [f64; 2],
+}
+
+/// Calibration and controls shared by the generic stepper modes.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(default)]
+pub struct StepperSpec {
+    /// `half` alternates one and two coils; `full` uses paired coils and
+    /// `wave` energizes one coil at a time.
+    pub sequence: String,
+    pub steps_per_rev: f64,
+    pub full_steps_per_rev: f64,
+    pub microsteps: f64,
+    pub enable_active_low: bool,
+    pub initial_steps: i64,
+    pub min_steps: Option<i64>,
+    pub max_steps: Option<i64>,
+    pub limit_active_high: bool,
+    pub min_limit_pin: Option<String>,
+    pub max_limit_pin: Option<String>,
+}
+
+impl Default for StepperSpec {
+    fn default() -> Self {
+        Self {
+            sequence: "half".into(),
+            steps_per_rev: 2048.0,
+            full_steps_per_rev: 200.0,
+            microsteps: 1.0,
+            enable_active_low: true,
+            initial_steps: 0,
+            min_steps: None,
+            max_steps: None,
+            limit_active_high: false,
+            min_limit_pin: None,
+            max_limit_pin: None,
+        }
+    }
+}
+
+/// Default calibration and named overrides for the PWM servo primitive.
+///
+/// `defaults` is required: a descriptor must state the pulse endpoints it
+/// drives, so an empty or misspelled block cannot silently fall back to the
+/// `ServoCalibration` defaults. Unknown keys are rejected for the same reason.
+/// `presets` may be omitted, and a preset may omit any field it does not
+/// override.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct PwmServoSpec {
+    pub defaults: ServoCalibration,
+    #[serde(default)]
+    pub presets: BTreeMap<String, PartialServoCalibration>,
+}
+
+/// Pulse endpoints in microseconds, shaft angles in degrees, and nominal frame rate.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct ServoCalibration {
+    pub min_us: f32,
+    pub max_us: f32,
+    pub min_angle: f32,
+    pub max_angle: f32,
+    pub frame_hz: f32,
+}
+
+/// Omitted calibration fields inherit the corresponding descriptor defaults.
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy)]
+#[serde(deny_unknown_fields)]
+pub struct PartialServoCalibration {
+    pub min_us: Option<f32>,
+    pub max_us: Option<f32>,
+    pub min_angle: Option<f32>,
+    pub max_angle: Option<f32>,
+    pub frame_hz: Option<f32>,
+}
+
 /// The `analog_mux` primitive: a 74HC4051-class analog multiplexer.
 ///
 /// The select pads (MCU outputs) pick one of `channels` analog inputs and
@@ -3298,6 +3984,22 @@ pub struct AnalogMuxEnable {
     /// Level that ENABLES the switches (default `low`: the 74HC4051 `E`).
     #[serde(default)]
     pub active: ActiveLevel,
+}
+
+/// Coefficients and valid temperature range for an `analog_resistance` part.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct ResistanceSpec {
+    pub r_ref_ohms: f32,
+    pub beta_kelvin: f32,
+    #[serde(default = "resistance_reference_c")]
+    pub reference_c: f32,
+    pub min_c: f32,
+    pub max_c: f32,
+}
+
+fn resistance_reference_c() -> f32 {
+    25.0
 }
 
 /// The `behavior.analog` section of a declarative `analog_source` — a
@@ -4754,5 +5456,154 @@ behavior:
         crate::compile_rules(&rules).unwrap();
         let value = serde_yaml::to_value(&rules).unwrap();
         assert_eq!(value[0]["min_hold_us"].as_u64(), Some(1000));
+    }
+}
+
+#[cfg(test)]
+mod register_crc_tests {
+    use super::*;
+
+    #[test]
+    fn register_crc_validation_and_serde() {
+        let cases = [
+            ("width: 0, poly: 0, init: 0, shift: 0", "width 0"),
+            ("width: 9, poly: 0, init: 0, shift: 0", "width 9"),
+            ("width: 7, poly: 9, init: 0, shift: 18", "shift 18"),
+            (
+                "width: 7, poly: 9, init: 0, shift: 4294967295",
+                "shift 4294967295",
+            ),
+            (
+                "width: 7, poly: 9, init: 0, shift: 17, over_bits: 18",
+                "over_bits 18",
+            ),
+            ("width: 7, poly: 128, init: 0, shift: 17", "poly 128"),
+            ("width: 7, poly: 9, init: 128, shift: 17", "init 128"),
+        ];
+        for (crc, expected) in cases {
+            for prefix in ["default_address: 65\n", ""] {
+                let yaml = format!("{prefix}registers:\n  - {{name: VALUE, addr: 0x30, width: 3, endian: be, access: r, crc: {{{crc}}}}}\n");
+                let err = if prefix.is_empty() {
+                    serde_yaml::from_str::<SpiSpec>(&yaml).unwrap_err()
+                } else {
+                    serde_yaml::from_str::<I2cSpec>(&yaml).unwrap_err()
+                };
+                let message = err.to_string();
+                assert!(
+                    message.contains("0x30") && message.contains(expected),
+                    "{message}"
+                );
+            }
+        }
+        let yaml = "registers:\n  - {name: VALUE, addr: 0x30, width: 3, endian: be, access: r, crc: {width: 7, poly: 9, init: 127, shift: 17}}\n";
+        let spec: SpiSpec = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(spec.registers[0].crc.unwrap().over_bits, None);
+        let roundtrip: SpiSpec =
+            serde_yaml::from_str(&serde_yaml::to_string(&spec).unwrap()).unwrap();
+        assert_eq!(roundtrip.registers[0].crc, spec.registers[0].crc);
+        let too_wide = yaml.replace("width: 3", "width: 5");
+        let err = serde_yaml::from_str::<SpiSpec>(&too_wide)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("0x30") && err.contains("width 5"), "{err}");
+    }
+}
+
+/// Seeding a channel that FOLLOWS another: the SPS30's four bins, whose
+/// PM1.0 / PM4.0 / PM10 follow PM2.5 at the datasheet's 0.78 / 1.10 / 1.18×.
+#[cfg(test)]
+mod seed_from_tests {
+    use super::*;
+
+    /// The SPS30's four bins, each with its own default.
+    fn sps30_bins() -> Vec<InputSpec> {
+        serde_yaml::from_str(
+            "
+- {key: pm1_0, label: PM1.0, unit: ug/m3, min: 0, max: 1000, default: 4.68, seed_from: {key: pm2_5, scale: 0.78}}
+- {key: pm2_5, label: PM2.5, unit: ug/m3, min: 0, max: 1000, default: 6.0}
+- {key: pm4_0, label: PM4.0, unit: ug/m3, min: 0, max: 1000, default: 6.6, seed_from: {key: pm2_5, scale: 1.10}}
+- {key: pm10, label: PM10, unit: ug/m3, min: 0, max: 1000, default: 7.08, seed_from: {key: pm2_5, scale: 1.18}}
+",
+        )
+        .unwrap()
+    }
+
+    fn seeded(inputs: &[InputSpec], config: &[(&str, f64)]) -> Vec<(String, f64)> {
+        let mut pairs = seeded_channel_values(inputs, |key| {
+            config
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, value)| *value)
+        });
+        pairs.sort_by(|a, b| a.0.cmp(&b.0));
+        pairs
+    }
+
+    /// Compare seeded pairs by key with a tolerance: the ratios are decimal
+    /// fractions of f64s, so `12.0 × 1.10` is 13.200000000000001.
+    fn assert_seeded(got: &[(String, f64)], expected: &[(&str, f64)]) {
+        assert_eq!(got.len(), expected.len(), "seeded {got:?}");
+        for (key, want) in expected {
+            let (_, have) = got
+                .iter()
+                .find(|(k, _)| k == key)
+                .unwrap_or_else(|| panic!("{key} not seeded; got {got:?}"));
+            assert!(
+                (have - want).abs() < 1e-9,
+                "{key}: seeded {have}, want {want}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_channel_follows_its_base_channel() {
+        // A placement that sets only `pm2_5` gets the coupling, not the
+        // descriptor's defaults for the other three.
+        let got = seeded(&sps30_bins(), &[("pm2_5", 12.0)]);
+        assert_seeded(
+            &got,
+            &[
+                ("pm1_0", 9.36),
+                ("pm2_5", 12.0),
+                ("pm4_0", 13.2),
+                ("pm10", 14.16),
+            ],
+        );
+    }
+
+    #[test]
+    fn a_silent_placement_follows_the_base_default() {
+        // Nothing set at all: the base falls back to its own `default:`, so a
+        // silent placement still matches the numbers the part shipped with.
+        let got = seeded(&sps30_bins(), &[]);
+        assert_seeded(&got, &[("pm1_0", 4.68), ("pm4_0", 6.6), ("pm10", 7.08)]);
+    }
+
+    #[test]
+    fn an_explicit_value_on_the_following_channel_wins() {
+        let got = seeded(&sps30_bins(), &[("pm2_5", 12.0), ("pm10", 3.0)]);
+        assert_eq!(got[0], ("pm10".to_string(), 3.0));
+        assert_eq!(got[1], ("pm1_0".to_string(), 9.36));
+    }
+
+    #[test]
+    fn a_derived_bin_never_goes_negative() {
+        // A configuration seed can reach this path without `set_input`'s
+        // range check, so the ratio must keep the legacy model's zero floor.
+        let got = seeded(&sps30_bins(), &[("pm2_5", -1.0)]);
+        assert_eq!(got[0], ("pm10".to_string(), 0.0), "floored at zero");
+    }
+
+    #[test]
+    fn a_followed_value_carries_the_base_past_the_channel_max() {
+        // The legacy model never clamped a derived bin: `pm2_5: 900` reported
+        // pm10 = 1062 (only `.max(0.0)` applies at read time). A `max:` on the
+        // channel bounds what a placement may set directly, not a ratio.
+        let got = seeded(&sps30_bins(), &[("pm2_5", 900.0)]);
+        assert_eq!(
+            got[0],
+            ("pm10".to_string(), 1062.0),
+            "1.18 × 900 = 1062, unclamped"
+        );
     }
 }

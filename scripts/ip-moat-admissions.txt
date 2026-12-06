@@ -1,0 +1,27 @@
+# [V3-IP-MOAT] One row per descriptor admitted into public labwired-core as a
+# starter migration of a legacy Rust kit. Each row is the reviewed act: adding
+# one says "this descriptor is the format migration of that module, and this
+# exact blob is what was reviewed".
+#
+# The pin is the blob admitted *with the cutover*, not the descriptor's current
+# content: a row is written once and never re-pointed (two rows for one
+# descriptor are rejected as an ambiguous admission). Later edits to an admitted
+# descriptor ride the descriptor's own review, and
+# scripts/ci/test-ip-moat.sh replays the pinned blob to prove the admission
+# itself still reproduces.
+#
+# <descriptor>                      <pinned blob>                              <legacy module it replaced>
+configs/devices/pushbutton.yaml     34a308e288758fcf41de0e3c71376861b750c881  crates/core/src/peripherals/components/button.rs
+configs/devices/joystick.yaml       d8c607fbe7051d6543cb0c0a1538950b6bc46df8  crates/core/src/peripherals/components/joystick.rs
+# Also absorbs crates/core/src/peripherals/components/unipolar_stepper.rs.
+configs/devices/stepper.yaml b856f81a1e1348e6d0627675f3342f8780f83f5c crates/core/src/peripherals/components/step_dir_motor.rs
+configs/devices/l298n.yaml bc79639253446769817a251a23e681fcef3a5c4a crates/core/src/peripherals/components/h_bridge_motor.rs
+configs/devices/servo.yaml fa77793a532cac89f972101d1d3484f81f96484c crates/core/src/peripherals/components/servo.rs
+# Also absorbs crates/core/src/peripherals/components/sensirion.rs, whose CRC-8
+# (poly 0x31, init 0xFF) and 16-bit word framing became generic declarative_i2c
+# primitives; the file had no other consumer.
+configs/devices/sps30.yaml 8a6f60b4d5e6f781f3794a137994a4ea21c82da5 crates/core/src/peripherals/components/sps30.rs
+configs/devices/pn532.yaml ed1e4a83c949b8c8016a23db8dab4b4eb2bf347c crates/core/src/peripherals/components/pn532.rs
+configs/devices/inmp441.yaml 75680da83edd25340890fa47bebaba8eb67ec630 crates/core/src/peripherals/components/inmp441.rs
+configs/devices/tcs3200.yaml 6fefc0f24daaf379e3434107f5d0777e7b54d2eb crates/core/src/peripherals/components/tcs3200.rs
+configs/devices/drv2605.yaml 24614aa44054f316dab07c9d2b45cd371d987fd3 crates/core/src/peripherals/components/drv2605.rs

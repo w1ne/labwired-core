@@ -43,6 +43,12 @@ const G0_CFGR1_SCANDIR: u32 = 1 << 2;
 const G0_CFGR1_ALIGN: u32 = 1 << 5;
 const G0_CFGR1_CONT: u32 = 1 << 13;
 const G0_CFGR1_CHSELRMOD: u32 = 1 << 21;
+// STM32WBA ADC4 deltas from the G0 block (ST `stm32wba52xx.h`).
+const WBA_ISR_LDORDY: u32 = 1 << 12;
+const WBA_CFGR1_SCANDIR: u32 = 1 << 4;
+/// `CHSELR` bitmap width: 19 inputs on the G0/C0/L0, 14 on the WBA ADC4.
+const G0_CHANNELS: usize = 19;
+const WBA_CHANNELS: usize = 14;
 
 /// CFGR.RES (bits [4:3]) → conversion bit-width. 0b00=12, 01=10, 10=8, 11=6.
 fn l4_resolution_bits(cfgr: u32) -> u32 {
@@ -52,6 +58,12 @@ fn l4_resolution_bits(cfgr: u32) -> u32 {
         2 => 8,
         _ => 6,
     }
+}
+
+/// WBA ADC4 `CFGR1.RES` (bits [3:2]) → conversion bit-width, ST
+/// `stm32wbaxx_ll_adc.h` `LL_ADC_RESOLUTION_*`: 0b00=12, 01=10, 10=8, 11=6.
+fn wba_resolution_bits(cfgr1: u32) -> u32 {
+    l4_resolution_bits(cfgr1 << 1)
 }
 
 /// F2/F4 `ADC_CR1.RES` (bits [25:24]) → conversion bit-width, RM0383 §11.12.2:
@@ -263,6 +275,14 @@ pub enum AdcRegisterLayout {
     /// third watchdogs, so L0 firmware never touches them, and `stm32l0`
     /// shares this layout.
     Stm32G0,
+    /// STM32WBA ADC4 (RM0493; `tests/fixtures/real_world/stm32wba52.svd` and
+    /// ST `stm32wba52xx.h`, which agree). The G0 block and `CHSELR` sequencer
+    /// with five differences: `CFGR1.RES` is at [3:2] and `SCANDIR` at bit 4
+    /// (the G0 has them at [4:3] and bit 2); `ISR.LDORDY` (bit 12) reports the
+    /// regulator and there is no `CCRDY`; `PWRR` @ 0x44; `CALFACT` @ 0xC4;
+    /// and `CHSELR` has 14 inputs. Converting a WBA on the G0 map would read
+    /// a 10-bit request as `SCANDIR`.
+    Stm32Wba,
 }
 
 impl FromStr for AdcRegisterLayout {
@@ -289,8 +309,9 @@ impl FromStr for AdcRegisterLayout {
             "stm32h7" | "h7" => Ok(Self::Stm32H7),
             "stm32h5" | "h5" => Ok(Self::Stm32H5),
             "stm32u5" | "u5" => Ok(Self::Stm32U5),
+            "stm32wba" | "wba" => Ok(Self::Stm32Wba),
             _ => Err(format!(
-                "unsupported ADC register layout '{}'; supported: stm32f1, stm32f4, stm32l4, stm32g0, stm32l0, stm32h5, stm32h7, stm32u5",
+                "unsupported ADC register layout '{}'; supported: stm32f1, stm32f4, stm32l4, stm32g0, stm32l0, stm32h5, stm32h7, stm32u5, stm32wba",
                 value
             )),
         }
@@ -467,8 +488,15 @@ pub struct G0AdcRegs {
     awd3tr: u32,     // 0x2C  reset 0x0FFF_0000
     awd2cr: u32,     // 0xA0
     awd3cr: u32,     // 0xA4
-    calfact: u32,    // 0xB4  CALFACT[6:0]
+    calfact: u32,    // 0xB4  CALFACT[6:0] (0xC4 on the WBA ADC4)
     common_ccr: u32, // 0x308 ADC_CCR (PRESC, VREFEN, TSEN, VBATEN)
+    /// WBA ADC4 `PWRR` @ 0x44 (AUTOFF, DPD): plain storage, no power mode is
+    /// modelled. Absent on the G0/C0/L0, where 0x44 stays unmapped.
+    pwrr: u32,
+    /// The block is the WBA ADC4 ([`AdcRegisterLayout::Stm32Wba`]). Fixed by
+    /// the layout, so not serialized.
+    #[serde(skip)]
+    wba: bool,
 }
 
 /// Family-isolated ADC control registers.
@@ -589,6 +617,12 @@ pub struct Adc {
     /// `default = true`, or a CH32V003 restores with IN16/IN17 present.
     #[serde(skip)]
     f1_internal_channels: bool,
+    /// Does the L4 register file convert INP19? `true` on the H5 only: its
+    /// ADC1 has pad inputs up to INP19 (PA5 on ST STM32_open_pin_data
+    /// `STM32H563ZITx.xml`), one more than the L4's IN0..IN18. Fixed by the
+    /// layout, so not serialized.
+    #[serde(skip)]
+    h5_channels: bool,
 }
 
 impl Adc {
@@ -631,12 +665,15 @@ impl Adc {
                 htr3: 0x01FF_FFFF,
                 ..Default::default()
             }),
-            AdcRegisterLayout::Stm32G0 => AdcRegs::Stm32G0(G0AdcRegs {
-                awd1tr: 0x0FFF_0000,
-                awd2tr: 0x0FFF_0000,
-                awd3tr: 0x0FFF_0000,
-                ..Default::default()
-            }),
+            AdcRegisterLayout::Stm32G0 | AdcRegisterLayout::Stm32Wba => {
+                AdcRegs::Stm32G0(G0AdcRegs {
+                    awd1tr: 0x0FFF_0000,
+                    awd2tr: 0x0FFF_0000,
+                    awd3tr: 0x0FFF_0000,
+                    wba: layout == AdcRegisterLayout::Stm32Wba,
+                    ..Default::default()
+                })
+            }
         };
         Self {
             // H5, H7 and U5 firmware configure the ADC kernel clock; the plain
@@ -672,6 +709,7 @@ impl Adc {
             ambient_temp_c: DEFAULT_AMBIENT_TEMPERATURE_C,
             f1_bits: 12,
             f1_internal_channels: true,
+            h5_channels: layout == AdcRegisterLayout::Stm32H5,
         }
     }
 
@@ -911,16 +949,20 @@ impl Adc {
     /// * F1 layout — the SR/CR1/CR2/SMPRx/SQRx block shared by F1, F2 and F4.
     ///   Regular channels 0..=18: IN0..IN15 on pads, then the internal
     ///   temperature sensor, V_REFINT and (on F4) V_BAT on IN16..IN18.
-    /// * L4 layout (L4, H5, F7, G0) — 0..=18, where ADC1 IN0 is V_REFINT and
+    /// * L4 layout (L4, F7, G0) — 0..=18, where ADC1 IN0 is V_REFINT and
     ///   IN17/IN18 are the temperature sensor and V_BAT.
+    /// * H5 — the L4 register file with 0..=19: ADC1 INP0..INP19 reach pads.
     /// * H7 — 0..=19, the `PCSEL` bitmap's width.
     /// * U5 — 0..=19, the `PCSEL` bitmap's width.
+    /// * WBA ADC4 — 0..=13, the `CHSELR` bitmap's width.
     pub fn channel_count(&self) -> u8 {
         match &self.regs {
             // CH32V00x is the F1 register file without IN16/IN17, and it has 10
             // channels (DS0 Table 3-2): IN0..IN9, where IN8 V_REFINT and IN9
             // V_cal are not built. The flag is only meaningful on this layout.
             AdcRegs::Stm32F1(_) if !self.f1_internal_channels => 10,
+            AdcRegs::Stm32L4(_) if self.h5_channels => 20,
+            AdcRegs::Stm32G0(r) if r.wba => WBA_CHANNELS as u8,
             AdcRegs::Stm32F1(_)
             | AdcRegs::Stm32F4(_)
             | AdcRegs::Stm32L4(_)
@@ -1443,9 +1485,11 @@ impl Adc {
             0x28 => r.chselr,
             0x2C => r.awd3tr,
             0x40 => dr,
+            0x44 if r.wba => r.pwrr,
             0xA0 => r.awd2cr,
             0xA4 => r.awd3cr,
-            0xB4 => r.calfact,
+            0xB4 if !r.wba => r.calfact,
+            0xC4 if r.wba => r.calfact,
             0x308 => r.common_ccr,
             _ => {
                 crate::census_reg!("adc:Adc", reg, "read");
@@ -1476,6 +1520,11 @@ impl Adc {
             return;
         };
         let mut cr = (r.cr & RS) | (value & (RS | G0_CR_ADVREGEN));
+        // WBA ADC4: the regulator reports ready at once when it is switched
+        // on. `LDORDY` is rc_w1, so it sets on the edge only.
+        if r.wba && cr & !r.cr & G0_CR_ADVREGEN != 0 {
+            r.isr |= WBA_ISR_LDORDY;
+        }
         if cr & G0_CR_ADCAL != 0 && cr & G0_CR_ADEN == 0 {
             cr &= !G0_CR_ADCAL;
             r.isr |= G0_ISR_EOCAL;
@@ -1500,8 +1549,13 @@ impl Adc {
     ///   bit 0; channel code 0xF ends the sequence.
     fn g0_sequence(r: &G0AdcRegs) -> Vec<usize> {
         if r.cfgr1 & G0_CFGR1_CHSELRMOD == 0 {
-            let mut chans: Vec<usize> = (0..19).filter(|ch| r.chselr & (1 << ch) != 0).collect();
-            if r.cfgr1 & G0_CFGR1_SCANDIR != 0 {
+            let (width, scandir) = if r.wba {
+                (WBA_CHANNELS, WBA_CFGR1_SCANDIR)
+            } else {
+                (G0_CHANNELS, G0_CFGR1_SCANDIR)
+            };
+            let mut chans: Vec<usize> = (0..width).filter(|ch| r.chselr & (1 << ch) != 0).collect();
+            if r.cfgr1 & scandir != 0 {
                 chans.reverse();
             }
             chans
@@ -1532,7 +1586,11 @@ impl Adc {
             return;
         }
         let cfgr1 = r.cfgr1;
-        let bits = l4_resolution_bits(cfgr1);
+        let bits = if r.wba {
+            wba_resolution_bits(cfgr1)
+        } else {
+            l4_resolution_bits(cfgr1)
+        };
         let sequence = Self::g0_sequence(r);
         let Some(&ch) = sequence.first() else {
             return;
@@ -1579,8 +1637,10 @@ impl Adc {
                 0x0C => {
                     r.cfgr1 = value;
                     // A new CHSELRMOD/SCANDIR is a channel-configuration change
-                    // too (RM0444 §15.12.1, CCRDY).
-                    r.isr |= G0_ISR_CCRDY;
+                    // too (RM0444 §15.12.1, CCRDY). The WBA ADC4 has no CCRDY.
+                    if !r.wba {
+                        r.isr |= G0_ISR_CCRDY;
+                    }
                 }
                 0x10 => r.cfgr2 = value,
                 0x14 => r.smpr = value,
@@ -1589,13 +1649,17 @@ impl Adc {
                 0x28 => {
                     r.chselr = value;
                     // The channel configuration applies at once: CCRDY sets.
-                    r.isr |= G0_ISR_CCRDY;
+                    if !r.wba {
+                        r.isr |= G0_ISR_CCRDY;
+                    }
                 }
                 0x2C => r.awd3tr = value,
                 0x40 => {} // DR read-only
+                0x44 if r.wba => r.pwrr = value & 0x3,
                 0xA0 => r.awd2cr = value,
                 0xA4 => r.awd3cr = value,
-                0xB4 => r.calfact = value & 0x7F,
+                0xB4 if !r.wba => r.calfact = value & 0x7F,
+                0xC4 if r.wba => r.calfact = value & 0x7F,
                 0x308 => r.common_ccr = value,
                 _ => {
                     crate::census_reg!("adc:Adc", reg, "write");
@@ -2935,6 +2999,29 @@ mod tests {
         assert_ne!(l4_adc_code(12), l4_adc_code(10));
     }
 
+    /// The H5 shares the L4 register file but its ADC1 reaches INP19 (PA5 on
+    /// `STM32H563ZITx.xml`). A held INP19 must convert on the H5; the L4 has
+    /// no channel 19, so the same hold is dropped there.
+    #[test]
+    fn h5_converts_inp19_and_the_l4_has_no_channel_19() {
+        let convert_19 = |layout: AdcRegisterLayout| -> (u8, u32) {
+            let mut adc = Adc::new_with_layout(layout);
+            adc.set_channel_input(19, 1651);
+            adc.write_u32(0x08, 0).unwrap(); // DEEPPWD = 0
+            adc.write_u32(0x08, (1 << 28) | 1).unwrap(); // ADVREGEN | ADEN
+            adc.write_u32(0x30, 19 << 6).unwrap(); // SQR1.SQ1 = 19
+            adc.write_u32(0x08, adc.read_u32(0x08).unwrap() | (1 << 2))
+                .unwrap(); // ADSTART
+            (adc.channel_count(), adc.read_u32(0x40).unwrap() & 0xFFFF)
+        };
+        assert_eq!(convert_19(AdcRegisterLayout::Stm32H5), (20, 2048));
+        assert_eq!(
+            convert_19(AdcRegisterLayout::Stm32L4),
+            (19, 3723),
+            "the L4 drops the INP19 hold and converts the fixed source"
+        );
+    }
+
     // ── STM32U5 ADC1 (RM0456; vendored tests/fixtures/real_world/stm32u575.svd) ──
 
     #[test]
@@ -3100,6 +3187,68 @@ mod tests {
             G0_CR_ADVREGEN,
             "ADDIS disables"
         );
+    }
+
+    /// The WBA ADC4 is the G0 block with `RES`/`SCANDIR` one bit lower,
+    /// `LDORDY` in place of `CCRDY`, `PWRR` and a moved `CALFACT`. The bit
+    /// positions are ST `stm32wba52xx.h` (`ADC_CFGR1_RES_Pos` 2,
+    /// `ADC_CFGR1_SCANDIR_Pos` 4, `ADC_ISR_LDORDY_Pos` 12).
+    #[test]
+    fn wba_adc4_layout_differs_from_the_g0_where_the_header_does() {
+        for name in ["stm32wba", "wba"] {
+            assert_eq!(
+                name.parse::<AdcRegisterLayout>().unwrap(),
+                AdcRegisterLayout::Stm32Wba,
+                "{name}"
+            );
+        }
+        let mut adc = Adc::new_with_layout(AdcRegisterLayout::Stm32Wba);
+        assert_eq!(adc.channel_count(), 14);
+        adc.set_channel_input(1, 1650);
+        adc.set_channel_input(4, 825);
+
+        adc.write_u32(0x08, G0_CR_ADVREGEN).unwrap();
+        assert_ne!(adc.read_u32(0x00).unwrap() & WBA_ISR_LDORDY, 0, "LDORDY");
+        adc.write_u32(0x00, WBA_ISR_LDORDY).unwrap();
+        adc.write_u32(0x08, G0_CR_ADVREGEN).unwrap();
+        assert_eq!(
+            adc.read_u32(0x00).unwrap() & WBA_ISR_LDORDY,
+            0,
+            "LDORDY sets on the ADVREGEN edge only"
+        );
+        adc.write_u32(0x28, 0b1_0010).unwrap();
+        assert_eq!(adc.read_u32(0x00).unwrap() & G0_ISR_CCRDY, 0, "no CCRDY");
+
+        let convert = |adc: &mut Adc, cfgr1: u32| {
+            adc.write_u32(0x08, G0_CR_ADVREGEN | G0_CR_ADDIS).unwrap();
+            adc.write_u32(0x0C, cfgr1).unwrap();
+            adc.write_u32(0x08, G0_CR_ADVREGEN | G0_CR_ADEN).unwrap();
+            adc.write_u32(0x08, G0_CR_ADVREGEN | G0_CR_ADEN | G0_CR_ADSTART)
+                .unwrap();
+            adc.read_u32(0x40).unwrap()
+        };
+        assert_eq!(convert(&mut adc, 0), 2047, "IN1 first, 12 bits");
+        assert_eq!(convert(&mut adc, 1 << 2), 511, "RES = 01: 10 bits");
+        assert_eq!(convert(&mut adc, 3 << 2), 31, "RES = 11: 6 bits");
+        assert_eq!(convert(&mut adc, 1 << 4), 1023, "SCANDIR: IN4 first");
+
+        // PWRR and CALFACT sit where the WBA header puts them, not at the
+        // G0 CALFACT offset.
+        adc.write_u32(0x44, 0xFFFF_FFFF).unwrap();
+        assert_eq!(adc.read_u32(0x44).unwrap(), 0x3, "AUTOFF | DPD");
+        adc.write_u32(0xC4, 0xFFFF_FFFF).unwrap();
+        assert_eq!(adc.read_u32(0xC4).unwrap(), 0x7F);
+        adc.write_u32(0xB4, 0x55).unwrap();
+        assert_eq!(adc.read_u32(0xB4).unwrap(), 0, "0xB4 is not a register");
+
+        // The G0 keeps its own positions: the same CFGR1 bits mean SCANDIR
+        // and "RES bit 0" there.
+        let mut g0 = Adc::new_with_layout(AdcRegisterLayout::Stm32G0);
+        g0.set_channel_input(1, 1650);
+        g0.set_channel_input(4, 825);
+        g0.write_u32(0x28, 0b1_0010).unwrap();
+        assert_eq!(convert(&mut g0, 1 << 2), 1023, "G0 bit 2 is SCANDIR");
+        assert_eq!(g0.read_u32(0x44).unwrap(), 0, "the G0 has no PWRR");
     }
 
     #[test]
