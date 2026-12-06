@@ -8,10 +8,11 @@
 # engine also models: PORT groups A/B, SERCOM0/1/3 as USARTs (Renode calls the
 # 0x42001400 instance `usart2`; on silicon it is SERCOM3) and TC4/TC6.
 # Renode's SAMD21_RTC (0x40001400) maps to `samd21_rtc` (MODE0/1/2). The EIC,
-# DMAC, USB, ADC/DAC/AC and the other TCs/TCCs stay unmapped. The TC counters
+# DMAC, USB, DAC/AC and the other TCs/TCCs stay unmapped. The TC counters
 # run from the CPU clock / prescaler and the RTC from a fixed 1.024 kHz
 # GCLK_RTC (GCLK routing is not modelled, see crates/core/src/peripherals/sam/
-# tc21.rs and rtc21.rs).
+# tc21.rs and rtc21.rs). The ADC is the `samd21_adc` model the `atsamd21g18a`
+# descriptor already uses (see the `adc` entry and `analog_pins:` below).
 name: atsamd21j17d-aft
 arch: arm
 core: cortex-m0+
@@ -100,6 +101,15 @@ peripherals:
   base_address: 0x42003800
   size: 32B
   irq: 21
+# The ADC converts (`samd21_adc`): single-ended AINn against GND, software
+# START, 8/10/12-bit, gain 1x..16x and DIV2, internal references. The model
+# reads PM.APBCMASK bit 16 and the pad's PORT.PINCFG.PMUXEN / PMUX function B
+# at conversion time. No IRQ line (23, CMSIS `ADC_IRQn`) is declared: the
+# model raises none. No `bus:` key: the strict builder admits only `input_mv`.
+- id: adc
+  type: samd21_adc
+  base_address: 0x42004000
+  size: 64B
 - id: nvic
   type: nvic
   bus: sysbus
@@ -110,3 +120,26 @@ peripherals:
   bus: sysbus
   base_address: 0xE000E010
   size: 16B
+
+# Analog pad map: which ADC input a pad reaches, so a netlist can publish
+# `board.analog.<pad>_volts`. SOURCE: CMSIS `pio/samd21j17d.h` (ASF
+# sam0/utils/cmsis/samd21), the `PIN_PxyyB_ADC_AINn` macros. The 64-pin J
+# package bonds all 20 inputs, but `samd21_adc` converts only the 14 it shares
+# with the G package and refuses MUXPOS AIN8/9 (PB0/PB1) and AIN12..15
+# (PB4..PB7). Those pads stay out of the map, so a board net cannot reach an
+# input the model would refuse.
+analog_pins:
+  PA2: { peripheral: adc, channel: 0 }
+  PA3: { peripheral: adc, channel: 1 }
+  PA4: { peripheral: adc, channel: 4 }
+  PA5: { peripheral: adc, channel: 5 }
+  PA6: { peripheral: adc, channel: 6 }
+  PA7: { peripheral: adc, channel: 7 }
+  PA8: { peripheral: adc, channel: 16 }
+  PA9: { peripheral: adc, channel: 17 }
+  PA10: { peripheral: adc, channel: 18 }
+  PA11: { peripheral: adc, channel: 19 }
+  PB2: { peripheral: adc, channel: 10 }
+  PB3: { peripheral: adc, channel: 11 }
+  PB8: { peripheral: adc, channel: 2 }
+  PB9: { peripheral: adc, channel: 3 }

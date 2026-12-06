@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **284**
-- Not covered: **162**
+- Covered end to end: **286**
+- Not covered: **160**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -62,7 +62,6 @@ None.
 | `arty_litex_vexriscv` | `arty_litex_vexriscv` | 0 |
 | `arvsom` | `arvsom` | 0 |
 | `at91rm9200` | `at91rm9200` | 0 |
-| `atsamd21j17d-aft` | `atsamd21j17d-aft` | 0 |
 | `atsamd51g19a` | `atsamd51g19a` | 0 |
 | `beaglev-fire` | `beaglev-fire` | 0 |
 | `beaglev_starlight` | `beaglev_starlight` | 0 |
@@ -81,7 +80,6 @@ None.
 | `efm32jg1` | `efm32jg1` | 0 |
 | `efm32jg12` | `efm32jg12` | 0 |
 | `efm32pg1` | `efm32pg1` | 0 |
-| `efm32pg12` | `efm32pg12` | 0 |
 | `efm32tg840` | `efm32tg840` | 0 |
 | `efr32mg13` | `efr32mg13` | 0 |
 | `egis_et171` | `egis_et171` | 0 |
@@ -322,6 +320,7 @@ None.
 | `nucleo_wba52cg` | `stm32wba52` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `arduino_nano_33_ble` | `arduino_nano_33_ble` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `arduino_uno_r4_minima` | `arduino_uno_r4_minima` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
+| `atsamd21j17d-aft` | `atsamd21j17d-aft` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
 | `brd4116a` | `brd4116a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4117a` | `brd4117a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4118a` | `brd4118a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
@@ -341,6 +340,7 @@ None.
 | `efm32hg350` | `efm32hg350` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efm32lg942` | `efm32lg942` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efm32lg995` | `efm32lg995` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
+| `efm32pg12` | `efm32pg12` | `crates/core/tests/analog/cosim_efm32s1_boards_analog.rs` |
 | `efm32wg995` | `efm32wg995` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efm32zg222` | `efm32zg222` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efr32mg1` | `efr32mg1` | `crates/core/tests/analog/cosim_efm32s1_boards_analog.rs` |
