@@ -18,6 +18,9 @@
 //! numbers are the ADANSA0/ADANSA1 bit positions ArduinoCore-renesas' FSP
 //! writes (`variants/MINIMA/pinmux.inc` `PIN_ANALOG|CHANNEL_n`).
 //!
+//! The two imported onboarding profiles of the same chip run the same three
+//! decks through their own narrowed descriptors.
+//!
 //! The BME280 profile is the same board with a sensor on IIC1; it runs the NTC
 //! and diode models only, because A4/A5 (P101/P100) are that bus.
 
@@ -148,13 +151,6 @@ fn expected_adc_count(voltage_v: f64) -> u16 {
 fn bench(system: &str, keep: &[&str]) -> (Machine<CortexM>, CosimSession) {
     let system_path = root(system);
     let mut profile = SystemManifest::from_file(&system_path).expect("load UNO R4 profile");
-    assert!(
-        profile
-            .board_io
-            .iter()
-            .any(|io| io.id == "led_d13" && io.peripheral == "port1" && io.pin == 11),
-        "{system} keeps its D13 LED binding"
-    );
 
     let deck = SystemManifest::from_file(root(
         "examples/arduino-uno-r4-minima/analog-ntc-diode-system.yaml",
@@ -187,12 +183,36 @@ fn bench(system: &str, keep: &[&str]) -> (Machine<CortexM>, CosimSession) {
     (machine, session)
 }
 
+/// The full UNO R4 profile and the two imported RA4M1 onboarding profiles
+/// (Renode `renesas-r7fa4m1a` and Zephyr `arduino_uno_r4_minima`). The
+/// onboarding descriptors are narrowed imports of the same chip: they gained
+/// PORT0, ADC0 and the same `analog_pins:` map, and nothing else.
+const RA4M1_PROFILES: [&str; 3] = [
+    "configs/systems/arduino-uno-r4-minima.yaml",
+    "configs/systems/onboarding/renesas-r7fa4m1a.yaml",
+    "configs/systems/onboarding/arduino_uno_r4_minima.yaml",
+];
+
 #[test]
 fn uno_r4_minima_ntc_and_diode_netlists_reach_a0_a1_a4_adc_end_to_end() {
-    let (mut machine, mut session) = bench(
-        "configs/systems/arduino-uno-r4-minima.yaml",
-        &["ntc_divider", "diode_load_line", "p101_divider"],
-    );
+    for system in RA4M1_PROFILES {
+        three_decks_reach_a0_a1_a4(system);
+    }
+    for system in [RA4M1_PROFILES[0], RA4M1_PROFILES[2]] {
+        let profile = SystemManifest::from_file(root(system)).expect("load UNO R4 profile");
+        assert!(
+            profile
+                .board_io
+                .iter()
+                .any(|io| io.id == "led_d13" && io.peripheral == "port1" && io.pin == 11),
+            "{system} keeps its D13 LED binding"
+        );
+    }
+}
+
+fn three_decks_reach_a0_a1_a4(system: &str) {
+    let (mut machine, mut session) =
+        bench(system, &["ntc_divider", "diode_load_line", "p101_divider"]);
     let expected_diode_v = diode_load_line_voltage();
     let mut cycles = 0;
     let mut samples = Vec::new();
@@ -212,7 +232,7 @@ fn uno_r4_minima_ntc_and_diode_netlists_reach_a0_a1_a4_adc_end_to_end() {
         let expected_ntc_v = 5.0 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
         assert!(
             (ntc_v - expected_ntc_v).abs() < 1e-9,
-            "at {temperature_c} C the Beta divider on A0 should be {expected_ntc_v} V, got {ntc_v} V"
+            "{system}: at {temperature_c} C the Beta divider on A0 should be {expected_ntc_v} V, got {ntc_v} V"
         );
         let diode_v = signal_voltage(&session, "board.analog.p000_volts");
         assert!(
@@ -234,7 +254,7 @@ fn uno_r4_minima_ntc_and_diode_netlists_reach_a0_a1_a4_adc_end_to_end() {
         assert_eq!(
             ntc_code,
             expected_adc_count(ntc_v),
-            "firmware-visible ADDR9 (A0) must report the solved NTC voltage"
+            "{system}: firmware-visible ADDR9 (A0) must report the solved NTC voltage"
         );
         assert_eq!(
             diode_code,
@@ -244,7 +264,7 @@ fn uno_r4_minima_ntc_and_diode_netlists_reach_a0_a1_a4_adc_end_to_end() {
         assert_eq!(
             divider_code,
             expected_adc_count(divider_v),
-            "firmware-visible ADDR21 (A4) must report the solved divider voltage"
+            "{system}: firmware-visible ADDR21 (A4) must report the solved divider voltage"
         );
 
         // Channel 22 (A5, P100) has no deck. `ra_adc12`'s documented undriven
