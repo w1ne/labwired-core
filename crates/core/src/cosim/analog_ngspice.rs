@@ -203,6 +203,12 @@ pub fn translate_analog_model(
             .iter()
             .find(|r| r.name.eq_ignore_ascii_case(element))
         {
+            if !(resistor.ohms.is_finite() && resistor.ohms > 0.0) {
+                return Err(fail(format!(
+                    "config.sources.{input} routes to `{}`, which needs a positive finite resistance",
+                    resistor.name
+                )));
+            }
             (resistor.name.clone(), 1.0, resistor.ohms.into())
         } else if route.is_none()
             && circuit
@@ -342,7 +348,8 @@ fn ngspice_deck(
         {
             continue;
         }
-        let code = &line[..line.find([';', '$']).unwrap_or(line.len())];
+        // In-core cuts a `;`/`$` comment anywhere; ngspice needs a space first.
+        let code = line[..line.find([';', '$']).unwrap_or(line.len())].trim_end();
         if !name.starts_with(['*', '.'])
             && code
                 .split_whitespace()
@@ -358,7 +365,7 @@ fn ngspice_deck(
             .find(|r| r.name.eq_ignore_ascii_case(name))
             .and_then(|r| r.ntc.map(|ntc| (r, ntc)))
         else {
-            out += line;
+            out += code;
             out.push('\n');
             continue;
         };
@@ -537,6 +544,7 @@ mod tests {
                 "  input_sampling: previous_boundary\n",
                 "no target",
             ),
+            ("R2 b 0 -1k", "{ load: R2 }", "", "positive finite"),
         ] {
             let error = translate_analog_model(
                 &model(&format!("id: m\nadapter: analog\nstep_ns: 1000\ninputs: {{ other: bench.x }}\noutputs: {{ v: x.v }}\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k\\n{netlist}\\n\"\n  probes: {{ v: \"v(a)\" }}\n  sources: {sources}\n{extra}")),
@@ -552,7 +560,7 @@ mod tests {
     #[test]
     fn what_in_core_ignores_is_dropped() {
         let translation = translate_analog_model(
-            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { other: bench.x }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k ; ground return\\n.options reltol=1e-6\\n.tran 1u 1m\\n.save v(a)\\n.end\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { drive: V1 }\n"),
+            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { other: bench.x }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k$ground return\\n.options reltol=1e-6\\n.tran 1u 1m\\n.save v(a)\\n.end\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { drive: V1 }\n"),
             Path::new("."),
         )
         .expect("translates");
@@ -563,7 +571,10 @@ mod tests {
             .is_empty());
         let deck = &translation.netlist;
         assert!(
-            !deck.contains(".save") && !deck.contains(".tran 1u") && !deck.contains("reltol"),
+            !deck.contains(".save")
+                && !deck.contains(".tran 1u")
+                && !deck.contains("reltol")
+                && deck.contains("R1 a 0 1k\n"),
             "{deck}"
         );
         assert_eq!(deck.matches(".end").count(), 1, "{deck}");
