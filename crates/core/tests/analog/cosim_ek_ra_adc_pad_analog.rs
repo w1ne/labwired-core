@@ -19,6 +19,12 @@
 //! now carries the same ADC0 block and AN000 pad, so the unchanged EK decks
 //! run on them too, and a pad the descriptor does not publish is refused.
 //!
+//! The Cortex-M23 RA2 imports (`renesas-r7fa2e1a9`, `renesas-ek_ra2e1`,
+//! `renesas-r7fa2l1a`) carry the same `ra_adc12` model at the RA2 ADC0 base
+//! (FSP `R_ADC0_BASE` 0x4005C000). Renesas' ra-fsp-examples ADC readme names
+//! AN000 on P000 for EK-RA2E1 and EK-RA2L1, the pad the EK-RA6M5 deck drives,
+//! so that deck runs on them unchanged.
+//!
 //! The conversion is the production `ra_adc12` single-scan path: select the
 //! channel in ADANSA0, write ADST, wait for the model to clear it, read ADDR0.
 
@@ -91,6 +97,32 @@ const ONBOARDING: [Board; 4] = [
         chip: "configs/chips/onboarding/renesas-ek_ra8m1.yaml",
         system: "configs/systems/onboarding/renesas-ek_ra8m1.yaml",
         ..RA8M1
+    },
+];
+
+/// The RA2E1 and RA2L1 imports: the EK-RA6M5 deck and pads, the RA2 ADC0
+/// base, and an idle loop inside both chips' SRAM.
+const RA2: [Board; 3] = [
+    Board {
+        chip: "configs/chips/onboarding/renesas-r7fa2e1a9.yaml",
+        system: "configs/systems/onboarding/renesas-r7fa2e1a9.yaml",
+        adc0: 0x4005_C000,
+        idle: 0x2000_6000,
+        ..RA6M5
+    },
+    Board {
+        chip: "configs/chips/onboarding/renesas-ek_ra2e1.yaml",
+        system: "configs/systems/onboarding/renesas-ek_ra2e1.yaml",
+        adc0: 0x4005_C000,
+        idle: 0x2000_6000,
+        ..RA6M5
+    },
+    Board {
+        chip: "configs/chips/onboarding/renesas-r7fa2l1a.yaml",
+        system: "configs/systems/onboarding/renesas-r7fa2l1a.yaml",
+        adc0: 0x4005_C000,
+        idle: 0x2000_6000,
+        ..RA6M5
     },
 ];
 
@@ -267,11 +299,18 @@ fn onboarding_ra6m5_and_ra8m1_profiles_convert_the_ntc_divider() {
     }
 }
 
-/// AN001 (P001 on RA6M5) and P005 are real pads, but no descriptor publishes
+#[test]
+fn onboarding_ra2e1_and_ra2l1_profiles_convert_the_ntc_divider() {
+    for board in &RA2 {
+        board_solves_ntc_and_converts(board);
+    }
+}
+
+/// AN001 (P001 on RA6M5 and RA2) and P005 are real pads, but no descriptor publishes
 /// them: the router must refuse them instead of guessing a channel.
 #[test]
 fn an_unpublished_pad_is_refused() {
-    for board in [&RA6M5, &RA8M1].into_iter().chain(&ONBOARDING) {
+    for board in [&RA6M5, &RA8M1].into_iter().chain(&ONBOARDING).chain(&RA2) {
         let pad = board.refused_pad;
         let (chip, _machine, session) = bench(board, Some(pad));
         assert!(

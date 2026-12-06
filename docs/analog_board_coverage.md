@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **276**
-- Not covered: **170**
+- Covered end to end: **279**
+- Not covered: **167**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -153,9 +153,6 @@ None.
 | `quark_c1000-cc2520` | `quark_c1000-cc2520` | 0 |
 | `ramn` | `ramn` | 0 |
 | `renesas-da14592` | `renesas-da14592` | 0 |
-| `renesas-ek_ra2e1` | `renesas-ek_ra2e1` | 0 |
-| `renesas-r7fa2e1a9` | `renesas-r7fa2e1a9` | 0 |
-| `renesas-r7fa2l1a` | `renesas-r7fa2l1a` | 0 |
 | `renesas-rz_t2m_rsk` | `renesas-rz_t2m_rsk` | 0 |
 | `renesas_rz_g2l` | `renesas_rz_g2l` | 0 |
 | `renesas_rz_t2m` | `renesas_rz_t2m` | 0 |
@@ -364,7 +361,10 @@ None.
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `nxp-k6xf` | `nxp-k6xf` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
 | `renesas-ck_ra6m5` | `renesas-ck_ra6m5` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-ek_ra2e1` | `renesas-ek_ra2e1` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `renesas-ek_ra8m1` | `renesas-ek_ra8m1` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-r7fa2e1a9` | `renesas-r7fa2e1a9` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-r7fa2l1a` | `renesas-r7fa2l1a` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `renesas-r7fa4m1a` | `renesas-r7fa4m1a` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
 | `renesas-r7fa6m5b` | `renesas-r7fa6m5b` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `renesas-r7fa8m1a` | `renesas-r7fa8m1a` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
