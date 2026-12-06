@@ -24,7 +24,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | r7fa6m5bh | open | L1 | 49 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/r7fa6m5bh.md) |
 | r7fa8m1ah | open | L1 | 45 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/r7fa8m1ah.md) |
 | amap42kp | open | L1 | 46 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/amap42kp.md) |
-| mk64f12 | open | L1 | 25 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/mk64f12.md) |
+| mk64f12 | open | L1 | 27 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/mk64f12.md) |
 | same70q21b | open | L1 | 24 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/same70q21b.md) |
 | s32k388 | open | L1 | 38 | 808.5 | 1.4 | ≥1× (CI) | [doc](docs/boards/s32k388.md) |
 | mimxrt595s | open | L1 | 19 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/mimxrt595s.md) |
@@ -112,7 +112,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | stm32l476 | open | L1 | 59 | 835.6 | 1.6 | ≥1× (CI) | — |
 | stm32wb55 | open | L1 | 22 | 835.0 | 1.5 | ≥1× (CI) | [doc](docs/boards/stm32wb55.md) |
 | stm32wba52 | open | L1 | 22 | 834.4 | 1.5 | ≥1× (CI) | [doc](docs/boards/stm32wba52.md) |
-| mkw41z4 | open | L1 | 20 | 906.2 | 1.5 | ≥1× (CI) | [doc](docs/boards/mkw41z4.md) |
+| mkw41z4 | open | L1 | 21 | 906.2 | 1.5 | ≥1× (CI) | [doc](docs/boards/mkw41z4.md) |
 | efr32mg26 | open | L2 | 34 | 1090.7 | 1.5 | ≥1× (CI) | [doc](docs/boards/efr32mg26.md) |
 | atmega328p | open | L1 | 7 | 1044.8 | 7.6 | ≥1× (CI) | — |
 | atmega328pb | open | L1 | 9 | 1026.4 | 7.6 | ≥1× (CI) | — |

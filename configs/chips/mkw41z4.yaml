@@ -210,3 +210,23 @@ peripherals:
     irq: 13
     config:
       path: "../peripherals/mkw41z4/trng0.yaml"
+  # 16-bit SAR ADC0 (MKW41Z4.h ADC0_BASE, ADC0_IRQn 15): software-triggered
+  # single-ended conversions against VREFH. See
+  # crates/core/src/peripherals/kinetis_adc16.rs for what it refuses.
+  - id: "adc0"
+    type: "kinetis_adc16"
+    base_address: 0x4003B000
+    size: "4KB"
+    irq: 15
+    config:
+      cpu_hz: 48000000
+
+# ADC pads of the 48-pin MKW41Z512VHT4 (Zephyr hal_nxp
+# MKW41Z512CAT4-pinctrl.h minus the VHT4 #undef list). Port labels carry
+# the PT prefix: the `pins:` table above uses board labels.
+analog_pins:
+  PTB1: { peripheral: adc0, channel: 1 }    # Arduino A4
+  PTB3: { peripheral: adc0, channel: 2 }    # Arduino A3
+  PTB2: { peripheral: adc0, channel: 3 }    # Arduino A2
+  PTB18: { peripheral: adc0, channel: 4 }   # Arduino A1
+  PTA19: { peripheral: adc0, channel: 5 }

@@ -260,6 +260,9 @@ pub const MODEL_TYPES: &[&str] = &[
     "sam4s_tc",
     // SAM4S 12-bit ADC (`build_sam4s_adc`): fixed IRQ, optional `vref_mv`.
     "sam4s_adc",
+    // Kinetis ADC16 (`build_kinetis_adc16`): IRQ from the yaml, optional
+    // `vref_mv`, required `cpu_hz` (ADACK timing).
+    "kinetis_adc16",
     // EFM32 Series-0 TIMER0..3 (`build_efm32_timer`): IRQ from the yaml.
     "efm32s0_timer",
     // EFM32 Series-1 TIMER0/1 (same builder, Series-1 register layout).
@@ -913,6 +916,33 @@ fn build_sam4s_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphera
         },
     };
     Ok(Box::new(Sam4sAdc::new(vref_mv)))
+}
+
+// Kinetis ADC16: `vref_mv` is the board's VREFH; `cpu_hz` converts the
+// ADACK clock into CPU cycles.
+#[cold]
+#[inline(never)]
+fn build_kinetis_adc16(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    use crate::peripherals::kinetis_adc16::KinetisAdc16;
+    if let Some(key) = p_cfg
+        .config
+        .keys()
+        .find(|k| !matches!(k.as_str(), "vref_mv" | "cpu_hz"))
+    {
+        anyhow::bail!("kinetis_adc16 admits only `vref_mv` and `cpu_hz`, not `{key}`");
+    }
+    let vref_mv = match p_cfg.config.get("vref_mv") {
+        None => 3300,
+        Some(v) => match v.as_u64() {
+            // A sanity range, not a datasheet VREFH limit.
+            Some(mv @ 1000..=3600) => mv as u32,
+            _ => anyhow::bail!("kinetis_adc16 vref_mv must be 1000..=3600"),
+        },
+    };
+    let Some(cpu_hz) = p_cfg.config.get("cpu_hz").and_then(|v| v.as_u64()) else {
+        anyhow::bail!("kinetis_adc16 requires `cpu_hz`");
+    };
+    Ok(Box::new(KinetisAdc16::new(vref_mv, cpu_hz)))
 }
 
 // SAM4S TC block: fixed address and channel-0 IRQ, no config overrides.
@@ -1600,6 +1630,7 @@ pub fn try_build(
         "samd21_rtc" => build_samd21_rtc(p_cfg)?,
         "sam4s_tc" => build_sam4s_tc(p_cfg)?,
         "sam4s_adc" => build_sam4s_adc(p_cfg)?,
+        "kinetis_adc16" => build_kinetis_adc16(p_cfg)?,
         "efm32s0_timer" | "efm32s1_timer" | "efm32s1_wtimer" => {
             build_efm32_timer(canonical_type, p_cfg)?
         }
