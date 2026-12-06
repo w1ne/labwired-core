@@ -5267,6 +5267,12 @@ touch) enumerates and runs the Part-2 sensor manager end to end.</p>
 <td>Die temperature; nRF52-compatible layout</td>
 </tr>
 <tr>
+<td>SAADC</td>
+<td>0x500D_5000</td>
+<td>✅ behavioural</td>
+<td>Shared nRF SAADC model, nRF54L field layout (PORT/PIN PSELP, GAIN 2…2/8, 900 mV reference, byte MAXCNT); AIN0..AIN7 = P1.04..P1.07, P1.11..P1.14 (nrfx). Solved netlist voltages reach it through <code>board.analog.&lt;pad&gt;_volts</code> (<code>cosim_nrf52840_family_analog</code>). External reference, oversampling and DPPI are not modeled</td>
+</tr>
+<tr>
 <td>EGU10 / EGU20</td>
 <td>0x5008_7000 / 0x500C_9000</td>
 <td>✅ behavioural</td>
