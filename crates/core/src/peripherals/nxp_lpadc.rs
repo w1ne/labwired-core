@@ -18,17 +18,21 @@
 //! selects: D = code << 3 (12-bit single-ended result in D[14:3], the
 //! alignment the Zephyr `adc_mcux_lpadc` driver reads back), TSRC, LOOPCNT,
 //! CMDSRC and VALID. A full FIFO drops the result and sets STAT.FOFn. At
-//! the end of the chain TSTAT.TCOMP_FLAG[n] and STAT.TCOMP_INT set.
+//! the end of the chain TSTAT.TCOMP_FLAG[n] and STAT.TCOMP_INT set, but
+//! only for a trigger whose IE.TCOMP_IE[n] is set (`PERI_ADC.h`).
 //!
 //! Inputs: CMDL.ADCH 0..7 with CMDL.ABSEL clear are CH0A..CH7A (inputs
 //! 0..7), with ABSEL set CH0B..CH7B (inputs 8..15). This is the numbering
 //! of NXP's `ADC0_CHn` pad signals, where ADC0_CH8 is CH0B. CMDL.CSCALE
 //! clear scales the input by 30/64 before conversion.
 //!
-//! The code is floor(V * 4096 / VREFP), clamped to 4095. VREFP (CFG.REFSEL
-//! = 0, "Option 1") is the board's `vref_mv` (default 1800, the RT595
-//! VDDA_ADC1V8 rail). Hardware averaging repeats the conversion 2^AVGS
-//! times; a constant input gives the same code.
+//! The code is floor(V * 4096 / VREFP), clamped to 4095, with the 30/64
+//! scale applied inside the same division. CFG.REFSEL options 1 and 2
+//! both read the board's `vref_mv` (default 1800): on the MIMXRT595-EVK
+//! the NXP SDK `lpadc_polling` example uses option 1 and Zephyr's lpadc0
+//! node option 2 (`voltage-ref = <1>`), each with a 0..1.8 V range.
+//! Hardware averaging repeats the conversion 2^AVGS times; a constant
+//! input gives the same code.
 //!
 //! Timing is an ASSUMPTION, not checked against silicon: ADCK is taken to
 //! be the CPU clock (the CLKCTL0 ADC clock select and divider are not
@@ -38,7 +42,7 @@
 //!
 //! Not modelled, refused on write: hardware triggers (TCTRL.HTEN), DMA
 //! (DE), differential mode (CMDL.DIFF), the compare function (CMDH.CMPEN),
-//! CMDH.WAIT_TRIG, PAUSE.PAUSEEN, REFSEL options 2 and 3, and inputs ADCH
+//! CMDH.WAIT_TRIG, PAUSE.PAUSEEN, REFSEL option 3, and inputs ADCH
 //! 8..31 (internal sources whose wiring this slice does not take from a
 //! source). The trigger priority and exception machinery is not modelled:
 //! a software trigger that arrives while another one runs waits until the
@@ -225,12 +229,10 @@ impl NxpLpadc {
         }
     }
     fn code(&self, input: usize, cmdl: u32) -> u32 {
-        let mut mv = u64::from(self.inputs_mv[input]);
-        if cmdl & CMDL_CSCALE == 0 {
-            mv = mv * 30 / 64;
-        }
-        let mv = mv.min(u64::from(self.vref_mv));
-        ((mv << 12) / u64::from(self.vref_mv)).min(4095) as u32
+        // CSCALE clear scales the input by 30/64; round once, at the code.
+        let scale = if cmdl & CMDL_CSCALE != 0 { 64 } else { 30 };
+        let mv = u64::from(self.inputs_mv[input]);
+        (((mv * scale) << 12) / (64 * u64::from(self.vref_mv))).min(4095) as u32
     }
     /// CPU cycles of one conversion of command `cmd` (1-based).
     fn conversion_cycles(&self, cmd: usize) -> u64 {
@@ -251,6 +253,17 @@ impl NxpLpadc {
                 return Self::refuse(&format!("CMD{cmd} loop-with-increment past CH7"));
             }
             cmd = ((cmdh >> 24) & 0xf) as usize;
+        }
+        Ok(())
+    }
+    /// `check_chain` for the running chain and every pending trigger, so a
+    /// CMD or TCTRL store cannot break a chain that SWTRIG already checked.
+    fn check_live(&self) -> SimResult<()> {
+        if let Some(job) = self.job {
+            self.check_chain(job.cmd)?;
+        }
+        for trigger in (0..TRIGGERS).filter(|t| self.pending & (1 << t) != 0) {
+            self.check_chain(((self.tctrl[trigger] >> 24) & 0xf) as usize)?;
         }
         Ok(())
     }
@@ -281,11 +294,17 @@ impl NxpLpadc {
         };
         let cmdl = self.cmdl[job.cmd - 1];
         let cmdh = self.cmdh[job.cmd - 1];
-        // `check_chain` kept ADCH + LOOP within CH0..CH7 for LWI commands.
         let step = if cmdh & CMDH_LWI != 0 { job.pass } else { 0 };
-        let input = self
-            .input(cmdl + step)
-            .expect("check_chain bounds the LWI channel");
+        // `check_live` keeps LWI steps within CH0..CH7; never panic the
+        // host if that invariant breaks, record it and abandon the chain.
+        let input = match self.input(cmdl + step) {
+            Ok(input) => input,
+            Err(e) => {
+                self.refusal.get_or_insert_with(|| e.to_string());
+                self.pending = 0;
+                return;
+            }
+        };
         let word = RESFIFO_VALID
             | ((job.cmd as u32) << 24)
             | ((job.pass & 0xf) << 20)
@@ -307,8 +326,13 @@ impl NxpLpadc {
         }
         match ((cmdh >> 24) & 0xf) as usize {
             0 => {
-                self.tstat |= 1 << (16 + job.trigger);
-                self.stat |= STAT_TCOMP_INT;
+                // TSTAT.TCOMP_FLAGn and STAT.TCOMP_INT report only triggers
+                // whose IE.TCOMP_IEn is set (PERI_ADC.h).
+                let flag = 1 << (16 + job.trigger);
+                if self.ie & flag != 0 {
+                    self.tstat |= flag;
+                    self.stat |= STAT_TCOMP_INT;
+                }
                 self.start_pending();
             }
             next => self.start(job.trigger, next, 0),
@@ -381,8 +405,11 @@ impl NxpLpadc {
                 }
             }
             CFG => {
-                if value & CFG_REFSEL != 0 {
-                    return Self::refuse("reference options 2 and 3 (CFG.REFSEL)");
+                // Options 1 and 2 (REFSEL 0/1) both read `vref_mv`: on the
+                // MIMXRT595-EVK the NXP SDK uses option 1 and Zephyr option 2
+                // (voltage-ref = <1>), each with a 1.8 V full scale.
+                if value & CFG_REFSEL > 1 << 6 {
+                    return Self::refuse("reference option 3 (CFG.REFSEL 2/3)");
                 }
                 self.cfg = value & CFG_STORED;
             }
@@ -407,11 +434,17 @@ impl NxpLpadc {
                 if value & TCTRL_HTEN != 0 {
                     return Self::refuse("hardware triggers (TCTRL.HTEN)");
                 }
-                self.tctrl[((o - TCTRL0) / 4) as usize] = value & TCTRL_STORED;
+                let i = ((o - TCTRL0) / 4) as usize;
+                let old = std::mem::replace(&mut self.tctrl[i], value & TCTRL_STORED);
+                if let Err(e) = self.check_live() {
+                    self.tctrl[i] = old;
+                    return Err(e);
+                }
             }
             o @ (FCTRL0 | 0xe4) => self.fwmark[((o - FCTRL0) / 4) as usize] = (value >> 16) & 0xf,
             o @ CMD1..=0x174 => {
                 let i = ((o - CMD1) / 8) as usize;
+                let old = (self.cmdl[i], self.cmdh[i]);
                 if o & 4 == 0 {
                     if value & CMDL_DIFF != 0 {
                         return Self::refuse("differential mode (CMDL.DIFF)");
@@ -426,6 +459,11 @@ impl NxpLpadc {
                         return Self::refuse("CMDH.WAIT_TRIG");
                     }
                     self.cmdh[i] = value & CMDH_STORED;
+                }
+                if let Err(e) = self.check_live() {
+                    self.cmdl[i] = old.0;
+                    self.cmdh[i] = old.1;
+                    return Err(e);
                 }
             }
             o @ CV0..=0x20c => self.cv[((o - CV0) / 4) as usize] = value,
@@ -591,7 +629,17 @@ mod tests {
         assert_eq!(word & 0xffff, 2048 << 3, "D[14:3] holds the 12-bit code");
         assert_eq!(word >> 24 & 0xf, 1, "CMDSRC");
         assert_eq!(adc.read_u32(STAT).unwrap() & 1, 0, "the pop clears RDY0");
+        assert_eq!(
+            adc.read_u32(TSTAT).unwrap(),
+            0,
+            "no TCOMP_FLAG0 without TCOMP_IE0"
+        );
+        assert_eq!(adc.read_u32(STAT).unwrap() & STAT_TCOMP_INT, 0);
+        adc.write_u32(IE, 1 << 16).unwrap();
+        adc.write_u32(SWTRIG, 1).unwrap();
+        adc.tick_elapsed(17);
         assert_ne!(adc.read_u32(TSTAT).unwrap() & (1 << 16), 0, "TCOMP_FLAG0");
+        assert_ne!(adc.read_u32(STAT).unwrap() & STAT_TCOMP_INT, 0);
     }
 
     #[test]
@@ -601,11 +649,12 @@ mod tests {
         adc.write_u32(SWTRIG, 1).unwrap();
         adc.tick_elapsed(1_000);
         assert_eq!(data(adc.read_u32(RESFIFO0).unwrap()), 4095, "CH0B");
-        // CSCALE clear: 900 mV * 30 / 64 = 421 mV -> floor(421 * 4096 / 1800).
+        // CSCALE clear: 900 mV * 30 / 64 = 421.875 mV is exactly code 960;
+        // truncating to 421 mV first would read 958.
         trigger0_cmd1(&mut adc, 0, 0);
         adc.write_u32(SWTRIG, 1).unwrap();
         adc.tick_elapsed(1_000);
-        assert_eq!(data(adc.read_u32(RESFIFO0).unwrap()), 421 * 4096 / 1800);
+        assert_eq!(data(adc.read_u32(RESFIFO0).unwrap()), 960);
     }
 
     #[test]
@@ -686,7 +735,8 @@ mod tests {
             (CMDH1, CMDH_WAIT_TRIG),
             (TCTRL0, TCTRL_HTEN),
             (DE, 1),
-            (CFG, 1 << 6),
+            (CFG, 2 << 6),
+            (CFG, 3 << 6),
             (PAUSE, PAUSE_PAUSEEN),
             (0x400, 0),
         ] {
@@ -700,6 +750,19 @@ mod tests {
             adc.write_u32(SWTRIG, 1).is_err(),
             "CH6 + 2 loops passes CH7"
         );
+        assert!(adc.write_u32(CFG, (1 << 28) | (1 << 6)).is_ok(), "REFSEL 1");
+        // A chain that SWTRIG accepted cannot be broken while it runs or
+        // waits: the store is refused and the command keeps its value.
+        trigger0_cmd1(&mut adc, CMDL_CSCALE | 6, 0xf << 16);
+        adc.write_u32(SWTRIG, 1).unwrap();
+        assert!(adc.write_u32(CMDH1, CMDH_LWI | (2 << 16)).is_err());
+        assert_eq!(adc.read_u32(CMDH1).unwrap(), 0xf << 16);
+        adc.write_u32(CMDL2, CMDL_CSCALE | 7).unwrap();
+        adc.write_u32(CMDH2, CMDH_LWI | (1 << 16)).unwrap();
+        adc.write_u32(TCTRL0 + 4, 1 << 24).unwrap();
+        adc.write_u32(SWTRIG, 2).unwrap();
+        assert!(adc.write_u32(TCTRL0 + 4, 2 << 24).is_err(), "pending");
+        adc.tick_elapsed(100_000);
         assert!(adc.write(CTRL, 1).is_err(), "byte store");
         assert!(!adc.set_adc_channel_input(16, 1000));
         assert_eq!(adc.adc_channel_count(), Some(16));
