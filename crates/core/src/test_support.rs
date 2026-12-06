@@ -220,11 +220,10 @@ fn is_coverage_option(value: &str) -> bool {
 /// The fused half, e.g. `-Cinstrument-coverage`, `-C=instrument-coverage=all`
 /// or `-Zcoverage-options=…`.
 fn is_coverage_flag(flag: &str) -> bool {
-    ["-C", "-Z"].iter().any(|prefix| {
-        flag.strip_prefix(prefix)
-            .map(|rest| is_coverage_option(rest))
-            .unwrap_or(false)
-    })
+    ["-C", "-Z"]
+        .iter()
+        .filter_map(|prefix| flag.strip_prefix(prefix))
+        .any(is_coverage_option)
 }
 
 #[cfg(test)]
