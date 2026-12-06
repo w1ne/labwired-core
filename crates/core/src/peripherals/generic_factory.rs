@@ -634,6 +634,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "rt5xx_clkctl0",
     "rt5xx_clkctl1",
     "rt5xx_iopctl",
+    // NXP LPADC (`build_nxp_lpadc`): IRQ from the yaml, optional `vref_mv`.
+    "nxp_lpadc",
     "rt5xx_ostimer",
     // NXP Kinetis RNGA (K64F `RNG`), not the STM32 `rng` layout.
     "kinetis_rnga",
@@ -1065,6 +1067,26 @@ fn build_npcx_itim(ty: &str, p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn
         ty == "npcx_itim64",
         hz("apb2_hz")?,
         hz("lfclk_hz")?.unwrap_or(DEFAULT_LFCLK_HZ),
+    )))
+}
+
+// NXP LPADC: `vref_mv` is the board's VREFP (CFG.REFSEL option 1).
+#[cold]
+#[inline(never)]
+fn build_nxp_lpadc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    if p_cfg.config.keys().any(|k| k != "vref_mv") {
+        anyhow::bail!("nxp_lpadc admits only the `vref_mv` config key");
+    }
+    let vref_mv = match p_cfg.config.get("vref_mv") {
+        None => 1800,
+        Some(v) => match v.as_u64() {
+            // A sanity range, not a datasheet VREFP limit.
+            Some(mv @ 1000..=3600) => mv as u32,
+            _ => anyhow::bail!("nxp_lpadc vref_mv must be 1000..=3600"),
+        },
+    };
+    Ok(Box::new(crate::peripherals::nxp_lpadc::NxpLpadc::new(
+        vref_mv,
     )))
 }
 
@@ -3650,6 +3672,7 @@ pub fn try_build(
         "rt5xx_clkctl0" => Box::new(crate::peripherals::lpc::rt5xx_ctl::Rt5xxCtl::clkctl0()),
         "rt5xx_clkctl1" => Box::new(crate::peripherals::lpc::rt5xx_ctl::Rt5xxCtl::clkctl1()),
         "rt5xx_iopctl" => Box::new(crate::peripherals::lpc::rt5xx_ctl::Rt5xxCtl::plain()),
+        "nxp_lpadc" => build_nxp_lpadc(p_cfg)?,
         "rt5xx_ostimer" => {
             use crate::peripherals::lpc::ostimer::{
                 Rt5xxOsTimer, DEFAULT_CLOCK_HZ, DEFAULT_TICK_HZ,
