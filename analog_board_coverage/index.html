@@ -7248,8 +7248,13 @@ the manifest keeps the same <code>ui.ntc.temperature_c</code> input and
 </span></code></pre></div>
 <p><code>crates/cli/tests/analog_vs_ngspice_differential.rs</code> compares the two runs and
 requires the NTC output to change with temperature. It is a solver-parity check
-for this shape, not evidence that every board listing above has been re-run on
-ngspice.</p>
+for this shape.</p>
+<p><code>crates/cli/tests/analog_decks_vs_ngspice.rs</code> finds every <code>adapter: analog</code>
+model in <code>examples/*/analog-*.yaml</code>, solves each distinct netlist's operating
+point in-core and with ngspice at its defaults and across its routed input
+(voltage source or Beta NTC temperature), and requires every probe to agree
+within 10 uV. It compares the circuits the covered boards publish to firmware,
+not a firmware run of each board on ngspice.</p>
 
 
 
