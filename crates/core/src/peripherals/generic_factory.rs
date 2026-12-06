@@ -265,7 +265,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "kinetis_adc16",
     // EFM32 Series-0 TIMER0..3 (`build_efm32_timer`): IRQ from the yaml.
     "efm32s0_timer",
-    // EFM32 Series-0 ADC0 (`build_efm32s0_adc`): fixed IRQ, optional `vdd_mv`.
+    // EFM32 Series-0 ADC0 (`build_efm32s0_adc`): per-family IRQ, optional
+    // `family` and `vdd_mv`.
     "efm32s0_adc",
     // EFM32/EFR32 Series-1 ADC0 (`build_efm32s1_adc`): per-family IRQ,
     // required `family`, optional `vdd_mv`.
@@ -958,12 +959,22 @@ fn build_kinetis_adc16(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Perip
 #[cold]
 #[inline(never)]
 fn build_efm32s0_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
-    use crate::peripherals::efm32::adc::{Efm32s0Adc, EFM32S0_ADC0_IRQ};
-    if p_cfg.irq != Some(EFM32S0_ADC0_IRQ) {
-        anyhow::bail!("efm32s0_adc requires IRQ {EFM32S0_ADC0_IRQ} (ADC0_IRQn)");
+    use crate::peripherals::efm32::adc::{Efm32s0Adc, Efm32s0AdcFamily};
+    if p_cfg.config.keys().any(|k| k != "vdd_mv" && k != "family") {
+        anyhow::bail!("efm32s0_adc admits only the `family` and `vdd_mv` config keys");
     }
-    if p_cfg.config.keys().any(|k| k != "vdd_mv") {
-        anyhow::bail!("efm32s0_adc admits only the `vdd_mv` config key");
+    let family = match p_cfg.config.get("family") {
+        None => Efm32s0AdcFamily::GG,
+        Some(v) => v
+            .as_str()
+            .and_then(Efm32s0AdcFamily::from_name)
+            .ok_or_else(|| anyhow::anyhow!("efm32s0_adc family must be gg, g, zg or hg"))?,
+    };
+    if p_cfg.irq != Some(family.irq) {
+        anyhow::bail!(
+            "efm32s0_adc requires IRQ {} (ADC0_IRQn) for this family",
+            family.irq
+        );
     }
     let vdd_mv = match p_cfg.config.get("vdd_mv") {
         None => 3300,
@@ -973,7 +984,7 @@ fn build_efm32s0_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphe
             _ => anyhow::bail!("efm32s0_adc vdd_mv must be 1980..=3800"),
         },
     };
-    Ok(Box::new(Efm32s0Adc::new(vdd_mv)))
+    Ok(Box::new(Efm32s0Adc::new(family, vdd_mv)))
 }
 
 // EFM32/EFR32 Series-1 ADC0: `family` (xg1 or xg12) fixes ADC0_IRQn;
