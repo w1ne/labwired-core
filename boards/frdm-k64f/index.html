@@ -4966,7 +4966,9 @@ PLL0 reports lock immediately and its output frequency is not derived. The
 SYSMPU, PMC and OSC are register files: no MPU protection, LVD or
 oscillator is modelled. The Ethernet MAC + KSZ8081 PHY and FTFE are declared
 stubs. The RNGA refills instantly from a deterministic generator (not
-entropy) and does not raise its error interrupt. eDMA, PIT/FTM, I²C/SPI, ADC/DAC, USB, CAN and SDHC are <strong>not
+entropy) and does not raise its error interrupt. ADC0/ADC1 (<code>kinetis_adc16</code>)
+convert solved analog nets on the <code>analog_pins:</code> pads in software-trigger
+single-ended mode. eDMA, PIT/FTM, I²C/SPI, DAC, USB, CAN and SDHC are <strong>not
 mapped</strong>: firmware that touches them faults with a memory violation. There
 is no silicon capture: <strong>SIM-DERIVED</strong>.</p>
 </div>
@@ -5109,7 +5111,12 @@ is no silicon capture: <strong>SIM-DERIVED</strong>.</p>
 <td>modelled (<code>kinetis_rnga</code>) — GO/HA sticky, OREG_LVL, LRS/ORU/ERRI, CLRI; instant refill, deterministic samples, no error IRQ</td>
 </tr>
 <tr>
-<td>FTFE / eDMA / PIT / FTM / I²C / SPI / ADC / DAC / USB / CAN / SDHC</td>
+<td>ADC0 / ADC1</td>
+<td><code>0x4003_B000</code> / <code>0x400B_B000</code></td>
+<td>modelled (<code>kinetis_adc16</code>) — software-triggered single-ended conversions, MUXSEL a/b pads, averaging, calibration handshake; hardware triggers, DMA, compare, differential and continuous mode, the die-temperature sensor (ADCH 26) and the bandgap (ADCH 27) refused, so the Zephyr <code>temp1</code> sensor halts on its first fetch; conversion timing is assumed, not silicon-checked (<code>tests/analog/cosim_kinetis_boards_analog.rs</code>)</td>
+</tr>
+<tr>
+<td>FTFE / eDMA / PIT / FTM / I²C / SPI / DAC / USB / CAN / SDHC</td>
 <td>see descriptor</td>
 <td>not modelled</td>
 </tr>

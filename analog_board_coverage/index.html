@@ -4956,8 +4956,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
 <li>Profiles in <code>configs/systems/</code>: <strong>446</strong></li>
-<li>Covered end to end: <strong>251</strong></li>
-<li>Not covered: <strong>195</strong></li>
+<li>Covered end to end: <strong>255</strong></li>
+<li>Not covered: <strong>191</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -5028,21 +5028,6 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>esp32p4x-c5-function-ev-board</code></td>
 <td><code>esp32p4</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>frdm-k64f</code></td>
-<td><code>mk64f12</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>frdm-kw41z-lcd</code></td>
-<td><code>mkw41z4</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>frdm-kw41z</code></td>
-<td><code>mkw41z4</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -5588,11 +5573,6 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>nxp-frdm-imx8mplus</code></td>
 <td><code>nxp-frdm-imx8mplus</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>nxp-k6xf</code></td>
-<td><code>nxp-k6xf</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -6318,6 +6298,21 @@ the generic decks can reach without new routing.</p>
 <td><code>crates/core/tests/analog/cosim_stm32f4_family_analog.rs</code></td>
 </tr>
 <tr>
+<td><code>frdm-k64f</code></td>
+<td><code>mk64f12</code></td>
+<td><code>crates/core/tests/analog/cosim_kinetis_boards_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>frdm-kw41z-lcd</code></td>
+<td><code>mkw41z4</code></td>
+<td><code>crates/core/tests/analog/cosim_kinetis_boards_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>frdm-kw41z</code></td>
+<td><code>mkw41z4</code></td>
+<td><code>crates/core/tests/analog/cosim_kinetis_boards_analog.rs</code></td>
+</tr>
+<tr>
 <td><code>iolink-multiport-demo</code></td>
 <td><code>stm32l476</code></td>
 <td><code>crates/core/tests/analog/cosim_stm32l476_analog.rs</code></td>
@@ -6641,6 +6636,11 @@ the generic decks can reach without new routing.</p>
 <td><code>nucleo_f767zi</code></td>
 <td><code>nucleo_f767zi</code></td>
 <td><code>crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>nxp-k6xf</code></td>
+<td><code>nxp-k6xf</code></td>
+<td><code>crates/core/tests/analog/cosim_kinetis_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>sam4s</code></td>
