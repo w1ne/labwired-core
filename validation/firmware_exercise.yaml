@@ -1202,13 +1202,14 @@ chips:
 
   - id: imxrt1064
     arch: cortex-m7
-    headline: "No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware that runs: the committed Teensy 4.1 smoke ELF, PR-gated as firmware_survival::test_imxrt1064_teensy41_smoke_survival (case firmware_survival.rs:1359-1372) and rebuilt by the nightly coverage-matrix cell examples/teensy-41/uart-smoke.yaml (core-coverage-matrix-smoke.yml:96-102); it un-gates CCM CCGR0/CCGR3, configures GPIO2_IO03 and prints OK over LPUART6 from a soft-float image linked in DTCM because FlexSPI/XIP is not modelled — the chip yaml deliberately claims neither 4 MiB SiP flash nor FlexSPI (configs/chips/imxrt1064.yaml:7-9). board_config_gates.rs builds the same descriptor. Beyond the rubric there are exactly two blocks, both below; the CCM is the clock class and is firmware-driven."
+    headline: "No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware that runs: the committed Teensy 4.1 smoke ELF, PR-gated as firmware_survival::test_imxrt1064_teensy41_smoke_survival (case firmware_survival.rs:1359-1372) and rebuilt by the nightly coverage-matrix cell examples/teensy-41/uart-smoke.yaml (core-coverage-matrix-smoke.yml:96-102); it un-gates CCM CCGR0/CCGR3, configures GPIO2_IO03 and prints OK over LPUART6 from a soft-float image linked in DTCM because FlexSPI/XIP is not modelled — the chip yaml deliberately claims neither 4 MiB SiP flash nor FlexSPI (configs/chips/imxrt1064.yaml:7-9). board_config_gates.rs builds the same descriptor. Beyond the rubric there are two shim blocks and the two ADC converters, all below; the CCM is the clock class and is firmware-driven."
     functional: []
-    advanced_unit_only: []
+    advanced_unit_only:
+      - "ADC1/ADC2 (imxrt_adc, configs/chips/imxrt1064.yaml:69-82; crates/core/tests/analog/cosim_teensy41_analog.rs writes the Teensyduino analog_init()/analogRead() register sequence and reads solved NTC, diode and divider voltages from R0 on A0, A16 and A12; no firmware drives the converters, and the model checks neither CCM CCGR1 nor the IOMUXC pad mux)"
     advanced_dead: []
     shim:
       - {p: iomuxc, ev: "configs/chips/imxrt1064.yaml:37-41 (type imx_iomuxc; crates/core/src/peripherals/imx_iomuxc.rs:7-11)", note: "CLOSABLE: sticky register stub — every SW_MUX_CTL/SW_PAD_CTL/SELECT_INPUT word is stored and read back (2 unit tests pin only that read-back), but no alternate-function routing follows; the smoke never opens the window and a DTCM-linked image cannot reveal a pin-mux mistake."}
-      - {p: flexspi, ev: "configs/chips/imxrt1064.yaml:59-62 (type stub; no schema)", note: "CLOSABLE: zero window at 0x402A8000 — the FlexSPI controller and XIP are not modelled and the descriptor claims no 4 MiB SiP flash; firmware is linked into DTCM because XIP cannot boot here, and nothing opens the window."}
+      - {p: flexspi, ev: "configs/chips/imxrt1064.yaml:64-68 (type stub; no schema)", note: "CLOSABLE: zero window at 0x402A8000 — the FlexSPI controller and XIP are not modelled and the descriptor claims no 4 MiB SiP flash; firmware is linked into DTCM because XIP cannot boot here, and nothing opens the window."}
 
   - id: mimxrt1062-teensy41
     arch: cortex-m7

@@ -21,11 +21,24 @@ LED pin through IOMUXC, writes `OK\n` on LPUART6, and toggles GPIO2_IO03
 (pin 13 / LED_BUILTIN) through the DR_TOGGLE register. CCM and IOMUXC are
 behavioural models, not stubs.
 
+ADC1 and ADC2 (`imxrt_adc`) convert solved analog nets on the 18 analog header
+pins A0..A17. The test
+`teensy41_ntc_diode_divider_reach_adc1_and_adc2_end_to_end`
+(`crates/core/tests/analog/cosim_teensy41_analog.rs`) drives a Beta NTC divider
+on A0 (GPIO_AD_B1_02, ADC1 IN7), a diode load line on A16 (GPIO_AD_B1_04, ADC1
+IN9) and a resistor divider on A12 (GPIO_AD_B1_14, ADC2 IN3), and reads each
+solved voltage back from `R0`. No firmware runs in that test: it writes the
+registers that Teensyduino `analog_init()` and `analogRead()` write (CFG,
+GS.CALF, GC.CAL, HC0).
+
 ## What is not proven
 
 No silicon diff and no executing-fidelity differential; FlexSPI is a stub
 window and the XIP path is skipped (images run from DTCM). GPT/PIT/DMA and
-the USB blocks are unmodelled.
+the USB blocks are unmodelled. The ADC does not check the CCM clock gate
+(CCGR1) or the IOMUXC pad mux, and has no hardware trigger, compare or DMA
+mode, so firmware that omits the gate or the mux converts here and fails on
+hardware.
 
 ## How to run
 
