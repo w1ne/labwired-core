@@ -8,6 +8,7 @@ errors log a notice and exit 0.
 from __future__ import annotations
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -99,6 +100,10 @@ def main() -> int:
         "cli_version": os.environ.get("CLI_VERSION", "").strip() or None,
         "gallery": True,
     }
+    report_id = os.environ.get("REPORT_ID", "").strip()
+    if report_id:
+        # Hashed so long input paths never exceed the API's length cap.
+        payload["report_id"] = hashlib.sha256(report_id.encode("utf-8")).hexdigest()
 
     bundle = _build_tar_gz(out_dir)
     if bundle and len(bundle) <= MAX_BUNDLE_BYTES:
