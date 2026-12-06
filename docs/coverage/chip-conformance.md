@@ -42,7 +42,7 @@ This page covers the public models. For every chip we model — public and priva
 | atsamd21j16a | **L0** | ✓ | 15 | — | — | — |
 | atsamd21j17a | **L0** | ✓ | 15 | — | — | — |
 | atsamd21j18a | **L0** | ✓ | 15 | — | — | — |
-| nrf54lm20a | **L1** | ✓ | 31 | — | — | nrf54lm20a_peripheral_estate::the_estate_answers_at_its_own_addresses |
+| nrf54lm20a | **L1** | ✓ | 32 | — | — | nrf54lm20a_peripheral_estate::the_estate_answers_at_its_own_addresses |
 | esp32 | **L1** | ✓ | 32 | — | — | firmware_survival::test_esp32_tier1_survival |
 | esp32s3 | **L1** | ✓ | 15 | — | — | firmware_survival::test_esp32s3_tier1_survival |
 | esp32s3-zero | **L1** | ✓ | 17 | — | — | firmware_survival::test_esp32s3_zero_tier1_survival |
@@ -154,8 +154,8 @@ This page covers the public models. For every chip we model — public and priva
 | esp32h2 | **L0** | ✓ | 4 | — | — | — |
 | esp32c5 | **L0** | ✓ | 5 | — | — | — |
 | esp32c61 | **L0** | ✓ | 6 | — | — | — |
-| nrf54l05 | **L0** | ✓ | 6 | — | — | — |
-| nrf54l10 | **L0** | ✓ | 6 | — | — | — |
+| nrf54l05 | **L0** | ✓ | 7 | — | — | — |
+| nrf54l10 | **L0** | ✓ | 7 | — | — | — |
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2-arduino | **L1** | ✓ | 32 | — | — | esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0 |
