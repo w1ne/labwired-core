@@ -341,15 +341,16 @@ fn ngspice_deck(
     let mut out = format!("* labwired analog model {id}\n");
     let mut lines = deck.lines().peekable();
     while let Some(line) = lines.next() {
-        let name = line.split_whitespace().next().unwrap_or("");
+        // In-core cuts a `;`/`$` comment anywhere, then reads the head token;
+        // ngspice needs a space before the comment.
+        let code = line[..line.find([';', '$']).unwrap_or(line.len())].trim_end();
+        let name = code.split_whitespace().next().unwrap_or("");
         if IGNORED_DIRECTIVES
             .iter()
             .any(|directive| name.eq_ignore_ascii_case(directive))
         {
             continue;
         }
-        // In-core cuts a `;`/`$` comment anywhere; ngspice needs a space first.
-        let code = line[..line.find([';', '$']).unwrap_or(line.len())].trim_end();
         if !name.starts_with(['*', '.'])
             && code
                 .split_whitespace()
@@ -545,6 +546,7 @@ mod tests {
                 "no target",
             ),
             ("R2 b 0 -1k", "{ load: R2 }", "", "positive finite"),
+            ("R2 b 0 1e-320", "{ load: R2 }", "", "finite conductance"),
         ] {
             let error = translate_analog_model(
                 &model(&format!("id: m\nadapter: analog\nstep_ns: 1000\ninputs: {{ other: bench.x }}\noutputs: {{ v: x.v }}\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k\\n{netlist}\\n\"\n  probes: {{ v: \"v(a)\" }}\n  sources: {sources}\n{extra}")),
@@ -560,7 +562,7 @@ mod tests {
     #[test]
     fn what_in_core_ignores_is_dropped() {
         let translation = translate_analog_model(
-            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { other: bench.x }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k$ground return\\n.options reltol=1e-6\\n.tran 1u 1m\\n.save v(a)\\n.end\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { drive: V1 }\n"),
+            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { other: bench.x }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k$ground return\\n.options reltol=1e-6\\n.tran 1u 1m\\n.save;v(a)\\n.tran$x\\n.end;done\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { drive: V1 }\n"),
             Path::new("."),
         )
         .expect("translates");
@@ -578,5 +580,6 @@ mod tests {
             "{deck}"
         );
         assert_eq!(deck.matches(".end").count(), 1, "{deck}");
+        assert_eq!(deck.matches(".tran").count(), 1, "{deck}");
     }
 }
