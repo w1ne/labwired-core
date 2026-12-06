@@ -22,9 +22,18 @@ RX target is an RXv1 RX62N; Renode has no RX).
 | WAIT idle fast-forward (pending-but-masked requests do not block it) | firmware | hello idles 63.96 M of 64 M cycles |
 | Instruction support for the four images | audited | `unsupported_instruction_audit.sh`: hello to its end (11,570), sync, kernel/common and uart_basic_api 2,000,000 each, 0 unsupported; an `FF FF FF` patched into `main` reports 1 |
 | Negative controls | checked | SUB carry inverted: nothing boots (both scripts FAIL). CMT compare-match never requesting: hello still passes, sync stops after the first greeting, kernel/common hangs in `boot_delay`. SCI6 requests left as RA ELC events (no RX ICU route): `test_uart_fifo_fill` fails its timeout |
+| S12AD (`ra_adc12`, unchanged; offsets checked with `offsetof` against hal_renesas `iodefine.h`): ADST single scan, `ADANSA0/1`, `ADDRn` = mV * 4095 / VREFH0, AN pad map P40-P47 / PE0-PE7 / PD0-PD4 (R01UH1045 Table 1.5) | co-sim + firmware | `analog` `cosim_ek_rx261_analog::`: solved NTC divider at -10/25/50/80 °C and diode load line against independent references, AN016 (PE0) in `ADDR16`, PD5 (AN029) refused; `firmware/ek-rx261-adc-ntc-diode.elf` prints `N=000 D=000` unrouted and the solved codes at 25 °C and 80 °C in a `Session`. Negative control: P40 mapped to channel 2 fails the sweep |
 | Determinism | checked | fixtures rebuild byte-identically (`build.sh`, sha256 in its output) |
 
 ## Not claimed
+
+- **S12AD**: the S12ADI0 scan-end interrupt (vector 102; the RX ICU links no
+  ELC events, so firmware polls `ADST`), group scan, hardware triggers, the
+  temperature sensor and internal reference channels, self-diagnosis,
+  `ADCCR` timing (a nominal 1 us per channel; the manual gives 0.7 us at
+  ADCLK 64 MHz), MSTPA17 module stop (the block converts while stopped),
+  AN029-AN031 (`ra_adc12` holds ADDR0-ADDR28). VREFH0 = 3.3 V follows
+  Zephyr `rx261-common.dtsi` `vref-mv`; not checked against the schematic.
 
 - **Privilege**: user mode (`PSW.PM` = 1) runs supervisor-only instructions
   without the privileged-instruction exception. Zephyr runs every thread in

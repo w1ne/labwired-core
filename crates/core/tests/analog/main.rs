@@ -54,6 +54,7 @@ mod cosim_cc2538_boards_analog;
 mod cosim_ch32v003_analog;
 mod cosim_efm32s0_boards_analog;
 mod cosim_ek_ra_adc_pad_analog;
+mod cosim_ek_rx261_analog;
 mod cosim_esp32_analog_diode;
 mod cosim_esp32_classic_boards_analog;
 mod cosim_esp32c2_h2_boards_analog;
