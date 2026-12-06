@@ -56,7 +56,8 @@
 //! register file with 2 triggers (`FSL_FEATURE_LPADC_TCTRL_COUNT`), no
 //! CSCALE (the input is not scaled), CMDL.CTYPE in place of ABSEL/DIFF
 //! (CTYPE 1 = B side, the old ABSEL bit; CTYPE 2/3 are refused like DIFF),
-//! CMDL.MODE (bit 7) for a 16-bit result in D[15:0], TCTRL.FIFO_SEL_B, and
+//! CMDL.MODE (bit 7) for a 16-bit result in D[15:0], TCTRL.FIFO_SEL_B (the
+//! FIFO of a B-side command), and
 //! the calibration registers that the SDK and Zephyr init poll (RT700
 //! `PERI_ADC.h`, `MIMXRT798S_cm33_core0_features.h`). Calibration is an
 //! ASSUMPTION of an ideal converter that calibrates at once: CTRL.CALOFS
@@ -130,8 +131,8 @@ const CTRL_CALOFS: u32 = 1 << 4;
 const CTRL_CAL_STORED: u32 = (1 << 5) | (0xf << 16);
 const STAT_CAL_RDY: u32 = 1 << 10;
 const GCC_RDY: u32 = 1 << 24;
-/// GCR: RDY, GCALR[15:0].
-const GCR_STORED: u32 = GCC_RDY | 0xffff;
+/// GCR: RDY, GCALR[16:0] (Q1.16, unity 0x10000).
+const GCR_STORED: u32 = GCC_RDY | 0x1_ffff;
 const TCTRL_FIFO_SEL_B: u32 = 1 << 2;
 const OFSTRIM16: u64 = 0x40;
 const OFSTRIM12: u64 = 0x44;
@@ -155,8 +156,11 @@ pub enum LpadcVariant {
 const CMDH_CMPEN: u32 = 0x3;
 const CMDH_WAIT_TRIG: u32 = 1 << 2;
 const CMDH_LWI: u32 = 1 << 7;
-/// LWI, STS, AVGS, LOOP, NEXT.
+/// LWI, STS, AVGS[14:12], LOOP, NEXT.
 const CMDH_STORED: u32 = 0x0f0f_7780;
+/// RT700: AVGS is AVGS[15:12], up to 1024 averages
+/// (`FSL_FEATURE_LPADC_CONVERSIONS_AVERAGED_BITFIELD_WIDTH` 4).
+const CMDH_STORED_RT700: u32 = 0x0f0f_f780;
 
 const RESFIFO_VALID: u32 = 1 << 31;
 
@@ -264,8 +268,15 @@ impl NxpLpadc {
         fresh.ctrl = ctrl;
         *self = fresh;
     }
-    fn fifo_select(&self, trigger: usize) -> usize {
-        usize::from(self.tctrl[trigger] & TCTRL_FIFO_SEL_A != 0)
+    /// The result FIFO of a conversion: TCTRL.FIFO_SEL_A, or on the RT700
+    /// FIFO_SEL_B for a B-side (CTYPE 1) command.
+    fn fifo_select(&self, trigger: usize, cmdl: u32) -> usize {
+        let sel = if self.rt700() && cmdl & CMDL_ABSEL != 0 {
+            TCTRL_FIFO_SEL_B
+        } else {
+            TCTRL_FIFO_SEL_A
+        };
+        usize::from(self.tctrl[trigger] & sel != 0)
     }
     /// STAT.RDYn: the FIFO holds more words than FCTRLn.FWMARK.
     fn ready(&self, n: usize) -> bool {
@@ -332,7 +343,7 @@ impl NxpLpadc {
     fn conversion_cycles(&self, cmd: usize) -> u64 {
         let cmdh = self.cmdh[cmd - 1];
         let sample_half = STS_HALF_ADCK[((cmdh >> 8) & 7) as usize];
-        let averages = 1u64 << ((cmdh >> 12) & 7);
+        let averages = 1u64 << ((cmdh >> 12) & 0xf);
         averages * (sample_half + 2 * COMPARE_ADCK).div_ceil(2)
     }
     /// Refuse a chain from command `cmd` (1-based, 0 = none) whose LWI loop
@@ -404,7 +415,7 @@ impl NxpLpadc {
             | ((job.pass & 0xf) << 20)
             | ((job.trigger as u32) << 16)
             | self.data(input, cmdl);
-        let n = self.fifo_select(job.trigger);
+        let n = self.fifo_select(job.trigger, cmdl);
         {
             let mut fifo = self.fifo.borrow_mut();
             if fifo[n].len() < FIFO_DEPTH {
@@ -598,7 +609,12 @@ impl NxpLpadc {
                     if value & CMDH_WAIT_TRIG != 0 {
                         return Self::refuse("CMDH.WAIT_TRIG");
                     }
-                    self.cmdh[i] = value & CMDH_STORED;
+                    self.cmdh[i] = value
+                        & if self.rt700() {
+                            CMDH_STORED_RT700
+                        } else {
+                            CMDH_STORED
+                        };
                 }
                 if let Err(e) = self.check_live() {
                     self.cmdl[i] = old.0;
@@ -967,8 +983,23 @@ mod tests {
             "CTYPE 1 is CH0B; full scale clamps"
         );
         assert_eq!(adc.read_u32(CMDL1).unwrap(), CMDL_MODE | CMDL_ABSEL);
-        adc.write_u32(TCTRL0, TCTRL_FIFO_SEL_B | (1 << 24)).unwrap();
-        assert_eq!(adc.read_u32(TCTRL0).unwrap(), TCTRL_FIFO_SEL_B | (1 << 24));
+        // Trigger 1 exists. FIFO_SEL_B routes only the B side: CH0B lands
+        // in FIFO 1, CH0A in FIFO 0.
+        adc.write_u32(TCTRL0 + 4, TCTRL_FIFO_SEL_B | (1 << 24))
+            .unwrap();
+        assert_eq!(
+            adc.read_u32(TCTRL0 + 4).unwrap(),
+            TCTRL_FIFO_SEL_B | (1 << 24)
+        );
+        for (cmdl, fifo, data) in [(CMDL_MODE | CMDL_ABSEL, 1, 0xffff), (CMDL_MODE, 0, 32768)] {
+            adc.write_u32(CMDL1, cmdl).unwrap();
+            adc.write_u32(SWTRIG, 2).unwrap();
+            adc.tick_elapsed(1_000);
+            let word = adc.read_u32(RESFIFO0 + 4 * fifo).unwrap();
+            assert_ne!(word & RESFIFO_VALID, 0, "FIFO {fifo}: {word:#x}");
+            assert_eq!(word & 0xffff, data, "FIFO {fifo}");
+            assert_eq!((word >> 16) & 0xf, 1, "TSRC 1");
+        }
         for (offset, value) in [(CMDL1, CMDL_DIFF), (CMDL1, CMDL_ALTBEN), (CFG2, CFG2_JLEFT)] {
             assert!(
                 adc.write_u32(offset, value).is_err(),
@@ -977,14 +1008,39 @@ mod tests {
         }
     }
 
+    /// CMDH.AVGS is 4 bits on the RT700 (1024 averages) and 3 bits on the
+    /// RT500, where AVGS 8 reads back 0.
+    #[test]
+    fn avgs_width_follows_the_variant() {
+        let avgs10 = 10 << 12;
+        let mut rt7 = rt700();
+        rt7.write_u32(CMDH1, avgs10).unwrap();
+        assert_eq!(rt7.read_u32(CMDH1).unwrap(), avgs10);
+        let one = {
+            rt7.write_u32(CMDH1, 0).unwrap();
+            rt7.conversion_cycles(1)
+        };
+        rt7.write_u32(CMDH1, avgs10).unwrap();
+        assert_eq!(rt7.conversion_cycles(1), 1024 * one);
+        let mut rt500 = adc();
+        rt500.write_u32(CMDH1, 8 << 12).unwrap();
+        assert_eq!(rt500.read_u32(CMDH1).unwrap(), 0);
+        assert_eq!(rt500.conversion_cycles(1), one);
+    }
+
     /// The SDK `LPADC_DoOffsetCalibration` and `LPADC_PrepareAutoCalibration`
     /// + `LPADC_FinishAutoCalibration` (CALOFSMODE path) handshake.
     #[test]
     fn rt700_calibration_handshake_completes() {
+        let ctrl = CTRL_ADCEN | CTRL_DOZEN | (1 << 5) | (7 << 16);
+        // Zephyr: gain calibration alone (no OFSTRIM, so no CALOFS).
+        let mut adc = rt700();
+        adc.write_u32(CTRL, ctrl | CTRL_CAL_REQ).unwrap();
+        assert_ne!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0, "CAL_REQ");
+        // SDK: offset calibration first.
         let mut adc = rt700();
         assert_eq!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0);
         assert_eq!(adc.read_u32(GCC0).unwrap(), 0, "GCC0 not ready");
-        let ctrl = CTRL_ADCEN | CTRL_DOZEN | (7 << 16);
         adc.write_u32(CTRL, ctrl | CTRL_CALOFS).unwrap();
         assert_ne!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0, "offset");
         adc.write_u32(CTRL, ctrl | CTRL_CAL_REQ).unwrap();
@@ -993,13 +1049,18 @@ mod tests {
             assert_eq!(adc.read_u32(gcc).unwrap(), GCC_RDY, "{gcc:#x}");
         }
         adc.write_u32(GCR0, GCC_RDY).unwrap();
-        adc.write_u32(GCR0 + 4, GCC_RDY | 0x1234).unwrap();
-        assert_eq!(adc.read_u32(GCR0 + 4).unwrap(), GCC_RDY | 0x1234);
+        adc.write_u32(GCR0 + 4, GCC_RDY | 0x1_0000).unwrap();
+        assert_eq!(adc.read_u32(GCR0 + 4).unwrap(), GCC_RDY | 0x1_0000, "unity");
         assert_ne!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0);
         adc.write_u32(OFSTRIM12, 10).unwrap();
         adc.write_u32(CAL_GAR0 + 4 * 32, 5).unwrap();
+        adc.write_u32(CAL_GBR0 + 4 * 32, 6).unwrap();
+        adc.write_u32(CAL_GBR0, 7).unwrap();
         assert_eq!(adc.read_u32(OFSTRIM12).unwrap(), 10);
         assert_eq!(adc.read_u32(CAL_GAR0 + 4 * 32).unwrap(), 5);
+        assert_eq!(adc.read_u32(CAL_GBR0 + 4 * 32).unwrap(), 6);
+        assert_eq!(adc.read_u32(CAL_GBR0).unwrap(), 7);
+        assert_eq!(adc.read_u32(CAL_GAR0).unwrap(), 0);
         adc.write_u32(CTRL, CTRL_RST).unwrap();
         assert_eq!(adc.read_u32(STAT).unwrap() & STAT_CAL_RDY, 0, "RST");
         assert_eq!(adc.read_u32(GCC0).unwrap(), 0, "RST");
