@@ -4956,8 +4956,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
 <li>Profiles in <code>configs/systems/</code>: <strong>446</strong></li>
-<li>Covered end to end: <strong>263</strong></li>
-<li>Not covered: <strong>183</strong></li>
+<li>Covered end to end: <strong>265</strong></li>
+<li>Not covered: <strong>181</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -5463,16 +5463,6 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>microwatt</code></td>
 <td><code>microwatt</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>mimxrt700_evk</code></td>
-<td><code>mimxrt700_evk</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>mimxrt798s</code></td>
-<td><code>mimxrt798s</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -6320,7 +6310,7 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>mimxrt595-evk</code></td>
 <td><code>mimxrt595s</code></td>
-<td><code>crates/core/tests/analog/cosim_rt5xx_boards_analog.rs</code></td>
+<td><code>crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>nano-33-iot</code></td>
@@ -6585,12 +6575,22 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>imxrt500</code></td>
 <td><code>imxrt500</code></td>
-<td><code>crates/core/tests/analog/cosim_rt5xx_boards_analog.rs</code></td>
+<td><code>crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>mimxrt1064_evk</code></td>
 <td><code>mimxrt1064_evk</code></td>
 <td><code>crates/core/tests/analog/cosim_imxrt1064_boards_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>mimxrt700_evk</code></td>
+<td><code>mimxrt700_evk</code></td>
+<td><code>crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>mimxrt798s</code></td>
+<td><code>mimxrt798s</code></td>
+<td><code>crates/core/tests/analog/cosim_nxp_lpadc_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>nrf52840</code></td>
