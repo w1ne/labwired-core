@@ -30,6 +30,14 @@ model, and the OS event timer (`rt5xx_ostimer`) is the system clock:
 `k_busy_wait` polls its Gray-coded count and `k_msleep` wakes on its match
 interrupt.
 
+ADC0 is the LPADC (`nxp_lpadc`): software-triggered, single-ended 12-bit
+conversions against the EVK's 1.8 V VREFP. The `analog_pins:` map publishes
+the MIMXRT595SFFOC ADC0 pads (P0_5 CH0A, P0_12 CH1A, P0_19 CH2A, P4_18
+CH6A, P0_6 CH0B, P0_13 CH1B), so an analog netlist probe on one of them is
+converted end to end (`cosim_rt5xx_boards_analog`). Hardware triggers, DMA,
+differential mode, the compare function and the internal inputs are refused;
+the conversion time is an assumption, not a silicon measurement.
+
 !!! warning "Not claimed yet"
     The boot ROM's boot flow is not run and the FCB is not parsed: the engine
     boots from `flash.base + 0x1000` (`reset_vector_offset`); only the OTP
@@ -44,7 +52,7 @@ interrupt.
     USART has no baud timing; GPIO pin interrupts and PINT are stored only.
     SYSCTL0/1, PMC, WWDT0, INPUTMUX, CACHE64, PINT and the non-secure SCS
     bank are declared stubs. FLEXCOMM1–11/13–16, CTIMER, MRT, DMA, SDIO,
-    USB, ADC, I3C, the display/GPU, PowerQuad, the OTP controller and the
+    USB, I3C, the display/GPU, PowerQuad, the OTP controller and the
     HiFi4 DSP are **not mapped**: firmware that touches them faults with a
     memory violation. There is no silicon capture: **SIM-DERIVED**.
 

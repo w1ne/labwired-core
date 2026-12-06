@@ -6,7 +6,6 @@ use labwired_config::{MotorModelConfig, SystemManifest};
 use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{Bus, Machine};
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::OnceLock;
 use std::sync::{Arc, Mutex};
 
@@ -26,7 +25,7 @@ fn ensure_bldc_firmware_built() -> PathBuf {
             .unwrap()
             .to_path_buf();
         let target_dir = bldc_fixture_target_dir();
-        let status = Command::new("cargo")
+        let status = labwired_core::test_support::fixture_cargo()
             .args([
                 "build",
                 "--release",
@@ -40,8 +39,6 @@ fn ensure_bldc_firmware_built() -> PathBuf {
             ])
             .arg(&target_dir)
             .env_remove("CARGO_TARGET_DIR")
-            .env_remove("CARGO_ENCODED_RUSTFLAGS")
-            .env_remove("RUSTFLAGS")
             .current_dir(&root)
             .status()
             .expect("invoke cargo build for STM32L476 BLDC fixture");

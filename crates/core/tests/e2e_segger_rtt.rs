@@ -6,7 +6,6 @@
 //! drained by the simulator exactly like a probe would drain it.
 
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 
 use labwired_core::bus::SystemBus;
@@ -23,7 +22,7 @@ fn repo_root() -> PathBuf {
 fn ensure_firmware_built(root: &std::path::Path) -> PathBuf {
     let bin = labwired_core::test_support::target_dir()
         .join("thumbv7em-none-eabi/release/firmware-nrf52840-rtt");
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .current_dir(root)
         .args([
             "build",
@@ -33,10 +32,6 @@ fn ensure_firmware_built(root: &std::path::Path) -> PathBuf {
             "--target",
             "thumbv7em-none-eabi",
         ])
-        // See e2e_epaper_tricolor: clear coverage instrumentation flags so the
-        // no_std firmware cross-build doesn't fail with E0463 under llvm-cov.
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
         .status()
         .expect("execute cargo build");
     assert!(
@@ -94,7 +89,7 @@ fn stock_segger_rtt_firmware_output_is_drained_from_ram() {
 fn ensure_demo_built(root: &std::path::Path) -> PathBuf {
     let bin = labwired_core::test_support::target_dir()
         .join("thumbv7em-none-eabi/release/firmware-nrf52840-rtt-demo");
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .current_dir(root)
         .args([
             "build",
@@ -104,8 +99,6 @@ fn ensure_demo_built(root: &std::path::Path) -> PathBuf {
             "--target",
             "thumbv7em-none-eabi",
         ])
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
         .status()
         .expect("execute cargo build");
     assert!(
@@ -168,7 +161,7 @@ fn getkey_reads_the_byte_the_host_stored_in_down_channel_0() {
 fn ensure_echo_built(root: &std::path::Path) -> PathBuf {
     let bin = labwired_core::test_support::target_dir()
         .join("thumbv7em-none-eabi/release/firmware-nrf52840-rtt-echo");
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .current_dir(root)
         .args([
             "build",
@@ -178,8 +171,6 @@ fn ensure_echo_built(root: &std::path::Path) -> PathBuf {
             "--target",
             "thumbv7em-none-eabi",
         ])
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
         .status()
         .expect("execute cargo build");
     assert!(
@@ -266,7 +257,7 @@ mod jit_overflow {
     fn ensure_blocking_fixture_built(root: &std::path::Path) -> PathBuf {
         let bin = labwired_core::test_support::target_dir()
             .join("thumbv7em-none-eabi/release/firmware-nrf52840-rtt-blocking");
-        let status = Command::new("cargo")
+        let status = labwired_core::test_support::fixture_cargo()
             .current_dir(root)
             .args([
                 "build",
@@ -276,11 +267,6 @@ mod jit_overflow {
                 "--target",
                 "thumbv7em-none-eabi",
             ])
-            // See e2e_epaper_tricolor: clear coverage instrumentation flags so
-            // the no_std firmware cross-build doesn't fail with E0463 under
-            // llvm-cov.
-            .env_remove("CARGO_ENCODED_RUSTFLAGS")
-            .env_remove("RUSTFLAGS")
             .status()
             .expect("execute cargo build");
         assert!(

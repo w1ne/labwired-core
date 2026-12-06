@@ -15,7 +15,6 @@ use labwired_core::peripherals::components::GenericDisplay;
 use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{DebugControl, Machine};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 type Cm = Machine<CortexM>;
 
@@ -31,7 +30,7 @@ fn ensure_firmware_built() -> PathBuf {
             return elf;
         }
     }
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .args([
             "build",
             "-p",
@@ -40,10 +39,6 @@ fn ensure_firmware_built() -> PathBuf {
             "thumbv7em-none-eabihf",
             "--release",
         ])
-        // See e2e_epaper_tricolor: clear coverage instrumentation flags so the
-        // no_std firmware cross-build doesn't fail with E0463 under llvm-cov.
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
         .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
         .status()
         .expect("cargo build nokia5110-invaders-lab");
