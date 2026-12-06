@@ -38,6 +38,7 @@ This is the **first SAM4S part in the engine**. It is an **L1 (smoke)** target: 
 | LED | PC10 | modelled PIO — active high |
 | Button | PA5 | modelled PIO — active low, internal pull-up enabled by the firmware |
 | UART0 VCP / console | PA9 / PA10 | physical J-Link OB VCP documented by Zephyr; simulator captures the UART stream, without modeling USB |
+| ADC | `0x4003_8000`, AD0..AD14 on PA17..PA22, PB0..PB3, PC12/PC13/PC15/PC29/PC30 | modelled (`sam4s_adc`) — software-triggered 12-bit conversions against a 3.3 V ADVREF, gated by `PCSR0` bit 29; `cosim_sam4s_boards_analog` converts solved NTC, diode and divider voltages (register-driven, no firmware) |
 | TC0/TC1, SPI0, TWI0/TWI1 | see descriptor | `type: stub` — zeros |
 | EEFC, RSTC/SUPC/RTT/WDT/RTC, CHIPID | see descriptor | `type: stub` |
 
