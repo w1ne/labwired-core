@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **257**
-- Not covered: **189**
+- Covered end to end: **263**
+- Not covered: **183**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -163,15 +163,11 @@ None.
 | `quark-c1000` | `quark-c1000` | 0 |
 | `quark_c1000-cc2520` | `quark_c1000-cc2520` | 0 |
 | `ramn` | `ramn` | 0 |
-| `renesas-ck_ra6m5` | `renesas-ck_ra6m5` | 0 |
 | `renesas-da14592` | `renesas-da14592` | 0 |
 | `renesas-ek_ra2e1` | `renesas-ek_ra2e1` | 0 |
-| `renesas-ek_ra8m1` | `renesas-ek_ra8m1` | 0 |
 | `renesas-r7fa2e1a9` | `renesas-r7fa2e1a9` | 0 |
 | `renesas-r7fa2l1a` | `renesas-r7fa2l1a` | 0 |
 | `renesas-r7fa4m1a` | `renesas-r7fa4m1a` | 0 |
-| `renesas-r7fa6m5b` | `renesas-r7fa6m5b` | 0 |
-| `renesas-r7fa8m1a` | `renesas-r7fa8m1a` | 0 |
 | `renesas-rz_t2m_rsk` | `renesas-rz_t2m_rsk` | 0 |
 | `renesas_rz_g2l` | `renesas_rz_g2l` | 0 |
 | `renesas_rz_t2m` | `renesas_rz_t2m` | 0 |
@@ -369,6 +365,10 @@ None.
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `nxp-k6xf` | `nxp-k6xf` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
+| `renesas-ck_ra6m5` | `renesas-ck_ra6m5` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-ek_ra8m1` | `renesas-ek_ra8m1` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-r7fa6m5b` | `renesas-r7fa6m5b` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `renesas-r7fa8m1a` | `renesas-r7fa8m1a` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `sam4s` | `sam4s` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s16c` | `sam4s16c` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s8b` | `sam4s8b` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
