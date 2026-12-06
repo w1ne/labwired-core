@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Five EFR32 Series-1 profiles solve the generic NTC divider, Shockley
+//! Six EFM32/EFR32 Series-1 profiles solve the generic NTC divider, Shockley
 //! diode and plain divider through their chip descriptor's `analog_pins:`
 //! map into the part's `efm32s1_adc` (ADC0), over the APORT:
 //!
@@ -13,6 +13,7 @@
 //! | `efr32mg12` | `onboarding/efr32mg12.yaml`          | `xg12` | 28 (QFN48) |
 //! | `sltb004a`  | `onboarding/sltb004a.yaml` (MG12)    | `xg12` | 28        |
 //! | `brd4162a`  | `onboarding/brd4162a.yaml` (MG12)    | `xg12` | 28        |
+//! | `efm32pg12` | `onboarding/efm32pg12.yaml`          | `xg12` | 33 (QFN48) |
 //!
 //! The circuits are the Teensy 4.1 deck's three netlists, unchanged; only
 //! the pads differ: the NTC on PA0 (APORT3XCH8), the diode on PD14
@@ -20,7 +21,8 @@
 //! both APORT bus groups and both X and Y buses.
 //!
 //! The expected pad table is the data sheets' ADC0 APORT client map
-//! (EFR32MG1 Rev. 0.9 Table 6.6, EFR32MG12 Rev. 0.5 Table 6.12) restricted
+//! (EFR32MG1 Rev. 0.9 Table 6.6, EFR32MG12 Rev. 0.5 Table 6.12, EFM32PG12
+//! Rev. 1.2 Table 6.7) restricted
 //! to the package's GPIO pinout, written here as the rows the data sheet
 //! prints, so a missing, extra or renumbered pad fails. Each converted pad
 //! is read through both buses that reach it (APORT1 and APORT2, or APORT3
@@ -125,6 +127,43 @@ const MG12_QFN48: &[(&str, Group, u32)] = &[
     ("PF7", Group::Ab, 23),
 ];
 
+/// The EFM32PG12B5xx QFN48: as MG1 plus PD8 and PD9 at APORT3/4 CH0..1.
+const PG12_QFN48: &[(&str, Group, u32)] = &[
+    ("PA0", Group::Cd, 8),
+    ("PA1", Group::Cd, 9),
+    ("PA2", Group::Cd, 10),
+    ("PA3", Group::Cd, 11),
+    ("PA4", Group::Cd, 12),
+    ("PA5", Group::Cd, 13),
+    ("PB11", Group::Cd, 27),
+    ("PB12", Group::Cd, 28),
+    ("PB13", Group::Cd, 29),
+    ("PB14", Group::Cd, 30),
+    ("PB15", Group::Cd, 31),
+    ("PC6", Group::Ab, 6),
+    ("PC7", Group::Ab, 7),
+    ("PC8", Group::Ab, 8),
+    ("PC9", Group::Ab, 9),
+    ("PC10", Group::Ab, 10),
+    ("PC11", Group::Ab, 11),
+    ("PD8", Group::Cd, 0),
+    ("PD9", Group::Cd, 1),
+    ("PD10", Group::Cd, 2),
+    ("PD11", Group::Cd, 3),
+    ("PD12", Group::Cd, 4),
+    ("PD13", Group::Cd, 5),
+    ("PD14", Group::Cd, 6),
+    ("PD15", Group::Cd, 7),
+    ("PF0", Group::Ab, 16),
+    ("PF1", Group::Ab, 17),
+    ("PF2", Group::Ab, 18),
+    ("PF3", Group::Ab, 19),
+    ("PF4", Group::Ab, 20),
+    ("PF5", Group::Ab, 21),
+    ("PF6", Group::Ab, 22),
+    ("PF7", Group::Ab, 23),
+];
+
 const fn mg1(system: &'static str) -> Board {
     Board {
         system,
@@ -143,12 +182,18 @@ const fn mg12(system: &'static str) -> Board {
     }
 }
 
-const BOARDS: [Board; 5] = [
+const BOARDS: [Board; 6] = [
     mg1("configs/systems/onboarding/efr32mg1.yaml"),
     mg1("configs/systems/onboarding/sltb001a.yaml"),
     mg12("configs/systems/onboarding/efr32mg12.yaml"),
     mg12("configs/systems/onboarding/sltb004a.yaml"),
     mg12("configs/systems/onboarding/brd4162a.yaml"),
+    Board {
+        system: "configs/systems/onboarding/efm32pg12.yaml",
+        family: "xg12",
+        irq: 15,
+        pads: PG12_QFN48,
+    },
 ];
 
 /// Parked `b .` guest in SRAM (0x2000_0000).
@@ -173,7 +218,7 @@ const DIVIDER_PAD: (&str, Group, u32) = ("PF7", Group::Ab, 23);
 /// An ADC0 pad no deck drives.
 const IDLE_PAD: (&str, Group, u32) = ("PC6", Group::Ab, 6);
 /// A pad with no ADC0 APORT connection (PA8 is ACMP APORT0 on the MG12
-/// BGA125 and absent on the MG1).
+/// BGA125, outside the PG12 ADC0 table and absent on the MG1).
 const NON_ADC_PAD: &str = "PA8";
 
 fn signal_path(pad: &str) -> String {
@@ -209,7 +254,7 @@ fn expected_code(volts: f64) -> u32 {
 
 fn bench(board: &Board, divider_pad: &str) -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
     let system_path = root(board.system);
-    let mut profile = SystemManifest::from_file(&system_path).expect("load the EFR32 profile");
+    let mut profile = SystemManifest::from_file(&system_path).expect("load the Series-1 profile");
     let deck = SystemManifest::from_file(root(DECK)).expect("load the generic analog deck");
     profile.cosim_models = deck.cosim_models;
     for model in &mut profile.cosim_models {
@@ -223,7 +268,7 @@ fn bench(board: &Board, divider_pad: &str) -> (Machine<CortexM>, CosimSession, C
         assert!(previous.is_some(), "{} has no {probe} output", model.id);
     }
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
-    let chip = ChipDescriptor::from_file(&chip_path).expect("load the EFR32 descriptor");
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load the Series-1 descriptor");
 
     let machine = board_machine(&chip, &profile, SPIN_PC, STACK_TOP);
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
