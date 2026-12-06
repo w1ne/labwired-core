@@ -128,8 +128,9 @@ fn convert(machine: &mut Machine<CortexM>, adch: u32, b: bool) -> Option<u32> {
     let bus = &mut machine.bus;
     bus.write_u32(ADC0 + CTRL, CTRL_RST).expect("CTRL.RST");
     bus.write_u32(ADC0 + CTRL, 0).expect("release CTRL.RST");
-    // REFSEL 0 (VREFP), PWREN.
-    bus.write_u32(ADC0 + CFG, 1 << 28).expect("write CFG");
+    // REFSEL 1 (option 2: Zephyr's lpadc0 `voltage-ref = <1>`), PWREN.
+    bus.write_u32(ADC0 + CFG, (1 << 28) | (1 << 6))
+        .expect("write CFG");
     bus.write_u32(ADC0 + TCTRL0, 1 << 24)
         .expect("TCTRL0.TCMD = 1");
     let side = if b { CMDL_ABSEL } else { 0 };
