@@ -7052,18 +7052,18 @@
 <td>🟢</td>
 <td>🟢</td>
 <td>🟢</td>
-<td>·</td>
+<td>🟢</td>
 <td>🟢</td>
 <td>🟢</td>
 <td>🟢</td>
 <td></td>
 <td></td>
-<td><strong>11</strong></td>
+<td><strong>12</strong></td>
 </tr>
 </tbody>
 </table>
 <blockquote>
-<p><strong>223 rubric cells are driven by real firmware</strong> across 21 chips; 11 are modeled-but-unrecorded (see below). Most chips drive 9–13 of the common peripheral classes — the STM32 family included.</p>
+<p><strong>224 rubric cells are driven by real firmware</strong> across 21 chips; 11 are modeled-but-unrecorded (see below). Most chips drive 9–13 of the common peripheral classes — the STM32 family included.</p>
 </blockquote>
 <p><strong>Unrecorded rubric cells (modeled, fixture does not drive them):</strong> <code>esp32</code>/rtc, <code>esp32c3</code>/clock, <code>esp32c3</code>/dma, <code>esp32s3</code>/spi, <code>esp32s3</code>/adc, <code>rp2040</code>/dma, <code>stm32f407</code>/dma, <code>stm32f407</code>/irq, <code>stm32f407</code>/pwm, <code>stm32f411</code>/dma, <code>stm32h735</code>/adc.</p>
 <h2 id="beyond-the-rubric-functional-reads-advanced-peripherals-shims">Beyond the rubric — functional reads, advanced peripherals, shims</h2>
@@ -7417,7 +7417,7 @@
 <h3 id="stm32wb55"><code>stm32wb55</code></h3>
 <p><em>Dual-core WB (Cortex-M4 app + M0+ radio). Its committed tier-1 fixture (nightly-ratcheted by the full-CI <code>tier1_matrix_ratchet</code> step (core-ci.yml:2087)) drives all 12 declared classes including dma through DMA1; on the PR gate both <code>firmware_survival</code> boots cover every beyond-rubric block the descriptor declares: the Zephyr hello exercises the HSEM inter-core lock (the RLR read of Zephyr's z_stm32_hsem_lock is granted to CPU1 — this is why HSEM is NOT dead here, unlike the L476, which does not carry the block: the WB boot firmware actually drives the lock), the classic RCC BDCR LSE path, PWR and DBGMCU_CR; the Arduino serial startup writes CRC_POL at 0x4002_3014 (the reason that survival case exists), takes the same HSEM lock path and PWR backup-access. No beyond-rubric block is left unexercised and there are no shims.</em></p>
 <h3 id="stm32wba52"><code>stm32wba52</code></h3>
-<p><em>First WBA (Cortex-M33). Its committed tier-1 fixture (nightly-ratcheted by the full-CI <code>tier1_matrix_ratchet</code> step (core-ci.yml:2087)) drives all 11 of its declared classes — adc is n/a, ADC4 is not declared (configs/chips/stm32wba52.yaml:205) — including dma through GPDMA1, the descriptor's only DMA controller; on the PR gate both <code>firmware_survival</code> boots cover every beyond-rubric block: the Zephyr hello exercises the WBA-specific RCC (CFGR1@0x1C, BDCR1@0xF0, the PLL1CFGR PLL1RCLKPRE → PLL1RCLKPRERDY handshake at 0x28), the PWR VOSR handshake, DBGMCU_CR at 0xE0044004 and ICACHE; the Arduino serial startup calls HAL_PWREx_ControlVoltageScaling (VOSR write + SVMSR ACTVOSRDY poll), writes CRC_POL at 0x4002_3014 (the reason that survival case exists) and HAL_ICACHE_Enable. ICACHE is the descriptor's only shim.</em></p>
+<p><em>First WBA (Cortex-M33). Its committed tier-1 fixture (nightly-ratcheted by the full-CI <code>tier1_matrix_ratchet</code> step (core-ci.yml:2087)) drives all 12 of its declared classes — adc is ADC4 on the <code>stm32wba</code> profile behind RCC_AHB4ENR.ADC4EN, converted by value at 12 and 10 bits — including dma through GPDMA1, the descriptor's only DMA controller; on the PR gate both <code>firmware_survival</code> boots cover every beyond-rubric block: the Zephyr hello exercises the WBA-specific RCC (CFGR1@0x1C, BDCR1@0xF0, the PLL1CFGR PLL1RCLKPRE → PLL1RCLKPRERDY handshake at 0x28), the PWR VOSR handshake, DBGMCU_CR at 0xE0044004 and ICACHE; the Arduino serial startup calls HAL_PWREx_ControlVoltageScaling (VOSR write + SVMSR ACTVOSRDY poll), writes CRC_POL at 0x4002_3014 (the reason that survival case exists) and HAL_ICACHE_Enable. ICACHE is the descriptor's only shim.</em></p>
 <p><strong>Shims</strong> (hardcoded stubs or engine-less declarative register files — not real fidelity):
 - <code>ICACHE</code> (configs/chips/stm32wba52.yaml:95 (type: icache; crates/core/src/peripherals/generic_factory.rs:734)) — CLOSABLE: hardcoded StubPeripheral::new(0x00) — read 0, writes dropped. The PR-gated Arduino startup's HAL_ICACHE_Enable and the Zephyr boot write it and neither polls a status bit, so the enable never latches and the boot cannot tell.</p>
 <h3 id="atmega328pb"><code>atmega328pb</code></h3>

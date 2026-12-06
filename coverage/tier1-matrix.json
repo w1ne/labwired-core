@@ -767,7 +767,7 @@
   },
   "stm32wba52": {
     "adc": {
-      "status": "na"
+      "status": "pass"
     },
     "clock": {
       "status": "pass"

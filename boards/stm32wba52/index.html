@@ -5108,13 +5108,20 @@ blocks</strong>.</p>
 <td>✅ modeled</td>
 <td><code>stm32v2</code> profile, IRQ 45 — used as virtual COM</td>
 </tr>
+<tr>
+<td>ADC4</td>
+<td>0x46021000</td>
+<td>✅ modeled</td>
+<td><code>stm32wba</code> profile, gated by RCC_AHB4ENR.ADC4EN; software-started conversion of the first CHSELR channel only (no IRQ, DMA, watchdog, oversampling, internal channels). Pads PA0-PA3, PA5-PA8, PB9 route from <code>board.analog.&lt;pad&gt;_volts</code></td>
+</tr>
 </tbody>
 </table>
 <h2 id="not-yet-modeled-commonly-expected-on-wba52">Not yet modeled (commonly expected on WBA52)</h2>
-<p>The chip yaml does not declare: <strong>USART1/2</strong>, <strong>SPI1/3</strong>, <strong>I²C1/3</strong>,
-<strong>TIM1–TIM3/16/17</strong>, <strong>LPTIM1/2</strong>, <strong>ADC4</strong>, <strong>RTC</strong>, <strong>IWDG/WWDG</strong>,
-<strong>FLASH</strong> controller, <strong>PWR</strong>, <strong>DMA / GPDMA</strong>, <strong>RNG / HASH / SAES /
-PKA</strong>, <strong>AES</strong>, <strong>2.4 GHz radio</strong>, <strong>TrustZone (SAU)</strong>.</p>
+<p>The table above is not the full declared set: the chip yaml also declares
+USART1, SPI1, I²C1, TIM1, TIM2, RTC, IWDG, FLASH, PWR, CRC, ICACHE (shim),
+GPDMA1 and DBGMCU. It does not declare: <strong>USART2</strong>, <strong>SPI3</strong>, <strong>I²C3</strong>,
+<strong>TIM3/16/17</strong>, <strong>LPTIM1/2</strong>, <strong>WWDG</strong>, <strong>RNG / HASH / SAES / PKA</strong>,
+<strong>AES</strong>, <strong>2.4 GHz radio</strong>, <strong>TrustZone (SAU)</strong>.</p>
 <p>Firmware that touches any of these registers will hit
 <code>MemoryAccessViolation</code> or stall in a polling loop. See
 <a href="../../getting_started_firmware/"><code>docs/getting_started_firmware.md</code></a>.</p>
