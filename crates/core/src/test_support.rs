@@ -210,17 +210,21 @@ pub fn scrub_coverage_flags(flags: &str) -> String {
     kept.join(&separator.to_string())
 }
 
-/// The value half of `-C <value>` / `-Z <value>`.
+/// The value half of `-C <value>` / `-Z <value>`, including the valued forms
+/// (`instrument-coverage=all`, `coverage-options=branch`).
 fn is_coverage_option(value: &str) -> bool {
-    value == "instrument-coverage" || value.starts_with("coverage-options")
+    let value = value.strip_prefix('=').unwrap_or(value);
+    value.starts_with("instrument-coverage") || value.starts_with("coverage-options")
 }
 
-/// The fused half, e.g. `-Cinstrument-coverage` or `-Zcoverage-options=…`.
+/// The fused half, e.g. `-Cinstrument-coverage`, `-C=instrument-coverage=all`
+/// or `-Zcoverage-options=…`.
 fn is_coverage_flag(flag: &str) -> bool {
-    flag == "-Cinstrument-coverage"
-        || flag == "-C=instrument-coverage"
-        || flag.starts_with("-Zcoverage-options")
-        || flag.starts_with("-Z=coverage-options")
+    ["-C", "-Z"].iter().any(|prefix| {
+        flag.strip_prefix(prefix)
+            .map(|rest| is_coverage_option(rest))
+            .unwrap_or(false)
+    })
 }
 
 #[cfg(test)]
@@ -425,5 +429,20 @@ mod tests {
             scrub_coverage_flags("-C instrument-coverage -C target-cpu=cortex-m4"),
             "-C target-cpu=cortex-m4"
         );
+    }
+
+    /// The valued spellings (`=all`, `=yes`, `=on`) instrument just as much as
+    /// the bare flag, and a fused `-C=` carries the value too.
+    #[test]
+    fn valued_instrumentation_spellings_are_removed() {
+        assert_eq!(
+            scrub_coverage_flags("-C instrument-coverage=all --cfg nightly"),
+            "--cfg nightly"
+        );
+        assert_eq!(
+            scrub_coverage_flags("-Cinstrument-coverage=on -Copt-level=1"),
+            "-Copt-level=1"
+        );
+        assert_eq!(scrub_coverage_flags("-C=instrument-coverage=yes"), "");
     }
 }

@@ -164,7 +164,10 @@ fn test_strict_board_onboarding() -> anyhow::Result<()> {
 
                 // 2. Run the smoke test in Emulator mode
                 // cargo run -p labwired-cli -- test --script <path> ...
-                let status = labwired_core::test_support::fixture_cargo()
+                // Host build, not a firmware cross-build: it must keep the
+                // instrumentation `cargo llvm-cov` exported, or the CLI's own
+                // lines drop out of the coverage number.
+                let status = std::process::Command::new("cargo")
                     .current_dir(project_root)
                     .args([
                         "run",
