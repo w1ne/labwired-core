@@ -118,6 +118,7 @@ pub struct World {
     /// or `ble_central` interconnect asked for one. Its presence switches
     /// [`World::step_all`] to time lockstep.
     ble: Option<WorldBle>,
+    ieee802154: Option<WorldIeee802154>,
     /// The world's timed UART network, when a `uart_network` interconnect
     /// asked for one. Its presence switches [`World::step_all`] to
     /// conservative time rounds (see [`World::step_all_timed_uart`]).
@@ -245,6 +246,26 @@ pub struct WorldBle {
     /// Nodes whose last step did not advance their clock (halted, faulted):
     /// left out of the lockstep minimum so they cannot stall the others.
     stalled: std::collections::HashSet<String>,
+}
+
+/// An isolated idealized 802.15.4 world. Behavioral endpoints and real
+/// firmware peripherals use the same radio transport and virtual timeline.
+struct WorldIeee802154 {
+    air: crate::peripherals::ieee802154_air::Ieee802154AirBus,
+    firmware: std::collections::BTreeMap<String, usize>,
+    behavioral: std::collections::BTreeMap<String, usize>,
+}
+
+/// Identity-bound trace from the actual air, not a radio-throughput estimate.
+#[derive(serde::Serialize)]
+pub struct Ieee802154WorldReport {
+    pub firmware: std::collections::BTreeMap<String, usize>,
+    pub behavioral: std::collections::BTreeMap<String, usize>,
+    pub frames: Vec<crate::peripherals::ieee802154_air::AirFrame>,
+    pub pending_evictions: u64,
+    /// Modeled frame drops, distinct from simulator buffer evictions.
+    pub interference_drops: u64,
+    pub time_ns: u64,
 }
 
 /// One point-to-point serial link between two nodes, as carried on the world's
@@ -506,6 +527,14 @@ pub trait MachineTrait: Send {
     /// Move this machine's BLE controllers onto `air` (a world's private BLE
     /// medium). Default no-op for mocks.
     fn attach_ble_air(&mut self, _air: crate::peripherals::ble_air::BleAirBus) {}
+    /// Attach exactly one radio to the existing shared medium; unsupported machines fail closed.
+    fn attach_ieee802154_air(
+        &mut self,
+        _air: crate::peripherals::ieee802154_air::Ieee802154AirBus,
+    ) -> anyhow::Result<usize> {
+        anyhow::bail!("machine has no IEEE 802.15.4 radio attachment")
+    }
+
     /// Attach a per-node UART capture sink. The default is intentionally a
     /// no-op so existing third-party/mock `MachineTrait` implementations stay
     /// source-compatible; real [`Machine`] instances wire every console UART.
@@ -697,6 +726,17 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
 
     fn attach_ble_air(&mut self, air: crate::peripherals::ble_air::BleAirBus) {
         self.bus.attach_ble_air(air);
+    }
+    fn attach_ieee802154_air(
+        &mut self,
+        air: crate::peripherals::ieee802154_air::Ieee802154AirBus,
+    ) -> anyhow::Result<usize> {
+        let before = air.registered_count();
+        self.bus.attach_ieee802154_air(air.clone());
+        if air.registered_count() != before + 1 {
+            anyhow::bail!("expected exactly one attached IEEE 802.15.4 peripheral");
+        }
+        Ok(before)
     }
 
     fn attach_uart_tx_sink(
@@ -958,6 +998,7 @@ impl World {
             rf_medium: None,
             node_hz: HashMap::new(),
             ble: None,
+            ieee802154: None,
             uart_net: None,
             gpio: None,
             can: None,
@@ -1012,6 +1053,180 @@ impl World {
     /// The world's private BLE air, if it has one.
     pub fn ble_air(&self) -> Option<&crate::peripherals::ble_air::BleAirBus> {
         self.ble.as_ref().map(|b| &b.air)
+    }
+
+    /// Attach the native firmware radios in stable node-ID order.
+    /// The manifest admits one isolated idealized radio medium.
+    pub fn attach_ieee802154_nodes(&mut self, nodes: &[String]) -> anyhow::Result<()> {
+        if self.ieee802154.is_some()
+            || self.ble.is_some()
+            || self.uart_net.is_some()
+            || self.gpio.is_some()
+            || self.can.is_some()
+            || self.cosim.is_some()
+            || !self.interconnects.is_empty()
+            || !self.pending_nets.is_empty()
+        {
+            anyhow::bail!("IEEE 802.15.4 requires an isolated world");
+        }
+        let mut ids = nodes.to_vec();
+        ids.sort();
+        if ids.is_empty()
+            || ids.len() != self.machines.len()
+            || ids.windows(2).any(|p| p[0] == p[1])
+            || ids
+                .iter()
+                .any(|id| !self.machines.contains_key(id) || !self.node_hz.contains_key(id))
+        {
+            anyhow::bail!("IEEE 802.15.4 requires every firmware node and its CPU clock");
+        }
+        let air = crate::peripherals::ieee802154_air::Ieee802154AirBus::new();
+        let mut firmware = std::collections::BTreeMap::new();
+        for id in ids {
+            let machine = self.machines.get_mut(&id).expect("validated");
+            let index = machine.attach_ieee802154_air(air.clone())?;
+            machine.set_idle_fast_forward(true);
+            firmware.insert(id, index);
+        }
+        self.ieee802154 = Some(WorldIeee802154 {
+            air,
+            firmware,
+            behavioral: Default::default(),
+        });
+        Ok(())
+    }
+
+    /// Register a named behavioral radio on the same air before stepping.
+    pub fn ieee802154_register_behavioral(
+        &mut self,
+        id: &str,
+        filter: crate::peripherals::ieee802154_air::RxFilter,
+    ) -> anyhow::Result<usize> {
+        if id.trim().is_empty() || self.machines.values().any(|m| m.total_cycles() != 0) {
+            anyhow::bail!("behavioral endpoints must have a name and register before stepping");
+        }
+        let world = self
+            .ieee802154
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("no IEEE 802.15.4 air"))?;
+        if world.firmware.contains_key(id) || world.behavioral.contains_key(id) {
+            anyhow::bail!("duplicate radio endpoint '{id}'");
+        }
+        let index = world
+            .air
+            .register()
+            .ok_or_else(|| anyhow::anyhow!("radio endpoint capacity exceeded"))?;
+        world.air.set_filter(index, &filter);
+        world.behavioral.insert(id.into(), index);
+        Ok(index)
+    }
+
+    /// Update the receive filter at a host boundary, not inside a simulated step.
+    pub fn ieee802154_set_filter(
+        &self,
+        id: &str,
+        filter: crate::peripherals::ieee802154_air::RxFilter,
+    ) -> anyhow::Result<()> {
+        let world = self
+            .ieee802154
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("no IEEE 802.15.4 air"))?;
+        let index = world
+            .behavioral
+            .get(id)
+            .ok_or_else(|| anyhow::anyhow!("unknown behavioral endpoint '{id}'"))?;
+        world.air.set_filter(*index, &filter);
+        Ok(())
+    }
+
+    /// Declare deterministic channel interference before executing any firmware.
+    /// This is a scenario-level fault injection, not a radio propagation model.
+    pub fn ieee802154_add_interference_window(
+        &self,
+        channel: u32,
+        start_ns: u64,
+        end_ns: u64,
+    ) -> anyhow::Result<()> {
+        if self.machines.values().any(|m| m.total_cycles() != 0) {
+            anyhow::bail!("interference windows must be declared before stepping");
+        }
+        let world = self
+            .ieee802154
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("no IEEE 802.15.4 air"))?;
+        world
+            .air
+            .add_interference_window(channel, start_ns, end_ns)
+            .map_err(anyhow::Error::msg)
+    }
+
+    /// Inject an exact MPDU from a behavioral endpoint at the latest native
+    /// node time. This does not modify native firmware memory or its radio FIFO.
+    pub fn ieee802154_transmit(
+        &self,
+        id: &str,
+        channel: u32,
+        mpdu: Vec<u8>,
+    ) -> anyhow::Result<u64> {
+        let world = self
+            .ieee802154
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("no IEEE 802.15.4 air"))?;
+        let index = world
+            .behavioral
+            .get(id)
+            .ok_or_else(|| anyhow::anyhow!("unknown behavioral endpoint '{id}'"))?;
+        if !(5..=127).contains(&mpdu.len()) || channel > 127 {
+            anyhow::bail!("invalid IEEE 802.15.4 MPDU length or channel");
+        }
+        let now = self
+            .machines
+            .keys()
+            .filter_map(|id| self.node_time_ns(id))
+            .max()
+            .unwrap_or(0);
+        Ok(world.air.transmit(*index, channel, mpdu, now))
+    }
+
+    /// Return completed frames once, at the conservative world-time boundary.
+    /// The behavioral caller applies its own protocol/filter semantics.
+    pub fn ieee802154_receive(
+        &self,
+        id: &str,
+        listen_since_ns: u64,
+    ) -> anyhow::Result<Vec<crate::peripherals::ieee802154_air::AirFrame>> {
+        let world = self
+            .ieee802154
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("no IEEE 802.15.4 air"))?;
+        let index = world
+            .behavioral
+            .get(id)
+            .ok_or_else(|| anyhow::anyhow!("unknown behavioral endpoint '{id}'"))?;
+        let now = self
+            .machines
+            .keys()
+            .filter_map(|id| self.node_time_ns(id))
+            .min()
+            .unwrap_or(0);
+        Ok(world.air.take_received(*index, listen_since_ns, now))
+    }
+
+    pub fn ieee802154_report(&self) -> Option<Ieee802154WorldReport> {
+        let world = self.ieee802154.as_ref()?;
+        Some(Ieee802154WorldReport {
+            firmware: world.firmware.clone(),
+            behavioral: world.behavioral.clone(),
+            frames: world.air.trace_snapshot(),
+            pending_evictions: world.air.pending_evictions(),
+            interference_drops: world.air.interference_drops(),
+            time_ns: self
+                .machines
+                .keys()
+                .filter_map(|id| self.node_time_ns(id))
+                .min()
+                .unwrap_or(0),
+        })
     }
 
     /// Every scripted central's report, in manifest order, keyed by its id.
@@ -1106,6 +1321,9 @@ impl World {
     /// Future improvements will include Global Virtual Time (GVT) and
     /// Chandy-Lamport for distributed snapshots.
     pub fn step_all(&mut self) -> HashMap<String, SimResult<()>> {
+        if self.ieee802154.is_some() {
+            return self.step_all_ieee802154();
+        }
         if self.cosim.is_some() {
             return self.step_all_rounds();
         }
@@ -1152,6 +1370,54 @@ impl World {
             let map = self.step_all();
             results.fill_from_map(map);
         }
+    }
+
+    /// A 100 µs conservative round is shorter than the modeled 192 µs
+    /// TX turnaround. A sender's frame is published before any peer can
+    /// reach its first bit; radio poll/idle limits stay in the native model.
+    fn step_all_ieee802154(&mut self) -> HashMap<String, SimResult<()>> {
+        let mut ids: Vec<_> = self.machines.keys().cloned().collect();
+        ids.sort();
+        let floor = ids
+            .iter()
+            .filter_map(|id| self.node_time_ns(id))
+            .min()
+            .unwrap_or(0);
+        let target_ns = floor.saturating_add(100_000);
+        let mut results = HashMap::new();
+        for id in ids {
+            let Some(hz) = self.node_hz(&id) else {
+                results.insert(
+                    id,
+                    Err(crate::SimulationError::Other(
+                        "radio node has no clock".into(),
+                    )),
+                );
+                break;
+            };
+            let target = (u128::from(target_ns) * u128::from(hz)).div_ceil(1_000_000_000) as u64;
+            let machine = self.machines.get_mut(&id).expect("collected");
+            let before = machine.total_cycles();
+            let result = if before >= target {
+                Ok(())
+            } else {
+                machine.advance_to_cycle(target).and_then(|()| {
+                    if machine.total_cycles() < target {
+                        Err(crate::SimulationError::Other(
+                            "radio world node failed to reach conservative boundary".into(),
+                        ))
+                    } else {
+                        Ok(())
+                    }
+                })
+            };
+            let failed = result.is_err();
+            results.insert(id, result);
+            if failed {
+                break;
+            }
+        }
+        results
     }
 
     /// GPIO nets and no timed UART network: `step_all` runs the per-node
@@ -2399,6 +2665,11 @@ impl World {
                         }
                     }
                     world.pending_nets.push(cfg);
+                }
+                "ieee802154_air" => {
+                    world
+                        .attach_ieee802154_nodes(&ic.nodes)
+                        .context("ieee802154_air")?;
                 }
                 "ble_air" => {
                     world.attach_ble_nodes(&ic.nodes).context("ble_air")?;
