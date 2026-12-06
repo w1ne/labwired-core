@@ -56,6 +56,17 @@ peripherals:
     # TIMER10 is clocked from HFXO (32 MHz), not the 128 MHz core.
     peripheral_hz: 32000000
     num_cc: 8
+# SAADC: the nRF54L15 block (nrf54l15.yaml): same die family, base
+# NRF_SAADC_S_BASE and SAADC_IRQn 213 in the nRF54L05/10 MDK, and the same
+# nrfx SAADC_EXTERNAL_AIN_PSELS (AIN0..AIN7 = P1.04..P1.07, P1.11..P1.14).
+- id: saadc
+  type: nrf52840_saadc
+  base_address: 0x500D5000
+  size: 4KB
+  irq: 213
+  config:
+    layout: nrf54l
+    ain_pins: [36, 37, 38, 39, 43, 44, 45, 46]
 
 # GPIO labels for the port widths already cited above from Nordic
 # nrf54l_05_10_15.dtsi (DT ngpios): P0=7, P1=17, P2=11. Not an orderable DK.
@@ -95,3 +106,14 @@ pins:
   "P2.08": { gpio: gpio2, bit: 8 }
   "P2.09": { gpio: gpio2, bit: 9 }
   "P2.10": { gpio: gpio2, bit: 10 }
+
+# SAADC analog inputs, the same nrfx table as `ain_pins` above.
+analog_pins:
+  "P1.04": { peripheral: "saadc", channel: 0 }
+  "P1.05": { peripheral: "saadc", channel: 1 }
+  "P1.06": { peripheral: "saadc", channel: 2 }
+  "P1.07": { peripheral: "saadc", channel: 3 }
+  "P1.11": { peripheral: "saadc", channel: 4 }
+  "P1.12": { peripheral: "saadc", channel: 5 }
+  "P1.13": { peripheral: "saadc", channel: 6 }
+  "P1.14": { peripheral: "saadc", channel: 7 }
