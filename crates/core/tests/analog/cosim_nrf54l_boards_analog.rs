@@ -20,7 +20,8 @@
 //! GPIO pad (PIN[4:0], PORT[11:8], CONNECT[31:30] = AnalogInput), not an AIN
 //! code, so firmware never writes an AIN number. The test writes the pad and
 //! the descriptor's `analog_pins:` map must route the solved voltage to the
-//! same AIN the engine resolves that pad to. GAIN = 2/8 on the 0.9 V internal
+//! same AIN the engine resolves that pad to. RESULT.MAXCNT and AMOUNT count
+//! bytes, as nrfx programs them for these parts. GAIN = 2/8 on the 0.9 V internal
 //! reference gives a 3.6 V full scale (nrfx MDK `nrf54l15_types.h`).
 //!
 //! No firmware runs: the test writes ENABLE, RESOLUTION, CH[n] and the EasyDMA
@@ -65,7 +66,8 @@ const RESOLUTION_12BIT: u32 = 2;
 const CONFIG_GAIN_2_8: u32 = 7 << 8;
 const RESULT_BUFFER: u32 = 0x2000_1000;
 
-/// AIN0..AIN7 pads, nRF54L05/10/15 aQFN48.
+/// AIN0..AIN7 pads, nRF54L05/10/15 (hal_nordic `nrfx_soc_defines.h`
+/// `SAADC_EXTERNAL_AIN_PSELS`).
 const AIN_PADS: [(&str, u8); 8] = [
     ("P1.04", 0),
     ("P1.05", 1),
@@ -142,7 +144,8 @@ fn scan(machine: &mut Machine<CortexM>, pads: &[&str]) -> Vec<u16> {
             .expect("write CONFIG");
     }
     bus.write_u32(RESULT_PTR, RESULT_BUFFER).expect("write PTR");
-    bus.write_u32(RESULT_MAXCNT, pads.len() as u32)
+    // MAXCNT and AMOUNT count bytes on nRF54L: two per sample.
+    bus.write_u32(RESULT_MAXCNT, 2 * pads.len() as u32)
         .expect("write MAXCNT");
     bus.write_u32(EVENTS_END, 0).expect("clear END");
     bus.write_u32(TASKS_START, 1).expect("start");
@@ -151,8 +154,8 @@ fn scan(machine: &mut Machine<CortexM>, pads: &[&str]) -> Vec<u16> {
         if machine.bus.read_u32(EVENTS_END).expect("read END") != 0 {
             assert_eq!(
                 machine.bus.read_u32(RESULT_AMOUNT).expect("read AMOUNT"),
-                pads.len() as u32,
-                "one SAMPLE fills one result per enabled channel"
+                2 * pads.len() as u32,
+                "one SAMPLE fills one two-byte result per enabled channel"
             );
             return (0..pads.len() as u64)
                 .map(|i| {
@@ -273,7 +276,7 @@ fn nrf54l_non_ain_pad_is_refused_by_router_and_engine() {
         bus.write_u32(CH0_PSELP, pselp(NON_AIN_PAD))
             .expect("write PSELP");
         bus.write_u32(RESULT_PTR, RESULT_BUFFER).expect("write PTR");
-        bus.write_u32(RESULT_MAXCNT, 1).expect("write MAXCNT");
+        bus.write_u32(RESULT_MAXCNT, 2).expect("write MAXCNT");
         bus.write_u32(TASKS_START, 1).expect("start");
         bus.write_u32(TASKS_SAMPLE, 1).expect("sample");
         for _ in 0..64 {

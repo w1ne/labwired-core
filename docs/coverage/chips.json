@@ -10882,7 +10882,7 @@
       "name": "nrf54l15",
       "package": "",
       "parity_counted": null,
-      "peripherals": 30,
+      "peripherals": 34,
       "provenance": "public",
       "reg_match": 0,
       "reg_match_excluded": 0,

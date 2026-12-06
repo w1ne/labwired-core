@@ -538,8 +538,8 @@ peripherals:
       debug_schema: "../peripherals/nrf54l15/icache_s.yaml"
 
 # SAADC analog inputs. nRF54L15 aQFN48: AIN0..AIN3 on P1.04..P1.07 and
-# AIN4..AIN7 on P1.11..P1.14 (Zephyr samples/drivers/adc/adc_dt nRF54L15-DK
-# overlay: AIN2 = P1.06, AIN4 = P1.11, AIN6 = P1.13, AIN7 = P1.14). Firmware
+# AIN4..AIN7 on P1.11..P1.14 (hal_nordic nrfx_soc_defines.h
+# SAADC_EXTERNAL_AIN_PSELS; the Zephyr nRF54L15-DK adc_dt overlay agrees). Firmware
 # selects the pad itself in CH[n].PSELP; the `nrf54l_saadc` engine maps the
 # pad back to the AIN index used here.
 analog_pins:

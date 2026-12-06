@@ -37,7 +37,9 @@
 //! or an internal rail (INTERNAL[13:12]) instead of an AIN code;
 //! CONFIG.GAIN[10:8] runs 2, 1, 2/3 ... 2/8; the internal reference is 0.9 V
 //! (REFSEL[12] = 1 selects an external AREF pad, not modelled) and MODE moved
-//! to bit 15. [`SaadcLayout::Nrf54l`] selects that decoding.
+//! to bit 15. RESULT.MAXCNT and RESULT.AMOUNT count bytes, not samples (one
+//! sample is two bytes; nrfx writes `MAXCNT = size * 2` for these parts).
+//! [`SaadcLayout::Nrf54l`] selects that decoding.
 //!
 //! # EVENTS write semantics
 //!
@@ -71,8 +73,7 @@ pub enum SaadcLayout {
 }
 
 /// nRF54L05/10/15 AIN0..AIN7 pads as `(port, pin)`: P1.04..P1.07 and
-/// P1.11..P1.14. Zephyr `samples/drivers/adc/adc_dt` nRF54L15-DK overlay
-/// annotates AIN2 = P1.06, AIN4 = P1.11, AIN6 = P1.13, AIN7 = P1.14.
+/// P1.11..P1.14 (hal_nordic `nrfx_soc_defines.h` `SAADC_EXTERNAL_AIN_PSELS`).
 const NRF54L_AIN_PADS: [(u32, u32); 8] = [
     (1, 4),
     (1, 5),
@@ -176,6 +177,15 @@ impl Nrf52Saadc {
         Self::default()
     }
 
+    /// RESULT.MAXCNT/AMOUNT units per converted sample: samples on nRF52,
+    /// bytes on nRF54L.
+    fn count_per_sample(&self) -> u32 {
+        match self.layout {
+            SaadcLayout::Nrf52 => 1,
+            SaadcLayout::Nrf54l => 2,
+        }
+    }
+
     /// The same engine with the nRF54L PSELP/GAIN/REFSEL encodings.
     pub fn nrf54l() -> Self {
         Self {
@@ -244,7 +254,8 @@ impl Nrf52Saadc {
                 let differential = config & (1 << 15) != 0;
                 let vp = self.nrf54l_input_millivolts(pselp)?;
                 let vn = if differential {
-                    // A not-connected negative input converts against ground.
+                    // Assumption, not documented by Nordic: a not-connected
+                    // negative input converts against ground.
                     if pseln >> 30 == 0 {
                         0
                     } else {
@@ -374,7 +385,7 @@ impl Peripheral for Nrf52Saadc {
             OFF_SAMPLERATE => self.samplerate,
             OFF_RESULT_PTR => self.result_ptr,
             OFF_RESULT_MAXCNT => self.result_maxcnt & 0x7FFF,
-            OFF_RESULT_AMOUNT => self.result_amount & 0x7FFF,
+            OFF_RESULT_AMOUNT => (self.result_amount * self.count_per_sample()) & 0x7FFF,
             _ => {
                 crate::census_reg!("nrf52.saadc:Nrf52Saadc", offset, "read");
                 0
@@ -391,7 +402,8 @@ impl Peripheral for Nrf52Saadc {
                 self.scheduled = false;
                 self.armed = true;
                 self.active_ptr = self.result_ptr;
-                self.active_maxcnt = self.result_maxcnt;
+                // Internal counts are samples; a trailing odd byte holds none.
+                self.active_maxcnt = self.result_maxcnt / self.count_per_sample();
                 self.result_amount = 0;
                 self.events_started = 1;
             }
@@ -584,7 +596,8 @@ mod tests {
         s.write_u32(OFF_ENABLE, 1).unwrap();
         s.write_u32(OFF_RESOLUTION, 2).unwrap();
         s.write_u32(OFF_RESULT_PTR, 0x2000_0000).unwrap();
-        s.write_u32(OFF_RESULT_MAXCNT, count).unwrap();
+        let unit = s.count_per_sample();
+        s.write_u32(OFF_RESULT_MAXCNT, count * unit).unwrap();
         s.write_u32(OFF_TASKS_START, 1).unwrap();
         for _ in 0..count {
             s.write_u32(OFF_TASKS_SAMPLE, 1).unwrap();
@@ -659,6 +672,35 @@ mod tests {
         s.write_u32(OFF_CH_FIRST + 8, (7 << 8) | (1 << 12)).unwrap();
         convert(&mut s, 1);
         assert_eq!(s.read_u32(OFF_RESULT_AMOUNT).unwrap(), 0);
+    }
+
+    #[test]
+    fn nrf54l_result_maxcnt_and_amount_count_bytes() {
+        let mut s = Nrf52Saadc::nrf54l();
+        for (ain, mv) in [(0, 100), (1, 200), (2, 300)] {
+            s.set_adc_channel_input(ain, mv);
+        }
+        for (slot, pin) in [4, 5, 6].into_iter().enumerate() {
+            let ch = OFF_CH_FIRST + 0x10 * slot as u64;
+            s.write_u32(ch, nrf54l_pad(1, pin)).unwrap();
+            s.write_u32(ch + 8, 1 << 8).unwrap();
+        }
+        let mut bus = FlatRam::new();
+        s.write_u32(OFF_ENABLE, 1).unwrap();
+        s.write_u32(OFF_RESOLUTION, 2).unwrap();
+        s.write_u32(OFF_RESULT_PTR, 0x2000_0000).unwrap();
+        // 5 bytes hold two whole samples; the third channel must not spill.
+        s.write_u32(OFF_RESULT_MAXCNT, 5).unwrap();
+        assert_eq!(s.read_u32(OFF_RESULT_MAXCNT).unwrap(), 5);
+        s.write_u32(OFF_TASKS_START, 1).unwrap();
+        s.write_u32(OFF_TASKS_SAMPLE, 1).unwrap();
+        s.tick_with_bus(&mut bus);
+        assert_eq!(s.read_u32(OFF_RESULT_AMOUNT).unwrap(), 4, "AMOUNT in bytes");
+        assert_eq!(s.read_u32(OFF_EVENTS_END).unwrap(), 1);
+        let r = bus.read_slice(0x2000_0000, 6);
+        assert_eq!(i16::from_le_bytes([r[0], r[1]]), 455); // 100 mV
+        assert_eq!(i16::from_le_bytes([r[2], r[3]]), 910); // 200 mV
+        assert_eq!(&r[4..], &[0, 0], "no write past MAXCNT");
     }
 
     #[test]

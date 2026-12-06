@@ -56,7 +56,7 @@ const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
 /// AIN4..AIN7 on P0.25..P0.28. The part runs the nRF52840 SAADC model.
 const NRF5340_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 25, 26, 27, 28];
 /// nRF54L05/10/15 (aQFN48): AIN0..AIN3 on P1.04..P1.07, AIN4..AIN7 on
-/// P1.11..P1.14 (Zephyr nRF54L15-DK `adc_dt` overlay).
+/// P1.11..P1.14 (hal_nordic `nrfx_soc_defines.h` `SAADC_EXTERNAL_AIN_PSELS`).
 const NRF54L_AIN_PADS: [u8; 8] = [4, 5, 6, 7, 11, 12, 13, 14];
 
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
