@@ -226,6 +226,10 @@ impl EspI2cCore {
         self.slaves.push(slave);
     }
 
+    pub(crate) fn remove_slave(&mut self, index: usize) {
+        self.slaves.remove(index);
+    }
+
     pub(crate) fn slaves(&self) -> &[Box<dyn I2cDevice>] {
         &self.slaves
     }
@@ -244,11 +248,17 @@ impl EspI2cCore {
     }
 
     /// Resolve the slave that answers to `address` on a reachable route, and
-    /// tell it which address the master selected.
+    /// tell it which address the master selected. Later additions take
+    /// precedence on duplicate addresses (matching [`Self::push_slave`]).
     pub(crate) fn find_by_address(&mut self, address: u8, gate: &RouteGate<'_>) -> Option<usize> {
-        let idx = self.slaves.iter().enumerate().find_map(|(idx, slave)| {
-            (gate.allows(idx) && slave.claims_address(address)).then_some(idx)
-        })?;
+        let idx = self
+            .slaves
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(idx, slave)| {
+                (gate.allows(idx) && slave.claims_address(address)).then_some(idx)
+            })?;
         self.slaves[idx].select_address(address);
         Some(idx)
     }
@@ -1023,17 +1033,23 @@ mod tests {
         assert_eq!(core.find_by_address(0x48, &RouteGate::All), Some(0));
     }
 
-    /// Resolution is first-match among the slaves that CLAIM the address, and
-    /// the gate is applied before the claim, so a gated-out first device does
-    /// not shadow a reachable second one at the same address.
+    /// Resolution is latest-match among the slaves that CLAIM the address, and
+    /// the gate is applied before the claim, so a gated-out slave never shadows
+    /// a reachable peer at the same address.
     #[test]
     fn the_gate_is_applied_before_the_address_claim() {
         let mut core = core_with(&[0x48, 0x48]);
+        let only_first = |idx: usize| idx == 0;
         let only_second = |idx: usize| idx == 1;
+        assert_eq!(
+            core.find_by_address(0x48, &RouteGate::Matrix(&only_first)),
+            Some(0)
+        );
         assert_eq!(
             core.find_by_address(0x48, &RouteGate::Matrix(&only_second)),
             Some(1)
         );
+        assert_eq!(core.find_by_address(0x48, &RouteGate::All), Some(1));
     }
 
     #[test]
