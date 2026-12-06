@@ -104,7 +104,15 @@ pub fn try_build(
                     }
                     Nrf52Saadc::nrf54l(pins.unwrap_or([u8::MAX; 8]))
                 }
-                _ => Nrf52Saadc::new(),
+                Some(other) => {
+                    tracing::error!(
+                        "saadc '{}': unknown layout '{}' (known: nrf54l); using the nRF52 layout",
+                        p_cfg.id,
+                        other
+                    );
+                    Nrf52Saadc::new()
+                }
+                None => Nrf52Saadc::new(),
             };
             // Board-level static input voltages: `input_mv: { <AIN 0..7>: <mV> }`.
             if let Some(map) = p_cfg.config.get("input_mv").and_then(|v| v.as_mapping()) {
