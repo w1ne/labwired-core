@@ -16,6 +16,7 @@ models:
   - crates/core/src/peripherals/declarative.rs
   - crates/core/src/peripherals/gpio.rs
   - crates/core/src/peripherals/nrf52/egu.rs
+  - crates/core/src/peripherals/nrf52/saadc.rs
   - crates/core/src/peripherals/nrf52/gpiote.rs
   - crates/core/src/peripherals/nrf52/temp.rs
   - crates/core/src/peripherals/nrf52/timer.rs

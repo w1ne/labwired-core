@@ -74,6 +74,34 @@ fn nrf54l_ain_pins(p: &labwired_config::PeripheralConfig) -> [u8; 8] {
     pins.and_then(|v| v.try_into().ok()).unwrap_or([u8::MAX; 8])
 }
 
+/// RX261 100-pin LFQFP AN pads (R01UH1045EJ0100 Table 1.5) with the channel
+/// `ra_adc12` holds them in: AN000-AN007 on P40-P47, AN016-AN023 on PE0-PE7,
+/// AN024-AN028 on PD0-PD4. The RX descriptor models no PORT block, so the
+/// table, not a declared port, is what a pad is checked against.
+const RX261_AN_PADS: [(&str, u8); 21] = [
+    ("P40", 0),
+    ("P41", 1),
+    ("P42", 2),
+    ("P43", 3),
+    ("P44", 4),
+    ("P45", 5),
+    ("P46", 6),
+    ("P47", 7),
+    ("PE0", 16),
+    ("PE1", 17),
+    ("PE2", 18),
+    ("PE3", 19),
+    ("PE4", 20),
+    ("PE5", 21),
+    ("PE6", 22),
+    ("PE7", 23),
+    ("PD0", 24),
+    ("PD1", 25),
+    ("PD2", 26),
+    ("PD3", 27),
+    ("PD4", 28),
+];
+
 fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
     let mut problems = Vec::new();
     let mut seen: BTreeMap<(String, u8), String> = BTreeMap::new();
@@ -251,6 +279,17 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     )),
                 },
                 None => problems.push(format!("{chip}: {pad} is not a GPIO<n> ESP32 pad label")),
+            }
+        } else if ra && desc.arch == labwired_config::Arch::Rx {
+            // Renesas RX labels are `P<port><bit>` with one digit each
+            // (`P40` is PORT4 bit 0) or a letter port (`PE0`), and each
+            // pad has exactly one ANn.
+            match RX261_AN_PADS.iter().find(|(label, _)| label == pad) {
+                Some((_, an)) if an == channel => {}
+                Some((_, an)) => {
+                    problems.push(format!("{chip}: {pad} is AN{an:03}, not channel {channel}"))
+                }
+                None => problems.push(format!("{chip}: {pad} is not an RX261 AN pad")),
             }
         } else if ra {
             // `ra_adc12` has one data register per channel, ADDR0-ADDR28, so a
@@ -795,6 +834,38 @@ fn ra_validation_rejects_bad_models_ports_channels_and_pads() {
         .unwrap()
         .r#type = "uart".into();
     assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
+fn rx261_analog_pins_are_the_lfqfp100_an_pads() {
+    let desc = load("r5f52618bgfp");
+    let mapped: Vec<(&str, u8)> = desc
+        .analog_pins
+        .iter()
+        .map(|(pad, pin)| {
+            assert_eq!(pin.peripheral, "s12ad", "{pad}");
+            (pad.as_str(), pin.channel)
+        })
+        .collect();
+    let mut expected = RX261_AN_PADS.to_vec();
+    expected.sort();
+    assert_eq!(mapped, expected);
+    assert!(analog_pin_problems("r5f52618bgfp", &desc).is_empty());
+    // A swapped channel, a pad with no AN function and AN029 (past ADDR28).
+    for (pad, channel) in [("P40", 1u8), ("P50", 0), ("PD5", 29)] {
+        let mut desc = desc.clone();
+        desc.analog_pins.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: "s12ad".into(),
+                channel,
+            },
+        );
+        assert!(
+            !analog_pin_problems("bad", &desc).is_empty(),
+            "accepted {pad} -> {channel}"
+        );
+    }
 }
 
 #[test]

@@ -29,6 +29,7 @@ models:
   - crates/core/src/peripherals/rx_sysc.rs
   - crates/core/src/peripherals/uart.rs
   - crates/core/src/peripherals/stub.rs
+  - crates/core/src/peripherals/ra_adc12.rs
   - crates/core/src/bus/from_config.rs
   - crates/core/src/peripherals/generic_factory.rs
   - crates/core/src/system/rx.rs
