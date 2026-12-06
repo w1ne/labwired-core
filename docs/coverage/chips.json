@@ -10978,7 +10978,7 @@
       "name": "mimxrt595s",
       "package": "",
       "parity_counted": null,
-      "peripherals": 19,
+      "peripherals": 20,
       "provenance": "public",
       "reg_match": 0,
       "reg_match_excluded": 0,
