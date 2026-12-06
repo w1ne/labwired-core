@@ -17,6 +17,8 @@ pub mod shm;
 
 // `adapter: ngspice`: the contract shared by the browser and native hosts.
 pub mod ngspice;
+// `adapter: analog` models translated for the native ngspice host.
+pub mod analog_ngspice;
 
 pub use external_process::{ExternalProcessCosimAdapter, ExternalProcessCosimOptions};
 pub use registry::{
