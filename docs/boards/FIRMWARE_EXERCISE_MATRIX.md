@@ -222,7 +222,7 @@ _No tier1 fixture. Unmodified Zephyr v4.4 hello_world boots end-to-end (nRF54L C
 **Functional device/protocol reads** (real driver, decoded value):
 - Internal RRAM storage — Zephyr soc_flash_nrf_rram driver sets RRAMC CONFIG.WEN, writes 128 bytes in eight buffered 16-byte blocks, commits and reads them back — `zephyr-soc-flash-nrf` · crates/core/tests/nrf/nrf54l15_rramc.rs (zephyr_soc_flash_sample_writes_and_reads_back_rram) (PR gate)
 
-**Advanced peripherals — unit-tested only** (no firmware drives them): `TEMP`, `EGU10`, `EGU20`, `GPIOTE20`, `GPIOTE30`
+**Advanced peripherals — unit-tested only** (no firmware drives them): `TEMP`, `EGU10`, `EGU20`, `GPIOTE20`, `GPIOTE30`, `SAADC AIN0/AIN1 EasyDMA scan of solved netlist voltages`
 
 **Shims** (hardcoded stubs or engine-less declarative register files — not real fidelity):
 - `TAMPC` (configs/chips/nrf54l15.yaml:363 (nrf54l_tampc_stub)) — STRUCTURAL: SystemInit READS the protect-domain signal registers, and the MDK deliberately hangs the part on locked+high — zero is the only boot-safe answer. Read once, never polled.

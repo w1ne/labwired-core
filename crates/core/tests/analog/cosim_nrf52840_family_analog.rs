@@ -38,6 +38,15 @@
 //! SAADC has the same register map at 0x5000E000 (secure alias), but its pad
 //! map is different: P0.04/P0.05 are AIN0/AIN1 (PS v1.5). The row therefore
 //! carries its own base and AIN table, and the deck stays unchanged.
+//!
+//! The nRF54L15-DK runs the same netlists through the nRF54L SAADC field
+//! layout (nrfx `hal/nrf_saadc.h`): PSELP selects a GPIO by PORT/PIN/CONNECT,
+//! GAIN 2/8 with the 900 mV internal reference is the 3600 mV full scale, and
+//! RESULT.MAXCNT/AMOUNT count bytes. P0.04/P0.05 are not analog pads on that
+//! part, so the deck outputs are moved to AIN0/AIN1 (P1.04/P1.05); the
+//! netlists are unchanged. The smart-ring reference system on the same die
+//! carries four I2C sensors and uses P1.11..P1.13 as digital lines; it passes
+//! the same assertions.
 
 use crate::common;
 use common::root;
@@ -52,6 +61,8 @@ use std::path::Path;
 const SAADC_BASE: u64 = 0x4000_7000;
 /// nRF5340 application core SAADC, secure alias (MDK `NRF_SAADC_S_BASE`).
 const NRF5340_SAADC_BASE: u64 = 0x5000_E000;
+/// nRF54L15 SAADC, secure alias (nrf54l15.svd GLOBAL_SAADC_S).
+const NRF54L15_SAADC_BASE: u64 = 0x500D_5000;
 /// PS v1.11 §6.21.7: TASKS_START, TASKS_SAMPLE.
 const SAADC_TASKS_START: u64 = 0x000;
 const SAADC_TASKS_SAMPLE: u64 = 0x004;
@@ -61,15 +72,30 @@ const SAADC_ENABLE: u64 = 0x500;
 /// CH[n] block at 0x510 + 0x10*n; PSELP is the first word.
 const SAADC_CH0_PSELP: u64 = 0x510;
 const SAADC_CH1_PSELP: u64 = 0x520;
+/// CH[n].CONFIG, the third word of the block.
+const SAADC_CH0_CONFIG: u64 = 0x518;
+const SAADC_CH1_CONFIG: u64 = 0x528;
+/// nRF52 CONFIG reset: GAIN 1/6, internal 600 mV reference, TACQ 10 us.
+const NRF52_CONFIG: u32 = 0x0002_0000;
+/// nRF54L CONFIG: reset TACQ with GAIN 2/8 against the 900 mV reference.
+const NRF54L_CONFIG: u32 = 0x0002_0000 | (7 << 8);
 /// PS v1.11 §6.21.7: RESOLUTION, RESULT.PTR/MAXCNT/AMOUNT.
 const SAADC_RESOLUTION: u64 = 0x5f0;
 const SAADC_RESULT_PTR: u64 = 0x62c;
 const SAADC_RESULT_MAXCNT: u64 = 0x630;
 const SAADC_RESULT_AMOUNT: u64 = 0x634;
 
-/// PSELP selectors: 1..=8 select AIN0..7.
-fn pselp(ain: u8) -> u32 {
+/// nRF52/nRF53 PSELP selectors: 1..=8 select AIN0..7.
+fn pselp(_pad: &str, ain: u8) -> u32 {
     u32::from(ain) + 1
+}
+
+/// nRF54L PSELP: CONNECT = AnalogInput (bit 30), PORT[11:8], PIN[4:0].
+fn nrf54l_pselp(pad: &str, _ain: u8) -> u32 {
+    let (port, pin) = pad[1..].split_once('.').expect("Pn.mm pad");
+    let port: u32 = port.parse().expect("port number");
+    let pin: u32 = pin.parse().expect("pin number");
+    (1 << 30) | (port << 8) | pin
 }
 /// RESOLUTION code 2 is 12 bit (PS v1.11 §6.21.7).
 const RESOLUTION_12BIT: u32 = 2;
@@ -85,7 +111,17 @@ struct Board {
     saadc_base: u64,
     /// Every SAADC pad of the part, `(pad, AIN)`, from its product spec.
     ain_pads: &'static [(&'static str, u8)],
+    /// Pads the NTC and diode decks drive.
+    deck_pads: [&'static str; 2],
+    /// PSELP encoding of `(pad, AIN)`.
+    pselp: fn(&str, u8) -> u32,
+    /// CH[n].CONFIG word with a 3600 mV full scale.
+    ch_config: u32,
+    /// RESULT.MAXCNT/AMOUNT units per 16-bit sample.
+    bytes_per_count: u32,
 }
+
+const NRF52_DECK_PADS: [&str; 2] = ["P0.04", "P0.05"];
 
 /// nRF52840 / nRF52832 AIN0..AIN7 pads (PS v1.11 / v1.4 pin assignments).
 const NRF52_AIN_PADS: &[(&str, u8)] = &[
@@ -97,6 +133,19 @@ const NRF52_AIN_PADS: &[(&str, u8)] = &[
     ("P0.29", 5),
     ("P0.30", 6),
     ("P0.31", 7),
+];
+
+/// nRF54L15 AIN0..AIN7 pads: nrfx `SAADC_EXTERNAL_AIN_PSELS` for
+/// NRF54L15_XXAA (`bsp/stable/soc/nrfx_soc_defines.h` at 5822caf0).
+const NRF54L15_AIN_PADS: &[(&str, u8)] = &[
+    ("P1.04", 0),
+    ("P1.05", 1),
+    ("P1.06", 2),
+    ("P1.07", 3),
+    ("P1.11", 4),
+    ("P1.12", 5),
+    ("P1.13", 6),
+    ("P1.14", 7),
 ];
 
 /// nRF5340 AIN0..AIN7 pads (PS v1.5 aQFN94 pin assignments).
@@ -117,30 +166,50 @@ const BOARDS: &[Board] = &[
         system: "configs/systems/arduino-nano-33-ble.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     Board {
         profile: "arduino-nano-33-ble-bme280",
         system: "configs/systems/arduino-nano-33-ble-bme280.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     Board {
         profile: "nrf52840-dk",
         system: "configs/systems/nrf52840-dk.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     Board {
         profile: "seeed-xiao-nrf52840-sense",
         system: "configs/systems/seeed-xiao-nrf52840-sense.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     Board {
         profile: "nrf52-dk",
         system: "configs/systems/nrf52-dk.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     // The imported Renode nRF52840 platforms. They load
     // configs/chips/onboarding/nrf52840.yaml (directly or by include), a
@@ -150,18 +219,30 @@ const BOARDS: &[Board] = &[
         system: "configs/systems/onboarding/nrf52840.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     Board {
         profile: "nrf52840dk_nrf52840",
         system: "configs/systems/onboarding/nrf52840dk_nrf52840.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     Board {
         profile: "arduino_nano_33_ble",
         system: "configs/systems/onboarding/arduino_nano_33_ble.yaml",
         saadc_base: SAADC_BASE,
         ain_pads: NRF52_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
     },
     // A different die: the nRF5340 application core has the same SAADC
     // register map at its own base, and the deck pads P0.04/P0.05 are AIN0/AIN1.
@@ -170,6 +251,33 @@ const BOARDS: &[Board] = &[
         system: "configs/systems/nrf5340dk.yaml",
         saadc_base: NRF5340_SAADC_BASE,
         ain_pads: NRF5340_AIN_PADS,
+        deck_pads: NRF52_DECK_PADS,
+        pselp,
+        ch_config: NRF52_CONFIG,
+        bytes_per_count: 1,
+    },
+    // The nRF54L field layout; the decks move to AIN0/AIN1.
+    Board {
+        profile: "nrf54l15dk",
+        system: "configs/systems/nrf54l15dk.yaml",
+        saadc_base: NRF54L15_SAADC_BASE,
+        ain_pads: NRF54L15_AIN_PADS,
+        deck_pads: ["P1.04", "P1.05"],
+        pselp: nrf54l_pselp,
+        ch_config: NRF54L_CONFIG,
+        bytes_per_count: 2,
+    },
+    // The same die with four I2C sensors and P1.11..P1.13 used as digital
+    // lines: the decks still reach AIN0/AIN1.
+    Board {
+        profile: "smart-ring",
+        system: "configs/systems/smart-ring.yaml",
+        saadc_base: NRF54L15_SAADC_BASE,
+        ain_pads: NRF54L15_AIN_PADS,
+        deck_pads: ["P1.04", "P1.05"],
+        pselp: nrf54l_pselp,
+        ch_config: NRF54L_CONFIG,
+        bytes_per_count: 2,
     },
 ];
 
@@ -219,8 +327,9 @@ fn signal_voltage(session: &CosimSession, path: &str) -> f64 {
 ///
 /// The router converts volts to `u16` millivolts by rounding, and the SAADC
 /// computes `(VP - VN) * gain / reference * 2^bits` with integer arithmetic.
-/// At the reset CONFIG values (gain 1/6, internal 600 mV reference,
-/// single-ended) and 12-bit resolution that is `mv * 4096 / 3600`, truncated.
+/// Gain 1/6 at the nRF52 600 mV reference and gain 2/8 at the nRF54L 900 mV
+/// reference are both a 3600 mV full scale, so single-ended at 12-bit
+/// resolution the code is `mv * 4096 / 3600`, truncated, on every board.
 fn expected_saadc_code(voltage_v: f64) -> u16 {
     let millivolts = (voltage_v * 1000.0).round() as i64;
     ((millivolts * 4096) / (6 * 600)).clamp(0, 4095) as u16
@@ -245,7 +354,8 @@ fn board_machine(mut bus: SystemBus) -> Machine<CortexM> {
 /// START, SAMPLE.
 ///
 /// `pselp` is the pair of physical inputs each converter slot samples.
-fn saadc_scan(machine: &mut Machine<CortexM>, base: u64, pselp: [u32; 2]) -> [u16; 2] {
+fn saadc_scan(machine: &mut Machine<CortexM>, board: &Board, pselp: [u32; 2]) -> [u16; 2] {
+    let base = board.saadc_base;
     let bus = &mut machine.bus;
     bus.write_u32(base + SAADC_ENABLE, 1).expect("enable SAADC");
     bus.write_u32(base + SAADC_RESOLUTION, RESOLUTION_12BIT)
@@ -254,9 +364,13 @@ fn saadc_scan(machine: &mut Machine<CortexM>, base: u64, pselp: [u32; 2]) -> [u1
         .expect("select CH0 positive input");
     bus.write_u32(base + SAADC_CH1_PSELP, pselp[1])
         .expect("select CH1 positive input");
+    bus.write_u32(base + SAADC_CH0_CONFIG, board.ch_config)
+        .expect("configure CH0 gain and reference");
+    bus.write_u32(base + SAADC_CH1_CONFIG, board.ch_config)
+        .expect("configure CH1 gain and reference");
     bus.write_u32(base + SAADC_RESULT_PTR, RESULT_BUFFER as u32)
         .expect("point EasyDMA at the result buffer");
-    bus.write_u32(base + SAADC_RESULT_MAXCNT, 2)
+    bus.write_u32(base + SAADC_RESULT_MAXCNT, 2 * board.bytes_per_count)
         .expect("sized for two samples");
     bus.write_u32(base + SAADC_EVENTS_DONE, 0)
         .expect("clear DONE");
@@ -271,7 +385,7 @@ fn saadc_scan(machine: &mut Machine<CortexM>, base: u64, pselp: [u32; 2]) -> [u1
             .bus
             .read_u32(base + SAADC_RESULT_AMOUNT)
             .expect("read RESULT.AMOUNT")
-            == 2
+            == 2 * board.bytes_per_count
         {
             let bus = &mut machine.bus;
             assert_ne!(
@@ -303,6 +417,18 @@ fn run_board(board: &Board) {
         board.profile
     );
     profile.cosim_models = analog.cosim_models;
+    // Move the deck outputs to this part's analog pads; the netlists stay.
+    let pad_volts = |pad: &str| format!("board.analog.{}_volts", pad.to_lowercase());
+    let [ntc_path, diode_path] = board.deck_pads.map(pad_volts);
+    for model in &mut profile.cosim_models {
+        for output in model.outputs.values_mut() {
+            for (from, to) in NRF52_DECK_PADS.iter().zip([&ntc_path, &diode_path]) {
+                if *output == pad_volts(from) {
+                    *output = to.clone();
+                }
+            }
+        }
+    }
 
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
     let chip = ChipDescriptor::from_file(&chip_path)
@@ -336,14 +462,15 @@ fn run_board(board: &Board) {
             .map(|(_, ain)| *ain)
             .unwrap_or_else(|| panic!("{}: {pad} is not an AIN pad", board.profile))
     };
-    let deck_pselp = [pselp(ain_of("P0.04")), pselp(ain_of("P0.05"))];
+    let deck_pselp = board.deck_pads.map(|pad| (board.pselp)(pad, ain_of(pad)));
     // A mapped pad the decks do not drive: AIN0 on the nRF52 parts, AIN2 on
-    // the nRF5340.
-    let (_, idle_ain) = *board
+    // the nRF5340 and the nRF54L15.
+    let (idle_pad, idle_ain) = *board
         .ain_pads
         .iter()
-        .find(|(pad, _)| !["P0.04", "P0.05"].contains(pad))
+        .find(|(pad, _)| !board.deck_pads.contains(pad))
         .expect("an undriven AIN pad");
+    let idle_pselp = (board.pselp)(idle_pad, idle_ain);
 
     let bus = SystemBus::from_config(&chip, &profile)
         .unwrap_or_else(|e| panic!("build {} bus: {e}", board.profile));
@@ -354,8 +481,9 @@ fn run_board(board: &Board) {
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
-        "{} generic decks must resolve through P0.04/P0.05 to the SAADC",
-        board.profile
+        "{} generic decks must resolve through {:?} to the SAADC",
+        board.profile,
+        board.deck_pads
     );
 
     let expected_diode_v = diode_load_line_voltage();
@@ -386,21 +514,21 @@ fn run_board(board: &Board) {
             board.profile
         );
 
-        let ntc_v = signal_voltage(&session, "board.analog.p0.04_volts");
+        let ntc_v = signal_voltage(&session, &ntc_path);
         let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
         assert!(
             (ntc_v - expected_ntc_v).abs() < 1e-9,
             "{} at {temperature_c} C: Beta divider should be {expected_ntc_v} V, got {ntc_v} V",
             board.profile
         );
-        let diode_v = signal_voltage(&session, "board.analog.p0.05_volts");
+        let diode_v = signal_voltage(&session, &diode_path);
         assert!(
             (diode_v - expected_diode_v).abs() < 2e-5,
             "{}: Shockley load line should be {expected_diode_v} V, got {diode_v} V",
             board.profile
         );
 
-        let codes = saadc_scan(&mut machine, board.saadc_base, deck_pselp);
+        let codes = saadc_scan(&mut machine, board, deck_pselp);
         let expected_codes = [expected_saadc_code(ntc_v), expected_saadc_code(diode_v)];
         assert_eq!(
             codes, expected_codes,
@@ -422,18 +550,14 @@ fn run_board(board: &Board) {
     );
     assert_eq!(
         samples[1].2, 1877,
-        "{}: the 25 C NTC divider is half of the 3600 mV full scale at gain 1/6",
+        "{}: the 25 C NTC divider is half of the 3600 mV full scale",
         board.profile
     );
 
     // This AIN is in the descriptor's pad map but no netlist drives it: the
     // scan must read the model's explicit ground, not the neighbour's result.
     assert_eq!(
-        saadc_scan(
-            &mut machine,
-            board.saadc_base,
-            [pselp(idle_ain), pselp(idle_ain)]
-        ),
+        saadc_scan(&mut machine, board, [idle_pselp, idle_pselp]),
         [0, 0],
         "{}: an unrouted analog pad stays at 0 mV instead of taking a routed input",
         board.profile
@@ -441,7 +565,7 @@ fn run_board(board: &Board) {
 }
 
 #[test]
-fn nrf52840_family_and_nrf5340_ntc_and_diode_netlists_reach_saadc_end_to_end() {
+fn nrf52840_family_nrf5340_and_nrf54l15_ntc_and_diode_netlists_reach_saadc_end_to_end() {
     for board in BOARDS {
         run_board(board);
     }
