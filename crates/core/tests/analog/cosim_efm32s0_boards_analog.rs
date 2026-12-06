@@ -2,28 +2,42 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Eight EFM32 Series-0 profiles solve the generic NTC divider, Shockley
-//! diode and plain divider through their chip descriptor's `analog_pins:` map
-//! into the part's `efm32s0_adc` (ADC0):
+//! Seventeen EFM32 Series-0 and EZR32HG profiles solve the generic NTC
+//! divider, Shockley diode and plain divider through their chip
+//! descriptor's `analog_pins:` map into the part's `efm32s0_adc` (ADC0):
 //!
-//! | Profile      | Chip descriptor                       | Package |
-//! | ------------ | ------------------------------------- | ------- |
-//! | `efm32gg942` | `onboarding/efm32gg942.yaml`          | TQFP64  |
-//! | `efm32gg995` | `onboarding/efm32gg995.yaml`          | BGA120  |
-//! | `stk3700`    | `onboarding/stk3700.yaml` -> gg995    | BGA120  |
-//! | `efm32lg942` | `onboarding/efm32lg942.yaml`          | TQFP64  |
-//! | `efm32lg995` | `onboarding/efm32lg995.yaml`          | BGA120  |
-//! | `stk3600`    | `onboarding/stk3600.yaml` -> lg995    | BGA120  |
-//! | `efm32wg995` | `onboarding/efm32wg995.yaml`          | BGA120  |
-//! | `stk3800`    | `onboarding/stk3800.yaml` -> wg995    | BGA120  |
+//! | Profile      | Chip descriptor                  | Family | ADC0 pads       |
+//! | ------------ | -------------------------------- | ------ | --------------- |
+//! | `efm32gg942` | `onboarding/efm32gg942.yaml`     | `gg`   | PD0..PD7        |
+//! | `efm32gg995` | `onboarding/efm32gg995.yaml`     | `gg`   | PD0..PD7        |
+//! | `stk3700`    | `onboarding/stk3700.yaml` -> gg995 | `gg` | PD0..PD7        |
+//! | `efm32lg942` | `onboarding/efm32lg942.yaml`     | `gg`   | PD0..PD7        |
+//! | `efm32lg995` | `onboarding/efm32lg995.yaml`     | `gg`   | PD0..PD7        |
+//! | `stk3600`    | `onboarding/stk3600.yaml` -> lg995 | `gg` | PD0..PD7        |
+//! | `efm32wg995` | `onboarding/efm32wg995.yaml`     | `gg`   | PD0..PD7        |
+//! | `stk3800`    | `onboarding/stk3800.yaml` -> wg995 | `gg` | PD0..PD7        |
+//! | `efm32g232`  | `onboarding/efm32g232.yaml`      | `g`    | PD0..PD7        |
+//! | `efm32g842`  | `onboarding/efm32g842.yaml`      | `g`    | PD0..PD7        |
+//! | `efm32g890`  | `onboarding/efm32g890.yaml`      | `g`    | PD0..PD7        |
+//! | `efm32g210`  | `onboarding/efm32g210.yaml`      | `g`    | PD4..PD7        |
+//! | `efm32g222`  | `onboarding/efm32g222.yaml`      | `g`    | PD4..PD7        |
+//! | `efm32zg222` | `onboarding/efm32zg222.yaml`     | `zg`   | PD4..PD7        |
+//! | `stk3200`    | `onboarding/stk3200.yaml` -> zg222 | `zg` | PD4..PD7        |
+//! | `efm32hg350` | `onboarding/efm32hg350.yaml`     | `hg`   | PE12, PE13, PD5..PD7 |
+//! | `ezr32hg320` | `onboarding/ezr32hg320.yaml`     | `hg`   | PE12, PE13, PD4..PD7 |
 //!
 //! The circuits are the Teensy 4.1 deck's three netlists, unchanged. Only the
-//! pad each one names differs: PD0 (CH0), PD5 (CH5) and PD7 (CH7).
+//! pads they name differ per package: the NTC on the lowest ADC0 pad, the
+//! diode on PD5 (CH5) and the divider on PD7 (CH7).
 //!
-//! This file transcribes the data sheets' "Alternate functionality overview"
-//! rows ADC0_CH0..CH7 = PD0..PD7 (EFM32GG, EFM32LG and EFM32WG data sheets,
-//! every package listed above), so a map with a missing, extra or swapped
-//! pad fails here.
+//! The `pads` column of each [`Board`] transcribes its data sheet's
+//! "Alternate functionality overview" rows ADC0_CHn (EFM32GG, EFM32LG,
+//! EFM32WG, EFM32G210/222/232/842/890, EFM32ZG222, EFM32HG and EZR32HG320
+//! data sheets), so a map with a missing, extra or swapped pad fails here.
+//! The G, ZG and HG families differ from GG in ADC0_IRQn (6, 4, 4): each
+//! [`Board`] also states the family and the device header's ADC0_IRQn, and
+//! the descriptor's `adc0` must match both (the builder only checks that the
+//! two agree with each other).
 //!
 //! No firmware runs: the test writes ADC0_SINGLECTRL and ADC0_CMD and reads
 //! ADC0_STATUS and ADC0_SINGLEDATA through the production `Machine` bus.
@@ -39,15 +53,98 @@ use labwired_core::{Bus, DebugControl, Machine};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const PROFILES: [&str; 8] = [
-    "configs/systems/onboarding/efm32gg942.yaml",
-    "configs/systems/onboarding/efm32gg995.yaml",
-    "configs/systems/onboarding/stk3700.yaml",
-    "configs/systems/onboarding/efm32lg942.yaml",
-    "configs/systems/onboarding/efm32lg995.yaml",
-    "configs/systems/onboarding/stk3600.yaml",
-    "configs/systems/onboarding/efm32wg995.yaml",
-    "configs/systems/onboarding/stk3800.yaml",
+struct Board {
+    system: &'static str,
+    /// The `efm32s0_adc` family and the device header's ADC0_IRQn.
+    family: Option<&'static str>,
+    irq: u32,
+    /// The data sheet's ADC0_CHn pads on this package.
+    pads: &'static [(&'static str, u8)],
+    /// The NTC probe: the lowest ADC0 pad.
+    ntc: (&'static str, u8),
+    /// An input no deck drives.
+    idle_input: u8,
+}
+
+const PD0_7: &[(&str, u8)] = &[
+    ("PD0", 0),
+    ("PD1", 1),
+    ("PD2", 2),
+    ("PD3", 3),
+    ("PD4", 4),
+    ("PD5", 5),
+    ("PD6", 6),
+    ("PD7", 7),
+];
+const PD4_7: &[(&str, u8)] = &[("PD4", 4), ("PD5", 5), ("PD6", 6), ("PD7", 7)];
+
+/// GG, LG and WG descriptors keep the default family (`gg`, IRQ 7).
+const GG: (Option<&str>, u32) = (None, 7);
+const G: (Option<&str>, u32) = (Some("g"), 6);
+const ZG: (Option<&str>, u32) = (Some("zg"), 4);
+const HG: (Option<&str>, u32) = (Some("hg"), 4);
+
+const fn full(system: &'static str, (family, irq): (Option<&'static str>, u32)) -> Board {
+    Board {
+        system,
+        family,
+        irq,
+        pads: PD0_7,
+        ntc: ("PD0", 0),
+        idle_input: 1,
+    }
+}
+
+const fn upper_half(system: &'static str, (family, irq): (Option<&'static str>, u32)) -> Board {
+    Board {
+        system,
+        family,
+        irq,
+        pads: PD4_7,
+        ntc: ("PD4", 4),
+        idle_input: 6,
+    }
+}
+
+const BOARDS: [Board; 17] = [
+    full("configs/systems/onboarding/efm32gg942.yaml", GG),
+    full("configs/systems/onboarding/efm32gg995.yaml", GG),
+    full("configs/systems/onboarding/stk3700.yaml", GG),
+    full("configs/systems/onboarding/efm32lg942.yaml", GG),
+    full("configs/systems/onboarding/efm32lg995.yaml", GG),
+    full("configs/systems/onboarding/stk3600.yaml", GG),
+    full("configs/systems/onboarding/efm32wg995.yaml", GG),
+    full("configs/systems/onboarding/stk3800.yaml", GG),
+    full("configs/systems/onboarding/efm32g232.yaml", G),
+    full("configs/systems/onboarding/efm32g842.yaml", G),
+    full("configs/systems/onboarding/efm32g890.yaml", G),
+    upper_half("configs/systems/onboarding/efm32g210.yaml", G),
+    upper_half("configs/systems/onboarding/efm32g222.yaml", G),
+    upper_half("configs/systems/onboarding/efm32zg222.yaml", ZG),
+    upper_half("configs/systems/onboarding/stk3200.yaml", ZG),
+    Board {
+        system: "configs/systems/onboarding/efm32hg350.yaml",
+        family: HG.0,
+        irq: HG.1,
+        pads: &[("PD5", 5), ("PD6", 6), ("PD7", 7), ("PE12", 0), ("PE13", 1)],
+        ntc: ("PE12", 0),
+        idle_input: 1,
+    },
+    Board {
+        system: "configs/systems/onboarding/ezr32hg320.yaml",
+        family: HG.0,
+        irq: HG.1,
+        pads: &[
+            ("PD4", 4),
+            ("PD5", 5),
+            ("PD6", 6),
+            ("PD7", 7),
+            ("PE12", 0),
+            ("PE13", 1),
+        ],
+        ntc: ("PE12", 0),
+        idle_input: 4,
+    },
 ];
 
 /// Parked `b .` guest in SRAM (0x2000_0000).
@@ -67,14 +164,10 @@ const IF_SINGLE: u32 = 1;
 /// SINGLECTRL.REF = VDD (12-bit, right adjusted, AT = 1 cycle).
 const REF_VDD: u32 = 2 << 16;
 
-const NTC_PAD: &str = "PD0";
-const NTC_INPUT: u8 = 0;
 const DIODE_PAD: &str = "PD5";
 const DIODE_INPUT: u8 = 5;
 const DIVIDER_PAD: &str = "PD7";
 const DIVIDER_INPUT: u8 = 7;
-/// An input no deck drives.
-const IDLE_INPUT: u8 = 1;
 /// A GPIO pad with no ADC0 input.
 const NON_ADC_PAD: &str = "PE0";
 
@@ -92,14 +185,14 @@ fn expected_code(volts: f64) -> u32 {
 
 /// Load one profile, overlay the Teensy deck's `cosim_models` with the three
 /// probes moved to EFM32 pads, and build the machine and co-simulation.
-fn bench(system: &str, divider_pad: &str) -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
-    let system_path = root(system);
+fn bench(board: &Board, divider_pad: &str) -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
+    let system_path = root(board.system);
     let mut profile = SystemManifest::from_file(&system_path).expect("load the EFM32 profile");
     let deck = SystemManifest::from_file(root(DECK)).expect("load the generic analog deck");
     profile.cosim_models = deck.cosim_models;
     for model in &mut profile.cosim_models {
         let (probe, pad) = match model.id.as_str() {
-            "ntc_divider" => ("v_sense", NTC_PAD),
+            "ntc_divider" => ("v_sense", board.ntc.0),
             "diode_load_line" => ("v_diode", DIODE_PAD),
             "a12_divider" => ("v_a12", divider_pad),
             other => panic!("unexpected deck model {other}"),
@@ -149,31 +242,50 @@ fn convert(machine: &mut Machine<CortexM>, input: u8) -> Option<u32> {
 
 #[test]
 fn efm32s0_analog_pins_are_the_adc0_pads() {
-    for system in PROFILES {
-        let (_machine, _session, chip) = bench(system, DIVIDER_PAD);
+    for board in &BOARDS {
+        let system = board.system;
+        let (_machine, _session, chip) = bench(board, DIVIDER_PAD);
         let mapped: BTreeMap<&str, (&str, u8)> = chip
             .analog_pins
             .iter()
             .map(|(pad, pin)| (pad.as_str(), (pin.peripheral.as_str(), pin.channel)))
             .collect();
-        let pads: Vec<String> = (0..8).map(|n| format!("PD{n}")).collect();
-        let expected: BTreeMap<&str, (&str, u8)> = pads
+        let expected: BTreeMap<&str, (&str, u8)> = board
+            .pads
             .iter()
-            .zip(0u8..)
-            .map(|(pad, input)| (pad.as_str(), ("adc0", input)))
+            .map(|&(pad, input)| (pad, ("adc0", input)))
             .collect();
-        assert_eq!(mapped, expected, "{system}: analog_pins is ADC0_CHn = PDn");
+        assert_eq!(
+            mapped, expected,
+            "{system}: analog_pins is the data-sheet ADC0 map"
+        );
+
+        let adc0 = chip
+            .peripherals
+            .iter()
+            .find(|p| p.id == "adc0")
+            .expect("the descriptor declares adc0");
+        assert_eq!(adc0.r#type, "efm32s0_adc", "{system}");
+        assert_eq!(adc0.base_address, ADC0_BASE, "{system}: ADC0_BASE");
+        assert_eq!(adc0.irq, Some(board.irq), "{system}: ADC0_IRQn");
+        assert_eq!(
+            adc0.config.get("family").and_then(|v| v.as_str()),
+            board.family,
+            "{system}: efm32s0_adc family"
+        );
     }
 }
 
 #[test]
 fn efm32s0_ntc_diode_divider_reach_adc0_end_to_end() {
-    for system in PROFILES {
-        let (mut machine, mut session, _chip) = bench(system, DIVIDER_PAD);
+    for board in &BOARDS {
+        let system = board.system;
+        let (ntc_pad, ntc_input) = board.ntc;
+        let (mut machine, mut session, _chip) = bench(board, DIVIDER_PAD);
         assert_eq!(
             session.binding_errors(),
             &[] as &[RoutingError],
-            "{system}: the netlists must resolve through PD0, PD5 and PD7"
+            "{system}: the netlists must resolve through {ntc_pad}, PD5 and PD7"
         );
         let expected_diode_v = diode_load_line_voltage();
         let expected_divider_v = 3.3 * 4_700.0 / (10_000.0 + 4_700.0);
@@ -191,7 +303,7 @@ fn efm32s0_ntc_diode_divider_reach_adc0_end_to_end() {
             assert_eq!(steps.len(), 3, "{system}: all three netlists step");
             assert!(errors.is_empty(), "{system}: route errors: {errors:?}");
 
-            let ntc_v = signal_voltage(&session, &signal_path(NTC_PAD));
+            let ntc_v = signal_voltage(&session, &signal_path(ntc_pad));
             let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
             assert!(
                 (ntc_v - expected_ntc_v).abs() < 1e-9,
@@ -208,11 +320,11 @@ fn efm32s0_ntc_diode_divider_reach_adc0_end_to_end() {
                 "{system}: the divider should be {expected_divider_v} V, got {divider_v} V"
             );
 
-            let ntc_code = convert(&mut machine, NTC_INPUT).expect("CH0 converts");
+            let ntc_code = convert(&mut machine, ntc_input).expect("the NTC input converts");
             assert_eq!(
                 ntc_code,
                 expected_code(ntc_v),
-                "{system}: CH0 (PD0) reports the solved NTC voltage"
+                "{system}: CH{ntc_input} ({ntc_pad}) reports the solved NTC voltage"
             );
             assert_eq!(
                 convert(&mut machine, DIODE_INPUT),
@@ -225,9 +337,10 @@ fn efm32s0_ntc_diode_divider_reach_adc0_end_to_end() {
                 "{system}: CH7 (PD7) reports the solved divider voltage"
             );
             assert_eq!(
-                convert(&mut machine, IDLE_INPUT),
+                convert(&mut machine, board.idle_input),
                 Some(0),
-                "{system}: CH1 is unrouted and keeps the 0 mV default"
+                "{system}: CH{} is unrouted and keeps the 0 mV default",
+                board.idle_input
             );
             assert_eq!(
                 machine.bus.read_u32(ADC_STATUS).expect("read STATUS") & STATUS_SINGLEDV,
@@ -252,8 +365,9 @@ fn efm32s0_ntc_diode_divider_reach_adc0_end_to_end() {
 /// and not alias it onto an ADC channel.
 #[test]
 fn efm32s0_non_adc_pad_is_refused() {
-    for system in PROFILES {
-        let (_machine, session, chip) = bench(system, NON_ADC_PAD);
+    for board in &BOARDS {
+        let system = board.system;
+        let (_machine, session, chip) = bench(board, NON_ADC_PAD);
         assert!(
             !chip.analog_pin_table().contains_key(NON_ADC_PAD),
             "{system}: {NON_ADC_PAD} must not be published as an ADC input"

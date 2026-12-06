@@ -71,3 +71,25 @@ peripherals:
   base_address: 0x40010800
   size: 1KB
   irq: 20
+# ADC0 (Gecko SDK gsdk_4.5 `efm32hg350f64.h`: ADC0_BASE 0x40002000,
+# ADC0_IRQn 4): software-started single conversions against the 1.25 V,
+# 2.5 V or VDD reference (`efm32s0_adc` family `hg`,
+# crates/core/src/peripherals/efm32/adc.rs). Scan, repeat, differential,
+# oversampling and PRS triggers are refused; the CMU clock gate is not
+# modelled.
+- id: adc0
+  type: efm32s0_adc
+  base_address: 0x40002000
+  size: 1KB
+  irq: 4
+  config:
+    family: hg
+# ADC0_CH0 = PE12, ADC0_CH1 = PE13, ADC0_CH5 = PD5, ADC0_CH6 = PD6, ADC0_CH7 =
+# PD7: the ADC0 pads this CSP36 package bonds out (EFM32HG data sheet,
+# EFM32HG350 tables, "Alternate functionality overview").
+analog_pins:
+  PD5: { peripheral: adc0, channel: 5 }
+  PD6: { peripheral: adc0, channel: 6 }
+  PD7: { peripheral: adc0, channel: 7 }
+  PE12: { peripheral: adc0, channel: 0 }
+  PE13: { peripheral: adc0, channel: 1 }
