@@ -25,7 +25,9 @@ cases. The Ethernet MAC and PHY are still not modelled.
     SYSMPU, PMC and OSC are register files: no MPU protection, LVD or
     oscillator is modelled. The Ethernet MAC + KSZ8081 PHY and FTFE are declared
     stubs. The RNGA refills instantly from a deterministic generator (not
-    entropy) and does not raise its error interrupt. eDMA, PIT/FTM, I²C/SPI, ADC/DAC, USB, CAN and SDHC are **not
+    entropy) and does not raise its error interrupt. ADC0/ADC1 (`kinetis_adc16`)
+    convert solved analog nets on the `analog_pins:` pads in software-trigger
+    single-ended mode. eDMA, PIT/FTM, I²C/SPI, DAC, USB, CAN and SDHC are **not
     mapped**: firmware that touches them faults with a memory violation. There
     is no silicon capture: **SIM-DERIVED**.
 
@@ -70,7 +72,8 @@ cases. The Ethernet MAC and PHY are still not modelled.
 | UART0 VCP | PTB16 / PTB17, ALT3 | simulator captures the UART0 stream; OpenSDA/USB not modelled |
 | ENET + KSZ8081 PHY | `0x400C_0000` | `type: stub` — no MAC/PHY model (`tests/net/tcp` uses a dummy L2) |
 | RNGA | `0x4002_9000` | modelled (`kinetis_rnga`) — GO/HA sticky, OREG_LVL, LRS/ORU/ERRI, CLRI; instant refill, deterministic samples, no error IRQ |
-| FTFE / eDMA / PIT / FTM / I²C / SPI / ADC / DAC / USB / CAN / SDHC | see descriptor | not modelled |
+| ADC0 / ADC1 | `0x4003_B000` / `0x400B_B000` | modelled (`kinetis_adc16`) — software-triggered single-ended conversions, MUXSEL a/b pads, averaging, calibration handshake; hardware triggers, DMA, compare, differential and continuous mode, the die-temperature sensor (ADCH 26) and the bandgap (ADCH 27) refused, so the Zephyr `temp1` sensor halts on its first fetch; conversion timing is assumed, not silicon-checked (`tests/analog/cosim_kinetis_boards_analog.rs`) |
+| FTFE / eDMA / PIT / FTM / I²C / SPI / DAC / USB / CAN / SDHC | see descriptor | not modelled |
 
 ## Boot path
 

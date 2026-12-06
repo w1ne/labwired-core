@@ -70,3 +70,46 @@ peripherals:
   size: 1024B
   config:
     path: ../../peripherals/mk64f12/port.yaml
+- id: adc0
+  type: kinetis_adc16
+  base_address: 0x4003B000
+  size: 4096B
+  irq: 39
+  config:
+    cpu_hz: 120000000
+- id: adc1
+  type: kinetis_adc16
+  base_address: 0x400BB000
+  size: 4096B
+  irq: 73
+  config:
+    cpu_hz: 120000000
+# ADC pads of the 100-pin MK64FN1M0VLL12 (Zephyr hal_nxp
+# MK64FX512VLQ12-pinctrl.h minus the MK64FN1M0VLL12 #undef list).
+# Inputs 24..27 are AD4b..AD7b (CFG2.MUXSEL = 1). PTB0/PTB1 are also
+# ADC1_SE8/SE9 and map to adc0 here; the dedicated DPx/DMx pins have no
+# port label.
+analog_pins:
+  PTB0: { peripheral: adc0, channel: 8 }
+  PTB1: { peripheral: adc0, channel: 9 }
+  PTB2: { peripheral: adc0, channel: 12 }   # Arduino A0
+  PTB3: { peripheral: adc0, channel: 13 }   # Arduino A1
+  PTC0: { peripheral: adc0, channel: 14 }
+  PTC1: { peripheral: adc0, channel: 15 }
+  PTE24: { peripheral: adc0, channel: 17 }
+  PTE25: { peripheral: adc0, channel: 18 }
+  PTC2: { peripheral: adc0, channel: 24 }   # ADC0_SE4b
+  PTD1: { peripheral: adc0, channel: 25 }   # ADC0_SE5b
+  PTD5: { peripheral: adc0, channel: 26 }   # ADC0_SE6b
+  PTD6: { peripheral: adc0, channel: 27 }   # ADC0_SE7b
+  PTE0: { peripheral: adc1, channel: 4 }    # ADC1_SE4a
+  PTE1: { peripheral: adc1, channel: 5 }    # ADC1_SE5a
+  PTE2: { peripheral: adc1, channel: 6 }    # ADC1_SE6a
+  PTE3: { peripheral: adc1, channel: 7 }    # ADC1_SE7a
+  PTB10: { peripheral: adc1, channel: 14 }  # Arduino A2
+  PTB11: { peripheral: adc1, channel: 15 }  # Arduino A3
+  PTA17: { peripheral: adc1, channel: 17 }
+  PTC8: { peripheral: adc1, channel: 24 }   # ADC1_SE4b
+  PTC9: { peripheral: adc1, channel: 25 }   # ADC1_SE5b
+  PTC10: { peripheral: adc1, channel: 26 }  # ADC1_SE6b, Arduino A5
+  PTC11: { peripheral: adc1, channel: 27 }  # ADC1_SE7b, Arduino A4
