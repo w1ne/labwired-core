@@ -89,6 +89,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32s3_sens"
                         | "esp32s2_sens"
                         | "imxrt_adc"
+                        | "sam4s_adc"
                         | "efr32s2_iadc"
                 ) =>
             {
@@ -152,6 +153,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "imxrt_adc");
+        let sam4s = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "sam4s_adc");
         let efr32_iadc = desc
             .peripherals
             .iter()
@@ -400,6 +405,25 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "{chip}: {pad} is not a P<A..D><nn> EFR32 pad label"
                 )),
             }
+        } else if sam4s {
+            // CMSIS pio/sam4s16c.h PIO_PxnnX1_ADn: the ADn input of each pad
+            // is fixed, and the pad's PIO controller must be declared (the
+            // 64-pin parts have no PIOC, so no AD10..AD14).
+            match SAM4S_AD_PADS.iter().find(|(label, _, _)| label == pad) {
+                Some((_, _, input)) if input != channel => {
+                    problems.push(format!("{chip}: {pad} is AD{input}, not AD{channel}"))
+                }
+                Some((_, port, _)) => {
+                    if !desc
+                        .peripherals
+                        .iter()
+                        .any(|p| p.id == *port && p.r#type == "sam4s_pio")
+                    {
+                        problems.push(format!("{chip}: {pad} needs {port}, not declared"));
+                    }
+                }
+                None => problems.push(format!("{chip}: {pad} is not a SAM4S ADC pad")),
+            }
         } else if imxrt {
             // IMXRT1060RM External Signals table: GPIO_AD_B1_00..10 are
             // ADC1/ADC2 IN5..IN15, GPIO_AD_B1_11 is IN0 on both,
@@ -515,6 +539,25 @@ fn esp32c3_family_adc1_gpio(chip_name: &str) -> Option<&'static [u8]> {
         _ => None,
     }
 }
+
+/// SAM4S pad -> (PIO controller, ADn input), CMSIS pio/sam4s16c.h.
+const SAM4S_AD_PADS: [(&str, &str, u8); 15] = [
+    ("PA17", "pioA", 0),
+    ("PA18", "pioA", 1),
+    ("PA19", "pioA", 2),
+    ("PA20", "pioA", 3),
+    ("PB0", "pioB", 4),
+    ("PB1", "pioB", 5),
+    ("PB2", "pioB", 6),
+    ("PB3", "pioB", 7),
+    ("PA21", "pioA", 8),
+    ("PA22", "pioA", 9),
+    ("PC13", "pioC", 10),
+    ("PC15", "pioC", 11),
+    ("PC12", "pioC", 12),
+    ("PC29", "pioC", 13),
+    ("PC30", "pioC", 14),
+];
 
 /// `GPIO_AD_B1_02` -> the (converter, input) pairs IMXRT1060RM wires it to.
 fn imxrt_pad_adc_inputs(pad: &str) -> Option<Vec<(&'static str, u8)>> {

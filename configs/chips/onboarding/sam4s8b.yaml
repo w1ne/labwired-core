@@ -14,7 +14,7 @@
 # (`sam4s_tc`), and the system controller's
 # WDT, RSTC and EEFC (`sam4s_wdt`/`sam4s_rstc`/`sam4s_eefc`, see
 # crates/core/src/peripherals/sam/sysc4s.rs for what each refuses).
-# Renode's ADC, DACC, CRCCU, SPI and TWI0/1 have no model here and are not
+# Renode's DACC, CRCCU, SPI and TWI0/1 have no model here and are not
 # declared. cpu_hz is the 4 MHz fast-RC clock the part resets on.
 # Sources: Atmel-11100 SAM4S datasheet (memory map, peripheral identifiers,
 # configuration summary); Renode platforms/cpus/sam4s.repl.
@@ -86,3 +86,24 @@ peripherals:
   base_address: 0x400E1450
   size: 16
   irq: 4
+# 12-bit ADC (peripheral id 29): software-triggered single-ended conversions
+# against ADVREF (`sam4s_adc`, crates/core/src/peripherals/sam/adc4s.rs).
+- id: adc
+  type: sam4s_adc
+  base_address: 0x40038000
+  size: 1024
+  irq: 29
+# ADC pads of the 64-pin package: AD0..AD9 on PIOA and PIOB. AD10..AD14 are
+# PIOC pads, which this package does not bond out.
+# AD15 is the temperature sensor and has no pad.
+analog_pins:
+  PA17: { peripheral: adc, channel: 0 }
+  PA18: { peripheral: adc, channel: 1 }
+  PA19: { peripheral: adc, channel: 2 }
+  PA20: { peripheral: adc, channel: 3 }
+  PB0: { peripheral: adc, channel: 4 }
+  PB1: { peripheral: adc, channel: 5 }
+  PB2: { peripheral: adc, channel: 6 }
+  PB3: { peripheral: adc, channel: 7 }
+  PA21: { peripheral: adc, channel: 8 }
+  PA22: { peripheral: adc, channel: 9 }
