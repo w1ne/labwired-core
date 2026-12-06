@@ -2,17 +2,25 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Generic MNA devices route through the PJRC Teensy 4.1 (MIMXRT1062) profile
-//! into the part's two `imxrt_adc` converters. The same NTC, Shockley diode
-//! and divider decks proven on the SAMD, STM32, nRF52, AVR, RA and RP2040
-//! boards name only `board.analog.<pad>_volts`; the descriptor's
+//! Generic MNA devices route through the two PJRC Teensy 4.1 (MIMXRT1062)
+//! profiles into the part's two `imxrt_adc` converters:
+//!
+//! | Profile               | Chip descriptor            | Boots               |
+//! | --------------------- | -------------------------- | ------------------- |
+//! | `mimxrt1062-teensy41` | `mimxrt1062-teensy41.yaml` | stock Teensyduino   |
+//! | `teensy-41`           | `imxrt1064.yaml`           | DTCM-linked smoke   |
+//!
+//! The same NTC, Shockley diode and divider decks proven on the SAMD, STM32,
+//! nRF52, AVR, RA and RP2040
+//! boards name only `board.analog.<pad>_volts`; each descriptor's
 //! `analog_pins:` map selects ADC1/IN7 (GPIO_AD_B1_02, header A0), ADC1/IN9
 //! (GPIO_AD_B1_04, A16) and ADC2/IN3 (GPIO_AD_B1_14, A12, an ADC2-only pad).
 //!
-//! The descriptor's inputs are copied from the Teensyduino core's
+//! The descriptors' inputs are copied from the Teensyduino core's
 //! `pin_to_channel[]`; `crates/config/tests/chip_analog_pins.rs` checks each
 //! one against the IMXRT1060RM pad -> ADC input rule. This file checks that
-//! the map covers exactly the 18 analog header pads.
+//! each map covers exactly the 18 analog header pads and that the two
+//! descriptors publish the same map.
 //!
 //! The model does not gate conversions on IOMUXC (a sticky register stub):
 //! the pad mux is not part of this proof.
@@ -24,10 +32,36 @@ use labwired_core::cosim::{CosimSession, CosimSignalValue, RoutingError};
 use labwired_core::cpu::CortexM;
 use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{Bus, DebugControl, Machine};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-const SYSTEM: &str = "configs/systems/mimxrt1062-teensy41.yaml";
+/// One Teensy 4.1 profile and a parked `b .` guest in its RAM, so a
+/// conversion advances through the production `Machine` bus-tick phase
+/// without a firmware image.
+struct Profile {
+    system: &'static str,
+    chip: &'static str,
+    spin_pc: u32,
+    stack_top: u32,
+}
+
+const PROFILES: [Profile; 2] = [
+    // DTCM at 0x2000_0000.
+    Profile {
+        system: "configs/systems/mimxrt1062-teensy41.yaml",
+        chip: "configs/chips/mimxrt1062-teensy41.yaml",
+        spin_pc: 0x2000_0100,
+        stack_top: 0x2000_4000,
+    },
+    // The narrow descriptor links the image at 0x2000_0000 and declares RAM
+    // at 0x2001_0000.
+    Profile {
+        system: "configs/systems/teensy-41.yaml",
+        chip: "configs/chips/imxrt1064.yaml",
+        spin_pc: 0x2001_0100,
+        stack_top: 0x2001_4000,
+    },
+];
 pub(super) const DECK: &str = "examples/mimxrt1062-teensy41/analog-ntc-diode-system.yaml";
 
 pub(super) const ADC1_BASE: u64 = 0x400C_4000;
@@ -52,11 +86,6 @@ pub(super) const CFG_10BIT: u32 = (1 << 2) | (2 << 8) | (1 << 4) | CFG_ASYNC_DIV
 pub(super) const CFG_12BIT: u32 = (2 << 2) | (3 << 8) | (1 << 4) | CFG_ASYNC_DIV2;
 
 const VREFH_MV: u64 = 3_300;
-
-/// Parked `b .` guest in DTCM, so a conversion advances through the
-/// production `Machine` bus-tick phase without a firmware image.
-const SPIN_PC: u32 = 0x2000_0100;
-const STACK_TOP: u32 = 0x2000_4000;
 
 /// Teensy 4.1 analog header label -> RT1062 pad (PJRC Teensy 4.1 pinout card).
 const HEADER_PADS: [(&str, &str); 18] = [
@@ -155,8 +184,10 @@ fn wait_coco(machine: &mut Machine<CortexM>, base: u64, what: &str) {
     panic!("{what}: HS.COCO0 never set");
 }
 
-/// Teensyduino `analog_init()` for one converter: CFG, then the
-/// auto-calibration (GS.CALF w1c, GC.CAL, wait for CAL to clear).
+/// Bring one converter up: CFG with the Teensyduino `analog_init()` mode
+/// fields, then the auto-calibration as the NXP SDK `ADC_DoAutoCalibration`
+/// runs it (GS.CALF w1c, GC.CAL, wait for CAL to clear). Teensyduino also
+/// sets CFG.ADHSC, GC.AVGE and the CCGR1 gates; those are not written here.
 pub(super) fn init_adc(machine: &mut Machine<CortexM>, base: u64, cfg: u32) {
     let bus = &mut machine.bus;
     bus.write_u32(base + ADC_CFG, cfg).expect("write CFG");
@@ -188,142 +219,180 @@ fn adc_base(peripheral: &str) -> u64 {
     }
 }
 
-/// Load the Teensy 4.1 profile, overlay the deck's `cosim_models`, and build
+/// Load one Teensy 4.1 profile, overlay the deck's `cosim_models`, and build
 /// the machine and co-simulation.
-fn bench() -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
-    let system_path = root(SYSTEM);
+fn bench(board: &Profile) -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
+    let Profile {
+        system,
+        chip: chip_file,
+        spin_pc,
+        stack_top,
+    } = *board;
+    let system_path = root(system);
     let mut profile = SystemManifest::from_file(&system_path).expect("load Teensy 4.1 profile");
     let deck = SystemManifest::from_file(root(DECK)).expect("load the generic analog deck");
     profile.cosim_models = deck.cosim_models;
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
-    let chip = ChipDescriptor::from_file(&chip_path).expect("load the MIMXRT1062 descriptor");
+    assert_eq!(
+        chip_path.canonicalize().expect("resolve the chip path"),
+        root(chip_file).canonicalize().expect("resolve the chip"),
+        "{system} runs on {chip_file}"
+    );
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load the chip descriptor");
 
-    let machine = board_machine(&chip, &profile, SPIN_PC, STACK_TOP);
+    let machine = board_machine(&chip, &profile, spin_pc, stack_top);
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
         .expect("build analog co-simulation")
         .expect("fixture carries the analog devices");
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
-        "the generic netlists must resolve through GPIO_AD_B1_02/04/14 to ADC1 IN7/IN9 and ADC2 IN3"
+        "{system}: the generic netlists must resolve through GPIO_AD_B1_02/04/14 to ADC1 IN7/IN9 and ADC2 IN3"
     );
     (machine, session, chip)
 }
 
 #[test]
 fn teensy41_analog_pins_cover_exactly_the_analog_header() {
-    let chip = ChipDescriptor::from_file(root("configs/chips/mimxrt1062-teensy41.yaml"))
-        .expect("load the MIMXRT1062 descriptor");
-    let mapped: BTreeSet<&str> = chip.analog_pins.keys().map(String::as_str).collect();
     let header: BTreeSet<&str> = HEADER_PADS.iter().map(|(_, pad)| *pad).collect();
     assert_eq!(header.len(), 18, "A0..A17 are 18 distinct pads");
-    assert_eq!(mapped, header, "analog_pins is the A0..A17 pad set");
+    let maps: Vec<BTreeMap<String, (String, u8)>> = PROFILES
+        .iter()
+        .map(|board| {
+            let chip =
+                ChipDescriptor::from_file(root(board.chip)).expect("load the chip descriptor");
+            let mapped: BTreeSet<&str> = chip.analog_pins.keys().map(String::as_str).collect();
+            assert_eq!(
+                mapped, header,
+                "{}: analog_pins is the A0..A17 pad set",
+                board.chip
+            );
+            chip.analog_pins
+                .iter()
+                .map(|(pad, pin)| (pad.clone(), (pin.peripheral.clone(), pin.channel)))
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        maps[0], maps[1],
+        "both Teensy 4.1 descriptors publish the same pad -> ADC input map"
+    );
 }
 
 #[test]
 fn teensy41_ntc_diode_divider_reach_adc1_and_adc2_end_to_end() {
-    let (mut machine, mut session, _chip) = bench();
-    init_adc(&mut machine, ADC1_BASE, CFG_10BIT);
-    init_adc(&mut machine, ADC2_BASE, CFG_10BIT);
-    let expected_diode_v = diode_load_line_voltage();
-    let expected_divider_v = 3.3 * 4_700.0 / (10_000.0 + 4_700.0);
-    let mut samples = Vec::new();
-    let mut cycles = 0;
+    for board in &PROFILES {
+        let system = board.system;
+        let (mut machine, mut session, _chip) = bench(board);
+        init_adc(&mut machine, ADC1_BASE, CFG_10BIT);
+        init_adc(&mut machine, ADC2_BASE, CFG_10BIT);
+        let expected_diode_v = diode_load_line_voltage();
+        let expected_divider_v = 3.3 * 4_700.0 / (10_000.0 + 4_700.0);
+        let mut samples = Vec::new();
+        let mut cycles = 0;
 
-    for temperature_c in [-20.0_f64, 25.0, 85.0] {
-        session
-            .set_signal_number("ui.ntc.temperature_c", temperature_c)
-            .expect("set generic NTC temperature");
-        cycles += session.cycles_until_boundary(cycles);
-        let (steps, errors) = session
-            .advance_to(cycles, &mut machine.bus)
-            .expect("solve and route all three analog netlists");
-        assert_eq!(steps.len(), 3, "all three netlists cross the 1 us boundary");
-        assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
+        for temperature_c in [-20.0_f64, 25.0, 85.0] {
+            session
+                .set_signal_number("ui.ntc.temperature_c", temperature_c)
+                .expect("set generic NTC temperature");
+            cycles += session.cycles_until_boundary(cycles);
+            let (steps, errors) = session
+                .advance_to(cycles, &mut machine.bus)
+                .expect("solve and route all three analog netlists");
+            assert_eq!(
+                steps.len(),
+                3,
+                "{system}: all three netlists cross the 1 us boundary"
+            );
+            assert!(errors.is_empty(), "{system}: route errors: {errors:?}");
 
-        let ntc_v = signal_voltage(&session, "board.analog.gpio_ad_b1_02_volts");
-        let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
-        assert!(
-            (ntc_v - expected_ntc_v).abs() < 1e-9,
-            "at {temperature_c} C the Beta divider should be {expected_ntc_v} V, got {ntc_v} V"
-        );
-        let diode_v = signal_voltage(&session, "board.analog.gpio_ad_b1_04_volts");
-        assert!(
-            (diode_v - expected_diode_v).abs() < 2e-5,
-            "the Shockley load line should be {expected_diode_v} V, got {diode_v} V"
-        );
-        let divider_v = signal_voltage(&session, "board.analog.gpio_ad_b1_14_volts");
-        assert!(
-            (divider_v - expected_divider_v).abs() < 1e-9,
-            "the divider should be {expected_divider_v} V, got {divider_v} V"
-        );
+            let ntc_v = signal_voltage(&session, "board.analog.gpio_ad_b1_02_volts");
+            let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
+            assert!(
+                (ntc_v - expected_ntc_v).abs() < 1e-9,
+                "{system}: at {temperature_c} C the Beta divider should be {expected_ntc_v} V, got {ntc_v} V"
+            );
+            let diode_v = signal_voltage(&session, "board.analog.gpio_ad_b1_04_volts");
+            assert!(
+                (diode_v - expected_diode_v).abs() < 2e-5,
+                "{system}: the Shockley load line should be {expected_diode_v} V, got {diode_v} V"
+            );
+            let divider_v = signal_voltage(&session, "board.analog.gpio_ad_b1_14_volts");
+            assert!(
+                (divider_v - expected_divider_v).abs() < 1e-9,
+                "{system}: the divider should be {expected_divider_v} V, got {divider_v} V"
+            );
 
-        let ntc_code = read_input(&mut machine, ADC1_BASE, 7);
-        assert_eq!(
-            ntc_code,
-            expected_code(ntc_v, 10),
-            "ADC1 IN7 (A0) R0 reports the solved NTC voltage at the 10-bit default"
+            let ntc_code = read_input(&mut machine, ADC1_BASE, 7);
+            assert_eq!(
+                ntc_code,
+                expected_code(ntc_v, 10),
+                "{system}: ADC1 IN7 (A0) R0 reports the solved NTC voltage at the 10-bit default"
+            );
+            assert_eq!(
+                read_input(&mut machine, ADC1_BASE, 9),
+                expected_code(diode_v, 10),
+                "{system}: ADC1 IN9 (A16) R0 reports the solved diode voltage"
+            );
+            assert_eq!(
+                read_input(&mut machine, ADC2_BASE, 3),
+                expected_code(divider_v, 10),
+                "{system}: ADC2 IN3 (A12) R0 reports the solved divider voltage"
+            );
+            // ADC1 IN3 is GPIO_AD_B0_14, which no deck drives: the A12 level
+            // must not leak to the same input number on the other converter.
+            assert_eq!(
+                read_input(&mut machine, ADC1_BASE, 3),
+                0,
+                "{system}: ADC1 IN3 is unrouted and keeps the 0 mV default"
+            );
+            samples.push((ntc_v, ntc_code));
+        }
+
+        assert!(
+            samples[2].0 > samples[1].0 && samples[1].0 > samples[0].0,
+            "{system}: the divider voltage rises with NTC temperature: {samples:?}"
+        );
+        assert!(
+            samples[2].1 > samples[1].1 && samples[1].1 > samples[0].1,
+            "{system}: ADC codes track the solved temperature-dependent voltage: {samples:?}"
         );
         assert_eq!(
-            read_input(&mut machine, ADC1_BASE, 9),
-            expected_code(diode_v, 10),
-            "ADC1 IN9 (A16) R0 reports the solved diode voltage"
+            samples[1].1,
+            expected_code(1.65, 10),
+            "{system}: the 25 C NTC divider is half scale on 3.3 V VREFH"
         );
-        assert_eq!(
-            read_input(&mut machine, ADC2_BASE, 3),
-            expected_code(divider_v, 10),
-            "ADC2 IN3 (A12) R0 reports the solved divider voltage"
-        );
-        // ADC1 IN3 is GPIO_AD_B0_14, which no deck drives: the A12 level
-        // must not leak to the same input number on the other converter.
-        assert_eq!(
-            read_input(&mut machine, ADC1_BASE, 3),
-            0,
-            "ADC1 IN3 is unrouted and keeps the 0 mV default"
-        );
-        samples.push((ntc_v, ntc_code));
     }
-
-    assert!(
-        samples[2].0 > samples[1].0 && samples[1].0 > samples[0].0,
-        "the divider voltage rises with NTC temperature: {samples:?}"
-    );
-    assert!(
-        samples[2].1 > samples[1].1 && samples[1].1 > samples[0].1,
-        "ADC codes track the solved temperature-dependent voltage: {samples:?}"
-    );
-    assert_eq!(
-        samples[1].1,
-        expected_code(1.65, 10),
-        "the 25 C NTC divider is half scale on 3.3 V VREFH"
-    );
 }
 
 /// `analogReadRes(12)` resolves the same routed level four times finer, so
 /// the result width follows CFG.MODE rather than a fixed scale.
 #[test]
 fn teensy41_resolution_follows_cfg_mode() {
-    let (mut machine, mut session, chip) = bench();
-    session
-        .set_signal_number("ui.ntc.temperature_c", 25.0)
-        .expect("set generic NTC temperature");
-    let cycles = session.cycles_until_boundary(0);
-    let (_, errors) = session
-        .advance_to(cycles, &mut machine.bus)
-        .expect("solve and route the netlists");
-    assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
-    let divider_v = signal_voltage(&session, "board.analog.gpio_ad_b1_14_volts");
-    let a12 = &chip.analog_pins["GPIO_AD_B1_14"];
-    let base = adc_base(&a12.peripheral);
+    for board in &PROFILES {
+        let system = board.system;
+        let (mut machine, mut session, chip) = bench(board);
+        session
+            .set_signal_number("ui.ntc.temperature_c", 25.0)
+            .expect("set generic NTC temperature");
+        let cycles = session.cycles_until_boundary(0);
+        let (_, errors) = session
+            .advance_to(cycles, &mut machine.bus)
+            .expect("solve and route the netlists");
+        assert!(errors.is_empty(), "{system}: route errors: {errors:?}");
+        let divider_v = signal_voltage(&session, "board.analog.gpio_ad_b1_14_volts");
+        let a12 = &chip.analog_pins["GPIO_AD_B1_14"];
+        let base = adc_base(&a12.peripheral);
 
-    init_adc(&mut machine, base, CFG_10BIT);
-    let code_10 = read_input(&mut machine, base, a12.channel);
-    init_adc(&mut machine, base, CFG_12BIT);
-    let code_12 = read_input(&mut machine, base, a12.channel);
-    assert_eq!(code_10, expected_code(divider_v, 10));
-    assert_eq!(code_12, expected_code(divider_v, 12));
-    assert!(
-        code_12 > 3 * code_10 && code_12 < 5 * code_10,
-        "12-bit code {code_12} is about 4x the 10-bit code {code_10}"
-    );
+        init_adc(&mut machine, base, CFG_10BIT);
+        let code_10 = read_input(&mut machine, base, a12.channel);
+        init_adc(&mut machine, base, CFG_12BIT);
+        let code_12 = read_input(&mut machine, base, a12.channel);
+        assert_eq!(code_10, expected_code(divider_v, 10), "{system}");
+        assert_eq!(code_12, expected_code(divider_v, 12), "{system}");
+        assert!(
+            code_12 > 3 * code_10 && code_12 < 5 * code_10,
+            "{system}: 12-bit code {code_12} is about 4x the 10-bit code {code_10}"
+        );
+    }
 }
