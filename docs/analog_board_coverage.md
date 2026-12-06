@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **239**
-- Not covered: **207**
+- Covered end to end: **240**
+- Not covered: **206**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -43,7 +43,6 @@ None.
 | `curiosity-pic32mz-ef` | `pic32mz2048efm144` | 0 |
 | `dspic33fj32mc202-demo` | `dspic33fj32mc202` | 0 |
 | `dspic33fj32mc204-demo` | `dspic33fj32mc204` | 0 |
-| `ek-rx261` | `r5f52618bgfp` | 0 |
 | `esp32-devkitc-32e-gpio-smoke` | `esp32-devkitc-32e-gpio-smoke` | 0 |
 | `esp32-devkitc-32e-uart1` | `esp32-devkitc-32e-uart1` | 0 |
 | `esp32p4x-c5-function-ev-board` | `esp32p4` | 0 |
@@ -283,6 +282,7 @@ None.
 | `controllino-mini` | `atmega328p` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `ek-ra6m5` | `r7fa6m5bh` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `ek-ra8m1` | `r7fa8m1ah` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `ek-rx261` | `r5f52618bgfp` | `crates/core/tests/analog/cosim_ek_rx261_analog.rs` |
 | `esp32-devkitm-1-bme280` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `esp32-devkitm-1` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `esp32-s3-devkitc-1-n16r8-adc` | `esp32s3-devkitc-1-n16r8-adc` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |

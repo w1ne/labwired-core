@@ -27,6 +27,15 @@ examples/ek-rx261/ci/test.sh
 
 Rebuild the fixtures (byte-identical): `crates/firmware-ek-rx261-zephyr/build.sh`.
 
-Not modelled yet: PORT/MPC pin control (so no LEDs or switches), SCI6
+Analog: `analog-ntc-diode-system.yaml` puts a Beta NTC divider on P40/AN000
+and a Shockley diode on P41/AN001. The S12AD (12-bit A/D converter, on the
+`ra_adc12` model) converts both. The bare-metal firmware
+`firmware/adc-ntc-diode.c` (rebuild byte-identically: `firmware/build.sh`,
+Zephyr SDK RX GCC) starts a single scan, polls `ADCSR.ADST` and prints
+`N=7FF D=...` at 25 °C on SCI6. Evidence:
+`cargo test -p labwired-core --test analog cosim_ek_rx261_analog::`.
+
+Not modelled yet: PORT/MPC pin control (so no LEDs or switches; the AN pads
+are analog routes only), the S12AD scan-end interrupt, SCI6
 ERI (receive-error interrupt), DTC, group interrupts, IRQ pins, the
 RXv3 register banks and user-mode privilege checks. See `VALIDATION.md`.
