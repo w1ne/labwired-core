@@ -4956,7 +4956,7 @@
 <p>A Cortex-M0+ board in the Arduino Nano form factor, built on the same
 ATSAMD21G18A silicon as the Zero. On-board NINA-W102 WiFi, ATECC608A crypto
 and the LSM6DS3 IMU are <strong>not attached</strong>; this page covers what the engine
-models: the core, PORT, MCLK/PM+GCLK, SERCOM5 as Serial1, and SysTick.</p>
+models: the core, PORT, MCLK/PM+GCLK, SERCOM5 as Serial1, the ADC, and SysTick.</p>
 <h2 id="status-at-a-glance">Status at a glance</h2>
 <table>
 <thead>
@@ -4995,11 +4995,23 @@ PM.APBCMASK, WRCONFIG, then <code>CTRLB</code> before <code>CTRLA.ENABLE</code> 
 <code>OK\n</code> console reaches the capture sink. The chip descriptor builds through
 <code>Session</code>/<code>SystemBus::from_config</code> (<code>board_config_gates</code>), and the board LED is
 declared on PA17 per ArduinoCore-samd <code>variants/nano_33_iot/variant.cpp</code>.</p>
+<p>The ADC (<code>samd21_adc</code>) converts solved analog nets. The test
+<code>nano_33_iot_header_a0_a1_a2_convert_the_generic_decks</code>
+(<code>crates/core/tests/analog/cosim_samd21_family_analog.rs</code>) drives a Beta NTC
+divider on A0 (PA2, AIN0), a diode load line on A1 (PB2, AIN10) and a resistor
+divider on A2 (PA11, AIN19), and reads each solved voltage back from
+<code>ADC.RESULT</code>. No firmware runs in that test: it writes the registers that
+<code>analogRead()</code> writes (PM.APBCMASK, PORT PMUX function B, 12-bit, GAIN DIV2,
+INTVCC1).</p>
 <h2 id="what-is-not-proven">What is not proven</h2>
 <p>No silicon diff (no Nano 33 IoT has been benched against an SWD oracle), and
 no executing-fidelity differential of its own. Clock gating is a register
 bank, so firmware that forgets <code>APBCMASK</code> works here and fails on hardware.
-SERCOM SPI/I²C modes, EIC, USB, TCC/TC, ADC and DMAC are unmodelled.</p>
+The ADC is the exception: it checks <code>APBCMASK</code> bit 16, and <code>sam_pm</code> resets the
+register to 0 (silicon resets it with the ADC bit set), so firmware must set
+the bit as the Arduino core does.
+SERCOM SPI/I²C modes, EIC, USB, TCC/TC and DMAC are unmodelled. The ADC has
+no averaging, freerun, scan, window, external reference or differential mode.</p>
 <h2 id="how-to-run">How to run</h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--system<span class="w"> </span>configs/systems/nano-33-iot.yaml<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--firmware<span class="w"> </span>tests/fixtures/atsamd21-nano33-smoke.elf

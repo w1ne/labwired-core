@@ -4956,8 +4956,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
 <li>Profiles in <code>configs/systems/</code>: <strong>446</strong></li>
-<li>Covered end to end: <strong>228</strong></li>
-<li>Not covered: <strong>218</strong></li>
+<li>Covered end to end: <strong>230</strong></li>
+<li>Not covered: <strong>216</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -5078,11 +5078,6 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>mpfs-disco-kit</code></td>
 <td><code>mpfs095t</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>nano-33-iot</code></td>
-<td><code>atsamd21</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -6466,6 +6461,11 @@ the generic decks can reach without new routing.</p>
 <td><code>mimxrt1062-teensy41</code></td>
 <td><code>mimxrt1062-teensy41</code></td>
 <td><code>crates/core/tests/analog/cosim_teensy41_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>nano-33-iot</code></td>
+<td><code>atsamd21</code></td>
+<td><code>crates/core/tests/analog/cosim_samd21_family_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>nrf52-dk</code></td>
