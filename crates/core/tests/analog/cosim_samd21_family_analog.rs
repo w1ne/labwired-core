@@ -24,6 +24,9 @@
 //! macros the model already converts against; the test asserts the map against
 //! those numbers rather than hardcoding a second copy.
 //!
+//! The Renode-imported `atsamd21j17d-aft` onboarding profile is the 64-pin J
+//! package on its own descriptor; it reuses the same converter and decks.
+//!
 //! The Nano 33 IoT profile is the same part with a BME280 on SERCOM4
 //! (PB8/PB9). The decks are kept off those pads so the sensor and the analog
 //! front end can run together.
@@ -239,13 +242,14 @@ fn bench_on_pads(
         labwired_core::peripherals::sam::adc21::SAMD21G18A_AIN_PADS.len(),
         "no extra pad may claim an AIN input"
     );
-    // AIN8/AIN9 are not bonded on the 48-pin G package, so no pad may claim
-    // them: a board net there would bias an input silicon does not bring out.
+    // AIN8/AIN9 are not bonded on the 48-pin G package, and the converter
+    // refuses them on the 64-pin J package too, so no pad may claim them: a
+    // board net there would bias an input the model cannot convert.
     assert!(
         chip.analog_pins
             .values()
             .all(|pin| pin.channel != 8 && pin.channel != 9),
-        "the G package does not bond AIN8/AIN9"
+        "no profile maps AIN8/AIN9"
     );
 
     let machine = board_machine(&chip, &profile);
@@ -519,5 +523,85 @@ fn nano_33_iot_header_a0_a1_a2_convert_the_generic_decks() {
     assert!(
         ntc_codes[1] > ntc_codes[0],
         "the A0 count rises with NTC temperature: {ntc_codes:?}"
+    );
+}
+
+/// The Renode-imported `atsamd21j17d-aft` onboarding profile: an ATSAMD21J17D
+/// (64-pin J package) on its own descriptor, which previously mapped no ADC.
+/// The decks move off the pads the profile's smoke firmware drives
+/// (PA10/PA11 SERCOM0, PA17, PB10): A0 stays on PA2 (AIN0), the diode goes to
+/// PB3 (AIN11, PORT group B) and the divider to PA9 (AIN17).
+#[test]
+fn atsamd21j17d_onboarding_profile_converts_the_generic_decks() {
+    let (chip, mut machine, mut session) = bench_on_pads(
+        "configs/systems/onboarding/atsamd21j17d-aft.yaml",
+        &[("pa4", "pb3"), ("pa6", "pa9")],
+    );
+    assert_eq!(
+        chip.name, "atsamd21j17d-aft",
+        "the profile keeps its own descriptor"
+    );
+    let expected_diode_v = diode_load_line_voltage();
+    let expected_divider_v = 3.3 * 4_700.0 / (10_000.0 + 4_700.0);
+    let mut ntc_codes = Vec::new();
+
+    for temperature_c in [-20.0_f64, 25.0, 85.0] {
+        session
+            .set_signal_number("ui.ntc.temperature_c", temperature_c)
+            .expect("set generic NTC temperature");
+        let cycles = session.cycles_until_boundary(0);
+        let (steps, errors) = session
+            .advance_to(cycles, &mut machine.bus)
+            .expect("solve and route all three analog netlists");
+        assert_eq!(steps.len(), 3, "all three netlists cross the 1 us boundary");
+        assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
+
+        let ntc_v = signal_voltage(&session, "board.analog.pa2_volts");
+        let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
+        assert!(
+            (ntc_v - expected_ntc_v).abs() < 1e-9,
+            "at {temperature_c} C the Beta divider on PA2 should be {expected_ntc_v} V, got {ntc_v} V"
+        );
+        let diode_v = signal_voltage(&session, "board.analog.pb3_volts");
+        assert!(
+            (diode_v - expected_diode_v).abs() < 2e-5,
+            "the Shockley diode load line on PB3 should be {expected_diode_v} V, got {diode_v} V"
+        );
+        let divider_v = signal_voltage(&session, "board.analog.pa9_volts");
+        assert!(
+            (divider_v - expected_divider_v).abs() < 1e-9,
+            "the divider on PA9 should be {expected_divider_v} V, got {divider_v} V"
+        );
+
+        let ntc_code = samd21_adc_read(&mut machine, PORT_A, 2, 0);
+        assert_eq!(
+            ntc_code,
+            expected_code(ntc_v),
+            "RESULT for AIN0 (PA2) must report the solved NTC voltage"
+        );
+        assert_eq!(
+            samd21_adc_read(&mut machine, PORT_B, 3, 11),
+            expected_code(diode_v),
+            "RESULT for AIN11 (PB3, PORT group B) must report the solved diode voltage"
+        );
+        assert_eq!(
+            samd21_adc_read(&mut machine, PORT_A, 9, 17),
+            expected_code(divider_v),
+            "RESULT for AIN17 (PA9) must report the solved divider voltage"
+        );
+        // The decks left PA4 and PA6: no route drives AIN4 or AIN6.
+        assert_eq!(samd21_adc_read(&mut machine, PORT_A, 4, 4), 0);
+        assert_eq!(samd21_adc_read(&mut machine, PORT_A, 6, 6), 0);
+        ntc_codes.push(ntc_code);
+    }
+
+    assert_eq!(
+        ntc_codes[1],
+        expected_code(1.65),
+        "the 25 C NTC divider is exactly half scale on 3.3 V VDDANA"
+    );
+    assert!(
+        ntc_codes[2] > ntc_codes[1] && ntc_codes[1] > ntc_codes[0],
+        "the PA2 count rises with NTC temperature: {ntc_codes:?}"
     );
 }

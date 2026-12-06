@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **284**
-- Not covered: **162**
+- Covered end to end: **285**
+- Not covered: **161**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -62,7 +62,6 @@ None.
 | `arty_litex_vexriscv` | `arty_litex_vexriscv` | 0 |
 | `arvsom` | `arvsom` | 0 |
 | `at91rm9200` | `at91rm9200` | 0 |
-| `atsamd21j17d-aft` | `atsamd21j17d-aft` | 0 |
 | `atsamd51g19a` | `atsamd51g19a` | 0 |
 | `beaglev-fire` | `beaglev-fire` | 0 |
 | `beaglev_starlight` | `beaglev_starlight` | 0 |
@@ -322,6 +321,7 @@ None.
 | `nucleo_wba52cg` | `stm32wba52` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `arduino_nano_33_ble` | `arduino_nano_33_ble` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `arduino_uno_r4_minima` | `arduino_uno_r4_minima` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
+| `atsamd21j17d-aft` | `atsamd21j17d-aft` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
 | `brd4116a` | `brd4116a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4117a` | `brd4117a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4118a` | `brd4118a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
