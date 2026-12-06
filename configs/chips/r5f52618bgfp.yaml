@@ -156,7 +156,7 @@ peripherals:
 # AN pads of the 100-pin LFQFP (R01UH1045EJ0100 Table 1.5): AN000-AN007 on
 # P40-P47 (AVCC0 I/O supply), AN016-AN023 on PE0-PE7, AN024-AN026 on PD0-PD2,
 # AN027-AN028 on PD3-PD4. AN029-AN031 (PD5-PD7) are left out: `ra_adc12`
-# holds ADDR0-ADDR28 only. AN008 has no pin on this product (TSCAP).
+# holds ADDR0-ADDR28 only. AN008 has no LFQFP100 pad.
 analog_pins:
   P40: { peripheral: s12ad, channel: 0 }    # AN000, pin 95
   P41: { peripheral: s12ad, channel: 1 }    # AN001, pin 93

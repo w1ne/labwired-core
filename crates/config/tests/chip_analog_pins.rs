@@ -284,12 +284,21 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             // Renesas RX labels are `P<port><bit>` with one digit each
             // (`P40` is PORT4 bit 0) or a letter port (`PE0`), and each
             // pad has exactly one ANn.
-            match RX261_AN_PADS.iter().find(|(label, _)| label == pad) {
+            // The table is per product: an RX chip with no transcribed table
+            // fails rather than borrowing the RX261 map.
+            let table: &[(&str, u8)] = match desc.name.as_str() {
+                "r5f52618bgfp" => &RX261_AN_PADS,
+                other => {
+                    problems.push(format!("{chip}: no AN pad table for RX chip {other}"));
+                    &[]
+                }
+            };
+            match table.iter().find(|(label, _)| label == pad) {
                 Some((_, an)) if an == channel => {}
                 Some((_, an)) => {
                     problems.push(format!("{chip}: {pad} is AN{an:03}, not channel {channel}"))
                 }
-                None => problems.push(format!("{chip}: {pad} is not an RX261 AN pad")),
+                None => problems.push(format!("{chip}: {pad} is not an AN pad of {}", desc.name)),
             }
         } else if ra {
             // `ra_adc12` has one data register per channel, ADDR0-ADDR28, so a
