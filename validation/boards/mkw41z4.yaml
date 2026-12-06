@@ -75,5 +75,6 @@ models:
   - crates/core/src/peripherals/mcg.rs
   - crates/core/src/peripherals/rsim.rs
   - crates/core/src/peripherals/spi.rs
+  - crates/core/src/peripherals/kinetis_adc16.rs
   - crates/core/src/peripherals/systick.rs
   - crates/core/src/peripherals/uart.rs

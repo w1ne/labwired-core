@@ -136,6 +136,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32s2_sens"
                         | "imxrt_adc"
                         | "sam4s_adc"
+                        | "kinetis_adc16"
                         | "efr32s2_iadc"
                 ) =>
             {
@@ -213,6 +214,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "efr32s2_iadc");
+        let kinetis = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "kinetis_adc16");
         let esp32s2_s3_sens = desc.peripherals.iter().any(|p| {
             &p.id == peripheral && matches!(p.r#type.as_str(), "esp32s3_sens" | "esp32s2_sens")
         });
@@ -468,6 +473,16 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                     "{chip}: {pad} is not a P<A..D><nn> EFR32 pad label"
                 )),
             }
+        } else if kinetis {
+            // Zephyr hal_nxp pinctrl ADCn_SEm_PTxx signals; inputs 24..27
+            // are SE4b..SE7b. Some pads reach both converters.
+            match kinetis_adc16_pads(&desc.name) {
+                Some(table) if table.contains(&(pad.as_str(), peripheral.as_str(), *channel)) => {}
+                Some(_) => problems.push(format!(
+                    "{chip}: {pad} is not {peripheral} input {channel} on this package"
+                )),
+                None => problems.push(format!("{chip}: no Kinetis ADC16 pad table")),
+            }
         } else if sam4s {
             // CMSIS pio/sam4s16c.h PIO_PxnnX1_ADn: the ADn input of each pad
             // is fixed, and the pad's PIO controller must be declared (the
@@ -604,6 +619,55 @@ fn esp32c3_family_adc1_gpio(chip_name: &str) -> Option<&'static [u8]> {
         "esp32c2" | "esp32c3" | "esp32c6" | "esp32c6fh4" => Some(&[0, 1, 2, 3, 4]),
         "esp32c5" | "esp32h2" => Some(&[1, 2, 3, 4, 5]),
         "esp32c61" => Some(&[1, 3, 4, 5]),
+        _ => None,
+    }
+}
+
+/// MK64FN1M0VLL12 (100-pin) pad -> (converter, input): hal_nxp
+/// MK64FX512VLQ12-pinctrl.h minus the VLL12 #undef list. SEnb is input
+/// n + 20.
+const MK64F12_ADC_PADS: [(&str, &str, u8); 25] = [
+    ("PTB0", "adc0", 8),
+    ("PTB0", "adc1", 8),
+    ("PTB1", "adc0", 9),
+    ("PTB1", "adc1", 9),
+    ("PTB2", "adc0", 12),
+    ("PTB3", "adc0", 13),
+    ("PTC0", "adc0", 14),
+    ("PTC1", "adc0", 15),
+    ("PTE24", "adc0", 17),
+    ("PTE25", "adc0", 18),
+    ("PTC2", "adc0", 24),
+    ("PTD1", "adc0", 25),
+    ("PTD5", "adc0", 26),
+    ("PTD6", "adc0", 27),
+    ("PTE0", "adc1", 4),
+    ("PTE1", "adc1", 5),
+    ("PTE2", "adc1", 6),
+    ("PTE3", "adc1", 7),
+    ("PTB10", "adc1", 14),
+    ("PTB11", "adc1", 15),
+    ("PTA17", "adc1", 17),
+    ("PTC8", "adc1", 24),
+    ("PTC9", "adc1", 25),
+    ("PTC10", "adc1", 26),
+    ("PTC11", "adc1", 27),
+];
+
+/// MKW41Z512VHT4 (48-pin) pad -> (converter, input): hal_nxp
+/// MKW41Z512CAT4-pinctrl.h minus the VHT4 #undef list.
+const MKW41Z4_ADC_PADS: [(&str, &str, u8); 5] = [
+    ("PTB1", "adc0", 1),
+    ("PTB3", "adc0", 2),
+    ("PTB2", "adc0", 3),
+    ("PTB18", "adc0", 4),
+    ("PTA19", "adc0", 5),
+];
+
+fn kinetis_adc16_pads(chip_name: &str) -> Option<&'static [(&'static str, &'static str, u8)]> {
+    match chip_name {
+        "mk64f12" => Some(&MK64F12_ADC_PADS),
+        "mkw41z4" => Some(&MKW41Z4_ADC_PADS),
         _ => None,
     }
 }
@@ -834,6 +898,41 @@ fn ra_validation_rejects_bad_models_ports_channels_and_pads() {
         .unwrap()
         .r#type = "uart".into();
     assert!(!analog_pin_problems("bad", &desc).is_empty());
+}
+
+#[test]
+fn kinetis_analog_pins_are_the_package_adc_pads() {
+    for chip in ["mk64f12", "mkw41z4"] {
+        let desc = load(chip);
+        let table = kinetis_adc16_pads(chip).unwrap();
+        assert!(analog_pin_problems(chip, &desc).is_empty(), "{chip}");
+        // Every pad the package bonds to an ADC is published once.
+        let pads: std::collections::BTreeSet<&str> = table.iter().map(|(p, _, _)| *p).collect();
+        let mapped: std::collections::BTreeSet<&str> =
+            desc.analog_pins.keys().map(String::as_str).collect();
+        assert_eq!(mapped, pads, "{chip}");
+    }
+    let desc = load("mk64f12");
+    // A swapped input, the wrong converter and a pad with no ADC function.
+    for (pad, peripheral, channel) in [
+        ("PTB2", "adc0", 13u8),
+        ("PTB10", "adc0", 14),
+        ("PTC11", "adc1", 7),
+        ("PTA5", "adc0", 0),
+    ] {
+        let mut desc = desc.clone();
+        desc.analog_pins.insert(
+            pad.to_string(),
+            AdcPinFn {
+                peripheral: peripheral.into(),
+                channel,
+            },
+        );
+        assert!(
+            !analog_pin_problems("bad", &desc).is_empty(),
+            "accepted {pad} -> {peripheral} {channel}"
+        );
+    }
 }
 
 #[test]
