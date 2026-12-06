@@ -53,6 +53,7 @@ mod cosim_brd2709a_analog;
 mod cosim_cc2538_boards_analog;
 mod cosim_ch32v003_analog;
 mod cosim_efm32s0_boards_analog;
+mod cosim_efm32s1_boards_analog;
 mod cosim_ek_ra_adc_pad_analog;
 mod cosim_ek_rx261_analog;
 mod cosim_esp32_analog_diode;

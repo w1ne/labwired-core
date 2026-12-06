@@ -268,6 +268,9 @@ pub const MODEL_TYPES: &[&str] = &[
     // EFM32 Series-0 ADC0 (`build_efm32s0_adc`): per-family IRQ, optional
     // `family` and `vdd_mv`.
     "efm32s0_adc",
+    // EFM32/EFR32 Series-1 ADC0 (`build_efm32s1_adc`): per-family IRQ,
+    // required `family`, optional `vdd_mv`.
+    "efm32s1_adc",
     // EFM32 Series-1 TIMER0/1 (same builder, Series-1 register layout).
     "efm32s1_timer",
     // EFM32/EFR32 Series-1 WTIMER0/1 (same builder, 32-bit counter).
@@ -982,6 +985,38 @@ fn build_efm32s0_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphe
         },
     };
     Ok(Box::new(Efm32s0Adc::new(family, vdd_mv)))
+}
+
+// EFM32/EFR32 Series-1 ADC0: `family` (xg1 or xg12) fixes ADC0_IRQn;
+// `vdd_mv` is AVDD (the VDD reference).
+#[cold]
+#[inline(never)]
+fn build_efm32s1_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    use crate::peripherals::efm32::adc_s1::{Efm32s1Adc, Efm32s1AdcFamily};
+    if p_cfg.config.keys().any(|k| k != "vdd_mv" && k != "family") {
+        anyhow::bail!("efm32s1_adc admits only the `family` and `vdd_mv` config keys");
+    }
+    let family = p_cfg
+        .config
+        .get("family")
+        .and_then(|v| v.as_str())
+        .and_then(Efm32s1AdcFamily::from_name)
+        .ok_or_else(|| anyhow::anyhow!("efm32s1_adc requires family xg1 or xg12"))?;
+    if p_cfg.irq != Some(family.irq) {
+        anyhow::bail!(
+            "efm32s1_adc requires IRQ {} (ADC0_IRQn) for this family",
+            family.irq
+        );
+    }
+    let vdd_mv = match p_cfg.config.get("vdd_mv") {
+        None => 3300,
+        Some(v) => match v.as_u64() {
+            // AVDD 1.8 V to 3.8 V (EFR32MG12 data sheet; EFR32MG1: 2.3 V to 3.6 V).
+            Some(mv @ 1800..=3800) => mv as u32,
+            _ => anyhow::bail!("efm32s1_adc vdd_mv must be 1800..=3800"),
+        },
+    };
+    Ok(Box::new(Efm32s1Adc::new(family, vdd_mv)))
 }
 
 // SAM4S TC block: fixed address and channel-0 IRQ, no config overrides.
@@ -1704,6 +1739,7 @@ pub fn try_build(
         }
         "efm32s1_rtcc" => build_efm32_rtcc(p_cfg)?,
         "efm32s0_adc" => build_efm32s0_adc(p_cfg)?,
+        "efm32s1_adc" => build_efm32s1_adc(p_cfg)?,
         "npcx_itim32" | "npcx_itim64" => build_npcx_itim(canonical_type, p_cfg)?,
         "npcx_mdma" => build_npcx_mdma(p_cfg)?,
         "npcx_mtc" => build_npcx_mtc(p_cfg)?,
