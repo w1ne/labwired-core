@@ -106,6 +106,16 @@ pub trait I2cDevice: Send {
         None
     }
     fn address(&self) -> u8;
+    /// Visit every 7-bit address declared by this device (and any downstream
+    /// devices behind an I²C switch), transparently traversing decorators such
+    /// as trace and supply wrappers regardless of live power/channel state.
+    fn visit_declared_addresses(&self, f: &mut dyn FnMut(u8)) {
+        if let Some(inner) = self.wrapped_device() {
+            inner.visit_declared_addresses(f);
+        } else {
+            f(self.address());
+        }
+    }
     fn read(&mut self) -> u8;
     fn write(&mut self, data: u8);
     fn start(&mut self) {}

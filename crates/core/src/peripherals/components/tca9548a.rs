@@ -195,6 +195,15 @@ impl I2cDevice for Tca9548a {
         self.address
     }
 
+    fn visit_declared_addresses(&self, f: &mut dyn FnMut(u8)) {
+        f(self.address);
+        for devices in &self.channels {
+            for dev in devices {
+                dev.visit_declared_addresses(f);
+            }
+        }
+    }
+
     /// The switch answers to its own control address at all times, plus every
     /// address reachable through a channel its control register currently
     /// enables. That second set changes on every control-register write, which

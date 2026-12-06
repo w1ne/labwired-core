@@ -202,6 +202,14 @@ pub struct Esp32I2c {
     net_sr: u32,
     /// Interrupt level last reported through a scheduler event in net mode.
     net_irq: crate::peripherals::esp_gpio_net::IrqLevelWatch,
+    /// Optional index of a board-default (undeclared) slave seeded by
+    /// `configure_xtensa_esp32`. Evicted if a manifest-declared slave (or any
+    /// descendant behind a switch) declares the same address, so `bme280@0x76`
+    /// replaces the default `bmp280@0x76` cleanly across I²C, `inspect`, and `SimInput`.
+    default_slave_index: Option<usize>,
+    /// Armed immediately before `configure_xtensa_esp32` attaches its default
+    /// `bmp280@0x76` so no `downcast_mut` is needed after bus registration.
+    next_slave_is_board_default: bool,
 }
 
 /// Event token for the zero-delay level re-derivation wake.
@@ -251,6 +259,8 @@ impl Esp32I2c {
             net: Default::default(),
             net_sr: 0,
             net_irq: Default::default(),
+            default_slave_index: None,
+            next_slave_is_board_default: false,
         }
     }
 
@@ -327,10 +337,42 @@ impl Esp32I2c {
         self.wire.flush(bit_time);
     }
 
+    /// Arm the controller so the next pushed slave is recorded as the
+    /// board-default undeclared placeholder, allowing a subsequent manifest
+    /// slave (or mux descendant) at the same address to replace it cleanly.
+    pub(crate) fn arm_next_slave_as_board_default(&mut self) {
+        self.next_slave_is_board_default = true;
+    }
+
     /// Raw slave push — does NOT wrap for tracing. The only production caller is
     /// the bus choke point [`crate::bus::SystemBus::attach_i2c_slave`], which
     /// wraps first.
     pub(crate) fn push_slave(&mut self, slave: Box<dyn I2cDevice>) {
+        if self.next_slave_is_board_default {
+            self.next_slave_is_board_default = false;
+            self.core.push_slave(slave);
+            self.default_slave_index = self.core.slave_count().checked_sub(1);
+            return;
+        }
+        if let Some(idx) = self.default_slave_index {
+            let mut collides = false;
+            if let Some(existing) = self.core.slaves().get(idx) {
+                slave.visit_declared_addresses(&mut |addr| {
+                    if existing.claims_address(addr) {
+                        collides = true;
+                    }
+                });
+            }
+            if collides {
+                self.core.remove_slave(idx);
+                self.default_slave_index = None;
+                self.active_slave = match self.active_slave {
+                    Some(active) if active == idx => None,
+                    Some(active) if active > idx => Some(active - 1),
+                    other => other,
+                };
+            }
+        }
         self.core.push_slave(slave);
     }
 
