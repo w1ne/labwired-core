@@ -310,7 +310,7 @@ chips:
         fw: zephyr-soc-flash-nrf
         ev: "crates/core/tests/nrf/nrf54l15_rramc.rs (zephyr_soc_flash_sample_writes_and_reads_back_rram)"
         gate: pr
-    advanced_unit_only: [TEMP, EGU10, EGU20, GPIOTE20, GPIOTE30]
+    advanced_unit_only: [TEMP, EGU10, EGU20, GPIOTE20, GPIOTE30, "SAADC AIN0/AIN1 EasyDMA scan of solved netlist voltages"]
     advanced_dead: []
     shim:
       - {p: TAMPC, ev: "configs/chips/nrf54l15.yaml:363 (nrf54l_tampc_stub)", note: "STRUCTURAL: SystemInit READS the protect-domain signal registers, and the MDK deliberately hangs the part on locked+high — zero is the only boot-safe answer. Read once, never polled."}

@@ -33,6 +33,18 @@
 //!
 //! SW writes of 1 are silently ignored (hardware-generated only). SW writes of
 //! 0 clear the event register, matching the other Nordic peripherals.
+//!
+//! # nRF54L field layout
+//!
+//! The nRF54L SAADC keeps every register offset above but changes four field
+//! encodings (nrf54l15.svd, nrfx `hal/nrf_saadc.h` and
+//! `bsp/stable/soc/nrfx_soc_defines.h` at 5822caf0):
+//! CH[n].PSELP/PSELN select a GPIO by PORT[11:8]/PIN[4:0] with CONNECT[31:30]
+//! (an AIN is the pad's position in the part's `SAADC_EXTERNAL_AIN_PSELS`
+//! list, given as `ain_pins`); CONFIG.GAIN runs 2, 1, 2/3 … 2/8 with MODE at
+//! bit 15; the internal reference is 900 mV; and RESULT.MAXCNT/AMOUNT count
+//! bytes (`DMA_BUFFER_UNIFIED_BYTE_ACCESS`), two per 16-bit sample. The
+//! external reference (REFSEL = 1) is not modelled: such a channel is skipped.
 
 use crate::{Bus, Peripheral, SimResult};
 
@@ -48,6 +60,20 @@ fn resolution_bits(resolution: u32) -> u32 {
         2 => 12,
         _ => 14, // 3 (and reserved values) → 14-bit
     }
+}
+
+/// nRF54L internal reference and AVDD/DVDD rails (nrfx
+/// `ANALOG_REF_INTERNAL_VAL` and `NRF_SAADC_INPUT_AVDD`/`_DVDD`).
+const NRF54L_REFERENCE_MV: i64 = 900;
+
+/// Register-field layout. Offsets are shared; field encodings differ.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum SaadcLayout {
+    /// nRF52 / nRF53: PSELP is an AIN code, MODE is CONFIG bit 20.
+    #[default]
+    Nrf52,
+    /// nRF54L: PSELP is PORT/PIN/CONNECT, MAXCNT/AMOUNT count bytes.
+    Nrf54l,
 }
 
 /// No conversion pending.
@@ -117,9 +143,11 @@ pub struct Nrf52Saadc {
     samplerate: u32,
     result_ptr: u32,
     result_maxcnt: u32,
+    /// Samples written since START (AMOUNT reads this in register units).
     result_amount: u32,
     armed: bool,
     active_ptr: u32,
+    /// Buffer capacity in samples, latched from MAXCNT at START.
     active_maxcnt: u32,
     /// Unique pending trigger identity; canceled scheduler entries cannot
     /// accidentally complete a newer trigger after STOP/disable/restart.
@@ -131,11 +159,56 @@ pub struct Nrf52Saadc {
     pending: u8,
     /// Physical AIN inputs, not CH[n] converter slots.
     inputs_mv: [Option<u16>; 8],
+    layout: SaadcLayout,
+    /// nRF54L only: AIN0..AIN7 as `port * 32 + pin`.
+    ain_pins: [u8; 8],
 }
 
 impl Nrf52Saadc {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// nRF54L field layout; `ain_pins` lists AIN0..AIN7 as `port * 32 + pin`.
+    pub fn nrf54l(ain_pins: [u8; 8]) -> Self {
+        let mut saadc = Self {
+            layout: SaadcLayout::Nrf54l,
+            ain_pins,
+            ..Self::default()
+        };
+        // SVD reset values: CONFIG TACQ = 2, LIMIT high 0x7FFF / low 0x8000.
+        for channel in 0..8 {
+            saadc.ch[channel * 4 + 2] = 0x0002_0000;
+            saadc.ch[channel * 4 + 3] = 0x7FFF_8000;
+        }
+        saadc
+    }
+
+    /// RESULT.MAXCNT/AMOUNT units per 16-bit sample.
+    fn bytes_per_count(&self) -> u32 {
+        match self.layout {
+            SaadcLayout::Nrf52 => 1,
+            SaadcLayout::Nrf54l => 2,
+        }
+    }
+
+    /// Voltage of an nRF54L PSELP/PSELN selector. `None` is an unmodelled or
+    /// non-AIN input; a disconnected selector reads 0 V.
+    fn nrf54l_input_millivolts(&self, selection: u32) -> Option<i64> {
+        match selection >> 30 {
+            0 => Some(0),
+            1 => {
+                let pin = ((selection >> 8) & 0xF) * 32 + (selection & 0x1F);
+                let ain = self.ain_pins.iter().position(|&p| u32::from(p) == pin)?;
+                Some(self.inputs_mv[ain].map(i64::from).unwrap_or(0))
+            }
+            2 => match (selection >> 12) & 3 {
+                0 | 1 => Some(NRF54L_REFERENCE_MV),
+                2 => Some(SAADC_VDD_MV),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 
     fn enabled(&self) -> bool {
@@ -159,6 +232,9 @@ impl Nrf52Saadc {
     }
 
     fn channel_sample(&self, channel: usize) -> Option<i16> {
+        if self.layout == SaadcLayout::Nrf54l {
+            return self.nrf54l_channel_sample(channel);
+        }
         let base = channel * 4;
         let positive = self.ch[base] & 0x1f;
         if positive == 0 {
@@ -188,11 +264,42 @@ impl Nrf52Saadc {
         } else {
             600
         };
+        Some(self.code(vp - vn, (numerator, denominator), reference, differential))
+    }
+
+    /// nRF54L CONFIG: GAIN[10:8], REFSEL[12], MODE[15].
+    fn nrf54l_channel_sample(&self, channel: usize) -> Option<i16> {
+        let base = channel * 4;
+        let positive = self.ch[base];
+        if positive >> 30 == 0 {
+            return None;
+        }
+        let config = self.ch[base + 2];
+        if config & (1 << 12) != 0 {
+            return None;
+        }
+        let differential = config & (1 << 15) != 0;
+        let vp = self.nrf54l_input_millivolts(positive)?;
+        let vn = if differential {
+            self.nrf54l_input_millivolts(self.ch[base + 1])?
+        } else {
+            0
+        };
+        let gain = match (config >> 8) & 7 {
+            0 => (2, 1),
+            1 => (1, 1),
+            g => (2, i64::from(g) + 1),
+        };
+        Some(self.code(vp - vn, gain, NRF54L_REFERENCE_MV, differential))
+    }
+
+    /// `(VP - VN) * GAIN / REFERENCE * 2^bits`, saturated to the resolution.
+    fn code(&self, millivolts: i64, gain: (i64, i64), reference: i64, differential: bool) -> i16 {
         let bits = resolution_bits(self.resolution) - u32::from(differential);
         let scale = 1i64 << bits;
-        let code = (vp - vn) * numerator * scale / (denominator * reference);
+        let code = millivolts * gain.0 * scale / (gain.1 * reference);
         let minimum = if differential { -scale } else { 0 };
-        Some(code.clamp(minimum, scale - 1) as i16)
+        code.clamp(minimum, scale - 1) as i16
     }
 }
 
@@ -268,7 +375,7 @@ impl Peripheral for Nrf52Saadc {
             OFF_SAMPLERATE => self.samplerate,
             OFF_RESULT_PTR => self.result_ptr,
             OFF_RESULT_MAXCNT => self.result_maxcnt & 0x7FFF,
-            OFF_RESULT_AMOUNT => self.result_amount & 0x7FFF,
+            OFF_RESULT_AMOUNT => (self.result_amount * self.bytes_per_count()) & 0x7FFF,
             _ => {
                 crate::census_reg!("nrf52.saadc:Nrf52Saadc", offset, "read");
                 0
@@ -285,7 +392,7 @@ impl Peripheral for Nrf52Saadc {
                 self.scheduled = false;
                 self.armed = true;
                 self.active_ptr = self.result_ptr;
-                self.active_maxcnt = self.result_maxcnt;
+                self.active_maxcnt = self.result_maxcnt / self.bytes_per_count();
                 self.result_amount = 0;
                 self.events_started = 1;
             }
@@ -1003,5 +1110,61 @@ mod tests {
             );
             assert!(bus.mem.is_empty());
         }
+    }
+
+    /// nRF54L15 AIN0..AIN7 = P1.04..P1.07, P1.11..P1.14 (nrfx).
+    const NRF54L15_AIN_PINS: [u8; 8] = [36, 37, 38, 39, 43, 44, 45, 46];
+
+    /// nRF54L PSELP: CONNECT = AnalogInput, PORT[11:8], PIN[4:0].
+    fn nrf54l_pin(port: u32, pin: u32) -> u32 {
+        (1 << 30) | (port << 8) | pin
+    }
+
+    #[test]
+    fn nrf54l_pselp_selects_a_pad_and_maxcnt_counts_bytes() {
+        let mut s = Nrf52Saadc::nrf54l(NRF54L15_AIN_PINS);
+        assert_eq!(s.read_u32(OFF_CH_FIRST + 8).unwrap(), 0x0002_0000);
+        s.set_adc_channel_input(1, 1800); // AIN1 = P1.05
+        s.set_adc_channel_input(5, 900); // AIN5 = P1.12
+                                         // GAIN 2/8 (code 7): full scale 3600 mV at the 900 mV reference.
+        s.write_u32(OFF_CH_FIRST, nrf54l_pin(1, 5)).unwrap();
+        s.write_u32(OFF_CH_FIRST + 8, 7 << 8).unwrap();
+        s.write_u32(OFF_CH_FIRST + 0x10, nrf54l_pin(1, 12)).unwrap();
+        s.write_u32(OFF_CH_FIRST + 0x18, 7 << 8).unwrap();
+        // Two 16-bit samples are four bytes.
+        let mut bus = FlatRam::new();
+        s.write_u32(OFF_ENABLE, 1).unwrap();
+        s.write_u32(OFF_RESOLUTION, 2).unwrap();
+        s.write_u32(OFF_RESULT_PTR, 0x2000_0000).unwrap();
+        s.write_u32(OFF_RESULT_MAXCNT, 4).unwrap();
+        s.write_u32(OFF_TASKS_START, 1).unwrap();
+        s.write_u32(OFF_TASKS_SAMPLE, 1).unwrap();
+        s.tick_with_bus(&mut bus);
+        assert_eq!(s.read_u32(OFF_RESULT_AMOUNT).unwrap(), 4);
+        assert_eq!(s.events_end, 1, "four bytes fill the buffer");
+        assert_eq!(bus.read_slice(0x2000_0000, 4), [0x00, 0x08, 0x00, 0x04]);
+    }
+
+    #[test]
+    fn nrf54l_gain_internal_inputs_and_unmodelled_selectors() {
+        let sample = |pselp: u32, config: u32| {
+            let mut s = Nrf52Saadc::nrf54l(NRF54L15_AIN_PINS);
+            s.set_adc_channel_input(0, 300); // AIN0 = P1.04
+            s.write_u32(OFF_CH_FIRST, pselp).unwrap();
+            s.write_u32(OFF_CH_FIRST + 8, config).unwrap();
+            convert(&mut s, 2)
+                .first()
+                .copied()
+                .filter(|_| s.result_amount > 0)
+        };
+        // Gain 2 (reset code 0) and gain 1 at 12 bit, 900 mV reference.
+        assert_eq!(sample(nrf54l_pin(1, 4), 0), Some(2730));
+        assert_eq!(sample(nrf54l_pin(1, 4), 1 << 8), Some(1365));
+        // Internal VDD (INTERNAL = 2) at gain 2/8.
+        assert_eq!(sample((2 << 30) | (2 << 12), 7 << 8), Some(3754));
+        // Not an AIN pad, the external reference and NC produce no sample.
+        assert_eq!(sample(nrf54l_pin(0, 4), 0), None);
+        assert_eq!(sample(nrf54l_pin(1, 4), 1 << 12), None);
+        assert_eq!(sample(0, 0), None);
     }
 }
