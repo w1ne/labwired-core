@@ -196,6 +196,15 @@ pub enum AnalogError {
         /// The unknown at which elimination found no pivot.
         row: usize,
     },
+    /// A device conductance into one node ran away until the matrix lost its
+    /// pivot: a junction driven by an ideal source with no series resistance.
+    /// The matrix is not singular, so this is not reported as [`Self::Singular`].
+    RunawayConductance {
+        /// The node with the largest conductance into it.
+        node: String,
+        /// That conductance, siemens.
+        siemens: f64,
+    },
     /// Newton–Raphson ran out of iterations on one step of a nonlinear
     /// circuit.
     ///
@@ -263,6 +272,12 @@ impl fmt::Display for AnalogError {
                 f,
                 "circuit matrix is singular at unknown {row}: check for a floating node, \
                  a zero-ohm resistor or two voltage sources in parallel"
+            ),
+            Self::RunawayConductance { node, siemens } => write!(
+                f,
+                "conductance into node `{node}` reached {siemens:.1e} S, which no part \
+                 has: an ideal voltage source probably forward-biases a junction with no \
+                 series resistance; add the source's resistance to the netlist"
             ),
             Self::NoConvergence {
                 step,
