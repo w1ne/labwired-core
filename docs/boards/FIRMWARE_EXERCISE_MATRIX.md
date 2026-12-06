@@ -32,9 +32,9 @@ Each chip's Tier-1 fixture is **real firmware** that drives these peripheral cla
 | `stm32l073` | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | · | 🟢 | 🟢 |  |  | **11** |
 | `stm32l476` | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | · | 🟢 | 🟢 |  |  | **11** |
 | `stm32wb55` | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |  |  | **12** |
-| `stm32wba52` | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | · | 🟢 | 🟢 | 🟢 |  |  | **11** |
+| `stm32wba52` | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 | 🟢 |  |  | **12** |
 
-> **223 rubric cells are driven by real firmware** across 21 chips; 11 are modeled-but-unrecorded (see below). Most chips drive 9–13 of the common peripheral classes — the STM32 family included.
+> **224 rubric cells are driven by real firmware** across 21 chips; 11 are modeled-but-unrecorded (see below). Most chips drive 9–13 of the common peripheral classes — the STM32 family included.
 
 **Unrecorded rubric cells (modeled, fixture does not drive them):** `esp32`/rtc, `esp32c3`/clock, `esp32c3`/dma, `esp32s3`/spi, `esp32s3`/adc, `rp2040`/dma, `stm32f407`/dma, `stm32f407`/irq, `stm32f407`/pwm, `stm32f411`/dma, `stm32h735`/adc.
 
@@ -653,7 +653,7 @@ _Dual-core WB (Cortex-M4 app + M0+ radio). Its committed tier-1 fixture (nightly
 
 ### `stm32wba52`
 
-_First WBA (Cortex-M33). Its committed tier-1 fixture (nightly-ratcheted by the full-CI `tier1_matrix_ratchet` step (core-ci.yml:2087)) drives all 11 of its declared classes — adc is n/a, ADC4 is not declared (configs/chips/stm32wba52.yaml:205) — including dma through GPDMA1, the descriptor's only DMA controller; on the PR gate both `firmware_survival` boots cover every beyond-rubric block: the Zephyr hello exercises the WBA-specific RCC (CFGR1@0x1C, BDCR1@0xF0, the PLL1CFGR PLL1RCLKPRE → PLL1RCLKPRERDY handshake at 0x28), the PWR VOSR handshake, DBGMCU_CR at 0xE0044004 and ICACHE; the Arduino serial startup calls HAL_PWREx_ControlVoltageScaling (VOSR write + SVMSR ACTVOSRDY poll), writes CRC_POL at 0x4002_3014 (the reason that survival case exists) and HAL_ICACHE_Enable. ICACHE is the descriptor's only shim._
+_First WBA (Cortex-M33). Its committed tier-1 fixture (nightly-ratcheted by the full-CI `tier1_matrix_ratchet` step (core-ci.yml:2087)) drives all 12 of its declared classes — adc is ADC4 on the `stm32wba` profile behind RCC_AHB4ENR.ADC4EN, converted by value at 12 and 10 bits — including dma through GPDMA1, the descriptor's only DMA controller; on the PR gate both `firmware_survival` boots cover every beyond-rubric block: the Zephyr hello exercises the WBA-specific RCC (CFGR1@0x1C, BDCR1@0xF0, the PLL1CFGR PLL1RCLKPRE → PLL1RCLKPRERDY handshake at 0x28), the PWR VOSR handshake, DBGMCU_CR at 0xE0044004 and ICACHE; the Arduino serial startup calls HAL_PWREx_ControlVoltageScaling (VOSR write + SVMSR ACTVOSRDY poll), writes CRC_POL at 0x4002_3014 (the reason that survival case exists) and HAL_ICACHE_Enable. ICACHE is the descriptor's only shim._
 
 **Shims** (hardcoded stubs or engine-less declarative register files — not real fidelity):
 - `ICACHE` (configs/chips/stm32wba52.yaml:95 (type: icache; crates/core/src/peripherals/generic_factory.rs:734)) — CLOSABLE: hardcoded StubPeripheral::new(0x00) — read 0, writes dropped. The PR-gated Arduino startup's HAL_ICACHE_Enable and the Zephyr boot write it and neither polls a status bit, so the enable never latches and the boot cannot tell.

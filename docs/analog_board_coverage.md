@@ -61,7 +61,6 @@ None.
 | `nrf54l15dk` | `nrf54l15` | 0 |
 | `nrf54lm20dk` | `nrf54lm20a` | 0 |
 | `nucleo-f103rb-bme280` | `stm32f103rb-nucleo-bme280-smoke` | 0 |
-| `nucleo_wba52cg` | `stm32wba52` | 0 |
 | `A2_CV32E40P` | `A2_CV32E40P` | 0 |
 | `a20` | `a20` | 0 |
 | `acrn_x86_64` | `acrn_x86_64` | 0 |
@@ -358,6 +357,7 @@ None.
 | `nucleo-u575zi` | `stm32u575` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo-u5a5zj` | `stm32u5a5zj` | `crates/core/tests/analog/cosim_stm32l4u5_pin_functions_analog.rs` |
 | `nucleo_g474re` | `stm32g474re` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `nucleo_wba52cg` | `stm32wba52` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `arduino_nano_33_ble` | `arduino_nano_33_ble` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `brd4116a` | `brd4116a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4117a` | `brd4117a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |

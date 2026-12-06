@@ -958,7 +958,7 @@ pub struct V2Rcc {
     apb1rstr: u32, // `map.apb1rstr`
     apb2rstr: u32, // `map.apb2rstr`
     bdcr: u32,     // 0x90 (WB/WBA, LSE only) / 0xF0 (U5: LSE + LSESYS + LSI pairs)
-    csr: u32,      // 0x94 (WB/WBA: LSION→LSIRDY) / 0xF4 (U5: flags+ranges storage)
+    csr: u32,      // 0x94 (WB: LSION→LSIRDY) / 0xF4 (U5: flags+ranges storage)
     /// HSI48 control: CRRCR@0x98 on WB/WBA (HSI48ON bit0 → HSI48RDY bit1);
     /// CRRCR@0x14 on U5 (RM0456 §11.8.6), same pair.
     crrcr: u32,
@@ -966,8 +966,8 @@ pub struct V2Rcc {
     /// AHB2ENR2 storage on U5 @ 0x90 (RM0456 §11.8.14) — 0x90 is BDCR on
     /// WB/WBA.
     ahb2enr2: u32,
-    /// AHB3ENR storage on U5 @ 0x94 (RM0456 §11.8.15) — 0x94 is CSR on
-    /// WB/WBA.
+    /// AHB3ENR storage on U5 @ 0x94 (RM0456 §11.8.15), and AHB4ENR storage
+    /// on WBA at the same offset (RM0493) — 0x94 is CSR on WB.
     ahb3enr: u32,
     /// U5-only enable registers (RM0456 §11.8.12-19), decoded through
     /// [`V2U5EnrMap`]: AHB1ENR@0x88, APB1ENR2@0xA0 and APB3ENR@0xA8. The
@@ -1284,6 +1284,10 @@ impl RccModel for V2Rcc {
             // live in the `V2U5EnrMap` block above; only the WB/WBA arms
             // remain here.
             0x90 => self.bdcr,
+            // WBA RCC_AHB4ENR (RM0493; stm32wba52.svd offset 0x94): PWREN
+            // bit 2, ADC4EN bit 5. Plain storage in the U5 slot of the same
+            // offset; it is not the WB CSR.
+            0x94 if self.synthesize_wba_rclk_pre_rdy => self.ahb3enr,
             0x94 => self.csr,
             0x98 if !self.u5_cr_ready => self.crrcr,
             0xF0 if self.u5_cr_ready => self.bdcr,
@@ -1480,6 +1484,8 @@ impl RccModel for V2Rcc {
                     value & !(1 << 1)
                 };
             }
+            // WBA RCC_AHB4ENR: plain storage (see the read arm).
+            0x94 if self.synthesize_wba_rclk_pre_rdy => self.ahb3enr = value,
             // CSR: LSION (bit0) → LSIRDY (bit1); reset flags (31:23) are storage.
             0x94 => {
                 self.csr = if value & 1 != 0 {
@@ -3354,6 +3360,8 @@ impl Rcc {
             // and nothing declares it).
             Self::Stm32V2(v2) => match r.as_str() {
                 "cfgr1" if v2.synthesize_wba_rclk_pre_rdy => Some(0x1C),
+                // WBA RCC_AHB4ENR@0x94 gates ADC4 (bit 5). WB has CSR there.
+                "ahb4enr" if v2.synthesize_wba_rclk_pre_rdy => Some(0x94),
                 "ahbenr" | "ahb2enr" => Some(v2.map.ahbenr),
                 "apb1enr" | "apb1enr1" | "apb1lenr" => Some(v2.map.apb1enr),
                 "apb2enr" => Some(v2.map.apb2enr),
@@ -4522,8 +4530,16 @@ mod tests {
         assert_eq!(wb.rcc_reg_offset("crrcr"), Some(0x98), "WB CRRCR");
         // WB does not have the U5-only block names.
         assert_eq!(wb.rcc_reg_offset("ahb1enr"), None);
+        assert_eq!(wb.rcc_reg_offset("ahb4enr"), None);
         assert_eq!(wb.rcc_reg_offset("apb3enr"), None);
         assert_eq!(wb.rcc_reg_offset("bdcr"), None);
+
+        // WBA: 0x94 is RCC_AHB4ENR (stm32wba52.svd), a gate name and plain
+        // storage. Bit 0 set must not raise bit 1, as the WB CSR does.
+        let mut wba = Rcc::new_with_layout(RccRegisterLayout::Stm32Wba);
+        assert_eq!(wba.rcc_reg_offset("ahb4enr"), Some(0x94));
+        wba.write_u32(0x94, (1 << 5) | 1).unwrap();
+        assert_eq!(wba.read_u32(0x94).unwrap(), (1 << 5) | 1);
     }
 
     /// G4 (RM0440) puts the enable registers at the L4 offsets — APB1ENR1@0x58,

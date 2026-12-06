@@ -8,6 +8,7 @@ models:
   - crates/core/src/cpu/xtensa_lx7.rs
   - crates/core/src/decoder/xtensa.rs
   - configs/chips/esp32.yaml
+  - crates/core/src/peripherals/esp32/io_mux.rs
   # 2026-09-21, model_paths_drift_gate: models this board REGISTERS that
   # its list omitted, so they were invisible to the drift digest. This
   # board records no silicon capture, so there is no "silicon-verified"
