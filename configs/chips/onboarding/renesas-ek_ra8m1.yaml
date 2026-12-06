@@ -6,6 +6,7 @@
 # Renesas RA8M1 model profile in configs/chips/r7fa8m1ah.yaml. The engine's
 # Cortex-M85 scalar Armv8-M subset and listed peripheral paths are exercised;
 # this profile does not claim Helium/MVE, TrustZone, or the unmapped RA8 blocks.
+# ADC0 converts AN000 on P004 for the analog co-simulation (polled; no ICU).
 # FPU context/CPACR is included for the scalar smoke; the MVFR feature-ID
 # window is omitted because device-specific values are not characterized.
 name: renesas-ek_ra8m1
@@ -29,6 +30,11 @@ memory_regions:
     base: 0x27000000
     size: 12KB
     erased: true
+# AN000 on P004 (FSP `ra8m1` pin data, the same pad the full r7fa8m1ah
+# descriptor publishes). Only this pad is published; `analog_pins:` is
+# consumed by `board.analog.<pad>_volts`.
+analog_pins:
+  P004: { peripheral: adc0, channel: 0 }
 peripherals:
   # R_SYSTEM supplies the SCICKCR switch handshake used by the firmware.
   - id: ra_sysc
@@ -78,6 +84,18 @@ peripherals:
       profile: sci_b
       clock_hz: 8000000
       baud: 9600
+  # ADC0 (ra_adc12, R_ADC0_Type; FSP ra8m1 R_ADC0_BASE 0x40332000), as in
+  # configs/chips/r7fa8m1ah.yaml but clocked at this profile's 8 MHz. The ICU
+  # is not mapped here, so the scan-end event (0x1AE) raises no interrupt;
+  # firmware must poll. ADC1 is not mapped.
+  - id: adc0
+    type: ra_adc12
+    base_address: 0x40332000
+    size: 512B
+    config:
+      elc_event: 430
+      clock_hz: 8000000
+      vref_mv: 3300
   - id: fpu
     type: cortex_m_fpu
     base_address: 0xE000EF30

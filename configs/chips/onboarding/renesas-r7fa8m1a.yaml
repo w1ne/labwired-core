@@ -10,7 +10,8 @@
 # configs/chips/r7fa8m1ah.yaml. This profile claims only the surfaces the
 # smoke exercises: the SYSTEM SCICKCR switch handshake (Renode's
 # SYSC_SCICKCR Python peripheral), the MSTP register file, SCI0 on the
-# SCI_B model (polled TX), and PORT6 plus PFS on the RA port model.
+# SCI_B model (polled TX), PORT6 plus PFS on the RA port model, and ADC0
+# (AN000 on P004, polled).
 # ICU, GPT/GPT_NS, AGT0/1, SCI1-4/9, IIC0/1, ports 0-5 and 7-B, the
 # factory flash, standby SRAM and option-setting memory are not mapped.
 # Helium/MVE and TrustZone are not claimed.
@@ -36,6 +37,11 @@ memory_regions:
     base: 0x27000000
     size: 12KB
     erased: true
+# AN000 on P004 (FSP `ra8m1` pin data, the same pad the full r7fa8m1ah
+# descriptor publishes). Only this pad is published; `analog_pins:` is
+# consumed by `board.analog.<pad>_volts`.
+analog_pins:
+  P004: { peripheral: adc0, channel: 0 }
 peripherals:
   # R_SYSTEM: SCICKDIVCR/SCICKCR with the CKSREQ/CKSRDY switch handshake.
   - id: ra_sysc
@@ -69,3 +75,15 @@ peripherals:
       profile: sci_b
       clock_hz: 8000000
       baud: 9600
+  # ADC0 (ra_adc12, R_ADC0_Type; FSP ra8m1 R_ADC0_BASE 0x40332000), as in
+  # configs/chips/r7fa8m1ah.yaml but clocked at this profile's 8 MHz. The ICU
+  # is not mapped here, so the scan-end event (0x1AE) raises no interrupt;
+  # firmware must poll. ADC1 is not mapped.
+  - id: adc0
+    type: ra_adc12
+    base_address: 0x40332000
+    size: 512B
+    config:
+      elc_event: 430
+      clock_hz: 8000000
+      vref_mv: 3300
