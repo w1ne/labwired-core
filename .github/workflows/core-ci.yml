@@ -1195,7 +1195,7 @@ jobs:
     # Skipped on drafts (both test jobs it aggregates are skipped there); the
     # name differs so no draft run ever reports the required context.
     name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.draft) && 'pr-core-feature-off (draft-light)' || 'pr-core-feature-off' }}
-    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance, pr-oled-routing]
+    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance, pr-oled-routing, esp32s3-sonar-regression]
     if: >
       always() &&
       !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
@@ -1203,16 +1203,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Required library, ngspice, performance and OLED jobs must pass
+      - name: Required library, ngspice, performance, OLED and sonar jobs must pass
         env:
           DEFAULT_MEMBERS_RESULT: ${{ needs.pr-default-members-lib.result }}
           FEATURE_OFF_RESULT: ${{ needs.pr-core-feature-off-tests.result }}
           NGSPICE_RESULT: ${{ needs.pr-ngspice-differential.result }}
           PERF_RESULT: ${{ needs.pr-performance.result }}
           OLED_RESULT: ${{ needs.pr-oled-routing.result }}
+          SONAR_RESULT: ${{ needs.esp32s3-sonar-regression.result }}
         run: |
-          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ] || [ "$OLED_RESULT" != success ]; then
-            echo "::error::Required jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT oled=$OLED_RESULT"
+          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ] || [ "$OLED_RESULT" != success ] || [ "$SONAR_RESULT" != success ]; then
+            echo "::error::Required jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT oled=$OLED_RESULT sonar=$SONAR_RESULT"
             exit 1
           fi
 
@@ -1884,12 +1885,12 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: scripts/ci/lab-smoke-from-source.sh target/debug/labwired
 
-  # The committed firmware and partition table need no Xtensa toolchain in CI.
+  # Rebuild the public firmware fixture before testing the committed artifacts.
   esp32s3-sonar-regression:
     name: esp32s3-sonar-regression
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.95.0
@@ -1897,8 +1898,15 @@ jobs:
         with:
           shared-key: core-pr-gate
           save-if: false
-      - name: Verify sonar fixture dependencies
-        run: examples/esp32s3-hcsr04-minimal/ci/verify-fixture.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install pinned PlatformIO Core
+        run: python -m pip install platformio==6.2.0
+      - name: Verify and rebuild sonar fixture
+        run: |
+          examples/esp32s3-hcsr04-minimal/ci/verify-fixture.sh
+          examples/esp32s3-hcsr04-minimal/ci/verify-rebuild.sh
       - name: Run sonar firmware regression
         run: scripts/ci/cargo-test-nonvacuous.sh -p labwired-cli --test esp32s3_hcsr04_minimal
 
