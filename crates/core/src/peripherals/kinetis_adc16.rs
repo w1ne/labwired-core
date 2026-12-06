@@ -466,7 +466,10 @@ impl Peripheral for KinetisAdc16 {
     }
     fn force_legacy_walk(&mut self) -> bool {
         self.clock = None;
-        // A job already armed on the scheduler keeps its walk countdown.
+        // Drop the scheduler token and any queued event. `remaining` is
+        // untouched, so this is only safe before execution starts (the
+        // contract for `force_legacy_walk`); a mid-job switch would leave the
+        // full countdown to run out again in `tick_elapsed`.
         self.generation = self.generation.wrapping_add(1);
         self.pending_events.clear();
         true
