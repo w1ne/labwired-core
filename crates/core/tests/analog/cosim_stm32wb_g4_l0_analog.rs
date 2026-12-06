@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Thirteen more STM32 profiles solve the generic NTC divider and Shockley diode
+//! Fifteen more STM32 profiles solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile            | Chip        | Converter layout | PA0 / PA1    |
@@ -20,6 +20,8 @@
 //! | `stm32l072`        | STM32L072VZ | L0 (`CHSELR`)    | IN0 / IN1    |
 //! | `nucleo-l552ze-q`  | STM32L552ZE | L4 (`SQR1`)      | IN5 / IN6    |
 //! | `nucleo_wba52cg`   | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
+//! | `stm32l552`        | STM32L552ZE | L4 (`SQR1`)      | IN5 / IN6    |
+//! | `stm32wba52`       | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
 //!
 //! The L552 has no deck of its own: it reuses the NUCLEO-L476RG deck, because
 //! the circuit and the PA0/PA1 endpoints are identical. Its descriptor is the
@@ -28,8 +30,8 @@
 //! The WBA52 reuses the NUCLEO-L073RZ deck for the same reason. Its converter
 //! is ADC4, and its pad numbering runs backwards: PA0 is IN9 and PA1 is IN8.
 //!
-//! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071` and
-//! `stm32l072` are imported Renode platforms under
+//! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071`,
+//! `stm32l072`, `stm32l552` and `stm32wba52` are imported Renode platforms under
 //! `configs/systems/onboarding/`. Each has its own chip descriptor (the
 //! Discovery one includes `stm32f072`), so each pad map is checked separately.
 //!
@@ -138,6 +140,39 @@ const F072_PADS: &[(&str, u8)] = &[
     ("PC3", 13),
     ("PC4", 14),
     ("PC5", 15),
+];
+
+/// LQFP144 SMPS ("Q") ADC1 inputs of the STM32L552ZE, Zephyr hal_stm32
+/// `stm32l552z(c-e)txq-pinctrl.dtsi`.
+const L552_PADS: &[(&str, u8)] = &[
+    ("PC0", 1),
+    ("PC1", 2),
+    ("PC2", 3),
+    ("PC3", 4),
+    ("PA0", 5),
+    ("PA1", 6),
+    ("PA2", 7),
+    ("PA3", 8),
+    ("PA4", 9),
+    ("PA5", 10),
+    ("PA6", 11),
+    ("PA7", 12),
+    ("PB0", 15),
+    ("PB1", 16),
+];
+
+/// UFQFPN48 ADC4 inputs of the STM32WBA52CG, Zephyr hal_stm32
+/// `stm32wba52cgux-pinctrl.dtsi`.
+const WBA52_PADS: &[(&str, u8)] = &[
+    ("PA8", 1),
+    ("PA7", 2),
+    ("PA6", 3),
+    ("PA5", 4),
+    ("PA3", 6),
+    ("PA2", 7),
+    ("PA1", 8),
+    ("PA0", 9),
+    ("PB9", 10),
 ];
 
 const BOARDS: &[Board] = &[
@@ -384,23 +419,7 @@ const BOARDS: &[Board] = &[
         rcc_adcen: 1 << 13,
         select: Select::Sqr1,
         regulator: true,
-        // Zephyr hal_stm32 `stm32l552z(c-e)txq-pinctrl.dtsi`.
-        pads: &[
-            ("PC0", 1),
-            ("PC1", 2),
-            ("PC2", 3),
-            ("PC3", 4),
-            ("PA0", 5),
-            ("PA1", 6),
-            ("PA2", 7),
-            ("PA3", 8),
-            ("PA4", 9),
-            ("PA5", 10),
-            ("PA6", 11),
-            ("PA7", 12),
-            ("PB0", 15),
-            ("PB1", 16),
-        ],
+        pads: L552_PADS,
         // PA3 is the board's Arduino A0.
         other_pad: ("PA3", 8),
         // PC4 is ADC1_IN13 on the non-SMPS package only.
@@ -418,18 +437,42 @@ const BOARDS: &[Board] = &[
         rcc_adcen: 1 << 5,
         select: Select::Chselr,
         regulator: true,
-        // Zephyr hal_stm32 `stm32wba52cgux-pinctrl.dtsi` (UFQFPN48).
-        pads: &[
-            ("PA8", 1),
-            ("PA7", 2),
-            ("PA6", 3),
-            ("PA5", 4),
-            ("PA3", 6),
-            ("PA2", 7),
-            ("PA1", 8),
-            ("PA0", 9),
-            ("PB9", 10),
-        ],
+        pads: WBA52_PADS,
+        other_pad: ("PA7", 2),
+        // PA4 has no ADC4 input on the UFQFPN48 package.
+        refused_pad: "PA4",
+    },
+    Board {
+        profile: "stm32l552",
+        system: "configs/systems/onboarding/stm32l552.yaml",
+        deck: "examples/nucleo-l476rg/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
+        adc_base: 0x4202_8000,
+        // RM0438 / CMSIS stm32l552xx.h: RCC at 0x4002_1000, AHB2ENR at 0x4C,
+        // ADCEN bit 13.
+        rcc_enr: 0x4002_1000 + 0x4C,
+        rcc_adcen: 1 << 13,
+        select: Select::Sqr1,
+        regulator: true,
+        pads: L552_PADS,
+        // PA3 is the board's Arduino A0.
+        other_pad: ("PA3", 8),
+        // PC4 is ADC1_IN13 on the non-SMPS package only.
+        refused_pad: "PC4",
+    },
+    Board {
+        profile: "stm32wba52",
+        system: "configs/systems/onboarding/stm32wba52.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc4",
+        adc_base: 0x4602_1000,
+        // stm32wba52.svd / CMSIS stm32wba52xx.h: RCC at 0x4602_0C00, AHB4ENR
+        // at 0x94, ADC4EN bit 5.
+        rcc_enr: 0x4602_0C00 + 0x94,
+        rcc_adcen: 1 << 5,
+        select: Select::Chselr,
+        regulator: true,
+        pads: WBA52_PADS,
         other_pad: ("PA7", 2),
         // PA4 has no ADC4 input on the UFQFPN48 package.
         refused_pad: "PA4",
