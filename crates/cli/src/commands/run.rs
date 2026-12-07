@@ -2138,77 +2138,9 @@ pub(crate) fn run_firmware_arm(
         }
     };
 
-    // Multi-image flash composition (`--flash-image <path>@<hex-offset>`,
-    // repeatable): additional pieces (SoftDevice, bootloader, ...) placed at
-    // explicit absolute addresses alongside `--firmware`. Only touched when
-    // at least one `--flash-image` is given, so the single-image path above
-    // is completely unaffected when it is not.
-    if !args.flash_image.is_empty() {
-        use labwired_loader::multi_image::{
-            check_no_overlaps, elf_alloc_sections, load_flash_piece, parse_flash_image_arg,
-        };
-
-        // Re-derive the primary --firmware's own segments from its ELF
-        // section headers (SHF_ALLOC sections with real bytes) rather than
-        // the PT_LOAD-based `image.segments` from `load_elf` above: some
-        // toolchains (e.g. Adafruit's nRF52 core, whose linker scripts
-        // request 64KB PT_LOAD alignment for DFU) emit a PT_LOAD segment
-        // whose p_paddr is rounded down below the real code, backed on disk
-        // by nothing but ELF-header bytes and zero padding — loading that
-        // via p_paddr would plant that padding over a legitimately-owned
-        // range (e.g. the SoftDevice below the app). See
-        // `elf_alloc_sections` for the full rationale. Only applies when
-        // `--flash-image` is in play; the single-image path above is
-        // unaffected.
-        let firmware_bytes = match std::fs::read(&args.firmware) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!(
-                    "error: cannot re-read firmware ELF {:?}: {e}",
-                    args.firmware
-                );
-                return ExitCode::from(EXIT_CONFIG_ERROR);
-            }
-        };
-        image.segments = match elf_alloc_sections(&firmware_bytes) {
-            Ok(secs) => secs
-                .into_iter()
-                .map(|(addr, data)| labwired_core::memory::Segment {
-                    start_addr: addr,
-                    data,
-                })
-                .collect(),
-            Err(e) => {
-                eprintln!(
-                    "error: cannot extract ALLOC sections from firmware ELF {:?}: {e:#}",
-                    args.firmware
-                );
-                return ExitCode::from(EXIT_CONFIG_ERROR);
-            }
-        };
-
-        for arg in &args.flash_image {
-            let (path, offset) = match parse_flash_image_arg(arg) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("error: invalid --flash-image {arg:?}: {e:#}");
-                    return ExitCode::from(EXIT_CONFIG_ERROR);
-                }
-            };
-            let piece = match load_flash_piece(&path, offset) {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("error: cannot load --flash-image {arg:?}: {e:#}");
-                    return ExitCode::from(EXIT_CONFIG_ERROR);
-                }
-            };
-            image.segments.extend(piece.segments);
-        }
-
-        if let Err(e) = check_no_overlaps(&image.segments) {
-            eprintln!("error: --flash-image composition failed: {e:#}");
-            return ExitCode::from(EXIT_CONFIG_ERROR);
-        }
+    if let Err(e) = compose_flash_images(&args, &mut image) {
+        eprintln!("error: {e}");
+        return ExitCode::from(EXIT_CONFIG_ERROR);
     }
 
     if let Err(e) = machine.load_firmware(&image) {
@@ -3271,4 +3203,57 @@ pub(crate) fn run_interactive_xtensa(
 
     crate::report::report_metrics(cli.json, &machine.cpu, &metrics);
     ExitCode::from(EXIT_PASS)
+}
+
+/// Multi-image flash composition (`--flash-image <path>@<hex-offset>`,
+/// repeatable): additional pieces (SoftDevice, bootloader, ...) placed at
+/// explicit absolute addresses alongside `--firmware`. Does nothing when no
+/// `--flash-image` is given, so the single-image path is unaffected.
+///
+/// The primary `--firmware`'s own segments are re-derived from its ELF
+/// section headers (SHF_ALLOC sections with real bytes) rather than the
+/// PT_LOAD-based segments from `load_elf`: some toolchains (e.g. Adafruit's
+/// nRF52 core, whose linker scripts request 64KB PT_LOAD alignment for DFU)
+/// emit a PT_LOAD segment whose p_paddr is rounded down below the real code,
+/// backed on disk by nothing but ELF-header bytes and zero padding. Loading
+/// that via p_paddr would plant that padding over a legitimately-owned range
+/// (e.g. the SoftDevice below the app). See `elf_alloc_sections` for the full
+/// rationale.
+pub(super) fn compose_flash_images(
+    args: &RunArgs,
+    image: &mut labwired_core::memory::ProgramImage,
+) -> Result<(), String> {
+    use labwired_loader::multi_image::{
+        check_no_overlaps, elf_alloc_sections, load_flash_piece, parse_flash_image_arg,
+    };
+
+    if args.flash_image.is_empty() {
+        return Ok(());
+    }
+    let firmware_bytes = std::fs::read(&args.firmware)
+        .map_err(|e| format!("cannot re-read firmware ELF {:?}: {e}", args.firmware))?;
+    image.segments = elf_alloc_sections(&firmware_bytes)
+        .map_err(|e| {
+            format!(
+                "cannot extract ALLOC sections from firmware ELF {:?}: {e:#}",
+                args.firmware
+            )
+        })?
+        .into_iter()
+        .map(|(addr, data)| labwired_core::memory::Segment {
+            start_addr: addr,
+            data,
+        })
+        .collect();
+
+    for arg in &args.flash_image {
+        let (path, offset) = parse_flash_image_arg(arg)
+            .map_err(|e| format!("invalid --flash-image {arg:?}: {e:#}"))?;
+        let piece = load_flash_piece(&path, offset)
+            .map_err(|e| format!("cannot load --flash-image {arg:?}: {e:#}"))?;
+        image.segments.extend(piece.segments);
+    }
+
+    check_no_overlaps(&image.segments)
+        .map_err(|e| format!("--flash-image composition failed: {e:#}"))
 }

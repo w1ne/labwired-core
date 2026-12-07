@@ -157,3 +157,46 @@ fn flash_image_keeps_the_firmware_data_at_its_flash_load_address() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// `--system` without `--chip` composes `--flash-image` pieces like the
+/// `--chip` path: a piece in free flash keeps the firmware booting, and a
+/// piece over the firmware is refused instead of being dropped.
+#[test]
+fn system_run_composes_flash_image_pieces() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let piece = std::env::temp_dir().join(format!(
+        "labwired-system-flash-piece-{}.bin",
+        std::process::id()
+    ));
+    std::fs::write(&piece, [0u8; 16]).unwrap();
+    let run = |offset: &str| {
+        Command::new(env!("CARGO_BIN_EXE_labwired"))
+            .current_dir(&root)
+            .arg("run")
+            .arg("--system")
+            .arg("configs/systems/apollo4p-evb.yaml")
+            .arg("--firmware")
+            .arg("tests/fixtures/amap42kp-zephyr-hello.elf")
+            .arg("--flash-image")
+            .arg(format!("{}@{offset}", piece.display()))
+            .args(["--max-steps", "20000000"])
+            .output()
+            .expect("Failed to execute command")
+    };
+    let free = run("0x1f0000");
+    let over_firmware = run("0x18000");
+    std::fs::remove_file(&piece).ok();
+
+    let stdout = String::from_utf8_lossy(&free.stdout);
+    assert!(
+        stdout.contains("Hello World! apollo4p_evb/apollo4p"),
+        "stdout:\n{stdout}\nstderr:\n{}",
+        String::from_utf8_lossy(&free.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&over_firmware.stderr);
+    assert_eq!(over_firmware.status.code(), Some(2), "stderr:\n{stderr}");
+    assert!(
+        stderr.contains("overlapping flash segments"),
+        "stderr:\n{stderr}"
+    );
+}
