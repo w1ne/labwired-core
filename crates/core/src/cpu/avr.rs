@@ -46,8 +46,9 @@ pub const SRAM_START: u16 = 0x0100;
 /// OC4x = PH3..5, OC5x = PL3..5; see `avr/oc_pins.rs`). Timer1 gains its
 /// compare unit C and Timer3/4/5 run on the mega parts (`avr/timer345.rs`).
 /// INT0..7 and PCINT0..23 on the mega pins (`avr/mega_ext_int.rs`), the
-/// timed, auto-triggered ADC (`avr/mega_adc.rs`), the timed SPI block
-/// (`avr/mega_spi.rs`) and USART0..3 (`avr/usart.rs`) are the mega's own.
+/// timed, auto-triggered ADC (`avr/mega_adc.rs`) and USART0..3
+/// (`avr/usart.rs`) are the mega's own; the timed SPI block
+/// (`avr/mega_spi.rs`) also serves the ATmega328PB SPI1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AvrModel {
     #[default]
