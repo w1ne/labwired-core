@@ -68,7 +68,7 @@ pub fn build_cosim_adapter_with_base_and_registry(
             if super::analog_ngspice::selects_ngspice(config)
                 .map_err(SimulationError::Other)? =>
         {
-            super::analog_ngspice::build_native_analog_adapter(config, base_dir)
+            super::analog_ngspice::build_native_analog_adapter(config, base_dir, part_packs)
         }
         ManifestCosimAdapter::Analog => {
             let adapter = AnalogCosimAdapter::from_manifest_config_with_registry(
@@ -116,7 +116,9 @@ pub fn validate_analog_models_with_registry(
         match super::analog_ngspice::selects_ngspice(config) {
             Ok(false) => {}
             Ok(true) => {
-                if let Err(err) = super::analog_ngspice::translate_analog_model(config, base_dir) {
+                if let Err(err) = super::analog_ngspice::translate_analog_model_with_registry(
+                    config, base_dir, part_packs,
+                ) {
                     issues.push(format!("cosim_models[{index}]: {err}"));
                 }
                 continue;
