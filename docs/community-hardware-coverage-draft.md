@@ -449,6 +449,40 @@ void loop() {}
 The G41 button, G12 IR LED, PDM microphone, Grove port, USB, and RF remain
 outside this profile.
 
+### Adafruit QT Py ESP32-S3 (PID 5426) + BME280
+
+This is board depth for the **ESP32-family rank 1** target on the S3 (LX7).
+Adafruit listed PID 5426 as "42 in stock" at USD 12.50 on 2026-12-07. The
+smoke reads a BME280 on the STEMMA QT port through I2C1 (GPIO41/GPIO40) and
+sends one WS2812 pixel from RMT0 to the NeoPixel on GPIO39. A negative
+control moves the breakout to the Wire pads and the LED input to GPIO38. It
+requires an I2C NACK and zero lit pixels.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/adafruit-qtpy-esp32s3/README.md)
+- [Live availability receipt](../examples/adafruit-qtpy-esp32s3/vendor-status.md)
+- [Committed local sensor and LED smoke evidence](../examples/adafruit-qtpy-esp32s3/evidence/)
+
+```cpp
+#include <Wire.h>
+
+void setup() {
+  Serial.begin(115200);
+  Wire1.begin(SDA1, SCL1, 100000);  // STEMMA QT: GPIO41 / GPIO40
+  Wire1.beginTransmission(0x77);
+  Wire1.write(0xD0);
+  Wire1.endTransmission(false);
+  Wire1.requestFrom(0x77, 1);
+  Serial.printf("BME280_ID=0x%02X\n", Wire1.read());
+  pinMode(NEOPIXEL_POWER, OUTPUT);
+  digitalWrite(NEOPIXEL_POWER, NEOPIXEL_POWER_ON);
+  rgbLedWrite(PIN_NEOPIXEL, 0x12, 0x34, 0x56);
+}
+
+void loop() {}
+```
+
+The BOOT button, castellated pads, USB, and RF remain outside this profile.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280

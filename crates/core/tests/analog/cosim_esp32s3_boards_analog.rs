@@ -61,7 +61,8 @@ const DECK: &str = "examples/esp32s3-devkitc-1/analog-ntc-diode-system.yaml";
 
 /// Board profiles that load an ESP32-S3 descriptor (the DevKit die or the
 /// Feather 4 MB variant).
-const PROFILES: [&str; 13] = [
+const PROFILES: [&str; 14] = [
+    "configs/systems/adafruit-qtpy-esp32s3.yaml",
     "configs/systems/adafruit-feather-esp32s3-4m.yaml",
     "configs/systems/adafruit-feather-esp32s3-reverse-tft.yaml",
     "configs/systems/arduino-nano-esp32-bme280.yaml",
