@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Check the decoded ATOM Lite SK6812 pixel in a smoke result.json.
+"""Check one decoded WS2812/SK6812 pixel in a smoke result.json.
+
+Used by the M5Stack ATOM Lite (SK6812, G27) and AtomS3U (WS2812, G35) smokes.
 
 positive: exactly one lit pixel with wire bytes GRB = 34 12 56.
 negative: no lit pixel (the LED input is not wired to the RMT pad).
@@ -47,10 +49,10 @@ if mode == "positive":
             and meta.get("lit_pixels") == 1
             and EXPECTED_GRB in frames(artifact)
         ):
-            print("decoded one SK6812 pixel on G27 (wire bytes GRB=34 12 56)")
+            print("decoded one pixel (wire bytes GRB=34 12 56)")
             raise SystemExit(0)
     raise SystemExit(f"no one-pixel GRB=34 12 56 artifact in {path}")
 
 if lit != 0:
     raise SystemExit(f"negative control lit {lit} pixel(s) in {path}")
-print("negative control: LED on G26 decoded no lit pixel")
+print("negative control: moved LED input decoded no lit pixel")
