@@ -2,13 +2,14 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Seven more STM32 boards solve the generic NTC divider and Shockley diode
+//! Eight more STM32 boards solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile           | Chip        | Converter        | PA0 / PA1     |
 //! | ----------------- | ----------- | ---------------- | ------------- |
 //! | `nucleo-h723zg`   | STM32H723ZG | H7, 16-bit `DR`  | INP16 / INP17 |
 //! | `nucleo-h753zi`   | STM32H753ZI | H7, 16-bit `DR`  | INP16 / INP17 |
+//! | `nucleo_h753zi`   | STM32H753ZI | H7, 16-bit `DR`  | INP16 / INP17 |
 //! | `stm32h735-smoke` | STM32H735VG | H7, 16-bit `DR`  | INP16 / INP17 |
 //! | `nucleo-u545re`   | STM32U545RE | U5, 14-bit `DR`  | IN5 / IN6     |
 //! | `nucleo-h563zi-demo` | STM32H563ZI | H5, 12-bit `DR` | INP0 / INP1 |
@@ -199,6 +200,18 @@ const BOARDS: &[Board] = &[
         pads: H7_LQFP144_PADS,
         other_pad: ("PF14", "adc2", 6),
         refused_pad: "PF3",
+    },
+    // The Renode-imported onboarding descriptor of the same part: it declares
+    // only ports B and D, so the map alone publishes the ADC pads.
+    Board {
+        profile: "nucleo_h753zi",
+        system: "configs/systems/onboarding/nucleo_h753zi.yaml",
+        deck: "examples/nucleo-h723zg/analog-ntc-diode-pa0-pa1-system.yaml",
+        layout: Layout::H7,
+        pads: H7_LQFP144_PADS,
+        other_pad: ("PF13", "adc2", 2),
+        // PC2_C is ADC3_INP0 only; the descriptor instantiates no ADC3.
+        refused_pad: "PC2",
     },
     Board {
         profile: "stm32h735-smoke",
