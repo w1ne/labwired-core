@@ -196,11 +196,11 @@ fn read_pad(machine: &mut Machine<CortexM>, port: u8, pin: u8, index: usize, ain
 }
 
 /// Load a SAMD51 profile, overlay the shared deck's `cosim_models` (after
-/// `edit_deck`), and build the machine and co-simulation. `pads` is the
-/// number of ADC pads the package bonds.
+/// `edit_deck`), and build the machine and co-simulation. `pads` are the
+/// ADC pads the package bonds.
 fn bench_deck(
     system: &str,
-    pads: usize,
+    pads: &[&str],
     edit_deck: impl FnOnce(&mut Vec<CosimModelConfig>),
 ) -> (Machine<CortexM>, CosimSession) {
     let system_path = root(system);
@@ -229,7 +229,14 @@ fn bench_deck(
         let expected = format!("P{}{}", if row.1 == 0 { 'A' } else { 'B' }, row.2);
         assert_eq!(&expected, label, "{} AIN{}", pin.peripheral, pin.channel);
     }
-    assert_eq!(chip.analog_pins.len(), pads, "{system}: bonded ADC pads");
+    let mut mapped: Vec<&str> = chip.analog_pins.keys().map(String::as_str).collect();
+    let mut bonded = pads.to_vec();
+    mapped.sort_unstable();
+    bonded.sort_unstable();
+    assert_eq!(
+        mapped, bonded,
+        "{system}: the map must name exactly the bonded ADC pads"
+    );
 
     let machine = board_machine(&chip, &profile);
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
@@ -238,10 +245,16 @@ fn bench_deck(
     (machine, session)
 }
 
-/// The 64-pin J19A bench: every ADC0 pad is mapped, plus the four ADC1-only
-/// pads, and the whole deck resolves.
+/// ADC pads bonded on the 64-pin J19A: every ADC0 pad plus the four
+/// ADC1-only pads.
+const J19A_ADC_PADS: &[&str] = &[
+    "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PA8", "PA9", "PA10", "PA11", "PB0", "PB1", "PB2",
+    "PB3", "PB4", "PB5", "PB6", "PB7", "PB8", "PB9",
+];
+
+/// The 64-pin J19A bench: the whole deck resolves.
 fn bench(system: &str) -> (Machine<CortexM>, CosimSession) {
-    let (machine, session) = bench_deck(system, 16 + 4, |_| {});
+    let (machine, session) = bench_deck(system, J19A_ADC_PADS, |_| {});
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
@@ -366,7 +379,10 @@ fn samd51_conversion_requires_the_pad_to_be_muxed_to_the_adc() {
 
 const G19A: &str = "configs/systems/onboarding/atsamd51g19a.yaml";
 /// ADC0 pads bonded on the 48-pin package (pio/samd51g19a.h).
-const G19A_ADC_PADS: usize = 14;
+const G19A_ADC_PADS: &[&str] = &[
+    "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PA8", "PA9", "PA10", "PA11", "PB2", "PB3", "PB8",
+    "PB9",
+];
 
 /// The onboarding SAMD51G19A: NTC on PA2 (AIN0) and the diode rerouted to
 /// PB3 (AIN15) convert on ADC0; the deck's original PB8 pad stays at 0.
