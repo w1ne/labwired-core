@@ -59,3 +59,57 @@ peripherals:
   config:
     mvfr0: 0x10110221
     mvfr1: 0x12000011
+# ADC1/ADC2 — the 16-bit converters (RM0433 §25), at the same bases, IRQ
+# (ADC1_2 = 18) and clock gate (RCC_AHB1ENR.ADC12EN, bit 5) as the full
+# `stm32h753zi` descriptor. Each instance is 0x100 wide: ADC2 sits 0x100 above
+# ADC1, so a 1 KB window on ADC1 would shadow it. ADC3 is not declared.
+- id: adc1
+  type: adc
+  base_address: 0x40022000
+  size: 256B
+  irq: 18
+  clock: { reg: ahb1enr, bit: 5 }
+  config:
+    profile: h7
+- id: adc2
+  type: adc
+  base_address: 0x40022100
+  size: 256B
+  irq: 18
+  clock: { reg: ahb1enr, bit: 5 }
+  config:
+    profile: h7
+# ADC12 common block (CSR/CCR/CDR/CDR2) at 0x40022300, outside both windows.
+# HAL_ADC_Init writes CCR; RM0433 and RM0468 share the layout.
+- id: adc12_common
+  type: declarative
+  base_address: 0x40022300
+  size: 256B
+  clock: { reg: ahb1enr, bit: 5 }
+  config:
+    path: ../../peripherals/stm32h723zg/adc12-common.yaml
+# ADC inputs of the STM32H753ZI LQFP144 package (ST STM32_open_pin_data
+# `STM32H753ZITx.xml`), single-ended positive inputs (INPx) only; the same map
+# as `configs/chips/stm32h753zi.yaml`. PA0 is INP16, not IN0 (F1/F4). Pads
+# that also reach ADC2 on the same channel are named on ADC1. PF13 (INP2) and
+# PF14 (INP6) reach ADC2 only. PC2_C, PC3_C and PF3..PF10 reach ADC3 only and
+# are refused: no ADC3 is declared. INNx inputs are not modelled.
+analog_pins:
+  PA0: { peripheral: adc1, channel: 16 }
+  PA1: { peripheral: adc1, channel: 17 }
+  PA2: { peripheral: adc1, channel: 14 }
+  PA3: { peripheral: adc1, channel: 15 }
+  PA4: { peripheral: adc1, channel: 18 }
+  PA5: { peripheral: adc1, channel: 19 }
+  PA6: { peripheral: adc1, channel: 3 }
+  PA7: { peripheral: adc1, channel: 7 }
+  PB0: { peripheral: adc1, channel: 9 }
+  PB1: { peripheral: adc1, channel: 5 }
+  PC0: { peripheral: adc1, channel: 10 }
+  PC1: { peripheral: adc1, channel: 11 }
+  PC4: { peripheral: adc1, channel: 4 }
+  PC5: { peripheral: adc1, channel: 8 }
+  PF11: { peripheral: adc1, channel: 2 }
+  PF12: { peripheral: adc1, channel: 6 }
+  PF13: { peripheral: adc2, channel: 2 }
+  PF14: { peripheral: adc2, channel: 6 }
