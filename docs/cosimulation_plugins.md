@@ -10,8 +10,18 @@ sources, and switches. The built-in `adapter: analog` is a limited deterministic
 subset: it does not import vendor SPICE device libraries or perform AC/DC
 sweeps. For nonlinear or vendor transient models, use `adapter: ngspice`, which
 has native and browser callback hosts described below. The browser host requires
-the caller to provide the netlist and ngspice-WASM callback. A passing model test
-does not certify the physical board.
+the caller to provide the netlist and ngspice-WASM callback. An `adapter: analog`
+model with `config.solver: ngspice` runs on the same hosts: the engine translates
+it to an `adapter: ngspice` model and deck. In the browser, the page calls the
+wasm export `analog_ngspice_decks(system_yaml)`, which returns
+`{"system_yaml", "netlists"}` with the translated entries and decks keyed by
+model path, and feeds them to its ngspice exchange. A browser deck stops after
+1,000,000 output steps (`step_ns / substeps` each, 0.1 s at the default 1 us
+step and 10 substeps); a longer run fails with the host's "stopped at" error.
+The native deck runs to 1000 s. Without a callback the browser refuses
+`solver: ngspice`. Runtime snapshots are refused for these models, as for
+`adapter: ngspice`. A passing model test does not certify the
+physical board.
 
 The first supported manifest shape is:
 
@@ -205,7 +215,8 @@ adapter loaded such a source:
 - `origin: file`: an `adapter: ngspice` netlist named by `model:` and read by
   the native host. `path` is the manifest's declared path.
 - `origin: inline`: an `adapter: analog` `netlist_text`. The digest names the
-  exact text the solver parsed.
+  exact text the solver parsed. With `solver: ngspice`, on either host, it names
+  the translated deck that ngspice received.
 - A model with no external source reports no pin. The browser ngspice host also
   reports none: the page supplies the netlist text, not the runtime, so the
   runtime does not claim a digest it did not compute.
@@ -971,9 +982,14 @@ for `board.gpio_in`). The runner's `(time_ns = 0, dt_ns = 0)` initialization
 step (Flex primes its outputs with it) is answered natively by starting the
 netlist's own `.tran` with the initial inputs and reporting its first stored
 point, so the next boundary continues from the reported state. Without `uic`
-that point is the t = 0 operating point; with `uic` ngspice stores no t = 0
-point and the first point is its first internal step (10 ns for `.tran 1u`),
-which must fall before the first boundary or the step fails. A separate DC
+that point is the t = 0 operating point, and the host also takes the first
+internal step (`tstep / 100`) with the initial inputs: a transient stopped at
+t = 0 solves the operating point again on `resume`, with the next boundary's
+inputs. With `uic` ngspice stores no t = 0 point and the first point is its
+first internal step (10 ns for `.tran 1u`). The transient must stop before
+the first boundary or the step fails. A machine session sends no priming
+step; an `adapter: analog` model on ngspice sends its own, with no inputs, so
+either host starts from the netlist's DC values as in-core does. A separate DC
 `op` is not used: under `uic` it reported 3.3 V for an RC whose transient
 starts at 0 V. The browser's history/sample budgets are
 browser memory guards and are not applied natively.

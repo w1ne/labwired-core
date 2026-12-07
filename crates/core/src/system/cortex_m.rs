@@ -411,6 +411,39 @@ mod systick_default_tests {
     }
 
     #[test]
+    fn default_systick_vectors_exception_15_on_an_undeclared_chip() {
+        // The window alone is not the contract: a wrap with TICKINT set must
+        // take exception 15 through the vector table (ARMv7-M B3.3).
+        let mut bus = bus_for("configs/chips/onboarding/efm32pg12.yaml");
+        let (cpu, _nvic) = configure_cortex_m(&mut bus);
+        let mut machine = crate::Machine::new(cpu, bus);
+        const RAM: u64 = 0x2000_0000;
+        const HANDLER: u32 = 0x2000_0100;
+        // Flash at 0 holds the vector table; slot 15 is SysTick.
+        machine.bus.write_u32(15 * 4, HANDLER | 1).unwrap();
+        // NOP slab (0xBF00) for the thread code and the handler.
+        for i in (0..0x200u64).step_by(2) {
+            machine.bus.write_u16(RAM + i, 0xBF00).unwrap();
+        }
+        machine.cpu.pc = RAM as u32;
+        machine.cpu.sp = 0x2000_8000;
+        machine.bus.write_u32(0xE000_E014, 4).unwrap(); // SYST_RVR
+        machine.bus.write_u32(0xE000_E010, 0b111).unwrap(); // CLKSOURCE|TICKINT|ENABLE
+
+        let entered = (0..64).any(|_| {
+            let _ = machine.step();
+            machine.cpu.pc == HANDLER
+        });
+        assert!(
+            entered,
+            "SysTick handler not entered, pc={:#x}",
+            machine.cpu.pc
+        );
+        assert_eq!(machine.cpu.lr, 0xFFFF_FFF9, "EXC_RETURN to thread/MSP");
+        assert_eq!(machine.cpu.sp, 0x2000_8000 - 32, "basic frame stacked");
+    }
+
+    #[test]
     fn declared_systick_window_is_kept() {
         let mut bus = bus_for("configs/chips/nrf52840.yaml");
         assert_eq!(systick_entries(&bus), 1);

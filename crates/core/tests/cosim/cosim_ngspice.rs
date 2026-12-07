@@ -942,7 +942,7 @@ fn native_priming_step_is_the_start_of_the_transient() {
 }
 
 /// Snapshot/restore is refused, not approximated: any `adapter: ngspice`
-/// model makes the refusal fire (the browser `take/apply_runtime_snapshot`
+/// model, or `adapter: analog` model with `solver: ngspice`, makes the refusal fire (the browser `take/apply_runtime_snapshot`
 /// and native `--capture-app-entry` / `--resume-snapshot` both read it); a
 /// session of in-core models is not refused (negative control).
 #[test]
@@ -957,6 +957,14 @@ fn runtime_snapshots_are_refused_with_an_ngspice_model() {
     assert_eq!(
         runtime_snapshot_refusal(std::slice::from_ref(&in_core)),
         None
+    );
+    // An analog model on the ngspice solver keeps its state outside too.
+    let on_ngspice = model(
+        "id: rc\nadapter: analog\nstep_ns: 100000\ninputs: {}\noutputs: {}\nconfig: { solver: ngspice }\n",
+    );
+    assert_eq!(
+        runtime_snapshot_refusal(std::slice::from_ref(&on_ngspice)),
+        Some(reason)
     );
     assert_eq!(runtime_snapshot_refusal(&[]), None);
 }
