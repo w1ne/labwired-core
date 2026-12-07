@@ -485,6 +485,16 @@ mod tests {
         // Both high: the pad is high under either gate.
         let cpu = atmega_with_t34("ATmega328PB-AU", 0x20, 0x20, 50);
         assert_eq!(cpu.port_pad_value(PORTD, 0x00) & PD2, PD2);
+        // OC4B alone takes the same gate as OC3B alone.
+        let cpu = atmega_with_t34("ATmega328PB-AU", 0x00, 0x20, 50);
+        assert_eq!(cpu.oc.modulated, Some((false, true)));
+        assert_eq!(cpu.port_pad_value(PORTD, 0x00) & PD2, 0);
+        assert_eq!(cpu.port_pad_value(PORTD, PD2) & PD2, PD2);
+        // Both B units disconnected: PD2 follows its PORTD latch.
+        let cpu = atmega_with_t34("ATmega328PB-AU", 0x80, 0x80, 50);
+        assert_eq!(cpu.oc.modulated, None);
+        assert_eq!(cpu.port_pad_value(PORTD, PD2) & PD2, PD2);
+        assert_eq!(cpu.port_pad_value(PORTD, 0x00) & PD2, 0);
     }
 
     #[test]
