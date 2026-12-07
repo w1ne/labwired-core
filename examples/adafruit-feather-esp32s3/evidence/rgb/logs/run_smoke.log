@@ -1,7 +1,7 @@
-2026-11-30T05:17:01.034256Z  INFO labwired_loader: ELF Entry Point: 0x420027d4
+[2m2026-12-07T18:09:26.395874Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x42002804
 configure_xtensa_esp32s3: ESP32-S3 ROM harness (thunk code + 131072 B DROM)
 labwired-cli test: no partitions.bin beside examples/adafruit-feather-esp32s3/../../tests/fixtures/tier1/adafruit-feather-esp32s3-rgb.elf — booting on identity XIP (bare-metal layout). An Arduino/ESP-IDF app needs its partition table (flash 0x8000) next to the ELF or it aborts in esp_partition ("No MD5 found in partition table") before printing anything.
-2026-11-30T05:17:01.133194Z  INFO labwired_core::boot::esp32s3: esp32s3: seeded rom_spiflash_legacy_data -> chip@0x3fceff00 (chip_size=0x400000)
+[2m2026-12-07T18:09:26.511822Z[0m [32m INFO[0m [2mlabwired_core::boot::esp32s3[0m[2m:[0m esp32s3: seeded rom_spiflash_legacy_data -> chip@0x3fceff00 (chip_size=0x400000)
 labwired-cli test: S3 APP handshake flags @ [
     0x3fc98ef3,
     0x3fc98ef4,
@@ -9,5 +9,5 @@ labwired-cli test: S3 APP handshake flags @ [
     0x3fc98ef2,
 ]
 labwired-cli test: pxCurrentTCBs @0x3fc99444 (hybrid preserve key)
-labwired-cli test: ESP32-S3 fast-boot entry=0x420027d4 (dual-core APP_CPU)
-PASS  1/1 checks · rgb-smoke · 870000 steps · 0.27s
+labwired-cli test: ESP32-S3 fast-boot entry=0x42002804 (dual-core APP_CPU)
+PASS  1/1 checks · rgb-smoke · 870000 steps · 0.33s

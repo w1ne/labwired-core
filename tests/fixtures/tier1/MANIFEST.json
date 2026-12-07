@@ -100,12 +100,12 @@
     "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
   },
   "esp32s3-devkitc1-rgb.elf": {
-    "sha256": "88c0a38b75aaf742d49b2aaa0f58ffcc577df5d38e6b72a283878164dd152063",
-    "source_rev": "0f9591020c91fcb83845fca5f5b31c628f9bc5dc"
+    "sha256": "0654d3abbacd268559b6d72a5f9e0bf68e3ad4390bf24b07e5f2dfde009ef245",
+    "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
   },
   "esp32s3-devkitc1-rgb-flash.bin": {
-    "sha256": "3979e8cc2577328530dbbe7f3e0c8e0f8bddddcd4aee0c16f339e7b87d9f571b",
-    "source_rev": "0f9591020c91fcb83845fca5f5b31c628f9bc5dc"
+    "sha256": "08f67326ce9f54aaf0264481aeda12b0496a85ca21e1283a19b931616966106c",
+    "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
   },
   "arduino-nano-esp32-gpio.elf": {
     "sha256": "79802dcdfe3c16811a38e8d7c94173bb0ced3d88a9926c68cf7e40b78c28bb54",
@@ -160,8 +160,8 @@
     "source_rev": "3c304d84b3f4847bb6fa8dc0c87bd74978438c27"
   },
   "adafruit-feather-esp32s3-rgb.elf": {
-    "sha256": "9d96ad10c51d546d69af556886ffac997ee7de82501f6ef4267c702bf1244ddd",
-    "source_rev": "b48029fb7ffb018b18b4f7bc7e0a45b8cfc2df71"
+    "sha256": "3e0529dc4d4eb84fb01561cc268c945e8b63419827393c32f37931fc8719265d",
+    "source_rev": "9ce8eec63d4270879170eb9bf69eadc2935e4e3a"
   },
   "adafruit-feather-esp32s3-reverse-tft.elf": {
     "sha256": "5c7035877b20d01c78f8223df3230d2e8b4f3c8269f21810b4ca0da1ec9d2238",
@@ -174,5 +174,9 @@
   "m5stack-atom-lite-esp32.elf": {
     "sha256": "3301db7a92a3fb5f12b5d5405b3760d383af405c624cad02dd06e95e9971fbf3",
     "source_rev": "c727c9f58b2c1e58e54f174c9debfd37c2d4eea9"
+  },
+  "m5stack-atoms3u.elf": {
+    "sha256": "3bcc9bbeaf24c84074484ae7c4bfeaed30c7a41e330e79b313b44ef58b1444ae",
+    "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
   }
 }

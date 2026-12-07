@@ -425,6 +425,30 @@ registers directly and bypasses Arduino/IDF startup.
 The G39 button, G12 IR LED, Grove port, USB-serial bridge, and RF remain
 outside this profile.
 
+### M5Stack AtomS3U (ESP32-S3FN8)
+
+This is board depth for the **ESP32-family rank 1** target on the S3 (LX7).
+M5Stack's store listed SKU K125 as in stock at USD 12.50 on 2026-12-07. The
+smoke sends one WS2812 pixel from RMT0 on G35 and checks the decoded GRB
+bytes. A negative control moves the LED input to G36 and requires zero lit
+pixels. The same change makes the S3 RMT divider count the SYS_CONF group
+clock (APB, RC_FAST or XTAL), not core cycles.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/m5stack-atoms3u/README.md)
+- [Live availability receipt](../examples/m5stack-atoms3u/vendor-status.md)
+- [Committed local LED smoke evidence](../examples/m5stack-atoms3u/evidence/)
+
+```cpp
+void setup() {
+  rgbLedWrite(35, 0x12, 0x34, 0x56);  // WS2812 on G35: red, green, blue
+}
+
+void loop() {}
+```
+
+The G41 button, G12 IR LED, PDM microphone, Grove port, USB, and RF remain
+outside this profile.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280

@@ -20,15 +20,15 @@
       1610703964,
       1070464864
     ],
-    "pc": 1107303821,
+    "pc": 1107303875,
     "ps": 262144,
-    "window_base": 0,
-    "window_start": 1,
+    "window_base": 1,
+    "window_start": 3,
     "vecbase": 1073741824
   },
-  "steps_executed": 802657,
-  "cycles": 802657,
-  "instructions": 802657,
+  "steps_executed": 810000,
+  "cycles": 810000,
+  "instructions": 810000,
   "stop_reason": "assertions_passed",
   "stop_reason_details": {
     "triggered_stop_condition": "assertions_passed",
@@ -46,7 +46,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "88c0a38b75aaf742d49b2aaa0f58ffcc577df5d38e6b72a283878164dd152063",
+  "firmware_hash": "0654d3abbacd268559b6d72a5f9e0bf68e3ad4390bf24b07e5f2dfde009ef245",
   "config": {
     "firmware": "examples/esp32s3-devkitc-1/../../tests/fixtures/tier1/esp32s3-devkitc1-rgb.elf",
     "system": "examples/esp32s3-devkitc-1/../../configs/systems/esp32s3-devkitc-1-v11-rgb.yaml",
