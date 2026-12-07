@@ -125,3 +125,35 @@ fn test_asset_init() {
 
     std::fs::remove_dir_all(output_dir).ok();
 }
+
+/// Zephyr keeps initialised data in flash after `.text` and copies it to RAM
+/// at startup. Adding a `--flash-image` piece must not move that copy to its
+/// RAM address, or the startup code copies erased flash and the image faults.
+#[test]
+fn flash_image_keeps_the_firmware_data_at_its_flash_load_address() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let piece =
+        std::env::temp_dir().join(format!("labwired-flash-piece-{}.bin", std::process::id()));
+    std::fs::write(&piece, [0u8; 16]).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_labwired"))
+        .current_dir(&root)
+        .arg("run")
+        .arg("--chip")
+        .arg("configs/chips/amap42kp.yaml")
+        .arg("--firmware")
+        .arg("tests/fixtures/amap42kp-zephyr-hello.elf")
+        .arg("--flash-image")
+        .arg(format!("{}@0x1f0000", piece.display()))
+        .args(["--max-steps", "20000000"])
+        .output()
+        .expect("Failed to execute command");
+    std::fs::remove_file(&piece).ok();
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("Hello World! apollo4p_evb/apollo4p"),
+        "stdout:\n{stdout}\nstderr:\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
