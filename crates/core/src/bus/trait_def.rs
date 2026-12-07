@@ -180,6 +180,13 @@ pub trait Bus {
         0
     }
 
+    /// [`Self::clock_parking_spi`] limited to the one parking controller
+    /// named `controller`, for a CPU with more than one SPI unit (ATmega328PB
+    /// SPI0 -> `spi`, SPI1 -> `spi1`). Default: no parking SPI — return 0.
+    fn clock_parking_spi_on(&mut self, _controller: &str, _mosi: u8) -> u8 {
+        0
+    }
+
     /// Sync parking-SPI chip-selects from live GPIO (active-low).
     /// Return true if a CS/LOAD rising edge was observed.
     /// AVR calls this after every PORT mirror write, including hardware SPI.
