@@ -15,8 +15,12 @@ model with `config.solver: ngspice` runs on the same hosts: the engine translate
 it to an `adapter: ngspice` model and deck. In the browser, the page calls the
 wasm export `analog_ngspice_decks(system_yaml)`, which returns
 `{"system_yaml", "netlists"}` with the translated entries and decks keyed by
-model path, and feeds them to its ngspice exchange. Without a callback the
-browser refuses `solver: ngspice`. A passing model test does not certify the
+model path, and feeds them to its ngspice exchange. A browser deck stops after
+1,000,000 output steps (`step_ns / substeps` each, 0.1 s at the default 1 us
+step and 10 substeps); a longer run fails with the host's "stopped at" error.
+The native deck runs to 1000 s. Without a callback the browser refuses
+`solver: ngspice`. Runtime snapshots are refused for these models, as for
+`adapter: ngspice`. A passing model test does not certify the
 physical board.
 
 The first supported manifest shape is:

@@ -19,9 +19,11 @@
 //! - `integration: be` becomes `method=gear maxord=1` (backward Euler);
 //!   `trap` stays trapezoidal.
 //! - `.tran` steps and limits the internal step at `step_ns / substeps`, the
-//!   in-core substep, and stops at 1000 s or after [`MAX_OUTPUT_STEPS`]
-//!   steps, whichever is first: the browser host budgets its WASM heap by
-//!   `tstop / tstep` (800 MB at 10 us to 1000 s). The output step stays at
+//!   in-core substep, and runs to the native host's 1000 s ceiling. The
+//!   browser host budgets its WASM heap by `tstop / tstep` (800 MB at 10 us
+//!   to 1000 s), so the browser path stops the deck after
+//!   [`MAX_BROWSER_OUTPUT_STEPS`] steps
+//!   ([`NgspiceTranslation::limit_output_steps`]). The output step stays at
 //!   the substep because both hosts prime at the first internal step,
 //!   `tstep / 100` (measured on ngspice-42: a 100 us output step put that
 //!   point at 1 us, and an RC driven from the first boundary read 2.8 mV low;
@@ -109,9 +111,12 @@ const IGNORED_DIRECTIVES: [&str; 12] = [
     ".options", ".option",
 ];
 
-/// The most `.tran` output steps a translated deck asks ngspice to size for
-/// (10 s at 10 us, as the committed browser decks use).
-pub const MAX_OUTPUT_STEPS: f64 = 1e6;
+/// The most `.tran` output steps a translated deck asks the browser host to
+/// size for (10 s at 10 us, as the committed browser decks use).
+pub const MAX_BROWSER_OUTPUT_STEPS: f64 = 1e6;
+
+/// The native host's transient stop time, in seconds.
+const NATIVE_TSTOP_S: f64 = 1e3;
 
 /// An `adapter: analog` model rewritten for the ngspice host.
 #[derive(Debug, Clone)]
@@ -122,6 +127,26 @@ pub struct NgspiceTranslation {
     pub netlist: String,
     /// How in-core reads each routed input.
     pub inputs: BTreeMap<String, RoutedInput>,
+    /// The `.tran` output step, in nanoseconds.
+    tstep_ns: f64,
+}
+
+impl NgspiceTranslation {
+    /// Stop the transient after `max_steps` output steps, not at the native
+    /// 1000 s ceiling. A run past that time fails with the host's
+    /// "stopped at" error.
+    pub fn limit_output_steps(&mut self, max_steps: f64) {
+        let tstop_s = (self.tstep_ns * max_steps / 1e9).min(NATIVE_TSTOP_S);
+        let old = tran_line(self.tstep_ns, NATIVE_TSTOP_S);
+        self.netlist = self
+            .netlist
+            .replace(&old, &tran_line(self.tstep_ns, tstop_s));
+    }
+}
+
+/// The deck's `.tran` directive.
+fn tran_line(tstep_ns: f64, tstop_s: f64) -> String {
+    format!(".tran {tstep_ns}n {tstop_s} 0 {tstep_ns}n\n")
 }
 
 /// How the in-core engine reads a routed input; the ngspice host alone does
@@ -493,6 +518,7 @@ pub fn translate_analog_model_with_registry(
         config: translated,
         netlist,
         inputs: routed_inputs,
+        tstep_ns,
     })
 }
 
@@ -726,11 +752,9 @@ fn ngspice_deck(
             temp = ntc.temperature_celsius,
         );
     }
-    let tstop_s = (tstep_ns * MAX_OUTPUT_STEPS / 1e9).min(1e3);
-    out += &format!(
-        ".options temp=26.85 tnom=26.85 method={method}\n\
-         .tran {tstep_ns}n {tstop_s} 0 {tstep_ns}n\n.end\n"
-    );
+    out += &format!(".options temp=26.85 tnom=26.85 method={method}\n");
+    out += &tran_line(tstep_ns, NATIVE_TSTOP_S);
+    out += ".end\n";
     Ok(out)
 }
 
@@ -828,8 +852,16 @@ mod tests {
             "{deck}"
         );
         assert!(
-            deck.contains("method=gear maxord=1\n.tran 100n 0.1 0 100n\n.end\n"),
+            deck.contains("method=gear maxord=1\n.tran 100n 1000 0 100n\n.end\n"),
             "{deck}"
+        );
+        // The browser path stops after 1e6 output steps.
+        let mut browser = translation.clone();
+        browser.limit_output_steps(MAX_BROWSER_OUTPUT_STEPS);
+        assert!(
+            browser.netlist.contains("\n.tran 100n 0.1 0 100n\n.end\n"),
+            "{}",
+            browser.netlist
         );
         let source = &translation.config.config["input_sources"]["temperature"];
         assert_eq!(source["element"].as_str(), Some("Vlw_rntc_degc"));

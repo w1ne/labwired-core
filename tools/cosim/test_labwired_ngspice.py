@@ -153,6 +153,18 @@ def test_bridge_priming_step_is_the_start_of_the_transient(tmp_path):
         assert math.isclose(line["outputs"]["v_out"], expected, abs_tol=3.3 * 2e-3), (k, line)
 
 
+def test_bridge_priming_without_uic_stops_before_a_short_first_boundary(tmp_path):
+    # A `.tran 1m` deck puts its first internal step near 10 us; with a 5 us
+    # boundary period the priming stop must still land before 5 us.
+    no_uic = RC_NETLIST.replace(".end", ".tran 1m 1\n.end")
+    frames = [{"time_ns": 0, "dt_ns": 0, "inputs": {"gpio": False}}] + [
+        {"time_ns": k * 5_000, "dt_ns": 5_000, "inputs": {"gpio": True}} for k in (1, 2)]
+    rc, lines = _serve(_bridge_spec(tmp_path, netlist_text=no_uic, step_ns=5_000), frames)
+    assert rc == 0 and len(lines) == 3, lines
+    assert abs(lines[0]["outputs"]["v_out"]) < 1e-9, lines[0]
+    assert 0.0 < lines[1]["outputs"]["v_out"] < lines[2]["outputs"]["v_out"] < 0.5, lines
+
+
 def test_bridge_priming_refuses_a_first_point_past_the_first_boundary(tmp_path):
     # Negative control: a 5 ns boundary period is shorter than ngspice's first
     # internal step under `uic` (10 ns for `.tran 1u`), so the primed state
