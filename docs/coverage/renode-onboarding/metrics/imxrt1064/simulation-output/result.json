@@ -95,13 +95,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 536870912,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "e8aa7e01f18cdd4ffb21130ab2ff8841f22b004fd8fae5eec12bad6691e725c9",
+  "firmware_hash": "a0a2312105b28ed5385e2aca47be2bff762145a778a4094133bd282642f49573",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-imxrt1064-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/imxrt1064.yaml",
@@ -195,20 +199,6 @@
     ]
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x0",
-      "first_pc": "0x0",
-      "count": 2,
-      "detail": "read"
-    },
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x4",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",

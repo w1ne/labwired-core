@@ -44,6 +44,13 @@ pins:
   PA11: { gpio: pioA, bit: 11 }
   PC8: { gpio: pioC, bit: 8 }
 peripherals:
+# SysTick: architectural on every ARMv7-M/ARMv7E-M core (DDI 0403E, B3.3),
+# and Renode's NVIC models it internally. Declared so the core's system
+# reset (SYST_CSR := 0) and firmware SysTick code land on a real model.
+- id: systick
+  type: systick
+  base_address: 0xE000E010
+  size: 16B
 - id: usart0
   type: sam_usart
   base_address: 0x40024000

@@ -119,7 +119,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "c4b4b38b1297a4871769c306cc3ea47e19f7b69cbde0fb32f09879b7b274fa65",
+  "firmware_hash": "35e4037d340ed3fcfb7c9eb764df95281b5fe4eb3a2b55ad23ee3eba4d79d4ef",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv64imac-unknown-none-elf/release/firmware-kendryte-k210-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/kendryte_k210.yaml",
