@@ -21,8 +21,13 @@ const FUNC_OUT_SEL16: u64 = GPIO_BASE + 0x530 + 16 * 4;
 const ENABLE_W1TS: u64 = GPIO_BASE + 0x24;
 const RMTMEM: u64 = RMT_BASE + 0x800;
 const DATA_PIN: u8 = 16;
+/// CONF1 REF_ALWAYS_ON: clock the divider from APB (80 MHz), as Arduino does.
+/// With div_cnt = 1, one RMT tick is 240 MHz / 80 MHz = 3 core cycles.
+const CONF1_APB_CLK: u32 = 1 << 17;
+const CYCLES_PER_TICK: u64 = 3;
 
-const CPU_HZ: u64 = 8_000_000;
+/// Observer clock scaled so that one RMT tick still reads as 125 ns.
+const CPU_HZ: u64 = 8_000_000 * CYCLES_PER_TICK;
 const T0H: u32 = 2;
 const T1H: u32 = 6;
 const TLOW: u32 = 2;
@@ -72,10 +77,11 @@ fn classic_rmt_drives_ws2812_frame_decoded_end_to_end() {
 
     // CONF0: div_cnt=1, mem_size=2 (128 words > 73 symbols)
     bus.write_u32(RMT_BASE + 0x20, 1 | (2 << 24)).unwrap();
-    // CONF1: TX_START
-    bus.write_u32(RMT_BASE + 0x24, TX_START_BIT).unwrap();
+    // CONF1: APB clock + TX_START
+    bus.write_u32(RMT_BASE + 0x24, CONF1_APB_CLK | TX_START_BIT)
+        .unwrap();
 
-    for c in 0..2000u64 {
+    for c in 0..2000 * CYCLES_PER_TICK {
         bus.set_current_cycle(c);
         bus.tick_peripherals();
     }
@@ -128,7 +134,7 @@ fn classic_rmt_interrupt_registers_preserve_hardware_owned_state() {
         bus.write_u32(memory + 4, 0).unwrap();
         bus.write_u32(RMT_BASE + 0x20 + channel * 8, 1 | (1 << 24))
             .unwrap();
-        bus.write_u32(RMT_BASE + 0x24 + channel * 8, TX_START_BIT)
+        bus.write_u32(RMT_BASE + 0x24 + channel * 8, CONF1_APB_CLK | TX_START_BIT)
             .unwrap();
         for _ in 0..32 {
             cycle += 1;

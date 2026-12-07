@@ -131,6 +131,11 @@ impl CortexM {
                 return Ok(adv);
             }
         }
+        // UDF.W (T2, A7.7.194): 1111 0111 1111 imm4 | 1010 imm12. Bit 15 of h2
+        // is set, so the legacy branch fallback below would skip it silently.
+        if (h1 & 0xFFF0) == 0xF7F0 && (h2 & 0xF000) == 0xA000 {
+            return self.exec_udf();
+        }
         let mut __pc = PcAdvance::Keep;
         // Manual fallback for complex bit patterns not yet in Instruction enum.
         //
@@ -774,12 +779,25 @@ impl CortexM {
 
     #[inline(always)]
     pub(in crate::cpu::cortex_m) fn exec_unknown(&mut self, op: u16) -> SimResult<PcAdvance> {
+        // UDF #imm8 (T1, 1101 1110 imm8) is decoded, not unknown.
+        if (op & 0xFF00) == 0xDE00 {
+            return self.exec_udf();
+        }
         tracing::warn!("Unknown instruction at {:#x}: Opcode {:#06x}", self.pc, op);
         crate::fidelity::record_undecoded(self.pc, op as u64, "undecoded T16");
         // Silicon raises UsageFault (UNDEFINSTR) here. This used to
         // `pc_increment = 2` and carry on, which left every register
         // stale and the run ending green — see the note on
         // `escalate_undefined_instruction`.
+        self.pending_undef_instruction = true;
+        Err(SimulationError::DecodeError(self.pc as u64))
+    }
+
+    /// UDF: PERMANENTLY UNDEFINED (A7.7.194). Firmware emits it on purpose
+    /// (`__builtin_trap()`, `udf #0`), so it raises UNDEFINSTR like silicon but
+    /// is not a decoder gap and records nothing in the fidelity log.
+    #[cold]
+    fn exec_udf(&mut self) -> SimResult<PcAdvance> {
         self.pending_undef_instruction = true;
         Err(SimulationError::DecodeError(self.pc as u64))
     }
