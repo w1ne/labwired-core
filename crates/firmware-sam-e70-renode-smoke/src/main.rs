@@ -144,8 +144,8 @@ const AFE_CDR: u32 = 0x68;
 const AFE_COCR: u32 = 0x6C;
 const AFE_ACR: u32 = 0x94;
 const AFE_CR_START: u32 = 1 << 1;
-// TRANSFER = 3 (reset value), PRESCAL = 1.
-const AFE_MR_PRESCAL_1: u32 = 0x3000_0100;
+// TRANSFER = 3 (reset value), ONE = 1 (bit 23 must be written 1), PRESCAL = 1.
+const AFE_MR_PRESCAL_1: u32 = 0x3080_0100;
 const AFE_EMR_TAG: u32 = 1 << 24;
 const AFE_ISR_DRDY: u32 = 1 << 24;
 // IBCTL reset value | PGA0EN | PGA1EN.
@@ -454,7 +454,9 @@ fn peripherals() {
 // AFEC0 converts AD0 (the smoke's potentiometer at 25 % of 3.3 V = 825 mV)
 // and AD1 (undriven, 0 V) with one software START. Table 51-11:
 // round(4096 * 825 / 3300) - 1 = 0x3FF. DRDY pends NVIC line 29; after the
-// LCDR read clears DRDY, an ICPR clear must stay clear. LCDR holds the last channel (CHNB = 1 with EMR.TAG).
+// LCDR read clears DRDY, an ICPR clear must stay clear. LCDR holds the last
+// channel (CHNB = 1 with EMR.TAG); ad1 == 0 alone equals the CDR reset value,
+// so the LCDR tag is what proves AD1 converted.
 fn afec0() {
     wr(PMC_PCER0, 1 << ID_AFEC0);
     wr(AFEC0 + AFE_MR, AFE_MR_PRESCAL_1);
