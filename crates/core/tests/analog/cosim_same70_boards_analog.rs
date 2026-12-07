@@ -48,6 +48,9 @@ const STACK_TOP: u32 = 0x2040_4000;
 
 const PMC_PCER0: u64 = 0x400E_0610;
 const PMC_PCER1: u64 = 0x400E_0700;
+const PMC_MCKR: u64 = 0x400E_0630;
+/// PMC_MCKR.MDIV = 1: MCK = CPU clock / 2.
+const MCKR_MDIV_2: u32 = 1 << 8;
 /// AFEC0 is PMC id 29 (PCER0 bit 29), AFEC1 is id 40 (PCER1 bit 8).
 const AFEC0: Afec = Afec {
     base: 0x4003_C000,
@@ -69,7 +72,8 @@ const CDR: u64 = 0x68;
 const COCR: u64 = 0x6C;
 const ACR: u64 = 0x94;
 const CR_START: u32 = 1 << 1;
-/// MR.ONE | PRESCAL = 1: fAFE = MCK / 2, 46 CPU cycles per channel.
+/// MR.ONE | PRESCAL = 1: fAFE = MCK / 2, 46 CPU cycles per channel while
+/// MCK is the CPU clock (PMC_MCKR.MDIV = 0, the reset value).
 const MR_ONE_PRESCAL_1: u32 = (1 << 23) | (1 << 8);
 /// PGA0EN | PGA1EN | IBCTL = 1, as Zephyr writes it.
 const ACR_PGAS: u32 = (1 << 8) | (1 << 3) | (1 << 2);
@@ -342,6 +346,29 @@ fn same70_ntc_diode_divider_reach_both_afecs_end_to_end() {
         assert_eq!(
             samples[1].1, 2047,
             "{system}: the 25 C NTC divider is Table 51-11 mid scale on 3.3 V VREFP"
+        );
+        // MCK = CPU / 2 doubles the 23 AFE clocks to 92 CPU cycles.
+        machine
+            .bus
+            .write_u32(PMC_MCKR, MCKR_MDIV_2)
+            .expect("write PMC_MCKR");
+        machine
+            .bus
+            .write_u32(AFEC1.base + CHER, 1)
+            .expect("write CHER");
+        machine
+            .bus
+            .write_u32(AFEC1.base + CR, CR_START)
+            .expect("write CR");
+        let mut cycles = 0;
+        while machine.bus.read_u32(AFEC1.base + ISR).expect("read ISR") & 1 == 0 {
+            machine.run(Some(1)).expect("advance the guest one cycle");
+            cycles += 1;
+            assert!(cycles < 400, "{system}: EOC0 never rose with MDIV = 1");
+        }
+        assert!(
+            (90..100).contains(&cycles),
+            "{system}: one channel at MCK = CPU / 2 took {cycles} CPU cycles, not ~92"
         );
         // AFEC0 input 11 is the temperature sensor, not a pad.
         assert!(

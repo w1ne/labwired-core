@@ -261,7 +261,7 @@ pub const MODEL_TYPES: &[&str] = &[
     // SAM4S 12-bit ADC (`build_sam4s_adc`): fixed IRQ, optional `vref_mv`.
     "sam4s_adc",
     // SAM E70/S70/V7x AFEC (`build_sam_afec`): IRQ = PMC id, required
-    // `pads` and `pmc_pcsr`, optional `vref_mv`.
+    // `pads` and `pmc_base`, optional `vref_mv`.
     "sam_afec",
     // Kinetis ADC16 (`build_kinetis_adc16`): IRQ from the yaml, optional
     // `vref_mv`, required `cpu_hz` (ADACK timing).
@@ -931,7 +931,7 @@ fn build_sam4s_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphera
 }
 
 // SAM AFEC: the IRQ is the PMC peripheral id (it picks the PCSR gate bit);
-// `pmc_pcsr` is the PMC_PCSR0/1 address that holds that bit.
+// `pmc_base` is the PMC window (PCSR0/1 gate bit, MCKR.MDIV).
 #[cold]
 #[inline(never)]
 fn build_sam_afec(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
@@ -939,7 +939,7 @@ fn build_sam_afec(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral
     if let Some(key) = p_cfg
         .config
         .keys()
-        .find(|k| !matches!(k.as_str(), "pads" | "pmc_pcsr" | "vref_mv"))
+        .find(|k| !matches!(k.as_str(), "pads" | "pmc_base" | "vref_mv"))
     {
         anyhow::bail!("sam_afec does not admit config key `{key}`");
     }
@@ -950,8 +950,8 @@ fn build_sam_afec(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral
         Some(n @ (11 | 12)) => n as usize,
         _ => anyhow::bail!("sam_afec pads must be 11 (input 11 is the sensor) or 12"),
     };
-    let Some(pmc_pcsr) = p_cfg.config.get("pmc_pcsr").and_then(|v| v.as_u64()) else {
-        anyhow::bail!("sam_afec requires `pmc_pcsr` (PMC_PCSR0/1 address)");
+    let Some(pmc_base) = p_cfg.config.get("pmc_base").and_then(|v| v.as_u64()) else {
+        anyhow::bail!("sam_afec requires `pmc_base` (the PMC window base)");
     };
     let vref_mv = match p_cfg.config.get("vref_mv") {
         None => 3300,
@@ -961,7 +961,7 @@ fn build_sam_afec(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral
             _ => anyhow::bail!("sam_afec vref_mv must be 1700..=3600"),
         },
     };
-    Ok(Box::new(SamAfec::new(pid, pads, vref_mv, pmc_pcsr)))
+    Ok(Box::new(SamAfec::new(pid, pads, vref_mv, pmc_base)))
 }
 
 // STM32L1 ADC: `cpu_hz` converts the HSI16-based ADC clock into CPU cycles.

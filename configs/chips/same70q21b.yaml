@@ -196,7 +196,8 @@ peripherals:
   # pad on SYSIO, so the select has no effect here.
   # --- Analog front end (DS60001527J chapter 51) ------------------------
   # `sam_afec`: single-ended 12-bit, software START. The IRQ is the PMC
-  # peripheral id (29, 40), whose PMC_PCSR0/PCSR1 bit gates the clock.
+  # peripheral id (29, 40), whose PMC_PCSR0/PCSR1 bit gates the clock;
+  # `pmc_base` is the `pmc` window (PCSRx and MCKR.MDIV are read there).
   - id: "afec0"
     type: "sam_afec"
     base_address: 0x4003C000
@@ -204,7 +205,7 @@ peripherals:
     irq: 29
     config:
       pads: 11
-      pmc_pcsr: 0x400E0618
+      pmc_base: 0x400E0600
   - id: "afec1"
     type: "sam_afec"
     base_address: 0x40064000
@@ -212,7 +213,7 @@ peripherals:
     irq: 40
     config:
       pads: 12
-      pmc_pcsr: 0x400E0708
+      pmc_base: 0x400E0600
 
   - id: "matrix"
     type: "stub"

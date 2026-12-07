@@ -143,7 +143,7 @@ peripherals:
   irq: 29
   config:
     pads: 11
-    pmc_pcsr: 0x400E0618
+    pmc_base: 0x400E0600
 - id: afec1
   type: sam_afec
   base_address: 0x40064000
@@ -151,7 +151,7 @@ peripherals:
   irq: 40
   config:
     pads: 12
-    pmc_pcsr: 0x400E0708
+    pmc_base: 0x400E0600
 - id: l1_cache
   type: cortex_m7_cache
   base_address: 0xE000EF50

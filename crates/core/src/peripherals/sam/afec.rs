@@ -18,17 +18,21 @@
 //!
 //! Transfer function (51.7.4.2, Table 51-11, gain 1, DAC offset AOFF = 512):
 //! code = round(4096 * VIN / VREFP) - 1, clamped to 0..=4095. VREFP is the
-//! board's `vref_mv` (default 3300). A START that would convert a channel
+//! board's `vref_mv` (default 3300). The "- 1" follows the table's unsigned
+//! column (0 V -> 0, VREFP / 2 -> 2047, VREFP -> 4095) and the differential
+//! formula's "+ 2047" (51.7.4.1); the table's signed column implies 2048 at
+//! mid scale instead, so the code is uncertain by 1 LSB. A START that would convert a channel
 //! whose COCR.AOFF is not 512 is refused: other offsets shift VDAC, and the
 //! data sheet gives no consistent LSB scale for them. ACR.PGA0EN and
 //! ACR.PGA1EN must be set first (51.6.1), else START is refused.
 //!
 //! Timing: tAFE_conv = 23 AFE clocks per channel (51.6.1), with
-//! fAFE = fperipheral / (PRESCAL + 1); the peripheral clock is taken as the
-//! CPU clock (PMC_MCKR.MDIV is not read). With PRESCAL = 0 no conversion is
+//! fAFE = MCK / (PRESCAL + 1), where MCK is the CPU clock divided by
+//! PMC_MCKR.MDIV (1, 2, 4 or 3). With PRESCAL = 0 no conversion is
 //! performed (51.8.2). Startup, tracking and transfer times are not added.
-//! The PMC_PCSR bit of the peripheral id gates the converter: with the clock
-//! off a started sequence does not advance.
+//! The PMC_PCSR0/1 bit of the peripheral id gates the converter: with the
+//! clock off a started sequence does not advance. PMC_MCKR and PMC_PCSRx are
+//! re-read from the bus while a sequence runs.
 //!
 //! The temperature sensor is input 11 (51.6.13). On AFEC0 of the E70 it is
 //! not a pad (`pads: 11`) and enabling it is refused; on AFEC1 input 11 is
@@ -51,6 +55,11 @@ const CHANNELS: usize = 12;
 const CONVERSION_AFE_CLOCKS: u64 = 23;
 /// COCR.AOFF mid scale: VDAC = VREFP / 2.
 const AOFF_MID: u16 = 512;
+
+/// PMC register offsets from the PMC base.
+const PMC_PCSR0: u64 = 0x18;
+const PMC_MCKR: u64 = 0x30;
+const PMC_PCSR1: u64 = 0x108;
 
 const CR_SWRST: u32 = 1;
 const CR_START: u32 = 1 << 1;
@@ -108,15 +117,16 @@ pub struct SamAfec {
     clocked: bool,
     /// Set by START until the next bus tick has re-read the gate.
     gate_dirty: bool,
-    /// Address of the PMC_PCSR0/1 word that holds the gate bit.
-    pmc_pcsr: u64,
+    /// PMC base (the chip YAML's `pmc` window).
+    pmc_base: u64,
+    /// CPU cycles per MCK cycle, from PMC_MCKR.MDIV.
+    mck_div: u64,
     /// First refused store, kept for the snapshot.
     refusal: Option<String>,
 }
 
 impl SamAfec {
-    /// `pmc_pcsr` is the PMC_PCSR0 (pid < 32) or PMC_PCSR1 address.
-    pub fn new(pid: u32, pads: usize, vref_mv: u32, pmc_pcsr: u64) -> Self {
+    pub fn new(pid: u32, pads: usize, vref_mv: u32, pmc_base: u64) -> Self {
         Self {
             pid,
             pads: pads.min(CHANNELS),
@@ -141,7 +151,8 @@ impl SamAfec {
             remaining: 0,
             clocked: false,
             gate_dirty: false,
-            pmc_pcsr,
+            pmc_base,
+            mck_div: 1,
             refusal: None,
         }
     }
@@ -153,15 +164,16 @@ impl SamAfec {
     /// Register reset. The pad voltages, VREFP and the PMC gate are not
     /// AFEC register state and survive.
     fn reset(&mut self) {
-        let mut fresh = Self::new(self.pid, self.pads, self.vref_mv, self.pmc_pcsr);
+        let mut fresh = Self::new(self.pid, self.pads, self.vref_mv, self.pmc_base);
         fresh.inputs_mv = self.inputs_mv;
         fresh.clocked = self.clocked;
+        fresh.mck_div = self.mck_div;
         fresh.refusal = self.refusal.take();
         *self = fresh;
     }
     fn cycles_per_channel(&self) -> u64 {
         let prescal = u64::from((self.mr >> 8) & 0xff);
-        CONVERSION_AFE_CLOCKS * (prescal + 1)
+        CONVERSION_AFE_CLOCKS * (prescal + 1) * self.mck_div
     }
     /// Table 51-11 single-ended, gain 1, AOFF 512.
     fn code(&self, channel: usize) -> u16 {
@@ -301,7 +313,15 @@ impl SamAfec {
                 }
                 self.chsr |= mask as u16;
             }
-            0x18 => self.chsr &= !(value as u16),
+            0x18 => {
+                // A disabled channel also leaves the running sequence.
+                self.chsr &= !(value as u16);
+                let lowest = self.pending & self.pending.wrapping_neg();
+                self.pending &= !(value as u16);
+                if self.pending & self.pending.wrapping_neg() != lowest {
+                    self.remaining = self.cycles_per_channel();
+                }
+            }
             0x24 => self.imr |= value & INT_MASK,
             0x28 => self.imr &= !value,
             0x50 if value != 0 => return Self::refuse("the comparison window (CWR)"),
@@ -381,8 +401,20 @@ impl Peripheral for SamAfec {
         self.pending != 0
     }
     fn tick_with_bus(&mut self, bus: &mut dyn Bus) {
-        let pcsr = bus.read_u32(self.pmc_pcsr).unwrap_or(0);
+        let pcsr = if self.pid < 32 { PMC_PCSR0 } else { PMC_PCSR1 };
+        let pcsr = bus.read_u32(self.pmc_base + pcsr).unwrap_or(0);
         self.clocked = pcsr & (1 << (self.pid % 32)) != 0;
+        let mck_div = match (bus.read_u32(self.pmc_base + PMC_MCKR).unwrap_or(0) >> 8) & 3 {
+            0 => 1,
+            1 => 2,
+            2 => 4,
+            _ => 3,
+        };
+        if mck_div != self.mck_div {
+            // Rescale the cycles left on the converting channel.
+            self.remaining = self.remaining * mck_div / self.mck_div;
+            self.mck_div = mck_div;
+        }
         self.gate_dirty = false;
     }
     fn legacy_tick_dynamic(&self) -> bool {
@@ -537,6 +569,21 @@ mod tests {
             afec.read_u32(ISR).unwrap(),
             0,
             "PRESCAL 0 performs no conversion"
+        );
+        assert!(!afec.needs_bus_tick());
+    }
+
+    #[test]
+    fn chdr_drops_a_pending_channel() {
+        let mut afec = zephyr_afec0();
+        afec.write_u32(CHER, (1 << 2) | (1 << 5)).unwrap();
+        start(&mut afec);
+        afec.write_u32(0x18, 1 << 2).unwrap();
+        afec.tick_elapsed(46);
+        assert_eq!(
+            afec.read_u32(ISR).unwrap(),
+            (1 << 5) | ISR_DRDY,
+            "CH5 converts next"
         );
         assert!(!afec.needs_bus_tick());
     }
