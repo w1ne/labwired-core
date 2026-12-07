@@ -98,7 +98,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "e2e58a5253232539dd9f57163fa6dd579f7ca0132e37b1277f0568889f57f67b",
+  "firmware_hash": "266408c0cc854a14c641df09f5cff8cb5728ea4dbfa827336efe4726ee3d0999",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32imc-unknown-none-elf/release/firmware-riscv-virt-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/riscv_virt.yaml",
