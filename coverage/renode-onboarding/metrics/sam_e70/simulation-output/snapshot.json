@@ -63,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "cc7ec34006f6d5712177fd5c35b52da8b20af93699db7c2471e33a7481e8aedd",
+  "firmware_hash": "7ed0b5243755332c7e8c2f552f17f1bf68465928616245ea911787a889719923",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-sam-e70-renode-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/sam_e70.yaml",

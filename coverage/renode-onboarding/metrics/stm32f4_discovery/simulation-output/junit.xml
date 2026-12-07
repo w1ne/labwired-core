@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="12" failures="0" errors="0" time="1.140608">
+<testsuite name="labwired" tests="12" failures="0" errors="0" time="1.479541">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
     <property name="firmware_hash" value="723dd2dccd2079317328c5d1c5073c578d9cb023c16ae8ee5d70360cf882ae28"/>
   </properties>
-  <testcase classname="labwired" name="run" time="1.140608">
+  <testcase classname="labwired" name="run" time="1.479541">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: F4-DISCO SMOKE" time="0.000000">
   </testcase>

@@ -7261,24 +7261,24 @@
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T20:29:37Z",
-      "finished_at_utc": "2026-12-07T20:29:48Z",
-      "elapsed_seconds": 12,
-      "elapsed_ms": 11042,
+      "started_at_utc": "2026-12-07T22:20:44Z",
+      "finished_at_utc": "2026-12-07T22:20:53Z",
+      "elapsed_seconds": 10,
+      "elapsed_ms": 9710,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.528,
-        "build_firmware": 1.662,
-        "run_smoke": 7.699
+        "build_cli": 1.308,
+        "build_firmware": 1.365,
+        "run_smoke": 6.829
       },
       "stages_ms": {
-        "build_cli": 1528,
-        "build_firmware": 1662,
-        "run_smoke": 7699
+        "build_cli": 1308,
+        "build_firmware": 1365,
+        "run_smoke": 6829
       },
       "_artifact_path": "sam_e70",
       "zero_answering_windows": [],
@@ -9822,24 +9822,24 @@
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T20:19:50Z",
-      "finished_at_utc": "2026-12-07T20:26:26Z",
-      "elapsed_seconds": 397,
-      "elapsed_ms": 396104,
+      "started_at_utc": "2026-12-07T22:20:05Z",
+      "finished_at_utc": "2026-12-07T22:20:26Z",
+      "elapsed_seconds": 21,
+      "elapsed_ms": 20979,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 386.984,
-        "build_firmware": 2.506,
-        "run_smoke": 6.567
+        "build_cli": 1.561,
+        "build_firmware": 1.022,
+        "run_smoke": 18.198
       },
       "stages_ms": {
-        "build_cli": 386984,
-        "build_firmware": 2506,
-        "run_smoke": 6567
+        "build_cli": 1561,
+        "build_firmware": 1022,
+        "run_smoke": 18198
       },
       "_artifact_path": "stm32f4_discovery",
       "zero_answering_windows": [],
