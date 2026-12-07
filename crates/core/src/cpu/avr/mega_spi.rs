@@ -37,7 +37,8 @@
 //! The four SPI modes (CPOL/CPHA) are stored in SPCR; the device models are
 //! byte-level and exchange the same byte in every mode, so the SCK idle level
 //! and sampling edge are not drawn on the pads. Slave mode keeps the byte
-//! written to SPDR, but no external master model clocks it.
+//! written to SPDR, but no external master model clocks it. The power
+//! reduction bits (2560 PRR0.PRSPI, 328PB PRR1.PRSPI1) do not stop a unit.
 
 use super::{Avr, AvrModel, AVR_IO_MIRROR_BASE};
 use crate::{Bus, SimResult};
@@ -61,7 +62,8 @@ pub(super) struct SpiCfg {
     ss: u8,
 }
 
-/// ATmega2560-family SPI: `SPI_STC_vect` in this core's 328P numbering, SS = PB0.
+/// ATmega2560-family SPI, SS = PB0. The vector is this core's 328P number 18
+/// (`SPI_STC_vect`), which `mega2560_vector` maps to the 2560's vector 25.
 pub(super) const SPI_MEGA: SpiCfg = SpiCfg {
     base: 0x4C,
     vector: 18,
@@ -211,6 +213,7 @@ impl MegaSpi {
 
 impl Avr {
     /// Indices of the timed units this model has (0 = `mspi`, 1 = `spi1`).
+    #[inline]
     fn spi_units(&self) -> &'static [usize] {
         if self.is_mega() {
             &[0]
