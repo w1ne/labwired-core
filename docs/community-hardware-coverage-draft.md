@@ -398,6 +398,30 @@ void loop() {}
 The 135x240 glass crop, orientation, backlight, buttons, battery ADC, CH9102
 USB-serial bridge, and RF remain outside this profile.
 
+### M5Stack ATOM Lite (ESP32-PICO-D4)
+
+This is board depth for the **ESP32-family rank 1** target and the first
+classic-ESP32 (LX6) board with an onboard addressable LED. M5Stack's store
+listed SKU C008 as in stock at USD 7.50 on 2026-12-07. The smoke sends one
+SK6812 pixel from RMT0 on G27 and checks the decoded GRB bytes. A negative
+control moves the LED input to G26 and requires zero lit pixels. The same
+change makes the classic RMT divider count APB or REF_TICK, not core cycles.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/m5stack-atom-lite/README.md)
+- [Live availability receipt](../examples/m5stack-atom-lite/vendor-status.md)
+- [Committed local LED smoke evidence](../examples/m5stack-atom-lite/evidence/)
+
+```cpp
+void setup() {
+  rgbLedWrite(27, 0x12, 0x34, 0x56);  // SK6812 on G27: red, green, blue
+}
+
+void loop() {}
+```
+
+The G39 button, G12 IR LED, Grove port, USB-serial bridge, and RF remain
+outside this profile.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280

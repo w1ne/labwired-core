@@ -14,8 +14,8 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
-- Profiles in `configs/systems/`: **446**
-- Covered end to end: **295**
+- Profiles in `configs/systems/`: **447**
+- Covered end to end: **296**
 - Not covered: **151**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
@@ -269,6 +269,7 @@ None.
 | `iolinki-g0-startup` | `stm32g0b1re` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
 | `labwired-demo-board` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `lilygo-t-display-esp32` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
+| `m5stack-atom-lite-esp32` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `mb1355c` | `stm32wb55` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `metro-m4` | `atsamd51` | `crates/core/tests/analog/cosim_samd51_boards_analog.rs` |
 | `microbit-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
