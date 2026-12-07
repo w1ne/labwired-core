@@ -4972,9 +4972,12 @@ stub, so pad routing has no effect. EEFC and the RSTC/SUPC/RTT/WDT/RTC
 system controller are declared stubs: the watchdog never fires. The TCM,
 the MPU (Zephyr's regions are stored, not enforced) and the FPU are not
 exercised. GMAC, TRNG, TC0–3, SPI0/1,
-QSPI, TWIHS0–2, MCAN0/1, AFEC0/1, DACC, PWM0/1, HSMCI, SSC, USBHS and
+QSPI, TWIHS0–2, MCAN0/1, DACC, PWM0/1, HSMCI, SSC, USBHS and
 XDMAC are <strong>not mapped</strong>: firmware that touches them faults with a memory
-violation. There is no silicon capture: <strong>SIM-DERIVED</strong>.</p>
+violation. AFEC0/1 are modelled (<code>sam_afec</code>, single-ended 12-bit,
+software START) and the generic analog deck reaches them through the
+<code>analog_pins</code> map (<code>crates/core/tests/analog/cosim_same70_boards_analog.rs</code>;
+no firmware drives the converters). There is no silicon capture: <strong>SIM-DERIVED</strong>.</p>
 </div>
 <div class="admonition tip">
 <p class="admonition-title">Live status</p>
