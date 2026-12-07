@@ -2263,9 +2263,11 @@ impl<C: Cpu> Machine<C> {
         for observer in &self.observers {
             observer.on_simulation_start();
         }
-        // The core's reset fetches (SP, PC) from VTOR 0, which a chip whose
-        // boot ROM is not modelled leaves unmapped; the code below picks the
-        // real boot path, so that fetch is not a fidelity gap.
+        // Each core's reset reads its reset vector. A Cortex-M core reads
+        // (SP, PC) at VTOR 0, which a chip whose boot ROM is not modelled
+        // leaves unmapped, and the code below then picks the real boot path,
+        // so that read is not a fidelity gap. Cores that cannot fall back
+        // (MSP430, RX) still fail the load: the read returns `Err` here.
         crate::fidelity::unrecorded(|| self.reset())?;
 
         if self.cpu.uses_elf_entry_point() {

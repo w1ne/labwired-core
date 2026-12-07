@@ -223,10 +223,17 @@ thread_local! {
 /// they must not show up in `result.json` or panic strict mode. On the 2026-11
 /// Renode onboarding set they were the only gap on 16 of 231 passing runs.
 pub fn unrecorded<R>(f: impl FnOnce() -> R) -> R {
+    // The guard ends the scope on unwind too: a panicking model under
+    // `catch_unwind` must not leave recording off for the rest of the thread.
+    struct Scope;
+    impl Drop for Scope {
+        fn drop(&mut self) {
+            UNRECORDED.with(|d| d.set(d.get() - 1));
+        }
+    }
     UNRECORDED.with(|d| d.set(d.get() + 1));
-    let out = f();
-    UNRECORDED.with(|d| d.set(d.get() - 1));
-    out
+    let _scope = Scope;
+    f()
 }
 
 /// True when strict mode is on: the first gap panics instead of accumulating.
@@ -466,6 +473,18 @@ mod tests {
         assert_eq!(v, 7);
         assert!(report().is_empty(), "probe reads inside the scope");
         record_unmapped(0xC, "read");
+        assert_eq!(take().unmapped_mmio.len(), 1, "recording resumes after");
+    }
+
+    #[test]
+    fn unrecorded_scope_ends_on_unwind() {
+        if strict() {
+            return;
+        }
+        reset();
+        let r = std::panic::catch_unwind(|| unrecorded(|| panic!("model panic")));
+        assert!(r.is_err());
+        record_unmapped(0x10, "read");
         assert_eq!(take().unmapped_mmio.len(), 1, "recording resumes after");
     }
 
