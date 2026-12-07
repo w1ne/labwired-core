@@ -254,3 +254,64 @@ fn atmega328pb_arduino_control_without_digitalwrite_keeps_pb5_flat() {
         rising_edges.len()
     );
 }
+
+/// Run the TWI1 fixture with a BME280 at 0x76 on the named bus controller.
+/// Returns the USART1 console text and how many slaves TWI0 and TWI1 hold.
+fn run_twi1_fixture(connection: &str) -> (String, usize, usize) {
+    let chip = ChipDescriptor::from_file(root().join("configs/chips/atmega328pb.yaml"))
+        .expect("load ATmega328PB chip descriptor");
+    let manifest = SystemManifest::from_yaml(&format!(
+        r#"
+name: "atmega328pb-twi1"
+chip: "atmega328pb.yaml"
+external_devices:
+  - id: "bme280"
+    type: "bme280"
+    connection: "{connection}"
+    config:
+      i2c_address: 0x76
+"#
+    ))
+    .expect("manifest");
+    let mut bus = SystemBus::from_config(&chip, &manifest).expect("build ATmega328PB bus");
+    let elf = std::fs::read(root().join("tests/fixtures/avr/atmega328pb-twi1.elf"))
+        .expect("missing compiled ATmega328PB TWI1 ELF");
+    let image = labwired_loader::load_elf_bytes(&elf).expect("parse AVR-GCC ELF");
+    let mut cpu = Avr::for_chip_name(&chip.name);
+    assert_eq!(cpu.model, AvrModel::Atmega328pb);
+    cpu.load_program_image(&image);
+    cpu.take_bus_i2c_slaves(&mut bus);
+    let attached = (cpu.i2c_slaves.len(), cpu.i2c1_slaves.len());
+    let serial = Arc::new(Mutex::new(Vec::new()));
+    cpu.set_serial_sink(Arc::clone(&serial));
+    let mut machine = Machine::new(cpu, bus);
+    for _ in 0..200_000 {
+        machine.step().expect("step ATmega328PB TWI1 ELF");
+        if serial.lock().unwrap().ends_with(b"\n") {
+            break;
+        }
+    }
+    let console = serial.lock().unwrap();
+    let text = String::from_utf8_lossy(&console).into_owned();
+    (text, attached.0, attached.1)
+}
+
+/// TWI1 (DS40001906C §26, registers 0xD8..0xDD, vector 41). The firmware
+/// reads the BME280 chip ID (0x60) through TWI1 and checks every master
+/// status code, checks that 0x76 does not answer on TWI0, then takes
+/// TWI1_vect once on a START with TWIE1 set. A failed step prints its number.
+#[test]
+fn atmega328pb_firmware_reads_bme280_through_twi1() {
+    let (console, twi0, twi1) = run_twi1_fixture("i2c1");
+    assert_eq!((twi0, twi1), (0, 1), "BME280 attached to TWI1 only");
+    assert_eq!(console.trim_end(), "TWI1_OK");
+}
+
+/// Control: the same sensor wired to TWI0 (and attached there) is not
+/// visible on TWI1, so the firmware stops at step 2 (SLA+W not acknowledged).
+#[test]
+fn atmega328pb_twi1_does_not_reach_twi0_slaves() {
+    let (console, twi0, twi1) = run_twi1_fixture("i2c");
+    assert_eq!((twi0, twi1), (1, 0), "BME280 attached to TWI0 only");
+    assert_eq!(console.trim_end(), "TWI1_FAIL2");
+}
