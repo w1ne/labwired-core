@@ -22,6 +22,7 @@
 //! | `nucleo_wba52cg`   | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
 //! | `stm32l552`        | STM32L552ZE | L4 (`SQR1`)      | IN5 / IN6    |
 //! | `stm32wba52`       | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
+//! | `nucleo_wba52cg` (onboarding) | STM32WBA52CG | WBA (`CHSELR`) | IN9 / IN8 |
 //!
 //! The L552 has no deck of its own: it reuses the NUCLEO-L476RG deck, because
 //! the circuit and the PA0/PA1 endpoints are identical. Its descriptor is the
@@ -31,9 +32,10 @@
 //! is ADC4, and its pad numbering runs backwards: PA0 is IN9 and PA1 is IN8.
 //!
 //! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071`,
-//! `stm32l072`, `stm32l552` and `stm32wba52` are imported Renode platforms under
-//! `configs/systems/onboarding/`. Each has its own chip descriptor (the
-//! Discovery one includes `stm32f072`), so each pad map is checked separately.
+//! `stm32l072`, `stm32l552`, `stm32wba52` and the second `nucleo_wba52cg` are
+//! imported Renode platforms under `configs/systems/onboarding/`. Each has its
+//! own chip descriptor (the Discovery one includes `stm32f072`), so each pad
+//! map is checked separately.
 //!
 //! The decks are byte-identical circuits to the NUCLEO-L476RG deck and name
 //! only `board.analog.pa0_volts` / `board.analog.pa1_volts`. The same two pads
@@ -474,6 +476,25 @@ const BOARDS: &[Board] = &[
         regulator: true,
         pads: WBA52_PADS,
         other_pad: ("PA7", 2),
+        // PA4 has no ADC4 input on the UFQFPN48 package.
+        refused_pad: "PA4",
+    },
+    // The Renode-imported onboarding descriptor of the NUCLEO-WBA52CG: same
+    // name as the board above, its own chip descriptor and pad map.
+    Board {
+        profile: "nucleo_wba52cg",
+        system: "configs/systems/onboarding/nucleo_wba52cg.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc4",
+        adc_base: 0x4602_1000,
+        // stm32wba52.svd / CMSIS stm32wba52xx.h: RCC at 0x4602_0C00, AHB4ENR
+        // at 0x94, ADC4EN bit 5.
+        rcc_enr: 0x4602_0C00 + 0x94,
+        rcc_adcen: 1 << 5,
+        select: Select::Chselr,
+        regulator: true,
+        pads: WBA52_PADS,
+        other_pad: ("PB9", 10),
         // PA4 has no ADC4 input on the UFQFPN48 package.
         refused_pad: "PA4",
     },

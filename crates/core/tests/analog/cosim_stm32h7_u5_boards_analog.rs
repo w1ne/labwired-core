@@ -210,8 +210,8 @@ const BOARDS: &[Board] = &[
         layout: Layout::H7,
         pads: H7_LQFP144_PADS,
         other_pad: ("PF13", "adc2", 2),
-        // PC2_C is ADC3_INP0 only; the descriptor instantiates no ADC3.
-        refused_pad: "PC2",
+        // PF3 is ADC3_INP5 only; the descriptor instantiates no ADC3.
+        refused_pad: "PF3",
     },
     Board {
         profile: "stm32h735-smoke",
