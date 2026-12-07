@@ -45,23 +45,29 @@
 //! source with a transient function in `config.sources`, and an input with no
 //! target under `previous_boundary` sampling. A probe of ground is refused.
 //!
-//! Known difference, from the shared `adapter: ngspice` host contract: a
-//! boolean on a non-GPIO route reaches the circuit as 1 (volt, amp or ohm),
-//! where in-core gives `vdd` on a voltage source and refuses it elsewhere. No
-//! example model routes a boolean that way; solver selection must close this
-//! before it can switch a model to ngspice.
+//! A boolean on a non-GPIO route has no shared-host equivalent (the host
+//! reads it as 1). [`build_native_analog_adapter`] applies the in-core rule
+//! before the host sees it: `vdd` on a voltage source, a refusal elsewhere.
+//!
+//! [`selects_ngspice`] reads `config.solver` (`in_core`, the default, or
+//! `ngspice`). The co-sim registry builds a model that selects `ngspice`
+//! through this translation on the native host.
 
 use super::ngspice::{build_native_adapter_from_spec, NgspiceModelSpec};
 use crate::analog::{netlist_source, parse_netlist, Circuit, NodeRef};
-use crate::cosim::{CosimAdapter, CosimSourcePin};
+use crate::cosim::{
+    AnalogTraceHandle, CosimAdapter, CosimInputKind, CosimSignalValue, CosimSourcePin, CosimStep,
+    CosimStepResult,
+};
 use crate::{SimResult, SimulationError};
 use labwired_config::{CosimAdapter as ManifestCosimAdapter, CosimModelConfig};
 use serde_yaml::{Mapping, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 /// `config:` keys of an `adapter: analog` model that the translation reads.
-const TRANSLATED_KEYS: [&str; 9] = [
+const TRANSLATED_KEYS: [&str; 10] = [
+    "solver",
     "netlist_text",
     "netlist",
     "probes",
@@ -87,6 +93,22 @@ pub struct NgspiceTranslation {
     pub config: CosimModelConfig,
     /// The deck ngspice reads.
     pub netlist: String,
+    /// Routed non-GPIO inputs: the volts a boolean becomes (`vdd` on a
+    /// voltage source), or `None` where in-core refuses a boolean.
+    pub boolean_volts: BTreeMap<String, Option<f64>>,
+}
+
+/// Does this `adapter: analog` model select the ngspice solver?
+/// `config.solver` is `in_core` (the default) or `ngspice`.
+pub fn selects_ngspice(config: &CosimModelConfig) -> Result<bool, String> {
+    match config.config.get("solver").map(Value::as_str) {
+        None | Some(Some("in_core")) => Ok(false),
+        Some(Some("ngspice")) => Ok(true),
+        _ => Err(format!(
+            "analog model '{}': config.solver must be `in_core` or `ngspice`",
+            config.id
+        )),
+    }
 }
 
 /// Rewrite an `adapter: analog` model as an `adapter: ngspice` model.
@@ -145,6 +167,7 @@ pub fn translate_analog_model(
     }
     let routed = string_map(&config.config, "sources").map_err(fail)?;
     let mut input_sources = Mapping::new();
+    let mut boolean_volts = BTreeMap::new();
     for (input, element) in &routed {
         let route = config.inputs.get(input);
         let logic = route.is_some_and(|route| route.starts_with("board.gpio"));
@@ -226,6 +249,11 @@ pub fn translate_analog_model(
         if route.is_none() {
             continue;
         }
+        if !logic {
+            let voltage = spice_element.to_ascii_lowercase().starts_with('v')
+                && !spice_element.ends_with("_degc");
+            boolean_volts.insert(input.clone(), voltage.then_some(vdd));
+        }
         let mut entry = Mapping::new();
         entry.insert("element".into(), spice_element.into());
         entry.insert("scale".into(), scale.into());
@@ -302,6 +330,7 @@ pub fn translate_analog_model(
     Ok(NgspiceTranslation {
         config: translated,
         netlist,
+        boolean_volts,
     })
 }
 
@@ -318,7 +347,57 @@ pub fn build_native_analog_adapter(
     )
     .map_err(SimulationError::Other)?;
     let source_pin = CosimSourcePin::spice_netlist_inline(&translation.netlist);
-    build_native_adapter_from_spec(&translation.config, &spec, source_pin)
+    let host = build_native_adapter_from_spec(&translation.config, &spec, source_pin)?;
+    Ok(Box::new(AnalogOnNgspice {
+        host,
+        model_id: config.id.clone(),
+        inputs: translation.config.inputs.keys().cloned().collect(),
+        boolean_volts: translation.boolean_volts,
+    }))
+}
+
+/// The ngspice host behind the `adapter: analog` input contract.
+struct AnalogOnNgspice {
+    host: Box<dyn CosimAdapter>,
+    model_id: String,
+    /// Every routed input, numeric as in-core (only a switch is boolean).
+    inputs: Vec<String>,
+    boolean_volts: BTreeMap<String, Option<f64>>,
+}
+
+impl CosimAdapter for AnalogOnNgspice {
+    fn step(&mut self, mut step: CosimStep) -> SimResult<CosimStepResult> {
+        for (name, value) in step.inputs.iter_mut() {
+            let (CosimSignalValue::Bool(level), Some(volts)) =
+                (&*value, self.boolean_volts.get(name))
+            else {
+                continue;
+            };
+            let volts = volts.ok_or_else(|| {
+                SimulationError::Other(format!(
+                    "analog model '{}' input `{name}` is a boolean, but it does not drive a voltage source",
+                    self.model_id
+                ))
+            })?;
+            *value = CosimSignalValue::F64(if *level { volts } else { 0.0 });
+        }
+        self.host.step(step)
+    }
+
+    fn attach_analog_trace(&mut self, trace: &AnalogTraceHandle, channel_prefix: &str) {
+        self.host.attach_analog_trace(trace, channel_prefix);
+    }
+
+    fn input_kind(&self, name: &str) -> Option<CosimInputKind> {
+        self.inputs
+            .iter()
+            .any(|input| input == name)
+            .then_some(CosimInputKind::Number)
+    }
+
+    fn source_pin(&self) -> Option<CosimSourcePin> {
+        self.host.source_pin()
+    }
 }
 
 /// The control source that holds an NTC resistor's temperature.
@@ -581,5 +660,114 @@ mod tests {
         );
         assert_eq!(deck.matches(".end").count(), 1, "{deck}");
         assert_eq!(deck.matches(".tran").count(), 1, "{deck}");
+    }
+
+    #[test]
+    fn config_solver_selects_ngspice_and_refuses_other_names() {
+        let with = |solver: &str| {
+            model(&format!(
+                "id: m\nadapter: analog\nstep_ns: 1000\nconfig:\n  netlist_text: \"R1 a 0 1k\\n\"\n{solver}"
+            ))
+        };
+        assert_eq!(selects_ngspice(&with("")), Ok(false));
+        assert_eq!(selects_ngspice(&with("  solver: in_core\n")), Ok(false));
+        assert_eq!(selects_ngspice(&with("  solver: ngspice\n")), Ok(true));
+        let error = selects_ngspice(&with("  solver: spice3\n")).unwrap_err();
+        assert!(error.contains("`in_core` or `ngspice`"), "{error}");
+    }
+
+    /// Records the inputs the host would receive.
+    struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<crate::cosim::CosimSignals>>>);
+
+    impl CosimAdapter for Recorder {
+        fn step(&mut self, step: CosimStep) -> SimResult<CosimStepResult> {
+            self.0.lock().unwrap().push(step.inputs);
+            Ok(CosimStepResult {
+                outputs: Default::default(),
+            })
+        }
+    }
+
+    /// In-core gives a boolean `vdd` volts on a voltage source and refuses it
+    /// on any other element; the ngspice host would read it as 1. The adapter
+    /// applies the in-core rule first. A GPIO route stays a boolean: the host
+    /// scales it by `vdd` itself.
+    #[test]
+    fn a_boolean_on_a_non_gpio_route_follows_the_in_core_rule() {
+        let translation = translate_analog_model(
+            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { drive: ui.drive, load: ui.load, pin: board.gpio.pa0 }\noutputs: { v: x.v }\nconfig:\n  vdd: 5\n  netlist_text: \"V1 a 0 dc 0\\nR1 a b 1k\\nR2 b 0 1k\\nV2 c 0 dc 0\\nR3 c 0 1k\\n\"\n  probes: { v: \"v(b)\" }\n  sources: { drive: V1, load: R2, pin: V2 }\n"),
+            Path::new("."),
+        )
+        .expect("translates");
+        assert_eq!(
+            translation.boolean_volts,
+            BTreeMap::from([("drive".into(), Some(5.0)), ("load".into(), None)])
+        );
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut adapter = AnalogOnNgspice {
+            host: Box::new(Recorder(seen.clone())),
+            model_id: "m".into(),
+            inputs: translation.config.inputs.keys().cloned().collect(),
+            boolean_volts: translation.boolean_volts,
+        };
+        let step = |inputs: &[(&str, CosimSignalValue)]| CosimStep {
+            time_ns: 1000,
+            dt_ns: 1000,
+            inputs: inputs
+                .iter()
+                .map(|(name, value)| (name.to_string(), value.clone()))
+                .collect(),
+        };
+        adapter
+            .step(step(&[
+                ("drive", CosimSignalValue::Bool(true)),
+                ("pin", CosimSignalValue::Bool(true)),
+            ]))
+            .expect("steps");
+        adapter
+            .step(step(&[("drive", CosimSignalValue::Bool(false))]))
+            .expect("steps");
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen[0]["drive"], CosimSignalValue::F64(5.0));
+        assert_eq!(seen[0]["pin"], CosimSignalValue::Bool(true));
+        assert_eq!(seen[1]["drive"], CosimSignalValue::F64(0.0));
+        drop(seen);
+        let error = adapter
+            .step(step(&[("load", CosimSignalValue::Bool(true))]))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("does not drive a voltage source"), "{error}");
+        assert_eq!(adapter.input_kind("load"), Some(CosimInputKind::Number));
+        assert_eq!(adapter.input_kind("pin"), Some(CosimInputKind::Number));
+        assert_eq!(adapter.input_kind("absent"), None);
+    }
+
+    /// The registry checks a model on ngspice by its translation, and the
+    /// in-core engine refuses to run a model that selects another solver.
+    #[test]
+    fn validation_follows_the_selected_solver() {
+        let with = |extra: &str| {
+            model(&format!("id: m\nadapter: analog\nstep_ns: 1000\noutputs: {{ v: x.v }}\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a 0 1k\\n\"\n  probes: {{ v: \"v(a)\" }}\n{extra}"))
+        };
+        let validate = |config: CosimModelConfig| {
+            crate::cosim::validate_analog_models(&[config], Path::new("."))
+        };
+        assert!(validate(with("  solver: ngspice\n")).is_empty());
+        assert!(validate(with("  trace: [\"v(a)\"]\n")).is_empty());
+        let issues = validate(with("  solver: ngspice\n  trace: [\"v(a)\"]\n"));
+        assert!(
+            issues[0].contains("config.trace has no ngspice translation"),
+            "{issues:?}"
+        );
+        let issues = validate(with("  solver: spice3\n"));
+        assert!(issues[0].contains("`in_core` or `ngspice`"), "{issues:?}");
+        let Err(error) = crate::analog::AnalogCosimAdapter::from_manifest_config(
+            &with("  solver: ngspice\n"),
+            Path::new("."),
+        ) else {
+            panic!("in-core runs a model that selects ngspice");
+        };
+        let error = error.to_string();
+        assert!(error.contains("solver: in_core"), "{error}");
     }
 }

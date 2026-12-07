@@ -30,6 +30,10 @@ pub(crate) const EXTERNAL_PROCESS_IN_BROWSER: &str =
 pub(crate) const NETLIST_FILE_IN_BROWSER: &str =
     "the browser has no filesystem; put the netlist inline as netlist_text";
 
+/// Why a browser build refuses an analog model that selects another solver.
+pub(crate) const ANALOG_SOLVER_IN_BROWSER: &str =
+    "config.solver: ngspice runs on the native host only; the browser runs `solver: in_core`";
+
 /// Refuse the model shapes a browser cannot run, naming the model.
 ///
 /// Checked before any adapter is built: building an `external_process` adapter
@@ -65,6 +69,14 @@ pub(crate) fn check_browser_models(
                 Some("ngspice requires a browser solver callback")
             }
             CosimAdapter::Ngspice => None,
+            CosimAdapter::Analog
+                if model
+                    .config
+                    .get("solver")
+                    .is_some_and(|solver| solver.as_str() != Some("in_core")) =>
+            {
+                Some(ANALOG_SOLVER_IN_BROWSER)
+            }
             // `netlist_text` wins over `netlist` when both are given (see
             // `labwired_core::analog::adapter::netlist_source`), so only a
             // model that would actually read a file is refused.

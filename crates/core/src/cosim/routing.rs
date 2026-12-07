@@ -997,7 +997,10 @@ impl SignalRouter {
                     )
                 } else if configs.iter().any(|other| other.step_ns != config.step_ns) {
                     Some("circuit BLDC coupling requires every model in this session to use the same step_ns; mixed-rate motor coupling is unsupported".to_owned())
-                } else if config.adapter != ManifestCosimAdapter::Analog || config.step_ns == 0 {
+                } else if config.adapter != ManifestCosimAdapter::Analog
+                    || super::analog_ngspice::selects_ngspice(config) != Ok(false)
+                    || config.step_ns == 0
+                {
                     Some("circuit BLDC coupling requires one in-core analog model with an explicit positive step_ns".to_owned())
                 } else {
                     None
