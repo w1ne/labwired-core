@@ -161,9 +161,10 @@ const fn tx_end_bit(n: usize) -> u32 {
 /// 15-bit duration field mask (bits [14:0] for pulse 0, [30:16] for pulse 1).
 const ENTRY_DUR_MASK: u32 = 0x7FFF;
 
-/// Core clock the sim cycle counts, and the RMT_SCLK sources SYS_CONF
-/// `sclk_sel` (bits [25:24]) selects: 1 = APB, 2 = RC_FAST, 3 = XTAL (TRM §37).
-const CPU_HZ: u64 = 240_000_000;
+/// Core clock the sim cycle counts (the S3's single engine clock), and the
+/// RMT_SCLK sources SYS_CONF `sclk_sel` (bits [25:24]) selects: 1 = APB,
+/// 2 = RC_FAST, 3 = XTAL (TRM §37).
+const CPU_HZ: u64 = crate::system::xtensa::ESP32S3_CPU_CLOCK_HZ as u64;
 const APB_HZ: u64 = 80_000_000;
 const RC_FAST_HZ: u64 = 17_500_000;
 const XTAL_HZ: u64 = 40_000_000;
