@@ -2263,7 +2263,12 @@ impl<C: Cpu> Machine<C> {
         for observer in &self.observers {
             observer.on_simulation_start();
         }
-        self.reset()?;
+        // Each core's reset reads its reset vector. A Cortex-M core reads
+        // (SP, PC) at VTOR 0, which a chip whose boot ROM is not modelled
+        // leaves unmapped, and the code below then picks the real boot path,
+        // so that read is not a fidelity gap. Cores that cannot fall back
+        // (MSP430, RX) still fail the load: the read returns `Err` here.
+        crate::fidelity::unrecorded(|| self.reset())?;
 
         if self.cpu.uses_elf_entry_point() {
             let entry = u32::try_from(image.entry_point)
@@ -2287,7 +2292,7 @@ impl<C: Cpu> Machine<C> {
             let pc = self.bus.read_u32(flash_base + 4)? & !1;
             // If address 0 does not already present the same SP (bootrom or
             // empty), retarget VTOR so exceptions hit the app table too.
-            let sp0 = self.bus.read_u32(0).unwrap_or(0);
+            let sp0 = crate::fidelity::unrecorded(|| self.bus.read_u32(0)).unwrap_or(0);
             if flash_base != 0 && sp0 != sp {
                 let _ = self.bus.write_u32(0xE000_ED08, flash_base as u32);
             }
@@ -2322,7 +2327,7 @@ impl<C: Cpu> Machine<C> {
             let relocated = relocated || {
                 let table = flash_base + offset;
                 let hdr = if offset != 0 {
-                    self.bus.read_u32(table).unwrap_or(0)
+                    crate::fidelity::unrecorded(|| self.bus.read_u32(table)).unwrap_or(0)
                 } else {
                     0
                 };

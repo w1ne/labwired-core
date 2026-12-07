@@ -15,7 +15,7 @@
       255,
       9,
       90,
-      25808,
+      25844,
       537753496,
       1074659332,
       7100
@@ -27,15 +27,19 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "steps_executed": 291705,
+  "steps_executed": 160173,
   "cycles": 100000000,
-  "instructions": 291705,
+  "instructions": 160173,
   "stop_reason": "max_cycles",
   "stop_reason_details": {
     "triggered_stop_condition": "max_cycles",
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "206c39d7c0ffe12882c0ada404a669f78240e65f7eb4ce4e153730cc25a54ba7",
+  "firmware_hash": "cddbc37e83307c833ef7016b6311ae531f5720940a9a156acb452a1376629ad9",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-nuvoton-npcx9-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/nuvoton_npcx9m6fb_evb.yaml",

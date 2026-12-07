@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/focaltech_ft9001-smoke.yaml",
   "system": "configs/systems/onboarding/focaltech_ft9001.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:25Z",
-  "finished_at_utc": "2026-11-19T17:54:27Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1678,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T11:47:56Z",
+  "finished_at_utc": "2026-12-07T11:48:00Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4510,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.423,
-    "build_firmware": 0.275,
-    "run_smoke": 0.934
+    "build_cli": 1.23,
+    "build_firmware": 0.979,
+    "run_smoke": 2.264
   },
   "stages_ms": {
-    "build_cli": 423,
-    "build_firmware": 275,
-    "run_smoke": 934
+    "build_cli": 1230,
+    "build_firmware": 979,
+    "run_smoke": 2264
   }
 }

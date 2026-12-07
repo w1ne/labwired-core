@@ -157,7 +157,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "538d296b788137303b9b83dfb7a7a22ec4ae284117cd597145944ce43aaf25f0",
+  "firmware_hash": "12a3ce418c666b8a7b9906080b918e97af65e87d84db522c95bb038d8425d474",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-riscv-verilated-uartlite-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/riscv_verilated_uartlite.yaml",
@@ -176,20 +176,6 @@
     "devices": []
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x0",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x4",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",
