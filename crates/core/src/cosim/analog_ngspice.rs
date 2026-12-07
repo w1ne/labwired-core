@@ -24,9 +24,10 @@
 //!   becomes a `B` current source with the same law, read from a control
 //!   source that holds the temperature in volts (1 V = 1 °C). A routed
 //!   temperature drives that control source.
-//! - A routed voltage source on a `board.gpio*` route scales a logic level by
-//!   `vdd`, as the in-core engine does; other routes pass volts, amps or ohms
-//!   through. An absent input keeps the netlist value, as in-core.
+//! - A routed voltage source on a logic `board.gpio*` route scales a logic
+//!   level by `vdd`, as the in-core engine does; other routes, including
+//!   `board.gpio_pad_volts`, pass volts, amps or ohms through. An absent
+//!   input keeps the netlist value, as in-core.
 //! - A switch closed by a routed input (`S… n1 n2 <input> ron= roff=`, an
 //!   in-core extension) becomes an `SW` switch with the same `ron`/`roff`,
 //!   sensing a control source `Vlw_<input>_ctl` with `vt = vdd/2`, `vh = 0`.
@@ -67,7 +68,7 @@
 //! `ngspice`). The co-sim registry builds a model that selects `ngspice`
 //! through this translation on the native host.
 
-use super::ngspice::{build_native_adapter_from_spec, NgspiceModelSpec};
+use super::ngspice::{build_native_adapter_from_spec, is_logic_route, NgspiceModelSpec};
 use crate::analog::{netlist_source_with_registry, parse_netlist, Circuit, NodeRef, Switch};
 use crate::cosim::{
     AnalogTraceHandle, CosimAdapter, CosimInputKind, CosimSignalValue, CosimSourcePin, CosimStep,
@@ -215,7 +216,7 @@ pub fn translate_analog_model_with_registry(
     let mut routed_inputs = BTreeMap::new();
     for (input, element) in &routed {
         let route = config.inputs.get(input);
-        let logic = route.is_some_and(|route| route.starts_with("board.gpio"));
+        let logic = route.is_some_and(|route| is_logic_route(route));
         let transient = |name: &str| {
             fail(format!(
                 "config.sources.{input} routes to `{name}`, which the netlist drives with a transient function"
@@ -350,7 +351,7 @@ pub fn translate_analog_model_with_registry(
         if input_sources.contains_key(input.as_str()) {
             continue;
         }
-        let logic = route.starts_with("board.gpio");
+        let logic = is_logic_route(route);
         routed_inputs.insert(
             input.clone(),
             RoutedInput {
@@ -409,6 +410,16 @@ pub fn translate_analog_model_with_registry(
                 "probe `{probe}` is not v(<node>) or i(<V, L, E, H or D element>)"
             ))
         })?;
+        // A `trace` expression named like a probe is one channel only when
+        // both read the same vector.
+        if let Some(existing) = output_nodes.get(output.as_str()) {
+            if existing["node"].as_str() == Some(node.as_str()) {
+                continue;
+            }
+            return Err(fail(format!(
+                "trace expression `{output}` is also the name of a probe that reads another vector"
+            )));
+        }
         // In-core traces every probe and `trace` expression.
         if node.ends_with("#branch") {
             trace_amps.push(output.clone().into());
@@ -810,7 +821,7 @@ mod tests {
     fn a_routed_switch_a_gpio_in_output_and_a_diode_probe_translate() {
         let translation = translate_analog_model(
             &model(
-                "id: pad\nadapter: analog\nstep_ns: 1000\ninputs: { drv: board.gpio_pad.pb5, ctl: board.gpio_driven.pb5, touch: ui.touch.pressed }\noutputs: { in_pb5: board.gpio_in.pb5 }\nconfig:\n  vdd: 5\n  netlist_text: |\n    Vdrv d 0 dc 0\n    Sdrv d pad ctl ron=25 roff=1e12\n    Stouch pad f touch ron=1k roff=1e12\n    Sidle pad 0 unrouted ron=1 roff=1e12\n    Dled pad 0 LED\n    .model LED D (IS=2e-18 N=2)\n  probes: { in_pb5: \"v(pad)\", led: \"i(Dled)\" }\n  trace: [\"i(Vdrv)\"]\n  sources: { drv: Vdrv }\n",
+                "id: pad\nadapter: analog\nstep_ns: 1000\ninputs: { drv: board.gpio_pad.pb5, ctl: board.gpio_driven.pb5, touch: ui.touch.pressed, pv: board.gpio_pad_volts.pa5 }\noutputs: { in_pb5: board.gpio_in.pb5 }\nconfig:\n  vdd: 5\n  netlist_text: |\n    Vdrv d 0 dc 0\n    Sdrv d pad ctl ron=25 roff=1e12\n    Stouch pad f touch ron=1k roff=1e12\n    Sidle pad 0 unrouted ron=1 roff=1e12\n    Spv pad 0 pv ron=1 roff=1e12\n    Dled pad 0 LED\n    .model LED D (IS=2e-18 N=2)\n  probes: { in_pb5: \"v(pad)\", led: \"i(Dled)\" }\n  trace: [\"i(Vdrv)\"]\n  sources: { drv: Vdrv }\n",
             ),
             Path::new("."),
         )
@@ -834,6 +845,14 @@ mod tests {
         let touch = &config["input_sources"]["touch"];
         assert_eq!(touch["scale"].as_f64(), Some(1.0));
         assert_eq!(touch["default_value"].as_f64(), Some(0.0));
+        // Pad volts are a number on a board route, not a logic level.
+        let pv = &config["input_sources"]["pv"];
+        assert_eq!(pv["scale"].as_f64(), Some(1.0));
+        assert_eq!(pv["default_value"].as_f64(), Some(0.0));
+        assert!(!translation.inputs["pv"].logic);
+        // The runtime adapter reads the same route the same way.
+        super::super::ngspice::validate_input_sources(&translation.config)
+            .expect("the adapter accepts the translated input sources");
         assert!(translation.inputs["touch"].switch);
         assert_eq!(translation.inputs["touch"].boolean_volts, Some(5.0));
         assert!(!translation.inputs["drv"].switch);
@@ -859,6 +878,47 @@ mod tests {
             config["trace_volts"],
             serde_yaml::from_str::<Value>("[in_pb5]").unwrap()
         );
+    }
+
+    /// Board routes that read a boolean are logic; pad volts are a number.
+    #[test]
+    fn logic_routes_are_the_boolean_board_reads() {
+        use super::super::ngspice::is_logic_route;
+        for route in [
+            "board.gpio.pa5",
+            "board.gpio_output.pa5",
+            "board.gpio_in.pa5",
+            "board.gpio_pad.pa5",
+            "board.gpio_driven.pa5",
+        ] {
+            assert!(is_logic_route(route), "{route}");
+        }
+        for route in [
+            "board.gpio_pad_volts.pa5",
+            "board.analog.pa0_volts",
+            "ui.touch.pressed",
+        ] {
+            assert!(!is_logic_route(route), "{route}");
+        }
+    }
+
+    /// A `trace` expression named like a probe is that probe's channel, and
+    /// never replaces the vector the probe's route reads.
+    #[test]
+    fn a_trace_expression_named_like_a_probe() {
+        let translate = |probe: &str| {
+            translate_analog_model(
+                &model(&format!("id: m\nadapter: analog\nstep_ns: 1000\noutputs: {{ \"v(a)\": x.v }}\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a b 1k\\nR2 b 0 1k\\n\"\n  probes: {{ \"v(a)\": \"{probe}\" }}\n  trace: [\"v(a)\"]\n")),
+                Path::new("."),
+            )
+        };
+        let translation = translate("v(a)").expect("one channel");
+        assert_eq!(
+            translation.config.config["trace_volts"],
+            serde_yaml::from_str::<Value>("[v(a)]").unwrap()
+        );
+        let error = translate("v(b)").unwrap_err();
+        assert!(error.contains("reads another vector"), "{error}");
     }
 
     #[test]
