@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Eighteen EFM32 Series-0 and EZR32HG profiles solve the generic NTC
+//! Twenty-one EFM32 Series-0 and EZR32 profiles solve the generic NTC
 //! divider, Shockley diode and plain divider through their chip
 //! descriptor's `analog_pins:` map into the part's `efm32s0_adc` (ADC0):
 //!
@@ -20,6 +20,9 @@
 //! | `efm32g842`  | `onboarding/efm32g842.yaml`      | `g`    | PD0..PD7        |
 //! | `efm32g890`  | `onboarding/efm32g890.yaml`      | `g`    | PD0..PD7        |
 //! | `efm32tg840` | `onboarding/efm32tg840.yaml`     | `g`    | PD0..PD7        |
+//! | `ezr32lg330` | `onboarding/ezr32lg330.yaml`     | `gg`   | PD0..PD7        |
+//! | `ezr32wg330` | `onboarding/ezr32wg330.yaml`     | `gg`   | PD0..PD7        |
+//! | `slwstk6220a` | `onboarding/slwstk6220a.yaml` -> wg330 | `gg` | PD0..PD7  |
 //! | `efm32g210`  | `onboarding/efm32g210.yaml`      | `g`    | PD4..PD7        |
 //! | `efm32g222`  | `onboarding/efm32g222.yaml`      | `g`    | PD4..PD7        |
 //! | `efm32zg222` | `onboarding/efm32zg222.yaml`     | `zg`   | PD4..PD7        |
@@ -33,8 +36,8 @@
 //!
 //! The `pads` column of each [`Board`] transcribes its data sheet's
 //! "Alternate functionality overview" rows ADC0_CHn (EFM32GG, EFM32LG,
-//! EFM32WG, EFM32G210/222/232/842/890, EFM32TG840, EFM32ZG222, EFM32HG and EZR32HG320
-//! data sheets), so a map with a missing, extra or swapped pad fails here.
+//! EFM32WG, EFM32G210/222/232/842/890, EFM32TG840, EFM32ZG222, EFM32HG,
+//! EZR32HG320 and EZR32LG330 data sheets; EZR32WG330 shares the LG330 QFN64), so a map with a missing, extra or swapped pad fails here.
 //! The G, ZG and HG families differ from GG in ADC0_IRQn (6, 4, 4): each
 //! [`Board`] also states the family and the device header's ADC0_IRQn, and
 //! the descriptor's `adc0` must match both (the builder only checks that the
@@ -79,7 +82,7 @@ const PD0_7: &[(&str, u8)] = &[
 ];
 const PD4_7: &[(&str, u8)] = &[("PD4", 4), ("PD5", 5), ("PD6", 6), ("PD7", 7)];
 
-/// GG, LG and WG descriptors keep the default family (`gg`, IRQ 7).
+/// GG, LG, WG and EZR32LG/WG descriptors keep the default family (`gg`, IRQ 7).
 const GG: (Option<&str>, u32) = (None, 7);
 const G: (Option<&str>, u32) = (Some("g"), 6);
 const ZG: (Option<&str>, u32) = (Some("zg"), 4);
@@ -107,7 +110,7 @@ const fn upper_half(system: &'static str, (family, irq): (Option<&'static str>, 
     }
 }
 
-const BOARDS: [Board; 18] = [
+const BOARDS: [Board; 21] = [
     full("configs/systems/onboarding/efm32gg942.yaml", GG),
     full("configs/systems/onboarding/efm32gg995.yaml", GG),
     full("configs/systems/onboarding/stk3700.yaml", GG),
@@ -120,6 +123,9 @@ const BOARDS: [Board; 18] = [
     full("configs/systems/onboarding/efm32g842.yaml", G),
     full("configs/systems/onboarding/efm32g890.yaml", G),
     full("configs/systems/onboarding/efm32tg840.yaml", G),
+    full("configs/systems/onboarding/ezr32lg330.yaml", GG),
+    full("configs/systems/onboarding/ezr32wg330.yaml", GG),
+    full("configs/systems/onboarding/slwstk6220a.yaml", GG),
     upper_half("configs/systems/onboarding/efm32g210.yaml", G),
     upper_half("configs/systems/onboarding/efm32g222.yaml", G),
     upper_half("configs/systems/onboarding/efm32zg222.yaml", ZG),
