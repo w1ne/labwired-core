@@ -124,7 +124,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "e2e58a5253232539dd9f57163fa6dd579f7ca0132e37b1277f0568889f57f67b",
+  "firmware_hash": "266408c0cc854a14c641df09f5cff8cb5728ea4dbfa827336efe4726ee3d0999",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32imc-unknown-none-elf/release/firmware-riscv-virt-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/riscv_virt.yaml",
@@ -143,20 +143,6 @@
     "devices": []
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x0",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x4",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",

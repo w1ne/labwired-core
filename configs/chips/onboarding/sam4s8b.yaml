@@ -29,6 +29,13 @@ ram:
   base: 0x20000000
   size: 128KB
 peripherals:
+# SysTick: architectural on every ARMv7-M/ARMv7E-M core (DDI 0403E, B3.3),
+# and Renode's NVIC models it internally. Declared so the core's system
+# reset (SYST_CSR := 0) and firmware SysTick code land on a real model.
+- id: systick
+  type: systick
+  base_address: 0xE000E010
+  size: 16B
 - id: tc0_1_2
   type: sam4s_tc
   base_address: 0x40010000
