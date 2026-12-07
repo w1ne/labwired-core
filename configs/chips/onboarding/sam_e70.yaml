@@ -20,6 +20,8 @@
 #   register maps; EEFC with the E70 geometry, 16 KiB lock regions and nine
 #   GPNVM bits). See crates/core/src/peripherals/sam/sysc4s.rs for what
 #   each refuses (EEFC program/erase commands among them).
+# - AFEC0/AFEC1 (`sam_afec`: single-ended 12-bit, software START; pad map
+#   in `analog_pins`).
 # - The Cortex-M7 L1 cache geometry and maintenance window (no contents).
 # Not declared (no model, accesses fault): Renode's GEM + PHY and TRNG, and
 # the rest of the part (TC, SPI, TWIHS, XDMAC, ...). Renode's 256 MiB
@@ -134,6 +136,22 @@ peripherals:
   type: sam_usart
   base_address: 0x400E1E00
   size: 512B
+- id: afec0
+  type: sam_afec
+  base_address: 0x4003C000
+  size: 256
+  irq: 29
+  config:
+    pads: 11
+    pmc_pcsr: 0x400E0618
+- id: afec1
+  type: sam_afec
+  base_address: 0x40064000
+  size: 256
+  irq: 40
+  config:
+    pads: 12
+    pmc_pcsr: 0x400E0708
 - id: l1_cache
   type: cortex_m7_cache
   base_address: 0xE000EF50
@@ -141,3 +159,30 @@ peripherals:
   config:
     icache_kb: 16
     dcache_kb: 16
+# AFE0_AD0..10 and AFE1_AD0..11 pads (Microchip SAME70_DFP 4.13.292
+# `pio/same70q21b.h` PIN_PxnnX1_AFECk_ADn). AFEC0 input 11 is the
+# temperature sensor, not a pad (DS60001527J 51.6.13).
+analog_pins:
+  PD30: { peripheral: afec0, channel: 0 }
+  PA21: { peripheral: afec0, channel: 1 }
+  PB3: { peripheral: afec0, channel: 2 }
+  PE5: { peripheral: afec0, channel: 3 }
+  PE4: { peripheral: afec0, channel: 4 }
+  PB2: { peripheral: afec0, channel: 5 }
+  PA17: { peripheral: afec0, channel: 6 }
+  PA18: { peripheral: afec0, channel: 7 }
+  PA19: { peripheral: afec0, channel: 8 }
+  PA20: { peripheral: afec0, channel: 9 }
+  PB0: { peripheral: afec0, channel: 10 }
+  PB1: { peripheral: afec1, channel: 0 }
+  PC13: { peripheral: afec1, channel: 1 }
+  PC15: { peripheral: afec1, channel: 2 }
+  PC12: { peripheral: afec1, channel: 3 }
+  PC29: { peripheral: afec1, channel: 4 }
+  PC30: { peripheral: afec1, channel: 5 }
+  PC31: { peripheral: afec1, channel: 6 }
+  PC26: { peripheral: afec1, channel: 7 }
+  PC27: { peripheral: afec1, channel: 8 }
+  PC0: { peripheral: afec1, channel: 9 }
+  PE3: { peripheral: afec1, channel: 10 }
+  PE0: { peripheral: afec1, channel: 11 }

@@ -25,7 +25,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | r7fa8m1ah | open | L1 | 45 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/r7fa8m1ah.md) |
 | amap42kp | open | L1 | 46 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/amap42kp.md) |
 | mk64f12 | open | L1 | 27 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/mk64f12.md) |
-| same70q21b | open | L1 | 24 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/same70q21b.md) |
+| same70q21b | open | L1 | 26 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/same70q21b.md) |
 | s32k388 | open | L1 | 38 | 808.5 | 1.4 | ≥1× (CI) | [doc](docs/boards/s32k388.md) |
 | mimxrt595s | open | L1 | 20 | 892.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/mimxrt595s.md) |
 | sam4s16c | open | L1 | 21 | — | — | ≥1× (CI) | [doc](docs/boards/sam4s16c.md) |
