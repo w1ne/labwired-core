@@ -68,11 +68,7 @@ pub(super) fn build(
     // SPI kits stay on the bus parking controller so inspect / display
     // readout can see them; SPDR clocks them via SystemBus::clock_parking_spi.
     // I²C slaves still move onto the CPU TWI model (TWCR/TWDR).
-    for name in ["i2c", "i2c0", "twi"] {
-        for dev in bus.take_i2c_slaves(name) {
-            cpu.push_i2c_slave(dev);
-        }
-    }
+    cpu.take_bus_i2c_slaves(&mut bus);
     // The watchdog's 128 kHz period is counted in core clocks.
     cpu.set_wdt_cpu_hz(bus.cpu_hz);
     let boxed: Box<dyn Cpu> = Box::new(cpu);

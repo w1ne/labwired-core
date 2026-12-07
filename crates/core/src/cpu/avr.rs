@@ -15,19 +15,6 @@ use crate::snapshot::{AvrCpuSnapshot, CpuSnapshot};
 use crate::{Bus, Cpu, SimResult, SimulationConfig, SimulationError, SimulationObserver};
 use std::sync::{Arc, Mutex};
 
-/// Master TWI phase after a completed bus event (status already latched).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum TwiPhase {
-    #[default]
-    Idle,
-    /// START/REP_START sent; next TWDR is SLA+R/W.
-    Started,
-    /// Master transmitter (write).
-    Mt,
-    /// Master receiver (read).
-    Mr,
-}
-
 /// ATmega328P geometry (the default model). Other AVR values live on
 /// [`AvrModel`]; a CPU built for a chip reads them from its own fields.
 pub const FLASH_SIZE: usize = 32 * 1024;
@@ -851,16 +838,13 @@ pub struct Avr {
     soft_spi_sck: bool,
     soft_spi_shift: u8,
     soft_spi_bits: u8,
-    /// TWI (I²C) — TWBR/TWSR/TWAR/TWDR/TWCR (data-space 0xB8..0xBC).
-    pub twbr: u8,
-    pub twsr: u8,
-    pub twar: u8,
-    pub twdr: u8,
-    pub twcr: u8,
-    twi_phase: TwiPhase,
-    twi_slave: Option<usize>,
-    /// I²C slaves (e.g. matrix INA219) attached for L3.
+    /// TWI0 (I²C) — TWBR/TWSR/TWAR/TWDR/TWCR (data-space 0xB8..0xBC).
+    twi0: twi::Twi,
+    /// I²C slaves on TWI0 (e.g. matrix INA219).
     pub i2c_slaves: Vec<Box<dyn I2cDevice>>,
+    /// ATmega328PB TWI1 at data-space 0xD8..0xDD, and its slaves.
+    twi1: twi::Twi,
+    pub i2c1_slaves: Vec<Box<dyn I2cDevice>>,
     /// ADC (ADMUX/ADCSRA/ADCL/ADCH) — matrix L5 analogRead.
     pub admux: u8,
     pub adcsra: u8,
@@ -917,9 +901,10 @@ impl std::fmt::Debug for Avr {
             .field("spsr", &self.spsr)
             .field("spdr", &self.spdr)
             .field("spi_devices", &self.spi_devices.len())
-            .field("twcr", &self.twcr)
-            .field("twsr", &self.twsr)
+            .field("twi0", &self.twi0)
             .field("i2c_slaves", &self.i2c_slaves.len())
+            .field("twi1", &self.twi1)
+            .field("i2c1_slaves", &self.i2c1_slaves.len())
             .finish_non_exhaustive()
     }
 }
@@ -979,7 +964,7 @@ const AVR_ADC_VCC_QUARTER: u8 = 0xFD;
 
 pub const VEC_TIMER0_OVF: u32 = 17; // datasheet 1-based; @0x40 = __vector_16
 /// TWI_vect is `_VECTOR(24)` → PC 0x60; pending bit uses vec=25 (`(vec-1)*4`).
-pub const VEC_TWI: u32 = 25;
+pub const VEC_TWI: u32 = twi::VEC_TWI0;
 /// USART_RX_vect, datasheet 1-based vector number (@0x24 = `__vector_18`).
 pub const VEC_USART_RX: u32 = 19;
 pub const UCSRA_RXC: u8 = 1 << 7;
@@ -1014,27 +999,6 @@ const TIFR2_OCF2B: u8 = 1 << 2;
 const ASSR_EXCLK: u8 = 1 << 6;
 const ASSR_AS2: u8 = 1 << 5;
 const T2_IRQ_MASK: u64 = (1 << VEC_TIMER2_COMPA) | (1 << VEC_TIMER2_COMPB) | (1 << VEC_TIMER2_OVF);
-
-// TWCR bits (ATmega328P datasheet).
-const TWINT: u8 = 1 << 7;
-const TWEA: u8 = 1 << 6;
-const TWSTA: u8 = 1 << 5;
-const TWSTO: u8 = 1 << 4;
-const TWWC: u8 = 1 << 3;
-const TWEN: u8 = 1 << 2;
-const TWIE: u8 = 1 << 0;
-
-// TW_STATUS codes (TWSR & 0xF8).
-const TW_START: u8 = 0x08;
-const TW_REP_START: u8 = 0x10;
-const TW_MT_SLA_ACK: u8 = 0x18;
-const TW_MT_SLA_NACK: u8 = 0x20;
-const TW_MT_DATA_ACK: u8 = 0x28;
-const TW_MT_DATA_NACK: u8 = 0x30;
-const TW_MR_SLA_ACK: u8 = 0x40;
-const TW_MR_SLA_NACK: u8 = 0x48;
-const TW_MR_DATA_ACK: u8 = 0x50;
-const TW_MR_DATA_NACK: u8 = 0x58;
 
 impl Default for Avr {
     fn default() -> Self {
@@ -1248,14 +1212,10 @@ impl Avr {
             soft_spi_sck: false,
             soft_spi_shift: 0,
             soft_spi_bits: 0,
-            twbr: 0,
-            twsr: 0xF8, // no-info status with prescaler 0
-            twar: 0,
-            twdr: 0xFF,
-            twcr: 0,
-            twi_phase: TwiPhase::Idle,
-            twi_slave: None,
+            twi0: twi::Twi::default(),
             i2c_slaves: Vec::new(),
+            twi1: twi::Twi::default(),
+            i2c1_slaves: Vec::new(),
             admux: 0,
             adcsra: 0,
             adcl: 0,
@@ -1918,11 +1878,8 @@ impl Avr {
             0x004D => Ok(self.spsr),
             0x004E => Ok(self.spdr),
             // TWI: TWBR/TWSR/TWAR/TWDR/TWCR
-            0x00B8 => Ok(self.twbr),
-            0x00B9 => Ok(self.twsr),
-            0x00BA => Ok(self.twar),
-            0x00BB => Ok(self.twdr),
-            0x00BC => Ok(self.twcr),
+            0x00B8..=0x00BC => Ok(self.twi0.read(addr - 0x00B8)),
+            a if self.has_twi1(a) => Ok(self.twi1.read(a - twi::TWI1_BASE)),
             // ADC: ADCL/ADCH/ADCSRA/ADMUX (data space)
             0x0078 => Ok(self.adcl),
             0x0079 => Ok(self.adch),
@@ -2240,25 +2197,19 @@ impl Avr {
                 self.spsr |= 1 << 7; // SPIF
                 Ok(())
             }
-            0x00B8 => {
-                self.twbr = value;
+            0x00B8..=0x00BC => {
+                if self.twi0.write(addr - 0x00B8, value, &mut self.i2c_slaves) {
+                    self.pending_irq |= 1u64 << twi::VEC_TWI0;
+                }
                 Ok(())
             }
-            0x00B9 => {
-                // Only prescaler bits [1:0] are writable; status is read-only.
-                self.twsr = (self.twsr & 0xF8) | (value & 0x03);
-                Ok(())
-            }
-            0x00BA => {
-                self.twar = value;
-                Ok(())
-            }
-            0x00BB => {
-                self.twdr = value;
-                Ok(())
-            }
-            0x00BC => {
-                self.twi_write_cr(value);
+            a if self.has_twi1(a) => {
+                if self
+                    .twi1
+                    .write(a - twi::TWI1_BASE, value, &mut self.i2c1_slaves)
+                {
+                    self.pending_irq |= 1u64 << twi::VEC_TWI1;
+                }
                 Ok(())
             }
             0x0078 => {
@@ -3014,124 +2965,24 @@ impl Avr {
         self.i2c_slaves.push(device);
     }
 
-    fn find_i2c_slave(&self, addr7: u8) -> Option<usize> {
-        self.i2c_slaves.iter().position(|s| s.address() == addr7)
+    /// Move the I²C slaves parked on the bus controllers onto the CPU TWI
+    /// units: `i2c`/`i2c0`/`twi` feed TWI0, and on the ATmega328PB
+    /// `i2c1`/`twi1` feed TWI1. SPI kits stay on the bus parking controller.
+    pub fn take_bus_i2c_slaves(&mut self, bus: &mut crate::bus::SystemBus) {
+        for name in ["i2c", "i2c0", "twi"] {
+            self.i2c_slaves.extend(bus.take_i2c_slaves(name));
+        }
+        if self.model == AvrModel::Atmega328pb {
+            for name in ["i2c1", "twi1"] {
+                self.i2c1_slaves.extend(bus.take_i2c_slaves(name));
+            }
+        }
     }
 
-    /// Write TWCR: writing 1 to TWINT clears it and starts the next TWI step
-    /// (START / SLA / DATA / STOP). Completes immediately and re-asserts TWINT
-    /// (except pure STOP) so Arduino's interrupt-driven `twi.c` advances.
-    fn twi_write_cr(&mut self, value: u8) {
-        let en = value & TWEN != 0;
-        let ie = value & TWIE != 0;
-        let start = value & TWSTA != 0;
-        let stop = value & TWSTO != 0;
-        let clear_int = value & TWINT != 0;
-        let ack = value & TWEA != 0;
-
-        // Preserve enable/ie/ea; drop TWINT/TWSTA/TWSTO/TWWC until op completes.
-        self.twcr = value & (TWEN | TWIE | TWEA);
-
-        if !en {
-            self.twi_phase = TwiPhase::Idle;
-            self.twi_slave = None;
-            return;
-        }
-
-        if !clear_int {
-            // Init path: TWCR = TWEN|TWIE|TWEA without starting a transfer.
-            return;
-        }
-
-        if stop {
-            if let Some(idx) = self.twi_slave {
-                self.i2c_slaves[idx].stop();
-            }
-            self.twi_phase = TwiPhase::Idle;
-            self.twi_slave = None;
-            // STOP auto-clears TWSTO; TWINT is not set after STOP.
-            self.twcr = TWEN | (if ie { TWIE } else { 0 }) | (if ack { TWEA } else { 0 });
-            return;
-        }
-
-        if start {
-            let status = if matches!(self.twi_phase, TwiPhase::Idle) {
-                TW_START
-            } else {
-                TW_REP_START
-            };
-            self.twsr = (self.twsr & 0x03) | status;
-            self.twi_phase = TwiPhase::Started;
-            self.twcr = TWEN | TWINT | (if ie { TWIE } else { 0 }) | (if ack { TWEA } else { 0 });
-            if ie {
-                self.pending_irq |= 1u64 << VEC_TWI;
-            }
-            return;
-        }
-
-        // Continue: address or data depending on phase.
-        match self.twi_phase {
-            TwiPhase::Idle => {
-                // Spurious TWINT clear with no START — no-info.
-                self.twsr = (self.twsr & 0x03) | 0xF8;
-            }
-            TwiPhase::Started => {
-                let addr7 = self.twdr >> 1;
-                let is_read = self.twdr & 1 != 0;
-                match self.find_i2c_slave(addr7) {
-                    Some(idx) => {
-                        self.twi_slave = Some(idx);
-                        // Every other master calls `I2cDevice::start` when the
-                        // address ACKs. Skipping it left the device's read
-                        // latch pointing at the previous register, so the next
-                        // word came back `0xFF`.
-                        self.i2c_slaves[idx].start();
-                        if is_read {
-                            self.twi_phase = TwiPhase::Mr;
-                            self.twsr = (self.twsr & 0x03) | TW_MR_SLA_ACK;
-                        } else {
-                            self.twi_phase = TwiPhase::Mt;
-                            self.twsr = (self.twsr & 0x03) | TW_MT_SLA_ACK;
-                        }
-                    }
-                    None => {
-                        self.twi_slave = None;
-                        self.twsr = (self.twsr & 0x03)
-                            | if is_read {
-                                TW_MR_SLA_NACK
-                            } else {
-                                TW_MT_SLA_NACK
-                            };
-                        self.twi_phase = TwiPhase::Idle;
-                    }
-                }
-            }
-            TwiPhase::Mt => {
-                if let Some(idx) = self.twi_slave {
-                    self.i2c_slaves[idx].write(self.twdr);
-                    self.twsr = (self.twsr & 0x03) | TW_MT_DATA_ACK;
-                } else {
-                    self.twsr = (self.twsr & 0x03) | TW_MT_DATA_NACK;
-                }
-            }
-            TwiPhase::Mr => {
-                if let Some(idx) = self.twi_slave {
-                    self.twdr = self.i2c_slaves[idx].read();
-                    self.twsr =
-                        (self.twsr & 0x03) | if ack { TW_MR_DATA_ACK } else { TW_MR_DATA_NACK };
-                } else {
-                    self.twdr = 0xFF;
-                    self.twsr = (self.twsr & 0x03) | TW_MR_DATA_NACK;
-                }
-            }
-        }
-
-        self.twcr = TWEN | TWINT | (if ie { TWIE } else { 0 }) | (if ack { TWEA } else { 0 });
-        // Drop TWWC (write collision) — not modelled.
-        let _ = TWWC;
-        if ie {
-            self.pending_irq |= 1u64 << VEC_TWI;
-        }
+    /// The ATmega328PB TWI1 block (`TWBR1`..`TWAMR1`).
+    #[inline]
+    fn has_twi1(&self, addr: u16) -> bool {
+        self.model == AvrModel::Atmega328pb && (twi::TWI1_BASE..=twi::TWI1_BASE + 5).contains(&addr)
     }
 
     /// Load a ProgramImage: low addresses → flash; data-space addresses → SRAM.
@@ -3565,6 +3416,9 @@ impl Cpu for Avr {
         for slave in &self.i2c_slaves {
             crate::inspect::visit_i2c_device(&**slave, &mut |d| f(Some("i2c"), d));
         }
+        for slave in &self.i2c1_slaves {
+            crate::inspect::visit_i2c_device(&**slave, &mut |d| f(Some("i2c1"), d));
+        }
     }
 
     fn for_each_attached_sim_input(
@@ -3580,6 +3434,11 @@ impl Cpu for Avr {
         }
         for slave in &mut self.i2c_slaves {
             if slave.for_each_sim_input(&mut |si| f("i2c", si)) {
+                return true;
+            }
+        }
+        for slave in &mut self.i2c1_slaves {
+            if slave.for_each_sim_input(&mut |si| f("i2c1", si)) {
                 return true;
             }
         }
@@ -3699,13 +3558,8 @@ impl Cpu for Avr {
         self.spcr = 0;
         self.spsr = 0;
         self.spdr = 0;
-        self.twbr = 0;
-        self.twsr = 0xF8;
-        self.twar = 0;
-        self.twdr = 0xFF;
-        self.twcr = 0;
-        self.twi_phase = TwiPhase::Idle;
-        self.twi_slave = None;
+        self.twi0 = twi::Twi::default();
+        self.twi1 = twi::Twi::default();
         self.ext_reset();
         self.mx = mega_ext_int::MegaExt::default();
         if self.is_mega() {
@@ -4048,6 +3902,8 @@ mod oc_pins;
 mod timer1;
 #[path = "avr/timer345.rs"]
 mod timer345;
+#[path = "avr/twi.rs"]
+mod twi;
 #[path = "avr/usart.rs"]
 mod usart;
 /// ATmega32U4 USB device controller.

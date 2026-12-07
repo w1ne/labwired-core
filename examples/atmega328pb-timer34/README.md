@@ -22,8 +22,10 @@ examples/atmega328pb-timer34/ci/build.sh
 cargo test -p labwired-core --test avr avr_atmega328pb_usart1::atmega328pb_firmware_takes_timer3_and_timer4_vectors
 ```
 
-Not modelled: the OC3A/OC3B/OC4A/OC4B pads (PD0/PD2/PD1/PD2) and the PD2
-output compare modulator, the T3/T4 external clock inputs, the noise
+The OC3A/OC3B/OC4A/OC4B pads (PD0/PD2/PD1/PD2) and the PD2 output compare
+modulator are modelled in `crates/core/src/cpu/avr/oc_pins.rs`.
+
+Not modelled: the T3/T4 external clock inputs, the noise
 canceler, `FOCnx` and double-buffered `OCRnx`. Input capture on ICP3 (PE2)
 and ICP4 (PE0) is covered by unit tests in `crates/core/src/cpu/avr/timer345.rs`.
 This is a simulator result, not a physical-board or silicon capture.
