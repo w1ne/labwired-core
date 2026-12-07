@@ -612,7 +612,8 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
     // canonical register-pointer device, lets firmware drive a full
     // write-pointer / repeated-start / read transaction and read back genuine
     // device data (CHIP_ID 0x58). Source 49 = ETS_I2C_EXT0_INTR_SOURCE.
-    let i2c0 = crate::peripherals::esp32::i2c::Esp32I2c::new();
+    let mut i2c0 = crate::peripherals::esp32::i2c::Esp32I2c::new();
+    i2c0.arm_next_slave_as_board_default();
     bus.add_peripheral("i2c0", 0x3FF5_3000, 0x1000, None, Box::new(i2c0));
     // Register first, then attach through the single bus choke point so the
     // slave is wrapped into the shared bus trace (universal logic analyzer).
@@ -1338,5 +1339,204 @@ mod dac_tests {
         bus.write_u32(IO_MUX_GPIO34, FUN_WPU | (1 << 9)).unwrap();
         let bank1 = bus.read_u32(GPIO_IN1).unwrap();
         assert_eq!(bank1 & (1 << (34 - 32)), 0);
+    }
+
+    fn esp32_i2c0_read_reg(bus: &mut crate::bus::SystemBus, addr7: u8, reg: u8) -> Result<u8, u32> {
+        const I2C0_BASE: u64 = 0x3FF5_3000;
+        const REG_CTR: u64 = I2C0_BASE + 0x04;
+        const REG_SR: u64 = I2C0_BASE + 0x08;
+        const REG_FIFO_CONF: u64 = I2C0_BASE + 0x18;
+        const REG_DATA: u64 = I2C0_BASE + 0x1C;
+        const REG_INT_RAW: u64 = I2C0_BASE + 0x20;
+        const REG_INT_CLR: u64 = I2C0_BASE + 0x24;
+        const REG_CMD0: u64 = I2C0_BASE + 0x58;
+        const CMD_RSTART: u32 = 0;
+        const CMD_WRITE: u32 = 1;
+        const CMD_READ: u32 = 2;
+        const CMD_STOP: u32 = 3;
+        const ACK_CHECK_EN: u32 = 1 << 8;
+        const ACK_VALUE_NACK: u32 = 1 << 10;
+        const INT_ACK_ERR: u32 = 1 << 10;
+        const CTR_TRANS_START: u32 = 1 << 5;
+        let cmd = |op: u32, len: u32, flags: u32| (op << 11) | (len & 0xFF) | flags;
+
+        bus.write_u32(REG_INT_CLR, 0xFFFF).unwrap();
+        bus.write_u32(REG_FIFO_CONF, (1 << 12) | (1 << 13)).unwrap();
+        bus.write_u32(REG_DATA, (addr7 as u32) << 1).unwrap();
+        bus.write_u32(REG_DATA, reg as u32).unwrap();
+        bus.write_u32(REG_DATA, ((addr7 as u32) << 1) | 1).unwrap();
+        bus.write_u32(REG_CMD0, cmd(CMD_RSTART, 0, 0)).unwrap();
+        bus.write_u32(REG_CMD0 + 4, cmd(CMD_WRITE, 2, ACK_CHECK_EN))
+            .unwrap();
+        bus.write_u32(REG_CMD0 + 8, cmd(CMD_RSTART, 0, 0)).unwrap();
+        bus.write_u32(REG_CMD0 + 12, cmd(CMD_WRITE, 1, ACK_CHECK_EN))
+            .unwrap();
+        bus.write_u32(REG_CMD0 + 16, cmd(CMD_READ, 1, ACK_VALUE_NACK))
+            .unwrap();
+        bus.write_u32(REG_CMD0 + 20, cmd(CMD_STOP, 0, 0)).unwrap();
+        bus.write_u32(REG_CTR, (1 << 4) | CTR_TRANS_START).unwrap();
+
+        let int_raw = bus.read_u32(REG_INT_RAW).unwrap();
+        let rx_cnt = (bus.read_u32(REG_SR).unwrap() >> 8) & 0x3F;
+        if (int_raw & INT_ACK_ERR) != 0 || rx_cnt == 0 {
+            return Err(int_raw);
+        }
+        Ok((bus.read_u32(REG_DATA).unwrap() & 0xFF) as u8)
+    }
+
+    /// Regression for P2 (`ESP32 + BME280 + OLED`): `configure_xtensa_esp32`
+    /// seeds an undeclared BMP280 at 0x76, which previously shadowed a
+    /// manifest-declared BME280 at 0x76 and answered 0x58 instead of 0x60.
+    #[test]
+    fn esp32_manifest_bme280_reads_chip_id_0x60_and_nacks_wrong_address() {
+        let manifest: SystemManifest = serde_yaml::from_str(
+            r#"
+name: esp32-bme280-oled
+chip: esp32
+external_devices:
+  - id: bme
+    type: bme280
+    connection: i2c0
+    config:
+      i2c_address: 0x76
+  - id: oled
+    type: oled-ssd1306
+    connection: i2c0
+    config:
+      i2c_address: 0x3c
+"#,
+        )
+        .expect("parse manifest");
+
+        let mut bus = crate::bus::SystemBus::new();
+        let cpu = configure_xtensa_esp32(&mut bus);
+        attach_esp32_external_devices(&mut bus, &manifest).expect("attach manifest devices");
+
+        assert_eq!(
+            esp32_i2c0_read_reg(&mut bus, 0x76, 0xD0),
+            Ok(0x60),
+            "BME280 at 0x76 must answer CHIP_ID 0x60, not default BMP280 0x58"
+        );
+        // Negative control: wrong I2C address 0x77 must raise INT_NACK (bit 10).
+        const INT_NACK: u32 = 1 << 10;
+        let err_int_raw = esp32_i2c0_read_reg(&mut bus, 0x77, 0xD0)
+            .expect_err("probing wrong address 0x77 must fail");
+        assert_ne!(
+            err_int_raw & INT_NACK,
+            0,
+            "probing wrong address 0x77 must assert INT_NACK (got 0x{err_int_raw:x})"
+        );
+
+        // Stimulus targeting the BME280 must succeed unambiguously.
+        bus.set_input(Some("bme"), "humidity", 65.0)
+            .expect("BME280 humidity channel must be reachable");
+
+        let machine = crate::Machine::new(cpu, bus);
+        let inspect = machine.inspect(None, &crate::inspect::InspectOpts::default());
+        let at_76: Vec<_> = inspect
+            .devices
+            .iter()
+            .filter(|d| d.attachment.address == Some(0x76))
+            .collect();
+        assert_eq!(at_76.len(), 1, "default BMP280 must be evicted at 0x76");
+        assert_eq!(at_76[0].id, "bme");
+        assert_eq!(at_76[0].device_type.as_deref(), Some("bme280"));
+        assert!(at_76[0].declared);
+    }
+
+    #[test]
+    fn esp32_bmp280_preserves_chip_id_0x58() {
+        // Bare board default still answers 0x58 (tier-1 fixture contract).
+        let mut bare_bus = crate::bus::SystemBus::new();
+        let _cpu = configure_xtensa_esp32(&mut bare_bus);
+        assert_eq!(esp32_i2c0_read_reg(&mut bare_bus, 0x76, 0xD0), Ok(0x58));
+
+        // Explicit manifest BMP280 also answers 0x58.
+        let manifest: SystemManifest = serde_yaml::from_str(
+            r#"
+name: esp32-bmp280
+chip: esp32
+external_devices:
+  - id: bmp
+    type: bmp280
+    connection: i2c0
+    config:
+      i2c_address: 0x76
+"#,
+        )
+        .expect("parse manifest");
+        let mut bus = crate::bus::SystemBus::new();
+        let _cpu = configure_xtensa_esp32(&mut bus);
+        attach_esp32_external_devices(&mut bus, &manifest).expect("attach bmp280");
+        assert_eq!(esp32_i2c0_read_reg(&mut bus, 0x76, 0xD0), Ok(0x58));
+    }
+
+    #[test]
+    fn esp32_mux_child_at_0x76_evicts_default_bmp280() {
+        let manifest: SystemManifest = serde_yaml::from_str(
+            r#"
+name: esp32-mux-bme280
+chip: esp32
+external_devices:
+  - id: mux
+    type: tca9548a
+    connection: i2c0
+    config:
+      i2c_address: 0x70
+  - id: bme
+    type: bme280
+    connection: mux
+    channel: 0
+    config:
+      i2c_address: 0x76
+"#,
+        )
+        .expect("parse manifest");
+        let mut bus = crate::bus::SystemBus::new();
+        let _cpu = configure_xtensa_esp32(&mut bus);
+        attach_esp32_external_devices(&mut bus, &manifest).expect("attach mux + bme280");
+        // With all mux channels disabled, 0x76 must NACK rather than falling back to default BMP280.
+        let err_int_raw = esp32_i2c0_read_reg(&mut bus, 0x76, 0xD0)
+            .expect_err("disabled mux channel must not fall back to default BMP280");
+        assert_ne!(err_int_raw & (1 << 10), 0, "expected INT_NACK on 0x76");
+
+        // Unpowered nested mux: outer@0x70 (unpowered) -> inner@0x71 -> bme@0x76
+        // must also evict the board-default BMP280 regardless of supply state or depth.
+        let nested: SystemManifest = serde_yaml::from_str(
+            r#"
+name: esp32-nested-unpowered-mux-bme280
+chip: esp32
+external_devices:
+  - id: outer
+    type: tca9548a
+    connection: i2c0
+    config:
+      i2c_address: 0x70
+      powered: false
+  - id: inner
+    type: tca9548a
+    connection: outer
+    channel: 0
+    config:
+      i2c_address: 0x71
+  - id: bme
+    type: bme280
+    connection: inner
+    channel: 1
+    config:
+      i2c_address: 0x76
+"#,
+        )
+        .expect("parse nested manifest");
+        let mut nested_bus = crate::bus::SystemBus::new();
+        let _cpu = configure_xtensa_esp32(&mut nested_bus);
+        attach_esp32_external_devices(&mut nested_bus, &nested).expect("attach nested mux");
+        let err_nested = esp32_i2c0_read_reg(&mut nested_bus, 0x76, 0xD0)
+            .expect_err("unpowered nested mux must not fall back to default BMP280");
+        assert_ne!(
+            err_nested & (1 << 10),
+            0,
+            "expected INT_NACK on nested 0x76"
+        );
     }
 }
