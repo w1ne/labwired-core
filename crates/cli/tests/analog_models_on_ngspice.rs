@@ -34,15 +34,10 @@ const STEPPED_STEPS: u64 = 20;
 const ABS_V: f64 = 1e-3;
 const REL: f64 = 1e-3;
 
-/// Models the translation refuses today, by origin.
-const REFUSED: [&str; 3] = [
-    // A routed input controls an `S` switch.
-    "examples/capacitive-touch-lab/system.yaml#circuit",
-    // `config.trace` lists extra in-core expressions.
-    "examples/cosim-spice-rc/system-analog.yaml#rc_lowpass",
-    // A routed input controls an `S` switch.
-    "examples/stm32f411ceu6-climate-node/system.yaml#circuit",
-];
+/// Models the translation refuses today, by origin. Empty since routed
+/// switch controls, `board.gpio_in` outputs, diode current probes and
+/// `config.trace` translate.
+const REFUSED: [&str; 0] = [];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
