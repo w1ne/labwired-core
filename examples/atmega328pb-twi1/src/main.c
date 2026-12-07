@@ -131,10 +131,12 @@ void __vector_default(void) {
     }
 }
 
-/* TWI1: record the status; main() clears TWIE1 with the next command. */
+/* TWI1: record the status and clear TWIE1. TWINT1 stays set (writing 0 to
+ * it has no effect), so without this the vector would fire again. */
 void __vector_40(void) {
     twi1_irq_status = TWSR(TWI1_BASE) & 0xF8;
     twi1_irq++;
+    TWCR(TWI1_BASE) = TWEN;
 }
 
 static uint8_t run(void) {
