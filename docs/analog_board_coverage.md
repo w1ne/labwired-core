@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **294**
-- Not covered: **152**
+- Covered end to end: **295**
+- Not covered: **151**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -126,7 +126,6 @@ None.
 | `mspsim-msp430f5437` | `mspsim-msp430f5437` | 0 |
 | `murax_vexriscv` | `murax_vexriscv` | 0 |
 | `murax_vexriscv_verilated_uart` | `murax_vexriscv_verilated_uart` | 0 |
-| `nucleo_wba52cg` | `nucleo_wba52cg` | 0 |
 | `nuvoton_npcx9` | `nuvoton_npcx9` | 0 |
 | `nuvoton_npcx9m6fb_evb` | `nuvoton_npcx9m6fb_evb` | 0 |
 | `nxp-frdm-imx8mplus` | `nxp-frdm-imx8mplus` | 0 |
@@ -356,6 +355,7 @@ None.
 | `nrf52840dk_nrf52840` | `nrf52840dk_nrf52840` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo_f767zi` | `nucleo_f767zi` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `nucleo_h753zi` | `nucleo_h753zi` | `crates/core/tests/analog/cosim_stm32h7_u5_boards_analog.rs` |
+| `nucleo_wba52cg` | `nucleo_wba52cg` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `nxp-k6xf` | `nxp-k6xf` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
 | `renesas-ck_ra6m5` | `renesas-ck_ra6m5` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `renesas-ek_ra2e1` | `renesas-ek_ra2e1` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
