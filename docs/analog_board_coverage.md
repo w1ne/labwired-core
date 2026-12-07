@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **289**
-- Not covered: **157**
+- Covered end to end: **290**
+- Not covered: **156**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -77,7 +77,6 @@ None.
 | `cortex_a53_console` | `cortex_a53_console` | 0 |
 | `cortex_a53_virtio` | `cortex_a53_virtio` | 0 |
 | `crosslink-nx-evn` | `crosslink-nx-evn` | 0 |
-| `efm32tg840` | `efm32tg840` | 0 |
 | `efr32mg13` | `efr32mg13` | 0 |
 | `egis_et171` | `egis_et171` | 0 |
 | `eos-s3-qomu` | `eos-s3-qomu` | 0 |
@@ -341,6 +340,7 @@ None.
 | `efm32lg995` | `efm32lg995` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efm32pg1` | `efm32pg1` | `crates/core/tests/analog/cosim_efm32s1_boards_analog.rs` |
 | `efm32pg12` | `efm32pg12` | `crates/core/tests/analog/cosim_efm32s1_boards_analog.rs` |
+| `efm32tg840` | `efm32tg840` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efm32wg995` | `efm32wg995` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efm32zg222` | `efm32zg222` | `crates/core/tests/analog/cosim_efm32s0_boards_analog.rs` |
 | `efr32mg1` | `efr32mg1` | `crates/core/tests/analog/cosim_efm32s1_boards_analog.rs` |
