@@ -1096,11 +1096,18 @@ pub fn build_native_adapter_from_spec(
 /// Why a machine runtime snapshot must not be taken or applied with these
 /// models: an ngspice solver's state lives outside the machine, so a snapshot
 /// would restore the firmware against a circuit at another time. `None` when
-/// no model is `adapter: ngspice`.
+/// no model is `adapter: ngspice` or `adapter: analog` with
+/// `config.solver: ngspice`.
 pub fn runtime_snapshot_refusal(configs: &[CosimModelConfig]) -> Option<&'static str> {
     configs
         .iter()
-        .any(|config| config.adapter == labwired_config::CosimAdapter::Ngspice)
+        .any(|config| match config.adapter {
+            labwired_config::CosimAdapter::Ngspice => true,
+            labwired_config::CosimAdapter::Analog => {
+                super::analog_ngspice::selects_ngspice(config).unwrap_or(false)
+            }
+            _ => false,
+        })
         .then_some("runtime snapshots cannot capture or restore externally hosted ngspice state")
 }
 

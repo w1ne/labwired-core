@@ -1,0 +1,18 @@
+# M5Stack AtomS3U (SKU K125, ESP32-S3FN8, 8 MB flash).
+# Narrow profile: the onboard WS2812 RGB LED on G35 (M5Stack docs pin map
+# "IR & WS2812 & BUTTON: G12 G35 G41"), driven by RMT channel 0 through the
+# GPIO matrix and decoded by the generic `neopixel` device. The profile does
+# not claim the G41 button, the G12 IR LED, the SPM1423 PDM microphone
+# (G38/G39), the Grove port, USB-OTG/USB-Serial-JTAG or RF.
+name: "m5stack-atoms3u"
+chip: "../chips/esp32s3.yaml"
+debug_uart: "uart0"
+external_devices:
+  - id: "rgb_led"
+    type: "neopixel"
+    connection: "gpio"
+    config:
+      data_pin: "GPIO35"
+      num_pixels: 1
+      cpu_hz: 240000000
+board_io: []

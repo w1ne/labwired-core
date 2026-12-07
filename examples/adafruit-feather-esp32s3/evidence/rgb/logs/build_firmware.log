@@ -5,13 +5,13 @@ CONFIGURATION: https://docs.platformio.org/page/boards/espressif32/adafruit_feat
 PLATFORM: Espressif 32 (8.0.0) > Adafruit Feather ESP32-S3 2MB PSRAM
 HARDWARE: ESP32S3 240MHz, 320KB RAM, 4MB Flash
 DEBUG: Current (cmsis-dap) External (cmsis-dap, esp-bridge, esp-builtin, esp-prog, iot-bus-jtag, jlink, minimodule, olimex-arm-usb-ocd, olimex-arm-usb-ocd-h, olimex-arm-usb-tiny-h, olimex-jtag-tiny, tumpa)
-PACKAGES:
- - framework-arduinoespressif32 @ 4.30312.261024 (3.3.12)
- - framework-arduinoespressif32-esp32s3-libs @ 3.3.12
- - tool-esptool @ 2.50400.0 (5.4.0)
- - tool-riscv32-esp-elf-gdb @ 12.1.0+20221002
- - tool-xtensa-esp-elf-gdb @ 12.1.0+20221002
- - toolchain-riscv32-esp @ 14.2.0+20260121
+PACKAGES: 
+ - framework-arduinoespressif32 @ 4.30312.261024 (3.3.12) 
+ - framework-arduinoespressif32-esp32s3-libs @ 3.3.12 
+ - tool-esptool @ 2.50400.0 (5.4.0) 
+ - tool-riscv32-esp-elf-gdb @ 12.1.0+20221002 
+ - tool-xtensa-esp-elf-gdb @ 12.1.0+20221002 
+ - toolchain-riscv32-esp @ 14.2.0+20260121 
  - toolchain-xtensa-esp-elf @ 14.2.0+20260121
 LDF: Library Dependency Finder -> https://bit.ly/configure-pio-ldf
 LDF Modes: Finder ~ chain, Compatibility ~ soft
@@ -19,11 +19,19 @@ Found 44 compatible libraries
 Scanning dependencies...
 No dependencies
 Building in release mode
+Compiling .pio/build/feather_s3_rgb/src/main.cpp.o
+Generating partitions .pio/build/feather_s3_rgb/partitions.bin
+Linking .pio/build/feather_s3_rgb/firmware.elf
 Retrieving maximum program size .pio/build/feather_s3_rgb/firmware.elf
 Checking size .pio/build/feather_s3_rgb/firmware.elf
 Advanced Memory Usage is available via "PlatformIO Home > Project Inspect"
 RAM:   [==        ]  16.7% (used 54600 bytes from 327680 bytes)
-Flash: [===       ]  26.6% (used 384216 bytes from 1441792 bytes)
-========================= [SUCCESS] Took 1.11 seconds =========================
-set fast-boot fixture entry to labwired_entry at 0x420027d4
+Flash: [===       ]  26.7% (used 384264 bytes from 1441792 bytes)
+Building .pio/build/feather_s3_rgb/firmware.bin
+esptool v5.4.0
+Creating ESP32-S3 image...
+Merged 3 ELF sections.
+Successfully created ESP32-S3 image.
+======================== [SUCCESS] Took 102.15 seconds ========================
+set fast-boot fixture entry to labwired_entry at 0x42002804
 updated Feather ESP32-S3 firmware digests in /data/worktrees/legacy-migrated/labwired-hw-onboarding/tests/fixtures/tier1/MANIFEST.json

@@ -11,6 +11,7 @@ constexpr uintptr_t kRmtBase = 0x60016000;
 constexpr uintptr_t kRmtCh0Conf0 = kRmtBase + 0x20;
 constexpr uintptr_t kRmtIntRaw = kRmtBase + 0x70;
 constexpr uintptr_t kRmtIntClr = kRmtBase + 0x7C;
+constexpr uintptr_t kRmtSysConf = kRmtBase + 0xC0;
 constexpr uintptr_t kRmtMem = kRmtBase + 0x400;
 constexpr uint32_t kRmtOut0Signal = 81;
 constexpr uint32_t kTxStart = 1u;
@@ -18,11 +19,10 @@ constexpr uint32_t kTxEnd = 1u;
 constexpr uint32_t kPixelPowerMask = 1u << 21;
 
 uint32_t rmtBit(bool one) {
-  // At 240 MHz with DIV_CNT=30, one RMT tick is 125 ns. The high pulse is
-  // 375 ns for 0 and 750 ns for 1; both fall on opposite sides of the
-  // decoder's 500 ns threshold. The low interval is 625 ns.
-  const uint32_t highTicks = one ? 6u : 3u;
-  constexpr uint32_t lowTicks = 5u;
+  // DIV_CNT=8 on an 80 MHz RMT_SCLK gives 100 ns ticks. WS2812: 0 = 400 ns
+  // high / 800 ns low, 1 = 800 ns high / 400 ns low.
+  const uint32_t highTicks = one ? 8u : 4u;
+  const uint32_t lowTicks = one ? 4u : 8u;
   return highTicks | (1u << 15) | (lowTicks << 16);
 }
 
@@ -49,10 +49,14 @@ bool sendRedPixel() {
   }
   memory[24] = 0; // RMT end marker
 
+  // RMT_SCLK = APB 80 MHz / 1: CLK_EN, SCLK_ACTIVE, SCLK_SEL = 1, DIV_NUM = 0.
+  *reinterpret_cast<volatile uint32_t *>(kRmtSysConf) =
+      (1u << 31) | (1u << 26) | (1u << 24);
   *interruptClear = kTxEnd;
-  constexpr uint32_t kChannelConfig = (30u << 8) | (1u << 16);
-  *channelConf = kChannelConfig;
-  *channelConf = kChannelConfig | kTxStart;
+  constexpr uint32_t kConfUpdate = 1u << 24;
+  constexpr uint32_t kChannelConfig = (8u << 8) | (1u << 16); // divider / one block
+  *channelConf = kChannelConfig | kConfUpdate;
+  *channelConf = kChannelConfig | kConfUpdate | kTxStart;
 
   for (uint32_t i = 0; i < 10000000; ++i) {
     if ((*interruptRaw & kTxEnd) != 0) {
