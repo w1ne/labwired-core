@@ -5379,8 +5379,18 @@ sources, and switches. The built-in <code>adapter: analog</code> is a limited de
 subset: it does not import vendor SPICE device libraries or perform AC/DC
 sweeps. For nonlinear or vendor transient models, use <code>adapter: ngspice</code>, which
 has native and browser callback hosts described below. The browser host requires
-the caller to provide the netlist and ngspice-WASM callback. A passing model test
-does not certify the physical board.</p>
+the caller to provide the netlist and ngspice-WASM callback. An <code>adapter: analog</code>
+model with <code>config.solver: ngspice</code> runs on the same hosts: the engine translates
+it to an <code>adapter: ngspice</code> model and deck. In the browser, the page calls the
+wasm export <code>analog_ngspice_decks(system_yaml)</code>, which returns
+<code>{"system_yaml", "netlists"}</code> with the translated entries and decks keyed by
+model path, and feeds them to its ngspice exchange. A browser deck stops after
+1,000,000 output steps (<code>step_ns / substeps</code> each, 0.1 s at the default 1 us
+step and 10 substeps); a longer run fails with the host's "stopped at" error.
+The native deck runs to 1000 s. Without a callback the browser refuses
+<code>solver: ngspice</code>. Runtime snapshots are refused for these models, as for
+<code>adapter: ngspice</code>. A passing model test does not certify the
+physical board.</p>
 <p>The first supported manifest shape is:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">cosim_models</span><span class="p">:</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="s">"plant_model"</span>
@@ -5554,7 +5564,8 @@ adapter loaded such a source:</p>
 <li><code>origin: file</code>: an <code>adapter: ngspice</code> netlist named by <code>model:</code> and read by
   the native host. <code>path</code> is the manifest's declared path.</li>
 <li><code>origin: inline</code>: an <code>adapter: analog</code> <code>netlist_text</code>. The digest names the
-  exact text the solver parsed.</li>
+  exact text the solver parsed. With <code>solver: ngspice</code>, on either host, it names
+  the translated deck that ngspice received.</li>
 <li>A model with no external source reports no pin. The browser ngspice host also
   reports none: the page supplies the netlist text, not the runtime, so the
   runtime does not claim a digest it did not compute.</li>
@@ -6384,9 +6395,14 @@ for <code>board.gpio_in</code>). The runner's <code>(time_ns = 0, dt_ns = 0)</co
 step (Flex primes its outputs with it) is answered natively by starting the
 netlist's own <code>.tran</code> with the initial inputs and reporting its first stored
 point, so the next boundary continues from the reported state. Without <code>uic</code>
-that point is the t = 0 operating point; with <code>uic</code> ngspice stores no t = 0
-point and the first point is its first internal step (10 ns for <code>.tran 1u</code>),
-which must fall before the first boundary or the step fails. A separate DC
+that point is the t = 0 operating point, and the host also takes the first
+internal step (<code>tstep / 100</code>) with the initial inputs: a transient stopped at
+t = 0 solves the operating point again on <code>resume</code>, with the next boundary's
+inputs. With <code>uic</code> ngspice stores no t = 0 point and the first point is its
+first internal step (10 ns for <code>.tran 1u</code>). The transient must stop before
+the first boundary or the step fails. A machine session sends no priming
+step; an <code>adapter: analog</code> model on ngspice sends its own, with no inputs, so
+either host starts from the netlist's DC values as in-core does. A separate DC
 <code>op</code> is not used: under <code>uic</code> it reported 3.3 V for an RC whose transient
 starts at 0 V. The browser's history/sample budgets are
 browser memory guards and are not applied natively.</p>
