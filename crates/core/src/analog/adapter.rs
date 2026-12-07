@@ -634,6 +634,15 @@ impl AnalogCosimAdapter {
                     .to_string(),
             ));
         }
+        if !matches!(
+            config.config.get("solver").map(Value::as_str),
+            None | Some(Some("in_core"))
+        ) {
+            return Err(AnalogError::Config(
+                "config.solver selects another solver; the in-core engine runs only `solver: in_core`"
+                    .to_string(),
+            ));
+        }
         if config.config.contains_key("allow_ignored_model_parameters") {
             return Err(AnalogError::Config(
                 "config.allow_ignored_model_parameters is not supported; use a host-provided ngspice adapter or native external_process with ngspice"

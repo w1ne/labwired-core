@@ -7,10 +7,10 @@
 //! Every example `adapter: analog` model, run on the native ngspice host.
 //!
 //! `analog_decks_vs_ngspice` compares operating points of the decks. This test
-//! runs the models themselves: each one is translated by
-//! `labwired_core::cosim::analog_ngspice` and stepped through the same
-//! `CosimAdapter` boundaries as its in-core adapter, over a transient with a
-//! step on every routed input. Both must report the same outputs at every
+//! runs the models themselves: each one, with `config.solver: ngspice`, is
+//! built by the co-sim registry through `labwired_core::cosim::analog_ngspice`
+//! and stepped through the same `CosimAdapter` boundaries as its in-core
+//! adapter, over a transient with a step on every routed input. Both must report the same outputs at every
 //! boundary. A model the translation refuses must be in [`REFUSED`], so a new
 //! example cannot silently fall off this path, and a model that moves to
 //! ngspice must leave the list.
@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use labwired_config::CosimModelConfig;
-use labwired_core::cosim::analog_ngspice::{build_native_analog_adapter, translate_analog_model};
+use labwired_core::cosim::analog_ngspice::translate_analog_model;
 use labwired_core::cosim::{build_cosim_adapter_with_base, CosimSignalValue, CosimStep};
 
 /// Boundaries at the netlist's own values, then boundaries after the step.
@@ -201,7 +201,11 @@ fn every_example_analog_model_runs_on_native_ngspice() {
 
         let mut in_core = build_cosim_adapter_with_base(model, dir)
             .unwrap_or_else(|e| panic!("{origin}: in-core: {e}"));
-        let mut spiced = match build_native_analog_adapter(model, dir) {
+        // The same model with `solver: ngspice`, built by the registry as a
+        // manifest that selects ngspice is.
+        let mut selected = model.clone();
+        selected.config.insert("solver".into(), "ngspice".into());
+        let mut spiced = match build_cosim_adapter_with_base(&selected, dir) {
             Ok(adapter) => adapter,
             Err(err) => {
                 failures.push(format!("{origin}: ngspice host: {err}"));
