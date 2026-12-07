@@ -12,7 +12,7 @@ arch: arm
 # UART0/UART1/USART1/USART2, the Series-0 GPIO ports and TIMER0..3, all
 # exercised by firmware-ezr32-330-smoke.
 # Not claimed (no model-backed coverage): I2C0/1, LEUART0/1, CMU, EMU, RMU,
-# MSC, DMA, USB, ADC0, DAC0, WDOG, RTC, BURTC, LETIMER0, PCNT0-2, the
+# MSC, DMA, USB, DAC0, WDOG, RTC, BURTC, LETIMER0, PCNT0-2, the
 # USARTRF0 radio interface at 0x4000C000 and the Si4460 radio.
 # UART RX/TX interrupts (Renode: separate ReceiveIRQ/TransmitIRQ lines) are
 # not declared: the efm32 UART profile is polled only.
@@ -93,3 +93,27 @@ peripherals:
   base_address: 0x40010c00
   size: 1KB
   irq: 14
+# ADC0 (Gecko SDK gsdk_4.5 `ezr32lg330f256r60.h`: ADC0_BASE 0x40002000,
+# ADC0_IRQn 7): software-started single conversions against the 1.25 V,
+# 2.5 V or VDD reference (`efm32s0_adc` family `gg`, the default:
+# `ezr32lg_adc.h` has the EFM32GG/LG/WG masks;
+# crates/core/src/peripherals/efm32/adc.rs). Scan, repeat, differential,
+# oversampling and PRS triggers are refused; the CMU clock gate is not
+# modelled.
+- id: adc0
+  type: efm32s0_adc
+  base_address: 0x40002000
+  size: 1KB
+  irq: 7
+# ADC0_CH0..CH7 are PD0..PD7, QFN64 pins 29..36 (EZR32LG330 data sheet
+# Rev. 1.1, Table 5.1 "Device Pinout" and Table 5.2 "Alternate
+# functionality overview").
+analog_pins:
+  PD0: { peripheral: adc0, channel: 0 }
+  PD1: { peripheral: adc0, channel: 1 }
+  PD2: { peripheral: adc0, channel: 2 }
+  PD3: { peripheral: adc0, channel: 3 }
+  PD4: { peripheral: adc0, channel: 4 }
+  PD5: { peripheral: adc0, channel: 5 }
+  PD6: { peripheral: adc0, channel: 6 }
+  PD7: { peripheral: adc0, channel: 7 }
