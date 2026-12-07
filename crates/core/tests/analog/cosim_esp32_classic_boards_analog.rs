@@ -34,8 +34,9 @@ const THERMAL_V: f64 = 1.380_649e-23 * 300.0 / 1.602_176_634e-19;
 
 /// Board profiles that load the classic-ESP32 descriptor. On the LilyGO
 /// T-Display GPIO34 is the battery divider and GPIO35 a user button; the
-/// profile models neither, so the generic decks drive both pads.
-const PROFILES: [&str; 7] = [
+/// profile models neither, so the generic decks drive both pads. The M5Stack
+/// ATOM Lite button on GPIO39 is likewise outside its profile.
+const PROFILES: [&str; 8] = [
     "configs/systems/esp32-devkitm-1.yaml",
     "configs/systems/esp32-devkitm-1-bme280.yaml",
     "configs/systems/esp32-wroom-32.yaml",
@@ -43,6 +44,7 @@ const PROFILES: [&str; 7] = [
     "configs/systems/adafruit-feather-esp32-v2.yaml",
     "configs/systems/adafruit-feather-esp32-v2-bme280.yaml",
     "configs/systems/lilygo-t-display-esp32.yaml",
+    "configs/systems/m5stack-atom-lite-esp32.yaml",
 ];
 
 /// Every ADC1 pad the descriptor publishes, in datasheet channel order.

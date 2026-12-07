@@ -170,5 +170,9 @@
   "lilygo-t-display-esp32.elf": {
     "sha256": "2870ca0231553cd493008a181d0c6e755f54f872bf1528f95ad07763d41c22fa",
     "source_rev": "527b4b9777eed9453a78b2991d261f36370c45df"
+  },
+  "m5stack-atom-lite-esp32.elf": {
+    "sha256": "3301db7a92a3fb5f12b5d5405b3760d383af405c624cad02dd06e95e9971fbf3",
+    "source_rev": "c727c9f58b2c1e58e54f174c9debfd37c2d4eea9"
   }
 }
