@@ -71,3 +71,51 @@ peripherals:
   base_address: 0x40018400
   size: 1KB
   irq: 18
+# Series-1 ADC0 at 0x40002000 (Gecko SDK v4.4.0 efm32pg1b200f256gm48.h
+# ADC0_BASE, ADC0_IRQn 14; efm32pg1b_adc.h ADC_TypeDef, the same layout and
+# POSSEL codes as efr32mg1p_adc.h). Single conversions on the APORT pads
+# below; see `efm32s1_adc` for what is refused.
+- id: adc0
+  type: efm32s1_adc
+  base_address: 0x40002000
+  size: 1KB
+  irq: 14
+  config:
+    family: xg1
+# ADC0 APORT pads bonded on the EFM32PG1 QFN48. EFM32PG1 data sheet Rev. 1.2,
+# Table 6.10 "ADC0 Bus and Pin Mapping" and Table 6.2 "QFN48 with DC-DC
+# GPIO Pinout". `channel` is the efm32s1_adc input: CHn of APORT1/2 is n,
+# CHn of APORT3/4 is 32 + n (PD9 = APORT3XCH1 = 33, PF0 = APORT1XCH16 = 16).
+analog_pins:
+  PA0: { peripheral: adc0, channel: 40 }
+  PA1: { peripheral: adc0, channel: 41 }
+  PA2: { peripheral: adc0, channel: 42 }
+  PA3: { peripheral: adc0, channel: 43 }
+  PA4: { peripheral: adc0, channel: 44 }
+  PA5: { peripheral: adc0, channel: 45 }
+  PB11: { peripheral: adc0, channel: 59 }
+  PB12: { peripheral: adc0, channel: 60 }
+  PB13: { peripheral: adc0, channel: 61 }
+  PB14: { peripheral: adc0, channel: 62 }
+  PB15: { peripheral: adc0, channel: 63 }
+  PC6: { peripheral: adc0, channel: 6 }
+  PC7: { peripheral: adc0, channel: 7 }
+  PC8: { peripheral: adc0, channel: 8 }
+  PC9: { peripheral: adc0, channel: 9 }
+  PC10: { peripheral: adc0, channel: 10 }
+  PC11: { peripheral: adc0, channel: 11 }
+  PD9: { peripheral: adc0, channel: 33 }
+  PD10: { peripheral: adc0, channel: 34 }
+  PD11: { peripheral: adc0, channel: 35 }
+  PD12: { peripheral: adc0, channel: 36 }
+  PD13: { peripheral: adc0, channel: 37 }
+  PD14: { peripheral: adc0, channel: 38 }
+  PD15: { peripheral: adc0, channel: 39 }
+  PF0: { peripheral: adc0, channel: 16 }
+  PF1: { peripheral: adc0, channel: 17 }
+  PF2: { peripheral: adc0, channel: 18 }
+  PF3: { peripheral: adc0, channel: 19 }
+  PF4: { peripheral: adc0, channel: 20 }
+  PF5: { peripheral: adc0, channel: 21 }
+  PF6: { peripheral: adc0, channel: 22 }
+  PF7: { peripheral: adc0, channel: 23 }
