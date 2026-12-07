@@ -141,6 +141,17 @@ def test_bridge_priming_step_is_the_start_of_the_transient(tmp_path):
     for line in lines:
         assert math.isclose(line["outputs"]["v_out"], 3.3, rel_tol=1e-6), line
 
+    # Without `uic`, an input that changes after priming must not move the
+    # operating point: primed low, then driven high, the RC charges from 0 V.
+    # A transient stopped at t = 0 solves it again on `resume` (3.3 V here).
+    low_then_high = [{"time_ns": 0, "dt_ns": 0, "inputs": {"gpio": False}}] + frames[1:]
+    rc, lines = _serve(_bridge_spec(tmp_path, netlist_text=no_uic), low_then_high)
+    assert rc == 0 and len(lines) == 3, lines
+    assert abs(lines[0]["outputs"]["v_out"]) < 1e-9, lines[0]
+    for k, line in ((1, lines[1]), (2, lines[2])):
+        expected = 3.3 * (1 - math.exp(-k * 100e-6 / TAU_S))
+        assert math.isclose(line["outputs"]["v_out"], expected, abs_tol=3.3 * 2e-3), (k, line)
+
 
 def test_bridge_priming_refuses_a_first_point_past_the_first_boundary(tmp_path):
     # Negative control: a 5 ns boundary period is shorter than ngspice's first
@@ -148,7 +159,7 @@ def test_bridge_priming_refuses_a_first_point_past_the_first_boundary(tmp_path):
     # would belong to a later time than the first boundary.
     rc, lines = _serve(_bridge_spec(tmp_path, step_ns=5),
                        [{"time_ns": 0, "dt_ns": 0, "inputs": {"gpio": True}}])
-    assert rc == 1 and "first transient point" in lines[0]["error"], lines
+    assert rc == 1 and "priming transient ran to" in lines[0]["error"], lines
 
 
 def test_bridge_errors_are_one_frame_then_exit(tmp_path):

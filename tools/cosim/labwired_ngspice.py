@@ -441,12 +441,24 @@ class BridgeCircuit:
             self._cmd("stop after 1")
             self._cmd("run")
             self._started = True
+            if self._vector_last("time") == 0.0:
+                # Without `uic` that point is the operating point, and a
+                # transient stopped there solves it again on the next
+                # `resume`, with the first boundary's inputs (measured on
+                # ngspice-42: an RC driven high at the first 100 us boundary
+                # read 3.3 V, not 0.31 V). Take the first internal step with
+                # the initial inputs, as the browser exchange's priming stop
+                # does. `stop after` counts from the start of the run.
+                self._cmd("delete all")
+                self._cmd("stop after 2")
+                self._cmd("resume")
             first_t = self._vector_first("time")
+            last_t = self._vector_last("time")
             step_s = self._step_ns / 1e9
-            if first_t is None or not 0.0 <= first_t < step_s:
+            if first_t is None or last_t is None or not 0.0 <= first_t <= last_t < step_s:
                 raise NgSpiceError(
-                    f"ngspice model '{self.model_id}' first transient point is at {first_t} s; "
-                    f"it must fall before the first boundary at {step_s} s"
+                    f"ngspice model '{self.model_id}' priming transient ran to {last_t} s; "
+                    f"it must stop before the first boundary at {step_s} s"
                 )
             read = self._vector_first
         else:
