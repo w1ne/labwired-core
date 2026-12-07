@@ -15,9 +15,14 @@
 //! way the Adafruit core's `analogRead()` does and prove the pad mux is not
 //! assumed. The pad map is asserted against the ATDF table the converter
 //! itself uses (`ADC_INSTANCES`), not a second hand-typed copy.
+//!
+//! The 48-pin onboarding ATSAMD51G19A profile runs the same NTC and diode
+//! decks through its ADC0 map. It does not bond PB4, so the deck's ADC1
+//! divider is refused there, and the diode is rerouted to PB3 (AIN15) to
+//! prove the PORTB group and the top of the AIN range.
 
 use crate::common::root;
-use labwired_config::{ChipDescriptor, SystemManifest};
+use labwired_config::{ChipDescriptor, CosimModelConfig, SystemManifest};
 use labwired_core::bus::SystemBus;
 use labwired_core::cosim::{CosimSession, CosimSignalValue, RoutingError};
 use labwired_core::cpu::CortexM;
@@ -190,16 +195,22 @@ fn read_pad(machine: &mut Machine<CortexM>, port: u8, pin: u8, index: usize, ain
     samd51_adc_read(machine, index, ain)
 }
 
-/// Load a SAMD51 profile, overlay the shared deck's `cosim_models`, and
-/// build the machine and co-simulation.
-fn bench(system: &str) -> (Machine<CortexM>, CosimSession) {
+/// Load a SAMD51 profile, overlay the shared deck's `cosim_models` (after
+/// `edit_deck`), and build the machine and co-simulation. `pads` is the
+/// number of ADC pads the package bonds.
+fn bench_deck(
+    system: &str,
+    pads: usize,
+    edit_deck: impl FnOnce(&mut Vec<CosimModelConfig>),
+) -> (Machine<CortexM>, CosimSession) {
     let system_path = root(system);
     let mut profile = SystemManifest::from_file(&system_path).expect("load SAMD51 profile");
     let deck = SystemManifest::from_file(root("examples/metro-m4/analog-ntc-diode-system.yaml"))
         .expect("load the generic analog deck");
     profile.cosim_models = deck.cosim_models;
+    edit_deck(&mut profile.cosim_models);
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
-    let chip = ChipDescriptor::from_file(&chip_path).expect("load the ATSAMD51J19A descriptor");
+    let chip = ChipDescriptor::from_file(&chip_path).expect("load the SAMD51 descriptor");
 
     // Every map entry must be an (ADC, AIN, pad) row of the ATDF table the
     // converter checks the pad mux against, so a typo cannot send a solved
@@ -218,13 +229,19 @@ fn bench(system: &str) -> (Machine<CortexM>, CosimSession) {
         let expected = format!("P{}{}", if row.1 == 0 { 'A' } else { 'B' }, row.2);
         assert_eq!(&expected, label, "{} AIN{}", pin.peripheral, pin.channel);
     }
-    // Every ADC0 pad is mapped, plus the four ADC1-only pads.
-    assert_eq!(chip.analog_pins.len(), 16 + 4);
+    assert_eq!(chip.analog_pins.len(), pads, "{system}: bonded ADC pads");
 
     let machine = board_machine(&chip, &profile);
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
         .expect("build analog co-simulation")
         .expect("fixture carries the analog devices");
+    (machine, session)
+}
+
+/// The 64-pin J19A bench: every ADC0 pad is mapped, plus the four ADC1-only
+/// pads, and the whole deck resolves.
+fn bench(system: &str) -> (Machine<CortexM>, CosimSession) {
+    let (machine, session) = bench_deck(system, 16 + 4, |_| {});
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
@@ -344,5 +361,100 @@ fn samd51_conversion_requires_the_pad_to_be_muxed_to_the_adc() {
         read_pad(&mut machine, 0, 2, 0, 0),
         expected_code(routed),
         "muxing PA2 to function B exposes the routed level"
+    );
+}
+
+const G19A: &str = "configs/systems/onboarding/atsamd51g19a.yaml";
+/// ADC0 pads bonded on the 48-pin package (pio/samd51g19a.h).
+const G19A_ADC_PADS: usize = 14;
+
+/// The onboarding SAMD51G19A: NTC on PA2 (AIN0) and the diode rerouted to
+/// PB3 (AIN15) convert on ADC0; the deck's original PB8 pad stays at 0.
+#[test]
+fn atsamd51g19a_ntc_and_diode_reach_adc0_end_to_end() {
+    let (mut machine, mut session) = bench_deck(G19A, G19A_ADC_PADS, |models| {
+        models.retain(|model| model.id != "pb4_divider");
+        let diode = models
+            .iter_mut()
+            .find(|model| model.id == "diode_load_line")
+            .expect("deck carries the diode load line");
+        diode
+            .outputs
+            .insert("v_diode".into(), "board.analog.pb3_volts".into());
+    });
+    assert_eq!(
+        session.binding_errors(),
+        &[] as &[RoutingError],
+        "PA2 and PB3 must resolve to ADC0 AIN0 and AIN15"
+    );
+    let expected_diode_v = diode_load_line_voltage();
+    let mut samples = Vec::new();
+    let mut cycles = 0;
+
+    for temperature_c in [-20.0_f64, 25.0, 85.0] {
+        session
+            .set_signal_number("ui.ntc.temperature_c", temperature_c)
+            .expect("set generic NTC temperature");
+        cycles += session.cycles_until_boundary(cycles);
+        let (steps, errors) = session
+            .advance_to(cycles, &mut machine.bus)
+            .expect("solve and route both analog netlists");
+        assert_eq!(steps.len(), 2, "both netlists cross the 1 us boundary");
+        assert!(errors.is_empty(), "unexpected route errors: {errors:?}");
+
+        let ntc_v = signal_voltage(&session, "board.analog.pa2_volts");
+        let expected_ntc_v = 3.3 * 10_000.0 / (ntc_resistance_ohms(temperature_c) + 10_000.0);
+        assert!(
+            (ntc_v - expected_ntc_v).abs() < 1e-9,
+            "at {temperature_c} C the Beta divider should be {expected_ntc_v} V, got {ntc_v} V"
+        );
+        let diode_v = signal_voltage(&session, "board.analog.pb3_volts");
+        assert!(
+            (diode_v - expected_diode_v).abs() < 2e-5,
+            "the Shockley load line should be {expected_diode_v} V, got {diode_v} V"
+        );
+
+        let ntc_code = read_pad(&mut machine, 0, 2, 0, 0);
+        assert_eq!(
+            ntc_code,
+            expected_code(ntc_v),
+            "ADC0 AIN0 (PA2) RESULT reports the solved NTC voltage"
+        );
+        assert_eq!(
+            read_pad(&mut machine, 1, 3, 0, 15),
+            expected_code(diode_v),
+            "ADC0 AIN15 (PB3) RESULT reports the solved diode voltage"
+        );
+        assert_eq!(
+            read_pad(&mut machine, 1, 8, 0, 2),
+            0,
+            "ADC0 AIN2 (PB8) is no longer routed and keeps the 0 mV default"
+        );
+        samples.push((ntc_v, ntc_code));
+    }
+
+    assert!(
+        samples[2].1 > samples[1].1 && samples[1].1 > samples[0].1,
+        "ADC codes track the solved temperature-dependent voltage: {samples:?}"
+    );
+    assert_eq!(
+        samples[1].1,
+        expected_code(1.65),
+        "the 25 C NTC divider is exactly half scale on 3.3 V VDDANA"
+    );
+}
+
+/// PB4 is an ADC1 pad on the J19A but is not bonded on the 48-pin package:
+/// the unchanged deck's divider must be refused, not routed.
+#[test]
+fn atsamd51g19a_refuses_the_unbonded_pb4_pad() {
+    let (_machine, session) = bench_deck(G19A, G19A_ADC_PADS, |_| {});
+    assert_eq!(
+        session.binding_errors(),
+        &[RoutingError::NoAdcChannel {
+            path: "board.analog.pb4_volts".into(),
+            pad: "pb4".into(),
+        }],
+        "the G19A has no PB4 ADC input: the router must say so"
     );
 }
