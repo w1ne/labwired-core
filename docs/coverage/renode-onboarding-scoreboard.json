@@ -11,7 +11,7 @@
     "pass_observable_assertions": 231,
     "pass_stop_reason_only": 0,
     "pass_depth_unknown": 0,
-    "pass_claimed_peripherals_total": 1821,
+    "pass_claimed_peripherals_total": 1822,
     "pass_claimed_peripherals_median": 5,
     "median_elapsed_ms": 1955,
     "median_elapsed_seconds": 1.955,
@@ -9587,30 +9587,31 @@
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-11-30T05:02:18Z",
-      "finished_at_utc": "2026-11-30T05:09:47Z",
-      "elapsed_seconds": 449,
-      "elapsed_ms": 448960,
+      "started_at_utc": "2026-12-07T13:58:00Z",
+      "finished_at_utc": "2026-12-07T14:01:40Z",
+      "elapsed_seconds": 220,
+      "elapsed_ms": 219410,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 445.82,
-        "build_firmware": 1.886,
-        "run_smoke": 1.167
+        "build_cli": 214.816,
+        "build_firmware": 1.804,
+        "run_smoke": 2.743
       },
       "stages_ms": {
-        "build_cli": 445820,
-        "build_firmware": 1886,
-        "run_smoke": 1167
+        "build_cli": 214816,
+        "build_firmware": 1804,
+        "run_smoke": 2743
       },
       "_artifact_path": "stm32f103",
       "zero_answering_windows": [],
       "claimed_peripherals": 9,
       "smoke_assertion_kinds": [
         "uart_contains",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
       "smoke_depth": "observable"
@@ -10408,7 +10409,7 @@
       },
       "_artifact_path": "stm32l151",
       "zero_answering_windows": [],
-      "claimed_peripherals": 27,
+      "claimed_peripherals": 28,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",

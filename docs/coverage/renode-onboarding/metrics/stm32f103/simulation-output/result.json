@@ -576,6 +576,12 @@
     },
     {
       "assertion": {
+        "fidelity_clean": true
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
         "expected_stop_reason": "max_steps"
       },
       "passed": true
@@ -618,7 +624,7 @@
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "0b8d45706601b450cb38521526b70be56ff21744d5f2434aa4d79d09fec7f839",
+  "firmware_hash": "58eecae28cb87352b98ebdb230711740d596bd92555a2b339c6ff776bd6ae5a1",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-f103-i2c-demo",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f103.yaml",
@@ -901,13 +907,6 @@
     ]
   },
   "fidelity": [
-    {
-      "kind": "undecoded_instruction",
-      "opcode": "0xde00",
-      "first_pc": "0x800025c",
-      "count": 2,
-      "detail": "undecoded T16"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",
