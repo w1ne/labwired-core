@@ -388,7 +388,10 @@ impl Cc2538RfCore {
                 let (body, tail) = f.mpdu.split_at(n.saturating_sub(2));
                 let crc_ok = tail.len() == 2
                     && ieee802154_air::fcs(body) == u16::from_le_bytes([tail[0], tail[1]]);
-                fifo.push_back((SIGNAL_DBM + RSSI_OFFSET_DB) as i8 as u8);
+                let power_dbm = air
+                    .link_rx_power_dbm(f.source, node)
+                    .map_or(SIGNAL_DBM, i32::from);
+                fifo.push_back((power_dbm + RSSI_OFFSET_DB) as i8 as u8);
                 fifo.push_back(if crc_ok { 0x80 } else { 0 } | RX_CORRELATION);
             } else {
                 fifo.extend(&f.mpdu[n.saturating_sub(2)..]);
@@ -449,7 +452,12 @@ impl Cc2538RfCore {
     fn rssi_raw(&self, now: u64) -> u32 {
         if self.rssi_valid(now) {
             let dbm = if self.air_signal(now).is_some() {
-                SIGNAL_DBM
+                self.air
+                    .as_ref()
+                    .and_then(|(air, node)| {
+                        air.on_air_rssi_dbm(*node, self.channel(), self.ns(now))
+                    })
+                    .map_or(SIGNAL_DBM, i32::from)
             } else {
                 NOISE_FLOOR_DBM
             };
@@ -960,6 +968,123 @@ mod tests {
         a.write_u32(RFST, u32::from(ISFLUSHRX)).unwrap();
         assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0);
         assert_ne!(a.read_u32(RFIRQF1).unwrap() & RFIRQF1_TXDONE, 0);
+    }
+
+    /// Illustrative fixture values, not measured CowManager or CC2538 board RF.
+    fn set_fixture_phy(air: &Ieee802154AirBus, ids: std::ops::Range<usize>) {
+        use crate::peripherals::ieee802154_air::RadioPhy;
+        for id in ids {
+            air.set_radio_phy(
+                id,
+                RadioPhy {
+                    tx_power_dbm: 0,
+                    sensitivity_dbm: -97,
+                    cca_threshold_dbm: -85,
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn measured_link_budget_reaches_radio_rssi_register_and_fifo() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        set_fixture_phy(&air, 0..2);
+        air.set_path_loss(0, 1, 65).unwrap();
+        air.set_path_loss(1, 0, 65).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        let first_bit = 1_000 + TURNAROUND_US;
+        let body = 21 + 4;
+        // The extra byte is the PHR: SHR_BYTES counts only the preamble/SFD.
+        let end = first_bit + (SHR_BYTES + 1 + body + FCS_BYTES) * BYTE_US;
+        clock.publish((first_bit + 5 * BYTE_US) * US);
+        assert_eq!(
+            b.read_u32(RSSI).unwrap() as u8 as i8,
+            (-65 + RSSI_OFFSET_DB) as i8
+        );
+        clock.publish(end * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + body as u32 + 2);
+        let fifo: Vec<u8> = (0..(1 + body + 2))
+            .map(|_| b.read_u32(RFDATA).unwrap() as u8)
+            .collect();
+        assert_eq!(fifo[1 + body as usize] as i8, (-65 + RSSI_OFFSET_DB) as i8);
+        assert_ne!(fifo[2 + body as usize] & 0x80, 0, "CRC_OK from actual MPDU");
+        // In the same hardware configuration, too much loss means no RX.
+        air.set_path_loss(0, 1, 120).unwrap();
+        clock.publish((end + 5_000) * US);
+        send(&mut a, 2, 1, 8, b"link");
+        clock.publish((end + 10_000) * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+    }
+
+    #[test]
+    fn link_budget_without_radio_parameters_hears_nothing() {
+        // Negative control: enabling the link budget never invents a link.
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        let first_bit = 1_000 + TURNAROUND_US;
+        clock.publish((first_bit + 5 * BYTE_US) * US);
+        assert_eq!(
+            b.read_u32(RSSI).unwrap() as u8 as i8,
+            (NOISE_FLOOR_DBM + RSSI_OFFSET_DB) as i8,
+            "no modelled energy at an unconfigured radio"
+        );
+        clock.publish(10_000 * US);
+        tick(&mut b);
+        tick(&mut a);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+        assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0, "no ACK");
+        assert_eq!(air.link_drops(), 1, "b dropped a's frame once");
+    }
+
+    #[test]
+    fn collided_transmitters_do_not_raise_receiver_fifo_or_ack() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        set_fixture_phy(&air, 0..3);
+        for (src, dst) in [(0, 1), (2, 1), (1, 0), (1, 2)] {
+            air.set_path_loss(src, dst, 60).unwrap();
+        }
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 1, b"same");
+        send(&mut c, 2, 3, 2, b"same");
+        clock.publish(10_000 * US);
+        tick(&mut b);
+        tick(&mut a);
+        tick(&mut c);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0, "equal-power collision");
+        assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0, "no phantom ACK for a");
+        assert_eq!(c.read_u32(RXFIFOCNT).unwrap(), 0, "no phantom ACK for c");
+    }
+
+    #[test]
+    fn ideal_air_still_delivers_overlapping_frames() {
+        // Negative control for the collision test: same timing, default air.
+        let air = Ieee802154AirBus::new();
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 1, b"same");
+        send(&mut c, 2, 3, 2, b"same");
+        clock.publish(10_000 * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 2 * (1 + 25 + 2));
+        assert_eq!(air.link_drops(), 0);
     }
 
     #[test]

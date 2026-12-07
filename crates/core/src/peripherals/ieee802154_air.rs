@@ -37,7 +37,13 @@
 //! ## Idealised
 //!
 //! * Lossless and collision-free by default: no path loss, range, dynamic
-//!   interference or capture. Optional predeclared channel blackout windows
+//!   interference or capture. [`Ieee802154AirBus::with_link_budget`] opts in
+//!   to a packet-level link budget instead (see [`RadioPhy`]): caller-supplied
+//!   TX power, sensitivity, CCA threshold, directed per-pair or per-group path
+//!   loss and a capture margin. One shared bus with group path loss models
+//!   interference between cells; channels stay orthogonal (no adjacent-channel
+//!   leakage). [`Ieee802154AirBus::cca_busy`] and [`CsmaCa`] give transmitting
+//!   MACs the unslotted CSMA-CA inputs. Optional predeclared channel blackout windows
 //!   deterministically suppress overlapping frames and their automatic ACKs.
 //!   Outside those windows, two overlapping transmissions are both delivered. Every node hears
 //!   every other node (the Renode `cc2538_rpl-udp` topology puts the two
@@ -48,7 +54,7 @@
 //! * `MODIFY_FT_FILTER`, source matching and AUTOPEND are not modelled; the
 //!   ACK frame-pending bit is `FRMCTRL1.PENDING_OR` only.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 /// One byte on the air: 2 symbols of 16 µs.
@@ -65,6 +71,9 @@ const AIR_DEPTH: usize = 256;
 const TX_HISTORY_CAP: usize = 200;
 /// Bound the scenario input independently of the endpoint count.
 const MAX_INTERFERENCE_WINDOWS: usize = 4096;
+/// Longest PPDU (127-byte MPDU). Link-budget mode keeps consumed frames this
+/// long behind the newest transmission start so they still count as energy.
+const MAX_PPDU_NS: u64 = (SHR_PHR_BYTES + 127) * BYTE_NS;
 /// Bounded registration capacity; permits a 60,000-node logical fleet plus routers.
 /// This is an endpoint limit, not a radio-throughput or world-scaling claim.
 pub const MAX_NODES: usize = 65_536;
@@ -89,6 +98,84 @@ pub fn fcs(data: &[u8]) -> u16 {
         }
     }
     crc
+}
+
+/// Link-budget parameters for one radio, in dBm. The caller supplies them
+/// from a datasheet or a bench calibration; the air never invents an antenna.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RadioPhy {
+    pub tx_power_dbm: i16,
+    pub sensitivity_dbm: i16,
+    /// CCA mode 1 (energy above threshold) for [`Ieee802154AirBus::on_air`].
+    pub cca_threshold_dbm: i16,
+}
+
+/// Opt-in, receiver-specific link budget. A radio without a [`RadioPhy`] or
+/// a directed link without a path loss is disconnected: propagation is never
+/// guessed. The capture margin is a calibration input, not an IEEE 802.15.4
+/// constant: a frame decodes only if its power exceeds the linear sum of all
+/// overlapping same-channel energy at that receiver by this margin.
+///
+/// Path loss is looked up per directed radio pair first, then per directed
+/// pair of caller-defined radio groups (for example one group per cell), so
+/// a fleet does not need a quadratic pair table.
+#[derive(Debug, Default)]
+struct LinkBudget {
+    capture_margin_db: f64,
+    radios: Vec<Option<RadioPhy>>,
+    path_loss_db: HashMap<(usize, usize), i16>,
+    groups: Vec<Option<u32>>,
+    group_path_loss_db: HashMap<(u32, u32), i16>,
+}
+
+/// aUnitBackoffPeriod: 20 symbols (IEEE 802.15.4-2006 §7.4.1).
+pub const UNIT_BACKOFF_NS: u64 = 320_000;
+/// CCA detection time: 8 symbols (IEEE 802.15.4-2006 §6.9.9).
+pub const CCA_NS: u64 = 128_000;
+
+/// Unslotted CSMA-CA parameters (IEEE 802.15.4-2006 §7.5.1.4, Figure 69).
+/// The algorithm belongs to the transmitting MAC; this type only fixes the
+/// backoff arithmetic so every caller uses the same rules. The caller owns
+/// the random source and must make it deterministic for replay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CsmaCa {
+    /// macMinBE.
+    pub min_be: u8,
+    /// macMaxBE.
+    pub max_be: u8,
+    /// macMaxCSMABackoffs.
+    pub max_backoffs: u8,
+}
+
+impl Default for CsmaCa {
+    /// The IEEE 802.15.4-2006 Table 86 PIB defaults: 3, 5 and 4.
+    fn default() -> Self {
+        Self {
+            min_be: 3,
+            max_be: 5,
+            max_backoffs: 4,
+        }
+    }
+}
+
+impl CsmaCa {
+    /// The standard's attribute ranges: macMinBE 0..=macMaxBE,
+    /// macMaxBE 3..=8, macMaxCSMABackoffs 0..=5.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(3..=8).contains(&self.max_be) || self.min_be > self.max_be || self.max_backoffs > 5 {
+            return Err("CSMA-CA parameters outside IEEE 802.15.4 ranges");
+        }
+        Ok(())
+    }
+
+    /// Random backoff before CCA number `nb` (0-based): `random mod 2^BE`
+    /// unit periods, with BE = min(macMinBE + nb, macMaxBE).
+    pub fn backoff_ns(&self, nb: u8, random: u64) -> u64 {
+        let be = self.min_be.saturating_add(nb).min(self.max_be);
+        (random & ((1u64 << be) - 1)) * UNIT_BACKOFF_NS
+    }
 }
 
 /// A receiver's frame-filter and AUTOACK settings (FRMFILT0/1, FRMCTRL0/1,
@@ -258,6 +345,10 @@ struct PendingFrame {
     seen_count: usize,
     // Opt-in behavioral mode: endpoint IDs eligible when this frame was pushed.
     audience: Option<Vec<usize>>,
+    // Link-budget mode: the data frame a generated ACK answers, and whether a
+    // later overlapping transmission withdrew that ACK.
+    ack_parent: Option<u64>,
+    cancelled: bool,
 }
 
 impl PendingFrame {
@@ -268,6 +359,8 @@ impl PendingFrame {
             seen: vec![0; slots.div_ceil(64)],
             seen_count: 0,
             audience,
+            ack_parent: None,
+            cancelled: false,
         };
         if pending.audience.is_none() {
             pending.mark_seen(pending.frame.source);
@@ -279,15 +372,25 @@ impl PendingFrame {
         self.seen_count >= self.audience.as_ref().map_or(nodes, Vec::len)
     }
 
+    fn slot(&self, node: usize) -> Option<usize> {
+        match &self.audience {
+            Some(audience) => audience.binary_search(&node).ok(),
+            None => Some(node),
+        }
+    }
+
+    fn unseen_by(&self, node: usize) -> bool {
+        self.slot(node).is_some_and(|slot| {
+            self.seen
+                .get(slot / 64)
+                .is_none_or(|word| word & (1u64 << (slot % 64)) == 0)
+        })
+    }
+
     /// Legacy mode permits late registrations; snapshot mode requires membership.
     fn mark_seen(&mut self, node: usize) -> bool {
-        let slot = if let Some(audience) = &self.audience {
-            let Ok(slot) = audience.binary_search(&node) else {
-                return false;
-            };
-            slot
-        } else {
-            node
+        let Some(slot) = self.slot(node) else {
+            return false;
         };
         let word = slot / 64;
         let bit = 1u64 << (slot % 64);
@@ -318,10 +421,20 @@ struct Air {
     interference_drops: u64,
     next_seq: u64,
     history: VecDeque<AirFrame>,
+    phy: Option<LinkBudget>,
+    newest_start_ns: u64,
+    link_drops: u64,
 }
 
 impl Air {
-    fn push(&mut self, source: usize, channel: u32, mpdu: Vec<u8>, start_ns: u64) -> AirFrame {
+    fn push(
+        &mut self,
+        source: usize,
+        channel: u32,
+        mpdu: Vec<u8>,
+        start_ns: u64,
+        ack_parent: Option<u64>,
+    ) -> AirFrame {
         let end_ns = start_ns.saturating_add(airtime_ns(mpdu.len()));
         // The schedule is immutable after the first transmission. Interference
         // is known even when different native nodes are within a lockstep round.
@@ -353,8 +466,10 @@ impl Air {
                 .filter(|&id| id != source)
                 .collect()
         });
-        self.frames
-            .push_back(PendingFrame::new(frame.clone(), self.nodes.len(), audience));
+        let mut pending = PendingFrame::new(frame.clone(), self.nodes.len(), audience);
+        pending.ack_parent = ack_parent;
+        self.frames.push_back(pending);
+        self.newest_start_ns = self.newest_start_ns.max(start_ns);
         while self.frames.len() > AIR_DEPTH {
             if let Some(old) = self.frames.pop_front() {
                 if self.snapshot_listeners || !old.fully_seen(self.nodes.len()) {
@@ -366,7 +481,134 @@ impl Air {
         while self.history.len() > TX_HISTORY_CAP {
             self.history.pop_front();
         }
+        self.cancel_invalid_acks(&frame);
         frame
+    }
+
+    /// Frames ending after this stay on the air as energy once consumed.
+    /// A frame that some receiver has not consumed yet keeps every frame
+    /// that overlaps it: the late receiver's capture decision needs them.
+    fn energy_floor_ns(&self) -> u64 {
+        if self.phy.is_none() {
+            return u64::MAX;
+        }
+        let nodes = self.nodes.len();
+        self.frames
+            .iter()
+            .filter(|pending| !pending.fully_seen(nodes))
+            .map(|pending| pending.frame.start_ns)
+            .fold(self.newest_start_ns.saturating_sub(MAX_PPDU_NS), u64::min)
+    }
+
+    /// Calibrated signal level at `to` from `from`; `None` = disconnected.
+    fn rx_power(&self, from: usize, to: usize) -> Option<i16> {
+        let phy = self.phy.as_ref()?;
+        if from == to {
+            return None;
+        }
+        let loss = match phy.path_loss_db.get(&(from, to)) {
+            Some(&loss) => loss,
+            None => {
+                let from_group = (*phy.groups.get(from)?)?;
+                let to_group = (*phy.groups.get(to)?)?;
+                *phy.group_path_loss_db.get(&(from_group, to_group))?
+            }
+        };
+        let tx = phy.radios.get(from)?.as_ref()?.tx_power_dbm;
+        Some(tx.saturating_sub(loss))
+    }
+
+    fn radio(&self, node: usize) -> Option<&RadioPhy> {
+        self.phy.as_ref()?.radios.get(node)?.as_ref()
+    }
+
+    /// Packet-level reception decision for `f` at `rx`: sensitivity, then
+    /// capture against the linear sum of overlapping same-channel energy.
+    /// Not DSSS chip decoding. Ideal air decodes everything not withdrawn.
+    fn decodes(&self, f: &AirFrame, rx: usize, cancelled: bool) -> bool {
+        if cancelled {
+            return false;
+        }
+        let Some(phy) = &self.phy else {
+            return true;
+        };
+        let (Some(radio), Some(signal)) = (self.radio(rx), self.rx_power(f.source, rx)) else {
+            return false;
+        };
+        if signal < radio.sensitivity_dbm {
+            return false;
+        }
+        let mut relative_interference = 0.0_f64;
+        for other in &self.frames {
+            let o = &other.frame;
+            if o.seq == f.seq
+                || other.cancelled
+                || o.channel != f.channel
+                || o.end_ns <= f.start_ns
+                || o.start_ns >= f.end_ns
+            {
+                continue;
+            }
+            if o.source == rx {
+                return false; // half-duplex transceiver
+            }
+            if let Some(power) = self.rx_power(o.source, rx) {
+                relative_interference += libm::pow(10.0, f64::from(power - signal) / 10.0);
+            }
+        }
+        relative_interference == 0.0
+            || -10.0 * libm::log10(relative_interference) >= phy.capture_margin_db
+    }
+
+    fn decodes_pending(&self, index: usize, rx: usize) -> bool {
+        let p = &self.frames[index];
+        self.decodes(&p.frame, rx, p.cancelled)
+    }
+
+    /// Withdraw generated ACKs whose data frame `newcomer` made undecodable
+    /// at the acknowledging radio. Only correct under conservative stepping:
+    /// an ACK that a radio already consumed cannot be withdrawn.
+    fn cancel_invalid_acks(&mut self, newcomer: &AirFrame) {
+        if self.phy.is_none() {
+            return;
+        }
+        // Only data frames that overlap the newcomer can lose their ACK.
+        let parents: Vec<(u64, usize)> = (0..self.frames.len())
+            .filter(|&j| {
+                let data = &self.frames[j].frame;
+                data.seq != newcomer.seq
+                    && data.channel == newcomer.channel
+                    && data.start_ns < newcomer.end_ns
+                    && newcomer.start_ns < data.end_ns
+            })
+            .map(|j| (self.frames[j].frame.seq, j))
+            .collect();
+        if parents.is_empty() {
+            return;
+        }
+        let cancel: Vec<u64> = (0..self.frames.len())
+            .filter(|&i| {
+                let ack = &self.frames[i];
+                let Some(parent) = ack.ack_parent.filter(|_| !ack.cancelled) else {
+                    return false;
+                };
+                parents
+                    .iter()
+                    .find(|&&(seq, _)| seq == parent)
+                    .is_some_and(|&(_, j)| !self.decodes_pending(j, ack.frame.source))
+            })
+            .map(|i| self.frames[i].frame.seq)
+            .collect();
+        if cancel.is_empty() {
+            return;
+        }
+        for p in self.frames.iter_mut() {
+            if cancel.contains(&p.frame.seq) {
+                p.cancelled = true;
+            }
+        }
+        // The trace never reports an ACK that the receiver did not send.
+        self.history.retain(|f| !cancel.contains(&f.seq));
     }
 }
 
@@ -399,6 +641,113 @@ impl Ieee802154AirBus {
                 ..Air::default()
             })),
         }
+    }
+
+    /// Ideal air replaced by an explicit link budget (see [`RadioPhy`]).
+    pub fn with_link_budget(capture_margin_db: f64) -> Self {
+        let air = Self::new();
+        air.enable_link_budget(capture_margin_db)
+            .expect("valid capture margin");
+        air
+    }
+
+    /// Opt in to the link budget before the first transmission. Every radio
+    /// starts disconnected until [`Self::set_radio_phy`] and
+    /// [`Self::set_path_loss`] describe it.
+    pub fn enable_link_budget(&self, capture_margin_db: f64) -> Result<(), &'static str> {
+        if !(capture_margin_db.is_finite() && capture_margin_db >= 0.0) {
+            return Err("capture margin must be finite and non-negative");
+        }
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        if air.next_seq != 0 {
+            return Err("link budget is immutable after the first transmission");
+        }
+        let radios = vec![None; air.nodes.len()];
+        let groups = vec![None; air.nodes.len()];
+        air.phy = Some(LinkBudget {
+            capture_margin_db,
+            radios,
+            path_loss_db: HashMap::new(),
+            groups,
+            group_path_loss_db: HashMap::new(),
+        });
+        Ok(())
+    }
+
+    /// Put one radio in a caller-defined propagation group (link-budget
+    /// mode only). See [`Self::set_group_path_loss`].
+    pub fn set_radio_group(&self, node: usize, group: u32) -> Result<(), &'static str> {
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        let slot = air
+            .phy
+            .as_mut()
+            .ok_or("link budget not enabled")?
+            .groups
+            .get_mut(node)
+            .ok_or("unknown radio")?;
+        *slot = Some(group);
+        Ok(())
+    }
+
+    /// Set the directed path loss in dB from every radio of `from` to every
+    /// other radio of `to` (`from == to` is the loss inside one group). A
+    /// per-pair [`Self::set_path_loss`] entry takes precedence. Unset group
+    /// pairs stay disconnected.
+    pub fn set_group_path_loss(
+        &self,
+        from: u32,
+        to: u32,
+        loss_db: i16,
+    ) -> Result<(), &'static str> {
+        if loss_db < 0 {
+            return Err("invalid group path loss");
+        }
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        air.phy
+            .as_mut()
+            .ok_or("link budget not enabled")?
+            .group_path_loss_db
+            .insert((from, to), loss_db);
+        Ok(())
+    }
+
+    /// Set one radio's RF characteristics (link-budget mode only).
+    pub fn set_radio_phy(&self, node: usize, spec: RadioPhy) -> Result<(), &'static str> {
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        let slot = air
+            .phy
+            .as_mut()
+            .ok_or("link budget not enabled")?
+            .radios
+            .get_mut(node)
+            .ok_or("unknown radio")?;
+        *slot = Some(spec);
+        Ok(())
+    }
+
+    /// Set one directed link's path loss in dB (link-budget mode only). A
+    /// reciprocal link needs a second call: antennas can be asymmetric.
+    pub fn set_path_loss(&self, from: usize, to: usize, loss_db: i16) -> Result<(), &'static str> {
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        if from >= air.nodes.len() || to >= air.nodes.len() || from == to || loss_db < 0 {
+            return Err("invalid directed link");
+        }
+        air.phy
+            .as_mut()
+            .ok_or("link budget not enabled")?
+            .path_loss_db
+            .insert((from, to), loss_db);
+        Ok(())
+    }
+
+    /// Frames a listening receiver did not decode in link-budget mode
+    /// (below sensitivity, disconnected, collided or half-duplex). Each
+    /// (frame, receiver) pair counts once, when the receiver consumes it.
+    pub fn link_drops(&self) -> u64 {
+        self.inner
+            .lock()
+            .map(|air| air.link_drops)
+            .unwrap_or_default()
     }
 
     /// Declare a half-open channel blackout [start_ns, end_ns) before the
@@ -445,6 +794,10 @@ impl Ieee802154AirBus {
             return None;
         }
         air.nodes.push(RxFilter::default());
+        if let Some(phy) = &mut air.phy {
+            phy.radios.push(None);
+            phy.groups.push(None);
+        }
         Some(air.nodes.len() - 1)
     }
 
@@ -514,24 +867,27 @@ impl Ieee802154AirBus {
         }
         if air.snapshot_listeners {
             let nodes = air.nodes.len();
+            let floor = air.energy_floor_ns().min(start_ns);
             // Reclaim at the caller's data-transmission time, never at the
             // speculative future start of an automatically generated ACK.
             air.frames
-                .retain(|pending| !pending.fully_seen(nodes) || pending.frame.end_ns > start_ns);
+                .retain(|pending| !pending.fully_seen(nodes) || pending.frame.end_ns > floor);
         }
-        let acks: Vec<(usize, bool)> = if mpdu.first().is_some_and(|byte| byte & 0x20 != 0) {
+        let ack_requested = mpdu.first().is_some_and(|byte| byte & 0x20 != 0);
+        let seqno = mpdu.get(2).copied().unwrap_or(0);
+        let frame = air.push(node, channel, mpdu, start_ns, None);
+        let acks: Vec<(usize, bool)> = if ack_requested {
             air.ack_candidates
                 .get(&channel)
                 .into_iter()
                 .flat_map(|ids| ids.iter().copied())
-                .filter(|&i| i != node && filter(&air.nodes[i], &mpdu).ack)
+                .filter(|&i| i != node && filter(&air.nodes[i], &frame.mpdu).ack)
+                .filter(|&i| air.decodes(&frame, i, false))
                 .map(|i| (i, air.nodes[i].ack_pending))
                 .collect()
         } else {
             Vec::new()
         };
-        let seqno = mpdu.get(2).copied().unwrap_or(0);
-        let frame = air.push(node, channel, mpdu, start_ns);
         // A frame blocked by a declared fault cannot produce a hardware ACK.
         if frame.dropped_by_interference {
             return frame.end_ns;
@@ -543,7 +899,13 @@ impl Ieee802154AirBus {
             }
             let c = fcs(&ack);
             ack.extend_from_slice(&c.to_le_bytes());
-            air.push(acker, channel, ack, frame.end_ns + TURNAROUND_NS);
+            air.push(
+                acker,
+                channel,
+                ack,
+                frame.end_ns + TURNAROUND_NS,
+                Some(frame.seq),
+            );
         }
         frame.end_ns
     }
@@ -559,18 +921,41 @@ impl Ieee802154AirBus {
         if node >= nodes {
             return Vec::new();
         }
+        // Decide before marking: capture needs every overlapping frame.
+        let due: Vec<(usize, bool)> = (0..air.frames.len())
+            .filter(|&i| {
+                let p = &air.frames[i];
+                p.frame.end_ns <= now_ns && p.unseen_by(node)
+            })
+            .map(|i| (i, air.decodes_pending(i, node)))
+            .collect();
         let mut out = Vec::new();
-        for pending in air.frames.iter_mut() {
-            if pending.frame.end_ns > now_ns || !pending.mark_seen(node) {
+        let mut link_drops = 0;
+        let link_budget = air.phy.is_some();
+        for (i, decoded) in due {
+            let pending = &mut air.frames[i];
+            if !pending.mark_seen(node) {
                 continue;
             }
-            if !pending.frame.dropped_by_interference && pending.frame.start_ns >= listen_since_ns {
+            if pending.frame.dropped_by_interference
+                || pending.frame.start_ns < listen_since_ns
+                || pending.cancelled
+            {
+                continue;
+            }
+            if decoded {
                 out.push(pending.frame.clone());
+            } else if link_budget {
+                link_drops += 1;
             }
         }
+        air.link_drops += link_drops;
         let snapshot = air.snapshot_listeners;
+        let floor = air.energy_floor_ns();
         air.frames.retain(|pending| {
-            !pending.fully_seen(nodes) || (snapshot && pending.frame.end_ns > now_ns)
+            !pending.fully_seen(nodes)
+                || (snapshot && pending.frame.end_ns > now_ns)
+                || pending.frame.end_ns > floor
         });
         out.sort_by_key(|f| (f.end_ns, f.seq));
         out
@@ -580,12 +965,91 @@ impl Ieee802154AirBus {
     /// at `now_ns`, as `(start_ns, end_ns)`.
     pub fn on_air(&self, node: usize, channel: u32, now_ns: u64) -> Option<(u64, u64)> {
         let air = self.inner.lock().ok()?;
+        let audible = |f: &AirFrame| {
+            air.phy.is_none()
+                || air
+                    .rx_power(f.source, node)
+                    .zip(air.radio(node))
+                    .is_some_and(|(power, radio)| power >= radio.cca_threshold_dbm)
+        };
         air.frames
             .iter()
+            .filter(|pending| !pending.cancelled)
             .map(|pending| &pending.frame)
             .filter(|f| f.source != node && f.channel == channel)
-            .find(|f| f.start_ns <= now_ns && now_ns < f.end_ns)
+            .filter(|f| f.start_ns <= now_ns && now_ns < f.end_ns)
+            .find(|f| audible(f))
             .map(|f| (f.start_ns, f.end_ns))
+    }
+
+    /// A receiver that stops listening at `now_ns` cannot complete frames
+    /// that end later. Mark those frames observed for `node` so that they do
+    /// not wait for a sleeping radio. Call it after the final
+    /// [`Self::take_received`] at `now_ns`. Returns the abandoned count.
+    pub fn abandon_unfinished(&self, node: usize, now_ns: u64) -> usize {
+        let Ok(mut air) = self.inner.lock() else {
+            return 0;
+        };
+        air.frames
+            .iter_mut()
+            .filter(|pending| pending.frame.end_ns > now_ns && pending.unseen_by(node))
+            .map(|pending| pending.mark_seen(node))
+            .filter(|&marked| marked)
+            .count()
+    }
+
+    /// CCA mode 1 over `[from_ns, to_ns)` at `node`: busy when a frame from
+    /// another radio on `channel` overlaps the window and, in link-budget
+    /// mode, reaches the radio's CCA threshold. As in [`Self::on_air`], each
+    /// frame is compared alone (no energy summation) and a radio without a
+    /// [`RadioPhy`] detects nothing. Call it once the window has ended, so
+    /// every frame that starts inside the window is already on the air.
+    pub fn cca_busy(&self, node: usize, channel: u32, from_ns: u64, to_ns: u64) -> bool {
+        let Ok(air) = self.inner.lock() else {
+            return false;
+        };
+        air.frames
+            .iter()
+            .filter(|pending| !pending.cancelled)
+            .map(|pending| &pending.frame)
+            .filter(|f| f.source != node && f.channel == channel)
+            .filter(|f| f.start_ns < to_ns && from_ns < f.end_ns)
+            .any(|f| {
+                air.phy.is_none()
+                    || air
+                        .rx_power(f.source, node)
+                        .zip(air.radio(node))
+                        .is_some_and(|(power, radio)| power >= radio.cca_threshold_dbm)
+            })
+    }
+
+    /// Calibrated level of one directed link in dBm; `None` in ideal air
+    /// (radios keep their fixed ideal RSSI) or for a disconnected link.
+    pub fn link_rx_power_dbm(&self, source: usize, receiver: usize) -> Option<i16> {
+        self.inner.lock().ok()?.rx_power(source, receiver)
+    }
+
+    /// Total in-band energy at `receiver` at `now_ns`, in dBm, from every
+    /// other transmitter on `channel`. Link-budget mode only; `None` means
+    /// no modelled energy (the radio reports its own noise floor).
+    pub fn on_air_rssi_dbm(&self, receiver: usize, channel: u32, now_ns: u64) -> Option<i16> {
+        let air = self.inner.lock().ok()?;
+        air.phy.as_ref()?;
+        let total_mw: f64 = air
+            .frames
+            .iter()
+            .filter(|p| !p.cancelled)
+            .map(|p| &p.frame)
+            .filter(|f| {
+                f.source != receiver
+                    && f.channel == channel
+                    && f.start_ns <= now_ns
+                    && now_ns < f.end_ns
+            })
+            .filter_map(|f| air.rx_power(f.source, receiver))
+            .map(|p| libm::pow(10.0, f64::from(p) / 10.0))
+            .sum();
+        (total_mw > 0.0).then(|| libm::round(10.0 * libm::log10(total_mw)) as i16)
     }
 
     /// Number of bounded air-buffer evictions while at least one endpoint
@@ -1092,5 +1556,339 @@ mod tests {
         println!(
             "10h / 100 sensors / 25 independent cells: no retry {no_retry:?}; one delayed retry {delayed_retry:?} (delivered, attempts, interference drops, recovered)"
         );
+    }
+
+    /// Illustrative fixture values, not measured CowManager or CC2538 RF.
+    fn set_test_radio_phy(air: &Ieee802154AirBus, ids: &[usize]) {
+        for &id in ids {
+            air.set_radio_phy(
+                id,
+                RadioPhy {
+                    tx_power_dbm: 0,
+                    sensitivity_dbm: -100,
+                    cca_threshold_dbm: -85,
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    fn ext(id: u8) -> [u8; 8] {
+        [id, 0, 0, 0, 0, 0, 0, 0]
+    }
+
+    /// Only explicit, directed, calibrated RF links are audible.
+    #[test]
+    fn physical_link_respects_receive_sensitivity_and_cca() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        let c = air.register().unwrap();
+        air.set_filter(a, &node(ext(1)));
+        air.set_filter(b, &node(ext(2)));
+        air.set_filter(c, &node(ext(3)));
+        set_test_radio_phy(&air, &[a, b, c]);
+        air.set_path_loss(a, b, 70).unwrap();
+        air.set_path_loss(b, a, 70).unwrap();
+        // c is not connected, even though its channel matches.
+        let tx = unicast(ext(2), ext(1), 8, true);
+        let end = air.transmit(a, 0x0B, tx.clone(), 1_000_000);
+        assert_eq!(air.on_air(b, 0x0B, end - 1), Some((1_000_000, end)));
+        assert_eq!(air.on_air_rssi_dbm(b, 0x0B, end - 1), Some(-70));
+        assert!(air.on_air(c, 0x0B, end - 1).is_none());
+        assert_eq!(air.on_air_rssi_dbm(c, 0x0B, end - 1), None);
+        assert!(air.take_received(b, 0, end - 1).is_empty());
+        let got = air.take_received(b, 0, end);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].mpdu, tx);
+        let ack_end = end + TURNAROUND_NS + airtime_ns(5);
+        assert_eq!(air.take_received(a, 0, ack_end).len(), 1);
+        assert!(air.take_received(c, 0, ack_end).is_empty());
+        // -110 dBm is below b's sensitivity: no RX and no ACK.
+        air.set_path_loss(a, b, 110).unwrap();
+        let end2 = air.transmit(
+            a,
+            0x0B,
+            unicast(ext(2), ext(1), 9, true),
+            ack_end + 1_000_000,
+        );
+        assert_eq!(air.on_air(b, 0x0B, end2 - 1), None);
+        assert!(air.take_received(b, 0, end2).is_empty());
+        assert!(air
+            .take_received(a, 0, end2 + TURNAROUND_NS + airtime_ns(5))
+            .is_empty());
+    }
+
+    #[test]
+    fn physical_equal_power_overlap_drops_frames_and_retracts_autoack() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        for (id, addr) in [(a, 1), (b, 2), (c, 3)] {
+            air.set_filter(id, &node(ext(addr)));
+        }
+        set_test_radio_phy(&air, &[a, b, c]);
+        for (from, to) in [(a, b), (c, b), (b, a), (b, c)] {
+            air.set_path_loss(from, to, 60).unwrap();
+        }
+        let ea = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 5, true), 10_000_000);
+        let ec = air.transmit(c, 0x0B, unicast(ext(2), ext(3), 6, true), 10_000_000);
+        assert_eq!(ea, ec);
+        assert!(air.take_received(b, 0, ec).is_empty(), "collided data");
+        let ack_end = ec + TURNAROUND_NS + airtime_ns(5);
+        assert!(
+            air.take_received(a, 0, ack_end).is_empty(),
+            "no phantom ACK"
+        );
+        assert!(
+            air.take_received(c, 0, ack_end).is_empty(),
+            "no phantom ACK"
+        );
+        assert!(air.trace_snapshot().iter().all(|f| f.mpdu.len() != 5));
+        // b loses both frames; each half-duplex sender loses the other one.
+        assert_eq!(air.link_drops(), 4);
+    }
+
+    #[test]
+    fn physical_capture_is_receiver_specific_and_deterministic() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        for (id, addr) in [(a, 1), (b, 2), (c, 3)] {
+            air.set_filter(id, &node(ext(addr)));
+        }
+        // Desired signal = -50 dBm; interferer = -85 dBm at b.
+        set_test_radio_phy(&air, &[a, b, c]);
+        air.set_path_loss(a, b, 50).unwrap();
+        air.set_path_loss(c, b, 85).unwrap();
+        air.set_path_loss(b, a, 50).unwrap();
+        let good = unicast(ext(2), ext(1), 5, true);
+        let ea = air.transmit(a, 0x0B, good.clone(), 10_000_000);
+        let ec = air.transmit(c, 0x0B, unicast(ext(2), ext(3), 6, true), 10_000_000);
+        assert_eq!(ea, ec);
+        let received = air.take_received(b, 0, ec);
+        assert_eq!(received.len(), 1);
+        assert_eq!(received[0].mpdu, good, "strong signal captured");
+        let ack = air.take_received(a, 0, ec + TURNAROUND_NS + airtime_ns(5));
+        assert_eq!(ack.len(), 1, "only the captured frame has an ACK");
+    }
+
+    #[test]
+    fn link_budget_without_calibration_is_disconnected() {
+        // Negative control: enabling the link budget never invents a link.
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        air.set_filter(a, &node(ext(1)));
+        air.set_filter(b, &node(ext(2)));
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, true), 0);
+        assert!(!air.cca_busy(b, 0x0B, 0, end));
+        assert!(air.take_received(b, 0, end).is_empty());
+        assert!(air.take_received(a, 0, end + 1_000_000).is_empty());
+        assert_eq!(air.link_drops(), 1);
+        // Groups without a group path loss stay disconnected too.
+        set_test_radio_phy(&air, &[a, b]);
+        air.set_radio_group(a, 0).unwrap();
+        air.set_radio_group(b, 1).unwrap();
+        air.set_group_path_loss(1, 0, 60).unwrap();
+        assert_eq!(
+            air.link_rx_power_dbm(a, b),
+            None,
+            "only 1 -> 0 was declared"
+        );
+        assert_eq!(air.link_rx_power_dbm(b, a), Some(-60));
+        assert_eq!(
+            Ieee802154AirBus::new().set_radio_group(0, 0),
+            Err("link budget not enabled")
+        );
+        assert!(Ieee802154AirBus::with_link_budget(1.0)
+            .set_group_path_loss(0, 1, -1)
+            .is_err());
+    }
+
+    /// Two cells (router + sensor each) on one shared bus. Returns how many
+    /// frames from its own sensor each router decoded when both sensors transmit at the same instant.
+    fn two_cells(inter_cell_loss: Option<i16>, second_channel: u32) -> (usize, usize) {
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        air.enable_link_budget(6.0).unwrap();
+        let ids: Vec<usize> = (0..4).map(|_| air.register().unwrap()).collect();
+        let (r0, s0, r1, s1) = (ids[0], ids[1], ids[2], ids[3]);
+        set_test_radio_phy(&air, &ids);
+        for (id, cell, channel) in [
+            (r0, 0, 0x0B),
+            (s0, 0, 0x0B),
+            (r1, 1, second_channel),
+            (s1, 1, second_channel),
+        ] {
+            air.set_radio_group(id, cell).unwrap();
+            let mut f = node(ext(id as u8 + 1));
+            f.channel = channel;
+            air.set_filter(id, &f);
+        }
+        air.set_group_path_loss(0, 0, 60).unwrap();
+        air.set_group_path_loss(1, 1, 60).unwrap();
+        if let Some(loss) = inter_cell_loss {
+            air.set_group_path_loss(0, 1, loss).unwrap();
+            air.set_group_path_loss(1, 0, loss).unwrap();
+        }
+        let e0 = air.transmit(
+            s0,
+            0x0B,
+            unicast(ext(r0 as u8 + 1), ext(s0 as u8 + 1), 1, true),
+            0,
+        );
+        air.transmit(
+            s1,
+            second_channel,
+            unicast(ext(r1 as u8 + 1), ext(s1 as u8 + 1), 2, true),
+            0,
+        );
+        let own = |rx: usize, sensor: usize| {
+            air.take_received(rx, 0, e0)
+                .iter()
+                .filter(|f| f.source == sensor)
+                .count()
+        };
+        (own(r0, s0), own(r1, s1))
+    }
+
+    #[test]
+    fn shared_bus_group_loss_models_cross_cell_interference() {
+        // Equal intra- and inter-cell loss: both routers see a collision.
+        assert_eq!(two_cells(Some(60), 0x0B), (0, 0));
+        // Interference 20 dB below the wanted signal: capture at both routers.
+        assert_eq!(two_cells(Some(80), 0x0B), (1, 1));
+        // Negative controls: no declared coupling, or orthogonal channels.
+        assert_eq!(two_cells(None, 0x0B), (1, 1));
+        assert_eq!(two_cells(Some(60), 0x0C), (1, 1));
+    }
+
+    #[test]
+    fn pair_path_loss_overrides_group_path_loss() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        set_test_radio_phy(&air, &[a, b]);
+        air.set_radio_group(a, 7).unwrap();
+        air.set_radio_group(b, 7).unwrap();
+        air.set_group_path_loss(7, 7, 90).unwrap();
+        assert_eq!(air.link_rx_power_dbm(a, b), Some(-90));
+        assert_eq!(air.link_rx_power_dbm(a, a), None, "no self link");
+        air.set_path_loss(a, b, 40).unwrap();
+        assert_eq!(air.link_rx_power_dbm(a, b), Some(-40));
+        assert_eq!(air.link_rx_power_dbm(b, a), Some(-90));
+    }
+
+    #[test]
+    fn cca_window_is_half_open_and_uses_the_calibrated_threshold() {
+        let ideal = Ieee802154AirBus::new();
+        let (a, b) = (ideal.register().unwrap(), ideal.register().unwrap());
+        let end = ideal.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 1_000);
+        assert!(ideal.cca_busy(b, 0x0B, 0, 1_001));
+        assert!(!ideal.cca_busy(b, 0x0B, 0, 1_000), "ends at first bit");
+        assert!(
+            !ideal.cca_busy(b, 0x0B, end, end + CCA_NS),
+            "starts at last bit"
+        );
+        assert!(!ideal.cca_busy(a, 0x0B, 0, end), "own frame");
+        assert!(!ideal.cca_busy(b, 0x0C, 0, end), "other channel");
+
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        set_test_radio_phy(&air, &[a, b]);
+        air.set_path_loss(a, b, 85).unwrap();
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
+        assert!(air.cca_busy(b, 0x0B, 0, end), "-85 dBm reaches -85 dBm");
+        air.set_path_loss(a, b, 86).unwrap();
+        assert!(!air.cca_busy(b, 0x0B, 0, end), "-86 dBm is below threshold");
+    }
+
+    #[test]
+    fn csma_backoff_follows_the_802_15_4_exponent_rules() {
+        let csma = CsmaCa::default();
+        assert_eq!((csma.min_be, csma.max_be, csma.max_backoffs), (3, 5, 4));
+        assert!(csma.validate().is_ok());
+        assert_eq!(csma.backoff_ns(0, u64::MAX), 7 * UNIT_BACKOFF_NS);
+        assert_eq!(csma.backoff_ns(1, u64::MAX), 15 * UNIT_BACKOFF_NS);
+        assert_eq!(csma.backoff_ns(2, u64::MAX), 31 * UNIT_BACKOFF_NS);
+        assert_eq!(
+            csma.backoff_ns(4, u64::MAX),
+            31 * UNIT_BACKOFF_NS,
+            "BE capped"
+        );
+        assert_eq!(csma.backoff_ns(0, 8), 0);
+        let zero = CsmaCa { min_be: 0, ..csma };
+        assert_eq!(zero.backoff_ns(0, u64::MAX), 0, "macMinBE 0 skips backoff");
+        for bad in [
+            CsmaCa { max_be: 2, ..csma },
+            CsmaCa { max_be: 9, ..csma },
+            CsmaCa { min_be: 6, ..csma },
+            CsmaCa {
+                max_backoffs: 6,
+                ..csma
+            },
+        ] {
+            assert!(bad.validate().is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn late_receiver_keeps_overlapping_energy_after_others_consume_it() {
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        air.enable_link_budget(6.0).unwrap();
+        let ids: Vec<usize> = (0..4).map(|_| air.register().unwrap()).collect();
+        let (a, c, x, r) = (ids[0], ids[1], ids[2], ids[3]);
+        set_test_radio_phy(&air, &ids);
+        for (from, to) in [(a, r), (c, r), (a, x), (c, x), (x, a)] {
+            air.set_path_loss(from, to, 60).unwrap();
+        }
+        air.set_filter(x, &node(ext(3)));
+        // r starts listening after c's frame was pushed: it is not in that
+        // frame's audience, but the energy still reaches it.
+        let ec = air.transmit(c, 0x0B, unicast(ext(3), ext(2), 1, false), 0);
+        air.set_filter(r, &node(ext(4)));
+        air.transmit(a, 0x0B, unicast(ext(4), ext(1), 2, false), 1_000);
+        assert!(
+            air.take_received(x, 0, ec + 1_000).is_empty(),
+            "x saw the collision"
+        );
+        // Later traffic advances the air past c's frame by far more than a PPDU.
+        let mut t = 100_000_000;
+        for seq in 3..10 {
+            let end = air.transmit(x, 0x0B, unicast(ext(1), ext(3), seq, false), t);
+            air.take_received(a, 0, end);
+            t = end + 10_000_000;
+        }
+        let late = air.take_received(r, 0, 1_000 + ec);
+        assert!(
+            late.is_empty(),
+            "late consumer must still see the collision"
+        );
+    }
+
+    #[test]
+    fn abandoning_unfinished_frames_releases_only_frames_after_now() {
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        air.set_filter(b, &node(ext(2)));
+        let e1 = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
+        let e2 = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 2, false), e1);
+        // b sleeps while the second frame is still on the air.
+        assert_eq!(air.abandon_unfinished(b, e1), 1);
+        let got = air.take_received(b, 0, e2);
+        assert_eq!(got.len(), 1, "the finished frame is still deliverable");
+        assert_eq!(got[0].mpdu[2], 1);
+        assert_eq!(air.abandon_unfinished(b, e1), 0, "idempotent");
+        assert!(air.take_received(b, 0, u64::MAX).is_empty(), "never late");
+        // Negative control: without abandoning, b would consume it later.
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        air.set_filter(b, &node(ext(2)));
+        air.transmit(a, 0x0B, unicast(ext(2), ext(1), 2, false), 0);
+        assert_eq!(air.take_received(b, 0, u64::MAX).len(), 1);
     }
 }
