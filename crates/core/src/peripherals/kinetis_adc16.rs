@@ -169,6 +169,8 @@ impl Adc16Layout {
             (Self::Kinetis, 0x24) => Reg::Sc3,
             (Self::Kinetis, CAL_RESERVED) => Reg::Reserved,
             (Self::Kinetis, CAL_FIRST..=0x6c) => Reg::Cal(word(CAL_FIRST)),
+            // The S32K1 arms below are ranges, so refuse a misaligned word here.
+            (Self::S32k1, o) if o % 4 != 0 => Reg::Outside,
             (Self::S32k1, 0x00..=0x3c) => Reg::Sc1(word(0)),
             (Self::S32k1, 0x40) => Reg::Cfg1,
             (Self::S32k1, 0x44) => Reg::Cfg2,
@@ -178,6 +180,13 @@ impl Adc16Layout {
             (Self::S32k1, 0x94) => Reg::Sc3,
             (Self::S32k1, 0x98..=0xe8) => Reg::Cal(word(0x98)),
             _ => Reg::Outside,
+        }
+    }
+    /// SC1n / Rn channel slots the layout exposes.
+    fn sc1_slots(self) -> usize {
+        match self {
+            Self::Kinetis => 2,
+            Self::S32k1 => SC1_MAX,
         }
     }
     fn inputs(self) -> usize {
@@ -663,7 +672,8 @@ impl Peripheral for KinetisAdc16 {
         Some(self)
     }
     fn snapshot(&self) -> serde_json::Value {
-        serde_json::json!({"peripheral": "kinetis_adc16", "sc1": self.sc1,
+        serde_json::json!({"peripheral": "kinetis_adc16",
+            "sc1": &self.sc1[..self.layout.sc1_slots()],
             "coco": self.coco.get(), "cfg1": self.cfg1, "cfg2": self.cfg2,
             "r": self.result, "sc2": self.sc2, "sc3": self.sc3,
             "job": format!("{:?}", self.job), "refusal": self.refusal})
@@ -705,6 +715,8 @@ mod tests {
         assert_eq!(adc.read_u32(PG).unwrap(), 0x8200);
         assert_eq!(adc.read_u32(0x34).unwrap(), 0xa);
         assert_eq!(adc.read_u32(CLM0).unwrap(), 0x20);
+        // Two SC1n slots, as before the S32K1 layout existed.
+        assert_eq!(adc.snapshot()["sc1"].as_array().unwrap().len(), 2);
     }
 
     #[test]
@@ -957,6 +969,10 @@ mod tests {
             assert!(adc.write_u32(CFG1, 3 << 2).is_err(), "MODE 3");
             assert!(adc.write_u32(CFG1, 1).is_err(), "ADICLK 1");
             assert!(adc.write_u32(0xec, 0).is_err(), "past CLP9_OFS");
+            for misaligned in [0x01, 0x4a, 0x9a] {
+                assert!(adc.write_u32(misaligned, 0).is_err(), "{misaligned:#x}");
+            }
+            assert_eq!(adc.snapshot()["sc1"].as_array().unwrap().len(), 16);
             // SC1.DIFF has no meaning here; bit 5 is dropped, not refused.
             adc.write_u32(SC1A, SC1_DIFF | 15).unwrap();
             assert_eq!(adc.read_u32(SC1A).unwrap() & SC1_DIFF, 0);
