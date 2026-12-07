@@ -17,6 +17,7 @@
 pub mod adc;
 pub mod adc21;
 pub mod adc4s;
+pub mod afec;
 pub mod clock_tree;
 pub mod cmcc;
 pub mod dac;

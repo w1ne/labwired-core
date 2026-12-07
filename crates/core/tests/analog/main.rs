@@ -79,6 +79,7 @@ mod cosim_rp2040_family_analog;
 mod cosim_sam4s_boards_analog;
 mod cosim_samd21_family_analog;
 mod cosim_samd51_boards_analog;
+mod cosim_same70_boards_analog;
 mod cosim_stm32f1f4_catalog_analog;
 mod cosim_stm32f4_family_analog;
 mod cosim_stm32f7_discovery_analog;
