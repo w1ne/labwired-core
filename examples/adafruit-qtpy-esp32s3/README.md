@@ -68,3 +68,9 @@ startup. The GPIO38 power switch is driven by the firmware, but the model
 does not gate the LED on it. The BOOT button, the castellated pads, the I2C0
 pads, USB, LED current and RF are outside the profile. No physical board was
 attached.
+
+The smoke runs on the programmatic ESP32-S3 machine that `labwired test`
+builds. The chip-YAML bus path (`SystemBus::from_config`, used by the analog
+co-simulation tests) declares only `i2c0` for the S3, so it refuses this
+profile's `connection: "i2c1"`. The profile is therefore not in the S3 analog
+profile list.
