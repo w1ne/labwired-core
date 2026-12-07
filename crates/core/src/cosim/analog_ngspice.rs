@@ -880,6 +880,28 @@ mod tests {
         );
     }
 
+    /// Board routes that read a boolean are logic; pad volts are a number.
+    #[test]
+    fn logic_routes_are_the_boolean_board_reads() {
+        use super::super::ngspice::is_logic_route;
+        for route in [
+            "board.gpio.pa5",
+            "board.gpio_output.pa5",
+            "board.gpio_in.pa5",
+            "board.gpio_pad.pa5",
+            "board.gpio_driven.pa5",
+        ] {
+            assert!(is_logic_route(route), "{route}");
+        }
+        for route in [
+            "board.gpio_pad_volts.pa5",
+            "board.analog.pa0_volts",
+            "ui.touch.pressed",
+        ] {
+            assert!(!is_logic_route(route), "{route}");
+        }
+    }
+
     /// A `trace` expression named like a probe is that probe's channel, and
     /// never replaces the vector the probe's route reads.
     #[test]

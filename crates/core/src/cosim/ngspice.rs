@@ -440,6 +440,7 @@ pub(crate) fn is_logic_route(path: &str) -> bool {
         Some(
             SignalPath::GpioOutput { .. }
                 | SignalPath::GpioDirection { .. }
+                | SignalPath::GpioInput { .. }
                 | SignalPath::GpioPad { .. }
                 | SignalPath::GpioDriven { .. }
         )
