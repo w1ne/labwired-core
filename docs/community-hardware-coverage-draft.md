@@ -419,6 +419,9 @@ void setup() {
 void loop() {}
 ```
 
+The smoke does not run this sketch. Its fast-boot fixture writes the RMT
+registers directly and bypasses Arduino/IDF startup.
+
 The G39 button, G12 IR LED, Grove port, USB-serial bridge, and RF remain
 outside this profile.
 

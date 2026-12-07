@@ -25,6 +25,9 @@ void setup() {
 void loop() {}
 ```
 
+The smoke does not run this sketch. Its fixture writes the same RMT registers
+directly (see "Not claimed").
+
 ## Run and inspect the smoke
 
 ```bash
