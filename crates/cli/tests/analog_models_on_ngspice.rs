@@ -262,3 +262,40 @@ fn every_example_analog_model_runs_on_native_ngspice() {
         "the refused models changed; update REFUSED (and say why in the PR)"
     );
 }
+
+/// A machine session sends no `(0, 0)` initialization step, so its first
+/// boundary already carries the firmware's input. Both engines must still
+/// start from the netlist's operating point: an RC driven high from the first
+/// boundary charges from 0 V on ngspice as on in-core.
+#[test]
+fn an_input_driven_from_the_first_boundary_starts_from_the_netlist_operating_point() {
+    if !libngspice_ready() {
+        eprintln!("SKIP: python3 cannot load libngspice; no model was compared");
+        return;
+    }
+    let model = |solver: &str| -> CosimModelConfig {
+        serde_yaml::from_str(&format!(
+            "id: rc\nadapter: analog\nstep_ns: 100000\ninputs: {{ gpio: board.gpio.pa5 }}\noutputs: {{ v_out: board.analog.pa0_volts }}\nconfig:\n  solver: {solver}\n  netlist_text: \"Vgpio in 0 dc 0\\nR1 in out 1k\\nC1 out 0 1u\\n\"\n  probes: {{ v_out: \"v(out)\" }}\n  sources: {{ gpio: Vgpio }}\n"
+        ))
+        .expect("model")
+    };
+    let dir = repo_root();
+    let mut in_core = build_cosim_adapter_with_base(&model("in_core"), &dir).expect("in-core");
+    let mut spiced = build_cosim_adapter_with_base(&model("ngspice"), &dir).expect("ngspice");
+    for k in 1..=30u64 {
+        let step = CosimStep {
+            time_ns: k * 100_000,
+            dt_ns: 100_000,
+            inputs: [("gpio".to_string(), CosimSignalValue::Bool(true))].into(),
+        };
+        let a = volts(&in_core.step(step.clone()).expect("in-core step").outputs["v_out"]);
+        let n = volts(&spiced.step(step).expect("ngspice step").outputs["v_out"]);
+        assert!(
+            (a - n).abs() <= ABS_V + REL * a.abs(),
+            "step {k}: in-core {a} vs ngspice {n}"
+        );
+        if k == 1 {
+            assert!(a < 0.5, "the RC starts charged: {a} V");
+        }
+    }
+}
