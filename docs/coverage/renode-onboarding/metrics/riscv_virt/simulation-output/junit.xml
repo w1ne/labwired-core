@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.010032">
+<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.011135">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="e2e58a5253232539dd9f57163fa6dd579f7ca0132e37b1277f0568889f57f67b"/>
+    <property name="firmware_hash" value="266408c0cc854a14c641df09f5cff8cb5728ea4dbfa827336efe4726ee3d0999"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.010032">
+  <testcase classname="labwired" name="run" time="0.011135">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: RV32 VIRT" time="0.000000">
   </testcase>

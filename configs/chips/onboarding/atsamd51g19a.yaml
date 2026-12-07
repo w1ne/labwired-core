@@ -6,9 +6,10 @@
 #
 # Narrow execution profile for the imported SAMD51G19A descriptor. The importer
 # supplied the wrong flash base and several Python windows that returned zero.
-# Keep only the documented memory and modeled MCLK, GCLK, PORTA, and SERCOM3
-# blocks used by the exact-import Metro M4 register smoke. This profile does not
-# claim the rest of the SAMD51 peripheral map.
+# Keep only the documented memory and modeled MCLK, GCLK, PORTA/PORTB, SERCOM3
+# and ADC0 blocks. MCLK/GCLK/PORTA/SERCOM3 serve the exact-import Metro M4
+# register smoke; PORTB and ADC0 serve the analog pad map below. This profile
+# does not claim the rest of the SAMD51 peripheral map.
 
 name: atsamd51g19a
 arch: arm
@@ -35,6 +36,12 @@ peripherals:
   size: 128B
   config:
     profile: sam_port
+- id: portb
+  type: gpio
+  base_address: 0x41008080
+  size: 128B
+  config:
+    profile: sam_port
 - id: sercom3
   type: uart
   base_address: 0x41014000
@@ -47,3 +54,29 @@ peripherals:
   config:
     profile: sercom
     gclk_id: 24
+# ADC0: software-triggered single-ended conversions on the generic
+# `samd51_adc` model (same base as configs/chips/atsamd51.yaml). Interrupts
+# are not modelled. ADC1 is left out: on the 48-pin package it reaches only
+# PA8/PA9/PB8/PB9, which ADC0 also reaches.
+- id: adc0
+  type: samd51_adc
+  base_address: 0x43001C00
+  size: 1KB
+# ADC0 pads bonded on the 48-pin SAMD51G19A, PIN_Pxyy_ADC0_AINn (PMUX
+# function B) from Microchip pio/samd51g19a.h (Zephyr hal_atmel). PB0/PB1
+# (AIN12/AIN13) are not bonded on this package.
+analog_pins:
+  PA2: { peripheral: adc0, channel: 0 }
+  PA3: { peripheral: adc0, channel: 1 }
+  PB8: { peripheral: adc0, channel: 2 }
+  PB9: { peripheral: adc0, channel: 3 }
+  PA4: { peripheral: adc0, channel: 4 }
+  PA5: { peripheral: adc0, channel: 5 }
+  PA6: { peripheral: adc0, channel: 6 }
+  PA7: { peripheral: adc0, channel: 7 }
+  PA8: { peripheral: adc0, channel: 8 }
+  PA9: { peripheral: adc0, channel: 9 }
+  PA10: { peripheral: adc0, channel: 10 }
+  PA11: { peripheral: adc0, channel: 11 }
+  PB2: { peripheral: adc0, channel: 14 }
+  PB3: { peripheral: adc0, channel: 15 }

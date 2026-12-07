@@ -927,6 +927,40 @@ fn build_sam4s_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphera
     Ok(Box::new(Sam4sAdc::new(vref_mv)))
 }
 
+// STM32L1 ADC: `cpu_hz` converts the HSI16-based ADC clock into CPU cycles.
+#[cold]
+#[inline(never)]
+fn build_stm32l1_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    use crate::peripherals::stm32l1_adc::Stm32L1Adc;
+    if let Some(key) = p_cfg
+        .config
+        .keys()
+        .find(|k| !matches!(k.as_str(), "profile" | "cpu_hz" | "input_mv"))
+    {
+        anyhow::bail!("adc profile stm32l1 admits only `cpu_hz` and `input_mv`, not `{key}`");
+    }
+    let Some(cpu_hz) = p_cfg.config.get("cpu_hz").and_then(|v| v.as_u64()) else {
+        anyhow::bail!("adc profile stm32l1 requires `cpu_hz`");
+    };
+    let mut adc = Stm32L1Adc::new(cpu_hz);
+    // The board-level `input_mv: { <ch>: <mV> }` of the other `adc` profiles.
+    if let Some(map) = p_cfg.config.get("input_mv").and_then(|v| v.as_mapping()) {
+        for (k, v) in map {
+            match (k.as_u64(), v.as_u64()) {
+                (Some(ch), Some(mv))
+                    if ch < 32
+                        && u16::try_from(mv).is_ok()
+                        && Peripheral::set_adc_channel_input(&mut adc, ch as u8, mv as u16) => {}
+                _ => anyhow::bail!(
+                    "adc '{}': input_mv wants {{ <channel 0..31>: <mV> }}",
+                    p_cfg.id
+                ),
+            }
+        }
+    }
+    Ok(Box::new(adc))
+}
+
 // Kinetis ADC16: `vref_mv` is the board's VREFH; `cpu_hz` converts the
 // ADACK clock into CPU cycles.
 #[cold]
@@ -2466,6 +2500,8 @@ pub fn try_build(
             // SQRx families, so it is its own model.
             use crate::peripherals::stm32f0_adc::{Stm32F0Adc, Stm32F0AdcFamily};
             match p_cfg.config.get("profile").and_then(|v| v.as_str()) {
+                // The L1 moves every register after SMPR2: its own model too.
+                Some("stm32l1") => build_stm32l1_adc(p_cfg)?,
                 Some(profile @ ("stm32f0" | "stm32l0")) => {
                     let family = if profile == "stm32f0" {
                         Stm32F0AdcFamily::F0

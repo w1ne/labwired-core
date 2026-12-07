@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/sam4s_xplained-smoke.yaml",
   "system": "configs/systems/onboarding/sam4s_xplained.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-20T19:31:32Z",
-  "finished_at_utc": "2026-11-20T19:31:39Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T11:47:07Z",
+  "finished_at_utc": "2026-12-07T11:47:14Z",
   "elapsed_seconds": 8,
-  "elapsed_ms": 7209,
+  "elapsed_ms": 7329,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.383,
-    "build_firmware": 4.343,
-    "run_smoke": 2.429
+    "build_cli": 0.872,
+    "build_firmware": 2.347,
+    "run_smoke": 4.057
   },
   "stages_ms": {
-    "build_cli": 383,
-    "build_firmware": 4343,
-    "run_smoke": 2429
+    "build_cli": 872,
+    "build_firmware": 2347,
+    "run_smoke": 4057
   }
 }

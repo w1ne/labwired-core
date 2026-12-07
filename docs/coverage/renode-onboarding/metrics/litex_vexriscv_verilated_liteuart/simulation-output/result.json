@@ -128,7 +128,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "4c2d0b05f5e2c5a86e0fa9202414a39c67aecedd147b1d086bf61724f38282ad",
+  "firmware_hash": "43bd33e2f01616c01e6196a9573d972587a6a4f47bac3bcd28280845408eaebd",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-litex-vexriscv-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/litex_vexriscv_verilated_liteuart.yaml",
@@ -154,20 +154,6 @@
     "devices": []
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x0",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x4",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",

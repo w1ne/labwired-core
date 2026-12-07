@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **295**
-- Not covered: **151**
+- Covered end to end: **297**
+- Not covered: **149**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -62,7 +62,6 @@ None.
 | `arty_litex_vexriscv` | `arty_litex_vexriscv` | 0 |
 | `arvsom` | `arvsom` | 0 |
 | `at91rm9200` | `at91rm9200` | 0 |
-| `atsamd51g19a` | `atsamd51g19a` | 0 |
 | `beaglev-fire` | `beaglev-fire` | 0 |
 | `beaglev_starlight` | `beaglev_starlight` | 0 |
 | `colibri-vf61` | `colibri-vf61` | 0 |
@@ -157,7 +156,6 @@ None.
 | `simavr-attiny2313a` | `simavr-attiny2313a` | 0 |
 | `simavr-attiny4313` | `simavr-attiny4313` | 0 |
 | `starfive-jh7100` | `starfive-jh7100` | 0 |
-| `stm32l151` | `stm32l151` | 0 |
 | `stm32w108` | `stm32w108` | 0 |
 | `tegra2` | `tegra2` | 0 |
 | `tegra3` | `tegra3` | 0 |
@@ -312,6 +310,7 @@ None.
 | `arduino_nano_33_ble` | `arduino_nano_33_ble` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `arduino_uno_r4_minima` | `arduino_uno_r4_minima` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
 | `atsamd21j17d-aft` | `atsamd21j17d-aft` | `crates/core/tests/analog/cosim_samd21_family_analog.rs` |
+| `atsamd51g19a` | `atsamd51g19a` | `crates/core/tests/analog/cosim_samd51_boards_analog.rs` |
 | `brd4116a` | `brd4116a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4117a` | `brd4117a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
 | `brd4118a` | `brd4118a` | `crates/core/tests/analog/cosim_brd2709a_analog.rs` |
@@ -425,6 +424,7 @@ None.
 | `stm32h753` | `stm32h753` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
 | `stm32l071` | `stm32l071` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32l072` | `stm32l072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `stm32l151` | `stm32l151` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32l552` | `stm32l552` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32wba52` | `stm32wba52` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `zolertia-firefly` | `zolertia-firefly` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |

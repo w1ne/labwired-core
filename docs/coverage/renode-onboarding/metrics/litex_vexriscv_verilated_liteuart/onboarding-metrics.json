@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/litex_vexriscv_verilated_liteuart-smoke.yaml",
   "system": "configs/systems/onboarding/litex_vexriscv_verilated_liteuart.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:55:04Z",
-  "finished_at_utc": "2026-11-19T17:55:06Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2361,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T11:48:42Z",
+  "finished_at_utc": "2026-12-07T11:48:45Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3331,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.337,
-    "build_firmware": 0.678,
-    "run_smoke": 1.306
+    "build_cli": 0.831,
+    "build_firmware": 0.837,
+    "run_smoke": 1.616
   },
   "stages_ms": {
-    "build_cli": 337,
-    "build_firmware": 678,
-    "run_smoke": 1306
+    "build_cli": 831,
+    "build_firmware": 837,
+    "run_smoke": 1616
   }
 }

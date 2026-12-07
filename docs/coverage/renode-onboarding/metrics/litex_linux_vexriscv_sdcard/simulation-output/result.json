@@ -116,7 +116,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "d7f9c7ef0a569ff99a6e7f72a5434f64af32e2148b02b3d7a6fc41d07458504a",
+  "firmware_hash": "cdb08c390e7cfc4fd46b80e317f7553dab6290f6eaaae7cfdab9038533ffa25c",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-litex-vexriscv-linux-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/litex_linux_vexriscv_sdcard.yaml",
@@ -135,20 +135,6 @@
     "devices": []
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x0",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x4",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",

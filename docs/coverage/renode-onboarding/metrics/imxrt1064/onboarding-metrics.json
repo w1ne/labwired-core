@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/imxrt1064-smoke.yaml",
   "system": "configs/systems/onboarding/imxrt1064.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-20T18:21:40Z",
-  "finished_at_utc": "2026-11-20T18:26:53Z",
-  "elapsed_seconds": 314,
-  "elapsed_ms": 313839,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T11:48:04Z",
+  "finished_at_utc": "2026-12-07T11:48:07Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3734,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 298.579,
-    "build_firmware": 3.736,
-    "run_smoke": 11.425
+    "build_cli": 0.486,
+    "build_firmware": 1.382,
+    "run_smoke": 1.815
   },
   "stages_ms": {
-    "build_cli": 298579,
-    "build_firmware": 3736,
-    "run_smoke": 11425
+    "build_cli": 486,
+    "build_firmware": 1382,
+    "run_smoke": 1815
   }
 }
