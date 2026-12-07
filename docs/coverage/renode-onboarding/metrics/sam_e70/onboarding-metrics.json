@@ -17,23 +17,23 @@
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-07T20:29:37Z",
-  "finished_at_utc": "2026-12-07T20:29:48Z",
-  "elapsed_seconds": 12,
-  "elapsed_ms": 11042,
+  "started_at_utc": "2026-12-07T22:20:44Z",
+  "finished_at_utc": "2026-12-07T22:20:53Z",
+  "elapsed_seconds": 10,
+  "elapsed_ms": 9710,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.528,
-    "build_firmware": 1.662,
-    "run_smoke": 7.699
+    "build_cli": 1.308,
+    "build_firmware": 1.365,
+    "run_smoke": 6.829
   },
   "stages_ms": {
-    "build_cli": 1528,
-    "build_firmware": 1662,
-    "run_smoke": 7699
+    "build_cli": 1308,
+    "build_firmware": 1365,
+    "run_smoke": 6829
   }
 }
