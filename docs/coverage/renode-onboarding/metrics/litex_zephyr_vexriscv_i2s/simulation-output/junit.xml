@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="3" failures="0" errors="0" time="0.010267">
+<testsuite name="labwired" tests="3" failures="0" errors="0" time="0.010064">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="12629428f9e8824409954bf32206f309ea0a005c16578cd25710dcb89f82bdb7"/>
+    <property name="firmware_hash" value="ce14525f6f1aeab320d3611b56c97e1b9cd46ad7773400550993f3294a88f0b7"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.010267">
+  <testcase classname="labwired" name="run" time="0.010064">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: LITEX ZEPHYR RV32IMAC UART mul=323 amo=19" time="0.000000">
   </testcase>

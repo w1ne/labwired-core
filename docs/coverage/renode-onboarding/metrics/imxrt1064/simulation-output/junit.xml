@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="7" failures="0" errors="0" time="0.039436">
+<testsuite name="labwired" tests="7" failures="0" errors="0" time="0.034950">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="e8aa7e01f18cdd4ffb21130ab2ff8841f22b004fd8fae5eec12bad6691e725c9"/>
+    <property name="firmware_hash" value="a0a2312105b28ed5385e2aca47be2bff762145a778a4094133bd282642f49573"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.039436">
+  <testcase classname="labwired" name="run" time="0.034950">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: OK" time="0.000000">
   </testcase>

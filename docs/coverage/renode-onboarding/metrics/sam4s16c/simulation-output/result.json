@@ -70,6 +70,12 @@
     },
     {
       "assertion": {
+        "fidelity_clean": true
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
         "expected_stop_reason": "max_steps"
       },
       "passed": true
@@ -102,13 +108,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "4021e8c405d7987bc6c18b57d358150cc8ce04920d9eb41e6426bfd98d37275d",
+  "firmware_hash": "73d70ffd5c6985cd9b452b7bc48992f7c0f34dc3b02d761e24ba77215fa87591",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-sam4s16c-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/sam4s16c.yaml",
@@ -116,6 +126,13 @@
   },
   "inspect": {
     "peripherals": [
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
+        "registers": [],
+        "artifacts": []
+      },
       {
         "name": "tc0_1_2",
         "kind": "native",
@@ -208,6 +225,13 @@
         "artifacts": []
       },
       {
+        "name": "adc",
+        "kind": "native",
+        "base": 1073971200,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -246,13 +270,6 @@
     "devices": []
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0xe000e010",
-      "first_pc": "0x0",
-      "count": 2,
-      "detail": "write"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",
@@ -435,7 +452,7 @@
     "steps_executed": 1500000,
     "memory_reads": 4235,
     "memory_writes": 118,
-    "peripheral_accesses": 6602,
+    "peripheral_accesses": 6604,
     "exceptions": 0,
     "pc_samples": [
       {

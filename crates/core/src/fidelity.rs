@@ -21,7 +21,7 @@
 //! hot mapped-access / decoded-instruction paths.
 
 use serde::{Deserialize, Serialize};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 /// A FLAT, serialisable view of a single coverage gap, shaped for a consumer
@@ -210,6 +210,23 @@ impl std::fmt::Display for FidelityReport {
 
 thread_local! {
     static LOG: RefCell<FidelityReport> = RefCell::new(FidelityReport::default());
+    /// Depth of [`unrecorded`] scopes on this thread.
+    static UNRECORDED: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Run `f` with unmapped-MMIO recording off on this thread.
+///
+/// For the loader's speculative reads only: `Machine::load_firmware` probes
+/// address 0 and the flash base for a Cortex-M vector table, and falls back
+/// to the ELF entry when nothing is there. Those reads are the engine
+/// choosing a boot path, not the firmware touching an unmodelled address, so
+/// they must not show up in `result.json` or panic strict mode. On the 2026-11
+/// Renode onboarding set they were the only gap on 16 of 231 passing runs.
+pub fn unrecorded<R>(f: impl FnOnce() -> R) -> R {
+    UNRECORDED.with(|d| d.set(d.get() + 1));
+    let out = f();
+    UNRECORDED.with(|d| d.set(d.get() - 1));
+    out
 }
 
 /// True when strict mode is on: the first gap panics instead of accumulating.
@@ -253,6 +270,9 @@ pub fn record_undecoded(pc: u32, opcode: u64, detail: &str) {
 /// Record an access to an address no peripheral or memory region claims.
 /// In strict mode this panics with the address.
 pub fn record_unmapped(addr: u64, detail: &str) {
+    if UNRECORDED.with(Cell::get) > 0 {
+        return;
+    }
     if strict() {
         panic!("LABWIRED_STRICT_FIDELITY: unmapped MMIO {detail} at {addr:#010x}");
     }
@@ -429,6 +449,24 @@ mod tests {
         let taken = take();
         assert_eq!(taken.total_hits(), 3);
         assert!(report().is_empty());
+    }
+
+    #[test]
+    fn unrecorded_scope_drops_unmapped_reads_and_ends() {
+        if strict() {
+            return;
+        }
+        reset();
+        let v = unrecorded(|| {
+            record_unmapped(0x0, "read");
+            unrecorded(|| record_unmapped(0x4, "read"));
+            record_unmapped(0x8, "read");
+            7
+        });
+        assert_eq!(v, 7);
+        assert!(report().is_empty(), "probe reads inside the scope");
+        record_unmapped(0xC, "read");
+        assert_eq!(take().unmapped_mmio.len(), 1, "recording resumes after");
     }
 
     /// The approximation note rides the EXISTING record shape and is invisible

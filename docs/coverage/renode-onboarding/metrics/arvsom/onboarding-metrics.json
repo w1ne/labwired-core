@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/arvsom-rv64-cpu-smoke.yaml",
   "system": "configs/systems/onboarding/arvsom.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:37:00Z",
-  "finished_at_utc": "2026-11-19T17:37:03Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T11:47:45Z",
+  "finished_at_utc": "2026-12-07T11:47:48Z",
   "elapsed_seconds": 3,
-  "elapsed_ms": 2948,
+  "elapsed_ms": 2547,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.822,
-    "build_firmware": 1.523,
-    "run_smoke": 0.513
+    "build_cli": 0.973,
+    "build_firmware": 1.014,
+    "run_smoke": 0.502
   },
   "stages_ms": {
-    "build_cli": 822,
-    "build_firmware": 1523,
-    "run_smoke": 513
+    "build_cli": 973,
+    "build_firmware": 1014,
+    "run_smoke": 502
   }
 }
