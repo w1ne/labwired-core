@@ -1,0 +1,10 @@
+# The fast-boot fixture sends one WS2812 pixel from RMT0 on G35.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/tier1/m5stack-atoms3u.elf"
+  system: "../../configs/systems/m5stack-atoms3u.yaml"
+limits:
+  max_steps: 4000000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "ATOMS3U_WS2812_G35_TX_DONE"
