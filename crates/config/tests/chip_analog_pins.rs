@@ -136,6 +136,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "esp32s2_sens"
                         | "imxrt_adc"
                         | "sam4s_adc"
+                        | "sam_afec"
                         | "kinetis_adc16"
                         | "nxp_lpadc"
                         | "efr32s2_iadc"
@@ -211,6 +212,10 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
             .peripherals
             .iter()
             .any(|p| &p.id == peripheral && p.r#type == "sam4s_adc");
+        let sam_afec = desc
+            .peripherals
+            .iter()
+            .any(|p| &p.id == peripheral && p.r#type == "sam_afec");
         let efr32_iadc = desc
             .peripherals
             .iter()
@@ -507,6 +512,25 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 }
                 None => problems.push(format!("{chip}: {pad} is not a SAM4S ADC pad")),
             }
+        } else if sam_afec {
+            // SAME70_DFP pio/same70q21b.h PIN_PxnnX1_AFECk_ADn: each pad is
+            // one fixed (converter, input), and its PIO must be declared.
+            match SAME70_AFEC_PADS.iter().find(|(label, ..)| label == pad) {
+                Some((_, _, afec, input)) if afec != peripheral || input != channel => problems
+                    .push(format!(
+                        "{chip}: {pad} is {afec} AD{input}, not {peripheral} AD{channel}"
+                    )),
+                Some((_, port, ..)) => {
+                    if !desc
+                        .peripherals
+                        .iter()
+                        .any(|p| p.id == *port && p.r#type == "sam4s_pio")
+                    {
+                        problems.push(format!("{chip}: {pad} needs {port}, not declared"));
+                    }
+                }
+                None => problems.push(format!("{chip}: {pad} is not a SAM E70 AFEC pad")),
+            }
         } else if lpadc {
             // Zephyr hal_nxp pinctrl ADC0_CHn_PIOx_y signals; CH8.. are the
             // B side (input 8 = CH0B).
@@ -721,6 +745,34 @@ const SAM4S_AD_PADS: [(&str, &str, u8); 15] = [
     ("PC12", "pioC", 12),
     ("PC29", "pioC", 13),
     ("PC30", "pioC", 14),
+];
+
+/// SAM E70 pad -> (PIO controller, AFEC, ADn input), SAME70_DFP 4.13.292
+/// pio/same70q21b.h. AFEC0 input 11 is the temperature sensor.
+const SAME70_AFEC_PADS: [(&str, &str, &str, u8); 23] = [
+    ("PD30", "pioD", "afec0", 0),
+    ("PA21", "pioA", "afec0", 1),
+    ("PB3", "pioB", "afec0", 2),
+    ("PE5", "pioE", "afec0", 3),
+    ("PE4", "pioE", "afec0", 4),
+    ("PB2", "pioB", "afec0", 5),
+    ("PA17", "pioA", "afec0", 6),
+    ("PA18", "pioA", "afec0", 7),
+    ("PA19", "pioA", "afec0", 8),
+    ("PA20", "pioA", "afec0", 9),
+    ("PB0", "pioB", "afec0", 10),
+    ("PB1", "pioB", "afec1", 0),
+    ("PC13", "pioC", "afec1", 1),
+    ("PC15", "pioC", "afec1", 2),
+    ("PC12", "pioC", "afec1", 3),
+    ("PC29", "pioC", "afec1", 4),
+    ("PC30", "pioC", "afec1", 5),
+    ("PC31", "pioC", "afec1", 6),
+    ("PC26", "pioC", "afec1", 7),
+    ("PC27", "pioC", "afec1", 8),
+    ("PC0", "pioC", "afec1", 9),
+    ("PE3", "pioE", "afec1", 10),
+    ("PE0", "pioE", "afec1", 11),
 ];
 
 /// `GPIO_AD_B1_02` -> the (converter, input) pairs IMXRT1060RM wires it to.

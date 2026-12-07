@@ -1906,7 +1906,7 @@
       "name": "same70q21b",
       "package": "",
       "parity_counted": null,
-      "peripherals": 24,
+      "peripherals": 26,
       "provenance": "public",
       "reg_match": 0,
       "reg_match_excluded": 0,

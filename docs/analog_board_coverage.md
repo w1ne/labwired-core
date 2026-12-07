@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **447**
-- Covered end to end: **298**
-- Not covered: **149**
+- Covered end to end: **300**
+- Not covered: **147**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -146,7 +146,6 @@ None.
 | `riscv_verilated_uartlite` | `riscv_verilated_uartlite` | 0 |
 | `riscv_virt` | `riscv_virt` | 0 |
 | `s32k118` | `s32k118` | 0 |
-| `sam_e70` | `sam_e70` | 0 |
 | `sifive-fe310` | `sifive-fe310` | 0 |
 | `sifive-fu540` | `sifive-fu540` | 0 |
 | `sifive-fu740` | `sifive-fu740` | 0 |
@@ -180,7 +179,6 @@ None.
 | `pic16f877a-demo` | `pic16f877a` | 0 |
 | `pic18f4520-demo` | `pic18f4520` | 0 |
 | `s32k388-evb` | `s32k388` | 0 |
-| `sam-e70-xplained` | `same70q21b` | 0 |
 | `simctl-selftest` | `ci-fixture-cortex-m3-uart1` | 0 |
 | `sk-am62` | `am6234` | 0 |
 | `stm32f103-integrated-test` | `-` | 0 |
@@ -369,6 +367,7 @@ None.
 | `sam4s16c` | `sam4s16c` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s8b` | `sam4s8b` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s_xplained` | `sam4s_xplained` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
+| `sam_e70` | `sam_e70` | `crates/core/tests/analog/cosim_same70_boards_analog.rs` |
 | `simavr-atmega128` | `simavr-atmega128` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega1280` | `simavr-atmega1280` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
 | `simavr-atmega1281` | `simavr-atmega1281` | `crates/core/tests/analog/cosim_avr_atmega_mega_analog.rs` |
@@ -440,6 +439,7 @@ None.
 | `rp2350-zero` | `rp2350` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `rpi-pico-2-w-bme280` | `rp2350` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
 | `rpi-pico-2-w` | `rp2350` | `crates/core/tests/analog/cosim_rp2040_family_analog.rs` |
+| `sam-e70-xplained` | `same70q21b` | `crates/core/tests/analog/cosim_same70_boards_analog.rs` |
 | `sam4s-xplained` | `sam4s16c` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `seeed-xiao-esp32c3-bme280` | `esp32c3` | `crates/core/tests/analog/cosim_esp32c3_boards_analog.rs` |
 | `seeed-xiao-esp32c6` | `esp32c6fh4` | `crates/core/tests/analog/cosim_esp32c6_boards_analog.rs` |

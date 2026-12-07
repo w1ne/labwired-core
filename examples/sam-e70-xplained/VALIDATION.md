@@ -30,7 +30,8 @@ there is no SAM E70 bench part, and no Renode parity claim is made.
 | USART/PIO interrupts | **not modelled** in this slice | the smoke is polled |
 | TCM, MPU, FPU | **not exercised** | the smoke leaves them at reset and is built without FPU instructions; Zephyr's MPU regions are stored, not enforced |
 | EEFC, RSTC, SUPC, RTT, WDT, RTC, bus matrix | declared stubs | `configs/chips/same70q21b.yaml` (`type: "stub"`) |
-| GMAC, TRNG, TC0-3, SPI0/1, QSPI, TWIHS0-2, MCAN0/1, AFEC0/1, DACC, PWM0/1, HSMCI, SSC, USBHS, XDMAC, AES, ICM, ISI | **not mapped** | no window in `configs/chips/same70q21b.yaml`; an access faults with a memory violation |
+| AFEC0/1 | modelled (`sam_afec`) | single-ended 12-bit, software START; `cosim_same70_boards_analog` routes solved NTC, diode and divider voltages from PD30, PB1 and PE0 into both converters; no firmware drives them |
+| GMAC, TRNG, TC0-3, SPI0/1, QSPI, TWIHS0-2, MCAN0/1, DACC, PWM0/1, HSMCI, SSC, USBHS, XDMAC, AES, ICM, ISI | **not mapped** | no window in `configs/chips/same70q21b.yaml`; an access faults with a memory violation |
 
 ## Commands and evidence (verified 2026-10-30)
 
