@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **446**
-- Covered end to end: **295**
-- Not covered: **151**
+- Covered end to end: **296**
+- Not covered: **150**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -157,7 +157,6 @@ None.
 | `simavr-attiny2313a` | `simavr-attiny2313a` | 0 |
 | `simavr-attiny4313` | `simavr-attiny4313` | 0 |
 | `starfive-jh7100` | `starfive-jh7100` | 0 |
-| `stm32l151` | `stm32l151` | 0 |
 | `stm32w108` | `stm32w108` | 0 |
 | `tegra2` | `tegra2` | 0 |
 | `tegra3` | `tegra3` | 0 |
@@ -425,6 +424,7 @@ None.
 | `stm32h753` | `stm32h753` | `crates/core/tests/analog/cosim_stm32h7_analog.rs` |
 | `stm32l071` | `stm32l071` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32l072` | `stm32l072` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
+| `stm32l151` | `stm32l151` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32l552` | `stm32l552` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `stm32wba52` | `stm32wba52` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `zolertia-firefly` | `zolertia-firefly` | `crates/core/tests/analog/cosim_cc2538_boards_analog.rs` |
