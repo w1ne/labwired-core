@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Six EFM32/EFR32 Series-1 profiles solve the generic NTC divider, Shockley
+//! Nine EFM32/EFR32 Series-1 profiles solve the generic NTC divider, Shockley
 //! diode and plain divider through their chip descriptor's `analog_pins:`
 //! map into the part's `efm32s1_adc` (ADC0), over the APORT:
 //!
@@ -14,6 +14,9 @@
 //! | `sltb004a`  | `onboarding/sltb004a.yaml` (MG12)    | `xg12` | 28        |
 //! | `brd4162a`  | `onboarding/brd4162a.yaml` (MG12)    | `xg12` | 28        |
 //! | `efm32pg12` | `onboarding/efm32pg12.yaml`          | `xg12` | 33 (QFN48) |
+//! | `efm32jg12` | `onboarding/efm32jg12.yaml`          | `xg12` | 33 (QFN48) |
+//! | `efm32pg1`  | `onboarding/efm32pg1.yaml`           | `xg1`  | 32 (QFN48) |
+//! | `efm32jg1`  | `onboarding/efm32jg1.yaml`           | `xg1`  | 32 (QFN48) |
 //!
 //! The circuits are the Teensy 4.1 deck's three netlists, unchanged; only
 //! the pads differ: the NTC on PA0 (APORT3XCH8), the diode on PD14
@@ -22,7 +25,8 @@
 //!
 //! The expected pad table is the data sheets' ADC0 APORT client map
 //! (EFR32MG1 Rev. 0.9 Table 6.6, EFR32MG12 Rev. 0.5 Table 6.12, EFM32PG12
-//! Rev. 1.2 Table 6.7) restricted
+//! Rev. 1.2 and EFM32JG12 Rev. 1.3 Table 6.7, EFM32PG1 and EFM32JG1 Rev. 1.2
+//! Table 6.10) restricted
 //! to the package's GPIO pinout, written here as the rows the data sheet
 //! prints, so a missing, extra or renumbered pad fails. Each converted pad
 //! is read through both buses that reach it (APORT1 and APORT2, or APORT3
@@ -164,6 +168,43 @@ const PG12_QFN48: &[(&str, Group, u32)] = &[
     ("PF7", Group::Ab, 23),
 ];
 
+/// The EFM32PG1 / EFM32JG1 QFN48: as PG12 without PD8 (Table 6.2 bonds
+/// PD9..PD15 only).
+const PG1_QFN48: &[(&str, Group, u32)] = &[
+    ("PA0", Group::Cd, 8),
+    ("PA1", Group::Cd, 9),
+    ("PA2", Group::Cd, 10),
+    ("PA3", Group::Cd, 11),
+    ("PA4", Group::Cd, 12),
+    ("PA5", Group::Cd, 13),
+    ("PB11", Group::Cd, 27),
+    ("PB12", Group::Cd, 28),
+    ("PB13", Group::Cd, 29),
+    ("PB14", Group::Cd, 30),
+    ("PB15", Group::Cd, 31),
+    ("PC6", Group::Ab, 6),
+    ("PC7", Group::Ab, 7),
+    ("PC8", Group::Ab, 8),
+    ("PC9", Group::Ab, 9),
+    ("PC10", Group::Ab, 10),
+    ("PC11", Group::Ab, 11),
+    ("PD9", Group::Cd, 1),
+    ("PD10", Group::Cd, 2),
+    ("PD11", Group::Cd, 3),
+    ("PD12", Group::Cd, 4),
+    ("PD13", Group::Cd, 5),
+    ("PD14", Group::Cd, 6),
+    ("PD15", Group::Cd, 7),
+    ("PF0", Group::Ab, 16),
+    ("PF1", Group::Ab, 17),
+    ("PF2", Group::Ab, 18),
+    ("PF3", Group::Ab, 19),
+    ("PF4", Group::Ab, 20),
+    ("PF5", Group::Ab, 21),
+    ("PF6", Group::Ab, 22),
+    ("PF7", Group::Ab, 23),
+];
+
 const fn mg1(system: &'static str) -> Board {
     Board {
         system,
@@ -182,7 +223,7 @@ const fn mg12(system: &'static str) -> Board {
     }
 }
 
-const BOARDS: [Board; 6] = [
+const BOARDS: [Board; 9] = [
     mg1("configs/systems/onboarding/efr32mg1.yaml"),
     mg1("configs/systems/onboarding/sltb001a.yaml"),
     mg12("configs/systems/onboarding/efr32mg12.yaml"),
@@ -193,6 +234,25 @@ const BOARDS: [Board; 6] = [
         family: "xg12",
         irq: 15,
         pads: PG12_QFN48,
+    },
+    // EFM32JG12: its Table 6.7 and QFN48 Table 6.2 match the PG12 rows.
+    Board {
+        system: "configs/systems/onboarding/efm32jg12.yaml",
+        family: "xg12",
+        irq: 15,
+        pads: PG12_QFN48,
+    },
+    Board {
+        system: "configs/systems/onboarding/efm32pg1.yaml",
+        family: "xg1",
+        irq: 14,
+        pads: PG1_QFN48,
+    },
+    Board {
+        system: "configs/systems/onboarding/efm32jg1.yaml",
+        family: "xg1",
+        irq: 14,
+        pads: PG1_QFN48,
     },
 ];
 
