@@ -10,6 +10,7 @@ use crate::peripherals::dwt::Dwt;
 use crate::peripherals::itm::Itm;
 use crate::peripherals::nvic::{Nvic, NvicState};
 use crate::peripherals::scb::{Scb, ScbFaultState, SharedScbState};
+use crate::peripherals::systick::Systick;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
@@ -172,6 +173,15 @@ pub fn configure_cortex_m(bus: &mut SystemBus) -> (CortexM, Arc<NvicState>) {
     let nvic = Nvic::new(nvic_state.clone());
     const NVIC_WINDOW_SIZE: u64 = 0x4F0;
     bus.replace_or_add_peripheral_at("nvic", 0xE000_E100, NVIC_WINDOW_SIZE, None, Box::new(nvic));
+
+    // SysTick (SYST_CSR..SYST_CALIB, 0xE000_E010..0xE000_E01F) is part of the
+    // System Control Space (ARMv7-M B3.3: always present; ARMv6-M and ARMv8-M
+    // Baseline: optional, and firmware for a part without it never touches
+    // the window). A chip that declares no window gets the default model; a
+    // declared window keeps its CALIB / reference-clock config.
+    if !bus.peripherals.iter().any(|p| p.base == 0xE000_E010) {
+        bus.add_peripheral("systick", 0xE000_E010, 0x10, None, Box::new(Systick::new()));
+    }
 
     // DEMCR is a firmware-visible register even without a connected debugger.
     // The RP2350 M33 register definitions place it at 0xE000_EDFC with TRCENA
@@ -361,5 +371,50 @@ mod swd_attach_tests {
                 PeekByte::Mapped(0x00),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod systick_default_tests {
+    use super::configure_cortex_m;
+    use crate::Bus;
+
+    fn bus_for(chip: &str) -> crate::bus::SystemBus {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let chip = labwired_config::ChipDescriptor::from_file(root.join(chip)).expect("chip");
+        let manifest: labwired_config::SystemManifest =
+            serde_yaml::from_str("name: systick-default\nchip: ignored\n").expect("manifest");
+        crate::bus::SystemBus::from_config(&chip, &manifest).expect("bus")
+    }
+
+    fn systick_entries(bus: &crate::bus::SystemBus) -> usize {
+        bus.peripherals
+            .iter()
+            .filter(|p| p.base == 0xE000_E010)
+            .count()
+    }
+
+    #[test]
+    fn chip_without_a_systick_window_gets_the_architectural_timer() {
+        // EFM32PG12 (Cortex-M4F) declares no SysTick.
+        let mut bus = bus_for("configs/chips/onboarding/efm32pg12.yaml");
+        assert_eq!(systick_entries(&bus), 0);
+        configure_cortex_m(&mut bus);
+        assert_eq!(systick_entries(&bus), 1);
+        bus.write_u32(0xE000_E014, 0x00AB_CDEF).unwrap();
+        assert_eq!(bus.read_u32(0xE000_E014).unwrap(), 0x00AB_CDEF, "SYST_RVR");
+        assert_eq!(
+            bus.read_u32(0xE000_E01C).unwrap(),
+            0x4000_0000,
+            "SYST_CALIB"
+        );
+    }
+
+    #[test]
+    fn declared_systick_window_is_kept() {
+        let mut bus = bus_for("configs/chips/nrf52840.yaml");
+        assert_eq!(systick_entries(&bus), 1);
+        configure_cortex_m(&mut bus);
+        assert_eq!(systick_entries(&bus), 1);
     }
 }

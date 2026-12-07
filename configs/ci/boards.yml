@@ -153,6 +153,12 @@ boards:
     kind: sim-validate
     path: examples/lilygo-t-display-esp32
     gate: true
+  # Rank-1 ESP32 family depth: M5Stack ATOM Lite (ESP32-PICO-D4) decodes one
+  # SK6812 pixel from RMT0 on G27; negative control moves the LED to G26.
+  - id: m5stack-atom-lite-esp32
+    kind: sim-validate
+    path: examples/m5stack-atom-lite
+    gate: true
   # Rank-1 ESP32 family depth: DevKitM-1 reads the BME280 chip ID on I2C0.
   - id: esp32-devkitm-1-bme280
     kind: sim-validate
