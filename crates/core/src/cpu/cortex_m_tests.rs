@@ -3386,6 +3386,38 @@ fn dsp_recovery_unknown_multiplies_fault_without_register_or_pc_changes() {
 }
 
 #[test]
+fn udf_faults_without_recording_a_decoder_gap() {
+    // UDF T1 (`udf #0`) and T2 (`udf.w #0`) are defined instructions that
+    // raise UNDEFINSTR. They must fault without a fidelity gap.
+    let mut cpu = CortexM::new();
+    let mut bus = MockBus::new();
+    crate::fidelity::reset();
+    assert!(matches!(
+        cpu.exec_unknown(0xDE00),
+        Err(SimulationError::DecodeError(0))
+    ));
+    assert!(std::mem::take(&mut cpu.pending_undef_instruction));
+    assert!(matches!(
+        crate::decoder::decode_thumb_32(0xF7F0, 0xA000),
+        crate::decoder::ArmInstruction::Unknown32(0xF7F0, 0xA000)
+    ));
+    assert!(matches!(
+        cpu.exec_unknown32(&mut bus, 0xF7F0, 0xA000),
+        Err(SimulationError::DecodeError(0))
+    ));
+    assert!(cpu.pending_undef_instruction);
+    assert!(crate::fidelity::take().undecoded_instructions.is_empty());
+
+    // Control: any other opcode routed here is still a decoder gap.
+    cpu.pending_undef_instruction = false;
+    assert!(cpu.exec_unknown(0xB100).is_err());
+    assert!(cpu.pending_undef_instruction);
+    assert!(crate::fidelity::take()
+        .undecoded_instructions
+        .contains_key(&0xB100));
+}
+
+#[test]
 fn dsp_recovery_predication_and_long_destination_alias() {
     let mut cpu = CortexM::new();
     let mut bus = MockBus::new();
