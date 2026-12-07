@@ -22,7 +22,7 @@ start = source.index('#[derive(Default, Clone, Copy)]\npub struct FastHasher')
 end = source.index('/// Drop-in replacement for `HashMap`', start)
 (build / 'fast_hasher.rs').write_text(source[start:end])
 paths = {}
-for name in ['serde', 'serde_json']:
+for name in ['serde', 'serde_json', 'libm']:
     found = sorted(deps.glob('lib' + name + '-*.rlib'), key=lambda p:p.stat().st_mtime, reverse=True)
     if not found:
         raise SystemExit('Missing ' + name + ' dependency. Set REPLAY_DEPS_DIR to a compatible Cargo deps directory; see README.')
@@ -31,8 +31,9 @@ for name in ['serde', 'serde_json']:
 PY
 replay_serde=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["serde"])' "$replay_build/dependency-paths.json")
 replay_json=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["serde_json"])' "$replay_build/dependency-paths.json")
+replay_libm=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["libm"])' "$replay_build/dependency-paths.json")
 rustc --edition 2021 -C opt-level=3 -C debuginfo=0 -C panic=abort -A dead_code \
-  -L "dependency=$replay_deps" --extern "serde=$replay_serde" --extern "serde_json=$replay_json" \
+  -L "dependency=$replay_deps" --extern "serde=$replay_serde" --extern "serde_json=$replay_json" --extern "libm=$replay_libm" \
   "$replay_dir/replay.rs" -o "$replay_build/packet-replay"
 python3 - "$replay_root" "$replay_build" <<'PY'
 import datetime, hashlib, json, os, pathlib, subprocess, sys

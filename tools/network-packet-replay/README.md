@@ -24,7 +24,15 @@ tools/network-packet-replay/.build/packet-replay --scenario blackout > blackout.
 tools/network-packet-replay/.build/packet-replay --scenario retry > retry.json
 ```
 
-Only those three scenario names are accepted. Each invocation writes one JSON
+Only those three scenario names are accepted. Each scenario also accepts an
+optional RF configuration (see "Opt-in RF medium" below):
+
+```bash
+tools/network-packet-replay/.build/packet-replay --scenario healthy \
+  --rf-config tools/network-packet-replay/rf-illustrative-grid.json > rf.json
+```
+
+Without `--rf-config` the replay is unchanged. Each invocation writes one JSON
 result to stdout. Invariant failures exit unsuccessfully. The generated
 `.build/provenance.json` records the binary SHA-256, source SHA-256 values,
 compiler and base Git revision. The source hashes identify the compiled source
@@ -38,7 +46,8 @@ process.
 The model is deliberately explicit:
 
 - 25 **independent, isolated radio cells**, each with one router and 2,400
-  registered sensors. There is no cross-cell propagation or interference.
+  registered sensors. There is no cross-cell propagation or interference
+  unless `--rf-config` selects the shared RF medium.
 - Each sensor produces one sample every 300 seconds, for 120 reporting rounds.
   This offers 7,200,000 unique samples during `[0, 36,000 s)`.
 - Each cell uses channel key 11. Primary slots are 125 ms apart. A complete
@@ -104,6 +113,83 @@ Only host wall time and RSS differed (9.9311 s and 27,356 KiB in the repeat).
 The FNV replay digest is an event-order checksum; cryptographic artifact
 identity is provided separately by SHA-256 in the manifest.
 
+## Opt-in RF medium
+
+`--rf-config FILE` replaces the 25 isolated ideal media with **one shared**
+production `Ieee802154AirBus` in link-budget mode (ported from commit
+`c2e10bf21c`, "opt-in calibrated IEEE 802.15.4 link budget and capture"). The
+file supplies every RF value; the replay has no built-in calibration and
+rejects a file without a `provenance` statement.
+
+| Field | Meaning |
+|---|---|
+| `provenance` | Required source statement for every value in the file |
+| `capture_margin_db` | A frame decodes only if it exceeds the linear sum of overlapping same-channel energy at the receiver by this margin |
+| `sensor_radio`, `router_radio` | `tx_power_dbm`, `sensitivity_dbm`, `cca_threshold_dbm` |
+| `cell_channels` | IEEE 802.15.4 channel 11..26 per cell; channels are orthogonal (no adjacent-channel leakage) |
+| `intra_cell_loss_db` | Sensor to own router and back |
+| `sensor_to_sensor_loss_db` | Inside one cell; `null` = sensors cannot hear each other |
+| `inter_cell_loss_db` | 25x25 matrix, any radio of cell A to any radio of cell B; `null` = no coupling; diagonal must be `null` |
+| `csma` | `{min_be, max_be, max_backoffs}` unslotted CSMA-CA (IEEE 802.15.4-2006 §7.5.1.4); `null` = transmit at the slot |
+| `seed` | Deterministic SplitMix64 backoff draws |
+
+Path loss is declared per radio group (sensor group and router group of each
+cell), so the 60,085-radio fleet needs no pair table. With CSMA-CA, each data
+frame waits `random(0..2^BE-1)` unit backoff periods (320 us), performs an
+8-symbol CCA (128 us) evaluated when the window has ended, and starts 192 us
+(aTurnaroundTime) after an idle CCA. A busy CCA increments NB and BE. After
+`max_backoffs` busy CCAs the attempt is a channel-access failure; the existing
+deferred-retry policy then applies. The cross-cell coupling, the capture
+decision and the ACK withdrawal for collided data come from the medium.
+Sensors that go to sleep release frames still on the air
+(`abandon_unfinished`), so a shared medium does not retain them.
+
+Limits of the RF mode: packet-level aggregate-power capture, not O-QPSK chip
+decoding; per-frame CCA comparison without energy summation; no fading,
+clock drift, adjacent-channel rejection, MAC frame retries
+(macMaxFrameRetries) or slotted (beacon) CSMA-CA. Cell slots stay
+synchronized across cells as in the ideal scenario, which is a worst case
+for cross-cell overlap. RF outcomes have no closed-form oracle; the
+conservation invariants and zero-eviction check still apply.
+
+`rf-illustrative-grid.json` is **not a calibration**. Its radio values cite
+TI CC2538 typicals (SWRS096D sensitivity -97 dBm; CCA threshold -81 dBm from
+the `CCACTRL0.CCA_THR` reset value and the SWRU319C 73 dB RSSI offset). Its
+5x5 grid path losses, its 6 dB capture margin and the single shared channel 11
+are placeholders. No CowManager, K32W041 or site RF measurement was supplied.
+Results from it show the mechanism and the cost at 60,000 sensors. They do not
+predict a deployment.
+
+### RF results with the illustrative grid, Work-1, 2026-12-07
+
+One run per row on a shared host while other builds were running; wall time
+is indicative only. All rows: 7,200,000 generated samples, zero pending
+evictions, zero scheduler clamps, every invariant passed.
+
+| Scenario | CSMA-CA | Unique delivered | Data attempts | Matching ACKs | Busy CCA | Wall time | Peak RSS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Healthy | none | 1,152,000 | 7,200,000 | 1,152,000 | n/a | 125.1 s | 18,572 KiB |
+| Healthy | 3/5/4 | 1,799,821 | 7,200,000 | 1,261,081 | 0 | 214.8 s | 18,716 KiB |
+| Retry (blackout + one deferred retry) | 3/5/4 | 3,195,541 | 12,670,710 | 2,595,013 | 0 | 279.0 s | 77,488 KiB |
+
+Analysis:
+
+- Without CSMA-CA, every cell transmits at the same slot instant. Only the 4
+  corner routers keep a 6.2 dB signal-to-interference ratio (two -90 dBm edge
+  neighbours and one -95 dBm diagonal neighbour against -80 dBm), which meets the
+  6 dB margin: 4 cells x 2,400 sensors x 120 rounds = 1,152,000, exactly the
+  measured value. This is an independent closed-form check of the capture rule.
+- CSMA-CA backoff spreads the starts and raises delivery to 25.0 %. CCA never
+  reports busy: neighbour cells arrive at -90 dBm or below, under the -81 dBm
+  threshold, so they are hidden terminals. 538,740 delivered samples lost
+  their ACK at the sensor.
+- In the retry run all cells share channel 11, so the declared blackout of
+  cells 0-4 silences the whole channel (1,313,894 interference drops).
+  594,089 lost samples could not retry inside the 10 h horizon; 253,485
+  deliveries were duplicates after ACK-only loss.
+- Replay digests: `aec12b1ac11ff4d9`, `5e189e27c07c33c7`, `066aa7e9c6b1ea6a`.
+  The ideal retry run still reproduces `367e2a840f855965` after this change.
+
 ## Verification
 
 The fixed full-scale scenarios are checked against an independent arithmetic
@@ -119,3 +205,16 @@ membership, late wake and registration, exactly-once delivery to multiple
 listeners, carrier retention, explicit eviction accounting, broadcast ACK
 suppression and oversized MPDU rejection. The source module test suite passed
 17 tests after these changes.
+
+The RF self-test (two cells, four sensors, two rounds) adds six checks:
+link budget without coupling equals ideal air, including the replay digest
+(negative control); equal-power cross-cell overlap without CSMA-CA delivers
+0 of 8; orthogonal channels and interference 20 dB below the wanted signal
+deliver 8 of 8 (negative controls); CSMA-CA with audible neighbours delivers
+6 of 8 with 3 busy CCAs and replays identically; hidden terminals deliver
+1 of 8 with no busy CCA; invalid or unexplained configurations are rejected.
+Medium tests add sensitivity and CCA thresholds, equal-power collision with
+ACK withdrawal, receiver-specific capture, group path loss across cells,
+pair-over-group precedence, CCA window edges, CSMA-CA backoff exponents,
+sleeping-receiver release and retention of interfering energy for a late
+receiver. With the earlier floor rule, that last test fails.
