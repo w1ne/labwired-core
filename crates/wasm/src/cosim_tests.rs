@@ -269,6 +269,31 @@ cosim_models:
     );
 }
 
+#[test]
+fn an_analog_model_on_ngspice_is_refused_with_a_browser_error() {
+    let error = attach_error(
+        r#"
+name: "wasm-analog-solver"
+chip: "stm32f401"
+cosim_models:
+  - id: rc
+    adapter: analog
+    step_ns: 100000
+    inputs: { gpio: board.gpio.pa5 }
+    outputs: { v_out: board.analog.pa0_volts }
+    config:
+      solver: ngspice
+      netlist_text: "Vgpio in 0 dc 0\nR1 in out 1k\nC1 out 0 1u\n"
+      probes: { v_out: "v(out)" }
+      sources: { gpio: Vgpio }
+"#,
+    );
+    assert!(
+        error.contains(crate::cosim::ANALOG_SOLVER_IN_BROWSER) && error.contains("'rc'"),
+        "unexpected error: {error}"
+    );
+}
+
 /// Same rule as `labwired test`: a path that does not resolve refuses to start
 /// rather than running a co-simulation whose pin never reached the firmware.
 #[test]
