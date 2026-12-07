@@ -1,0 +1,18 @@
+# M5Stack ATOM Lite (SKU C008, ESP32-PICO-D4, 4 MB flash).
+# Narrow profile: the onboard SK6812 RGB LED on G27 (M5Stack docs pin map and
+# M5Atom `DATA_PIN 27`), driven by RMT channel 0 through the GPIO matrix. The
+# SK6812 uses the WS2812 GRB wire format, so the generic `neopixel` decoder
+# covers it. The profile does not claim the G39 button, the G12 IR LED, the
+# Grove port, the USB-serial bridge or RF.
+name: "m5stack-atom-lite-esp32"
+chip: "../chips/esp32.yaml"
+debug_uart: "uart0"
+external_devices:
+  - id: "rgb_led"
+    type: "neopixel"
+    connection: "gpio"
+    config:
+      data_pin: "GPIO27"
+      num_pixels: 1
+      cpu_hz: 240000000
+board_io: []
