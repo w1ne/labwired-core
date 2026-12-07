@@ -92,8 +92,9 @@ peripherals:
 # `STM32H753ZITx.xml`), single-ended positive inputs (INPx) only; the same map
 # as `configs/chips/stm32h753zi.yaml`. PA0 is INP16, not IN0 (F1/F4). Pads
 # that also reach ADC2 on the same channel are named on ADC1. PF13 (INP2) and
-# PF14 (INP6) reach ADC2 only. PC2_C, PC3_C and PF3..PF10 reach ADC3 only and
-# are refused: no ADC3 is declared. INNx inputs are not modelled.
+# PF14 (INP6) reach ADC2 only. PF3..PF10 reach ADC3 only and are refused: no
+# ADC3 is declared. PC2_C/PC3_C are ADC3 inputs while their SYSCFG_PMCR analog
+# switch is open (reset state); they are not mapped. INNx is not modelled.
 analog_pins:
   PA0: { peripheral: adc1, channel: 16 }
   PA1: { peripheral: adc1, channel: 17 }
