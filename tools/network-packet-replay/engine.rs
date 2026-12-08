@@ -479,7 +479,7 @@ impl<'a> Replay<'a> {
             bin.counts.interference_drops = count;
         }
         out.counts.interference_drops = drops.cells.iter().sum();
-        assert_eq!(out.counts.interference_drops, drops.bins.iter().sum());
+        assert_eq!(out.counts.interference_drops, drops.bins.iter().sum::<u64>());
         drop(drops);
         let medium_drops = match &self.media.shared {
             Some(air) => air.interference_drops(),
