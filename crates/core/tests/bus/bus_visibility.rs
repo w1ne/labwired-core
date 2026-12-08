@@ -581,7 +581,9 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
     (
         "esp32s3",
         BusKind::I2c,
-        "esp32s3.yaml is an address-map stub; from_config has no S3 I2C model",
+        "esp32s3.yaml declares esp32s3_i2c for I2C0/I2C1, but this gate has no \
+         S3 I2C bring-up arm and from_config builds no esp32s3_gpio matrix to \
+         route SCL/SDA to a pad",
     ),
     (
         "esp32s3",
@@ -601,7 +603,9 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
     (
         "esp32s3-zero",
         BusKind::I2c,
-        "esp32s3-zero.yaml inherits the S3 address-map stub",
+        "esp32s3-zero.yaml declares esp32s3_i2c for I2C0/I2C1, but this gate has \
+         no S3 I2C bring-up arm and from_config builds no esp32s3_gpio matrix to \
+         route SCL/SDA to a pad",
     ),
     (
         "esp32s3-zero",
@@ -621,8 +625,9 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
     (
         "esp32s3-feather-4m",
         BusKind::I2c,
-        "esp32s3-feather-4m.yaml inherits the S3 address-map stub; from_config \
-         has no S3 I2C model",
+        "esp32s3-feather-4m.yaml declares esp32s3_i2c for I2C0/I2C1, but this \
+         gate has no S3 I2C bring-up arm and from_config builds no esp32s3_gpio \
+         matrix to route SCL/SDA to a pad",
     ),
     (
         "esp32s3-feather-4m",
