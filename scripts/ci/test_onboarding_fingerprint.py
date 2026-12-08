@@ -76,8 +76,9 @@ class Closure(unittest.TestCase):
         self.assertIsNone(descriptor_fingerprint("configs/systems/nochip.yaml", self.root))
 
     def test_out_of_tree_system_records_no_fingerprint(self):
+        # The chip resolves, so only the out-of-tree system path can fail here.
         outside = self.root.parent / f"{self.root.name}-outside.yaml"
-        outside.write_text("name: outside\n", encoding="utf-8")
+        outside.write_text("name: outside\nchip: c\n", encoding="utf-8")
         try:
             self.assertIsNone(descriptor_fingerprint(outside, self.root))
         finally:

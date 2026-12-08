@@ -99,7 +99,7 @@ def descriptor_fingerprint(system: str | Path | None, repo_root: Path) -> dict |
         digest = hashlib.sha256()
         files = []
         for path in paths:
-            key = str(path.relative_to(repo_root)) if path.is_relative_to(repo_root) else str(path)
+            key = str(path.relative_to(repo_root))
             digest.update(key.encode("utf-8"))
             digest.update(b"\0")
             digest.update(path.read_bytes())
