@@ -55,10 +55,16 @@
 //!   every other node (the Renode `cc2538_rpl-udp` topology puts the two
 //!   clients out of each other's range; here they hear each other too).
 //! * Untimed [`Ieee802154AirBus::set_filter`] settings apply to every ACK
-//!   not decided yet. A frame pushed after ACKs that it overlaps were
-//!   decided (not conservative stepping) makes the air decide those ACKs
-//!   again in order; an ACK already consumed cannot be withdrawn. The
-//!   acknowledging radio's own FSM does not show the ACK transmission.
+//!   not decided yet. A frame pushed, or a timed setting
+//!   ([`Ieee802154AirBus::set_filter_at`]) published, after ACKs that it can
+//!   change were decided (not conservative stepping) makes the air decide
+//!   those ACKs again in order; an ACK already consumed cannot be withdrawn
+//!   and is counted as a late publication. The acknowledging radio's own
+//!   FSM does not show the ACK transmission.
+//! * Link-budget energy of consumed frames is reclaimed behind the newest
+//!   transmission. A later transmission that starts before the end of
+//!   reclaimed energy that the watermark did not settle is counted as a
+//!   late publication.
 //! * Revision state and timed receive history are kept until the caller
 //!   declares progress ([`Ieee802154AirBus::set_progress_watermark`]); the
 //!   air never infers it from query or transmission times. Without a
@@ -432,6 +438,9 @@ struct AckRequest {
     /// Snapshot mode: the channel's listeners when the data frame was pushed.
     /// Those still listening when an ACK is pushed are its audience.
     listeners: Option<Vec<usize>>,
+    /// `(ACK source, ACK seq, withdrawn)` of every ACK pushed for this
+    /// frame, so that a revision finds it even after the air reclaimed it.
+    acks: Vec<(usize, u64, bool)>,
 }
 
 /// `(ACK start, data seq)`: the order in which ACK decisions are made.
@@ -470,6 +479,10 @@ struct Air {
     /// Latest data-frame end among decided requests no longer retained; a
     /// later transmission that starts earlier cannot revise them.
     forgotten_end_ns: u64,
+    /// Latest end of a frame whose energy was reclaimed after the watermark;
+    /// a later link-budget transmission that starts earlier is not modelled
+    /// against it.
+    energy_forgotten_end_ns: u64,
     late_publications: u64,
     history_evictions: u64,
     pending_evictions: u64,
@@ -527,6 +540,7 @@ impl Air {
                 if self.snapshot_listeners || !old.fully_seen(self.nodes.len()) {
                     self.pending_evictions += 1;
                 }
+                self.forget_energy(&old);
             }
         }
         self.history.push_back(frame.clone());
@@ -616,6 +630,13 @@ impl Air {
                 self.update_ack_candidates(node, &old, &new);
             }
         }
+        // A timed setting published after ACKs it can change were decided:
+        // decide them again, as a late transmission does.
+        if let Some(at) = at_ns {
+            if at < self.resolved_max_end {
+                self.revise_acks_after(at);
+            }
+        }
     }
 
     /// Snapshot mode: the listening endpoints on `channel` now.
@@ -664,11 +685,34 @@ impl Air {
         let nodes = self.nodes.len();
         let snapshot = self.snapshot_listeners;
         let floor = self.energy_floor_ns();
-        self.frames.retain(|pending| {
+        self.retain_frames(|pending| {
             !pending.fully_seen(nodes)
                 || (snapshot && pending.frame.end_ns > now_ns)
                 || pending.frame.end_ns > floor
         });
+    }
+
+    /// Keep the frames that `keep` selects; record the energy of the others.
+    fn retain_frames(&mut self, keep: impl Fn(&PendingFrame) -> bool) {
+        let mut dropped_end = 0;
+        self.frames.retain(|pending| {
+            let kept = keep(pending);
+            if !kept && !pending.cancelled {
+                dropped_end = dropped_end.max(pending.frame.end_ns);
+            }
+            kept
+        });
+        if self.phy.is_some() && dropped_end > self.settled_ns {
+            self.energy_forgotten_end_ns = self.energy_forgotten_end_ns.max(dropped_end);
+        }
+    }
+
+    /// Link-budget mode: `old` left the air. A later transmission that the
+    /// watermark permits and that overlaps it cannot see its energy.
+    fn forget_energy(&mut self, old: &PendingFrame) {
+        if self.phy.is_some() && !old.cancelled && old.frame.end_ns > self.settled_ns {
+            self.energy_forgotten_end_ns = self.energy_forgotten_end_ns.max(old.frame.end_ns);
+        }
     }
 
     /// Calibrated signal level at `to` from `from`; `None` = disconnected.
@@ -936,8 +980,8 @@ impl Air {
             if entry.key().0 > now_ns {
                 break;
             }
-            let (key, request) = entry.remove_entry();
-            self.decide_acks(&request, false);
+            let (key, mut request) = entry.remove_entry();
+            self.decide_acks(&mut request);
             self.keep_resolved(key, request);
         }
         self.forget_settled();
@@ -972,31 +1016,38 @@ impl Air {
         }
     }
 
-    /// Push the ACKs of `request`'s data frame. With `revise`, also withdraw
-    /// or restore ACKs decided before, so the result equals a decision made
-    /// in order. An ACK that a radio already consumed cannot be withdrawn.
-    fn decide_acks(&mut self, request: &AckRequest, revise: bool) {
-        let f = &request.frame;
+    /// Push the ACKs of `request`'s data frame. Deciding a request again
+    /// also withdraws or restores the ACKs decided before, so the result
+    /// equals a decision made in order. An ACK that a radio already consumed cannot be withdrawn or
+    /// restored for that radio: such a revision counts as a late publication.
+    fn decide_acks(&mut self, request: &mut AckRequest) {
+        let f = request.frame.clone();
         // The request is out of `unresolved` and `resolved` while it is
         // decided: keep the settings in effect from its first bit.
         let horizon = self.history_horizon_ns().min(f.start_ns);
-        let candidates: Vec<usize> = self
+        let mut candidates: Vec<usize> = self
             .ack_candidates
             .get(&f.channel)
             .into_iter()
             .flat_map(|ids| ids.iter().copied())
             .filter(|&i| i != f.source)
             .collect();
+        // A radio that ACKed before can withdraw its ACK even when its
+        // retained settings no longer make it a candidate.
+        candidates.extend(request.acks.iter().map(|&(rx, _, _)| rx));
+        candidates.sort_unstable();
+        candidates.dedup();
         for rx in candidates {
             self.prune_history(rx, horizon);
-            let ack = self.ack_from(f, rx);
-            let existing = revise
-                .then(|| {
-                    self.frames
-                        .iter()
-                        .position(|p| p.ack_parent == Some(f.seq) && p.frame.source == rx)
-                })
-                .flatten();
+            let ack = self.ack_from(&f, rx);
+            let sent = request.acks.iter().position(|&(source, _, _)| source == rx);
+            // Frames are kept in seq order. `Err` = reclaimed after every
+            // radio consumed it.
+            let existing = sent.map(|k| {
+                let seq = request.acks[k].1;
+                self.frames.binary_search_by_key(&seq, |p| p.frame.seq)
+            });
+            let consumed = |p: &PendingFrame| p.seen_count > usize::from(p.audience.is_none());
             match (ack, existing) {
                 (Some(pending), None) => {
                     // Snapshot mode: the data frame's audience that still
@@ -1014,7 +1065,7 @@ impl Air {
                     }
                     let c = fcs(&mpdu);
                     mpdu.extend_from_slice(&c.to_le_bytes());
-                    self.push(
+                    let ack = self.push(
                         rx,
                         f.channel,
                         mpdu,
@@ -1022,20 +1073,38 @@ impl Air {
                         Some(f.seq),
                         audience.as_deref(),
                     );
+                    request.acks.push((rx, ack.seq, false));
                 }
-                (Some(_), Some(i)) if self.frames[i].cancelled => {
+                (Some(_), Some(Ok(i))) if self.frames[i].cancelled => {
+                    if consumed(&self.frames[i]) {
+                        self.late_publications += 1;
+                    }
                     self.frames[i].cancelled = false;
+                    if let Some(k) = sent {
+                        request.acks[k].2 = false;
+                    }
                     let frame = self.frames[i].frame.clone();
                     self.history.push_back(frame);
                     while self.history.len() > TX_HISTORY_CAP {
                         self.history.pop_front();
                     }
                 }
-                (None, Some(i)) if !self.frames[i].cancelled => {
+                (None, Some(Ok(i))) if !self.frames[i].cancelled => {
+                    if consumed(&self.frames[i]) {
+                        self.late_publications += 1;
+                    }
                     self.frames[i].cancelled = true;
+                    if let Some(k) = sent {
+                        request.acks[k].2 = true;
+                    }
                     // The trace never reports an ACK that the radio did not send.
                     let seq = self.frames[i].frame.seq;
                     self.history.retain(|h| h.seq != seq);
+                }
+                // Every radio consumed the ACK as last decided; the air
+                // cannot change it any more.
+                (ack, Some(Err(_))) if sent.is_some_and(|k| request.acks[k].2 == ack.is_some()) => {
+                    self.late_publications += 1
                 }
                 _ => {}
             }
@@ -1068,8 +1137,8 @@ impl Air {
             redo.push((key, request));
         }
         redo.sort_by_key(|&(key, _)| key);
-        for (key, request) in redo {
-            self.decide_acks(&request, true);
+        for (key, mut request) in redo {
+            self.decide_acks(&mut request);
             self.keep_resolved(key, request);
         }
     }
@@ -1289,7 +1358,9 @@ impl Ieee802154AirBus {
     /// publish a complete schedule, the current settings first, then any
     /// settings that a known future instant changes (for example the end of
     /// an RX calibration). AUTOACK decides from the settings in effect while
-    /// each frame is on the air (see [`Self::transmit`]).
+    /// each frame is on the air (see [`Self::transmit`]). A setting that
+    /// takes effect before the end of a data frame whose ACK is already
+    /// decided makes the air decide that ACK again.
     pub fn set_filter_at(&self, node: usize, f: &RxFilter, at_ns: u64) {
         if let Ok(mut air) = self.inner.lock() {
             air.set_filter(node, f, Some(at_ns));
@@ -1311,7 +1382,9 @@ impl Ieee802154AirBus {
         }
         // Before the watermark the retained history may not cover the frame;
         // with a link budget, a forgotten ACK decision cannot be revised.
-        if start_ns < air.settled_ns || (air.phy.is_some() && start_ns < air.forgotten_end_ns) {
+        // The same holds for a frame whose energy the air already reclaimed.
+        let forgotten = air.forgotten_end_ns.max(air.energy_forgotten_end_ns);
+        if start_ns < air.settled_ns || (air.phy.is_some() && start_ns < forgotten) {
             air.late_publications += 1;
         }
         if air.snapshot_listeners {
@@ -1319,8 +1392,7 @@ impl Ieee802154AirBus {
             let floor = air.energy_floor_ns().min(start_ns);
             // Reclaim at the caller's data-transmission time, never at the
             // future start of an automatically generated ACK.
-            air.frames
-                .retain(|pending| !pending.fully_seen(nodes) || pending.frame.end_ns > floor);
+            air.retain_frames(|pending| !pending.fully_seen(nodes) || pending.frame.end_ns > floor);
         }
         let ack_requested = mpdu.first().is_some_and(|byte| byte & 0x20 != 0);
         let listeners = air.listener_snapshot(channel);
@@ -1329,7 +1401,14 @@ impl Ieee802154AirBus {
         // A frame blocked by a declared fault cannot produce a hardware ACK.
         if ack_requested && !frame.dropped_by_interference {
             let key = (end_ns + TURNAROUND_NS, frame.seq);
-            air.unresolved.insert(key, AckRequest { frame, listeners });
+            air.unresolved.insert(
+                key,
+                AckRequest {
+                    frame,
+                    listeners,
+                    acks: Vec::new(),
+                },
+            );
             // Bounded like the frame queue: a burst of ACK requests before
             // any time query drops the earliest undecided one, reported.
             while air.unresolved.len() > AIR_DEPTH {
@@ -1369,10 +1448,12 @@ impl Ieee802154AirBus {
     }
 
     /// Transmissions and timed receive settings published before the
-    /// progress watermark, plus link-budget transmissions that start before
-    /// the end of an ACK decision already forgotten (beyond the retained
-    /// depth). Their effect on earlier decisions is not modelled. A nonzero
-    /// value is a fidelity warning, not modelled RF behaviour.
+    /// progress watermark; link-budget transmissions that start before the
+    /// end of an ACK decision already forgotten (beyond the retained depth)
+    /// or before the end of a frame whose energy the air already reclaimed;
+    /// and revised ACK decisions whose ACK some radio already consumed.
+    /// Their effect on earlier decisions is not modelled. A nonzero value is
+    /// a fidelity warning, not modelled RF behaviour.
     pub fn late_publications(&self) -> u64 {
         self.inner
             .lock()
@@ -2847,5 +2928,110 @@ mod tests {
         assert_eq!(late_interferer(false), (0, 0));
         // Declared progress makes it final; breaking the promise is reported.
         assert_eq!(late_interferer(true), (1, 1));
+    }
+
+    /// a -> b data with an ACK request. The ACK is decided first; then b
+    /// publishes a timed setting, effective at `at`, that changes whether
+    /// it listened while the frame was on the air. Optionally a and b
+    /// consume everything before that. Returns (ACKs at a, ACKs in the
+    /// trace, late publications).
+    fn late_setting(before: bool, after: bool, at: u64, consume_first: bool) -> [u64; 3] {
+        let air = Ieee802154AirBus::new();
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        let mut f = node(ext(2));
+        f.listening = before;
+        air.set_filter_at(b, &f, 0);
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 7, true), 1_000_000);
+        let ack_end = end + TURNAROUND_NS + airtime_ns(5);
+        air.resolve_acks(ack_end);
+        let mut acks = 0;
+        if consume_first {
+            acks += air.take_received(a, 0, ack_end).len();
+            air.take_received(b, 0, ack_end);
+        }
+        f.listening = after;
+        air.set_filter_at(b, &f, at);
+        acks += air.take_received(a, 0, ack_end).len();
+        let traced = air
+            .trace_snapshot()
+            .iter()
+            .filter(|f| f.mpdu.len() == 5)
+            .count();
+        [acks as u64, traced as u64, air.late_publications()]
+    }
+
+    #[test]
+    fn a_late_timed_setting_revises_a_decided_ack() {
+        let start = 1_000_000;
+        // Negative control: the same settings published again change nothing.
+        assert_eq!(late_setting(true, true, start + 10_000, false), [1, 1, 0]);
+        // b turned off during the frame: the decided ACK is withdrawn.
+        assert_eq!(late_setting(true, false, start + 10_000, false), [0, 0, 0]);
+        // b turned on before the first bit: the missing ACK is created.
+        assert_eq!(late_setting(false, true, start - 50_000, false), [1, 1, 0]);
+        // A setting after the last bit changes nothing.
+        let end = start + airtime_ns(unicast(ext(2), ext(1), 7, true).len());
+        assert_eq!(late_setting(true, false, end, false), [1, 1, 0]);
+        // Every radio already consumed the ACK: it is neither withdrawn nor
+        // sent twice, and the lost revision is reported.
+        assert_eq!(late_setting(true, false, start + 10_000, true), [1, 1, 1]);
+    }
+
+    /// c's frame I reaches b at the same power as a's frames. Every radio
+    /// consumes I; optionally c then sends a far-future frame, after which
+    /// the air reclaims I's energy. a's late frame overlaps I at b. Returns
+    /// (a's frames that b decodes, late publications).
+    fn late_overlap(far_future: bool) -> (usize, u64) {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        for (id, addr) in [(a, 1), (b, 2), (c, 3)] {
+            air.set_filter(id, &node(ext(addr)));
+        }
+        set_test_radio_phy(&air, &[a, b, c]);
+        for (from, to) in [(a, b), (c, b)] {
+            air.set_path_loss(from, to, 60).unwrap();
+        }
+        let start = 10_000_000;
+        let i_end = air.transmit(c, 0x0B, unicast(ext(9), ext(3), 1, false), start);
+        for id in [a, b, c] {
+            air.take_received(id, 0, i_end);
+        }
+        if far_future {
+            let far = start + 100 * MAX_PPDU_NS;
+            let far_end = air.transmit(c, 0x0B, unicast(ext(9), ext(3), 2, false), far);
+            for id in [a, b, c] {
+                air.take_received(id, 0, far_end);
+            }
+            assert!(
+                air.inner
+                    .lock()
+                    .unwrap()
+                    .frames
+                    .iter()
+                    .all(|p| p.frame.seq != 0),
+                "I's energy is reclaimed"
+            );
+        }
+        let late_end = air.transmit(a, 0x0B, unicast(ext(9), ext(1), 3, false), start + 100_000);
+        let decoded = air
+            .take_received(b, 0, late_end)
+            .iter()
+            .filter(|f| f.source == a)
+            .count();
+        (decoded, air.late_publications())
+    }
+
+    #[test]
+    fn a_late_frame_over_reclaimed_energy_is_reported() {
+        // Negative control: I's retained energy masks the late frame at b.
+        assert_eq!(late_overlap(false), (0, 0));
+        // Reclaimed after an unrelated far-future frame: the late frame
+        // decodes without I, and the loss of fidelity is reported.
+        assert_eq!(late_overlap(true), (1, 1));
     }
 }

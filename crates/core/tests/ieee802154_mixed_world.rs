@@ -307,3 +307,51 @@ fn sustained_traffic_with_sleeping_fleet_keeps_native_and_slow_delivery() {
     assert_eq!(replies[1].mpdu, make_frame(1, 2, b"pong"));
     assert_eq!(world.ieee802154_report().unwrap().pending_evictions, 0);
 }
+
+/// A behavioral receiver that has not consumed a frame keeps the timed
+/// receive history the frame needs. A radio that changes its settings past
+/// the per-radio history depth meanwhile is reported in the world report.
+#[test]
+fn bounded_history_eviction_reaches_the_world_report() {
+    const CHANGES: u64 = 300;
+    for consume in [true, false] {
+        let manifest: EnvironmentManifest = serde_yaml::from_str(ENV).unwrap();
+        let mut world = World::from_manifest(manifest, &PathBuf::from(ROOT)).unwrap();
+        world
+            .ieee802154_register_behavioral("peer", listener(true, 1))
+            .unwrap();
+        world
+            .ieee802154_register_behavioral("toggler", listener(true, 3))
+            .unwrap();
+        advance(&mut world, 1_000_000);
+        let end = world
+            .ieee802154_transmit("peer", 11, make_frame(9, 1, b"hold"))
+            .unwrap();
+        let mut t = end + 200_000;
+        advance(&mut world, t);
+        if consume {
+            // Negative control: the frame is consumed, history can go.
+            assert_eq!(world.ieee802154_receive("toggler", 0).unwrap().len(), 1);
+        }
+        for i in 0..CHANGES {
+            let mut filter = listener(true, 3);
+            filter.channel = if i % 2 == 0 { 12 } else { 11 };
+            world.ieee802154_set_filter("toggler", filter).unwrap();
+            t += 100_000;
+            advance(&mut world, t);
+        }
+        let report = world.ieee802154_report().unwrap();
+        assert_eq!(report.late_publications, 0, "consume {consume}");
+        if consume {
+            assert_eq!(report.history_evictions, 0);
+        } else {
+            // 300 retained changes against a depth of 256.
+            assert!(
+                report.history_evictions >= CHANGES - 256,
+                "{}",
+                report.history_evictions
+            );
+        }
+        assert_eq!(report.pending_evictions, 0);
+    }
+}

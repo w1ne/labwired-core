@@ -268,6 +268,11 @@ pub struct Ieee802154WorldReport {
     pub pending_evictions: u64,
     /// Modeled frame drops, distinct from simulator buffer evictions.
     pub interference_drops: u64,
+    /// Fidelity warnings, not modeled RF behavior: publications the air
+    /// could not honor against already settled or reclaimed state, and
+    /// timed receive settings dropped beyond the per-radio history depth.
+    pub late_publications: u64,
+    pub history_evictions: u64,
     pub time_ns: u64,
 }
 
@@ -1268,6 +1273,8 @@ impl World {
             frames: world.air.trace_snapshot(),
             pending_evictions: world.air.pending_evictions(),
             interference_drops: world.air.interference_drops(),
+            late_publications: world.air.late_publications(),
+            history_evictions: world.air.history_evictions(),
             time_ns: self.ieee802154_floor_ns(),
         })
     }
