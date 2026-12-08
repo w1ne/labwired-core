@@ -27,15 +27,19 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "steps_executed": 4001306,
-  "cycles": 3490000,
-  "instructions": 4001306,
+  "steps_executed": 4000000,
+  "cycles": 4000000,
+  "instructions": 4000000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -45,7 +49,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 4001306
+      "value": 4000000
     }
   },
   "limits": {
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "46436d19edc60b4069ecb87b4e8718dc086160f606f45671f1e9db386206090c",
+  "firmware_hash": "00ed3037251bdb33bf1225529b22300ef17f42a7e0a3b5dcb4a8f6b9e3c9a156",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv6m-none-eabi/release/firmware-stm32f072-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f072.yaml",

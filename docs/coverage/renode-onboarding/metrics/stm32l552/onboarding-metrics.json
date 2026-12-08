@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/stm32l552-smoke.yaml",
   "system": "configs/systems/onboarding/stm32l552.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "3945a210cd6a3fe02f2a5c1068b79b64f4737c0dc6903cf9ca1fb4704d119874",
+    "files": [
+      "configs/chips/onboarding/stm32l552.yaml",
+      "configs/systems/onboarding/stm32l552.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:21Z",
-  "finished_at_utc": "2026-11-19T18:00:23Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1450,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:16:30Z",
+  "finished_at_utc": "2026-12-08T17:16:33Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2880,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.542,
-    "build_firmware": 0.337,
-    "run_smoke": 0.519
+    "build_cli": 0.474,
+    "build_firmware": 1.583,
+    "run_smoke": 0.778
   },
   "stages_ms": {
-    "build_cli": 542,
-    "build_firmware": 337,
-    "run_smoke": 519
+    "build_cli": 474,
+    "build_firmware": 1583,
+    "run_smoke": 778
   }
 }

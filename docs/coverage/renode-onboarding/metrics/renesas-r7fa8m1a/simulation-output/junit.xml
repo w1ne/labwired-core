@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="9" failures="0" errors="0" time="0.011288">
+<testsuite name="labwired" tests="9" failures="0" errors="0" time="0.009668">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="16dd4466d7f803dcdcca78980b200fcfdd0c5ed14a3d712e1a4782b9f7e36635"/>
+    <property name="firmware_hash" value="de300385926a5f7d19d7e53b665c71b4d92b90d4ad143e135d00b2c6733806ad"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.011288">
+  <testcase classname="labwired" name="run" time="0.009668">
   </testcase>
   <testcase classname="labwired" name="assertion 1: memory_value: @0x22000000=0x143" time="0.000000">
   </testcase>

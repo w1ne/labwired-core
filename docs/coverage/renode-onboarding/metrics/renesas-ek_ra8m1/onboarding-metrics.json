@@ -14,24 +14,34 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/renesas-ek_ra8m1-smoke.yaml",
   "system": "configs/systems/onboarding/renesas-ek_ra8m1.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "7a5ea6589edaad9e8d8b9750e9b46503695841749da34582b4b51db318c5022a",
+    "files": [
+      "configs/chips/onboarding/renesas-ek_ra8m1.yaml",
+      "configs/peripherals/r7fa8m1ah/mstp.yaml",
+      "configs/systems/onboarding/renesas-ek_ra8m1.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:46Z",
-  "finished_at_utc": "2026-11-19T17:56:48Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:28:41Z",
+  "finished_at_utc": "2026-12-08T17:28:43Z",
   "elapsed_seconds": 2,
-  "elapsed_ms": 1793,
+  "elapsed_ms": 1767,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.395,
-    "build_firmware": 0.634,
-    "run_smoke": 0.691
+    "build_cli": 0.384,
+    "build_firmware": 0.963,
+    "run_smoke": 0.377
   },
   "stages_ms": {
-    "build_cli": 395,
-    "build_firmware": 634,
-    "run_smoke": 691
+    "build_cli": 384,
+    "build_firmware": 963,
+    "run_smoke": 377
   }
 }

@@ -110,13 +110,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "bb7255dce943f1ee260b2a990f164ff34e2d26b418d1ad8286fc161de33c3d7a",
+  "firmware_hash": "5c0865c778fd2c6e49838188a94b5017b90b8d7a7f87db3ee4f19472b6a6ca53",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.base-none-eabi/release/firmware-renesas-r7fa2e1a9-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/renesas-r7fa2e1a9.yaml",
@@ -146,6 +150,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1074118656,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -156,6 +167,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

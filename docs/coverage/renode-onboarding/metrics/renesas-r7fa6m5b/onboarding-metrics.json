@@ -14,25 +14,35 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/renesas-r7fa6m5b-smoke.yaml",
   "system": "configs/systems/onboarding/renesas-r7fa6m5b.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "5087e1fd6c6d8f407310e93ec595856beb122b14c0098e59b7845907d02eda4b",
+    "files": [
+      "configs/chips/onboarding/renesas-r7fa6m5b.yaml",
+      "configs/peripherals/r7fa6m5bh/mstp.yaml",
+      "configs/systems/onboarding/renesas-r7fa6m5b.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:53Z",
-  "finished_at_utc": "2026-11-19T17:56:54Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:31:37Z",
+  "finished_at_utc": "2026-12-08T17:31:39Z",
   "elapsed_seconds": 2,
-  "elapsed_ms": 1228,
+  "elapsed_ms": 1227,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.602,
+    "build_cli": 0.489,
     "build_firmware": null,
-    "run_smoke": 0.571
+    "run_smoke": 0.662
   },
   "stages_ms": {
-    "build_cli": 602,
+    "build_cli": 489,
     "build_firmware": null,
-    "run_smoke": 571
+    "run_smoke": 662
   },
   "prebuilt_firmware": "tests/fixtures/ek-ra6m5-smoke.elf"
 }
