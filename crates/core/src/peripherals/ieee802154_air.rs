@@ -68,6 +68,11 @@
 //!   reclaimed energy that the watermark did not settle, or that overlaps
 //!   a frame some receiver already decided on, is counted as a late
 //!   publication: the earlier decision is kept, not revised.
+//! * A transmission that overlaps a carrier, RSSI or CCA window another
+//!   radio able to hear it already observed, and a timed receive setting
+//!   that changes the settings in effect over a frame that radio already
+//!   consumed with [`Ieee802154AirBus::take_received_heard`], are counted
+//!   the same way: the earlier result is kept, not revised.
 //! * Revision state and timed receive history are kept until the caller
 //!   declares progress ([`Ieee802154AirBus::set_progress_watermark`]); the
 //!   air never infers it from query or transmission times. Without a
@@ -101,6 +106,10 @@ const MAX_PPDU_NS: u64 = (SHR_PHR_BYTES + 127) * BYTE_NS;
 /// Timed receive settings kept per radio before the oldest is dropped and
 /// counted in [`Ieee802154AirBus::history_evictions`].
 const MAX_RX_HISTORY: usize = AIR_DEPTH;
+/// Carrier, RSSI and CCA observations kept before the oldest is dropped; a
+/// later transmission that overlaps the span of the dropped ones is counted
+/// in [`Ieee802154AirBus::late_publications`].
+const MAX_OBSERVATIONS: usize = AIR_DEPTH;
 /// Bounded registration capacity; permits a 60,000-node logical fleet plus routers.
 /// This is an endpoint limit, not a radio-throughput or world-scaling claim.
 pub const MAX_NODES: usize = 65_536;
@@ -474,6 +483,17 @@ fn ack_mpdu(dsn: u8, pending: bool) -> Vec<u8> {
 /// `(ACK start, data seq)`: the order in which ACK decisions are made.
 type AckKey = (u64, u64);
 
+/// A carrier, RSSI or CCA result of radio `node`: decided from the frames
+/// of other radios on `channel` over `[from_ns, to_ns)`. A frame published
+/// later that overlaps the window could have changed the result.
+#[derive(Debug, Clone, Copy)]
+struct Observation {
+    node: usize,
+    channel: u32,
+    from_ns: u64,
+    to_ns: u64,
+}
+
 /// Receive settings older than this can still decide an ACK: a data frame's
 /// first bit is at most this far before its ACK start.
 const ACK_LOOKBACK_NS: u64 = TURNAROUND_NS + MAX_PPDU_NS;
@@ -515,6 +535,17 @@ struct Air {
     /// the air before this time. An ACK decision that changes after it was
     /// observable invalidates an earlier observation.
     observed_ns: u64,
+    /// Carrier, RSSI and CCA results not yet settled by the watermark,
+    /// oldest first, bounded by [`MAX_OBSERVATIONS`].
+    observations: VecDeque<Observation>,
+    /// Span `[first start, last end)` of the observations dropped beyond
+    /// the depth, if any.
+    observations_forgotten: Option<(u64, u64)>,
+    /// Per radio: latest end of a frame it consumed with a receive-settings
+    /// decision ([`Ieee802154AirBus::take_received_heard`]). That decision
+    /// is final: a later timed setting that changes the settings in effect
+    /// before this time cannot revise it.
+    heard_end_ns: Vec<u64>,
     late_publications: u64,
     history_evictions: u64,
     pending_evictions: u64,
@@ -603,9 +634,16 @@ impl Air {
                 // Before the watermark, or before the end of an ACK decision
                 // already forgotten (beyond the retained depth), the setting
                 // cannot be applied to the decisions it can change.
-                if at < self.settled_ns || at < self.forgotten_end_ns {
-                    self.late_publications += 1;
-                }
+                let mut late = at < self.settled_ns || at < self.forgotten_end_ns;
+                // A reception this radio already consumed was decided from
+                // the settings in effect until `heard_end`.
+                let heard_end = self.heard_end_ns[node];
+                let consumed: Option<Vec<RxFilter>> = (at < heard_end).then(|| {
+                    self.rx_states(node, at, heard_end)
+                        .into_iter()
+                        .cloned()
+                        .collect()
+                });
                 let history = &mut self.rx_history[node];
                 if self.rx_since[node] >= at {
                     // Replace the settings published for `at` and later.
@@ -627,6 +665,17 @@ impl Air {
                     let since = std::mem::replace(&mut self.rx_since[node], at);
                     let before = std::mem::replace(&mut self.nodes[node], f.clone());
                     self.rx_history[node].push((since, before));
+                }
+                // Changed settings over a consumed reception: the radio
+                // already acted on the old result (its RX FIFO).
+                if let Some(before) = consumed {
+                    late |= self
+                        .rx_states(node, at, heard_end)
+                        .into_iter()
+                        .ne(before.iter());
+                }
+                if late {
+                    self.late_publications += 1;
                 }
                 let stale = self.stale_history(node, self.history_horizon_ns());
                 self.rx_history[node].drain(..stale);
@@ -764,6 +813,58 @@ impl Air {
                 && start_ns < o.end_ns
                 && (o.channel == channel || !p.unseen_by(source))
         })
+    }
+
+    /// Record a carrier, RSSI or CCA result of `node` on `channel` over
+    /// `[from_ns, to_ns)`. A window that ends by the watermark needs no
+    /// record: a transmission that overlaps it is late anyway.
+    fn observe(&mut self, node: usize, channel: u32, from_ns: u64, to_ns: u64) {
+        if to_ns <= self.settled_ns || from_ns >= to_ns {
+            return;
+        }
+        // Repeated polls of one radio over one window merge.
+        if let Some(last) = self.observations.back_mut() {
+            if last.node == node
+                && last.channel == channel
+                && from_ns <= last.to_ns
+                && last.from_ns <= to_ns
+            {
+                last.from_ns = last.from_ns.min(from_ns);
+                last.to_ns = last.to_ns.max(to_ns);
+                return;
+            }
+        }
+        self.observations.push_back(Observation {
+            node,
+            channel,
+            from_ns,
+            to_ns,
+        });
+        while self.observations.len() > MAX_OBSERVATIONS {
+            if let Some(old) = self.observations.pop_front() {
+                let (from, to) = self
+                    .observations_forgotten
+                    .unwrap_or((old.from_ns, old.to_ns));
+                self.observations_forgotten = Some((from.min(old.from_ns), to.max(old.to_ns)));
+            }
+        }
+    }
+
+    /// Whether a transmission from `source` on `channel` over
+    /// `[start_ns, end_ns)` overlaps a carrier, RSSI or CCA result that
+    /// another radio able to hear it already obtained without it. Past the
+    /// retained depth, any transmission that overlaps the span of the
+    /// dropped observations counts.
+    fn overlaps_observed(&self, source: usize, channel: u32, start_ns: u64, end_ns: u64) -> bool {
+        self.observations_forgotten
+            .is_some_and(|(from, to)| start_ns < to && from < end_ns)
+            || self.observations.iter().any(|o| {
+                o.node != source
+                    && o.channel == channel
+                    && start_ns < o.to_ns
+                    && o.from_ns < end_ns
+                    && (self.phy.is_none() || self.rx_power(source, o.node).is_some())
+            })
     }
 
     /// Calibrated signal level at `to` from `from`; `None` = disconnected.
@@ -1389,6 +1490,7 @@ impl Ieee802154AirBus {
         air.nodes.push(RxFilter::default());
         air.rx_since.push(0);
         air.rx_history.push(Vec::new());
+        air.heard_end_ns.push(0);
         if let Some(phy) = &mut air.phy {
             phy.radios.push(None);
             phy.groups.push(None);
@@ -1444,9 +1546,12 @@ impl Ieee802154AirBus {
         // with a link budget, a forgotten ACK decision cannot be revised.
         // The same holds for a frame whose energy the air already reclaimed,
         // and for a frame a receiver already decided on without this one.
+        // A carrier, RSSI or CCA result already obtained over the frame
+        // cannot be revised either.
         let forgotten = air.forgotten_end_ns.max(air.energy_forgotten_end_ns);
         let end = start_ns.saturating_add(airtime_ns(mpdu.len()));
         if start_ns < air.settled_ns
+            || air.overlaps_observed(node, channel, start_ns, end)
             || (air.phy.is_some()
                 && (start_ns < forgotten || air.overlaps_decided(node, channel, start_ns, end)))
         {
@@ -1509,6 +1614,16 @@ impl Ieee802154AirBus {
         if let Ok(mut air) = self.inner.lock() {
             air.settled_ns = air.settled_ns.max(ns);
             air.forget_settled();
+            // A transmission over a window that ends by the watermark is
+            // late anyway: those records are no longer needed.
+            let settled = air.settled_ns;
+            air.observations.retain(|o| o.to_ns > settled);
+            if air
+                .observations_forgotten
+                .is_some_and(|(_, to)| to <= settled)
+            {
+                air.observations_forgotten = None;
+            }
         }
     }
 
@@ -1519,7 +1634,12 @@ impl Ieee802154AirBus {
     /// before the end of a frame whose energy the air already reclaimed or
     /// that overlap a frame a receiver already decided on; and revised ACK
     /// decisions whose ACK some radio already consumed or whose start some
-    /// radio already observed the air past.
+    /// radio already observed the air past; transmissions that overlap a
+    /// carrier, RSSI or CCA window ([`Self::on_air`],
+    /// [`Self::on_air_rssi_dbm`], [`Self::cca_busy`]) of another radio that
+    /// can hear them; and timed settings that change the settings in effect
+    /// over a frame the radio already consumed with
+    /// [`Self::take_received_heard`].
     /// Their effect on earlier decisions is not modelled. A nonzero value is
     /// a fidelity warning, not modelled RF behaviour.
     pub fn late_publications(&self) -> u64 {
@@ -1592,6 +1712,7 @@ impl Ieee802154AirBus {
             .collect();
         let mut out = Vec::new();
         let mut link_drops = 0;
+        let mut heard_end = air.heard_end_ns[node];
         let link_budget = air.phy.is_some();
         for (i, decoded, heard) in due {
             let pending = &mut air.frames[i];
@@ -1606,12 +1727,16 @@ impl Ieee802154AirBus {
             }
             pending.decided = true;
             if decoded {
+                if with_heard {
+                    heard_end = heard_end.max(pending.frame.end_ns);
+                }
                 out.push((pending.frame.clone(), heard));
             } else if link_budget {
                 link_drops += 1;
             }
         }
         air.link_drops += link_drops;
+        air.heard_end_ns[node] = heard_end;
         air.reclaim(now_ns);
         out.sort_by_key(|(f, _)| (f.end_ns, f.seq));
         out
@@ -1667,6 +1792,7 @@ impl Ieee802154AirBus {
         let mut air = self.inner.lock().ok()?;
         air.resolve_due(now_ns);
         air.observed_ns = air.observed_ns.max(now_ns.saturating_add(1));
+        air.observe(node, channel, now_ns, now_ns.saturating_add(1));
         if !air.energy_busy(node, channel, now_ns, now_ns.saturating_add(1)) {
             return None;
         }
@@ -1709,6 +1835,7 @@ impl Ieee802154AirBus {
         self.inner.lock().is_ok_and(|mut air| {
             air.resolve_due(to_ns);
             air.observed_ns = air.observed_ns.max(to_ns);
+            air.observe(node, channel, from_ns, to_ns);
             air.energy_busy(node, channel, from_ns, to_ns)
         })
     }
@@ -1727,6 +1854,7 @@ impl Ieee802154AirBus {
         air.phy.as_ref()?;
         air.resolve_due(now_ns);
         air.observed_ns = air.observed_ns.max(now_ns.saturating_add(1));
+        air.observe(receiver, channel, now_ns, now_ns.saturating_add(1));
         let total_mw: f64 = air
             .frames
             .iter()
@@ -3282,5 +3410,223 @@ mod tests {
         // a already took everything up to the ACK end and saw no ACK: the
         // ACK created now arrives late, and that is reported.
         assert_eq!(late_setting(false, true, start - 50_000, true), [1, 1, 1]);
+    }
+
+    #[derive(Clone, Copy, Debug)]
+    enum Probe {
+        Cca,
+        Carrier,
+        Rssi,
+    }
+
+    /// b probes channel 0x0B at 10 ms (CCA: the window that ends there) and
+    /// finds it idle. Then a (or b itself) publishes a frame on `channel`
+    /// from `start`. With a link budget a reaches b only if `audible`.
+    /// Returns (late publications, whether the same probe now differs).
+    fn late_after_probe(
+        probe: Probe,
+        link_budget: bool,
+        own: bool,
+        channel: u32,
+        start: u64,
+        audible: bool,
+    ) -> (u64, bool) {
+        let t = 10_000_000;
+        let air = if link_budget {
+            Ieee802154AirBus::with_link_budget(6.0)
+        } else {
+            Ieee802154AirBus::new()
+        };
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        if link_budget {
+            set_test_radio_phy(&air, &[a, b]);
+            if audible {
+                air.set_path_loss(a, b, 60).unwrap();
+            }
+        }
+        let busy = |air: &Ieee802154AirBus| match probe {
+            Probe::Cca => air.cca_busy(b, 0x0B, t - CCA_NS, t),
+            Probe::Carrier => air.on_air(b, 0x0B, t).is_some(),
+            Probe::Rssi => air.on_air_rssi_dbm(b, 0x0B, t).is_some(),
+        };
+        assert!(!busy(&air));
+        let source = if own { b } else { a };
+        air.transmit(source, channel, unicast(ext(2), ext(1), 1, false), start);
+        let late = air.late_publications();
+        (late, busy(&air))
+    }
+
+    #[test]
+    fn a_late_frame_over_an_observed_carrier_rssi_or_cca_window_is_reported() {
+        let air_ns = airtime_ns(unicast(ext(2), ext(1), 1, false).len());
+        let t = 10_000_000;
+        for link_budget in [false, true] {
+            let probes: &[Probe] = if link_budget {
+                &[Probe::Cca, Probe::Carrier, Probe::Rssi]
+            } else {
+                // Ideal air has no RSSI level; the radio uses the carrier.
+                &[Probe::Cca, Probe::Carrier]
+            };
+            for &probe in probes {
+                let (from, to) = match probe {
+                    Probe::Cca => (t - CCA_NS, t),
+                    Probe::Carrier | Probe::Rssi => (t, t + 1),
+                };
+                let case = format!("{probe:?} link budget {link_budget}");
+                // Over the first or the last ns of the observed window: the
+                // idle result is invalid, and that is reported.
+                for start in [from + 1 - air_ns, to - 1] {
+                    let got = late_after_probe(probe, link_budget, false, 0x0B, start, true);
+                    assert_eq!(got, (1, true), "{case} start {start}");
+                }
+                // Negative controls: ends at the window start, starts at its
+                // end (half-open), another channel, the observer's own frame.
+                for (own, channel, start) in [
+                    (false, 0x0B, from - air_ns),
+                    (false, 0x0B, to),
+                    (false, 0x0C, to - 1),
+                    (true, 0x0B, to - 1),
+                ] {
+                    let got = late_after_probe(probe, link_budget, own, channel, start, true);
+                    assert_eq!(
+                        got,
+                        (0, false),
+                        "{case} own {own} ch {channel} start {start}"
+                    );
+                }
+                if link_budget {
+                    // A source the observer cannot hear changes nothing.
+                    let got = late_after_probe(probe, true, false, 0x0B, to - 1, false);
+                    assert_eq!(got, (0, false), "{case} inaudible");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn observation_records_are_bounded_and_settled_by_the_watermark() {
+        let frame = || unicast(ext(9), ext(1), 1, false);
+        let air_ns = airtime_ns(frame().len());
+        let base = 1_000_000;
+        // Polls further apart than one frame: each is its own record.
+        let polls = MAX_OBSERVATIONS as u64 + 44;
+        let poll_at = |i: u64| base + i * 2 * air_ns;
+        let polled = || {
+            let air = Ieee802154AirBus::new();
+            let (a, b) = (air.register().unwrap(), air.register().unwrap());
+            for i in 0..polls {
+                assert!(air.on_air(b, 0x0B, poll_at(i)).is_none());
+                // A repeated poll of the same instant merges.
+                assert!(air.on_air(b, 0x0B, poll_at(i)).is_none());
+            }
+            assert_eq!(
+                air.inner.lock().unwrap().observations.len(),
+                MAX_OBSERVATIONS
+            );
+            (air, a)
+        };
+        // A frame over only the first poll, whose record was dropped beyond
+        // the depth, is still reported (conservatively, by span).
+        let (air, a) = polled();
+        air.transmit(a, 0x0B, frame(), base + 1 - air_ns);
+        assert_eq!(air.late_publications(), 1);
+        // Negative control: the same frame, ending at the first poll.
+        let (air, a) = polled();
+        air.transmit(a, 0x0B, frame(), base - air_ns);
+        assert_eq!(air.late_publications(), 0);
+        // Declared progress past every poll settles the records; a frame
+        // from the watermark on is in order.
+        let (air, a) = polled();
+        let settled = poll_at(polls - 1) + 1;
+        air.set_progress_watermark(settled);
+        {
+            let inner = air.inner.lock().unwrap();
+            assert!(inner.observations.is_empty());
+            assert_eq!(inner.observations_forgotten, None);
+        }
+        air.transmit(a, 0x0B, frame(), settled);
+        assert_eq!(air.late_publications(), 0);
+    }
+
+    /// a -> b frame F without an ACK request; b's timed settings from 0
+    /// have `listening = before`. `first`: Some(true) b consumes F with its
+    /// receive decision first, Some(false) b consumes F without one, None
+    /// b consumes F with its decision after the setting. Then b publishes
+    /// `listening = after` effective at `at`. Returns (whether b heard F,
+    /// late publications).
+    fn setting_after_reception(
+        before: bool,
+        after: bool,
+        at: u64,
+        first: Option<bool>,
+    ) -> (Option<bool>, u64) {
+        let air = Ieee802154AirBus::new();
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        let mut f = node(ext(2));
+        f.listening = before;
+        air.set_filter_at(b, &f, 0);
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 1_000_000);
+        let heard = |air: &Ieee802154AirBus| {
+            let rx = air.take_received_heard(b, 0, end);
+            assert_eq!(rx.len(), 1);
+            rx[0].1
+        };
+        let mut result = None;
+        match first {
+            Some(true) => result = Some(heard(&air)),
+            Some(false) => assert_eq!(air.take_received(b, 0, end).len(), 1),
+            None => {}
+        }
+        f.listening = after;
+        air.set_filter_at(b, &f, at);
+        if first.is_none() {
+            result = Some(heard(&air));
+        }
+        (result, air.late_publications())
+    }
+
+    #[test]
+    fn a_late_setting_over_a_consumed_reception_is_reported() {
+        let start = 1_000_000;
+        let end = start + airtime_ns(unicast(ext(2), ext(1), 1, false).len());
+        let during = start + 10_000;
+        let before_first_bit = start - 50_000;
+        // Negative control: the same settings published again.
+        assert_eq!(
+            setting_after_reception(true, true, during, Some(true)),
+            (Some(true), 0)
+        );
+        // Accepted, then b's settings say it left during the frame: the RX
+        // FIFO already holds F, and that is reported.
+        assert_eq!(
+            setting_after_reception(true, false, during, Some(true)),
+            (Some(true), 1)
+        );
+        // Rejected, then b's settings say it listened throughout: F was
+        // already dropped, and that is reported.
+        assert_eq!(
+            setting_after_reception(false, true, before_first_bit, Some(true)),
+            (Some(false), 1)
+        );
+        // Negative control: a setting from the last bit on.
+        assert_eq!(
+            setting_after_reception(true, false, end, Some(true)),
+            (Some(true), 0)
+        );
+        // Negative controls: published before consumption, the decision
+        // follows the setting in both directions and nothing is late.
+        assert_eq!(
+            setting_after_reception(true, false, during, None),
+            (Some(false), 0)
+        );
+        assert_eq!(
+            setting_after_reception(false, true, before_first_bit, None),
+            (Some(true), 0)
+        );
+        // Negative control: consumption without a receive decision.
+        assert_eq!(
+            setting_after_reception(true, false, during, Some(false)),
+            (None, 0)
+        );
     }
 }
