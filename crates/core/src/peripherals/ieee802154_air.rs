@@ -88,6 +88,9 @@
 //!   [`Ieee802154AirBus::history_evictions`]), never silently assumed.
 //! * `MODIFY_FT_FILTER`, source matching and AUTOPEND are not modelled; the
 //!   ACK frame-pending bit is `FRMCTRL1.PENDING_OR` only.
+//! * SFD reflects acquisition and remains asserted until the frame ends or
+//!   reception stops. Early SFD deassertion on address rejection is not
+//!   modelled; frame filtering is applied to completed frames.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -1028,20 +1031,23 @@ impl Air {
         if signal < i32::from(radio.sensitivity_dbm) {
             return false;
         }
-        let half_duplex = self.frames.iter().any(|p| {
-            let o = &p.frame;
-            !p.cancelled
-                // Any channel: a transmitting radio cannot receive at all.
-                && o.source == rx
-                && o.start_ns < end_ns
-                && f.start_ns < o.end_ns
-        });
-        if half_duplex {
+        if self.transmitting_during(rx, f.start_ns, end_ns) {
             return false;
         }
         let interference =
             self.peak_energy(rx, f.channel, (f.start_ns, end_ns), |o| o.seq == f.seq);
         interference.is_none_or(|peak| f64::from(signal) - peak >= phy.capture_margin_db)
+    }
+
+    fn transmitting_during(&self, rx: usize, start_ns: u64, end_ns: u64) -> bool {
+        self.frames.iter().any(|p| {
+            let o = &p.frame;
+            !p.cancelled
+                // Any channel: a transmitting radio cannot receive at all.
+                && o.source == rx
+                && o.start_ns < end_ns
+                && start_ns < o.end_ns
+        })
     }
 
     fn decodes_pending(&self, index: usize, rx: usize) -> bool {
@@ -1910,9 +1916,11 @@ impl Ieee802154AirBus {
             .map(|f| (f.start_ns, f.end_ns))
     }
 
-    /// Whether a receiver can detect an SFD in a frame currently on air.
-    /// Detection uses sensitivity and capture through the observation time,
-    /// independently of CCA and without inspecting future interference.
+    /// Whether a receiver has acquired an SFD in a frame currently on air.
+    /// Sensitivity and capture apply through the SFD, independently of CCA;
+    /// later interference can corrupt the frame but does not erase its SFD.
+    /// Reception must continue through the observation time. Early address
+    /// rejection is not modelled here.
     pub fn detects_sfd(&self, node: usize, channel: u32, now_ns: u64) -> bool {
         let Ok(mut air) = self.inner.lock() else {
             return false;
@@ -1953,7 +1961,13 @@ impl Ieee802154AirBus {
                     .rx_states(node, f.start_ns, observed_end)
                     .iter()
                     .all(|s| s.listening && s.channel == channel)
-                && air.decodes_until(f, node, pending.cancelled, observed_end)
+                && (air.phy.is_none() || !air.transmitting_during(node, f.start_ns, observed_end))
+                && air.decodes_until(
+                    f,
+                    node,
+                    pending.cancelled,
+                    f.start_ns.saturating_add(SFD_NS),
+                )
         })
     }
 
@@ -2671,7 +2685,7 @@ mod tests {
     }
 
     #[test]
-    fn sfd_uses_only_observed_interference_and_requires_listening_from_start() {
+    fn sfd_acquisition_ignores_later_interference_and_requires_listening_from_start() {
         let air = Ieee802154AirBus::with_link_budget(6.0);
         let (a, b, c, late) = (
             air.register().unwrap(),
@@ -2694,8 +2708,59 @@ mod tests {
         air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, false), SFD_NS + 1);
         assert!(air.detects_sfd(b, 0x0B, SFD_NS));
         assert!(!air.detects_sfd(late, 0x0B, SFD_NS));
-        assert!(!air.detects_sfd(b, 0x0B, SFD_NS + 1));
+        assert!(air.detects_sfd(b, 0x0B, SFD_NS + 1));
         assert!(air.take_received(b, 0, end).is_empty());
+    }
+
+    #[test]
+    fn sfd_capture_window_ends_when_the_delimiter_is_received() {
+        for (interferer_start, acquired) in [(SFD_NS - 1, false), (SFD_NS, true)] {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let (a, b, c) = (
+                air.register().unwrap(),
+                air.register().unwrap(),
+                air.register().unwrap(),
+            );
+            set_test_radio_phy(&air, &[a, b, c]);
+            air.set_path_loss(a, b, 90).unwrap();
+            air.set_path_loss(c, b, 90).unwrap();
+            air.set_filter(b, &node(ext(2)));
+            let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
+            air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, false), interferer_start);
+            // The first poll is after interference started; no cached poll is needed.
+            assert_eq!(air.detects_sfd(b, 0x0B, SFD_NS + 1), acquired);
+            assert!(air.take_received(b, 0, end).is_empty());
+        }
+    }
+
+    #[test]
+    fn sfd_is_lost_if_reception_stops_after_acquisition() {
+        for change in 0..3 {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let (a, b) = (air.register().unwrap(), air.register().unwrap());
+            set_test_radio_phy(&air, &[a, b]);
+            air.set_path_loss(a, b, 90).unwrap();
+            let mut receiver = node(ext(2));
+            air.set_filter_at(b, &receiver, 0);
+            let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
+            assert!(air.detects_sfd(b, 0x0B, SFD_NS));
+            let change_at = SFD_NS + 1;
+            match change {
+                0 => {
+                    receiver.listening = false;
+                    air.set_filter_at(b, &receiver, change_at);
+                }
+                1 => {
+                    receiver.channel = 0x0C;
+                    air.set_filter_at(b, &receiver, change_at);
+                }
+                _ => {
+                    air.transmit(b, 0x0C, unicast(ext(1), ext(2), 2, false), change_at);
+                }
+            }
+            assert!(!air.detects_sfd(b, 0x0B, change_at));
+            assert!(!air.detects_sfd(b, 0x0B, end - 1));
+        }
     }
 
     #[test]
