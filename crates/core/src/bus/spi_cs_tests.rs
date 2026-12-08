@@ -2,7 +2,8 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! GPIO chip select reaches STM32 SPI devices (`bus/spi_cs.rs`).
+//! GPIO chip select reaches STM32 and classic ESP32 SPI devices
+//! (`bus/spi_cs.rs`).
 
 use super::SystemBus;
 use crate::peripherals::{
@@ -174,4 +175,93 @@ fn unconfigured_cs_pad_keeps_the_device_on_the_bus() {
     Bus::write_u32(&mut bus, GPIOB + BSRR, 1 << (12 + 16)).unwrap();
     Bus::write_u32(&mut bus, GPIOB + CRH, 0x4 << 16).unwrap();
     assert_eq!(take(&log), ["b:select", "b:release"]);
+}
+
+// Classic ESP32: GPIO block at 0x3FF4_4000, VSPI (SPI3) at 0x3FF6_5000.
+const ESP32_GPIO: u64 = 0x3FF4_4000;
+const ESP32_VSPI: u64 = 0x3FF6_5000;
+// GPIO_OUT_W1TS / W1TC, GPIO_ENABLE_W1TS (ESP32 TRM, GPIO register summary).
+const ESP32_OUT_W1TS: u64 = 0x08;
+const ESP32_OUT_W1TC: u64 = 0x0C;
+const ESP32_ENABLE_W1TS: u64 = 0x24;
+
+fn esp32_bus_with_two_slaves(log: &Log) -> SystemBus {
+    let mut bus = SystemBus::new();
+    bus.peripherals.clear();
+    bus.add_peripheral(
+        "gpio",
+        ESP32_GPIO,
+        0x1000,
+        None,
+        Box::new(crate::peripherals::esp32::gpio::Esp32Gpio::new()),
+    );
+    bus.add_peripheral(
+        "spi3",
+        ESP32_VSPI,
+        0x1000,
+        None,
+        Box::new(crate::peripherals::esp32::spi::Esp32Spi::new()),
+    );
+    for (tag, cs, miso) in [("a", "GPIO5", 0xA1), ("b", "GPIO17", 0xB2)] {
+        bus.attach_spi_device(
+            "spi3",
+            Box::new(Probe {
+                tag,
+                cs,
+                miso,
+                log: log.clone(),
+            }),
+        )
+        .unwrap();
+    }
+    bus
+}
+
+/// One full-duplex byte through the classic USR transaction; returns W0.
+fn esp32_xfer(bus: &mut SystemBus, mosi: u8) -> u8 {
+    // SPI_USER: USR_MOSI | USR_MISO; MOSI_DLEN = 7; W0 = byte; CMD.USR.
+    Bus::write_u32(bus, ESP32_VSPI + 0x1C, (1 << 27) | (1 << 28)).unwrap();
+    Bus::write_u32(bus, ESP32_VSPI + 0x28, 7).unwrap();
+    Bus::write_u32(bus, ESP32_VSPI + 0x80, u32::from(mosi)).unwrap();
+    Bus::write_u32(bus, ESP32_VSPI, 1 << 18).unwrap();
+    Bus::read_u32(bus, ESP32_VSPI + 0x80).unwrap() as u8
+}
+
+#[test]
+fn esp32_gpio_cs_selects_one_slave_on_vspi() {
+    let log: Log = Arc::default();
+    let mut bus = esp32_bus_with_two_slaves(&log);
+    // Both CS pads plain GPIO outputs idling high (FUNCn_OUT_SEL resets to
+    // the GPIO_OUT signal).
+    let cs = (1 << 5) | (1 << 17);
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_OUT_W1TS, cs).unwrap();
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_ENABLE_W1TS, cs).unwrap();
+    assert_eq!(take(&log), Vec::<String>::new(), "idle-high CS is no edge");
+
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_OUT_W1TC, 1 << 17).unwrap();
+    assert_eq!(esp32_xfer(&mut bus, 0x5A), 0xB2);
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_OUT_W1TS, 1 << 17).unwrap();
+    assert_eq!(take(&log), ["b:select", "b:5a", "b:release"]);
+
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_OUT_W1TC, 1 << 5).unwrap();
+    assert_eq!(esp32_xfer(&mut bus, 0x3C), 0xA1);
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_OUT_W1TS, 1 << 5).unwrap();
+    assert_eq!(take(&log), ["a:select", "a:3c", "a:release"]);
+
+    // Nobody selected: no device is clocked and MISO reads 0.
+    assert_eq!(esp32_xfer(&mut bus, 0x77), 0x00);
+    assert_eq!(take(&log), Vec::<String>::new());
+}
+
+/// A CS pad that is not a GPIO output keeps the device on the bus with no
+/// edges, the classic ESP32 behaviour before CS routing.
+#[test]
+fn esp32_unconfigured_cs_pad_keeps_the_device_on_the_bus() {
+    let log: Log = Arc::default();
+    let mut bus = esp32_bus_with_two_slaves(&log);
+    // GPIO17 an output driven high; GPIO5 left a reset-state input.
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_OUT_W1TS, 1 << 17).unwrap();
+    Bus::write_u32(&mut bus, ESP32_GPIO + ESP32_ENABLE_W1TS, 1 << 17).unwrap();
+    assert_eq!(esp32_xfer(&mut bus, 0x11), 0xA1);
+    assert_eq!(take(&log), ["a:11"]);
 }
