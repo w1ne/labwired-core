@@ -13,6 +13,7 @@ intentionally not modeled, per the header comment in
 | Chip yaml   | [`configs/chips/mkw41z4.yaml`](../../configs/chips/mkw41z4.yaml)             |
 | Validation  | `firmware_survival::kw41z_smoke`, `kw41z_nxp`, `kw41z_zephyr`, `kw41z_zephyr_fxos8700`, `kw41z_lcd_activity`; register-level twin `tests/kw41z_clock_boot.rs` |
 | Tier        | **sim-validated** — deep peripheral models + green sim tests, no silicon diff |
+| ADC0        | `kinetis_adc16` at `0x4003_B000` (IRQ 15): software-triggered single-ended conversions of PTB1/PTB2/PTB3/PTB18/PTA19; `tests/analog/cosim_kinetis_boards_analog.rs` |
 
 ## What is proven
 

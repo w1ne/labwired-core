@@ -13,6 +13,18 @@
 //! one verified input in `analog_pins:`. Nothing in the solver, router or
 //! converter changed, so the test is per-part data on the generic mechanism.
 //!
+//! The imported Renode profiles on the same two chips (`renesas-r7fa6m5b`,
+//! `renesas-ck_ra6m5`, `renesas-r7fa8m1a`, `renesas-ek_ra8m1` under
+//! configs/systems/onboarding/) load narrow descriptors of their own. Each
+//! now carries the same ADC0 block and AN000 pad, so the unchanged EK decks
+//! run on them too, and a pad the descriptor does not publish is refused.
+//!
+//! The Cortex-M23 RA2 imports (`renesas-r7fa2e1a9`, `renesas-ek_ra2e1`,
+//! `renesas-r7fa2l1a`) carry the same `ra_adc12` model at the RA2 ADC0 base
+//! (FSP `R_ADC0_BASE` 0x4005C000). Renesas' ra-fsp-examples ADC readme names
+//! AN000 on P000 for EK-RA2E1 and EK-RA2L1, the pad the EK-RA6M5 deck drives,
+//! so that deck runs on them unchanged.
+//!
 //! The conversion is the production `ra_adc12` single-scan path: select the
 //! channel in ADANSA0, write ADST, wait for the model to clear it, read ADDR0.
 
@@ -36,6 +48,8 @@ struct Board {
     system: &'static str,
     deck: &'static str,
     pad: &'static str,
+    /// A real pad the descriptor does not publish as an ADC input.
+    refused_pad: &'static str,
     adc0: u64,
     /// A branch-to-self in on-chip SRAM to park the core on.
     idle: u32,
@@ -46,6 +60,7 @@ const RA6M5: Board = Board {
     system: "configs/systems/ek-ra6m5.yaml",
     deck: "examples/ek-ra6m5/analog-ntc-system.yaml",
     pad: "P000",
+    refused_pad: "P001",
     adc0: 0x4017_0000,
     idle: 0x2000_2000,
 };
@@ -55,9 +70,61 @@ const RA8M1: Board = Board {
     system: "configs/systems/ek-ra8m1.yaml",
     deck: "examples/ek-ra8m1/analog-ntc-system.yaml",
     pad: "P004",
+    refused_pad: "P005",
     adc0: 0x4033_2000,
     idle: 0x2200_2000,
 };
+
+/// The Renode imports keep their own narrow descriptors; the decks, pads and
+/// ADC0 bases are the EK ones.
+const ONBOARDING: [Board; 4] = [
+    Board {
+        chip: "configs/chips/onboarding/renesas-r7fa6m5b.yaml",
+        system: "configs/systems/onboarding/renesas-r7fa6m5b.yaml",
+        ..RA6M5
+    },
+    Board {
+        chip: "configs/chips/onboarding/renesas-ck_ra6m5.yaml",
+        system: "configs/systems/onboarding/renesas-ck_ra6m5.yaml",
+        ..RA6M5
+    },
+    Board {
+        chip: "configs/chips/onboarding/renesas-r7fa8m1a.yaml",
+        system: "configs/systems/onboarding/renesas-r7fa8m1a.yaml",
+        ..RA8M1
+    },
+    Board {
+        chip: "configs/chips/onboarding/renesas-ek_ra8m1.yaml",
+        system: "configs/systems/onboarding/renesas-ek_ra8m1.yaml",
+        ..RA8M1
+    },
+];
+
+/// The RA2E1 and RA2L1 imports: the EK-RA6M5 deck and pads, the RA2 ADC0
+/// base, and an idle loop inside both chips' SRAM.
+const RA2: [Board; 3] = [
+    Board {
+        chip: "configs/chips/onboarding/renesas-r7fa2e1a9.yaml",
+        system: "configs/systems/onboarding/renesas-r7fa2e1a9.yaml",
+        adc0: 0x4005_C000,
+        idle: 0x2000_6000,
+        ..RA6M5
+    },
+    Board {
+        chip: "configs/chips/onboarding/renesas-ek_ra2e1.yaml",
+        system: "configs/systems/onboarding/renesas-ek_ra2e1.yaml",
+        adc0: 0x4005_C000,
+        idle: 0x2000_6000,
+        ..RA6M5
+    },
+    Board {
+        chip: "configs/chips/onboarding/renesas-r7fa2l1a.yaml",
+        system: "configs/systems/onboarding/renesas-r7fa2l1a.yaml",
+        adc0: 0x4005_C000,
+        idle: 0x2000_6000,
+        ..RA6M5
+    },
+];
 
 fn ntc_resistance_ohms(temperature_c: f64) -> f64 {
     10_000.0 * (3950.0 * (1.0 / (temperature_c + 273.15) - 1.0 / 298.15)).exp()
@@ -70,8 +137,9 @@ fn signal_voltage(session: &CosimSession, path: &str) -> f64 {
     }
 }
 
-/// Load the board, overlay the deck, and park a CPU on a branch-to-self.
-fn bench(board: &Board) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
+/// Load the board, overlay the deck (its output moved to `reroute` when
+/// given), and park a CPU on a branch-to-self.
+fn bench(board: &Board, reroute: Option<&str>) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
     let chip_path = root(board.chip);
     let chip = ChipDescriptor::from_file(&chip_path).expect("load the RA descriptor");
     assert_eq!(chip.analog_pins[board.pad].peripheral, "adc0");
@@ -83,6 +151,12 @@ fn bench(board: &Board) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
     let deck = SystemManifest::from_file(root(board.deck))
         .unwrap_or_else(|error| panic!("load {}: {error}", board.deck));
     profile.cosim_models = deck.cosim_models;
+    if let Some(pad) = reroute {
+        let path = format!("board.analog.{}_volts", pad.to_ascii_lowercase());
+        profile.cosim_models[0]
+            .outputs
+            .insert("v_sense".to_string(), path);
+    }
 
     let mut bus = labwired_core::bus::SystemBus::from_config(&chip, &profile)
         .unwrap_or_else(|error| panic!("build the bus for {}: {error}", board.system));
@@ -97,6 +171,9 @@ fn bench(board: &Board) -> (ChipDescriptor, Machine<CortexM>, CosimSession) {
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &machine.bus)
         .expect("build analog co-simulation")
         .expect("fixture carries the NTC model");
+    if reroute.is_some() {
+        return (chip, machine, session);
+    }
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
@@ -132,7 +209,7 @@ fn expected_adc_count(voltage_v: f64) -> u16 {
 }
 
 fn board_solves_ntc_and_converts(board: &Board) {
-    let (_chip, mut machine, mut session) = bench(board);
+    let (_chip, mut machine, mut session) = bench(board, None);
     let signal = format!("board.analog.{}_volts", board.pad.to_ascii_lowercase());
     let mut cycles = 0;
     let mut samples = Vec::new();
@@ -213,4 +290,43 @@ fn ek_ra6m5_ntc_divider_reaches_an000_and_adc0() {
 #[test]
 fn ek_ra8m1_ntc_divider_reaches_an000_and_adc0() {
     board_solves_ntc_and_converts(&RA8M1);
+}
+
+#[test]
+fn onboarding_ra6m5_and_ra8m1_profiles_convert_the_ntc_divider() {
+    for board in &ONBOARDING {
+        board_solves_ntc_and_converts(board);
+    }
+}
+
+#[test]
+fn onboarding_ra2e1_and_ra2l1_profiles_convert_the_ntc_divider() {
+    for board in &RA2 {
+        board_solves_ntc_and_converts(board);
+    }
+}
+
+/// AN001 (P001 on RA6M5 and RA2) and P005 are real pads, but no descriptor publishes
+/// them: the router must refuse them instead of guessing a channel.
+#[test]
+fn an_unpublished_pad_is_refused() {
+    for board in [&RA6M5, &RA8M1].into_iter().chain(&ONBOARDING).chain(&RA2) {
+        let pad = board.refused_pad;
+        let (chip, _machine, session) = bench(board, Some(pad));
+        assert!(
+            !chip.analog_pin_table().contains_key(pad),
+            "{}: {pad} must not be published as an ADC input",
+            board.system
+        );
+        let lower = pad.to_ascii_lowercase();
+        assert_eq!(
+            session.binding_errors(),
+            &[RoutingError::NoAdcChannel {
+                path: format!("board.analog.{lower}_volts"),
+                pad: lower,
+            }],
+            "{}: {pad} has no published ADC input: the router must say so",
+            board.system
+        );
+    }
 }

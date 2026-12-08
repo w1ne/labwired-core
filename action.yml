@@ -400,6 +400,11 @@ runs:
         CLI_VERSION: ${{ steps.install_cli.outputs.cli_version }}
         REPO_PRIVATE: ${{ github.event.repository.private }}
         API_URL: ${{ inputs.api_url }}
+        # Names this report within the workflow run: job, matrix leg, step and
+        # what the step verifies. It is the same on a retry and on a re-run, so
+        # LabWired counts each report once and keeps reports of jobs that were
+        # not re-run.
+        REPORT_ID: ${{ github.job }}|${{ strategy.job-index }}|${{ github.action }}|${{ inputs.comment_tag }}|${{ inputs.script }}|${{ inputs.diagram }}|${{ inputs.kicad_sch }}|${{ inputs.kicad_pcb }}|${{ inputs.firmware }}|${{ inputs.system }}
       run: |
         set -euo pipefail
         python3 "${ACTION_PATH}/action/upload.py"

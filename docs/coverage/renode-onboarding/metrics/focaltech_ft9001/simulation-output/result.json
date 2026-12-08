@@ -89,13 +89,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 268435456,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "c4265b7e3d23e4b43b6e0bbefc9b33fee5dfa5f8c3b2cd39ac1f44a8197c2bfa",
+  "firmware_hash": "49b163de33de903873c36007673474e9223fdd4450a62988db2e7166798d1516",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-ft9001-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/focaltech_ft9001.yaml",
@@ -177,20 +181,6 @@
     "devices": []
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x0",
-      "first_pc": "0x0",
-      "count": 2,
-      "detail": "read"
-    },
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x4",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",

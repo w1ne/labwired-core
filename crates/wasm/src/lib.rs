@@ -704,11 +704,7 @@ impl WasmSimulator {
         // SPI kits stay on the bus parking controller (SPDR clocks via
         // SystemBus::clock_parking_spi) so inspect can see the panel.
         // I²C slaves still move onto the CPU TWI model.
-        for name in ["i2c", "i2c0", "twi"] {
-            for dev in bus.take_i2c_slaves(name) {
-                cpu.push_i2c_slave(dev);
-            }
-        }
+        cpu.take_bus_i2c_slaves(&mut bus);
         let boxed: Box<dyn Cpu> = Box::new(cpu);
         let machine = Machine::new(boxed, bus);
 

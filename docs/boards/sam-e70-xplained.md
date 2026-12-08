@@ -32,9 +32,12 @@ and the PendSV context switch.
     system controller are declared stubs: the watchdog never fires. The TCM,
     the MPU (Zephyr's regions are stored, not enforced) and the FPU are not
     exercised. GMAC, TRNG, TC0–3, SPI0/1,
-    QSPI, TWIHS0–2, MCAN0/1, AFEC0/1, DACC, PWM0/1, HSMCI, SSC, USBHS and
+    QSPI, TWIHS0–2, MCAN0/1, DACC, PWM0/1, HSMCI, SSC, USBHS and
     XDMAC are **not mapped**: firmware that touches them faults with a memory
-    violation. There is no silicon capture: **SIM-DERIVED**.
+    violation. AFEC0/1 are modelled (`sam_afec`, single-ended 12-bit,
+    software START) and the generic analog deck reaches them through the
+    `analog_pins` map (`crates/core/tests/analog/cosim_same70_boards_analog.rs`;
+    no firmware drives the converters). There is no silicon capture: **SIM-DERIVED**.
 
 !!! tip "Live status"
     The tables below are a maintained snapshot. Authoritative automation:

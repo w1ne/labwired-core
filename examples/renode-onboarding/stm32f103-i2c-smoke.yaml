@@ -117,6 +117,9 @@ assertions:
   - uart_contains: "BME280_CTRL_MEAS_STORAGE=00000027"
   - uart_contains: "BME280_CTRL_MEAS_STORAGE_OK"
   - uart_contains: "DONE"
+  # No unmapped MMIO and no undecoded instruction. The deliberate `udf #0` in
+  # the UNDEFINSTR check is a decoded instruction, not a gap.
+  - fidelity_clean: true
   - expected_stop_reason: max_steps
 stimuli:
   - target: { component: "pot_adc1_in0", channel: "position" }

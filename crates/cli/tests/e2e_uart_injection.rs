@@ -32,7 +32,7 @@ fn ensure_fixture_built(root: &std::path::Path) -> PathBuf {
     if bin.exists() {
         return bin;
     }
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .current_dir(root)
         .args([
             "build",

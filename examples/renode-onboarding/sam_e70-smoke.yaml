@@ -5,13 +5,19 @@
 # reset, then the WDT window interrupt, write-once WDT_MR, PMC banks 0/1,
 # PIOA-E latches, the PIOA input change interrupt (NVIC 10) and a line out of
 # USART0/2 and UART0-4. USART0 also asserts/releases its TXRDY IRQ 13 through
-# IER/IDR/IMR. Summary word 0xE7007FFF = all fifteen checks.
-schema_version: "1.0"
+# IER/IDR/IMR. AFEC0 converts AD0 (potentiometer at 25 % of 3.3 V) and AD1
+# (0 V) with one START, DRDY pending NVIC 29. Summary word 0xE700FFFF = all
+# sixteen checks.
+schema_version: "1.2"
 inputs:
   firmware: "../../target/thumbv7em-none-eabi/release/firmware-sam-e70-renode-smoke"
   system: "../../configs/systems/onboarding/sam_e70.yaml"
 limits:
   max_steps: 4000000
+stimuli:
+  - target: { component: "pot_afec0_ad0", channel: "position" }
+    trigger: !after_cycles { cycles: 1000 }
+    value: 25.0
 assertions:
   - uart_ordered:
       - "SAM E70 RENODE SMOKE"
@@ -34,6 +40,7 @@ assertions:
       - "pioa pa11 change up=1 isr=11 pend=1 released=1 ok"
       - "usart0 txrdy imr=2 pend=1 released=1 ok"
       - "uarts=7 ok"
+      - "afec0 ad0=3ff ad1=000 lcdr=01000000 pend=1 released=1 ok"
       - "SAM E70 PASS"
   - uart_contains: "usart0 tx"
   - uart_contains: "usart2 tx"
@@ -41,6 +48,8 @@ assertions:
   - uart_contains: "uart4 tx"
   - memory_value:
       address: 0x2045F000
-      expected_value: 0xE7007FFF
+      expected_value: 0xE700FFFF
       size: 4
+  # No unmapped MMIO and no undecoded instruction anywhere in the run.
+  - fidelity_clean: true
   - expected_stop_reason: max_steps

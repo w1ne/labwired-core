@@ -5,7 +5,8 @@
 # See the LICENSE file in the project root for full license information.
 #
 # Bounded imported RA4M1 profile: keep only the model-backed core, memory,
-# SYSTEM, MSTP, PORT1/PFS, SysTick, and SCI2 surfaces exercised by the smoke.
+# SYSTEM, MSTP, PORT0/PORT1/PFS, SysTick, SCI2 and ADC0 surfaces exercised by
+# the smoke and the analog test.
 
 name: renesas-r7fa4m1a
 arch: arm
@@ -17,6 +18,18 @@ flash:
 ram:
   base: 536870912
   size: 32768B
+# The UNO R4 analog header, the same pad map as configs/chips/ra4m1.yaml.
+# Channel numbers are the ADANSA0/ADANSA1 bit positions
+# (ArduinoCore-renesas 1.6.0 variants/MINIMA/pinmux.inc `PIN_ANALOG|CHANNEL_n`):
+#   A0 = P014 -> 9,  A1 = P000 -> 0,  A2 = P001 -> 1,
+#   A3 = P002 -> 2,  A4 = P101 -> 21, A5 = P100 -> 22.
+analog_pins:
+  P014: { peripheral: adc0, channel: 9 }
+  P000: { peripheral: adc0, channel: 0 }
+  P001: { peripheral: adc0, channel: 1 }
+  P002: { peripheral: adc0, channel: 2 }
+  P101: { peripheral: adc0, channel: 21 }
+  P100: { peripheral: adc0, channel: 22 }
 peripherals:
 # R_SYSTEM register file (0x700 bytes): the smoke unlocks PRCR at +0x3FE and
 # waits for OSCSF.HOCOSF. R_MSTP holds SCI2 stopped out of reset (MSTPB29).
@@ -30,6 +43,17 @@ peripherals:
   bus: sysbus
   base_address: 0x40047000
   size: 16B
+# PORT0 carries A0-A3 (P014, P000-P002).
+- id: port0
+  type: gpio
+  bus: sysbus
+  base_address: 0x40040000
+  size: 32B
+  config:
+    profile: ra_port
+    pad_control: pfs
+    pad_control_port: 0
+    swapped_half_aliases: true
 - id: port1
   type: gpio
   bus: sysbus
@@ -59,3 +83,14 @@ peripherals:
   clock: { reg: mstpcrb, bit: 29, controller: mstp, active_low: true }
   config:
     profile: sci
+# ADC0, the RA4M1 14-bit ADC14 (FSP R_ADC0_BASE 0x4005C000, scan end
+# ELC_EVENT_ADC0_SCAN_END 41). AVCC0 = 5 V on the UNO R4.
+- id: adc0
+  type: ra_adc12
+  base_address: 0x4005C000
+  size: 512B
+  config:
+    adc14: true
+    elc_event: 41
+    clock_hz: 48000000
+    vref_mv: 5000

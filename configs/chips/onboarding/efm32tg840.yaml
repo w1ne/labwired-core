@@ -67,3 +67,29 @@ peripherals:
   base_address: 0x40010400
   size: 1KB
   irq: 10
+# ADC0 (Gecko SDK gsdk_4.5 `efm32tg840f32.h`: ADC0_BASE 0x40002000,
+# ADC0_IRQn 6): software-started single conversions against the 1.25 V,
+# 2.5 V or VDD reference (`efm32s0_adc` family `g`, which also covers TG:
+# `efm32tg_adc.h` has the EFM32G masks; crates/core/src/peripherals/efm32/adc.rs).
+# Scan, repeat, differential, oversampling and PRS triggers are refused;
+# the CMU clock gate is not modelled.
+- id: adc0
+  type: efm32s0_adc
+  base_address: 0x40002000
+  size: 1KB
+  irq: 6
+  config:
+    family: g
+# ADC0_CH0 = PD0, ADC0_CH1 = PD1, ADC0_CH2 = PD2, ADC0_CH3 = PD3, ADC0_CH4 =
+# PD4, ADC0_CH5 = PD5, ADC0_CH6 = PD6, ADC0_CH7 = PD7: the ADC0 pads this
+# QFN64 package bonds out (EFM32TG840 data sheet d0011 Rev. 0.96, Table 4.2
+# "Alternate functionality overview").
+analog_pins:
+  PD0: { peripheral: adc0, channel: 0 }
+  PD1: { peripheral: adc0, channel: 1 }
+  PD2: { peripheral: adc0, channel: 2 }
+  PD3: { peripheral: adc0, channel: 3 }
+  PD4: { peripheral: adc0, channel: 4 }
+  PD5: { peripheral: adc0, channel: 5 }
+  PD6: { peripheral: adc0, channel: 6 }
+  PD7: { peripheral: adc0, channel: 7 }

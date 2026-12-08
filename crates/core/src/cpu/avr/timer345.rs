@@ -41,8 +41,8 @@
 //! without unit C, and raises them on its own vectors (DS40001906C Table
 //! 15-1: Timer3 33..36, Timer4 42..45, CAPT, COMPA, COMPB, OVF). ICP3 is
 //! PE2 and ICP4 is PE0 (§17.3.4). Timer1 keeps the 328P map in `timer1.rs`
-//! there; this file owns Timer3/4 only. The 328PB OC3A/OC3B/OC4A/OC4B pads
-//! (PD0/PD2/PD1/PD2) and the PD2 output compare modulator are not driven.
+//! there; this file owns Timer3/4 only. `oc_pins.rs` drives the 328PB
+//! OC3A/OC3B/OC4A/OC4B pads (PD0/PD2/PD1/PD2) and the PD2 modulator.
 //!
 //! Not modelled: external clock sources (`CSn2:0` = 6, 7), the noise
 //! canceler delay, the analog-comparator capture source, `FOCnx`,

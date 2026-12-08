@@ -20,7 +20,6 @@ use labwired_core::peripherals::esp32::spi::Esp32Spi;
 use labwired_core::system::xtensa::configure_xtensa_esp32;
 use labwired_core::{Cpu, Machine};
 use std::path::PathBuf;
-use std::process::Command;
 
 // The exact planes the firmware embeds and streams to the panel. Pointing
 // at the firmware's own source makes this golden self-maintaining: if the
@@ -46,7 +45,7 @@ fn ensure_firmware_built() -> PathBuf {
              source ~/export-esp.sh && cargo build --release"
         );
         // Try to build it ourselves on the off-chance the env is set up.
-        let _ = Command::new("cargo")
+        let _ = labwired_core::test_support::fixture_cargo()
             .args(["build", "--release", "--target-dir", "target"])
             .current_dir(
                 PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/esp32-epaper-lab"),

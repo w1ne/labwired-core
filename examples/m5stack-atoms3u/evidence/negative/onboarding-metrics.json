@@ -1,0 +1,40 @@
+{
+  "target_id": "m5stack-atoms3u-negative",
+  "status": "pass",
+  "measurement_mode": "smoke",
+  "run_attempted": true,
+  "booted": true,
+  "boot_evidence": {
+    "result_path": "simulation-output/result.json",
+    "instructions": 970000,
+    "stop_reason": "assertions_passed"
+  },
+  "smoke_passed": true,
+  "crate": null,
+  "target_triple": null,
+  "script": "examples/m5stack-atoms3u/.negative-smoke.Q1TRaN",
+  "system": "configs/systems/.atoms3u-negative.e8Rj0C",
+  "profile": "release",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T18:04:32Z",
+  "finished_at_utc": "2026-12-07T18:04:33Z",
+  "elapsed_seconds": 2,
+  "elapsed_ms": 1147,
+  "failure_stage": "",
+  "first_error_signature": "",
+  "failure_hint": "",
+  "threshold_seconds": 3600,
+  "threshold_met": true,
+  "stages_seconds": {
+    "build_cli": 0.352,
+    "build_firmware": null,
+    "run_smoke": 0.749
+  },
+  "stages_ms": {
+    "build_cli": 352,
+    "build_firmware": null,
+    "run_smoke": 749
+  },
+  "prebuilt_firmware": "tests/fixtures/tier1/m5stack-atoms3u.elf"
+}

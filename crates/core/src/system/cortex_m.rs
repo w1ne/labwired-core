@@ -10,6 +10,7 @@ use crate::peripherals::dwt::Dwt;
 use crate::peripherals::itm::Itm;
 use crate::peripherals::nvic::{Nvic, NvicState};
 use crate::peripherals::scb::{Scb, ScbFaultState, SharedScbState};
+use crate::peripherals::systick::Systick;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
@@ -172,6 +173,15 @@ pub fn configure_cortex_m(bus: &mut SystemBus) -> (CortexM, Arc<NvicState>) {
     let nvic = Nvic::new(nvic_state.clone());
     const NVIC_WINDOW_SIZE: u64 = 0x4F0;
     bus.replace_or_add_peripheral_at("nvic", 0xE000_E100, NVIC_WINDOW_SIZE, None, Box::new(nvic));
+
+    // SysTick (SYST_CSR..SYST_CALIB, 0xE000_E010..0xE000_E01F) is part of the
+    // System Control Space (ARMv7-M B3.3: always present; ARMv6-M and ARMv8-M
+    // Baseline: optional, and firmware for a part without it never touches
+    // the window). A chip that declares no window gets the default model; a
+    // declared window keeps its CALIB / reference-clock config.
+    if !bus.peripherals.iter().any(|p| p.base == 0xE000_E010) {
+        bus.add_peripheral("systick", 0xE000_E010, 0x10, None, Box::new(Systick::new()));
+    }
 
     // DEMCR is a firmware-visible register even without a connected debugger.
     // The RP2350 M33 register definitions place it at 0xE000_EDFC with TRCENA
@@ -361,5 +371,83 @@ mod swd_attach_tests {
                 PeekByte::Mapped(0x00),
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod systick_default_tests {
+    use super::configure_cortex_m;
+    use crate::Bus;
+
+    fn bus_for(chip: &str) -> crate::bus::SystemBus {
+        let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let chip = labwired_config::ChipDescriptor::from_file(root.join(chip)).expect("chip");
+        let manifest: labwired_config::SystemManifest =
+            serde_yaml::from_str("name: systick-default\nchip: ignored\n").expect("manifest");
+        crate::bus::SystemBus::from_config(&chip, &manifest).expect("bus")
+    }
+
+    fn systick_entries(bus: &crate::bus::SystemBus) -> usize {
+        bus.peripherals
+            .iter()
+            .filter(|p| p.base == 0xE000_E010)
+            .count()
+    }
+
+    #[test]
+    fn chip_without_a_systick_window_gets_the_architectural_timer() {
+        // EFM32PG12 (Cortex-M4F) declares no SysTick.
+        let mut bus = bus_for("configs/chips/onboarding/efm32pg12.yaml");
+        assert_eq!(systick_entries(&bus), 0);
+        configure_cortex_m(&mut bus);
+        assert_eq!(systick_entries(&bus), 1);
+        bus.write_u32(0xE000_E014, 0x00AB_CDEF).unwrap();
+        assert_eq!(bus.read_u32(0xE000_E014).unwrap(), 0x00AB_CDEF, "SYST_RVR");
+        assert_eq!(
+            bus.read_u32(0xE000_E01C).unwrap(),
+            0x4000_0000,
+            "SYST_CALIB"
+        );
+    }
+
+    #[test]
+    fn default_systick_vectors_exception_15_on_an_undeclared_chip() {
+        // The window alone is not the contract: a wrap with TICKINT set must
+        // take exception 15 through the vector table (ARMv7-M B3.3).
+        let mut bus = bus_for("configs/chips/onboarding/efm32pg12.yaml");
+        let (cpu, _nvic) = configure_cortex_m(&mut bus);
+        let mut machine = crate::Machine::new(cpu, bus);
+        const RAM: u64 = 0x2000_0000;
+        const HANDLER: u32 = 0x2000_0100;
+        // Flash at 0 holds the vector table; slot 15 is SysTick.
+        machine.bus.write_u32(15 * 4, HANDLER | 1).unwrap();
+        // NOP slab (0xBF00) for the thread code and the handler.
+        for i in (0..0x200u64).step_by(2) {
+            machine.bus.write_u16(RAM + i, 0xBF00).unwrap();
+        }
+        machine.cpu.pc = RAM as u32;
+        machine.cpu.sp = 0x2000_8000;
+        machine.bus.write_u32(0xE000_E014, 4).unwrap(); // SYST_RVR
+        machine.bus.write_u32(0xE000_E010, 0b111).unwrap(); // CLKSOURCE|TICKINT|ENABLE
+
+        let entered = (0..64).any(|_| {
+            let _ = machine.step();
+            machine.cpu.pc == HANDLER
+        });
+        assert!(
+            entered,
+            "SysTick handler not entered, pc={:#x}",
+            machine.cpu.pc
+        );
+        assert_eq!(machine.cpu.lr, 0xFFFF_FFF9, "EXC_RETURN to thread/MSP");
+        assert_eq!(machine.cpu.sp, 0x2000_8000 - 32, "basic frame stacked");
+    }
+
+    #[test]
+    fn declared_systick_window_is_kept() {
+        let mut bus = bus_for("configs/chips/nrf52840.yaml");
+        assert_eq!(systick_entries(&bus), 1);
+        configure_cortex_m(&mut bus);
+        assert_eq!(systick_entries(&bus), 1);
     }
 }

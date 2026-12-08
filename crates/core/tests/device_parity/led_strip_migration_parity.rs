@@ -74,8 +74,9 @@ use std::sync::Arc;
 const CS: &str = "PA4";
 const DATA_PIN: u8 = 48;
 /// The decode clock both WS2812 models are built at. 8 MHz makes the HIGH
-/// threshold 4 sim cycles and the reset gap 320, which is what
-/// `esp32s3_ws2812_rmt.rs` drives the real RMT at.
+/// threshold 4 sim cycles and the reset gap 320. The frames here are
+/// hand-timed edges; `esp32s3_ws2812_rmt.rs` plays its frame through the
+/// real RMT at a 24 MHz decode clock instead.
 const CPU_HZ: u64 = 8_000_000;
 
 fn opts() -> InspectOpts {

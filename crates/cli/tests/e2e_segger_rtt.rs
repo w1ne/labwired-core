@@ -34,7 +34,7 @@ fn repo_root() -> PathBuf {
 fn ensure_firmware_built(root: &std::path::Path) -> PathBuf {
     let bin = labwired_core::test_support::target_dir()
         .join("thumbv7em-none-eabi/release/firmware-nrf52840-rtt");
-    let status = Command::new("cargo")
+    let status = labwired_core::test_support::fixture_cargo()
         .current_dir(root)
         .args([
             "build",
@@ -44,10 +44,6 @@ fn ensure_firmware_built(root: &std::path::Path) -> PathBuf {
             "--target",
             "thumbv7em-none-eabi",
         ])
-        // See e2e_epaper_tricolor: clear coverage instrumentation flags so the
-        // no_std firmware cross-build doesn't fail with E0463 under llvm-cov.
-        .env_remove("CARGO_ENCODED_RUSTFLAGS")
-        .env_remove("RUSTFLAGS")
         .status()
         .expect("execute cargo build");
     assert!(

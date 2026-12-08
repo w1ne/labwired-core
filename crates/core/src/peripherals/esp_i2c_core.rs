@@ -220,10 +220,13 @@ impl EspI2cCore {
 
     /// Raw slave push — does NOT wrap for tracing. The only production caller is
     /// the bus choke point [`crate::bus::SystemBus::attach_i2c_slave`], which
-    /// wraps first. Slaves are matched by address at transaction time; later
-    /// additions take precedence on duplicate addresses.
+    /// wraps first.
     pub(crate) fn push_slave(&mut self, slave: Box<dyn I2cDevice>) {
         self.slaves.push(slave);
+    }
+
+    pub(crate) fn remove_slave(&mut self, index: usize) {
+        self.slaves.remove(index);
     }
 
     pub(crate) fn slaves(&self) -> &[Box<dyn I2cDevice>] {

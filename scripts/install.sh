@@ -164,6 +164,22 @@ download_stdout() {
   fi
 }
 
+# `has_cli_archive <tag>` — does <tag> carry this platform's CLI archive? Same
+# name install_prebuilt() downloads. A HEAD request: a 2xx/3xx is a CLI
+# release, a 404 is a release of something else.
+has_cli_archive() {
+  _archive="${BINARY_NAME}-$1-${PLATFORM}.tar.gz"
+  _url="https://github.com/${REPO}/releases/download/$1/${_archive}"
+  if [ "$DOWNLOADER" = "curl" ]; then
+    _code="$(curl -fsSLI -o /dev/null -w '%{http_code}' "$_url" 2>/dev/null)" || true
+    case "$_code" in
+      2??|3??) return 0 ;;
+      *) return 1 ;;
+    esac
+  fi
+  wget -q --spider "$_url" 2>/dev/null
+}
+
 # Resolve "latest" to the newest CLI release — and ONLY to a CLI release.
 #
 # `/releases/latest` returns the newest non-prerelease of ANY kind. This repo
@@ -192,19 +208,38 @@ resolve_version() {
         "https://github.com/${REPO}/releases/latest" 2>/dev/null | sed 's#.*/tag/##')"
     fi
     case "$_tag" in
-      v[0-9]*.[0-9]*.[0-9]*) VERSION="$_tag" ;;
+      v[0-9]*.[0-9]*.[0-9]*) : ;;
       *) _tag="" ;;
     esac
 
+    # A vMAJOR.MINOR.PATCH tag is not proof of a CLI release: the GitHub Action
+    # is released under the same tag shape, and on 2026-12-06 its v1.0.3 — zero
+    # assets — was what "latest" resolved to, through the redirect and through
+    # the release list alike, so every unpinned install died on a 404. Ask
+    # for this platform's archive before accepting the tag. The probe goes to
+    # github.com, not the API, so the happy path still spends no API request.
+    if [ -n "$_tag" ] && [ -n "$PLATFORM" ] && ! has_cli_archive "$_tag"; then
+      _tag=""
+    fi
+    [ -z "$_tag" ] || VERSION="$_tag"
+
     # Fall back to the release list, filtered to CLI releases. Reached when the
     # redirect is unavailable (wget, a proxy that eats redirects) or points at
-    # something that is not a CLI release.
+    # something that is not a CLI release. With a known platform, a release
+    # counts only if it carries this platform's archive; the asset URL names
+    # both the tag and the archive, so one pattern checks both.
     if [ -z "$_tag" ]; then
       _api="https://api.github.com/repos/${REPO}/releases?per_page=50"
       _json="$(download_stdout "$_api" 2>/dev/null)" || true
-      VERSION="$(printf '%s' "$_json" \
-        | sed -n 's/.*"tag_name": *"\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' \
-        | head -1)"
+      if [ -n "$PLATFORM" ]; then
+        VERSION="$(printf '%s' "$_json" | tr ',' '\n' \
+          | sed -n "s#.*\"browser_download_url\": *\"https://github.com/${REPO}/releases/download/\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)/${BINARY_NAME}-\1-${PLATFORM}\.tar\.gz\".*#\1#p" \
+          | head -1)"
+      else
+        VERSION="$(printf '%s' "$_json" \
+          | sed -n 's/.*"tag_name": *"\(v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)".*/\1/p' \
+          | head -1)"
+      fi
     fi
 
     if [ -z "$VERSION" ] || [ "$VERSION" = "latest" ]; then

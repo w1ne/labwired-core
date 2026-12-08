@@ -856,6 +856,7 @@ jobs:
         uses: dtolnay/rust-toolchain@1.95.0
         with:
           components: rustfmt, clippy
+          targets: thumbv7em-none-eabi
 
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
@@ -868,14 +869,22 @@ jobs:
       - name: Install ngspice reference engine
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ngspice libngspice0
 
-      # Both targets build the same CLI. Keep them in one Cargo invocation
+      # The RC oscilloscope lab firmware runs on both solvers in
+      # rc_oscilloscope_lab; without the ELF that test would skip.
+      - name: Build the RC oscilloscope lab firmware
+        run: cargo build --locked -p rc-oscilloscope-lab --release --target thumbv7em-none-eabi
+
+      # All targets build the same CLI. Keep them in one Cargo invocation
       # and under the existing required pr-core-feature-off aggregate.
       - name: Compare analog traces against ngspice and verify CLI fault exits
         env:
           LABWIRED_REQUIRE_NGSPICE: "1"
+          LABWIRED_REQUIRE_FIRMWARE: rc-oscilloscope-lab
         run: >
           scripts/ci/cargo-test-nonvacuous.sh --locked -p labwired-cli
-          --test analog_vs_ngspice_differential --test run_exit_code -- --nocapture
+          --test analog_vs_ngspice_differential --test analog_decks_vs_ngspice
+          --test analog_models_on_ngspice --test rc_oscilloscope_lab
+          --test run_exit_code -- --nocapture
 
   # Manual only: a cold `cargo build -p labwired-core --timings` on CI hardware,
   # so build-time work (crate splits, test-binary consolidation) has a measured

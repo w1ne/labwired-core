@@ -269,6 +269,74 @@ cosim_models:
     );
 }
 
+#[test]
+fn an_analog_model_on_ngspice_is_refused_with_a_browser_error() {
+    let error = attach_error(
+        r#"
+name: "wasm-analog-solver"
+chip: "stm32f401"
+cosim_models:
+  - id: rc
+    adapter: analog
+    step_ns: 100000
+    inputs: { gpio: board.gpio.pa5 }
+    outputs: { v_out: board.analog.pa0_volts }
+    config:
+      solver: ngspice
+      netlist_text: "Vgpio in 0 dc 0\nR1 in out 1k\nC1 out 0 1u\n"
+      probes: { v_out: "v(out)" }
+      sources: { gpio: Vgpio }
+"#,
+    );
+    assert!(
+        error.contains(crate::cosim::ANALOG_SOLVER_IN_BROWSER) && error.contains("'rc'"),
+        "unexpected error: {error}"
+    );
+}
+
+/// With the host's ngspice callback the same model is accepted, and the host
+/// page gets the translated `adapter: ngspice` entry and its deck to feed its
+/// exchange; the netlist path matches the entry's `model`.
+#[test]
+fn an_analog_model_on_ngspice_is_translated_for_the_browser_callback() {
+    let system = r#"
+name: "wasm-analog-solver"
+chip: "stm32f401"
+cosim_models:
+  - id: rc
+    adapter: analog
+    step_ns: 100000
+    inputs: { gpio: board.gpio.pa5 }
+    outputs: { v_out: board.analog.pa0_volts }
+    config:
+      solver: ngspice
+      netlist_text: "Vgpio in 0 dc 0\nR1 in out 1k\nC1 out 0 1u\n"
+      probes: { v_out: "v(out)" }
+      sources: { gpio: Vgpio }
+  - id: plain
+    adapter: mock
+    step_ns: 100000
+    outputs: { level: board.gpio_in.pa1 }
+    config: { outputs: { level: true } }
+"#;
+    let models = manifest(system).cosim_models;
+    crate::cosim::check_browser_models(&models, true).unwrap();
+
+    let json: serde_json::Value =
+        serde_json::from_str(&crate::ngspice::analog_ngspice_decks_json(system).unwrap()).unwrap();
+    let deck = json["netlists"]["rc.cir"].as_str().unwrap();
+    assert!(deck.contains(".tran") && deck.contains(".end"), "{deck}");
+    let translated = manifest(json["system_yaml"].as_str().unwrap()).cosim_models;
+    assert_eq!(
+        translated[0].adapter,
+        labwired_config::CosimAdapter::Ngspice
+    );
+    assert_eq!(translated[0].model.as_deref(), Some("rc.cir"));
+    assert!(translated[0].config.contains_key("input_sources"));
+    assert_eq!(translated[1].adapter, labwired_config::CosimAdapter::Mock);
+    crate::cosim::check_browser_models(&translated, true).unwrap();
+}
+
 /// Same rule as `labwired test`: a path that does not resolve refuses to start
 /// rather than running a co-simulation whose pin never reached the firmware.
 #[test]

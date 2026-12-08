@@ -275,7 +275,7 @@ fn input_ranges_from_config(
                 "config.input_ranges.{name} has no matching declared route"
             ))
         })?;
-        if route.starts_with("board.gpio") {
+        if is_logic_route(route) {
             return Err(fail(format!(
                 "config.input_ranges.{name} applies to a logic input; declare a numeric route"
             )));
@@ -430,6 +430,21 @@ pub struct NgspiceTrace {
     handle: Option<AnalogTraceHandle>,
     base: usize,
     steps: u64,
+}
+
+/// Routes on which the machine sends a boolean logic level. Every other route,
+/// `board.gpio_pad_volts.<pad>` included, sends a number.
+pub(crate) fn is_logic_route(path: &str) -> bool {
+    matches!(
+        SignalPath::parse(path),
+        Some(
+            SignalPath::GpioOutput { .. }
+                | SignalPath::GpioDirection { .. }
+                | SignalPath::GpioInput { .. }
+                | SignalPath::GpioPad { .. }
+                | SignalPath::GpioDriven { .. }
+        )
+    )
 }
 
 fn is_voltage_route(path: &str) -> bool {
@@ -594,6 +609,22 @@ impl NgspiceModelSpec {
         let netlist_path = confined_netlist_path(model, base_dir).map_err(fail)?;
         let netlist = std::fs::read_to_string(&netlist_path)
             .map_err(|err| fail(format!("netlist '{}': {err}", netlist_path.display())))?;
+        Self::from_config_and_netlist(config, netlist_path, netlist)
+    }
+
+    /// [`Self::from_config`] for netlist text that is already in memory, such
+    /// as a deck [`super::analog_ngspice`] wrote from an `adapter: analog`
+    /// model. The text gets the same checks as a file.
+    pub fn from_config_and_netlist(
+        config: &CosimModelConfig,
+        netlist_path: PathBuf,
+        netlist: String,
+    ) -> Result<Self, String> {
+        let id = &config.id;
+        let fail = |message: String| format!("ngspice model '{id}' {message}");
+        if config.step_ns == 0 {
+            return Err(fail("step_ns must be greater than zero".into()));
+        }
         check_netlist(&netlist).map_err(fail)?;
 
         let inputs = validate_input_sources(config)?;
@@ -754,7 +785,7 @@ pub fn validate_input_sources(
             .and_then(Yaml::as_str)
             .filter(|element| valid_element(element))
             .ok_or_else(|| fail(format!("config.input_sources.{name}.element is invalid")))?;
-        let logic = route.starts_with("board.gpio");
+        let logic = is_logic_route(route);
         let default_value = match entry.get("default_value") {
             None => None,
             Some(Yaml::Bool(level)) if logic => Some(CosimSignalValue::Bool(*level)),
@@ -1030,6 +1061,16 @@ pub fn build_native_adapter(
         config.model.as_deref().unwrap_or_default(),
         &spec.netlist,
     );
+    build_native_adapter_from_spec(config, &spec, source_pin)
+}
+
+/// Start the native host for an already validated `spec`. `config` supplies
+/// the input latch and the trace channels; `source_pin` goes to the run report.
+pub fn build_native_adapter_from_spec(
+    config: &CosimModelConfig,
+    spec: &NgspiceModelSpec,
+    source_pin: CosimSourcePin,
+) -> SimResult<Box<dyn CosimAdapter>> {
     let latch = NgspiceInputLatch::new(config).map_err(SimulationError::Other)?;
     let spec_json = spec.host_json();
     let process = ExternalProcessCosimAdapter::spawn_with_jsonl_header(
@@ -1055,11 +1096,18 @@ pub fn build_native_adapter(
 /// Why a machine runtime snapshot must not be taken or applied with these
 /// models: an ngspice solver's state lives outside the machine, so a snapshot
 /// would restore the firmware against a circuit at another time. `None` when
-/// no model is `adapter: ngspice`.
+/// no model is `adapter: ngspice` or `adapter: analog` with
+/// `config.solver: ngspice`.
 pub fn runtime_snapshot_refusal(configs: &[CosimModelConfig]) -> Option<&'static str> {
     configs
         .iter()
-        .any(|config| config.adapter == labwired_config::CosimAdapter::Ngspice)
+        .any(|config| match config.adapter {
+            labwired_config::CosimAdapter::Ngspice => true,
+            labwired_config::CosimAdapter::Analog => {
+                super::analog_ngspice::selects_ngspice(config).unwrap_or(false)
+            }
+            _ => false,
+        })
         .then_some("runtime snapshots cannot capture or restore externally hosted ngspice state")
 }
 

@@ -11,6 +11,20 @@ flash:
 ram:
   base: 0x20000000
   size: 131072B
+# ADC4 inputs of the STM32WBA52CGU6 (UFQFPN48), copied from ../stm32wba52.yaml
+# (Zephyr hal_stm32 `stm32wba52cgux-pinctrl.dtsi`): PA8..PA5 = IN1..IN4,
+# PA3..PA0 = IN6..IN9, PB9 = IN10. PA4 has no ADC input on this package.
+# Consumed by co-simulation `board.analog.<pad>_volts`.
+analog_pins:
+  PA8: { peripheral: adc4, channel: 1 }
+  PA7: { peripheral: adc4, channel: 2 }
+  PA6: { peripheral: adc4, channel: 3 }
+  PA5: { peripheral: adc4, channel: 4 }
+  PA3: { peripheral: adc4, channel: 6 }
+  PA2: { peripheral: adc4, channel: 7 }
+  PA1: { peripheral: adc4, channel: 8 }
+  PA0: { peripheral: adc4, channel: 9 }
+  PB9: { peripheral: adc4, channel: 10 }
 peripherals:
   - id: rcc
     type: rcc
@@ -42,3 +56,18 @@ peripherals:
     irq: 46
     config:
       profile: stm32v2
+  # ADC4, as in ../stm32wba52.yaml (RM0493; stm32wba52.svd and ST
+  # `stm32wba52xx.h`: base 0x46021000, IRQ 65): the generic `adc` model on the
+  # `stm32wba` profile, gated by RCC_AHB4ENR.ADC4EN (0x94 bit 5). Regular
+  # software-triggered conversions of the first CHSELR channel only: no
+  # conversion IRQ, DMA request, analog watchdog, oversampling, auto-off or
+  # internal channel.
+  - id: adc4
+    type: adc
+    bus: sysbus
+    base_address: 0x46021000
+    size: 1KB
+    irq: 65
+    clock: { reg: ahb4enr, bit: 5 }
+    config:
+      profile: stm32wba
