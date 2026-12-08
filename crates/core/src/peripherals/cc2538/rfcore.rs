@@ -1035,7 +1035,12 @@ mod tests {
             .collect();
         assert_eq!(fifo[1 + body as usize] as i8, (-65 + RSSI_OFFSET_DB) as i8);
         assert_ne!(fifo[2 + body as usize] & 0x80, 0, "CRC_OK from actual MPDU");
-        // In the same hardware configuration, too much loss means no RX.
+        // A separate air with too much loss means no RX.
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        set_fixture_phy(&air, 0..2);
         air.set_path_loss(0, 1, 120).unwrap();
         clock.publish((end + 5_000) * US);
         send(&mut a, 2, 1, 8, b"link");

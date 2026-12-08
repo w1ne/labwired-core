@@ -54,6 +54,10 @@
 //!   Outside those windows, two overlapping transmissions are both delivered. Every node hears
 //!   every other node (the Renode `cc2538_rpl-udp` topology puts the two
 //!   clients out of each other's range; here they hear each other too).
+//! * RF configuration is untimed and becomes immutable after the first
+//!   transmission. Reapplying an identical setting is allowed. Configure all
+//!   radios and links before publishing frames; later registrations remain
+//!   disconnected in link-budget mode.
 //! * Untimed [`Ieee802154AirBus::set_filter`] settings apply to every ACK
 //!   not decided yet. A frame pushed, or a timed setting
 //!   ([`Ieee802154AirBus::set_filter_at`]) published, after ACKs that it can
@@ -1369,9 +1373,11 @@ impl Ieee802154AirBus {
     }
 
     /// Put one radio in a caller-defined propagation group (link-budget
-    /// mode only). See [`Self::set_group_path_loss`].
+    /// mode only). See [`Self::set_group_path_loss`]. RF settings cannot
+    /// change after the first transmission; identical writes remain allowed.
     pub fn set_radio_group(&self, node: usize, group: u32) -> Result<(), &'static str> {
         let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        let started = air.next_seq != 0;
         let slot = air
             .phy
             .as_mut()
@@ -1379,6 +1385,9 @@ impl Ieee802154AirBus {
             .groups
             .get_mut(node)
             .ok_or("unknown radio")?;
+        if started && *slot != Some(group) {
+            return Err("RF configuration is immutable after the first transmission");
+        }
         *slot = Some(group);
         Ok(())
     }
@@ -1386,7 +1395,8 @@ impl Ieee802154AirBus {
     /// Set the directed path loss in dB from every radio of `from` to every
     /// other radio of `to` (`from == to` is the loss inside one group). A
     /// per-pair [`Self::set_path_loss`] entry takes precedence. Unset group
-    /// pairs stay disconnected.
+    /// pairs stay disconnected. Changes are rejected after the first
+    /// transmission; identical writes remain allowed.
     pub fn set_group_path_loss(
         &self,
         from: u32,
@@ -1397,17 +1407,20 @@ impl Ieee802154AirBus {
             return Err("invalid group path loss");
         }
         let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
-        air.phy
-            .as_mut()
-            .ok_or("link budget not enabled")?
-            .group_path_loss_db
-            .insert((from, to), loss_db);
+        let started = air.next_seq != 0;
+        let phy = air.phy.as_mut().ok_or("link budget not enabled")?;
+        if started && phy.group_path_loss_db.get(&(from, to)) != Some(&loss_db) {
+            return Err("RF configuration is immutable after the first transmission");
+        }
+        phy.group_path_loss_db.insert((from, to), loss_db);
         Ok(())
     }
 
-    /// Set one radio's RF characteristics (link-budget mode only).
+    /// Set one radio's RF characteristics (link-budget mode only). Changes
+    /// are rejected after the first transmission; identical writes are allowed.
     pub fn set_radio_phy(&self, node: usize, spec: RadioPhy) -> Result<(), &'static str> {
         let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        let started = air.next_seq != 0;
         let slot = air
             .phy
             .as_mut()
@@ -1415,22 +1428,28 @@ impl Ieee802154AirBus {
             .radios
             .get_mut(node)
             .ok_or("unknown radio")?;
+        if started && *slot != Some(spec) {
+            return Err("RF configuration is immutable after the first transmission");
+        }
         *slot = Some(spec);
         Ok(())
     }
 
     /// Set one directed link's path loss in dB (link-budget mode only). A
     /// reciprocal link needs a second call: antennas can be asymmetric.
+    /// Changes are rejected after the first transmission; identical writes
+    /// remain allowed.
     pub fn set_path_loss(&self, from: usize, to: usize, loss_db: i16) -> Result<(), &'static str> {
         let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
         if from >= air.nodes.len() || to >= air.nodes.len() || from == to || loss_db < 0 {
             return Err("invalid directed link");
         }
-        air.phy
-            .as_mut()
-            .ok_or("link budget not enabled")?
-            .path_loss_db
-            .insert((from, to), loss_db);
+        let started = air.next_seq != 0;
+        let phy = air.phy.as_mut().ok_or("link budget not enabled")?;
+        if started && phy.path_loss_db.get(&(from, to)) != Some(&loss_db) {
+            return Err("RF configuration is immutable after the first transmission");
+        }
+        phy.path_loss_db.insert((from, to), loss_db);
         Ok(())
     }
 
@@ -2398,6 +2417,75 @@ mod tests {
         [id, 0, 0, 0, 0, 0, 0, 0]
     }
 
+    #[test]
+    fn rf_configuration_cannot_rewrite_in_flight_or_decided_frames() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        let c = air.register().unwrap();
+        air.set_filter(a, &node(ext(1)));
+        air.set_filter(b, &node(ext(2)));
+        let spec = RadioPhy {
+            tx_power_dbm: 0,
+            sensitivity_dbm: -100,
+            cca_threshold_dbm: -85,
+        };
+        air.set_radio_phy(a, spec).unwrap();
+        air.set_radio_phy(b, spec).unwrap();
+        air.set_radio_phy(c, spec).unwrap();
+        air.set_radio_group(a, 1).unwrap();
+        air.set_radio_group(b, 2).unwrap();
+        air.set_radio_group(c, 2).unwrap();
+        air.set_group_path_loss(1, 2, 75).unwrap();
+        air.set_group_path_loss(1, 2, 70).unwrap();
+        air.set_path_loss(a, b, 60).unwrap();
+        air.set_path_loss(b, a, 60).unwrap();
+
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, true), 1_000);
+        assert_eq!(air.on_air_rssi_dbm(b, 0x0B, end - 1), Some(-60));
+        let changed_spec = RadioPhy {
+            tx_power_dbm: -50,
+            ..spec
+        };
+        assert!(air.set_radio_phy(a, changed_spec).is_err());
+        assert!(air.set_radio_group(b, 3).is_err());
+        assert!(air.set_group_path_loss(1, 2, 120).is_err());
+        assert!(air.set_group_path_loss(2, 1, 120).is_err());
+        assert!(air.set_path_loss(a, b, 120).is_err());
+        assert!(air.set_path_loss(a, c, 120).is_err());
+        assert!(air.enable_link_budget(1.0).is_err());
+        assert_eq!(air.link_rx_power_dbm(a, b), Some(-60));
+        assert_eq!(air.link_rx_power_dbm(a, c), Some(-70));
+        assert_eq!(air.take_received(b, 0, end).len(), 1);
+
+        let ack_end = end + TURNAROUND_NS + airtime_ns(5);
+        assert_eq!(air.take_received(a, 0, ack_end).len(), 1);
+        assert!(air.set_path_loss(b, a, 120).is_err());
+        assert!(air.set_radio_phy(b, changed_spec).is_err());
+        assert_eq!(air.link_rx_power_dbm(b, a), Some(-60));
+
+        // Idempotent writes and cloned handles use the same frozen state.
+        let clone = air.clone();
+        clone.set_radio_phy(a, spec).unwrap();
+        clone.set_radio_group(a, 1).unwrap();
+        clone.set_group_path_loss(1, 2, 70).unwrap();
+        clone.set_path_loss(a, b, 60).unwrap();
+        let late = clone.register().unwrap();
+        assert!(clone.set_radio_phy(late, spec).is_err());
+        assert!(clone.set_path_loss(a, late, 60).is_err());
+        assert_eq!(air.late_publications(), 0);
+    }
+
+    #[test]
+    fn rf_configuration_freezes_on_transmit_without_an_observation() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        set_test_radio_phy(&air, &[a, b]);
+        air.set_path_loss(a, b, 60).unwrap();
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
+        assert!(air.set_path_loss(a, b, 120).is_err());
+        assert_eq!(air.take_received(b, 0, end).len(), 1);
+    }
+
     /// Only explicit, directed, calibrated RF links are audible.
     #[test]
     fn physical_link_respects_receive_sensitivity_and_cca() {
@@ -2425,8 +2513,14 @@ mod tests {
         let ack_end = end + TURNAROUND_NS + airtime_ns(5);
         assert_eq!(air.take_received(a, 0, ack_end).len(), 1);
         assert!(air.take_received(c, 0, ack_end).is_empty());
-        // -110 dBm is below b's sensitivity: no RX and no ACK.
+        // A separate configuration at -110 dBm is below b's sensitivity.
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        air.set_filter(a, &node(ext(1)));
+        air.set_filter(b, &node(ext(2)));
+        set_test_radio_phy(&air, &[a, b]);
         air.set_path_loss(a, b, 110).unwrap();
+        air.set_path_loss(b, a, 70).unwrap();
         let end2 = air.transmit(
             a,
             0x0B,
@@ -2688,8 +2782,15 @@ mod tests {
         air.set_path_loss(a, b, 85).unwrap();
         let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
         assert!(air.cca_busy(b, 0x0B, 0, end), "-85 dBm reaches -85 dBm");
-        air.set_path_loss(a, b, 86).unwrap();
-        assert!(!air.cca_busy(b, 0x0B, 0, end), "-86 dBm is below threshold");
+        let weak = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (weak.register().unwrap(), weak.register().unwrap());
+        set_test_radio_phy(&weak, &[a, b]);
+        weak.set_path_loss(a, b, 86).unwrap();
+        let end = weak.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
+        assert!(
+            !weak.cca_busy(b, 0x0B, 0, end),
+            "-86 dBm is below threshold"
+        );
     }
 
     #[test]
