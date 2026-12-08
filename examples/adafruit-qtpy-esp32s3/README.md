@@ -71,6 +71,12 @@ attached.
 
 The smoke runs on the programmatic ESP32-S3 machine that `labwired test`
 builds. The chip-YAML bus path (`SystemBus::from_config`, used by the analog
-co-simulation tests) declares only `i2c0` for the S3, so it refuses this
-profile's `connection: "i2c1"`. The profile is therefore not in the S3 analog
-profile list.
+co-simulation tests) now declares `esp32s3_i2c` for both I2C0 and I2C1, so it
+accepts this profile's `connection: "i2c1"`. That path is proven by
+`crates/core/tests/bus/esp32s3_i2c_from_config.rs`, which loads each S3
+descriptor, attaches a BME280 to I2C1 through the manifest and reads chip id
+`0x60`. The profile is in the S3 analog co-simulation list.
+
+The bus-visibility gate still lists S3 I2C as an exclusion: it has no S3 I2C
+bring-up arm and `from_config` builds no `esp32s3_gpio` matrix to route SCL/SDA
+to a pad. Only the transfer path is proven here, not captured SCL/SDA edges.
