@@ -241,7 +241,7 @@ struct BridgePadWatch {
     pads: Vec<(u8, usize, u8, Option<bool>, bool)>,
 }
 impl crate::bus::BusResidentDevice for BridgePadWatch {
-    fn service(&mut self, pins: &mut dyn crate::bus::DevicePins, _now: u64) {
+    fn service(&mut self, pins: &mut dyn crate::bus::DevicePins, now: u64) {
         for (id, peripheral, pad, previous, previously_driven) in &mut self.pads {
             let level = pins.resolved_pad_bit(*peripheral, *pad);
             let driven = pins.resolved_pad_driven(*peripheral, *pad);
@@ -249,7 +249,7 @@ impl crate::bus::BusResidentDevice for BridgePadWatch {
                 // A released or contended terminal fails low, but an initially
                 // floating pad is not a command and must not generate an edge.
                 self.motor
-                    .on_gpio_sample(*id, level.unwrap_or(false), driven);
+                    .on_gpio_sample(*id, level.unwrap_or(false), driven, now);
                 *previous = level;
             }
             *previously_driven = driven;
