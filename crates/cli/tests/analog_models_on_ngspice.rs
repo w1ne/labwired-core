@@ -4,7 +4,8 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 
-//! Every example `adapter: analog` model, run on the native ngspice host.
+//! Every example and Flex fixture `adapter: analog` model, run on the native
+//! ngspice host.
 //!
 //! `analog_decks_vs_ngspice` compares operating points of the decks. This test
 //! runs the models themselves: each one, with `config.solver: ngspice`, is
@@ -34,10 +35,12 @@ const STEPPED_STEPS: u64 = 20;
 const ABS_V: f64 = 1e-3;
 const REL: f64 = 1e-3;
 
-/// Models the translation refuses today, by origin. Empty since routed
-/// switch controls, `board.gpio_in` outputs, diode current probes and
-/// `config.trace` translate.
-const REFUSED: [&str; 0] = [];
+/// Models the translation refuses today, by origin: both use the in-core
+/// LM358/LM393/AMS1117 macros and built-in part cards, which ngspice lacks.
+const REFUSED: [&str; 2] = [
+    "crates/wasm/tests/fixtures/analog-macros/system.yaml#macros",
+    "crates/wasm/tests/fixtures/analog-regulator/system.yaml#power",
+];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -81,11 +84,12 @@ fn yaml_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 /// `(origin, manifest dir, model)` for every `adapter: analog` model under
-/// `examples/`.
+/// `examples/` and the Flex fixtures in `crates/wasm/tests/fixtures/`.
 fn collect_models() -> Vec<(String, PathBuf, CosimModelConfig)> {
     let root = repo_root();
     let mut files = Vec::new();
     yaml_files(&root.join("examples"), &mut files);
+    yaml_files(&root.join("crates/wasm/tests/fixtures"), &mut files);
     files.sort();
     let mut models = Vec::new();
     for path in files {
@@ -207,8 +211,25 @@ fn every_example_analog_model_runs_on_native_ngspice() {
                 continue;
             }
         };
+        // Flex sends this initialization step; previous_boundary sampling
+        // in-core requires it.
+        let mut failed = false;
+        if model.config.get("input_sampling").and_then(|v| v.as_str()) == Some("previous_boundary")
+        {
+            let init = CosimStep {
+                time_ns: 0,
+                dt_ns: 0,
+                inputs: BTreeMap::new(),
+            };
+            for (engine, adapter) in [("in-core", &mut in_core), ("ngspice", &mut spiced)] {
+                if let Err(err) = adapter.step(init.clone()) {
+                    failures.push(format!("{origin}: {engine} initialization: {err}"));
+                    failed = true;
+                }
+            }
+        }
         let mut worst = (0.0f64, String::new());
-        for k in 1..=SETTLE_STEPS + STEPPED_STEPS {
+        for k in (1..=SETTLE_STEPS + STEPPED_STEPS).filter(|_| !failed) {
             let step = CosimStep {
                 time_ns: k * model.step_ns,
                 dt_ns: model.step_ns,
