@@ -2138,7 +2138,7 @@ pub(crate) fn run_firmware_arm(
         }
     };
 
-    if let Err(e) = compose_flash_images(&args, &mut image) {
+    if let Err(e) = compose_flash_images(args, &mut image) {
         eprintln!("error: {e}");
         return ExitCode::from(EXIT_CONFIG_ERROR);
     }
