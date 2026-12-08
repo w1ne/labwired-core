@@ -42,8 +42,9 @@
 //!   TX power, sensitivity, CCA threshold, directed per-pair or per-group path
 //!   loss and a capture margin. One shared bus with group path loss models
 //!   interference between cells; channels stay orthogonal (no adjacent-channel
-//!   leakage). [`Ieee802154AirBus::cca_busy`] and [`CsmaCa`] give transmitting
-//!   MACs the unslotted CSMA-CA inputs. Optional predeclared channel blackout windows
+//!   leakage). Capture and CCA sum only the energy that is on the air at
+//!   the same instant. [`Ieee802154AirBus::cca_busy`] and [`CsmaCa`] give
+//!   transmitting MACs the unslotted CSMA-CA inputs. Optional predeclared channel blackout windows
 //!   deterministically suppress overlapping frames and their automatic ACKs.
 //!   Outside those windows, two overlapping transmissions are both delivered. Every node hears
 //!   every other node (the Renode `cc2538_rpl-udp` topology puts the two
@@ -500,6 +501,20 @@ impl Air {
             .fold(self.newest_start_ns.saturating_sub(MAX_PPDU_NS), u64::min)
     }
 
+    /// Drop frames every endpoint has observed, except energy that a
+    /// pending capture decision may still need and, in snapshot mode,
+    /// frames still on the air at `now_ns`.
+    fn reclaim(&mut self, now_ns: u64) {
+        let nodes = self.nodes.len();
+        let snapshot = self.snapshot_listeners;
+        let floor = self.energy_floor_ns();
+        self.frames.retain(|pending| {
+            !pending.fully_seen(nodes)
+                || (snapshot && pending.frame.end_ns > now_ns)
+                || pending.frame.end_ns > floor
+        });
+    }
+
     /// Calibrated signal level at `to` from `from`; `None` = disconnected.
     fn rx_power(&self, from: usize, to: usize) -> Option<i16> {
         let phy = self.phy.as_ref()?;
@@ -522,9 +537,76 @@ impl Air {
         self.phy.as_ref()?.radios.get(node)?.as_ref()
     }
 
+    /// Peak linear sum of simultaneously active energy at `rx` on `channel`
+    /// over `[from_ns, to_ns)`, relative to `ref_dbm` (1.0 = `ref_dbm`).
+    /// The sum is taken per overlap interval: two frames that never overlap
+    /// each other never add. Disconnected and withdrawn frames carry no
+    /// energy; `skip` excludes further frames (the wanted signal).
+    fn peak_energy(
+        &self,
+        rx: usize,
+        channel: u32,
+        (from_ns, to_ns): (u64, u64),
+        ref_dbm: i16,
+        skip: impl Fn(&AirFrame) -> bool,
+    ) -> f64 {
+        let mut edges: Vec<(u64, f64)> = Vec::new();
+        for pending in self.frames.iter().filter(|p| !p.cancelled) {
+            let f = &pending.frame;
+            if f.source == rx
+                || f.channel != channel
+                || f.end_ns <= from_ns
+                || f.start_ns >= to_ns
+                || skip(f)
+            {
+                continue;
+            }
+            if let Some(power) = self.rx_power(f.source, rx) {
+                let level = libm::pow(10.0, f64::from(power - ref_dbm) / 10.0);
+                edges.push((f.start_ns.max(from_ns), level));
+                edges.push((f.end_ns.min(to_ns), -level));
+            }
+        }
+        // Half-open intervals: at one instant, ends apply before starts.
+        edges.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+        let mut sum = 0.0_f64;
+        let mut peak = 0.0_f64;
+        for (_, level) in edges {
+            sum += level;
+            peak = peak.max(sum);
+        }
+        peak
+    }
+
+    /// CCA mode 1 at `node` over `[from_ns, to_ns)`: ideal air is busy for
+    /// any overlapping frame from another radio; link-budget mode is busy
+    /// when the summed concurrent energy reaches the radio's CCA threshold.
+    fn energy_busy(&self, node: usize, channel: u32, from_ns: u64, to_ns: u64) -> bool {
+        if self.phy.is_none() {
+            return self.frames.iter().any(|p| {
+                let f = &p.frame;
+                !p.cancelled
+                    && f.source != node
+                    && f.channel == channel
+                    && f.start_ns < to_ns
+                    && from_ns < f.end_ns
+            });
+        }
+        self.radio(node).is_some_and(|radio| {
+            self.peak_energy(
+                node,
+                channel,
+                (from_ns, to_ns),
+                radio.cca_threshold_dbm,
+                |_| false,
+            ) >= 1.0
+        })
+    }
+
     /// Packet-level reception decision for `f` at `rx`: sensitivity, then
-    /// capture against the linear sum of overlapping same-channel energy.
-    /// Not DSSS chip decoding. Ideal air decodes everything not withdrawn.
+    /// capture against the peak linear sum of same-channel energy that is
+    /// on the air simultaneously during `f`. Not DSSS chip decoding. Ideal
+    /// air decodes everything not withdrawn.
     fn decodes(&self, f: &AirFrame, rx: usize, cancelled: bool) -> bool {
         if cancelled {
             return false;
@@ -538,24 +620,21 @@ impl Air {
         if signal < radio.sensitivity_dbm {
             return false;
         }
-        let mut relative_interference = 0.0_f64;
-        for other in &self.frames {
-            let o = &other.frame;
-            if o.seq == f.seq
-                || other.cancelled
-                || o.channel != f.channel
-                || o.end_ns <= f.start_ns
-                || o.start_ns >= f.end_ns
-            {
-                continue;
-            }
-            if o.source == rx {
-                return false; // half-duplex transceiver
-            }
-            if let Some(power) = self.rx_power(o.source, rx) {
-                relative_interference += libm::pow(10.0, f64::from(power - signal) / 10.0);
-            }
+        let half_duplex = self.frames.iter().any(|p| {
+            let o = &p.frame;
+            !p.cancelled
+                && o.source == rx
+                && o.channel == f.channel
+                && o.start_ns < f.end_ns
+                && f.start_ns < o.end_ns
+        });
+        if half_duplex {
+            return false;
         }
+        let relative_interference =
+            self.peak_energy(rx, f.channel, (f.start_ns, f.end_ns), signal, |o| {
+                o.seq == f.seq
+            });
         relative_interference == 0.0
             || -10.0 * libm::log10(relative_interference) >= phy.capture_margin_db
     }
@@ -950,35 +1029,58 @@ impl Ieee802154AirBus {
             }
         }
         air.link_drops += link_drops;
-        let snapshot = air.snapshot_listeners;
-        let floor = air.energy_floor_ns();
-        air.frames.retain(|pending| {
-            !pending.fully_seen(nodes)
-                || (snapshot && pending.frame.end_ns > now_ns)
-                || pending.frame.end_ns > floor
-        });
+        air.reclaim(now_ns);
         out.sort_by_key(|f| (f.end_ns, f.seq));
         out
     }
 
-    /// The first frame from another radio on `channel` that is on the air
-    /// at `now_ns`, as `(start_ns, end_ns)`.
+    /// Delivery lifecycle for endpoints that are not listening. Each entry
+    /// is `(node, since_ns, now_ns)`: the endpoint has not been listening
+    /// since `since_ns` and its own clock has reached `now_ns`. It can never
+    /// detect a frame whose first bit is before `now_ns` and that is still
+    /// on the air after `since_ns`, so those frames stop waiting for it.
+    /// Frames that ended by `since_ns` stay deliverable, and frames that
+    /// start at or after `now_ns` stay pending, so an endpoint whose clock
+    /// is behind can still wake up in time for them. Entries for listening
+    /// or unknown endpoints are ignored. Returns the released count.
+    pub fn release_unheard(&self, endpoints: &[(usize, u64, u64)]) -> usize {
+        let Ok(mut air) = self.inner.lock() else {
+            return 0;
+        };
+        let mut released = 0;
+        for &(node, since_ns, now_ns) in endpoints {
+            if air.nodes.get(node).is_none_or(|f| f.listening) {
+                continue;
+            }
+            for pending in air.frames.iter_mut() {
+                let f = &pending.frame;
+                if f.start_ns < now_ns && f.end_ns > since_ns && pending.unseen_by(node) {
+                    released += usize::from(pending.mark_seen(node));
+                }
+            }
+        }
+        if released > 0 {
+            air.reclaim(0);
+        }
+        released
+    }
+
+    /// Carrier at `node` on `channel` at `now_ns`: when CCA mode 1 is busy
+    /// (see [`Self::cca_busy`]), the earliest-starting audible frame from
+    /// another radio, as `(start_ns, end_ns)`.
     pub fn on_air(&self, node: usize, channel: u32, now_ns: u64) -> Option<(u64, u64)> {
         let air = self.inner.lock().ok()?;
-        let audible = |f: &AirFrame| {
-            air.phy.is_none()
-                || air
-                    .rx_power(f.source, node)
-                    .zip(air.radio(node))
-                    .is_some_and(|(power, radio)| power >= radio.cca_threshold_dbm)
-        };
+        if !air.energy_busy(node, channel, now_ns, now_ns.saturating_add(1)) {
+            return None;
+        }
         air.frames
             .iter()
             .filter(|pending| !pending.cancelled)
             .map(|pending| &pending.frame)
             .filter(|f| f.source != node && f.channel == channel)
             .filter(|f| f.start_ns <= now_ns && now_ns < f.end_ns)
-            .find(|f| audible(f))
+            .filter(|f| air.phy.is_none() || air.rx_power(f.source, node).is_some())
+            .min_by_key(|f| (f.start_ns, f.seq))
             .map(|f| (f.start_ns, f.end_ns))
     }
 
@@ -999,28 +1101,16 @@ impl Ieee802154AirBus {
     }
 
     /// CCA mode 1 over `[from_ns, to_ns)` at `node`: busy when a frame from
-    /// another radio on `channel` overlaps the window and, in link-budget
-    /// mode, reaches the radio's CCA threshold. As in [`Self::on_air`], each
-    /// frame is compared alone (no energy summation) and a radio without a
-    /// [`RadioPhy`] detects nothing. Call it once the window has ended, so
-    /// every frame that starts inside the window is already on the air.
+    /// another radio on `channel` overlaps the window or, in link-budget
+    /// mode, when the summed energy of the frames on the air at the same
+    /// instant reaches the radio's CCA threshold. Frames that do not overlap
+    /// each other are not summed. A radio without a [`RadioPhy`] detects
+    /// nothing. Call it once the window has ended, so every frame that
+    /// starts inside the window is already on the air.
     pub fn cca_busy(&self, node: usize, channel: u32, from_ns: u64, to_ns: u64) -> bool {
-        let Ok(air) = self.inner.lock() else {
-            return false;
-        };
-        air.frames
-            .iter()
-            .filter(|pending| !pending.cancelled)
-            .map(|pending| &pending.frame)
-            .filter(|f| f.source != node && f.channel == channel)
-            .filter(|f| f.start_ns < to_ns && from_ns < f.end_ns)
-            .any(|f| {
-                air.phy.is_none()
-                    || air
-                        .rx_power(f.source, node)
-                        .zip(air.radio(node))
-                        .is_some_and(|(power, radio)| power >= radio.cca_threshold_dbm)
-            })
+        self.inner
+            .lock()
+            .is_ok_and(|air| air.energy_busy(node, channel, from_ns, to_ns))
     }
 
     /// Calibrated level of one directed link in dBm; `None` in ideal air
@@ -1890,5 +1980,122 @@ mod tests {
         air.set_filter(b, &node(ext(2)));
         air.transmit(a, 0x0B, unicast(ext(2), ext(1), 2, false), 0);
         assert_eq!(air.take_received(b, 0, u64::MAX).len(), 1);
+    }
+
+    /// Wanted frame from `a` at -50 dBm at `b`; two ACK-length interferers
+    /// from `c` and `d` at -57 dBm each (7 dB below, margin 6 dB). Returns
+    /// whether `b` decoded the wanted frame.
+    fn wanted_survives(c_start: u64, d_start: u64) -> bool {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let ids: Vec<usize> = (0..4).map(|_| air.register().unwrap()).collect();
+        let (a, b, c, d) = (ids[0], ids[1], ids[2], ids[3]);
+        set_test_radio_phy(&air, &ids);
+        air.set_filter(b, &node(ext(2)));
+        air.set_path_loss(a, b, 50).unwrap();
+        air.set_path_loss(c, b, 57).unwrap();
+        air.set_path_loss(d, b, 57).unwrap();
+        let wanted = unicast(ext(2), ext(1), 1, false);
+        let end = air.transmit(a, 0x0B, wanted.clone(), 0);
+        let short = with_fcs(vec![2, 0, 9]);
+        assert!(c_start + airtime_ns(5) < end && d_start + airtime_ns(5) < end);
+        air.transmit(c, 0x0B, short.clone(), c_start);
+        air.transmit(d, 0x0B, short, d_start);
+        air.take_received(b, 0, end)
+            .iter()
+            .any(|f| f.source == a && f.mpdu == wanted)
+    }
+
+    #[test]
+    fn capture_sums_only_simultaneous_interferers() {
+        // Sequential weak interferers never add: each is 7 dB below.
+        assert!(wanted_survives(100_000, 500_000));
+        // Back-to-back at the same instant boundary is still disjoint.
+        assert!(wanted_survives(100_000, 100_000 + airtime_ns(5)));
+        // Negative controls: the same two interferers on the air together
+        // sum to 4 dB below the wanted frame, under the 6 dB margin.
+        assert!(!wanted_survives(100_000, 100_000));
+        assert!(!wanted_survives(100_000, 300_000));
+    }
+
+    /// Two radios at -88 dBm each at `b` (CCA threshold -85 dBm).
+    fn cca_pair(second_start: u64) -> (Ieee802154AirBus, usize) {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let ids: Vec<usize> = (0..3).map(|_| air.register().unwrap()).collect();
+        set_test_radio_phy(&air, &ids);
+        air.set_path_loss(ids[0], ids[2], 88).unwrap();
+        air.set_path_loss(ids[1], ids[2], 88).unwrap();
+        let short = with_fcs(vec![2, 0, 9]);
+        air.transmit(ids[0], 0x0B, short.clone(), 0);
+        air.transmit(ids[1], 0x0B, short, second_start);
+        (air, ids[2])
+    }
+
+    #[test]
+    fn cca_sums_concurrent_energy_but_not_disjoint_frames() {
+        let window = (0, 2 * airtime_ns(5));
+        // Concurrent: -88 dBm + -88 dBm = -84.99 dBm reaches -85 dBm.
+        let (air, b) = cca_pair(100_000);
+        assert!(air.cca_busy(b, 0x0B, window.0, window.1));
+        assert_eq!(air.on_air(b, 0x0B, 150_000), Some((0, airtime_ns(5))));
+        assert!(air.on_air(b, 0x0B, 50_000).is_none(), "one frame alone");
+        assert_eq!(air.on_air_rssi_dbm(b, 0x0B, 150_000), Some(-85));
+        // Negative control: the same frames one after the other.
+        let (air, b) = cca_pair(airtime_ns(5));
+        assert!(!air.cca_busy(b, 0x0B, window.0, window.1));
+        assert!(air.on_air(b, 0x0B, airtime_ns(5)).is_none());
+        assert_eq!(air.on_air_rssi_dbm(b, 0x0B, 100_000), Some(-88));
+    }
+
+    #[test]
+    fn legacy_medium_releases_frames_for_sleeping_endpoints() {
+        fn run(release: bool) -> (u64, usize) {
+            let air = Ieee802154AirBus::new();
+            let (a, b, sleeper) = (
+                air.register().unwrap(),
+                air.register().unwrap(),
+                air.register().unwrap(),
+            );
+            air.set_filter(b, &node(ext(2)));
+            let mut now = 0;
+            for i in 0..3 * AIR_DEPTH as u64 {
+                now = air.transmit(a, 0x0B, with_fcs(vec![2, 0, i as u8]), i * 1_000_000);
+                assert_eq!(air.take_received(b, 0, now).len(), 1);
+                if release {
+                    air.release_unheard(&[(sleeper, 0, now)]);
+                }
+            }
+            let pending = air.inner.lock().unwrap().frames.len();
+            assert_eq!(air.release_unheard(&[(b, 0, now)]), 0, "b listens");
+            (air.pending_evictions(), pending)
+        }
+        assert_eq!(run(true), (0, 0));
+        // Negative control: without the lifecycle the sleeper pins frames.
+        assert_eq!(run(false), (2 * AIR_DEPTH as u64, AIR_DEPTH));
+    }
+
+    #[test]
+    fn release_keeps_finished_frames_and_frames_after_the_sleepers_clock() {
+        let air = Ieee802154AirBus::new();
+        let (a, s) = (air.register().unwrap(), air.register().unwrap());
+        let mut f = node(ext(2));
+        air.set_filter(s, &f);
+        let e1 = air.transmit(a, 0x0B, with_fcs(vec![2, 0, 1]), 0);
+        // s stops listening after frame 1 ended; frame 2 starts after s's clock.
+        f.listening = false;
+        air.set_filter(s, &f);
+        let e2 = air.transmit(a, 0x0B, with_fcs(vec![2, 0, 2]), 10_000_000);
+        assert_eq!(air.release_unheard(&[(s, e1, 5_000_000)]), 0);
+        // s wakes before frame 2 in its own timeline and gets both frames.
+        f.listening = true;
+        air.set_filter(s, &f);
+        let got = air.take_received(s, 0, e2);
+        assert_eq!(got.iter().map(|f| f.mpdu[2]).collect::<Vec<_>>(), [1, 2]);
+        // Negative control: once s's clock passes the first bit while asleep.
+        f.listening = false;
+        air.set_filter(s, &f);
+        air.transmit(a, 0x0B, with_fcs(vec![2, 0, 3]), 20_000_000);
+        assert_eq!(air.release_unheard(&[(s, e2, 20_000_001)]), 1);
+        assert!(air.take_received(s, 0, u64::MAX).is_empty());
+        assert!(air.inner.lock().unwrap().frames.is_empty());
     }
 }

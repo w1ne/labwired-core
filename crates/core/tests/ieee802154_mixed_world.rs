@@ -210,3 +210,100 @@ fn native_connectivity_recovers_after_declared_interference() {
         .all(|f| !f.dropped_by_interference));
     println!("recovery: first ping suppressed, no ACK, retry delivered, native pong and both ACKs, {} ns final time", recovered.time_ns);
 }
+
+fn listener(listening: bool, address: u8) -> RxFilter {
+    RxFilter {
+        listening,
+        channel: 11,
+        frame_filter: true,
+        max_frame_version: 1,
+        accept_types: 0x0f,
+        pan_id: 0xabcd,
+        ext_addr: [address, 0, 0, 0, 0, 0, 0, 0],
+        ..Default::default()
+    }
+}
+
+/// Sustained traffic past the 256-frame air buffer with a sleeping fleet,
+/// a slow listener, a listener that naps and wakes, and the native guest.
+#[test]
+fn sustained_traffic_with_sleeping_fleet_keeps_native_and_slow_delivery() {
+    const FRAMES: usize = 320;
+    const SLEEPERS: usize = 200;
+    let manifest: EnvironmentManifest = serde_yaml::from_str(ENV).unwrap();
+    let mut world = World::from_manifest(manifest, &PathBuf::from(ROOT)).unwrap();
+    let mut peer = listener(true, 1);
+    peer.autoack = true;
+    world.ieee802154_register_behavioral("peer", peer).unwrap();
+    world
+        .ieee802154_register_behavioral("slow", listener(true, 3))
+        .unwrap();
+    world
+        .ieee802154_register_behavioral("napper", listener(true, 4))
+        .unwrap();
+    for i in 0..SLEEPERS {
+        world
+            .ieee802154_register_behavioral(&format!("sleeper-{i}"), listener(false, 5))
+            .unwrap();
+    }
+    advance(&mut world, 1_000_000);
+    assert_eq!(word(&world, 0), 0x52454144);
+    let mut slow = Vec::new();
+    let mut napper = Vec::new();
+    for i in 0..FRAMES {
+        if i == 100 {
+            world
+                .ieee802154_set_filter("napper", listener(false, 4))
+                .unwrap();
+        }
+        if i == 200 {
+            world
+                .ieee802154_set_filter("napper", listener(true, 4))
+                .unwrap();
+            napper.extend(world.ieee802154_receive("napper", 0).unwrap());
+        }
+        // Addressed to nobody: the guest filters it out and nobody ACKs.
+        let frame = make_frame(9, 1, &(i as u32).to_le_bytes());
+        let end = world.ieee802154_transmit("peer", 11, frame).unwrap();
+        advance(&mut world, end + 200_000);
+        if i % 64 == 63 {
+            slow.extend(world.ieee802154_receive("slow", 0).unwrap());
+        }
+    }
+    slow.extend(world.ieee802154_receive("slow", 0).unwrap());
+    napper.extend(world.ieee802154_receive("napper", 0).unwrap());
+    let index = |f: &labwired_core::peripherals::ieee802154_air::AirFrame| {
+        u32::from_le_bytes(f.mpdu[21..25].try_into().unwrap()) as usize
+    };
+    assert_eq!(
+        slow.iter().map(index).collect::<Vec<_>>(),
+        (0..FRAMES).collect::<Vec<_>>(),
+        "slow listener gets every frame once, in order"
+    );
+    assert_eq!(
+        napper.iter().map(index).collect::<Vec<_>>(),
+        (0..100).chain(200..FRAMES).collect::<Vec<_>>(),
+        "frames that ended before the nap stay; frames during the nap do not wait"
+    );
+    for i in [0, SLEEPERS - 1] {
+        assert!(world
+            .ieee802154_receive(&format!("sleeper-{i}"), 0)
+            .unwrap()
+            .is_empty());
+    }
+    assert_eq!(word(&world, 1), 0, "guest accepted no foreign frame");
+    let report = world.ieee802154_report().unwrap();
+    assert_eq!(report.pending_evictions, 0, "no live frame was evicted");
+    // The native guest still completes a full exchange after the run.
+    let request_end = world
+        .ieee802154_transmit("peer", 11, make_frame(2, 1, b"ping"))
+        .unwrap();
+    advance(&mut world, request_end + 10_000_000);
+    assert_eq!(word(&world, 0), 0x50415353);
+    let received = world.ieee802154_receive("peer", 0).unwrap();
+    let replies: Vec<_> = received.iter().filter(|f| f.source == 0).collect();
+    assert_eq!(replies.len(), 2, "ACK and pong from the guest");
+    assert_eq!(replies[0].start_ns, request_end + TURNAROUND_NS);
+    assert_eq!(replies[1].mpdu, make_frame(1, 2, b"pong"));
+    assert_eq!(world.ieee802154_report().unwrap().pending_evictions, 0);
+}

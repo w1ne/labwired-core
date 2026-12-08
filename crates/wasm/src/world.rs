@@ -540,7 +540,7 @@ impl WasmWorld {
             .map_err(|e| JsValue::from_str(&e.to_string()))
     }
 
-    pub fn ieee802154_set_filter(&self, id: &str, filter: JsValue) -> Result<(), JsValue> {
+    pub fn ieee802154_set_filter(&mut self, id: &str, filter: JsValue) -> Result<(), JsValue> {
         let filter = serde_wasm_bindgen::from_value(filter)
             .map_err(|e| JsValue::from_str(&e.to_string()))?;
         self.world

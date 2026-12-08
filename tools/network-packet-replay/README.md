@@ -14,6 +14,13 @@ The script imports the actual production source files by path and extracts the
 unchanged `FastHasher` from `crates/core/src/lib.rs`. It does not copy or replace
 the medium or scheduler implementation.
 
+The driver is split by concern: `replay.rs` (entry point and arguments),
+`scenario.rs` (fixed schedule and RF file), `medium.rs` (media, registration and
+blackout extent), `engine.rs` (event loop and MAC handlers), `wire.rs` (frame
+bytes, event tokens, checksums), `outcome.rs` (counters, oracle, JSON report)
+and `selftest.rs`. `driver_sha256` hashes all `*.rs` driver modules,
+concatenated in sorted file-name order.
+
 ```bash
 # Use an existing compatible dependency directory if CARGO_TARGET_DIR differs.
 REPLAY_DEPS_DIR=/path/to/target/debug/deps tools/network-packet-replay/run.sh --build-only
@@ -124,7 +131,7 @@ rejects a file without a `provenance` statement.
 | Field | Meaning |
 |---|---|
 | `provenance` | Required source statement for every value in the file |
-| `capture_margin_db` | A frame decodes only if it exceeds the linear sum of overlapping same-channel energy at the receiver by this margin |
+| `capture_margin_db` | A frame decodes only if it exceeds, by this margin, the peak linear sum of same-channel energy that is on the air at the same instant during the frame at the receiver. Interferers that never overlap each other are not summed |
 | `sensor_radio`, `router_radio` | `tx_power_dbm`, `sensitivity_dbm`, `cca_threshold_dbm` |
 | `cell_channels` | IEEE 802.15.4 channel 11..26 per cell; channels are orthogonal (no adjacent-channel leakage) |
 | `intra_cell_loss_db` | Sensor to own router and back |
@@ -144,8 +151,17 @@ decision and the ACK withdrawal for collided data come from the medium.
 Sensors that go to sleep release frames still on the air
 (`abandon_unfinished`), so a shared medium does not retain them.
 
+CCA sums the energy of the frames on the air at the same instant and compares
+the peak in the 8-symbol window with the radio's `cca_threshold_dbm`.
+
+The declared blackout is a window on a channel of the medium. On the shared
+medium it therefore covers every cell on the channel of a declared cell. The
+RF report states `declared_cells`, the cells it actually reached
+(`affected_cells`, `affected_cell_ids`) and its `channels`; the run fails if
+a cell outside that list records an interference drop.
+
 Limits of the RF mode: packet-level aggregate-power capture, not O-QPSK chip
-decoding; per-frame CCA comparison without energy summation; no fading,
+decoding; no fading,
 clock drift, adjacent-channel rejection, MAC frame retries
 (macMaxFrameRetries) or slotted (beacon) CSMA-CA. Cell slots stay
 synchronized across cells as in the ideal scenario, which is a worst case

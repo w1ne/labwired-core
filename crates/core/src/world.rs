@@ -254,6 +254,9 @@ struct WorldIeee802154 {
     air: crate::peripherals::ieee802154_air::Ieee802154AirBus,
     firmware: std::collections::BTreeMap<String, usize>,
     behavioral: std::collections::BTreeMap<String, usize>,
+    /// World time at which each non-listening behavioral endpoint stopped
+    /// listening. Frames that end by then stay deliverable to it.
+    asleep_since: std::collections::BTreeMap<String, u64>,
 }
 
 /// Identity-bound trace from the actual air, not a radio-throughput estimate.
@@ -1092,6 +1095,7 @@ impl World {
             air,
             firmware,
             behavioral: Default::default(),
+            asleep_since: Default::default(),
         });
         Ok(())
     }
@@ -1118,25 +1122,68 @@ impl World {
             .ok_or_else(|| anyhow::anyhow!("radio endpoint capacity exceeded"))?;
         world.air.set_filter(index, &filter);
         world.behavioral.insert(id.into(), index);
+        if !filter.listening {
+            world.asleep_since.insert(id.into(), 0);
+        }
         Ok(index)
     }
 
     /// Update the receive filter at a host boundary, not inside a simulated step.
+    /// An endpoint that stops listening keeps the frames that ended by now
+    /// for its next [`Self::ieee802154_receive`]; later frames do not wait
+    /// for it while it sleeps.
     pub fn ieee802154_set_filter(
-        &self,
+        &mut self,
         id: &str,
         filter: crate::peripherals::ieee802154_air::RxFilter,
     ) -> anyhow::Result<()> {
+        let now = self.ieee802154_floor_ns();
         let world = self
             .ieee802154
-            .as_ref()
+            .as_mut()
             .ok_or_else(|| anyhow::anyhow!("no IEEE 802.15.4 air"))?;
         let index = world
             .behavioral
             .get(id)
             .ok_or_else(|| anyhow::anyhow!("unknown behavioral endpoint '{id}'"))?;
         world.air.set_filter(*index, &filter);
+        if filter.listening {
+            world.asleep_since.remove(id);
+        } else {
+            world.asleep_since.entry(id.into()).or_insert(now);
+        }
         Ok(())
+    }
+
+    /// The conservative radio-world time: the slowest native node.
+    fn ieee802154_floor_ns(&self) -> u64 {
+        self.machines
+            .keys()
+            .filter_map(|id| self.node_time_ns(id))
+            .min()
+            .unwrap_or(0)
+    }
+
+    /// Release frames that no sleeping endpoint can still detect: a native
+    /// radio with RX off at its own time (its radio took the finished frames
+    /// when RX turned off) and each non-listening behavioral endpoint.
+    fn ieee802154_release_sleepers(&self) {
+        let Some(world) = &self.ieee802154 else {
+            return;
+        };
+        let floor = self.ieee802154_floor_ns();
+        let mut idle: Vec<(usize, u64, u64)> = world
+            .firmware
+            .iter()
+            .filter_map(|(id, &index)| Some((index, 0, self.node_time_ns(id)?)))
+            .collect();
+        idle.extend(
+            world
+                .asleep_since
+                .iter()
+                .map(|(id, &since)| (world.behavioral[id], since, floor)),
+        );
+        world.air.release_unheard(&idle);
     }
 
     /// Declare deterministic channel interference before executing any firmware.
@@ -1203,12 +1250,7 @@ impl World {
             .behavioral
             .get(id)
             .ok_or_else(|| anyhow::anyhow!("unknown behavioral endpoint '{id}'"))?;
-        let now = self
-            .machines
-            .keys()
-            .filter_map(|id| self.node_time_ns(id))
-            .min()
-            .unwrap_or(0);
+        let now = self.ieee802154_floor_ns();
         Ok(world.air.take_received(*index, listen_since_ns, now))
     }
 
@@ -1220,12 +1262,7 @@ impl World {
             frames: world.air.trace_snapshot(),
             pending_evictions: world.air.pending_evictions(),
             interference_drops: world.air.interference_drops(),
-            time_ns: self
-                .machines
-                .keys()
-                .filter_map(|id| self.node_time_ns(id))
-                .min()
-                .unwrap_or(0),
+            time_ns: self.ieee802154_floor_ns(),
         })
     }
 
@@ -1417,6 +1454,7 @@ impl World {
                 break;
             }
         }
+        self.ieee802154_release_sleepers();
         results
     }
 

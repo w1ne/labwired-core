@@ -402,6 +402,15 @@ impl Cc2538RfCore {
         }
     }
 
+    /// Frames that ended while RX was on stay in the RX FIFO after RX turns
+    /// off. Take them before `RXENABLE` becomes `remaining`, so that the air
+    /// can release later frames for this sleeping radio.
+    fn receive_before_rx_off(&mut self, remaining: u32) {
+        if self.rxenable != 0 && remaining == 0 {
+            self.receive(self.now());
+        }
+    }
+
     /// `us` microseconds in CPU cycles. With no cycle clock attached, time
     /// does not advance, so every delay collapses to 0 and transitions are
     /// immediate.
@@ -451,16 +460,17 @@ impl Cc2538RfCore {
 
     fn rssi_raw(&self, now: u64) -> u32 {
         if self.rssi_valid(now) {
-            let dbm = if self.air_signal(now).is_some() {
-                self.air
-                    .as_ref()
-                    .and_then(|(air, node)| {
-                        air.on_air_rssi_dbm(*node, self.channel(), self.ns(now))
-                    })
-                    .map_or(SIGNAL_DBM, i32::from)
-            } else {
-                NOISE_FLOOR_DBM
-            };
+            let (ns, channel) = (self.ns(now), self.channel());
+            let dbm = self.air.as_ref().map_or(NOISE_FLOOR_DBM, |(air, node)| {
+                match air.on_air_rssi_dbm(*node, channel, ns) {
+                    // Link budget: the summed in-band energy, independent of
+                    // any CCA threshold; CCACTRL0 alone decides CCA.
+                    Some(energy) => i32::from(energy).max(NOISE_FLOOR_DBM),
+                    // Ideal air: a fixed strong level for any carrier.
+                    None if air.on_air(*node, channel, ns).is_some() => SIGNAL_DBM,
+                    None => NOISE_FLOOR_DBM,
+                }
+            });
             ((dbm + RSSI_OFFSET_DB) as i8 as u8).into()
         } else {
             RSSI_INVALID
@@ -594,6 +604,7 @@ impl Cc2538RfCore {
             ISTXON => self.start_tx(now),
             ISTXONCCA if self.cca(now) => self.start_tx(now),
             ISRFOFF => {
+                self.receive_before_rx_off(0);
                 self.rxenable = 0;
                 self.tx = None;
             }
@@ -619,7 +630,10 @@ impl Cc2538RfCore {
                 }
             }
             RXMASKSET => self.rxenable |= byte,
-            RXMASKCLR => self.rxenable &= !byte,
+            RXMASKCLR => {
+                self.receive_before_rx_off(self.rxenable & !byte);
+                self.rxenable &= !byte;
+            }
             MTCTRL => self.regs[(MTCTRL / 4) as usize] = byte & MTCTRL_RW,
             RFIRQF0 | RFIRQF1 => self.regs[(off / 4) as usize] = byte,
             // Read-only status and computed registers.
@@ -1021,6 +1035,72 @@ mod tests {
         clock.publish((end + 10_000) * US);
         tick(&mut b);
         assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+    }
+
+    /// RSSI register at `b` while `a` (and `c`, if `pair`) send at 90 dB
+    /// path loss: -90 dBm each, below the -85 dBm `RadioPhy` CCA threshold.
+    /// Returns (RSSI as signed raw, FSMSTAT1.CCA at reset, CCA at CCA_THR).
+    fn weak_carrier(pair: bool, cca_thr_raw: i8) -> (i8, bool, bool) {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        set_fixture_phy(&air, 0..3);
+        air.set_path_loss(0, 1, 90).unwrap();
+        air.set_path_loss(2, 1, 90).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        if pair {
+            send(&mut c, 2, 3, 8, b"link");
+        }
+        clock.publish((1_000 + TURNAROUND_US + 5 * BYTE_US) * US);
+        let rssi = b.read_u32(RSSI).unwrap() as u8 as i8;
+        let reset_cca = b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_CCA != 0;
+        b.write_u32(CCACTRL0, u32::from(cca_thr_raw as u8)).unwrap();
+        (
+            rssi,
+            reset_cca,
+            b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_CCA != 0,
+        )
+    }
+
+    #[test]
+    fn rssi_reports_energy_below_the_phy_threshold_and_cca_thr_decides() {
+        let raw = |dbm: i32| (dbm + RSSI_OFFSET_DB) as i8;
+        // -90 dBm reads as -90 dBm, not as the -100 dBm noise floor.
+        let (rssi, reset_cca, low_thr_cca) = weak_carrier(false, raw(-93));
+        assert_eq!(rssi, raw(-90));
+        assert!(reset_cca, "reset CCA_THR -81 dBm: -90 dBm is clear");
+        assert!(!low_thr_cca, "firmware CCA_THR -93 dBm: -90 dBm is busy");
+        // Negative control: firmware threshold just above the energy.
+        assert!(weak_carrier(false, raw(-89)).2);
+        // Two concurrent -90 dBm carriers sum to -87 dBm.
+        let (rssi, _, cca) = weak_carrier(true, raw(-88));
+        assert_eq!(rssi, raw(-87));
+        assert!(!cca, "aggregate energy reaches CCA_THR -88 dBm");
+    }
+
+    #[test]
+    fn rx_off_keeps_frames_that_ended_while_rx_was_on() {
+        for strobe in [true, false] {
+            let air = Ieee802154AirBus::new();
+            let clock = CycleClock::default();
+            let mut a = on_air(&air, &clock, 1);
+            let mut b = on_air(&air, &clock, 2);
+            clock.publish(1_000 * US);
+            send(&mut a, 2, 1, 7, b"link");
+            let end = 1_000 + TURNAROUND_US + (SHR_BYTES + 1 + 25 + FCS_BYTES) * BYTE_US;
+            clock.publish(end * US);
+            // No bus tick between the last bit and RX off.
+            if strobe {
+                b.write_u32(RFST, u32::from(ISRFOFF)).unwrap();
+            } else {
+                b.write_u32(RXMASKCLR, 0x80).unwrap();
+            }
+            assert_eq!(b.read_u32(RXENABLE).unwrap(), 0);
+            assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + 25 + 2);
+        }
     }
 
     #[test]

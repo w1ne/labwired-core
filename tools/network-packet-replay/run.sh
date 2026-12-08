@@ -13,7 +13,9 @@ export LABWIRED_REPLAY_DRIVER_SHA256
 LABWIRED_REPLAY_CORE_REVISION=$(git -C "$replay_root" rev-parse HEAD)
 LABWIRED_REPLAY_AIR_SHA256=$(sha256sum "$replay_root/crates/core/src/peripherals/ieee802154_air.rs" | cut -d' ' -f1)
 LABWIRED_REPLAY_SCHEDULER_SHA256=$(sha256sum "$replay_root/crates/core/src/sched/event_scheduler.rs" | cut -d' ' -f1)
-LABWIRED_REPLAY_DRIVER_SHA256=$(sha256sum "$replay_dir/replay.rs" | cut -d' ' -f1)
+# One hash over every driver module, concatenated in sorted file-name order.
+replay_sources=$(cd "$replay_dir" && LC_ALL=C ls -- *.rs)
+LABWIRED_REPLAY_DRIVER_SHA256=$(cd "$replay_dir" && cat -- $replay_sources | sha256sum | cut -d' ' -f1)
 python3 - "$replay_root" "$replay_build" "$replay_deps" <<'PY'
 import json, pathlib, sys
 root, build, deps = map(pathlib.Path, sys.argv[1:])
@@ -40,7 +42,8 @@ import datetime, hashlib, json, os, pathlib, subprocess, sys
 root, build = map(pathlib.Path, sys.argv[1:])
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 files = ['crates/core/src/peripherals/ieee802154_air.rs','crates/core/src/sched/event_scheduler.rs',
-         'crates/core/src/lib.rs','tools/network-packet-replay/replay.rs','tools/network-packet-replay/run.sh']
+         'crates/core/src/lib.rs','tools/network-packet-replay/run.sh']
+files += sorted(str(p.relative_to(root)) for p in (root / 'tools/network-packet-replay').glob('*.rs'))
 manifest = {'schema_version':1, 'core_revision':os.environ['LABWIRED_REPLAY_CORE_REVISION'],
     'built_at_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
     'rustc_version':subprocess.check_output(['rustc','--version'],text=True).strip(),
