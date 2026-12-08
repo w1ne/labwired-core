@@ -51,6 +51,7 @@
           "pioa pa11 change up=1 isr=11 pend=1 released=1 ok",
           "usart0 txrdy imr=2 pend=1 released=1 ok",
           "uarts=7 ok",
+          "afec0 ad0=3ff ad1=000 lcdr=01000000 pend=1 released=1 ok",
           "SAM E70 PASS"
         ]
       },
@@ -84,7 +85,7 @@
       "assertion": {
         "memory_value": {
           "address": 541454336,
-          "expected_value": 3875569663,
+          "expected_value": 3875602431,
           "mask": null,
           "size": 4
         }
@@ -107,24 +108,24 @@
   "cpu_state": {
     "type": "arm",
     "registers": [
-      19638,
-      32767,
-      1074667008,
-      2147483648,
+      19818,
+      65535,
+      0,
+      1023,
       1073905684,
-      80,
-      2147483648,
+      3758154240,
+      49,
       541458392,
-      120,
-      10,
-      32,
+      536870912,
+      16777216,
+      4223754,
       541454080,
-      4221418,
+      0,
       541458392,
-      4220987,
-      4221162
+      4223183,
+      4223496
     ],
-    "pc": 4221162,
+    "pc": 4223496,
     "xpsr": 553648128,
     "primask": false,
     "pending_exceptions": 0,
@@ -141,7 +142,7 @@
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "5ba0ed7ec135339388ef374cd837a04f76f6a92b785832a95bbc2e1fba8f8b00",
+  "firmware_hash": "7ed0b5243755332c7e8c2f552f17f1bf68465928616245ea911787a889719923",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-sam-e70-renode-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/sam_e70.yaml",
@@ -374,6 +375,20 @@
         "artifacts": []
       },
       {
+        "name": "afec0",
+        "kind": "native",
+        "base": 1073987584,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "afec1",
+        "kind": "native",
+        "base": 1074151424,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "l1_cache",
         "kind": "native",
         "base": 3758157648,
@@ -416,7 +431,19 @@
         "artifacts": []
       }
     ],
-    "devices": []
+    "devices": [
+      {
+        "id": "pot_afec0_ad0",
+        "device_type": "potentiometer",
+        "declared": true,
+        "attachment": {
+          "transport": "analog",
+          "bus": "afec0",
+          "channel": 0
+        },
+        "artifacts": []
+      }
+    ]
   },
   "fidelity": [
     {
@@ -432,184 +459,204 @@
       {
         "text": "SAM E70 RENODE SMOKE",
         "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle": 1000,
+        "end_cycle": 1000
       },
       {
         "text": "chipid cidr=a1020e00 exid=00000002 ok",
         "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle": 1000,
+        "end_cycle": 1000
       },
       {
         "text": "eefc fmr=00000600 ok",
         "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle": 1000,
+        "end_cycle": 1000
       },
       {
         "text": "eefc getd size=00200000 page=0200 locks=0080 region=00004000 ok",
         "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle": 1000,
+        "end_cycle": 11000
       },
       {
         "text": "eefc glb3=10 clb=0 gpnvm=002 set8=102 ok",
-        "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle_lo": 1000,
+        "cycle": 11000,
+        "end_cycle": 11000
       },
       {
         "text": "eefc fsr gpnvm9=3 badkey=3 after=1 ok",
-        "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle_lo": 1000,
+        "cycle": 11000,
+        "end_cycle": 11000
       },
       {
         "text": "rstc sr=00010000 wdt mr=3fff2fff ok",
-        "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle_lo": 1000,
+        "cycle": 11000,
+        "end_cycle": 11000
       },
       {
         "text": "rstc software reset",
-        "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle_lo": 1000,
+        "cycle": 11000,
+        "end_cycle": 11000
       },
       {
         "text": "SAM E70 RENODE SMOKE",
-        "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle_lo": 1000,
+        "cycle": 11000,
+        "end_cycle": 11000
       },
       {
         "text": "rstc rsttyp=3 ok",
-        "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle_lo": 1000,
+        "cycle": 11000,
+        "end_cycle": 11000
       },
       {
         "text": "wdt arm wdv=2",
-        "cycle_lo": 0,
-        "cycle": 10000,
-        "end_cycle": 10000
+        "cycle_lo": 1000,
+        "cycle": 11000,
+        "end_cycle": 11000
       },
       {
         "text": "SAM E70 RENODE SMOKE",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "wdt rsttyp=2 mr=3fff2fff ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "wdt window sr=2 pended released ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "wdt mr once=00801100 ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "pmc pcsr0=0003fd80 pcsr1=00007000 ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "pio ports=5 ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "pioa pa11 change up=1 isr=11 pend=1 released=1 ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "usart0 txrdy imr=2 pend=1 released=1 ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "usart0 tx",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "usart2 tx",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "uart0 tx",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "uart1 tx",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "uart2 tx",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "uart3 tx",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "uart4 tx",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "uarts=7 ok",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
+      },
+      {
+        "text": "afec0 ad0=3ff ad1=000 lcdr=01000000 pend=1 released=1 ok",
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       },
       {
         "text": "SAM E70 PASS",
-        "cycle_lo": 90000,
-        "cycle": 100000,
-        "end_cycle": 100000
+        "cycle_lo": 91000,
+        "cycle": 101000,
+        "end_cycle": 101000
       }
     ],
     "dropped_lines": 0
   },
+  "stimuli": [
+    {
+      "channel": "position",
+      "component": "pot_afec0_ad0",
+      "value": 25.0,
+      "trigger": {
+        "after_cycles": {
+          "cycles": 1000
+        }
+      },
+      "outcome": "applied",
+      "at_cycle": 1000
+    }
+  ],
   "footprint": {
     "method": "elf_section_totals_v1",
-    "text_bytes": 27248,
+    "text_bytes": 29584,
     "data_bytes": 0,
     "bss_bytes": 0,
-    "flash_used_bytes": 27248,
+    "flash_used_bytes": 29584,
     "ram_static_bytes": 0,
     "flash_total_bytes": 2097152,
     "ram_total_bytes": 393216,
-    "flash_used_pct": 1.3,
+    "flash_used_pct": 1.41,
     "ram_static_pct": 0.0,
     "notes": [
       "section_sum_not_bin_image",
@@ -635,25 +682,30 @@
     "cycles": 4000000,
     "instructions": 4000000,
     "steps_executed": 4000000,
-    "memory_reads": 5128,
-    "memory_writes": 183,
-    "peripheral_accesses": 1526,
+    "memory_reads": 5643,
+    "memory_writes": 186,
+    "peripheral_accesses": 1865,
     "exceptions": 0,
     "pc_samples": [
       {
-        "pc": 4221162,
-        "count": 5235,
-        "symbol": "firmware_sam_e70_renode_smoke::spin"
-      },
-      {
-        "pc": 4221160,
-        "count": 5195,
+        "pc": 4223496,
+        "count": 5231,
         "symbol": "<u32 as core::cmp::PartialOrd>::lt"
       },
       {
-        "pc": 4221164,
-        "count": 5195,
+        "pc": 4223500,
+        "count": 5196,
         "symbol": "<core::ops::range::Range<T> as core::iter::range::RangeIteratorImpl>::spec_next"
+      },
+      {
+        "pc": 4223498,
+        "count": 5195,
+        "symbol": "firmware_sam_e70_renode_smoke::spin"
+      },
+      {
+        "pc": 4204562,
+        "count": 3,
+        "symbol": "firmware_sam_e70_renode_smoke::boot_general"
       }
     ]
   }

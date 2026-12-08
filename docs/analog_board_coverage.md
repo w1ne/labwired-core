@@ -14,10 +14,10 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
-- Profiles in `configs/systems/`: **447**
-- Covered end to end: **300**
+- Profiles in `configs/systems/`: **449**
+- Covered end to end: **302**
 - Not covered: **147**
-- Not covered but with an ADC pad map: **0** (these are the
+- Not covered but with an ADC pad map: **1** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
   endpoint first)
@@ -30,12 +30,15 @@ the generic decks can reach without new routing.
 
 ## Next queue: not covered, ADC pads already mapped
 
-None.
+| Profile | Chip | Analog pad map |
+| --- | --- | ---: |
+| `adafruit-qtpy-esp32s3` | `esp32s3` | 10 |
 
 ## Not covered
 
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
+| `adafruit-qtpy-esp32s3` | `esp32s3` | 10 |
 | `ci-fixture-l476-readonly` | `ci-fixture-stm32l476-readonly` | 0 |
 | `ci-fixture-riscv-uart1` | `ci-fixture-riscv` | 0 |
 | `ci-fixture-uart1` | `ci-fixture-cortex-m3-uart1` | 0 |
@@ -145,7 +148,6 @@ None.
 | `ri5cy` | `ri5cy` | 0 |
 | `riscv_verilated_uartlite` | `riscv_verilated_uartlite` | 0 |
 | `riscv_virt` | `riscv_virt` | 0 |
-| `s32k118` | `s32k118` | 0 |
 | `sifive-fe310` | `sifive-fe310` | 0 |
 | `sifive-fu540` | `sifive-fu540` | 0 |
 | `sifive-fu740` | `sifive-fu740` | 0 |
@@ -266,6 +268,7 @@ None.
 | `labwired-demo-board` | `stm32f103` | `crates/core/tests/analog/cosim_stm32f1f4_catalog_analog.rs` |
 | `lilygo-t-display-esp32` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
 | `m5stack-atom-lite-esp32` | `esp32` | `crates/core/tests/analog/cosim_esp32_classic_boards_analog.rs` |
+| `m5stack-atoms3u` | `esp32s3` | `crates/core/tests/analog/cosim_esp32s3_boards_analog.rs` |
 | `mb1355c` | `stm32wb55` | `crates/core/tests/analog/cosim_stm32wb_g4_l0_analog.rs` |
 | `metro-m4` | `atsamd51` | `crates/core/tests/analog/cosim_samd51_boards_analog.rs` |
 | `microbit-v1` | `nrf51822` | `crates/core/tests/analog/cosim_nrf51_boards_analog.rs` |
@@ -363,6 +366,7 @@ None.
 | `renesas-r7fa4m1a` | `renesas-r7fa4m1a` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
 | `renesas-r7fa6m5b` | `renesas-r7fa6m5b` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `renesas-r7fa8m1a` | `renesas-r7fa8m1a` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `s32k118` | `s32k118` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
 | `sam4s` | `sam4s` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s16c` | `sam4s16c` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s8b` | `sam4s8b` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |

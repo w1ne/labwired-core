@@ -25,4 +25,5 @@ uart2 tx
 uart3 tx
 uart4 tx
 uarts=7 ok
+afec0 ad0=3ff ad1=000 lcdr=01000000 pend=1 released=1 ok
 SAM E70 PASS

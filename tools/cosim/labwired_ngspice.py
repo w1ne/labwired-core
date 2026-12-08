@@ -437,16 +437,36 @@ class BridgeCircuit:
             # which must still fall before the first boundary. The browser
             # exchange primes the same way when Flex sends this step; a
             # machine session sends none.
+            step_s = self._step_ns / 1e9
             self._cmd("delete all")
             self._cmd("stop after 1")
             self._cmd("run")
             self._started = True
+            if self._vector_last("time") == 0.0:
+                # Without `uic` that point is the operating point, and a
+                # transient stopped there solves it again on the next
+                # `resume`, with the first boundary's inputs (measured on
+                # ngspice-42: an RC driven high at the first 100 us boundary
+                # read 3.3 V, not 0.31 V). Take the first internal step with
+                # the initial inputs, as the browser exchange's priming stop
+                # does. `stop after` counts from the start of the run. The
+                # breakpoint and stop at half the first boundary period, if
+                # that comes first, keep a deck whose `.tran` step is long
+                # against `step_ns` primed before that boundary (measured on
+                # ngspice-42: `.tran 1m` with a 5 us boundary period stepped
+                # to 10 us without them).
+                self._cmd("delete all")
+                if not self._lib.ngSpice_SetBkpt(step_s / 2):
+                    raise NgSpiceError(self._fail(f"breakpoint at {step_s / 2!r} s was refused"))
+                self._cmd("stop after 2")
+                self._cmd(f"stop when time = {step_s / 2:.17g}")
+                self._cmd("resume")
             first_t = self._vector_first("time")
-            step_s = self._step_ns / 1e9
-            if first_t is None or not 0.0 <= first_t < step_s:
+            last_t = self._vector_last("time")
+            if first_t is None or last_t is None or not 0.0 <= first_t <= last_t < step_s:
                 raise NgSpiceError(
-                    f"ngspice model '{self.model_id}' first transient point is at {first_t} s; "
-                    f"it must fall before the first boundary at {step_s} s"
+                    f"ngspice model '{self.model_id}' priming transient ran to {last_t} s; "
+                    f"it must stop before the first boundary at {step_s} s"
                 )
             read = self._vector_first
         else:

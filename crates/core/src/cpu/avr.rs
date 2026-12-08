@@ -46,8 +46,9 @@ pub const SRAM_START: u16 = 0x0100;
 /// OC4x = PH3..5, OC5x = PL3..5; see `avr/oc_pins.rs`). Timer1 gains its
 /// compare unit C and Timer3/4/5 run on the mega parts (`avr/timer345.rs`).
 /// INT0..7 and PCINT0..23 on the mega pins (`avr/mega_ext_int.rs`), the
-/// timed, auto-triggered ADC (`avr/mega_adc.rs`), the timed SPI block
-/// (`avr/mega_spi.rs`) and USART0..3 (`avr/usart.rs`) are the mega's own.
+/// timed, auto-triggered ADC (`avr/mega_adc.rs`) and USART0..3
+/// (`avr/usart.rs`) are the mega's own; the timed SPI block
+/// (`avr/mega_spi.rs`) also serves the ATmega328PB SPI1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AvrModel {
     #[default]
@@ -819,7 +820,8 @@ pub struct Avr {
     pub ucsr0b: u8,
     pub ucsr0c: u8,
     pub ubrr0: u16,
-    /// SPI control / status / data (ATmega328P data-space 0x4C..0x4E).
+    /// Untimed SPI0 control / status / data of the 328P-style cores
+    /// (data-space 0x4C..0x4E). The ATmega2560 family uses `mspi` instead.
     pub spcr: u8,
     pub spsr: u8,
     pub spdr: u8,
@@ -888,6 +890,8 @@ pub struct Avr {
     mx: mega_ext_int::MegaExt,
     madc: mega_adc::MegaAdc,
     mspi: mega_spi::MegaSpi,
+    /// ATmega328PB SPI1 at data-space 0xAC..0xAE (same timed block).
+    spi1: mega_spi::MegaSpi,
 }
 
 impl std::fmt::Debug for Avr {
@@ -1238,7 +1242,8 @@ impl Avr {
             musart: std::sync::Mutex::new(usart::MegaUsarts::new(model)),
             mx: mega_ext_int::MegaExt::default(),
             madc: mega_adc::MegaAdc::default(),
-            mspi: mega_spi::MegaSpi::default(),
+            mspi: mega_spi::MegaSpi::new(mega_spi::SPI_MEGA),
+            spi1: mega_spi::MegaSpi::new(mega_spi::SPI1_328PB),
         }
     }
 
@@ -1629,7 +1634,7 @@ impl Avr {
             self.soft_spi_shift = (self.soft_spi_shift << 1) | u8::from(mosi);
             self.soft_spi_bits += 1;
             if self.soft_spi_bits == 8 {
-                let _ = bus.clock_parking_spi(self.soft_spi_shift);
+                let _ = self.clock_parking_spi_unit(bus, 0, self.soft_spi_shift);
                 self.soft_spi_shift = 0;
                 self.soft_spi_bits = 0;
             }
@@ -1870,7 +1875,7 @@ impl Avr {
                     Ok(0)
                 }
             }
-            a if self.is_mega() && mega_spi::handles(a) => Ok(self.mega_spi_read(a)),
+            a if self.mega_spi_at(a).is_some() => Ok(self.mega_spi_read(a)),
             a if self.is_mega() && mega_adc::handles(a) => Ok(self.mega_adc_read(a)),
             a if self.is_mega() && mega_ext_int::handles(a) => Ok(self.mega_ext_read(a)),
             // SPI: SPCR/SPSR/SPDR (ATmega328P data space)
@@ -2176,7 +2181,7 @@ impl Avr {
                 }
                 Ok(())
             }
-            a if self.is_mega() && mega_spi::handles(a) => self.mega_spi_write(a, value, bus),
+            a if self.mega_spi_at(a).is_some() => self.mega_spi_write(a, value, bus),
             a if self.is_mega() && mega_adc::handles(a) => self.mega_adc_write(a, value, bus),
             a if self.is_mega() && mega_ext_int::handles(a) => {
                 self.mega_ext_write(a, value, bus);
@@ -2193,7 +2198,7 @@ impl Avr {
             }
             0x004E => {
                 // SPI data: master clocks one byte through attached slaves.
-                self.spdr = self.spi_exchange(bus, value);
+                self.spdr = self.spi_exchange(bus, 0, value);
                 self.spsr |= 1 << 7; // SPIF
                 Ok(())
             }
@@ -3174,13 +3179,10 @@ impl Avr {
         // ... and the INTn / PCIFn flag of an external or pin-change vector.
         self.ext_vector_entered(vec);
         self.mega_usart_vector_entered(vec);
-        if self.is_mega() {
-            match vec {
-                mega_adc::VEC_ADC => self.mega_adc_vector_entered(),
-                mega_spi::VEC_SPI_STC => self.mega_spi_vector_entered(),
-                _ => {}
-            }
+        if self.is_mega() && vec == mega_adc::VEC_ADC {
+            self.mega_adc_vector_entered();
         }
+        self.mega_spi_vector_entered(vec);
         self.push_pc(bus)?;
         let slot = if self.is_mega() {
             mega2560_vector(vec)
@@ -3564,8 +3566,8 @@ impl Cpu for Avr {
         self.mx = mega_ext_int::MegaExt::default();
         if self.is_mega() {
             self.mega_adc_reset();
-            self.mega_spi_reset();
         }
+        self.mega_spi_reset();
         self.wdt_after_reset();
         self.eeprom.reset();
         self.mega_usart_reset();
@@ -3664,15 +3666,13 @@ impl Cpu for Avr {
         if self.t16.icp_watch != 0 {
             self.sample_mega_icp(bus);
         }
-        // ATmega2560 family: ADC conversions, triggers and SPI transfers due
-        // at this boundary.
-        if self.is_mega() {
-            if self.madc.active(self.adcsra) {
-                self.mega_adc_poll(bus)?;
-            }
-            if self.mega_spi_active() {
-                self.mega_spi_poll(bus);
-            }
+        // ATmega2560 family: ADC conversions and triggers due at this
+        // boundary; timed SPI units (2560 SPI, 328PB SPI1) likewise.
+        if self.is_mega() && self.madc.active(self.adcsra) {
+            self.mega_adc_poll(bus)?;
+        }
+        if self.mega_spi_active() {
+            self.mega_spi_poll(bus);
         }
 
         if self.sleeping {
@@ -3765,9 +3765,10 @@ impl Cpu for Avr {
             || self.ext_watch != 0
             || self.t16.icp_watch != 0
             || self.usb.active();
-        // So do an ATmega2560 ADC conversion or SPI transfer in flight.
+        // So do an ATmega2560 ADC conversion or a timed SPI transfer in flight.
         let irq_takeable = irq_takeable
-            || (self.is_mega() && (self.madc.active(self.adcsra) || self.mega_spi_active()));
+            || (self.is_mega() && self.madc.active(self.adcsra))
+            || self.mega_spi_active();
         // The INC/RJMP spin touches no bus, so it can never push a pad edge:
         // it stays available under push capture, as long as the tap clock is
         // carried across the cycles it retires.

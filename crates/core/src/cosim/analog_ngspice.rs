@@ -18,8 +18,16 @@
 //!   at 300.00 K.
 //! - `integration: be` becomes `method=gear maxord=1` (backward Euler);
 //!   `trap` stays trapezoidal.
-//! - `.tran` limits the internal step to `step_ns / substeps`, the in-core
-//!   substep, and runs to the host's 1000 s ceiling.
+//! - `.tran` steps and limits the internal step at `step_ns / substeps`, the
+//!   in-core substep, and runs to the native host's 1000 s ceiling. The
+//!   browser host budgets its WASM heap by `tstop / tstep` (800 MB at 10 us
+//!   to 1000 s), so the browser path stops the deck after
+//!   [`MAX_BROWSER_OUTPUT_STEPS`] steps
+//!   ([`NgspiceTranslation::limit_output_steps`]). The output step stays at
+//!   the substep because both hosts prime at the first internal step,
+//!   `tstep / 100` (measured on ngspice-42: a 100 us output step put that
+//!   point at 1 us, and an RC driven from the first boundary read 2.8 mV low;
+//!   a 10 us output step, 0.1 us and 0.17 mV).
 //! - A Beta NTC resistor (`R… beta= tnom= temp=`, an in-core extension)
 //!   becomes a `B` current source with the same law, read from a control
 //!   source that holds the temperature in volts (1 V = 1 °C). A routed
@@ -103,6 +111,13 @@ const IGNORED_DIRECTIVES: [&str; 12] = [
     ".options", ".option",
 ];
 
+/// The most `.tran` output steps a translated deck asks the browser host to
+/// size for (10 s at 10 us, as the committed browser decks use).
+pub const MAX_BROWSER_OUTPUT_STEPS: f64 = 1e6;
+
+/// The native host's transient stop time, in seconds.
+const NATIVE_TSTOP_S: f64 = 1e3;
+
 /// An `adapter: analog` model rewritten for the ngspice host.
 #[derive(Debug, Clone)]
 pub struct NgspiceTranslation {
@@ -112,6 +127,26 @@ pub struct NgspiceTranslation {
     pub netlist: String,
     /// How in-core reads each routed input.
     pub inputs: BTreeMap<String, RoutedInput>,
+    /// The `.tran` output step, in nanoseconds.
+    tstep_ns: f64,
+}
+
+impl NgspiceTranslation {
+    /// Stop the transient after `max_steps` output steps, not at the native
+    /// 1000 s ceiling. A run past that time fails with the host's
+    /// "stopped at" error.
+    pub fn limit_output_steps(&mut self, max_steps: f64) {
+        let tstop_s = (self.tstep_ns * max_steps / 1e9).min(NATIVE_TSTOP_S);
+        let old = tran_line(self.tstep_ns, NATIVE_TSTOP_S);
+        self.netlist = self
+            .netlist
+            .replace(&old, &tran_line(self.tstep_ns, tstop_s));
+    }
+}
+
+/// The deck's `.tran` directive.
+fn tran_line(tstep_ns: f64, tstop_s: f64) -> String {
+    format!(".tran {tstep_ns}n {tstop_s} 0 {tstep_ns}n\n")
 }
 
 /// How the in-core engine reads a routed input; the ngspice host alone does
@@ -483,6 +518,7 @@ pub fn translate_analog_model_with_registry(
         config: translated,
         netlist,
         inputs: routed_inputs,
+        tstep_ns,
     })
 }
 
@@ -502,22 +538,51 @@ pub fn build_native_analog_adapter(
     .map_err(SimulationError::Other)?;
     let source_pin = CosimSourcePin::spice_netlist_inline(&translation.netlist);
     let host = build_native_adapter_from_spec(&translation.config, &spec, source_pin)?;
-    Ok(Box::new(AnalogOnNgspice {
+    Ok(analog_on_ngspice_host(config, translation, host))
+}
+
+/// Put an ngspice host built from `translation.config` (the native process,
+/// or the browser callback) behind the `adapter: analog` input contract of
+/// `config`. The run report pins the translated deck.
+pub fn analog_on_ngspice_host(
+    config: &CosimModelConfig,
+    translation: NgspiceTranslation,
+    host: Box<dyn CosimAdapter>,
+) -> Box<dyn CosimAdapter> {
+    Box::new(AnalogOnNgspice {
         host,
         model_id: config.id.clone(),
+        source_pin: CosimSourcePin::spice_netlist_inline(&translation.netlist),
         inputs: translation.inputs,
-    }))
+        primed: false,
+    })
 }
 
 /// The ngspice host behind the `adapter: analog` input contract.
 struct AnalogOnNgspice {
     host: Box<dyn CosimAdapter>,
     model_id: String,
+    source_pin: CosimSourcePin,
     inputs: BTreeMap<String, RoutedInput>,
+    /// The host has seen its `(time_ns = 0, dt_ns = 0)` initialization step.
+    primed: bool,
 }
 
 impl CosimAdapter for AnalogOnNgspice {
     fn step(&mut self, mut step: CosimStep) -> SimResult<CosimStepResult> {
+        // In-core solves the operating point from the netlist's DC values
+        // before any input arrives. Flex sends that initialization step; a
+        // machine session does not, and its first `.tran` would solve the
+        // operating point with the first boundary's inputs instead (an RC
+        // node already charged). Prime with no inputs, so either host uses
+        // each source's `default_value`, the netlist value.
+        if !std::mem::replace(&mut self.primed, true) && (step.time_ns, step.dt_ns) != (0, 0) {
+            self.host.step(CosimStep {
+                time_ns: 0,
+                dt_ns: 0,
+                inputs: Default::default(),
+            })?;
+        }
         for (name, value) in step.inputs.iter_mut() {
             let (CosimSignalValue::Bool(level), Some(input)) = (&*value, self.inputs.get(name))
             else {
@@ -559,7 +624,7 @@ impl CosimAdapter for AnalogOnNgspice {
     }
 
     fn source_pin(&self) -> Option<CosimSourcePin> {
-        self.host.source_pin()
+        Some(self.source_pin.clone())
     }
 }
 
@@ -687,10 +752,9 @@ fn ngspice_deck(
             temp = ntc.temperature_celsius,
         );
     }
-    out += &format!(
-        ".options temp=26.85 tnom=26.85 method={method}\n\
-         .tran {tstep_ns}n 1e3 0 {tstep_ns}n\n.end\n"
-    );
+    out += &format!(".options temp=26.85 tnom=26.85 method={method}\n");
+    out += &tran_line(tstep_ns, NATIVE_TSTOP_S);
+    out += ".end\n";
     Ok(out)
 }
 
@@ -788,8 +852,16 @@ mod tests {
             "{deck}"
         );
         assert!(
-            deck.contains("method=gear maxord=1\n.tran 100n 1e3 0 100n\n.end\n"),
+            deck.contains("method=gear maxord=1\n.tran 100n 1000 0 100n\n.end\n"),
             "{deck}"
+        );
+        // The browser path stops after 1e6 output steps.
+        let mut browser = translation.clone();
+        browser.limit_output_steps(MAX_BROWSER_OUTPUT_STEPS);
+        assert!(
+            browser.netlist.contains("\n.tran 100n 0.1 0 100n\n.end\n"),
+            "{}",
+            browser.netlist
         );
         let source = &translation.config.config["input_sources"]["temperature"];
         assert_eq!(source["element"].as_str(), Some("Vlw_rntc_degc"));
@@ -1026,11 +1098,16 @@ mod tests {
     }
 
     /// Records the inputs the host would receive.
-    struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<crate::cosim::CosimSignals>>>);
+    type Seen = std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, crate::cosim::CosimSignals)>>>;
+
+    struct Recorder(Seen);
 
     impl CosimAdapter for Recorder {
         fn step(&mut self, step: CosimStep) -> SimResult<CosimStepResult> {
-            self.0.lock().unwrap().push(step.inputs);
+            self.0
+                .lock()
+                .unwrap()
+                .push((step.time_ns, step.dt_ns, step.inputs));
             Ok(CosimStepResult {
                 outputs: Default::default(),
             })
@@ -1043,11 +1120,8 @@ mod tests {
     /// scales it by `vdd` itself.
     #[test]
     fn a_boolean_on_a_non_gpio_route_follows_the_in_core_rule() {
-        let translation = translate_analog_model(
-            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { drive: ui.drive, load: ui.load, pin: board.gpio.pa0 }\noutputs: { v: x.v }\nconfig:\n  vdd: 5\n  netlist_text: \"V1 a 0 dc 0\\nR1 a b 1k\\nR2 b 0 1k\\nV2 c 0 dc 0\\nR3 c 0 1k\\n\"\n  probes: { v: \"v(b)\" }\n  sources: { drive: V1, load: R2, pin: V2 }\n"),
-            Path::new("."),
-        )
-        .expect("translates");
+        let config = model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { drive: ui.drive, load: ui.load, pin: board.gpio.pa0 }\noutputs: { v: x.v }\nconfig:\n  vdd: 5\n  netlist_text: \"V1 a 0 dc 0\\nR1 a b 1k\\nR2 b 0 1k\\nV2 c 0 dc 0\\nR3 c 0 1k\\n\"\n  probes: { v: \"v(b)\" }\n  sources: { drive: V1, load: R2, pin: V2 }\n");
+        let translation = translate_analog_model(&config, Path::new(".")).expect("translates");
         let read = |unit, initial, logic, boolean_volts| RoutedInput {
             unit,
             initial,
@@ -1064,11 +1138,14 @@ mod tests {
             ])
         );
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let mut adapter = AnalogOnNgspice {
-            host: Box::new(Recorder(seen.clone())),
-            model_id: "m".into(),
-            inputs: translation.inputs,
-        };
+        let deck = translation.netlist.clone();
+        let mut adapter =
+            analog_on_ngspice_host(&config, translation, Box::new(Recorder(seen.clone())));
+        // The run report pins the translated deck on either host.
+        assert_eq!(
+            adapter.source_pin(),
+            Some(CosimSourcePin::spice_netlist_inline(&deck))
+        );
         let step = |inputs: &[(&str, CosimSignalValue)]| CosimStep {
             time_ns: 1000,
             dt_ns: 1000,
@@ -1087,9 +1164,14 @@ mod tests {
             .step(step(&[("drive", CosimSignalValue::Bool(false))]))
             .expect("steps");
         let seen = seen.lock().unwrap();
-        assert_eq!(seen[0]["drive"], CosimSignalValue::F64(5.0));
-        assert_eq!(seen[0]["pin"], CosimSignalValue::Bool(true));
-        assert_eq!(seen[1]["drive"], CosimSignalValue::F64(0.0));
+        // A machine session sends no initialization step: the adapter primes
+        // the host with no inputs, so it solves the netlist's operating point.
+        assert_eq!(seen[0], (0, 0, Default::default()));
+        assert_eq!(seen[1].0, 1000);
+        assert_eq!(seen[1].2["drive"], CosimSignalValue::F64(5.0));
+        assert_eq!(seen[1].2["pin"], CosimSignalValue::Bool(true));
+        assert_eq!(seen[2].2["drive"], CosimSignalValue::F64(0.0));
+        assert_eq!(seen.len(), 3);
         drop(seen);
         let error = adapter
             .step(step(&[("load", CosimSignalValue::Bool(true))]))
@@ -1107,6 +1189,29 @@ mod tests {
         assert_eq!(adapter.input_initial_value("drive"), None);
         assert_eq!(adapter.input_unit("load"), Some("ohm"));
         assert_eq!(adapter.input_unit("drive"), Some("V"));
+    }
+
+    /// Flex sends its own initialization step; the adapter adds none.
+    #[test]
+    fn a_runner_initialization_step_is_not_repeated() {
+        let config = model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { gpio: board.gpio.pa0 }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 0\\nR1 a 0 1k\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { gpio: V1 }\n");
+        let translation = translate_analog_model(&config, Path::new(".")).expect("translates");
+        let seen = Seen::default();
+        let mut adapter =
+            analog_on_ngspice_host(&config, translation, Box::new(Recorder(seen.clone())));
+        for (time_ns, dt_ns) in [(0, 0), (1000, 1000)] {
+            adapter
+                .step(CosimStep {
+                    time_ns,
+                    dt_ns,
+                    inputs: [("gpio".to_string(), CosimSignalValue::Bool(true))].into(),
+                })
+                .expect("steps");
+        }
+        let seen = seen.lock().unwrap();
+        let times: Vec<_> = seen.iter().map(|(t, dt, _)| (*t, *dt)).collect();
+        assert_eq!(times, [(0, 0), (1000, 1000)]);
+        assert_eq!(seen[0].2["gpio"], CosimSignalValue::Bool(true));
     }
 
     /// The registry checks a model on ngspice by its translation, and the
