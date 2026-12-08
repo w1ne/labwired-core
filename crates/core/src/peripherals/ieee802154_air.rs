@@ -51,7 +51,8 @@
 //!   the same instant. [`Ieee802154AirBus::cca_busy`] and [`CsmaCa`] give
 //!   transmitting MACs the unslotted CSMA-CA inputs. Optional predeclared channel blackout windows
 //!   deterministically suppress overlapping frames and their automatic ACKs.
-//!   Outside those windows, two overlapping transmissions are both delivered. Every node hears
+//!   Outside those windows, the raw decode path accepts overlapping transmissions;
+//!   a receiver still needs to acquire the frame's SFD. Every node hears
 //!   every other node (the Renode `cc2538_rpl-udp` topology puts the two
 //!   clients out of each other's range; here they hear each other too).
 //! * RF configuration is untimed and becomes immutable after the first
@@ -2988,6 +2989,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn reception_and_ack_resume_after_acquisition_is_interrupted() {
+        let air = Ieee802154AirBus::new();
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        let mut settings = node(ext(2));
+        air.set_filter_at(b, &settings, 0);
+        air.transmit(a, 0x0B, vec![0; 127], 0);
+        settings.listening = false;
+        air.set_filter_at(b, &settings, SFD_NS + 1);
+        settings.listening = true;
+        air.set_filter_at(b, &settings, SFD_NS + 2);
+        let end = air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, true), SFD_NS + 2);
+        assert!(air.detects_sfd(b, 0x0B, SFD_NS + 2 + SFD_NS));
+        assert!(air
+            .take_received_heard(b, 0, end)
+            .iter()
+            .any(|(frame, heard)| frame.source == c && *heard));
+        air.resolve_acks(end + TURNAROUND_NS);
+        assert!(air.trace_snapshot().iter().any(|frame| frame.source == b));
     }
 
     #[test]
