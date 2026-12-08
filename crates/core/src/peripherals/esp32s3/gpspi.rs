@@ -79,10 +79,17 @@
 //! `tick()` emits the controller's intr-matrix source while `INT_ST != 0`,
 //! mirroring the UART/systimer pattern; the bus routes it through the per-core
 //! interrupt matrix.
+//!
+//! GPIO chip select follows the STM32 and classic ESP32 route
+//! (`bus/spi_cs.rs`): a device whose `cs_pin` is a plain GPIO output driven
+//! high is off the bus, and CS edges reach it as `cs_select` /
+//! `cs_release`. A `cs_pin` that is not a plain GPIO output (hardware CS
+//! through the GPIO matrix, or a pad not configured yet) keeps the device on
+//! the bus, as before this route.
 
 use crate::peripherals::esp_gpspi_wire::EspSpiWire;
 use crate::peripherals::spi::SpiDevice;
-use crate::{CycleClock, Peripheral, PeripheralTickResult, SimResult};
+use crate::{Bus, CycleClock, Peripheral, PeripheralTickResult, SimResult};
 
 /// ESP32-S3 core clock. The GP-SPI divisors count APB ticks and the engine's
 /// cycle axis is CPU cycles, so the narration scales by `CPU_CLOCK_HZ /
@@ -212,6 +219,11 @@ pub struct Esp32s3Spi {
     /// the shared `Spi`): transfers broadcast to every device, first
     /// non-zero MISO byte wins (single-device labs in practice).
     pub(crate) attached_devices: Vec<Box<dyn SpiDevice>>,
+    /// Per-device GPIO chip-select state, index-aligned with
+    /// `attached_devices`: `Some(true)` = CS pad driven low, `Some(false)` =
+    /// driven high (off the bus), `None` = not a plain GPIO output, so the
+    /// device stays on the bus.
+    gpio_cs: Vec<Option<bool>>,
 
     /// Bus-published cycle clock (walk-free level export).
     clock: Option<CycleClock>,
@@ -265,6 +277,7 @@ impl Esp32s3Spi {
             int_raw: 0,
             pending_dma: None,
             attached_devices: Vec::new(),
+            gpio_cs: Vec::new(),
 
             clock: None,
             wire: EspSpiWire::default(),
@@ -421,18 +434,23 @@ impl Esp32s3Spi {
         (bits.div_ceil(8)).min(64)
     }
 
+    /// Clock one byte through the attached devices; the first non-zero
+    /// response of a selected device wins. A device whose GPIO CS is driven
+    /// high is skipped (see `sync_gpio_chip_selects`). With no device
+    /// selected the MISO line floats high and reads 0xFF.
     fn exchange_byte(&mut self, mosi: u8) -> u8 {
-        if self.attached_devices.is_empty() {
-            return 0xFF;
-        }
-        let mut winner = 0u8;
-        for device in &mut self.attached_devices {
+        let mut winner = None;
+        for (index, device) in self.attached_devices.iter_mut().enumerate() {
+            let selected = self.gpio_cs.get(index).copied().flatten() != Some(false);
+            if !selected && !device.clocks_when_deselected() {
+                continue;
+            }
             let response = device.transfer(mosi);
-            if winner == 0 {
-                winner = response;
+            if selected && winner.unwrap_or(0) == 0 {
+                winner = Some(response);
             }
         }
-        winner
+        winner.unwrap_or(0xFF)
     }
 
     /// Launch the user transaction.
@@ -519,22 +537,7 @@ impl Esp32s3Spi {
         // GDMA-coupled transfers are the path esp_lcd drives a display over, so
         // this is where most real S3 SPI traffic reaches the wire.
         self.wire_push_bytes(mosi);
-        let mut miso = Vec::with_capacity(mosi.len());
-        for &m in mosi {
-            let byte = if self.attached_devices.is_empty() {
-                0xFF
-            } else {
-                let mut winner = 0u8;
-                for dev in &mut self.attached_devices {
-                    let resp = dev.transfer(m);
-                    if winner == 0 {
-                        winner = resp;
-                    }
-                }
-                winner
-            };
-            miso.push(byte);
-        }
+        let miso: Vec<u8> = mosi.iter().map(|&m| self.exchange_byte(m)).collect();
         if let Some(p) = &mut self.pending_dma {
             p.transferred += mosi.len();
         }
@@ -580,6 +583,37 @@ impl Peripheral for Esp32s3Spi {
         &mut self,
     ) -> Option<&mut Vec<Box<dyn crate::peripherals::device::SpiDevice>>> {
         Some(&mut self.attached_devices)
+    }
+
+    fn gpio_chip_select_pins(&self) -> Vec<String> {
+        self.attached_devices
+            .iter()
+            .map(|d| d.cs_pin().to_string())
+            .filter(|pin| !pin.is_empty())
+            .collect()
+    }
+
+    /// Re-read each device's CS pad and deliver the edges that moved, the
+    /// same rule as the STM32 route: `cs_select` when it goes low,
+    /// `cs_release` when it leaves low.
+    fn sync_gpio_chip_selects(&mut self, bus: &dyn Bus) {
+        // `take_spi_devices` can empty the device list behind our back.
+        self.gpio_cs.resize(self.attached_devices.len(), None);
+        for (index, device) in self.attached_devices.iter_mut().enumerate() {
+            let pin = device.cs_pin();
+            if pin.is_empty() {
+                continue;
+            }
+            let next = bus.read_gpio_output_by_label(pin).map(|high| !high);
+            let was = self.gpio_cs[index] == Some(true);
+            let now = next == Some(true);
+            if now && !was {
+                device.cs_select();
+            } else if was && !now {
+                device.cs_release();
+            }
+            self.gpio_cs[index] = next;
+        }
     }
 
     /// This controller hosts off-chip SPI devices, so the machine's central
