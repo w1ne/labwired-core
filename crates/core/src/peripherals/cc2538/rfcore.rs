@@ -215,6 +215,12 @@ const RX_CORRELATION: u8 = 108;
 const NOISE_FLOOR_DBM: i32 = -100;
 const RSSI_OFFSET_DB: i32 = 73;
 const RSSI_INVALID: u32 = 0x80;
+
+/// Encode dBm in the signed, offset RSSI field without wrapping at its limits.
+fn encode_rssi(dbm: i32) -> u8 {
+    dbm.saturating_add(RSSI_OFFSET_DB)
+        .clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8 as u8
+}
 /// CC2538 reset SYS clock: 16-MHz HF-RC with `SYS_DIV` = 1 (Table 7-3).
 pub const DEFAULT_CLOCK_HZ: u64 = 16_000_000;
 const LFSR_SEED: u16 = 0xACE1;
@@ -389,7 +395,7 @@ impl Cc2538RfCore {
                 let crc_ok = tail.len() == 2
                     && ieee802154_air::fcs(body) == u16::from_le_bytes([tail[0], tail[1]]);
                 let power_dbm = air.link_rx_power_dbm(f.source, node).unwrap_or(SIGNAL_DBM);
-                fifo.push_back((power_dbm + RSSI_OFFSET_DB) as i8 as u8);
+                fifo.push_back(encode_rssi(power_dbm));
                 fifo.push_back(if crc_ok { 0x80 } else { 0 } | RX_CORRELATION);
             } else {
                 fifo.extend(&f.mpdu[n.saturating_sub(2)..]);
@@ -469,7 +475,7 @@ impl Cc2538RfCore {
                     None => NOISE_FLOOR_DBM,
                 }
             });
-            ((dbm + RSSI_OFFSET_DB) as i8 as u8).into()
+            encode_rssi(dbm).into()
         } else {
             RSSI_INVALID
         }
@@ -1039,6 +1045,59 @@ mod tests {
         clock.publish((end + 10_000) * US);
         tick(&mut b);
         assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+    }
+
+    #[test]
+    fn rssi_encoding_saturates_register_and_fifo_without_clearing_cca() {
+        use crate::peripherals::ieee802154_air::RadioPhy;
+        for (power, expected) in [
+            (-202, -128),
+            (-201, -128),
+            (54, 127),
+            (55, 127),
+            (i16::MAX, 127),
+        ] {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let clock = CycleClock::default();
+            let mut a = on_air(&air, &clock, 1);
+            let mut b = on_air(&air, &clock, 2);
+            for (id, tx) in [(0, power), (1, 0)] {
+                air.set_radio_phy(
+                    id,
+                    RadioPhy {
+                        tx_power_dbm: tx,
+                        sensitivity_dbm: i16::MIN,
+                        cca_threshold_dbm: -85,
+                    },
+                )
+                .unwrap();
+            }
+            air.set_path_loss(0, 1, 0).unwrap();
+            clock.publish(1_000 * US);
+            send(&mut a, 2, 1, 7, b"link");
+            let first_bit = 1_000 + TURNAROUND_US;
+            clock.publish((first_bit + 5 * BYTE_US) * US);
+            // The register reports at least the model's noise floor.
+            let register = b.read_u32(RSSI).unwrap() as u8 as i8;
+            assert_eq!(
+                register,
+                expected.max((NOISE_FLOOR_DBM + RSSI_OFFSET_DB) as i8)
+            );
+            if power >= 54 {
+                assert_eq!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_CCA, 0);
+            }
+            let body = 21 + 4;
+            let end = first_bit + (SHR_BYTES + 1 + body + FCS_BYTES) * BYTE_US;
+            clock.publish(end * US);
+            tick(&mut b);
+            assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + body as u32 + 2);
+            let fifo: Vec<u8> = (0..(1 + body + 2))
+                .map(|_| b.read_u32(RFDATA).unwrap() as u8)
+                .collect();
+            assert_eq!(fifo[1 + body as usize] as i8, expected);
+        }
+        assert_eq!(encode_rssi(i32::MIN) as i8, i8::MIN);
+        assert_eq!(encode_rssi(i32::MAX) as i8, i8::MAX);
     }
 
     /// RSSI register at `b` while `a` (and `c`, if `pair`) send at 90 dB

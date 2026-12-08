@@ -72,11 +72,13 @@
 //!   reclaimed energy that the watermark did not settle, or that overlaps
 //!   a frame some receiver already decided on, is counted as a late
 //!   publication: the earlier decision is kept, not revised.
-//! * A transmission that overlaps a carrier, RSSI or CCA window another
-//!   radio able to hear it already observed, and a timed receive setting
-//!   that changes the settings in effect over a frame that radio already
-//!   consumed with [`Ieee802154AirBus::take_received_heard`], are counted
-//!   the same way: the earlier result is kept, not revised.
+//! * A transmission that overlaps a carrier, SFD, RSSI or CCA window another
+//!   radio able to hear it already observed, an observer's own transmission
+//!   over a link-budget SFD window, and a timed receive setting that changes
+//!   listening or channel during an SFD window or the settings over a frame
+//!   already consumed with [`Ieee802154AirBus::take_received_heard`], are
+//!   counted the same way. An earlier result cannot be withdrawn from its
+//!   caller, even if a later query produces a different result.
 //! * Revision state and timed receive history are kept until the caller
 //!   declares progress ([`Ieee802154AirBus::set_progress_watermark`]); the
 //!   air never infers it from query or transmission times. Without a
@@ -110,7 +112,7 @@ const MAX_PPDU_NS: u64 = (SHR_PHR_BYTES + 127) * BYTE_NS;
 /// Timed receive settings kept per radio before the oldest is dropped and
 /// counted in [`Ieee802154AirBus::history_evictions`].
 const MAX_RX_HISTORY: usize = AIR_DEPTH;
-/// Carrier, RSSI and CCA observations kept before the oldest is dropped; a
+/// Carrier, SFD, RSSI and CCA observations kept before the oldest is dropped; a
 /// later transmission that overlaps the span of the dropped ones is counted
 /// in [`Ieee802154AirBus::late_publications`].
 const MAX_OBSERVATIONS: usize = AIR_DEPTH;
@@ -487,7 +489,7 @@ fn ack_mpdu(dsn: u8, pending: bool) -> Vec<u8> {
 /// `(ACK start, data seq)`: the order in which ACK decisions are made.
 type AckKey = (u64, u64);
 
-/// A carrier, RSSI or CCA result of radio `node`: decided from the frames
+/// A carrier, SFD, RSSI or CCA result of radio `node`: decided from the frames
 /// of other radios on `channel` over `[from_ns, to_ns)`. A frame published
 /// later that overlaps the window could have changed the result.
 #[derive(Debug, Clone, Copy)]
@@ -496,6 +498,7 @@ struct Observation {
     channel: u32,
     from_ns: u64,
     to_ns: u64,
+    sfd: bool,
 }
 
 /// Receive settings older than this can still decide an ACK: a data frame's
@@ -539,12 +542,14 @@ struct Air {
     /// the air before this time. An ACK decision that changes after it was
     /// observable invalidates an earlier observation.
     observed_ns: u64,
-    /// Carrier, RSSI and CCA results not yet settled by the watermark,
+    /// Carrier, SFD, RSSI and CCA results not yet settled by the watermark,
     /// oldest first, bounded by [`MAX_OBSERVATIONS`].
     observations: VecDeque<Observation>,
     /// Span `[first start, last end)` of the observations dropped beyond
     /// the depth, if any.
     observations_forgotten: Option<(u64, u64)>,
+    /// Span of evicted SFD observations, conservatively shared by all nodes.
+    sfd_observations_forgotten: Option<(u64, u64)>,
     /// Per radio: latest end of a frame it consumed with a receive-settings
     /// decision ([`Ieee802154AirBus::take_received_heard`]). That decision
     /// is final: a later timed setting that changes the settings in effect
@@ -648,6 +653,31 @@ impl Air {
                         .cloned()
                         .collect()
                 });
+                // SFD also depends on listening and channel over its observed
+                // frame prefix. Capture only the bounded retained windows.
+                let sfd_before: Vec<_> = self
+                    .observations
+                    .iter()
+                    .filter(|o| o.sfd && o.node == node && at < o.to_ns)
+                    .map(|o| {
+                        (
+                            o.from_ns.max(at),
+                            o.to_ns,
+                            o.channel,
+                            self.sfd_rx_states(node, o.from_ns.max(at), o.to_ns, Some(o.channel)),
+                        )
+                    })
+                    .collect();
+                let forgotten_before = self
+                    .sfd_observations_forgotten
+                    .filter(|&(_, to)| at < to)
+                    .map(|(from, to)| {
+                        (
+                            from.max(at),
+                            to,
+                            self.sfd_rx_states(node, from.max(at), to, None),
+                        )
+                    });
                 let history = &mut self.rx_history[node];
                 if self.rx_since[node] >= at {
                     // Replace the settings published for `at` and later.
@@ -677,6 +707,12 @@ impl Air {
                         .rx_states(node, at, heard_end)
                         .into_iter()
                         .ne(before.iter());
+                }
+                late |= sfd_before.iter().any(|(from, to, channel, before)| {
+                    self.sfd_rx_states(node, *from, *to, Some(*channel)) != *before
+                });
+                if let Some((from, to, before)) = forgotten_before {
+                    late |= self.sfd_rx_states(node, from, to, None) != before;
                 }
                 if late {
                     self.late_publications += 1;
@@ -822,7 +858,7 @@ impl Air {
     /// Record a carrier, SFD, RSSI or CCA result of `node` on `channel` over
     /// `[from_ns, to_ns)`. A window that ends by the watermark needs no
     /// record: a transmission that overlaps it is late anyway.
-    fn observe(&mut self, node: usize, channel: u32, from_ns: u64, to_ns: u64) {
+    fn observe(&mut self, node: usize, channel: u32, from_ns: u64, to_ns: u64, sfd: bool) {
         if to_ns <= self.settled_ns || from_ns >= to_ns {
             return;
         }
@@ -830,6 +866,7 @@ impl Air {
         if let Some(last) = self.observations.back_mut() {
             if last.node == node
                 && last.channel == channel
+                && last.sfd == sfd
                 && from_ns <= last.to_ns
                 && last.from_ns <= to_ns
             {
@@ -843,6 +880,7 @@ impl Air {
             channel,
             from_ns,
             to_ns,
+            sfd,
         });
         while self.observations.len() > MAX_OBSERVATIONS {
             if let Some(old) = self.observations.pop_front() {
@@ -850,12 +888,19 @@ impl Air {
                     .observations_forgotten
                     .unwrap_or((old.from_ns, old.to_ns));
                 self.observations_forgotten = Some((from.min(old.from_ns), to.max(old.to_ns)));
+                if old.sfd {
+                    let (from, to) = self
+                        .sfd_observations_forgotten
+                        .unwrap_or((old.from_ns, old.to_ns));
+                    self.sfd_observations_forgotten =
+                        Some((from.min(old.from_ns), to.max(old.to_ns)));
+                }
             }
         }
     }
 
     /// Whether a transmission from `source` on `channel` over
-    /// `[start_ns, end_ns)` overlaps a carrier, RSSI or CCA result that
+    /// `[start_ns, end_ns)` overlaps a carrier, SFD, RSSI or CCA result that
     /// another radio able to hear it already obtained without it. Past the
     /// retained depth, any transmission that overlaps the span of the
     /// dropped observations counts.
@@ -863,11 +908,12 @@ impl Air {
         self.observations_forgotten
             .is_some_and(|(from, to)| start_ns < to && from < end_ns)
             || self.observations.iter().any(|o| {
-                o.node != source
-                    && o.channel == channel
-                    && start_ns < o.to_ns
+                start_ns < o.to_ns
                     && o.from_ns < end_ns
-                    && (self.phy.is_none() || self.rx_power(source, o.node).is_some())
+                    && ((o.sfd && self.phy.is_some() && o.node == source)
+                        || (o.node != source
+                            && o.channel == channel
+                            && (self.phy.is_none() || self.rx_power(source, o.node).is_some())))
             })
     }
 
@@ -1023,6 +1069,33 @@ impl Air {
             .filter(|&(k, &(t, _))| k == 0 || t < to_ns)
             .map(|(_, &(_, f))| f)
             .collect()
+    }
+
+    /// Only listening and channel affect SFD; ignore unrelated filter fields.
+    fn sfd_rx_states(
+        &self,
+        node: usize,
+        from_ns: u64,
+        to_ns: u64,
+        channel: Option<u32>,
+    ) -> Vec<(u64, (bool, u32))> {
+        let project = |f: &RxFilter| match channel {
+            Some(channel) => (f.listening && f.channel == channel, 0),
+            None => (f.listening, f.channel),
+        };
+        let initial = project(self.rx_states(node, from_ns, from_ns + 1)[0]);
+        let mut states = vec![(from_ns, initial)];
+        for (at, filter) in self.rx_history[node]
+            .iter()
+            .map(|(at, filter)| (*at, filter))
+            .chain(std::iter::once((self.rx_since[node], &self.nodes[node])))
+        {
+            let value = project(filter);
+            if from_ns < at && at < to_ns && states.last().unwrap().1 != value {
+                states.push((at, value));
+            }
+        }
+        states
     }
 
     /// Whether radio `rx` listened on `f`'s channel with a filter that
@@ -1646,6 +1719,12 @@ impl Ieee802154AirBus {
             {
                 air.observations_forgotten = None;
             }
+            if air
+                .sfd_observations_forgotten
+                .is_some_and(|(_, to)| to <= settled)
+            {
+                air.sfd_observations_forgotten = None;
+            }
         }
     }
 
@@ -1659,9 +1738,11 @@ impl Ieee802154AirBus {
     /// radio already observed the air past; transmissions that overlap a
     /// carrier, SFD, RSSI or CCA window ([`Self::on_air`], [`Self::detects_sfd`],
     /// [`Self::on_air_rssi_dbm`], [`Self::cca_busy`]) of another radio that
-    /// can hear them; and timed settings that change the settings in effect
-    /// over a frame the radio already consumed with
-    /// [`Self::take_received_heard`].
+    /// can hear them, or the observer's own transmission over a link-budget
+    /// SFD window; and timed settings that change listening or channel over
+    /// an SFD window or the settings in effect over a frame already consumed
+    /// with [`Self::take_received_heard`]. Evicted SFD windows are summarized
+    /// by a shared time span, so setting warnings over that span are conservative.
     /// Their effect on earlier decisions is not modelled. A nonzero value is
     /// a fidelity warning, not modelled RF behaviour.
     pub fn late_publications(&self) -> u64 {
@@ -1814,7 +1895,7 @@ impl Ieee802154AirBus {
         let mut air = self.inner.lock().ok()?;
         air.resolve_due(now_ns);
         air.observed_ns = air.observed_ns.max(now_ns.saturating_add(1));
-        air.observe(node, channel, now_ns, now_ns.saturating_add(1));
+        air.observe(node, channel, now_ns, now_ns.saturating_add(1), false);
         if !air.energy_busy(node, channel, now_ns, now_ns.saturating_add(1)) {
             return None;
         }
@@ -1851,9 +1932,14 @@ impl Ieee802154AirBus {
                     && now_ns < f.end_ns)
                     .then_some(f.start_ns)
             })
-            .min()
-            .unwrap_or(now_ns);
-        air.observe(node, channel, observed_start, observed_end);
+            .min();
+        air.observe(
+            node,
+            channel,
+            observed_start.unwrap_or(now_ns),
+            observed_end,
+            observed_start.is_some(),
+        );
         if node >= air.nodes.len() {
             return false;
         }
@@ -1899,7 +1985,7 @@ impl Ieee802154AirBus {
         self.inner.lock().is_ok_and(|mut air| {
             air.resolve_due(to_ns);
             air.observed_ns = air.observed_ns.max(to_ns);
-            air.observe(node, channel, from_ns, to_ns);
+            air.observe(node, channel, from_ns, to_ns, false);
             air.energy_busy(node, channel, from_ns, to_ns)
         })
     }
@@ -1919,7 +2005,7 @@ impl Ieee802154AirBus {
         air.phy.as_ref()?;
         air.resolve_due(now_ns);
         air.observed_ns = air.observed_ns.max(now_ns.saturating_add(1));
-        air.observe(receiver, channel, now_ns, now_ns.saturating_add(1));
+        air.observe(receiver, channel, now_ns, now_ns.saturating_add(1), false);
         let powers: Vec<i32> = air
             .frames
             .iter()
@@ -2610,6 +2696,95 @@ mod tests {
         assert!(!air.detects_sfd(late, 0x0B, SFD_NS));
         assert!(!air.detects_sfd(b, 0x0B, SFD_NS + 1));
         assert!(air.take_received(b, 0, end).is_empty());
+    }
+
+    #[test]
+    fn late_sfd_dependencies_are_reported_with_half_open_windows() {
+        let start = 1_000_000;
+        let now = start + SFD_NS;
+        let setup = || {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let (a, b) = (air.register().unwrap(), air.register().unwrap());
+            set_test_radio_phy(&air, &[a, b]);
+            air.set_path_loss(a, b, 90).unwrap();
+            air.set_filter_at(b, &node(ext(2)), 0);
+            air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), start);
+            assert!(air.detects_sfd(b, 0x0B, now));
+            (air, a, b)
+        };
+        for at in [start, now] {
+            let (air, _, b) = setup();
+            let mut f = node(ext(2));
+            f.listening = false;
+            air.set_filter_at(b, &f, at);
+            assert_eq!(air.late_publications(), 1);
+            assert!(!air.detects_sfd(b, 0x0B, now));
+        }
+        // A previously negative SFD can also change when listening is
+        // published retroactively.
+        {
+            let air = Ieee802154AirBus::new();
+            let (a, b) = (air.register().unwrap(), air.register().unwrap());
+            let mut f = node(ext(2));
+            f.listening = false;
+            air.set_filter_at(b, &f, 0);
+            air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), start);
+            assert!(!air.detects_sfd(b, 0x0B, now));
+            f.listening = true;
+            air.set_filter_at(b, &f, start);
+            assert_eq!(air.late_publications(), 1);
+            assert!(air.detects_sfd(b, 0x0B, now));
+        }
+        for change in 0..3 {
+            let (air, _, b) = setup();
+            let mut f = node(ext(2));
+            match change {
+                0 => f.channel = 0x0C,
+                1 => f.ack_pending = !f.ack_pending,
+                _ => f.listening = false,
+            }
+            air.set_filter_at(b, &f, if change == 2 { now + 1 } else { start });
+            assert_eq!(air.late_publications(), u64::from(change == 0));
+            assert_eq!(air.detects_sfd(b, 0x0B, now), change != 0);
+        }
+        for (channel, tx_start, expected) in [
+            (
+                0x0C,
+                start - airtime_ns(unicast(ext(1), ext(2), 2, false).len()),
+                false,
+            ),
+            (0x0B, start, true),
+            (0x0C, now, true),
+            (0x0C, now + 1, false),
+        ] {
+            let (air, _, b) = setup();
+            air.transmit(b, channel, unicast(ext(1), ext(2), 2, false), tx_start);
+            assert_eq!(air.late_publications(), u64::from(expected));
+            assert_eq!(air.detects_sfd(b, 0x0B, now), !expected);
+        }
+    }
+
+    #[test]
+    fn evicted_sfd_settings_remain_conservatively_reported_until_settled() {
+        let air = Ieee802154AirBus::new();
+        let b = air.register().unwrap();
+        let other = air.register().unwrap();
+        let mut f = node(ext(2));
+        air.set_filter_at(b, &f, 0);
+        {
+            let mut inner = air.inner.lock().unwrap();
+            for i in 0..=MAX_OBSERVATIONS {
+                let start = 1_000 + i as u64 * 10;
+                inner.observe(if i == 0 { b } else { other }, 0x0B, start, start + 1, true);
+            }
+            assert_eq!(inner.observations.len(), MAX_OBSERVATIONS);
+            assert_eq!(inner.sfd_observations_forgotten, Some((1_000, 1_001)));
+        }
+        f.listening = false;
+        air.set_filter_at(b, &f, 1_000);
+        assert_eq!(air.late_publications(), 1);
+        air.set_progress_watermark(1_001);
+        assert_eq!(air.inner.lock().unwrap().sfd_observations_forgotten, None);
     }
 
     /// a sends to b on 0x0B; b listens on 0x0B and, if `b_tx` is set,
