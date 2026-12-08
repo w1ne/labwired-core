@@ -1,16 +1,2 @@
-warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /data/worktrees/legacy-migrated/labwired-renode/examples/h735-telematics-lab/Cargo.toml
-workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
-warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /data/worktrees/legacy-migrated/labwired-renode/examples/rc-oscilloscope-lab/Cargo.toml
-workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
-warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52832/Cargo.toml
-workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
-warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/nrf52840/Cargo.toml
-workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
-warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /data/worktrees/legacy-migrated/labwired-renode/examples/tier1-fixture/rp2040/Cargo.toml
-workspace: /data/worktrees/legacy-migrated/labwired-renode/Cargo.toml
-    Finished `dev` profile [optimized + debuginfo] target(s) in 0.27s
+labwired-cli 0.26.0
+Using exact-run default CLI sha256=e6237c2994366b2b3db2bfd6eeb6d0624f226f5aa8589e80f5834bc303dcc116 commit=92ea730ddf7d1b6334f5b32cdea82b99fbeff4a1 run=local-renode-drift:1

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Stable root for the descriptor fingerprint, independent of the caller's cwd.
+ONBOARDING_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export ONBOARDING_REPO_ROOT
+
 TARGET_ID=""
 CRATE=""
 CRATE_FEATURES=""
@@ -519,13 +523,64 @@ export build_cli_ms build_firmware_ms run_smoke_ms cli_source cli_artifact_sha25
 export failure_hint
 
 python3 - <<'PY'
+import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 out_dir = Path(os.environ["OUT_DIR"])
 status = os.environ["status"]
 threshold_met = os.environ["threshold_met"].lower() == "true"
+repo_root = Path(os.environ.get("ONBOARDING_REPO_ROOT") or ".").resolve()
+
+
+def descriptor_fingerprint(system: str):
+    """sha256 over the system YAML and the chip include closure it loads.
+
+    Paths are keyed relative to the repository root so the digest does not
+    change when the same tree is checked out at another location.
+    """
+    seen = []
+    def add(path: Path):
+        path = path.resolve()
+        if path in seen or not path.is_file():
+            return
+        seen.append(path)
+        text = path.read_text(encoding="utf-8")
+        for match in re.finditer(r'^\s*include:\s*["\']?([^"\'#\n]+)', text, re.M):
+            add(path.parent / match.group(1).strip())
+
+    try:
+        system_path = Path(system)
+        if not system_path.is_file():
+            return None
+        add(system_path)
+        chip = re.search(
+            r'^\s*chip:\s*["\']?([^"\'#\n]+)',
+            system_path.read_text(encoding="utf-8"),
+            re.M,
+        )
+        if chip:
+            add(system_path.parent / chip.group(1).strip())
+        if not seen:
+            return None
+        digest = hashlib.sha256()
+        files = []
+        for path in sorted(seen, key=lambda p: str(p)):
+            key = (
+                str(path.relative_to(repo_root))
+                if path.is_relative_to(repo_root)
+                else str(path)
+            )
+            digest.update(key.encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(path.read_bytes())
+            digest.update(b"\0")
+            files.append(key)
+    except OSError:
+        return None
+    return {"sha256": digest.hexdigest(), "files": files}
 
 def parse_int(name: str):
     value = os.environ.get(name, "")
@@ -564,6 +619,7 @@ metrics = {
     "target_triple": os.environ["TARGET"] or None,
     "script": os.environ["SCRIPT"],
     "system": os.environ["SYSTEM"],
+    "descriptor_fingerprint": descriptor_fingerprint(os.environ["SYSTEM"]),
     "profile": os.environ["PROFILE"],
     "cli_source": os.environ["cli_source"],
     "cli_artifact_sha256": os.environ["cli_artifact_sha256"] or None,
