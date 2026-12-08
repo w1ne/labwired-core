@@ -151,10 +151,11 @@ const LIBRARY_WORKERS: &[(&str, &str)] = &[
 const NGSPICE_WORKER: (&str, &str) = ("pr-ngspice-differential", "NGSPICE_RESULT");
 const PERFORMANCE_WORKER: (&str, &str) = ("pr-performance", "PERF_RESULT");
 const OLED_WORKER: (&str, &str) = ("pr-oled-routing", "OLED_RESULT");
+const IEEE802154_WORKER: (&str, &str) = ("pr-ieee802154-world", "IEEE802154_RESULT");
 
 /// Admit only the two library workers as crate coverage, after proving their
-/// required aggregate enforces both libraries, ngspice comparison and
-/// performance admission.
+/// required aggregate enforces both libraries, ngspice comparison, performance
+/// admission, OLED routing and the IEEE 802.15.4 world.
 /// Naming a worker in `needs` alone is not proof: a skipped/advisory aggregate
 /// or a guard that checks the wrong result would otherwise hide a coverage gap.
 fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
@@ -177,6 +178,7 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
             .chain(std::iter::once(Some(NGSPICE_WORKER.0)))
             .chain(std::iter::once(Some(PERFORMANCE_WORKER.0)))
             .chain(std::iter::once(Some(OLED_WORKER.0)))
+            .chain(std::iter::once(Some(IEEE802154_WORKER.0)))
             .collect::<Vec<_>>()
     {
         return Err("library aggregate dependencies differ from the proven workers".into());
@@ -256,6 +258,18 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
     {
         return Err("OLED routing must run without allowing failure and bind its actual result".into());
     }
+    let ieee802154 = &jobs[IEEE802154_WORKER.0];
+    if guard["env"][IEEE802154_WORKER.1].as_str()
+        != Some(format!("${{{{ needs.{}.result }}}}", IEEE802154_WORKER.0).as_str())
+        || advisory(ieee802154)
+        || normalize(ieee802154["if"].as_str().unwrap_or_default())
+            != "!(github.event_name=='pull_request'&&github.event.pull_request.draft)&&(github.event_name=='pull_request'||github.event_name=='workflow_dispatch')"
+    {
+        return Err(
+            "IEEE 802.15.4 world must run without allowing failure and bind its actual result"
+                .into(),
+        );
+    }
     if guard["env"][PERFORMANCE_WORKER.1].as_str()
         != Some(format!("${{{{ needs.{}.result }}}}", PERFORMANCE_WORKER.0).as_str())
     {
@@ -325,6 +339,7 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
                         .env(NGSPICE_WORKER.1, ngspice)
                         .env(PERFORMANCE_WORKER.1, performance)
                         .env(OLED_WORKER.1, "success")
+                        .env(IEEE802154_WORKER.1, "success")
                         .output()
                         .map_err(|e| format!("execute actual library result guard: {e}"))?;
                     if result.status.success()
@@ -358,10 +373,37 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
             .env(NGSPICE_WORKER.1, "success")
             .env(PERFORMANCE_WORKER.1, "success")
             .env(OLED_WORKER.1, oled)
+            .env(IEEE802154_WORKER.1, "success")
             .output()
             .map_err(|e| format!("execute actual library result guard: {e}"))?;
         if result.status.success() {
             return Err(format!("library guard admits OLED result {oled:?}"));
+        }
+    }
+    for ieee802154 in ["failure", "cancelled", "skipped", ""] {
+        let result = std::process::Command::new("bash")
+            .args([
+                "--noprofile",
+                "--norc",
+                "-e",
+                "-o",
+                "pipefail",
+                "-c",
+                script,
+            ])
+            .env_clear()
+            .env(LIBRARY_WORKERS[0].1, "success")
+            .env(LIBRARY_WORKERS[1].1, "success")
+            .env(NGSPICE_WORKER.1, "success")
+            .env(PERFORMANCE_WORKER.1, "success")
+            .env(OLED_WORKER.1, "success")
+            .env(IEEE802154_WORKER.1, ieee802154)
+            .output()
+            .map_err(|e| format!("execute actual library result guard: {e}"))?;
+        if result.status.success() {
+            return Err(format!(
+                "library guard admits IEEE 802.15.4 result {ieee802154:?}"
+            ));
         }
     }
     Ok(bodies)
@@ -427,7 +469,7 @@ fn library_worker_coverage_rejects_broken_dependency_proofs() {
     assert!(bodies[0].contains("cargo test --lib"));
     assert!(bodies[1].contains("cargo test -p nrf-softdevice-hle --features capi"));
 
-    for mutation in 0..27 {
+    for mutation in 0..31 {
         let mut changed = original.clone();
         let aggregate = &mut changed["jobs"][LIBRARY_AGGREGATE];
         match mutation {
@@ -531,6 +573,19 @@ fn library_worker_coverage_rejects_broken_dependency_proofs() {
                     .as_str()
                     .unwrap()
                     .replace(" || [ \"$OLED_RESULT\" != success ]", "")
+                    .into();
+            }
+            27 => {
+                aggregate["steps"][0]["env"][IEEE802154_WORKER.1] =
+                    "${{ needs.pr-gate.result }}".into()
+            }
+            28 => changed["jobs"][IEEE802154_WORKER.0]["continue-on-error"] = true.into(),
+            29 => changed["jobs"][IEEE802154_WORKER.0]["if"] = "false".into(),
+            30 => {
+                aggregate["steps"][0]["run"] = aggregate["steps"][0]["run"]
+                    .as_str()
+                    .unwrap()
+                    .replace(" || [ \"$IEEE802154_RESULT\" != success ]", "")
                     .into();
             }
             _ => unreachable!(),

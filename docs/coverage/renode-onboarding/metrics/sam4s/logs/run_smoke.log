@@ -1,4 +1,4 @@
-[2m2026-12-07T11:46:32.528500Z[0m [32m INFO[0m [2mlabwired_core::system::builder[0m[2m:[0m Loading chip descriptor: ../../chips/onboarding/sam4s.yaml
-[2m2026-12-07T11:46:32.534165Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x400401
+[2m2026-12-08T17:21:14.568151Z[0m [32m INFO[0m [2mlabwired_core::system::builder[0m[2m:[0m Loading chip descriptor: ../../chips/onboarding/sam4s.yaml
+[2m2026-12-08T17:21:14.570704Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x400401
 labwired-cli test: idle_ff=on (event_scheduler=on)
-PASS  4/4 checks · sam4s-smoke · 1500000 steps · 0.51s
+PASS  4/4 checks · sam4s-smoke · 1500000 steps · 0.60s

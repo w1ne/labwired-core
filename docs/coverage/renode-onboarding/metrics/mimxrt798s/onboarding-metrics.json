@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/mimxrt798s-smoke.yaml",
   "system": "configs/systems/onboarding/mimxrt798s.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "aa25f8b3c238ae614fe2d8ddcb522df69d7abb56244a56b6b4ddf89466ca214d",
+    "files": [
+      "configs/chips/onboarding/mimxrt798s.yaml",
+      "configs/systems/onboarding/mimxrt798s.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:55:35Z",
-  "finished_at_utc": "2026-11-19T17:55:38Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:44:58Z",
+  "finished_at_utc": "2026-12-08T17:45:00Z",
   "elapsed_seconds": 3,
-  "elapsed_ms": 2783,
+  "elapsed_ms": 2366,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.319,
-    "build_firmware": 0.642,
-    "run_smoke": 1.753
+    "build_cli": 0.625,
+    "build_firmware": 0.281,
+    "run_smoke": 1.415
   },
   "stages_ms": {
-    "build_cli": 319,
-    "build_firmware": 642,
-    "run_smoke": 1753
+    "build_cli": 625,
+    "build_firmware": 281,
+    "run_smoke": 1415
   }
 }

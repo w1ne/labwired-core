@@ -159,13 +159,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 536871936,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "7218cc333d266afc124a9a78d4a6a9568b4187b11f7e6b49ede3170ef974557a",
+  "firmware_hash": "9e936720b69e277a204356a26ab98cf5b40d5584114e574ed739566d7d2ffdab",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabihf/release/firmware-stm32h743-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/nucleo_h753zi.yaml",
@@ -209,6 +213,125 @@
         "artifacts": []
       },
       {
+        "name": "adc1",
+        "kind": "native",
+        "base": 1073881088,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "adc2",
+        "kind": "native",
+        "base": 1073881344,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "adc12_common",
+        "kind": "declarative",
+        "base": 1073881856,
+        "registers": [
+          {
+            "name": "CSR",
+            "offset": 0,
+            "size": 32,
+            "value": 0,
+            "fields": [],
+            "access": "ro"
+          },
+          {
+            "name": "CCR",
+            "offset": 8,
+            "size": 32,
+            "value": 0,
+            "fields": [
+              {
+                "name": "DUAL",
+                "bits": [
+                  0,
+                  4
+                ],
+                "value": 0
+              },
+              {
+                "name": "DELAY",
+                "bits": [
+                  8,
+                  11
+                ],
+                "value": 0
+              },
+              {
+                "name": "DAMDF",
+                "bits": [
+                  14,
+                  15
+                ],
+                "value": 0
+              },
+              {
+                "name": "CKMODE",
+                "bits": [
+                  16,
+                  17
+                ],
+                "value": 0
+              },
+              {
+                "name": "PRESC",
+                "bits": [
+                  18,
+                  21
+                ],
+                "value": 0
+              },
+              {
+                "name": "VREFEN",
+                "bits": [
+                  22,
+                  22
+                ],
+                "value": 0
+              },
+              {
+                "name": "VSENSEEN",
+                "bits": [
+                  23,
+                  23
+                ],
+                "value": 0
+              },
+              {
+                "name": "VBATEN",
+                "bits": [
+                  24,
+                  24
+                ],
+                "value": 0
+              }
+            ],
+            "access": "rw"
+          },
+          {
+            "name": "CDR",
+            "offset": 12,
+            "size": 32,
+            "value": 0,
+            "fields": [],
+            "access": "ro"
+          },
+          {
+            "name": "CDR2",
+            "offset": 16,
+            "size": 32,
+            "value": 0,
+            "fields": [],
+            "access": "ro"
+          }
+        ],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -219,6 +342,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

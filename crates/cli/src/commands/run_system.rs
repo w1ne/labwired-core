@@ -197,7 +197,7 @@ pub(crate) fn run_firmware_with_system(
     let uart_sink = Arc::new(Mutex::new(Vec::<u8>::new()));
     bus.attach_uart_tx_sink(uart_sink, !json);
 
-    let program = match labwired_loader::load_elf(&args.firmware) {
+    let mut program = match labwired_loader::load_elf(&args.firmware) {
         Ok(p) => p,
         Err(e) => {
             emit_error(
@@ -210,6 +210,10 @@ pub(crate) fn run_firmware_with_system(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
+    if let Err(e) = super::run::compose_flash_images(args, &mut program) {
+        emit_error(json, "ConfigError", e, None, EXIT_CONFIG_ERROR);
+        return ExitCode::from(EXIT_CONFIG_ERROR);
+    }
     use labwired_core::system::arch_policy::{machine_family, MachineFamily};
     let family = match machine_family(&chip) {
         Ok(family) => family,

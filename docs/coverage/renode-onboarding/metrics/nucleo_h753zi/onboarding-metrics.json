@@ -14,24 +14,34 @@
   "target_triple": "thumbv7em-none-eabihf",
   "script": "examples/renode-onboarding/nucleo_h753zi-smoke.yaml",
   "system": "configs/systems/onboarding/nucleo_h753zi.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "752811336e871679e91bba57b6fde0258648e278887d56d895956b759c787dab",
+    "files": [
+      "configs/chips/onboarding/nucleo_h753zi.yaml",
+      "configs/peripherals/stm32h723zg/adc12-common.yaml",
+      "configs/systems/onboarding/nucleo_h753zi.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:09Z",
-  "finished_at_utc": "2026-11-19T17:56:11Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2273,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:40:04Z",
+  "finished_at_utc": "2026-12-08T17:40:07Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3157,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.402,
-    "build_firmware": 0.697,
-    "run_smoke": 1.124
+    "build_cli": 0.398,
+    "build_firmware": 0.811,
+    "run_smoke": 1.896
   },
   "stages_ms": {
-    "build_cli": 402,
-    "build_firmware": 697,
-    "run_smoke": 1124
+    "build_cli": 398,
+    "build_firmware": 811,
+    "run_smoke": 1896
   }
 }

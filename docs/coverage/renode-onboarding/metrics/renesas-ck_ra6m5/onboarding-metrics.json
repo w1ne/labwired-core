@@ -14,24 +14,34 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/renesas-ck_ra6m5-smoke.yaml",
   "system": "configs/systems/onboarding/renesas-ck_ra6m5.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "ca88a19d754d6ba9dd11aae376bf896b63e8feccf825e30d50066a3f1f9f1574",
+    "files": [
+      "configs/chips/onboarding/renesas-ck_ra6m5.yaml",
+      "configs/peripherals/r7fa6m5bh/mstp.yaml",
+      "configs/systems/onboarding/renesas-ck_ra6m5.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:34Z",
-  "finished_at_utc": "2026-11-19T17:56:42Z",
-  "elapsed_seconds": 8,
-  "elapsed_ms": 7609,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:27:16Z",
+  "finished_at_utc": "2026-12-08T17:27:20Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4089,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 3.394,
-    "build_firmware": 2.218,
-    "run_smoke": 1.953
+    "build_cli": 1.836,
+    "build_firmware": 1.701,
+    "run_smoke": 0.512
   },
   "stages_ms": {
-    "build_cli": 3394,
-    "build_firmware": 2218,
-    "run_smoke": 1953
+    "build_cli": 1836,
+    "build_firmware": 1701,
+    "run_smoke": 512
   }
 }

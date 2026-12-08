@@ -14,26 +14,34 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/sam_e70-smoke.yaml",
   "system": "configs/systems/onboarding/sam_e70.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "a780c772b350df0edc4d06470697df33b79036610ed2f9b9e897f9584dd01813",
+    "files": [
+      "configs/chips/onboarding/sam_e70.yaml",
+      "configs/peripherals/same70q21/chipid.yaml",
+      "configs/systems/onboarding/sam_e70.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-07T22:20:44Z",
-  "finished_at_utc": "2026-12-07T22:20:53Z",
-  "elapsed_seconds": 10,
-  "elapsed_ms": 9710,
+  "started_at_utc": "2026-12-08T17:47:18Z",
+  "finished_at_utc": "2026-12-08T17:47:24Z",
+  "elapsed_seconds": 6,
+  "elapsed_ms": 5975,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.308,
-    "build_firmware": 1.365,
-    "run_smoke": 6.829
+    "build_cli": 1.676,
+    "build_firmware": 1.284,
+    "run_smoke": 2.972
   },
   "stages_ms": {
-    "build_cli": 1308,
-    "build_firmware": 1365,
-    "run_smoke": 6829
+    "build_cli": 1676,
+    "build_firmware": 1284,
+    "run_smoke": 2972
   }
 }

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="7" failures="0" errors="0" time="0.345176">
+<testsuite name="labwired" tests="7" failures="0" errors="0" time="0.828137">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="b6559e9bb07671217b494cb9ab6f7e07dbfe90766f2640b690692462bdcd122a"/>
+    <property name="firmware_hash" value="ac24ed42c5a7ebc8aaa2610cd110eecd7d1f98bd375039adca0e9fac74615176"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.345176">
+  <testcase classname="labwired" name="run" time="0.828137">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: STM32F042 Cortex-M0 smoke" time="0.000000">
   </testcase>

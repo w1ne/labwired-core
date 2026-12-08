@@ -1,4 +1,4 @@
-//! GPIO chip select → STM32, MSP430 USI and classic ESP32 SPI devices.
+//! GPIO chip select → STM32, MSP430 USI, classic ESP32 and ESP32-S3 SPI devices.
 //!
 //! Firmware selects an SPI slave by driving a plain GPIO low around its
 //! transfer. Before this route existed the STM32 SPI clocked every byte

@@ -1348,6 +1348,9 @@ def main() -> int:
                 command.extend(["--cli-profile", mapping["cli_profile"]])
             attempted += 1
 
+        # A runner that dies before writing metrics must not leave the previous
+        # measurement in place to be reported as this run's result.
+        metrics_path.unlink(missing_ok=True)
         result = subprocess.run(
             command,
             cwd=REPO_ROOT,

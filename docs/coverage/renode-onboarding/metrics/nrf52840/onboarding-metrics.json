@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/nrf52840-smoke.yaml",
   "system": "configs/systems/onboarding/nrf52840.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "6260ef4c58c431080e205c7f4fcb85e4616a314d7100a16761e03181f9a77c07",
+    "files": [
+      "configs/chips/onboarding/nrf52840.yaml",
+      "configs/systems/onboarding/nrf52840.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-23T20:02:41Z",
-  "finished_at_utc": "2026-11-23T20:02:42Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1601,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:19:19Z",
+  "finished_at_utc": "2026-12-08T17:19:22Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3734,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.325,
-    "build_firmware": 0.219,
-    "run_smoke": 1.012
+    "build_cli": 0.544,
+    "build_firmware": 2.079,
+    "run_smoke": 1.031
   },
   "stages_ms": {
-    "build_cli": 325,
-    "build_firmware": 219,
-    "run_smoke": 1012
+    "build_cli": 544,
+    "build_firmware": 2079,
+    "run_smoke": 1031
   }
 }
