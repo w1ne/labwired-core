@@ -89,8 +89,11 @@
 //! * `MODIFY_FT_FILTER`, source matching and AUTOPEND are not modelled; the
 //!   ACK frame-pending bit is `FRMCTRL1.PENDING_OR` only.
 //! * SFD reflects acquisition and remains asserted until the frame ends or
-//!   reception stops. Early SFD deassertion on address rejection is not
-//!   modelled; frame filtering is applied to completed frames.
+//!   reception stops. Delimiters arriving during an existing acquisition
+//!   cannot replace it. Overlap chains are retained in the bounded frame queue;
+//!   a publication overlapping reclaimed history is counted as late. Early
+//!   SFD deassertion on address rejection is not modelled; frame filtering is
+//!   applied to completed frames.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -541,6 +544,9 @@ struct Air {
     /// a later link-budget transmission that starts earlier is not modelled
     /// against it.
     energy_forgotten_end_ns: u64,
+    /// End of a reclaimed frame whose SFD acquisition may have blocked a
+    /// subsequently published overlapping frame, including on ideal air.
+    sfd_forgotten_end_ns: u64,
     /// Every radio observation (reception, carrier or energy) so far covers
     /// the air before this time. An ACK decision that changes after it was
     /// observable invalidates an earlier observation.
@@ -612,7 +618,14 @@ impl Air {
         self.newest_start_ns = self.newest_start_ns.max(start_ns);
         while self.frames.len() > AIR_DEPTH {
             if let Some(old) = self.frames.pop_front() {
-                if self.snapshot_listeners || !old.fully_seen(self.nodes.len()) {
+                // Even a consumed frame may still decide a later SFD in its
+                // overlap chain. Dropping it makes that replay incomplete.
+                let overlaps = self.frames.iter().any(|p| {
+                    !p.cancelled
+                        && p.frame.start_ns < old.frame.end_ns
+                        && old.frame.start_ns < p.frame.end_ns
+                });
+                if self.snapshot_listeners || !old.fully_seen(self.nodes.len()) || overlaps {
                     self.pending_evictions += 1;
                 }
                 self.forget_energy(&old);
@@ -805,13 +818,39 @@ impl Air {
             )
     }
 
+    /// Retain the complete overlap chain leading to an active or unconsumed
+    /// frame. An earlier acquisition can prevent a later delimiter from
+    /// acquiring even after the earlier frame has ended and been consumed.
+    fn sfd_floor_ns(&self, now_ns: u64) -> u64 {
+        let nodes = self.nodes.len();
+        let mut floor = self
+            .frames
+            .iter()
+            .filter(|p| !p.fully_seen(nodes) || p.frame.end_ns > now_ns)
+            .map(|p| p.frame.start_ns)
+            .min()
+            .unwrap_or(u64::MAX);
+        loop {
+            let earlier = self
+                .frames
+                .iter()
+                .filter(|p| p.frame.start_ns < floor && p.frame.end_ns > floor)
+                .map(|p| p.frame.start_ns)
+                .min();
+            match earlier {
+                Some(start) => floor = start,
+                None => return floor,
+            }
+        }
+    }
+
     /// Drop frames every endpoint has observed, except energy that a
     /// pending capture decision may still need and, in snapshot mode,
     /// frames still on the air at `now_ns`.
     fn reclaim(&mut self, now_ns: u64) {
         let nodes = self.nodes.len();
         let snapshot = self.snapshot_listeners;
-        let floor = self.energy_floor_ns();
+        let floor = self.energy_floor_ns().min(self.sfd_floor_ns(now_ns));
         self.retain_frames(|pending| {
             !pending.fully_seen(nodes)
                 || (snapshot && pending.frame.end_ns > now_ns)
@@ -832,11 +871,16 @@ impl Air {
         if self.phy.is_some() && dropped_end > self.settled_ns {
             self.energy_forgotten_end_ns = self.energy_forgotten_end_ns.max(dropped_end);
         }
+        if dropped_end > self.settled_ns {
+            self.sfd_forgotten_end_ns = self.sfd_forgotten_end_ns.max(dropped_end);
+        }
     }
 
-    /// Link-budget mode: `old` left the air. A later transmission that the
-    /// watermark permits and that overlaps it cannot see its energy.
+    /// Record the loss of energy and possible SFD acquisition history.
     fn forget_energy(&mut self, old: &PendingFrame) {
+        if !old.cancelled && old.frame.end_ns > self.settled_ns {
+            self.sfd_forgotten_end_ns = self.sfd_forgotten_end_ns.max(old.frame.end_ns);
+        }
         if self.phy.is_some() && !old.cancelled && old.frame.end_ns > self.settled_ns {
             self.energy_forgotten_end_ns = self.energy_forgotten_end_ns.max(old.frame.end_ns);
         }
@@ -1137,25 +1181,26 @@ impl Air {
         self.decodes(f, rx, false).then_some(pending)
     }
 
-    /// Receive settings older than this decide no future ACK and no
-    /// reception: before the caller's progress watermark, the first bit of
-    /// every retained ACK request and of every frame some radio has not
-    /// consumed yet (its RX FIFO decision needs them).
+    /// Receive settings older than this decide no future ACK, reception or
+    /// SFD acquisition: before the watermark and the first bit of every
+    /// retained ACK request and frame, including SFD overlap history.
     fn history_horizon_ns(&self) -> u64 {
         let first = |m: &BTreeMap<AckKey, AckRequest>| {
             m.keys().next().map(|k| k.0.saturating_sub(ACK_LOOKBACK_NS))
         };
-        let nodes = self.nodes.len();
-        let unconsumed = self
+        let retained_frame = self
             .frames
             .iter()
-            .filter(|pending| !pending.fully_seen(nodes))
             .map(|pending| pending.frame.start_ns)
             .min();
-        [first(&self.unresolved), first(&self.resolved), unconsumed]
-            .into_iter()
-            .flatten()
-            .fold(self.settled_ns, u64::min)
+        [
+            first(&self.unresolved),
+            first(&self.resolved),
+            retained_frame,
+        ]
+        .into_iter()
+        .flatten()
+        .fold(self.settled_ns, u64::min)
     }
 
     /// Channels on which `node` can ACK at some retained time.
@@ -1652,6 +1697,7 @@ impl Ieee802154AirBus {
         let forgotten = air.forgotten_end_ns.max(air.energy_forgotten_end_ns);
         let end = start_ns.saturating_add(airtime_ns(mpdu.len()));
         if start_ns < air.settled_ns
+            || start_ns < air.sfd_forgotten_end_ns
             || air.overlaps_observed(node, channel, start_ns, end)
             || (air.phy.is_some()
                 && (start_ns < forgotten || air.overlaps_decided(node, channel, start_ns, end)))
@@ -1660,7 +1706,10 @@ impl Ieee802154AirBus {
         }
         if air.snapshot_listeners {
             let nodes = air.nodes.len();
-            let floor = air.energy_floor_ns().min(start_ns);
+            let floor = air
+                .energy_floor_ns()
+                .min(air.sfd_floor_ns(start_ns))
+                .min(start_ns);
             // Reclaim at the caller's data-transmission time, never at the
             // future start of an automatically generated ACK.
             air.retain_frames(|pending| !pending.fully_seen(nodes) || pending.frame.end_ns > floor);
@@ -1745,7 +1794,8 @@ impl Ieee802154AirBus {
     /// carrier, SFD, RSSI or CCA window ([`Self::on_air`], [`Self::detects_sfd`],
     /// [`Self::on_air_rssi_dbm`], [`Self::cca_busy`]) of another radio that
     /// can hear them, or the observer's own transmission over a link-budget
-    /// SFD window; and timed settings that change listening or channel over
+    /// SFD window; transmissions starting before the end of reclaimed SFD
+    /// history; and timed settings that change listening or channel over
     /// an SFD window or the settings in effect over a frame already consumed
     /// with [`Self::take_received_heard`]. Evicted SFD windows are summarized
     /// by a shared time span, so setting warnings over that span are conservative.
@@ -1919,8 +1969,10 @@ impl Ieee802154AirBus {
     /// Whether a receiver has acquired an SFD in a frame currently on air.
     /// Sensitivity and capture apply through the SFD, independently of CCA;
     /// later interference can corrupt the frame but does not erase its SFD.
-    /// Reception must continue through the observation time. Early address
-    /// rejection is not modelled here.
+    /// Delimiters received while another frame is acquired are ignored.
+    /// Simultaneous delimiters are considered in source ID order. Reception
+    /// must continue through the observation time. Early address rejection
+    /// is not modelled here.
     pub fn detects_sfd(&self, node: usize, channel: u32, now_ns: u64) -> bool {
         let Ok(mut air) = self.inner.lock() else {
             return false;
@@ -1928,7 +1980,7 @@ impl Ieee802154AirBus {
         air.resolve_due(now_ns);
         let observed_end = now_ns.saturating_add(1);
         air.observed_ns = air.observed_ns.max(observed_end);
-        let observed_start = air
+        let mut observed_start = air
             .frames
             .iter()
             .filter_map(|pending| {
@@ -1941,6 +1993,27 @@ impl Ieee802154AirBus {
                     .then_some(f.start_ns)
             })
             .min();
+        // A completed frame can still have blocked an active frame's SFD.
+        // Include its entire overlap chain in the observation dependencies.
+        while let Some(start) = observed_start {
+            let earlier = air
+                .frames
+                .iter()
+                .filter_map(|pending| {
+                    let f = &pending.frame;
+                    (!pending.cancelled
+                        && f.source != node
+                        && f.channel == channel
+                        && f.start_ns < start
+                        && f.end_ns > start)
+                        .then_some(f.start_ns)
+                })
+                .min();
+            match earlier {
+                Some(start) => observed_start = Some(start),
+                None => break,
+            }
+        }
         air.observe(
             node,
             channel,
@@ -1951,24 +2024,58 @@ impl Ieee802154AirBus {
         if node >= air.nodes.len() {
             return false;
         }
-        air.frames.iter().any(|pending| {
+        // Reconstruct acquisitions in delimiter order, independent of poll
+        // cadence and publication order. The overlap chain remains in the
+        // bounded frame queue until it can no longer affect a live frame.
+        let mut candidates: Vec<_> = air
+            .frames
+            .iter()
+            .filter(|pending| {
+                let f = &pending.frame;
+                f.source != node
+                    && f.channel == channel
+                    && f.start_ns.saturating_add(SFD_NS) <= now_ns
+            })
+            .collect();
+        candidates.sort_unstable_by_key(|p| (p.frame.start_ns, p.frame.source, p.frame.seq));
+        let mut locked_until = 0;
+        for pending in candidates {
             let f = &pending.frame;
-            f.source != node
-                && f.channel == channel
-                && f.start_ns.saturating_add(SFD_NS) <= now_ns
-                && now_ns < f.end_ns
-                && air
-                    .rx_states(node, f.start_ns, observed_end)
+            let delimiter = f.start_ns.saturating_add(SFD_NS);
+            if delimiter < locked_until
+                || delimiter >= f.end_ns
+                || !air
+                    .rx_states(node, f.start_ns, delimiter.saturating_add(1))
                     .iter()
                     .all(|s| s.listening && s.channel == channel)
-                && (air.phy.is_none() || !air.transmitting_during(node, f.start_ns, observed_end))
-                && air.decodes_until(
-                    f,
-                    node,
-                    pending.cancelled,
-                    f.start_ns.saturating_add(SFD_NS),
-                )
-        })
+                || !air.decodes_until(f, node, pending.cancelled, delimiter)
+                || (air.phy.is_some()
+                    && air.transmitting_during(node, f.start_ns, delimiter.saturating_add(1)))
+            {
+                continue;
+            }
+            locked_until = f.end_ns;
+            for (at, (listening, _)) in air.sfd_rx_states(node, f.start_ns, f.end_ns, Some(channel))
+            {
+                if !listening {
+                    locked_until = locked_until.min(at);
+                    break;
+                }
+            }
+            if air.phy.is_some() {
+                for other in &air.frames {
+                    let tx = &other.frame;
+                    if !other.cancelled
+                        && tx.source == node
+                        && tx.start_ns < locked_until
+                        && tx.end_ns > f.start_ns
+                    {
+                        locked_until = locked_until.min(tx.start_ns);
+                    }
+                }
+            }
+        }
+        now_ns < locked_until
     }
 
     /// A receiver that stops listening at `now_ns` cannot complete frames
@@ -2042,9 +2149,10 @@ impl Ieee802154AirBus {
     }
 
     /// Number of bounded air-buffer evictions while at least one endpoint
-    /// had not consumed the frame, plus undecided ACK requests dropped
-    /// beyond the same depth. A nonzero value is a fidelity warning,
-    /// not a modeled RF loss. Callers must not use it as packet-loss evidence.
+    /// had not consumed the frame or another retained frame overlaps it,
+    /// plus undecided ACK requests dropped beyond the same depth. A nonzero
+    /// value is a fidelity warning, not a modeled RF loss. Callers must not
+    /// use it as packet-loss evidence.
     pub fn pending_evictions(&self) -> u64 {
         self.inner
             .lock()
@@ -2731,6 +2839,127 @@ mod tests {
             assert_eq!(air.detects_sfd(b, 0x0B, SFD_NS + 1), acquired);
             assert!(air.take_received(b, 0, end).is_empty());
         }
+    }
+
+    #[test]
+    fn sfd_keeps_the_first_acquisition_across_overlapping_frames() {
+        for link_budget in [false, true] {
+            for reverse in [false, true] {
+                for early_poll in [false, true] {
+                    let air = if link_budget {
+                        Ieee802154AirBus::with_link_budget(6.0)
+                    } else {
+                        Ieee802154AirBus::new()
+                    };
+                    let (a, b, c) = (
+                        air.register().unwrap(),
+                        air.register().unwrap(),
+                        air.register().unwrap(),
+                    );
+                    air.set_filter(b, &node(ext(2)));
+                    if link_budget {
+                        set_test_radio_phy(&air, &[a, b, c]);
+                        air.set_path_loss(a, b, 90).unwrap();
+                        air.set_path_loss(c, b, 80).unwrap();
+                    }
+                    let first = unicast(ext(2), ext(1), 1, false);
+                    let first_end = airtime_ns(first.len());
+                    let second_start = SFD_NS + 1;
+                    let second = vec![0; 127];
+                    let second_end = second_start + airtime_ns(second.len());
+                    if reverse {
+                        air.transmit(c, 0x0B, second, second_start);
+                        air.transmit(a, 0x0B, first, 0);
+                    } else {
+                        air.transmit(a, 0x0B, first, 0);
+                        air.transmit(c, 0x0B, second, second_start);
+                    }
+                    if early_poll {
+                        assert!(air.detects_sfd(b, 0x0B, SFD_NS));
+                        assert!(air.detects_sfd(b, 0x0B, first_end - 1));
+                        assert!(air.detects_sfd(b, 0x0B, SFD_NS));
+                    }
+                    // Even consuming the first frame at all endpoints must not
+                    // erase the acquisition that blocked the second delimiter.
+                    for endpoint in [a, b, c] {
+                        air.take_received(endpoint, 0, first_end);
+                    }
+                    assert!(!air.detects_sfd(b, 0x0B, first_end));
+                    assert!(!air.detects_sfd(b, 0x0B, second_end - 1));
+                    assert_eq!(air.late_publications(), 0);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sfd_can_acquire_a_delimiter_at_the_previous_frames_end() {
+        let air = Ieee802154AirBus::new();
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        air.set_filter(b, &node(ext(2)));
+        let first = unicast(ext(2), ext(1), 1, false);
+        let end = air.transmit(a, 0x0B, first, 0);
+        let next_end = air.transmit(c, 0x0B, vec![0; 127], end - SFD_NS);
+        assert!(air.detects_sfd(b, 0x0B, end - 1));
+        assert!(air.detects_sfd(b, 0x0B, end));
+        assert!(air.detects_sfd(b, 0x0B, next_end - 1));
+        assert!(!air.detects_sfd(b, 0x0B, next_end));
+    }
+
+    #[test]
+    fn sfd_reacquires_after_listening_was_interrupted() {
+        let air = Ieee802154AirBus::new();
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        let mut receiver = node(ext(2));
+        air.set_filter_at(b, &receiver, 0);
+        air.transmit(a, 0x0B, vec![0; 127], 0);
+        receiver.listening = false;
+        air.set_filter_at(b, &receiver, SFD_NS + 1);
+        receiver.listening = true;
+        air.set_filter_at(b, &receiver, SFD_NS + 2);
+        let second_start = SFD_NS + 2;
+        let end = air.transmit(c, 0x0B, vec![0; 127], second_start);
+        assert!(air.detects_sfd(b, 0x0B, SFD_NS));
+        assert!(!air.detects_sfd(b, 0x0B, SFD_NS + 1));
+        assert!(air.detects_sfd(b, 0x0B, second_start + SFD_NS));
+        assert!(air.detects_sfd(b, 0x0B, end - 1));
+    }
+
+    #[test]
+    fn sfd_overlap_history_is_bounded_and_eviction_is_reported() {
+        let air = Ieee802154AirBus::new();
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        air.set_filter(b, &node(ext(2)));
+        for i in 0..=AIR_DEPTH {
+            air.transmit(a, 0x0B, vec![0; 127], i as u64);
+        }
+        assert_eq!(air.inner.lock().unwrap().frames.len(), AIR_DEPTH);
+        assert_eq!(air.pending_evictions(), 1);
+    }
+
+    #[test]
+    fn evicting_consumed_sfd_overlap_history_is_reported() {
+        let air = Ieee802154AirBus::new();
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        air.set_filter(b, &node(ext(2)));
+        air.transmit(a, 0x0B, vec![0; 127], 0);
+        air.transmit(a, 0x0B, vec![0; 127], 1);
+        {
+            let mut inner = air.inner.lock().unwrap();
+            inner.frames[0].mark_seen(b);
+        }
+        for i in 2..=AIR_DEPTH {
+            air.transmit(a, 0x0B, vec![0; 127], i as u64);
+        }
+        assert_eq!(air.pending_evictions(), 1);
     }
 
     #[test]
