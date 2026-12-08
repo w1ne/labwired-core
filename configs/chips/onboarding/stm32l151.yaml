@@ -17,9 +17,13 @@
 # Not claimed: RCC (Renode does not model it either, so on both engines the
 # blocks below are clocked from reset — firmware that polls RCC ready bits
 # will fault here on an unmapped access instead of reading Renode's zeros),
-# PWR, FLASH interface, I2S on SPI2/3, I2C2, DMA2, RTC, ADC/DAC/COMP, USB,
+# PWR, FLASH interface, I2S on SPI2/3, I2C2, DMA2, RTC, DAC/COMP, USB,
 # LCD and the EXTI lines 16..23. Renode's bit-band aliases are the engine's own
 # Cortex-M3 bit-band, not a peripheral entry.
+#
+# ADC1 is declared for the analog co-simulation (tests/analog/
+# cosim_stm32wb_g4_l0_analog.rs), not by the Renode smoke: Renode's
+# stm32l151.repl has no ADC.
 name: stm32l151
 arch: arm
 core: cortex-m3
@@ -32,6 +36,42 @@ flash:
 ram:
   base: 0x20000000
   size: 48KB
+# ADC1 bank A inputs of the STM32L151ZD (LQFP144, the largest STM32L151xD
+# package: this descriptor has GPIOF/G), from Zephyr hal_stm32
+# `stm32l151zdtx-pinctrl.dtsi`: PA0..7 = IN0..7, PB0/1 = IN8/9, PC0..5 =
+# IN10..15, PB12..15 = IN18..21, PE7..10 = IN22..25, PF6..10 = IN27..31.
+# Bank B inputs (CR2.CFG = 1) are not published. Consumed by co-simulation
+# `board.analog.<pad>_volts`.
+analog_pins:
+  PA0: { peripheral: adc1, channel: 0 }
+  PA1: { peripheral: adc1, channel: 1 }
+  PA2: { peripheral: adc1, channel: 2 }
+  PA3: { peripheral: adc1, channel: 3 }
+  PA4: { peripheral: adc1, channel: 4 }
+  PA5: { peripheral: adc1, channel: 5 }
+  PA6: { peripheral: adc1, channel: 6 }
+  PA7: { peripheral: adc1, channel: 7 }
+  PB0: { peripheral: adc1, channel: 8 }
+  PB1: { peripheral: adc1, channel: 9 }
+  PB12: { peripheral: adc1, channel: 18 }
+  PB13: { peripheral: adc1, channel: 19 }
+  PB14: { peripheral: adc1, channel: 20 }
+  PB15: { peripheral: adc1, channel: 21 }
+  PC0: { peripheral: adc1, channel: 10 }
+  PC1: { peripheral: adc1, channel: 11 }
+  PC2: { peripheral: adc1, channel: 12 }
+  PC3: { peripheral: adc1, channel: 13 }
+  PC4: { peripheral: adc1, channel: 14 }
+  PC5: { peripheral: adc1, channel: 15 }
+  PE7: { peripheral: adc1, channel: 22 }
+  PE8: { peripheral: adc1, channel: 23 }
+  PE9: { peripheral: adc1, channel: 24 }
+  PE10: { peripheral: adc1, channel: 25 }
+  PF6: { peripheral: adc1, channel: 27 }
+  PF7: { peripheral: adc1, channel: 28 }
+  PF8: { peripheral: adc1, channel: 29 }
+  PF9: { peripheral: adc1, channel: 30 }
+  PF10: { peripheral: adc1, channel: 31 }
 peripherals:
 # --- USART (classic SR/DR/BRR/CR1 layout, F1/F4 IP) -------------------------
 - id: usart1
@@ -247,3 +287,18 @@ peripherals:
       spi1_tx: 3
       spi2_rx: 4
       spi2_tx: 5
+
+# --- ADC1 -------------------------------------------------------------------
+# RM0038 §12; CMSIS `stm32l151xd.h`: ADC1 at 0x40012400, ADC1_IRQn 18, the
+# common CSR/CCR at base + 0x300, so one 1 KiB window holds both. The `adc`
+# model on the `stm32l1` profile (crates/core/src/peripherals/stm32l1_adc.rs):
+# software-triggered regular group, no injected group or hardware trigger.
+# No `clock:` gate: this descriptor has no RCC (see the header).
+- id: adc1
+  type: adc
+  base_address: 0x40012400
+  size: 1KB
+  irq: 18
+  config:
+    profile: stm32l1
+    cpu_hz: 32000000

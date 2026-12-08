@@ -15,23 +15,25 @@
   "script": "examples/renode-onboarding/riscv_verilated_uartlite-smoke.yaml",
   "system": "configs/systems/onboarding/riscv_verilated_uartlite.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:57:13Z",
-  "finished_at_utc": "2026-11-19T17:57:15Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1603,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T11:49:14Z",
+  "finished_at_utc": "2026-12-07T11:49:16Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2365,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.951,
-    "build_firmware": 0.257,
-    "run_smoke": 0.353
+    "build_cli": 0.434,
+    "build_firmware": 0.735,
+    "run_smoke": 1.149
   },
   "stages_ms": {
-    "build_cli": 951,
-    "build_firmware": 257,
-    "run_smoke": 353
+    "build_cli": 434,
+    "build_firmware": 735,
+    "run_smoke": 1149
   }
 }

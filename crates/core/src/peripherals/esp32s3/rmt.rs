@@ -161,6 +161,14 @@ const fn tx_end_bit(n: usize) -> u32 {
 /// 15-bit duration field mask (bits [14:0] for pulse 0, [30:16] for pulse 1).
 const ENTRY_DUR_MASK: u32 = 0x7FFF;
 
+/// Core clock the sim cycle counts (the S3's single engine clock), and the
+/// RMT_SCLK sources SYS_CONF `sclk_sel` (bits [25:24]) selects: 1 = APB,
+/// 2 = RC_FAST, 3 = XTAL (TRM §37).
+const CPU_HZ: u64 = crate::system::xtensa::ESP32S3_CPU_CLOCK_HZ as u64;
+const APB_HZ: u64 = 80_000_000;
+const RC_FAST_HZ: u64 = 17_500_000;
+const XTAL_HZ: u64 = 40_000_000;
+
 /// GPIO-matrix output signal index of RMT TX channel `ch` (0..3) — what a routed
 /// pad's `FUNCn_OUT_SEL` selects to receive this channel's waveform.
 const fn rmt_out_signal(ch: usize) -> u32 {
@@ -502,14 +510,28 @@ impl Esp32s3Rmt {
         self.int_raw & self.int_ena
     }
 
-    /// Sim cycles per RMT-clock tick for TX channel `ch` — its `DIV_CNT`
-    /// (`CHnCONF0[15:8]`, min 1). The model treats the RMT source clock as one
-    /// tick per sim cycle, so a symbol duration of `d` RMT ticks spans
-    /// `d * DIV_CNT` sim cycles. (The SYS_CONF fractional divider is not applied
-    /// — a documented Stage-2 approximation; integer `DIV_CNT` carries the WS2812
-    /// bit-timing that matters.)
+    /// Sim cycles per RMT-clock tick for TX channel `ch`. The group clock is
+    /// `RMT_SCLK = source / (sclk_div_num + 1 + sclk_div_a / sclk_div_b)`
+    /// (SYS_CONF, `rmt_ll_set_group_clock_src`), and the channel `DIV_CNT`
+    /// (`CHnCONF0[15:8]`, 0 = 256) divides RMT_SCLK. Rounded to whole cycles.
     fn cycles_per_rmt_tick(&self, ch: usize) -> u64 {
-        (((self.tx_conf0[ch] >> 8) & 0xFF) as u64).max(1)
+        let source_hz = match (self.sys_conf >> 24) & 0x3 {
+            2 => RC_FAST_HZ,
+            3 => XTAL_HZ,
+            // 1 = APB; 0 selects no clock, which the model treats as APB.
+            _ => APB_HZ,
+        };
+        let div_num = ((self.sys_conf >> 4) & 0xFF) as u64;
+        let div_a = ((self.sys_conf >> 12) & 0x3F) as u64;
+        let div_b = ((self.sys_conf >> 18) & 0x3F) as u64;
+        let (frac_a, frac_b) = if div_b == 0 { (0, 1) } else { (div_a, div_b) };
+        let div_cnt = match (self.tx_conf0[ch] >> 8) & 0xFF {
+            0 => 256,
+            n => n as u64,
+        };
+        let num = CPU_HZ * div_cnt * ((div_num + 1) * frac_b + frac_a);
+        let den = source_hz * frac_b;
+        ((num + den / 2) / den).max(1)
     }
 
     /// Decode TX channel `ch`'s RMTMEM window into an ascending list of pad
@@ -1483,7 +1505,7 @@ mod tests {
     // ── RMT Stage 2: timed pad playback → GpioObserver ────────────────────
 
     /// Symbol decode is pure: entries → ascending pad-level transitions, honoring
-    /// the idle level, END markers, and the DIV_CNT sim-cycle scaling.
+    /// the idle level, END markers, and the RMT_SCLK x DIV_CNT sim-cycle scaling.
     #[test]
     fn decode_tx_edges_builds_timed_transition_list() {
         let mut r = rmt();
@@ -1493,24 +1515,41 @@ mod tests {
         r.mem[0] = 3 | (1 << 15) | (2 << 16);
         r.mem[1] = 4 | (1 << 15) | (2 << 16);
         r.mem[2] = 0;
-        // Cumulative offsets: H@0, L@3, H@(3+2)=5, L@(5+4)=9.
+        // Reset SYS_CONF is APB / 2 = 40 MHz: 6 core cycles per tick.
+        // Tick offsets: H@0, L@3, H@(3+2)=5, L@(5+4)=9.
         assert_eq!(
             r.decode_tx_edges(0),
-            vec![(0, true), (3, false), (5, true), (9, false)]
+            vec![(0, true), (18, false), (30, true), (54, false)]
         );
 
-        // DIV_CNT=4 scales every offset by 4.
+        // ESP-IDF: RMT_SCLK = APB / 1 = 80 MHz, 3 core cycles per tick.
+        r.write_word(0xC0, (1 << 31) | (1 << 26) | (1 << 24));
+        assert_eq!(
+            r.decode_tx_edges(0),
+            vec![(0, true), (9, false), (15, true), (27, false)]
+        );
+
+        // DIV_CNT=4 scales every offset by 4 more.
         r.write_word(0x20, (4 << 8) | (1 << 16));
         assert_eq!(
             r.decode_tx_edges(0),
-            vec![(0, true), (12, false), (20, true), (36, false)]
+            vec![(0, true), (36, false), (60, true), (108, false)]
         );
 
+        // XTAL / (0 + 1 + 1/2) = 26.67 MHz with DIV_CNT=1: 9 cycles per tick.
+        r.write_word(0xC0, (3 << 24) | (2 << 18) | (1 << 12));
+        r.write_word(0x20, (1 << 8) | (1 << 16));
+        assert_eq!(r.cycles_per_rmt_tick(0), 9);
+        // DIV_CNT=0 divides by 256.
+        r.write_word(0x20, 1 << 16);
+        assert_eq!(r.cycles_per_rmt_tick(0), 9 * 256);
+
         // A leading same-as-idle (low) pulse emits no edge until the first high.
+        r.write_word(0xC0, (1 << 26) | (1 << 24));
         r.write_word(0x20, (1 << 8) | (1 << 16));
         r.mem[0] = 5 | (2 << 16) | (1 << 31); // (5,L)(2,H) — level0 low (bit15=0)
         r.mem[1] = 0;
-        assert_eq!(r.decode_tx_edges(0), vec![(5, true)]);
+        assert_eq!(r.decode_tx_edges(0), vec![(15, true)]);
     }
 
     /// End-to-end: an RMT TX channel routed to GPIO48 through the output matrix
@@ -1565,13 +1604,16 @@ mod tests {
 
         // Load a 2-entry symbol sequence into CH0's RMTMEM (direct aperture,
         // 0x400). Entry = dur0 | lvl0<<15 | dur1<<16 | lvl1<<31.
-        //   E0: (3,H)(2,L)  E1: (4,H)(2,L)  E2: END → H@0, L@3, H@5, L@9.
+        //   E0: (3,H)(2,L)  E1: (4,H)(2,L)  E2: END → ticks H@0, L@3, H@5, L@9.
         bus.write_u32(RMT_BASE + 0x400, 3 | (1 << 15) | (2 << 16))
             .unwrap();
         bus.write_u32(RMT_BASE + 0x404, 4 | (1 << 15) | (2 << 16))
             .unwrap();
         bus.write_u32(RMT_BASE + 0x408, 0).unwrap();
 
+        // RMT_SCLK = APB / 1 (80 MHz): one tick is 3 sim cycles.
+        bus.write_u32(RMT_BASE + 0xC0, (1 << 26) | (1 << 24))
+            .unwrap();
         // Configure CH0 (DIV_CNT=1, MEM_SIZE=1) THEN start — the byte-decomposed
         // write path arms the playback when the TX_START byte lands, capturing
         // the just-written DIV/MEM.
@@ -1580,11 +1622,11 @@ mod tests {
         bus.write_u32(RMT_BASE + 0x20, TX_START_BIT | (1 << 8) | (1 << 16))
             .unwrap();
 
-        // One bus tick per sim cycle; edge at offset D lands at sim cycle D.
+        // One bus tick per sim cycle; edge at tick offset D lands at cycle 3D.
         // GPIO stamps via the bus CycleClock (walk-free path), so the test must
         // publish the cycle the way Machine::commit_advance_boundary does —
         // bare tick_peripherals does not advance current_cycle on its own.
-        for c in 0..12u64 {
+        for c in 0..32u64 {
             bus.set_current_cycle(c);
             bus.tick_peripherals();
         }
@@ -1593,9 +1635,9 @@ mod tests {
             *obs.events.lock().unwrap(),
             vec![
                 (48, false, true, 0),
-                (48, true, false, 3),
-                (48, false, true, 5),
                 (48, true, false, 9),
+                (48, false, true, 15),
+                (48, true, false, 27),
             ],
             "RMT must drive GPIO48 with the exact timed edge sequence"
         );

@@ -1401,10 +1401,13 @@ impl SystemBus {
     /// candidate vector table (flash base vs. post-stage-2 offset) is the real
     /// one, so a second-stage bootloader (RP2040 boot2) can be skipped.
     pub fn vector_pair_valid(&self, addr: u64) -> bool {
-        let (Some(sp), Some(pc)) = (
-            self.read_u32(addr).ok(),
-            self.read_u32(addr.wrapping_add(4)).ok(),
-        ) else {
+        // A probe: a missing table is an answer, not a fidelity gap.
+        let (Some(sp), Some(pc)) = crate::fidelity::unrecorded(|| {
+            (
+                self.read_u32(addr).ok(),
+                self.read_u32(addr.wrapping_add(4)).ok(),
+            )
+        }) else {
             return false;
         };
         let pc = pc & !1; // strip the Thumb bit

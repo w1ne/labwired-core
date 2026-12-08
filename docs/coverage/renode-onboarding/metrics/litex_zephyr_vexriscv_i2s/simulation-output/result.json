@@ -113,7 +113,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "12629428f9e8824409954bf32206f309ea0a005c16578cd25710dcb89f82bdb7",
+  "firmware_hash": "ce14525f6f1aeab320d3611b56c97e1b9cd46ad7773400550993f3294a88f0b7",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32imac-unknown-none-elf/release/firmware-litex-zephyr-i2s-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/litex_zephyr_vexriscv_i2s.yaml",
@@ -132,20 +132,6 @@
     "devices": []
   },
   "fidelity": [
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x0",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
-    {
-      "kind": "unmapped_mmio",
-      "address": "0x4",
-      "first_pc": "0x0",
-      "count": 1,
-      "detail": "read"
-    },
     {
       "kind": "unpowered_rail_assumed",
       "address": "0x0",

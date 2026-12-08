@@ -42,7 +42,14 @@ const CONF1_WT_MASK: u32 = (1 << 0) // tx_start
     | (1 << 2) // mem_wr_rst
     | (1 << 3) // mem_rd_rst
     | (1 << 4) // apb_mem_rst
-    | (1 << 10); // ref_cnt_rst
+    | (1 << 16); // ref_cnt_rst (bits 8..15 are rx_filter_thres)
+
+/// CONF1 REF_ALWAYS_ON: 1 = APB clock, 0 = REF_TICK (`rmt_ll_set_group_clock_src`).
+const CONF1_REF_ALWAYS_ON: u32 = 1 << 17;
+/// Core, APB and REF_TICK clocks the divider counts against (TRM §3.2).
+const CPU_HZ: u64 = 240_000_000;
+const APB_HZ: u64 = 80_000_000;
+const REF_TICK_HZ: u64 = 1_000_000;
 
 /// Symbol duration field (15 bits).
 const ENTRY_DUR_MASK: u32 = 0x7FFF;
@@ -191,7 +198,13 @@ impl Esp32Rmt {
     }
 
     fn cycles_per_rmt_tick(&self, ch: usize) -> u64 {
-        self.div_cnt(ch)
+        // DIV_CNT divides the selected source clock, not the 240 MHz core.
+        let source_hz = if self.conf1[ch] & CONF1_REF_ALWAYS_ON != 0 {
+            APB_HZ
+        } else {
+            REF_TICK_HZ
+        };
+        (CPU_HZ / source_hz) * self.div_cnt(ch)
     }
 
     fn wrap_enabled(&self) -> bool {
@@ -676,6 +689,18 @@ mod tests {
     }
 
     #[test]
+    fn divider_counts_the_selected_source_clock() {
+        let mut r = Esp32Rmt::new(47);
+        r.write_word(0x20, 8); // DIV_CNT = 8
+        r.write_word(0x24, CONF1_RESET | CONF1_REF_ALWAYS_ON);
+        // APB 80 MHz / 8 = 100 ns = 24 core cycles at 240 MHz.
+        assert_eq!(r.cycles_per_rmt_tick(0), 24);
+        r.write_word(0x24, CONF1_RESET);
+        // REF_TICK 1 MHz / 8 = 8 us = 1920 core cycles.
+        assert_eq!(r.cycles_per_rmt_tick(0), 1920);
+    }
+
+    #[test]
     fn svd_resets_and_register_access_contracts_match() {
         let mut r = Esp32Rmt::new(47);
         for ch in 0..CHANNELS {
@@ -703,6 +728,12 @@ mod tests {
                 }
             }
         }
+        r.write_word(0x24, CONF1_RESET | (1 << 16));
+        assert_eq!(
+            r.read_word(0x24),
+            CONF1_RESET,
+            "ref_cnt_rst self-clears, filter bits stay"
+        );
         assert_eq!(r.read_word(0xFC), DATE_RESET);
         for value in [u32::MAX, 0, 0x0123_4567] {
             r.write_word(0xFC, value);

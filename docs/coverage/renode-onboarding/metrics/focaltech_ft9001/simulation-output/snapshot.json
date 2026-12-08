@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 268435456,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "c4265b7e3d23e4b43b6e0bbefc9b33fee5dfa5f8c3b2cd39ac1f44a8197c2bfa",
+  "firmware_hash": "49b163de33de903873c36007673474e9223fdd4450a62988db2e7166798d1516",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-ft9001-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/focaltech_ft9001.yaml",

@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 536870912,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "92f4fbb99b4863664c5ca45a76e28e8827bd0e9066f54b35551ceacd23454f7a",
+  "firmware_hash": "57b2acc721514155714492549dad834057fd79451eabc4fc24e05766c7d58b60",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-imxrt1064-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/mimxrt1064_evk.yaml",

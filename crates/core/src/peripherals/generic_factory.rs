@@ -260,8 +260,11 @@ pub const MODEL_TYPES: &[&str] = &[
     "sam4s_tc",
     // SAM4S 12-bit ADC (`build_sam4s_adc`): fixed IRQ, optional `vref_mv`.
     "sam4s_adc",
+    // SAM E70/S70/V7x AFEC (`build_sam_afec`): IRQ = PMC id, required
+    // `pads` and `pmc_base`, optional `vref_mv`.
+    "sam_afec",
     // Kinetis ADC16 (`build_kinetis_adc16`): IRQ from the yaml, optional
-    // `vref_mv`, required `cpu_hz` (ADACK timing).
+    // `vref_mv` and `layout` (kinetis | s32k1), required `cpu_hz`.
     "kinetis_adc16",
     // EFM32 Series-0 TIMER0..3 (`build_efm32_timer`): IRQ from the yaml.
     "efm32s0_timer",
@@ -927,31 +930,108 @@ fn build_sam4s_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphera
     Ok(Box::new(Sam4sAdc::new(vref_mv)))
 }
 
+// SAM AFEC: the IRQ is the PMC peripheral id (it picks the PCSR gate bit);
+// `pmc_base` is the PMC window (PCSR0/1 gate bit, MCKR.MDIV).
+#[cold]
+#[inline(never)]
+fn build_sam_afec(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    use crate::peripherals::sam::afec::SamAfec;
+    if let Some(key) = p_cfg
+        .config
+        .keys()
+        .find(|k| !matches!(k.as_str(), "pads" | "pmc_base" | "vref_mv"))
+    {
+        anyhow::bail!("sam_afec does not admit config key `{key}`");
+    }
+    let Some(pid @ 0..=63) = p_cfg.irq else {
+        anyhow::bail!("sam_afec requires the PMC peripheral id (0..=63) as its IRQ");
+    };
+    let pads = match p_cfg.config.get("pads").and_then(|v| v.as_u64()) {
+        Some(n @ (11 | 12)) => n as usize,
+        _ => anyhow::bail!("sam_afec pads must be 11 (input 11 is the sensor) or 12"),
+    };
+    let Some(pmc_base) = p_cfg.config.get("pmc_base").and_then(|v| v.as_u64()) else {
+        anyhow::bail!("sam_afec requires `pmc_base` (the PMC window base)");
+    };
+    let vref_mv = match p_cfg.config.get("vref_mv") {
+        None => 3300,
+        Some(v) => match v.as_u64() {
+            // VREFP is 1.7 V to VDDIN (3.6 V), DS60001527J Table 51-8.
+            Some(mv @ 1700..=3600) => mv as u32,
+            _ => anyhow::bail!("sam_afec vref_mv must be 1700..=3600"),
+        },
+    };
+    Ok(Box::new(SamAfec::new(pid, pads, vref_mv, pmc_base)))
+}
+
+// STM32L1 ADC: `cpu_hz` converts the HSI16-based ADC clock into CPU cycles.
+#[cold]
+#[inline(never)]
+fn build_stm32l1_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
+    use crate::peripherals::stm32l1_adc::Stm32L1Adc;
+    if let Some(key) = p_cfg
+        .config
+        .keys()
+        .find(|k| !matches!(k.as_str(), "profile" | "cpu_hz" | "input_mv"))
+    {
+        anyhow::bail!("adc profile stm32l1 admits only `cpu_hz` and `input_mv`, not `{key}`");
+    }
+    let Some(cpu_hz) = p_cfg.config.get("cpu_hz").and_then(|v| v.as_u64()) else {
+        anyhow::bail!("adc profile stm32l1 requires `cpu_hz`");
+    };
+    let mut adc = Stm32L1Adc::new(cpu_hz);
+    // The board-level `input_mv: { <ch>: <mV> }` of the other `adc` profiles.
+    if let Some(map) = p_cfg.config.get("input_mv").and_then(|v| v.as_mapping()) {
+        for (k, v) in map {
+            match (k.as_u64(), v.as_u64()) {
+                (Some(ch), Some(mv))
+                    if ch < 32
+                        && u16::try_from(mv).is_ok()
+                        && Peripheral::set_adc_channel_input(&mut adc, ch as u8, mv as u16) => {}
+                _ => anyhow::bail!(
+                    "adc '{}': input_mv wants {{ <channel 0..31>: <mV> }}",
+                    p_cfg.id
+                ),
+            }
+        }
+    }
+    Ok(Box::new(adc))
+}
+
 // Kinetis ADC16: `vref_mv` is the board's VREFH; `cpu_hz` converts the
 // ADACK clock into CPU cycles.
 #[cold]
 #[inline(never)]
 fn build_kinetis_adc16(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
-    use crate::peripherals::kinetis_adc16::KinetisAdc16;
+    use crate::peripherals::kinetis_adc16::{Adc16Layout, KinetisAdc16};
     if let Some(key) = p_cfg
         .config
         .keys()
-        .find(|k| !matches!(k.as_str(), "vref_mv" | "cpu_hz"))
+        .find(|k| !matches!(k.as_str(), "vref_mv" | "cpu_hz" | "layout"))
     {
-        anyhow::bail!("kinetis_adc16 admits only `vref_mv` and `cpu_hz`, not `{key}`");
+        anyhow::bail!("kinetis_adc16 admits only `vref_mv`, `cpu_hz` and `layout`, not `{key}`");
     }
+    let layout = match p_cfg.config.get("layout").map(|v| v.as_str()) {
+        None | Some(Some("kinetis")) => Adc16Layout::Kinetis,
+        Some(Some("s32k1")) => Adc16Layout::S32k1,
+        _ => anyhow::bail!("kinetis_adc16 layout must be kinetis or s32k1"),
+    };
+    // A sanity range, not a datasheet VREFH limit; the S32K1 runs from 5 V.
+    let vref_max = match layout {
+        Adc16Layout::Kinetis => 3600,
+        Adc16Layout::S32k1 => 5500,
+    };
     let vref_mv = match p_cfg.config.get("vref_mv") {
         None => 3300,
         Some(v) => match v.as_u64() {
-            // A sanity range, not a datasheet VREFH limit.
-            Some(mv @ 1000..=3600) => mv as u32,
-            _ => anyhow::bail!("kinetis_adc16 vref_mv must be 1000..=3600"),
+            Some(mv) if (1000..=vref_max).contains(&mv) => mv as u32,
+            _ => anyhow::bail!("kinetis_adc16 vref_mv must be 1000..={vref_max}"),
         },
     };
     let Some(cpu_hz) = p_cfg.config.get("cpu_hz").and_then(|v| v.as_u64()) else {
         anyhow::bail!("kinetis_adc16 requires `cpu_hz`");
     };
-    Ok(Box::new(KinetisAdc16::new(vref_mv, cpu_hz)))
+    Ok(Box::new(KinetisAdc16::with_layout(layout, vref_mv, cpu_hz)))
 }
 
 // EFM32 Series-0 ADC0: fixed IRQ; `vdd_mv` is the board VDD (the VDD
@@ -1733,6 +1813,7 @@ pub fn try_build(
         "samd21_rtc" => build_samd21_rtc(p_cfg)?,
         "sam4s_tc" => build_sam4s_tc(p_cfg)?,
         "sam4s_adc" => build_sam4s_adc(p_cfg)?,
+        "sam_afec" => build_sam_afec(p_cfg)?,
         "kinetis_adc16" => build_kinetis_adc16(p_cfg)?,
         "efm32s0_timer" | "efm32s1_timer" | "efm32s1_wtimer" => {
             build_efm32_timer(canonical_type, p_cfg)?
@@ -2466,6 +2547,8 @@ pub fn try_build(
             // SQRx families, so it is its own model.
             use crate::peripherals::stm32f0_adc::{Stm32F0Adc, Stm32F0AdcFamily};
             match p_cfg.config.get("profile").and_then(|v| v.as_str()) {
+                // The L1 moves every register after SMPR2: its own model too.
+                Some("stm32l1") => build_stm32l1_adc(p_cfg)?,
                 Some(profile @ ("stm32f0" | "stm32l0")) => {
                     let family = if profile == "stm32f0" {
                         Stm32F0AdcFamily::F0

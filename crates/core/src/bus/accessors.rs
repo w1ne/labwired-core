@@ -1822,6 +1822,10 @@ impl crate::Bus for SystemBus {
         Self::clock_parking_spi(self, mosi)
     }
 
+    fn clock_parking_spi_on(&mut self, controller: &str, mosi: u8) -> u8 {
+        Self::clock_parking_spi_on(self, controller, mosi)
+    }
+
     fn sync_parking_spi_cs(&mut self) -> bool {
         Self::sync_parking_spi_cs(self)
     }

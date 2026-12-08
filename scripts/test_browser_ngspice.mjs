@@ -225,6 +225,62 @@ async function runCases() {
     throw new Error('a missing source element must fail');
   });
 
+  // `adapter: analog` with `config.solver: ngspice`: the engine translates
+  // the model, the host prepares the translated deck it exports, and the
+  // firmware-driven RC node matches the in-core solver on the same manifest.
+  await run('machine: adapter analog on ngspice matches in_core', async () => {
+    const analogYaml = (solver) => [
+      'name: "analog-rc-solver"',
+      'chip: "stm32f401"',
+      'cosim_models:',
+      '  - id: rc',
+      '    adapter: analog',
+      '    step_ns: 100000',
+      '    inputs: { gpio: board.gpio.pa5 }',
+      '    outputs: { v_out: board.analog.pa0_volts }',
+      '    config:',
+      `      solver: ${solver}`,
+      '      netlist_text: "Vgpio in 0 dc 0\\nR1 in out 1k\\nC1 out 0 1u\\n"',
+      '      probes: { v_out: "v(out)" }',
+      '      sources: { gpio: Vgpio }',
+      '',
+    ].join('\n');
+    const trace = (sim) => {
+      const volts = [];
+      for (let i = 0; i < 300; i += 1) {
+        sim.step_batch(8_400);
+        const batch = sim.analog_trace_snapshot(0);
+        const index = batch.channels.findIndex((c) => c.name.endsWith('v_out'));
+        check(index >= 0, `no v_out channel: ${JSON.stringify(batch.channels)}`);
+        volts.push(batch.samples[batch.samples.length - 1].values[index]);
+      }
+      return volts;
+    };
+    const inCore = wasm.WasmSimulator.new_from_config(
+      analogYaml('in_core'), chipYaml, new Uint8Array(firmware), null);
+    let reference;
+    try { reference = trace(inCore); } finally { inCore.free(); }
+    const ngspiceYaml = analogYaml('ngspice');
+    let refused;
+    try {
+      wasm.WasmSimulator.new_from_config(ngspiceYaml, chipYaml, new Uint8Array(firmware), null).free();
+    } catch (error) { refused = String(error?.message ?? error); }
+    check(refused?.includes('needs the browser ngspice callback'), `no-callback refusal: ${refused}`);
+    const decks = JSON.parse(wasm.analog_ngspice_decks(ngspiceYaml));
+    const models = host.prepareBrowserNgspiceModels(decks.system_yaml, decks.netlists);
+    const exchange = await createExchange(models);
+    const sim = wasm.WasmSimulator.new_from_config_with_ngspice_callback(
+      ngspiceYaml, chipYaml, new Uint8Array(firmware), null, exchange.exchange);
+    let volts;
+    try { volts = trace(sim); } finally { sim.free(); exchange.dispose(); }
+    const worst = Math.max(...volts.map((v, i) => Math.abs(v - reference[i])));
+    const high = Math.max(...volts);
+    check(high > 1.0, `the firmware never charged the RC node: max ${high} V`);
+    check(worst < 1e-3, `ngspice vs in_core worst ${worst} V; ngspice ${JSON.stringify(volts.slice(0, 10))}; in_core ${JSON.stringify(reference.slice(0, 10))}`);
+    return { boundaries: volts.length, worst_v: worst, max_v: high,
+      deck_paths: Object.keys(decks.netlists) };
+  });
+
   // Snapshot refusal: an external solver's state is not in the machine.
   await run('machine: runtime snapshot is refused', async () => {
     const exchange = await createExchange([machineModel(netlist)]);

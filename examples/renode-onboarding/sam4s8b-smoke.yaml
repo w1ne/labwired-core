@@ -39,4 +39,6 @@ assertions:
       address: 0x2001FF00
       expected_value: 0x5A40FFFF
       size: 4
+  # No unmapped MMIO and no undecoded instruction anywhere in the run.
+  - fidelity_clean: true
   - expected_stop_reason: max_steps
