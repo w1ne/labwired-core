@@ -2015,9 +2015,15 @@ impl Ieee802154AirBus {
         if let Ok(mut air) = self.inner.lock() {
             air.settled_ns = air.settled_ns.max(ns);
             air.forget_settled();
+            let settled = air.settled_ns;
+            // No later frame starts before the watermark, so a frame that
+            // ended by it and that every endpoint consumed can no longer
+            // decide an ACK, a reception or an acquisition. Reclaim it now:
+            // leaving it in the queue pins the receive-history horizon at its
+            // first bit and keeps settings that the watermark already settled.
+            air.reclaim(settled);
             // A transmission over a window that ends by the watermark is
             // late anyway: those records are no longer needed.
-            let settled = air.settled_ns;
             air.observations.retain(|o| o.to_ns > settled);
             if air
                 .observations_forgotten
@@ -2189,10 +2195,12 @@ impl Ieee802154AirBus {
             return 0;
         };
         let mut released = 0;
+        let mut clock = 0;
         for &(node, since_ns, now_ns) in endpoints {
             if air.nodes.get(node).is_none_or(|f| f.listening) {
                 continue;
             }
+            clock = clock.max(now_ns);
             for pending in air.frames.iter_mut() {
                 let f = &pending.frame;
                 if f.start_ns < now_ns && f.end_ns > since_ns && pending.unseen_by(node) {
@@ -2201,7 +2209,10 @@ impl Ieee802154AirBus {
             }
         }
         if released > 0 {
-            air.reclaim(0);
+            // Frames that ended by the slowest released clock and that every
+            // endpoint consumed are final; reclaiming at time 0 would keep
+            // them forever.
+            air.reclaim(clock);
         }
         released
     }
@@ -2851,6 +2862,10 @@ mod tests {
                             air.take_received(id, 0, now);
                         }
                     }
+                    // A real scheduler declares progress at each deadline; without
+                    // it the air must retain every ACK decision for revision and
+                    // reports the evictions as a fidelity warning.
+                    air.set_progress_watermark(now);
                 }
                 assert_eq!(air.pending_evictions(), 0);
                 drops += air.interference_drops();
@@ -3375,7 +3390,9 @@ mod tests {
 
     #[test]
     fn late_sfd_dependencies_are_reported_with_half_open_windows() {
-        let start = 1_000_000;
+        // Base time leaves room for a 30-byte frame that ends at the first
+        // observed instant.
+        let start = 10_000_000;
         let now = start + SFD_NS;
         let setup = || {
             let air = Ieee802154AirBus::with_link_budget(6.0);
@@ -3719,7 +3736,11 @@ mod tests {
         assert!(air.take_received(b, 0, end).is_empty());
         assert!(air.take_received(a, 0, end + 1_000_000).is_empty());
         assert_eq!(air.link_drops(), 1);
-        // Groups without a group path loss stay disconnected too.
+        // Groups without a group path loss stay disconnected too. RF
+        // configuration is immutable after the first transmission, so the
+        // calibration gets its own medium, configured before it transmits.
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
         set_test_radio_phy(&air, &[a, b]);
         air.set_radio_group(a, 0).unwrap();
         air.set_radio_group(b, 1).unwrap();
@@ -4901,7 +4922,8 @@ mod tests {
     fn observation_records_are_bounded_and_settled_by_the_watermark() {
         let frame = || unicast(ext(9), ext(1), 1, false);
         let air_ns = airtime_ns(frame().len());
-        let base = 1_000_000;
+        // Base time leaves room for a frame that ends at the first poll.
+        let base = 2 * air_ns;
         // Polls further apart than one frame: each is its own record.
         let polls = MAX_OBSERVATIONS as u64 + 44;
         let poll_at = |i: u64| base + i * 2 * air_ns;
