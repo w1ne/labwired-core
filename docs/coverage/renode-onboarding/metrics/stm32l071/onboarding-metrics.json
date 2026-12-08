@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 4002792,
+    "instructions": 4000000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,24 +14,33 @@
   "target_triple": "thumbv6m-none-eabi",
   "script": "examples/renode-onboarding/stm32l071-smoke.yaml",
   "system": "configs/systems/onboarding/stm32l071.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "73e2db286c5d9d972bbd34f28f056674bbfec815fc9ab73ea0dad0b145ae2731",
+    "files": [
+      "configs/chips/onboarding/stm32l071.yaml",
+      "configs/systems/onboarding/stm32l071.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:05Z",
-  "finished_at_utc": "2026-11-19T18:00:10Z",
-  "elapsed_seconds": 6,
-  "elapsed_ms": 5083,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:13:51Z",
+  "finished_at_utc": "2026-12-08T17:13:55Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4316,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 2.046,
-    "build_firmware": 1.049,
-    "run_smoke": 1.912
+    "build_cli": 0.785,
+    "build_firmware": 2.03,
+    "run_smoke": 1.448
   },
   "stages_ms": {
-    "build_cli": 2046,
-    "build_firmware": 1049,
-    "run_smoke": 1912
+    "build_cli": 785,
+    "build_firmware": 2030,
+    "run_smoke": 1448
   }
 }

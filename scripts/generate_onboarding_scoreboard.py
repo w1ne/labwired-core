@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import argparse
 import datetime
-import hashlib
 import json
 import re
 import subprocess
 from pathlib import Path
 from statistics import median
+
+import onboarding_fingerprint
 
 try:
     import yaml
@@ -140,55 +141,7 @@ def annotate_zero_answering_windows(metrics: list[dict]) -> None:
 
 
 def descriptor_fingerprint(system: str | None) -> dict | None:
-    """sha256 over the system YAML and the chip include closure it loads.
-
-    The smoke runner records this at measurement time; it is not a property of
-    the current tree. Paths are keyed relative to the repository root so the
-    digest survives a different checkout location.
-    """
-    if not system:
-        return None
-    system_path = REPO_ROOT / system
-    if not system_path.is_file():
-        return None
-    seen: list[Path] = []
-
-    def add(path: Path) -> None:
-        path = path.resolve()
-        if path in seen or not path.is_file():
-            return
-        seen.append(path)
-        text = path.read_text(encoding="utf-8")
-        for match in re.finditer(r'^\s*include:\s*["\']?([^"\'#\n]+)', text, re.M):
-            add(path.parent / match.group(1).strip())
-
-    try:
-        add(system_path)
-        chip = re.search(
-            r'^\s*chip:\s*["\']?([^"\'#\n]+)',
-            system_path.read_text(encoding="utf-8"),
-            re.M,
-        )
-        if chip:
-            add(system_path.parent / chip.group(1).strip())
-        if not seen:
-            return None
-        digest = hashlib.sha256()
-        files = []
-        for path in sorted(seen, key=lambda p: str(p)):
-            key = (
-                str(path.relative_to(REPO_ROOT))
-                if path.is_relative_to(REPO_ROOT)
-                else str(path)
-            )
-            digest.update(key.encode("utf-8"))
-            digest.update(b"\0")
-            digest.update(path.read_bytes())
-            digest.update(b"\0")
-            files.append(key)
-    except OSError:
-        return None
-    return {"sha256": digest.hexdigest(), "files": files}
+    return onboarding_fingerprint.descriptor_fingerprint(system, REPO_ROOT)
 
 
 _LAST_COMMIT_CACHE: dict[str, int | None] = {}
@@ -201,7 +154,9 @@ def _last_commit_epoch(path: Path) -> int | None:
     try:
         relative = str(path.resolve().relative_to(REPO_ROOT))
         out = subprocess.run(
-            ["git", "-C", str(REPO_ROOT), "log", "-1", "--format=%ct", "--", relative],
+            # --first-parent dates a branch edit by the merge that brought it
+            # into this line of history, not by its earlier author commit.
+            ["git", "-C", str(REPO_ROOT), "log", "-1", "--first-parent", "--format=%ct", "--", relative],
             capture_output=True,
             text=True,
             check=False,
@@ -222,37 +177,54 @@ def _parse_utc(value: str | None) -> float | None:
         return None
 
 
-def descriptor_drift(m: dict) -> str:
-    """Whether the descriptor files changed after this measurement ran.
+def _uncommitted(files: list[str]) -> bool:
+    out = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", *files],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return out.returncode != 0 or bool(out.stdout.strip())
 
-    `unchanged`/`changed` come from the run-time sha256 when the metric has one.
-    Older metrics fall back to the git history of the same file closure; that is
-    conservative (a later comment-only edit still reports `changed`) and it
-    under-reports only files outside the closure. `unknown` means neither check
-    could be made.
+
+def descriptor_drift(m: dict) -> tuple[str, str]:
+    """(drift, basis): whether the descriptor files changed after this run.
+
+    Basis `sha256`: the metric's run-time fingerprint against the current tree.
+    Basis `git`: older metrics without one compare the run start with the
+    first-parent commit time of the same file closure, and report `changed`
+    for uncommitted edits. It is weaker than sha256 (a measurement on a tree
+    that already lacked a later-dated first-parent commit reads `unchanged`),
+    so the scoreboard labels it. `unknown` means neither check could be made.
     """
     ran = bool(m.get("run_attempted")) or m.get("status") == "pass"
     if not ran:
-        return "n/a"
+        return "n/a", "none"
     stored = m.get("descriptor_fingerprint")
     current = descriptor_fingerprint(m.get("system"))
     if isinstance(stored, dict) and stored.get("sha256") and current:
-        return "unchanged" if stored["sha256"] == current["sha256"] else "changed"
+        if stored.get("files") == current["files"]:
+            return ("unchanged" if stored["sha256"] == current["sha256"] else "changed"), "sha256"
+        # Same file set is the precondition for comparing digests. A different
+        # one means the recorded run used another closure definition, or the
+        # descriptor gained/lost a file, so the digests are not comparable.
     started = _parse_utc(m.get("started_at_utc"))
     if current is None or started is None:
-        return "unknown"
+        return "unknown", "none"
+    if _uncommitted(current["files"]):
+        return "changed", "git"
     newest = max(
         (value for value in (_last_commit_epoch(REPO_ROOT / f) for f in current["files"]) if value),
         default=None,
     )
     if newest is None:
-        return "unknown"
-    return "changed" if newest > started else "unchanged"
+        return "unknown", "none"
+    return ("changed" if newest > started else "unchanged"), "git"
 
 
 def annotate_descriptor_drift(metrics: list[dict]) -> None:
     for m in metrics:
-        m["descriptor_drift"] = descriptor_drift(m)
+        m["descriptor_drift"], m["descriptor_drift_basis"] = descriptor_drift(m)
 
 
 def _load_script(text: str):
@@ -366,6 +338,9 @@ def summarize(metrics: list[dict], threshold_seconds: int) -> dict:
         "pass_descriptor_unchanged": passed_with_drift("unchanged"),
         "pass_descriptor_changed": passed_with_drift("changed"),
         "pass_descriptor_drift_unknown": passed_with_drift("unknown"),
+        "pass_descriptor_drift_from_git_history": sum(
+            1 for m in metrics if m.get("status") == "pass" and m.get("descriptor_drift_basis") == "git"
+        ),
         "median_elapsed_ms": median_elapsed_ms,
         "median_elapsed_seconds": round(median_elapsed_ms / 1000.0, 3),
         "threshold_seconds": threshold_seconds,
@@ -402,12 +377,13 @@ def build_markdown(
         f"- pass_descriptor_unchanged: `{summary['pass_descriptor_unchanged']}/{summary['pass']}`",
         f"- pass_descriptor_changed: `{summary['pass_descriptor_changed']}/{summary['pass']}`",
         f"- pass_descriptor_drift_unknown: `{summary['pass_descriptor_drift_unknown']}/{summary['pass']}`",
+        f"- pass_descriptor_drift_from_git_history: `{summary['pass_descriptor_drift_from_git_history']}/{summary['pass']}`",
         f"- median_elapsed_ms: `{median_elapsed_ms}`",
         f"- median_elapsed_seconds: `{median_elapsed_seconds}`",
         f"- threshold_seconds: `{threshold_seconds}`",
         f"- threshold_met: `{threshold_hits}/{summary['run_attempted']}`",
         "",
-        "> `booted` means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. `not_run` means no firmware run was attempted for that descriptor. `Zero Windows` lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (`crates/core/src/bus/known_stubs.rs`) and answer reads with zeros; a pass with zero windows did not exercise those blocks. `Smoke Depth` is `stop_reason_only` when the script asserts nothing but `expected_stop_reason` (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and `observable` when it also checks a UART, memory, GPIO or fidelity result. `Claimed` is the number of peripheral windows the loaded chip profile declares and `Checks` the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large `Claimed` next to a single `uart_contains` is a profile claim the smoke does not prove. `Descriptor Drift` compares the system and chip files the target loads with the revision that ran: `changed` means the descriptor was edited after the measurement, so `Claimed` and `Zero Windows` describe the current YAML, not the measured build; re-run the target with `--only` before trusting those claims. `unchanged` uses the run-time sha256 when the metric records one, otherwise the git history of the same file closure; `unknown` means neither was available.",
+        "> `booted` means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. `not_run` means no firmware run was attempted for that descriptor. `Zero Windows` lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (`crates/core/src/bus/known_stubs.rs`) and answer reads with zeros; a pass with zero windows did not exercise those blocks. `Smoke Depth` is `stop_reason_only` when the script asserts nothing but `expected_stop_reason` (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and `observable` when it also checks a UART, memory, GPIO or fidelity result. `Claimed` is the number of peripheral windows the loaded chip profile declares and `Checks` the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large `Claimed` next to a single `uart_contains` is a profile claim the smoke does not prove. `Descriptor Drift` compares the system, chip, include and `path:` peripheral files the target loads with the revision that ran: `changed` means the descriptor was edited after the measurement, so `Claimed` and `Zero Windows` describe the current YAML, not the measured build; re-run the target with `--only` before trusting those claims. A plain label uses the run-time sha256 the metric records. A `(git)` label has no recorded sha256 and compares the run start with the first-parent commit time of the same files (uncommitted edits count as `changed`); it is weaker, so re-run those rows to record a sha256. `unknown` means neither was available.",
         "",
         "| Target | Status | Run Attempted | Booted | Smoke Passed | Elapsed (ms) | Elapsed (s) | Threshold Met | Smoke Depth | Claimed | Checks | Zero Windows | Descriptor Drift | Failure Stage | Hint | Signature |",
         "|---|---|---|---|---|---:|---:|---|---|---:|---|---|---|---|---|---|",
@@ -445,9 +421,9 @@ def build_markdown(
             if not run_attempted or kinds is None
             else ", ".join(f"`{k}`" for k in kinds if k != "expected_stop_reason") or "`expected_stop_reason`"
         )
-        drift_label = (
-            m.get("descriptor_drift", "unknown") if run_attempted else "n/a"
-        )
+        drift_label = m.get("descriptor_drift", "unknown") if run_attempted else "n/a"
+        if run_attempted and m.get("descriptor_drift_basis") == "git":
+            drift_label += " (git)"
         failure_stage = m.get("failure_stage") or "n/a"
         hint = (m.get("failure_hint") or "n/a").replace("|", "/")
         signature = (m.get("first_error_signature") or "n/a").replace("|", "/")

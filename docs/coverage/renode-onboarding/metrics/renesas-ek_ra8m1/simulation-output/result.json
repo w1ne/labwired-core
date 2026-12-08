@@ -137,13 +137,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 33554432,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "667d31e66d0973381c0c8446e348193cfb45f8ea0ab83e8b8cd75bffe9031afe",
+  "firmware_hash": "5c0f40fe61e7653bd63519c144c15511914968eda3d2186a5870c87c8f34ffbd",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-ek-ra8m1-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/renesas-ek_ra8m1.yaml",
@@ -790,6 +794,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1077092352,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "fpu",
         "kind": "native",
         "base": 3758157616,
@@ -807,6 +818,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

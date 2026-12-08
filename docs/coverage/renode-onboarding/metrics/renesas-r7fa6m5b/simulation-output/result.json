@@ -97,6 +97,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
@@ -666,6 +670,13 @@
         "name": "sci0",
         "kind": "native",
         "base": 1074888704,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1075249152,
         "registers": [],
         "artifacts": []
       },

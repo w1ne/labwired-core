@@ -27,15 +27,19 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "steps_executed": 4005254,
-  "cycles": 2640000,
-  "instructions": 4005254,
+  "steps_executed": 4000000,
+  "cycles": 4000000,
+  "instructions": 4000000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -45,7 +49,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 4005254
+      "value": 4000000
     }
   },
   "limits": {
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "be2fdace97470b6823d586bd7de890f1e3a880906913729cd6100365ee735f25",
+  "firmware_hash": "0b9c0032c7053f8b0d1302ae721da3d24726cfe29c7ee8ec617d1f0a15bac02f",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv6m-none-eabi/release/firmware-stm32f072b-disco-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f072b_discovery.yaml",

@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 33554432,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "16dd4466d7f803dcdcca78980b200fcfdd0c5ed14a3d712e1a4782b9f7e36635",
+  "firmware_hash": "de300385926a5f7d19d7e53b665c71b4d92b90d4ad143e135d00b2c6733806ad",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-renesas-r7fa8m1a-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/renesas-r7fa8m1a.yaml",
