@@ -5389,7 +5389,10 @@ model path, and feeds them to its ngspice exchange. A browser deck stops after
 step and 10 substeps); a longer run fails with the host's "stopped at" error.
 The native deck runs to 1000 s. Without a callback the browser refuses
 <code>solver: ngspice</code>. Runtime snapshots are refused for these models, as for
-<code>adapter: ngspice</code>. A passing model test does not certify the
+<code>adapter: ngspice</code>. A <code>thermistors</code> or <code>photoresistors</code> entry becomes a
+behavioural <code>B</code> source with the same curve, and its <code>min</code>/<code>max</code> become
+<code>config.input_ranges</code>, so a value outside them stops the run on either solver.
+A passing model test does not certify the
 physical board.</p>
 <p>The first supported manifest shape is:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">cosim_models</span><span class="p">:</span>
