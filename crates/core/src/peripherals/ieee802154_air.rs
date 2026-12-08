@@ -903,6 +903,7 @@ impl Air {
             self.decide_acks(&request, false);
             self.keep_resolved(key, request);
         }
+        self.forget_settled();
     }
 
     fn keep_resolved(&mut self, key: AckKey, request: AckRequest) {
@@ -913,12 +914,34 @@ impl Air {
         }
     }
 
+    /// Forget decided requests that no late transmission can revise. Like
+    /// the energy retention in [`Self::energy_floor_ns`], a late frame starts
+    /// at most `MAX_PPDU_NS` before the latest known radio time, so a data
+    /// frame that ended before that is final. Without this, one early ACK
+    /// would hold every later receive setting in `rx_history`.
+    fn forget_settled(&mut self) {
+        let floor = self
+            .resolved_ns
+            .max(self.newest_start_ns)
+            .saturating_sub(MAX_PPDU_NS);
+        // Keys are in ACK start order, which is data end order.
+        while self
+            .resolved
+            .first_key_value()
+            .is_some_and(|(_, r)| r.frame.end_ns <= floor)
+        {
+            self.resolved.pop_first();
+        }
+    }
+
     /// Push the ACKs of `request`'s data frame. With `revise`, also withdraw
     /// or restore ACKs decided before, so the result equals a decision made
     /// in order. An ACK that a radio already consumed cannot be withdrawn.
     fn decide_acks(&mut self, request: &AckRequest, revise: bool) {
         let f = &request.frame;
-        let horizon = self.history_horizon_ns();
+        // The request is out of `unresolved` and `resolved` while it is
+        // decided: keep the settings in effect from its first bit.
+        let horizon = self.history_horizon_ns().min(f.start_ns);
         let candidates: Vec<usize> = self
             .ack_candidates
             .get(&f.channel)
@@ -2566,5 +2589,56 @@ mod tests {
                 .is_empty();
             assert_eq!(acked, ack, "case {k}");
         }
+    }
+
+    #[test]
+    fn late_first_query_keeps_the_receive_settings_of_the_decided_frame() {
+        for delay in [0, 10 * ACK_LOOKBACK_NS] {
+            let air = Ieee802154AirBus::new();
+            let a = air.register().unwrap();
+            let b = air.register().unwrap();
+            let mut f = node(ext(2));
+            air.set_filter_at(b, &f, 0);
+            let start = 1_000_000;
+            let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 5, true), start);
+            // b leaves the channel mid-frame and comes back before the end.
+            f.channel = 0x0C;
+            air.set_filter_at(b, &f, start + 100_000);
+            f.channel = 0x0B;
+            air.set_filter_at(b, &f, start + 200_000);
+            // The first query is far after the frame: the only request.
+            let now = end + TURNAROUND_NS + airtime_ns(5) + delay;
+            assert!(air.take_received(a, 0, now).is_empty(), "delay {delay}");
+            // The RX FIFO decision, made after the ACK decision, agrees.
+            let rx = air.take_received(b, 0, now);
+            assert_eq!(rx.len(), 1);
+            assert!(!air.heard_throughout(b, &rx[0]), "delay {delay}");
+        }
+    }
+
+    #[test]
+    fn an_isolated_ack_does_not_pin_later_receive_settings() {
+        let air = Ieee802154AirBus::new();
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        let mut f = node(ext(2));
+        air.set_filter_at(b, &f, 0);
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 6, true), 1_000_000);
+        let ack_end = end + TURNAROUND_NS + airtime_ns(5);
+        assert_eq!(air.take_received(a, 0, ack_end).len(), 1);
+        // Sustained timed changes, queried every 100 µs as by the world.
+        for i in 0..2_000u64 {
+            let t = ack_end + i * 100_000;
+            f.channel = if i % 2 == 0 { 0x0C } else { 0x0B };
+            air.set_filter_at(b, &f, t);
+            air.resolve_acks(t);
+        }
+        let inner = air.inner.lock().unwrap();
+        assert!(inner.resolved.is_empty());
+        let retained = inner.rx_history[b].len();
+        assert!(
+            retained <= 2 * (ACK_LOOKBACK_NS / 100_000) as usize,
+            "{retained}"
+        );
     }
 }
