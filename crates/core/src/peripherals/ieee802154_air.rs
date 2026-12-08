@@ -893,8 +893,8 @@ impl Air {
         self.phy.as_ref()?.radios.get(node)?.as_ref()
     }
 
-    /// Peak linear sum of simultaneously active energy at `rx` on `channel`
-    /// over `[from_ns, to_ns)`, relative to `ref_dbm` (1.0 = `ref_dbm`).
+    /// Peak sum of simultaneously active energy at `rx` on `channel`
+    /// over `[from_ns, to_ns)`, in dBm, or `None` if there is no energy.
     /// The sum is taken per overlap interval: two frames that never overlap
     /// each other never add. Disconnected and withdrawn frames carry no
     /// energy; `skip` excludes further frames (the wanted signal).
@@ -903,10 +903,9 @@ impl Air {
         rx: usize,
         channel: u32,
         (from_ns, to_ns): (u64, u64),
-        ref_dbm: i16,
         skip: impl Fn(&AirFrame) -> bool,
-    ) -> f64 {
-        let mut edges: Vec<(u64, f64)> = Vec::new();
+    ) -> Option<f64> {
+        let mut signals = Vec::new();
         for pending in self.frames.iter().filter(|p| !p.cancelled) {
             let f = &pending.frame;
             if f.source == rx
@@ -918,10 +917,17 @@ impl Air {
                 continue;
             }
             if let Some(power) = self.rx_power(f.source, rx) {
-                let level = libm::pow(10.0, f64::from(power - ref_dbm) / 10.0);
-                edges.push((f.start_ns.max(from_ns), level));
-                edges.push((f.end_ns.min(to_ns), -level));
+                signals.push((f.start_ns.max(from_ns), f.end_ns.min(to_ns), power));
             }
+        }
+        // Scaling by the strongest signal keeps every linear level finite,
+        // even at the accepted i16 power boundaries.
+        let reference = signals.iter().map(|&(_, _, power)| power).max()?;
+        let mut edges: Vec<(u64, f64)> = Vec::with_capacity(signals.len() * 2);
+        for (start, end, power) in signals {
+            let level = libm::pow(10.0, (f64::from(power) - f64::from(reference)) / 10.0);
+            edges.push((start, level));
+            edges.push((end, -level));
         }
         // Half-open intervals: at one instant, ends apply before starts.
         edges.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
@@ -931,7 +937,7 @@ impl Air {
             sum += level;
             peak = peak.max(sum);
         }
-        peak
+        Some(f64::from(reference) + 10.0 * libm::log10(peak))
     }
 
     /// CCA mode 1 at `node` over `[from_ns, to_ns)`: ideal air is busy for
@@ -949,13 +955,8 @@ impl Air {
             });
         }
         self.radio(node).is_some_and(|radio| {
-            self.peak_energy(
-                node,
-                channel,
-                (from_ns, to_ns),
-                radio.cca_threshold_dbm,
-                |_| false,
-            ) >= 1.0
+            self.peak_energy(node, channel, (from_ns, to_ns), |_| false)
+                .is_some_and(|peak| peak >= f64::from(radio.cca_threshold_dbm))
         })
     }
 
@@ -987,12 +988,9 @@ impl Air {
         if half_duplex {
             return false;
         }
-        let relative_interference =
-            self.peak_energy(rx, f.channel, (f.start_ns, f.end_ns), signal, |o| {
-                o.seq == f.seq
-            });
-        relative_interference == 0.0
-            || -10.0 * libm::log10(relative_interference) >= phy.capture_margin_db
+        let interference =
+            self.peak_energy(rx, f.channel, (f.start_ns, f.end_ns), |o| o.seq == f.seq);
+        interference.is_none_or(|peak| f64::from(signal) - peak >= phy.capture_margin_db)
     }
 
     fn decodes_pending(&self, index: usize, rx: usize) -> bool {
@@ -1874,7 +1872,7 @@ impl Ieee802154AirBus {
         air.resolve_due(now_ns);
         air.observed_ns = air.observed_ns.max(now_ns.saturating_add(1));
         air.observe(receiver, channel, now_ns, now_ns.saturating_add(1));
-        let total_mw: f64 = air
+        let powers: Vec<i16> = air
             .frames
             .iter()
             .filter(|p| !p.cancelled)
@@ -1886,9 +1884,13 @@ impl Ieee802154AirBus {
                     && now_ns < f.end_ns
             })
             .filter_map(|f| air.rx_power(f.source, receiver))
-            .map(|p| libm::pow(10.0, f64::from(p) / 10.0))
+            .collect();
+        let reference = *powers.iter().max()?;
+        let relative_power: f64 = powers
+            .iter()
+            .map(|&p| libm::pow(10.0, (f64::from(p) - f64::from(reference)) / 10.0))
             .sum();
-        (total_mw > 0.0).then(|| libm::round(10.0 * libm::log10(total_mw)) as i16)
+        Some(libm::round(f64::from(reference) + 10.0 * libm::log10(relative_power)) as i16)
     }
 
     /// Number of bounded air-buffer evictions while at least one endpoint
@@ -2656,6 +2658,79 @@ mod tests {
         assert_eq!(received[0].mpdu, good, "strong signal captured");
         let ack = air.take_received(a, 0, ec + TURNAROUND_NS + airtime_ns(5));
         assert_eq!(ack.len(), 1, "only the captured frame has an ACK");
+    }
+
+    #[test]
+    fn capture_and_cca_handle_extreme_power_differences() {
+        fn run(
+            wanted_tx: i16,
+            wanted_loss: i16,
+            other_tx: i16,
+            other_loss: i16,
+            margin: f64,
+        ) -> bool {
+            let air = Ieee802154AirBus::with_link_budget(margin);
+            let (a, b, c) = (
+                air.register().unwrap(),
+                air.register().unwrap(),
+                air.register().unwrap(),
+            );
+            air.set_filter(b, &node(ext(2)));
+            let radio = RadioPhy {
+                tx_power_dbm: wanted_tx,
+                sensitivity_dbm: i16::MIN,
+                cca_threshold_dbm: i16::MAX,
+            };
+            air.set_radio_phy(a, radio).unwrap();
+            air.set_radio_phy(b, radio).unwrap();
+            air.set_radio_phy(
+                c,
+                RadioPhy {
+                    tx_power_dbm: other_tx,
+                    ..radio
+                },
+            )
+            .unwrap();
+            air.set_path_loss(a, b, wanted_loss).unwrap();
+            air.set_path_loss(c, b, other_loss).unwrap();
+            let wanted = unicast(ext(2), ext(1), 1, false);
+            let end = air.transmit(a, 0x0B, wanted.clone(), 0);
+            air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, false), 0);
+            let strongest = wanted_tx
+                .saturating_sub(wanted_loss)
+                .max(other_tx.saturating_sub(other_loss));
+            assert_eq!(air.cca_busy(b, 0x0B, 0, end), strongest == i16::MAX);
+            assert_eq!(air.on_air_rssi_dbm(b, 0x0B, 1), Some(strongest));
+            air.take_received(b, 0, end)
+                .iter()
+                .any(|f| f.mpdu == wanted)
+        }
+
+        // The second link saturates at the accepted minimum received power.
+        assert!(run(10, 0, -1, i16::MAX, 6.0));
+        // The inverse difference also exceeds i16, and must lose to the interferer.
+        assert!(!run(-1, i16::MAX, i16::MAX, 0, 6.0));
+        // An extreme but finite margin still distinguishes very weak energy from none.
+        assert!(!run(10, 0, -1, i16::MAX, 40_000.0));
+    }
+
+    #[test]
+    fn rssi_and_cca_preserve_single_signal_at_power_boundaries() {
+        for power in [i16::MIN, i16::MAX] {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let (a, b) = (air.register().unwrap(), air.register().unwrap());
+            let radio = RadioPhy {
+                tx_power_dbm: power,
+                sensitivity_dbm: i16::MIN,
+                cca_threshold_dbm: power,
+            };
+            air.set_radio_phy(a, radio).unwrap();
+            air.set_radio_phy(b, radio).unwrap();
+            air.set_path_loss(a, b, 0).unwrap();
+            let end = air.transmit(a, 0x0B, with_fcs(vec![2, 0, 1]), 0);
+            assert!(air.cca_busy(b, 0x0B, 0, end));
+            assert_eq!(air.on_air_rssi_dbm(b, 0x0B, 1), Some(power));
+        }
     }
 
     #[test]
