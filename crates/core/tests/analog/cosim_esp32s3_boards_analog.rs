@@ -5,7 +5,7 @@
 //! Every ESP32-S3 system profile solves the same generic NTC divider and
 //! Shockley diode load line through its descriptor's ADC1 pad map. The deck
 //! names only `board.analog.gpio4_volts` / `board.analog.gpio5_volts`; the
-//! thirteen profiles below load `chips/esp32s3.yaml` or the Feather variant
+//! fourteen profiles below load `chips/esp32s3.yaml` or the Feather variant
 //! `chips/esp32s3-feather-4m.yaml`, whose `analog_pins:` tables both assign
 //! GPIO1..GPIO10 to SENS SAR ADC1 channels 0..9. Nothing in the
 //! solver, router or converter is S3-specific: the decks are the ones the
@@ -23,6 +23,13 @@
 //!
 //! The narrow `esp32-s3-devkitc-1-n16r8-adc` profile loads its own descriptor,
 //! which publishes GPIO4 only; it runs the NTC netlist of the same deck alone.
+//!
+//! `adafruit-qtpy-esp32s3` is also the profile that proved the descriptor's
+//! second I²C instance: its BME280 is wired to the STEMMA QT port on Wire1
+//! (`connection: i2c1`), and before `chips/esp32s3.yaml` published `i2c1`
+//! the bus refused to build at all. Analog coverage is the chip's ADC1 pad
+//! map reached through the board descriptor; the profile still does not
+//! claim the castellated pads as board pin functions.
 
 use crate::common;
 use common::root;
@@ -61,9 +68,10 @@ const DECK: &str = "examples/esp32s3-devkitc-1/analog-ntc-diode-system.yaml";
 
 /// Board profiles that load an ESP32-S3 descriptor (the DevKit die or the
 /// Feather 4 MB variant).
-const PROFILES: [&str; 13] = [
+const PROFILES: [&str; 14] = [
     "configs/systems/adafruit-feather-esp32s3-4m.yaml",
     "configs/systems/adafruit-feather-esp32s3-reverse-tft.yaml",
+    "configs/systems/adafruit-qtpy-esp32s3.yaml",
     "configs/systems/arduino-nano-esp32-bme280.yaml",
     "configs/systems/arduino-nano-esp32.yaml",
     "configs/systems/esp32s3-devkitc-1-n16r8-bme280.yaml",

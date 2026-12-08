@@ -112,6 +112,21 @@ peripherals:
     size: "4KB"
     config:
       debug_schema: "../peripherals/esp32s3/i2c0.yaml"
+  # I2C_EXT1 (`i2c1`), the S3's second controller at 0x6002_7000 (TRM §29;
+  # ETS_I2C_EXT1_INTR_SOURCE 43). Same generic address-resolved controller as
+  # `i2c0`; only the base address differs, so a profile whose board wires a
+  # device to Wire1 (the QT Py STEMMA QT port, SDA1 = GPIO41 / SCL1 = GPIO40)
+  # can name it. The programmatic S3 table (`system/xtensa/esp32s3.rs`)
+  # already registers this instance; the descriptor now matches it. This
+  # build does not raise a controller interrupt vector for either instance,
+  # so interrupt-driven I2C firmware is not modelled.
+  - id: "i2c1"
+    type: "i2c"
+    base_address: 0x60027000
+    size: "4KB"
+    config:
+      # Same register layout as I2C0; the SVD pair publishes 0x60013000.
+      debug_schema: "../peripherals/esp32s3/i2c0.yaml"
   - id: "rmt"
     type: "rmt"
     base_address: 0x60016000
