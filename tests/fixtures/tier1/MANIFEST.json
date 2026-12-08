@@ -178,5 +178,9 @@
   "m5stack-atoms3u.elf": {
     "sha256": "3bcc9bbeaf24c84074484ae7c4bfeaed30c7a41e330e79b313b44ef58b1444ae",
     "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
+  },
+  "adafruit-qtpy-esp32s3.elf": {
+    "sha256": "1fbc6111aa8feeec0299dcb5d7c7ad8b482dd96509ef51514b019fc94aae43d2",
+    "source_rev": "9d736f540470706a014f8b8b16dbf647be11dcc1"
   }
 }

@@ -14,10 +14,10 @@ Device-only unit tests, ADC register tests with no netlist, files that only
 list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
-- Profiles in `configs/systems/`: **448**
+- Profiles in `configs/systems/`: **449**
 - Covered end to end: **302**
-- Not covered: **146**
-- Not covered but with an ADC pad map: **0** (these are the
+- Not covered: **147**
+- Not covered but with an ADC pad map: **1** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
   endpoint first)
@@ -30,12 +30,15 @@ the generic decks can reach without new routing.
 
 ## Next queue: not covered, ADC pads already mapped
 
-None.
+| Profile | Chip | Analog pad map |
+| --- | --- | ---: |
+| `adafruit-qtpy-esp32s3` | `esp32s3` | 10 |
 
 ## Not covered
 
 | Profile | Chip | Analog pad map |
 | --- | --- | ---: |
+| `adafruit-qtpy-esp32s3` | `esp32s3` | 10 |
 | `ci-fixture-l476-readonly` | `ci-fixture-stm32l476-readonly` | 0 |
 | `ci-fixture-riscv-uart1` | `ci-fixture-riscv` | 0 |
 | `ci-fixture-uart1` | `ci-fixture-cortex-m3-uart1` | 0 |
