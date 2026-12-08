@@ -121,11 +121,14 @@ pub fn load_flash_piece(path: &Path, offset: u64) -> Result<FlashImagePiece> {
     let segments = raw_segments
         .into_iter()
         .filter(|(_, data)| !data.is_empty())
-        .map(|(addr, data)| Segment {
-            start_addr: addr + offset,
-            data,
+        .map(|(addr, data)| {
+            let start_addr = addr.checked_add(offset).ok_or_else(|| {
+                anyhow!("flash segment address overflow: {addr:#x} + offset {offset:#x}")
+            })?;
+            checked_segment_end(start_addr, data.len())?;
+            Ok(Segment { start_addr, data })
         })
-        .collect();
+        .collect::<Result<Vec<_>>>()?;
 
     Ok(FlashImagePiece {
         path: path.to_path_buf(),
@@ -235,14 +238,26 @@ fn coalesce_chunks(mut chunks: Vec<(u64, Vec<u8>)>) -> Vec<(u64, Vec<u8>)> {
     out
 }
 
+/// Return the exclusive end of a flash segment without allowing address wrap.
+fn checked_segment_end(start_addr: u64, len: usize) -> Result<u64> {
+    start_addr.checked_add(len as u64).ok_or_else(|| {
+        anyhow!("flash segment range overflow: start {start_addr:#x}, length {len:#x}")
+    })
+}
+
 /// Check a set of segments (already at their final absolute addresses) for
 /// any pairwise byte-range overlap. Returns a descriptive error naming both
 /// offending ranges instead of silently letting the second writer win.
 pub fn check_no_overlaps(segments: &[Segment]) -> Result<()> {
     let mut ranges: Vec<(u64, u64)> = segments
         .iter()
-        .map(|s| (s.start_addr, s.start_addr + s.data.len() as u64))
-        .collect();
+        .map(|s| {
+            Ok((
+                s.start_addr,
+                checked_segment_end(s.start_addr, s.data.len())?,
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
     ranges.sort();
     for w in ranges.windows(2) {
         let (a_start, a_end) = w[0];
@@ -326,6 +341,44 @@ mod tests {
         assert_eq!(piece.segments.len(), 1);
         assert_eq!(piece.segments[0].start_addr, 0x0001_0000);
         assert_eq!(piece.segments[0].data, vec![0x01, 0x02]);
+    }
+
+    #[test]
+    fn ihex_piece_rejects_wrapping_offset() {
+        let dir = std::env::temp_dir().join(format!("lw-mi-overflow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("overflow.hex");
+        // Four bytes at address 0x10; adding this offset cannot fit in u64.
+        std::fs::write(&path, ":04001000DEADBEEFB4\n:00000001FF\n").unwrap();
+        let valid = load_flash_piece(&path, 0).unwrap();
+        assert_eq!(valid.segments[0].start_addr, 0x10);
+        let result = load_flash_piece(&path, u64::MAX - 0x0f);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+        assert!(result.unwrap_err().to_string().contains("address overflow"));
+    }
+
+    #[test]
+    fn raw_piece_rejects_wrapping_end() {
+        let dir = std::env::temp_dir().join(format!("lw-mi-end-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("overflow.bin");
+        std::fs::write(&path, [1, 2, 3, 4]).unwrap();
+        let result = load_flash_piece(&path, u64::MAX - 1);
+        let valid = load_flash_piece(&path, u64::MAX - 4);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(&dir).unwrap();
+        assert!(result.is_err());
+        assert!(valid.is_ok());
+    }
+
+    #[test]
+    fn overlap_check_rejects_wrapping_range() {
+        let segment = Segment {
+            start_addr: u64::MAX - 1,
+            data: vec![0; 4],
+        };
+        assert!(check_no_overlaps(&[segment]).is_err());
     }
 
     #[test]
