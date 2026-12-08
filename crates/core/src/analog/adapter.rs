@@ -191,7 +191,7 @@ pub struct PhotoresistorConfig {
 }
 
 impl PhotoresistorConfig {
-    fn validate(&self) -> Result<(), AnalogError> {
+    pub fn validate(&self) -> Result<(), AnalogError> {
         if self.resistor.trim().is_empty()
             || !self.r_ref_ohms.is_finite()
             || self.r_ref_ohms <= 0.0

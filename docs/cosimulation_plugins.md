@@ -20,7 +20,10 @@ model path, and feeds them to its ngspice exchange. A browser deck stops after
 step and 10 substeps); a longer run fails with the host's "stopped at" error.
 The native deck runs to 1000 s. Without a callback the browser refuses
 `solver: ngspice`. Runtime snapshots are refused for these models, as for
-`adapter: ngspice`. A passing model test does not certify the
+`adapter: ngspice`. A `thermistors` or `photoresistors` entry becomes a
+behavioural `B` source with the same curve, and its `min`/`max` become
+`config.input_ranges`, so a value outside them stops the run on either solver.
+A passing model test does not certify the
 physical board.
 
 The first supported manifest shape is:
