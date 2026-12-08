@@ -93,7 +93,9 @@ removing registered endpoints or silently discarding unobserved evidence.
 ## Results measured on Work-1, 2026-12-02
 
 These are one measurement per scenario on a shared host, plus one deterministic
-retry replay. They are not a performance comparison with another simulator.
+retry replay from an earlier revision. They have not been remeasured after the
+replay watermark and air-retention changes and are not evidence of current
+performance. They are not a performance comparison with another simulator.
 
 | Scenario | Unique delivered | Data attempts | Interference drops | Recovered samples | Replay wall time | Peak RSS |
 |---|---:|---:|---:|---:|---:|---:|
@@ -219,7 +221,8 @@ unique counts; the run rejects overlapping exchanges, events beyond the
 horizon, scheduler time clamps, missing registrations and buffer evictions.
 
 The self-test covers healthy delivery, data loss/recovery, ACK-only loss with
-router deduplication, and deterministic replay. Medium tests cover sparse
+router deduplication, deterministic replay, and sustained exchanges beyond
+the air buffer capacity on ideal and shared RF media. Medium tests cover sparse
 membership, late wake and registration, exactly-once delivery to multiple
 listeners, carrier retention, explicit eviction accounting, broadcast ACK
 suppression and oversized MPDU rejection. The source module test suite passed

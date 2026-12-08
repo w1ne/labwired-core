@@ -31,6 +31,8 @@ pub struct Media {
     pub endpoints: Vec<usize>,
     pub filters: Vec<RxFilter>,
     pub blackout: Blackout,
+    /// Last scheduler deadline declared on each distinct medium.
+    progress: Vec<Option<u64>>,
 }
 
 impl Media {
@@ -39,7 +41,11 @@ impl Media {
         let blackout = match rf {
             // Each ideal cell has its own medium: only declared cells.
             None => Blackout {
-                channels: if c.affected_cells > 0 { vec![CHANNEL] } else { vec![] },
+                channels: if c.affected_cells > 0 {
+                    vec![CHANNEL]
+                } else {
+                    vec![]
+                },
                 cells: (0..c.affected_cells).collect(),
             },
             Some(_) => {
@@ -116,6 +122,17 @@ impl Media {
             endpoints,
             filters,
             blackout,
+            progress: vec![None; if rf.is_some() { 1 } else { c.routers }],
+        }
+    }
+
+    /// All events before this deadline have run. Every subsequent replay
+    /// transmission starts at or after it, including CSMA turnaround sends.
+    pub fn advance_progress(&mut self, cell: usize, now: u64) {
+        let medium = if self.shared.is_some() { 0 } else { cell };
+        if self.progress[medium] != Some(now) {
+            self.cells[cell].air.set_progress_watermark(now);
+            self.progress[medium] = Some(now);
         }
     }
 

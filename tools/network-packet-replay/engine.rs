@@ -83,6 +83,11 @@ pub fn run(c: Config, rf: Option<&RfConfig>) -> Outcome {
                 bin: (now * BINS as u64 / c.duration_ns) as usize,
                 created_ns: round as u64 * c.period_ns + (id / c.routers) as u64 * r.gap,
             };
+            // Deadlines are processed in order, and all newly scheduled sends
+            // start no earlier than this deadline. Equal-time events remain
+            // permitted by the watermark. RF air retains recent energy for
+            // the CCA window that ends at this deadline.
+            r.media.advance_progress(e.cell, now);
             // (first data bit, is retry) once the MAC may transmit.
             let send = match kind {
                 TX | RETRY => r.start(e),

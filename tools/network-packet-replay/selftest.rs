@@ -85,13 +85,85 @@ pub fn self_test() {
     assert_eq!(data_retry.counts, replay.counts);
     assert_eq!(data_retry.timeline, replay.timeline);
     assert_eq!(data_retry.replay_digest, replay.replay_digest);
+    sustained_replay_reclaims_ack_history(base);
     fidelity_warnings_reject_the_run();
     let rf = rf_self_test();
     println!(
         "{}",
-        json!({"self_tests_passed":5 + rf,"ack_only_loss_retry_deduplicated":true,
+        json!({"self_tests_passed":6 + rf,"ack_only_loss_retry_deduplicated":true,
         "data_loss_recovery":true,"deterministic_replay":true,"fidelity_fail_closed":true,
         "rf_checks_passed":rf})
+    );
+}
+
+/// More exchanges than the air's 256-frame depth, on both medium types.
+/// One-second slots make every transmission and ACK independently predictable.
+fn sustained_replay_reclaims_ack_history(base: Config) {
+    let c = Config {
+        sensors: 300,
+        ..base
+    };
+    let expected = Counts {
+        generated: 300,
+        delivered_unique: 300,
+        attempts: 300,
+        acknowledged: 300,
+        ..Counts::default()
+    };
+    let ideal = run(c, None);
+    assert_eq!(ideal.counts, expected);
+    assert_eq!(ideal.pending_evictions, 0);
+
+    let mut rf = two_cell_rf(
+        None,
+        [11, 12],
+        Some(CsmaCa {
+            min_be: 3,
+            max_be: 5,
+            max_backoffs: 4,
+        }),
+    );
+    rf.cell_channels.truncate(1);
+    rf.inter_cell_loss_db = vec![vec![None]];
+    let shared = run(c, Some(&rf));
+    assert_eq!(shared.counts, expected);
+    assert_eq!(shared.pending_evictions, 0);
+    let counts = shared.rf.as_ref().unwrap();
+    assert_eq!((counts.cca_attempts, counts.cca_busy), (300, 0));
+    assert_eq!(
+        (
+            counts.medium_late_publications,
+            counts.medium_history_evictions
+        ),
+        (0, 0)
+    );
+
+    // Equal-time publications must still collide after earlier requests have
+    // been settled. Removing cross-cell coupling is the negative control.
+    let pairs = Config {
+        sensors: 600,
+        routers: 2,
+        ..base
+    };
+    let collided = run(pairs, Some(&two_cell_rf(Some(60), [11, 11], None)));
+    assert_eq!(
+        (
+            collided.counts.attempts,
+            collided.counts.delivered_unique,
+            collided.counts.acknowledged,
+            collided.pending_evictions
+        ),
+        (600, 0, 0, 0)
+    );
+    let isolated = run(pairs, Some(&two_cell_rf(None, [11, 11], None)));
+    assert_eq!(
+        (
+            isolated.counts.attempts,
+            isolated.counts.delivered_unique,
+            isolated.counts.acknowledged,
+            isolated.pending_evictions
+        ),
+        (600, 600, 600, 0)
     );
 }
 /// Every air fidelity warning rejects the run, and the counters are
@@ -243,7 +315,10 @@ fn rf_self_test() -> u32 {
     };
     let shared = run(outage, Some(&two_cell_rf(None, [11, 11], None)));
     let drops = |out: &Outcome| -> Vec<u64> {
-        out.cells.iter().map(|c| c.counts.interference_drops).collect()
+        out.cells
+            .iter()
+            .map(|c| c.counts.interference_drops)
+            .collect()
     };
     assert_eq!(drops(&shared), [1, 1]);
     assert_eq!(shared.counts.delivered_unique, 6);
@@ -259,7 +334,13 @@ fn rf_self_test() -> u32 {
     let split = run(outage, Some(&two_cell_rf(None, [11, 12], None)));
     assert_eq!(drops(&split), [1, 0]);
     assert_eq!(split.counts.delivered_unique, 7);
-    assert_eq!((split.blackout.cells.as_slice(), split.blackout.channels.as_slice()), (&[0][..], &[11][..]));
+    assert_eq!(
+        (
+            split.blackout.cells.as_slice(),
+            split.blackout.channels.as_slice()
+        ),
+        (&[0][..], &[11][..])
+    );
     // 7. Invalid or unexplained calibration is rejected.
     let mut bad = two_cell_rf(None, [11, 11], None);
     bad.provenance.clear();
