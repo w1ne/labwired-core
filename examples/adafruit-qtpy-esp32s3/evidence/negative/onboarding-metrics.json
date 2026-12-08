@@ -1,0 +1,40 @@
+{
+  "target_id": "adafruit-qtpy-esp32s3-negative",
+  "status": "pass",
+  "measurement_mode": "smoke",
+  "run_attempted": true,
+  "booted": true,
+  "boot_evidence": {
+    "result_path": "simulation-output/result.json",
+    "instructions": 1270000,
+    "stop_reason": "assertions_passed"
+  },
+  "smoke_passed": true,
+  "crate": null,
+  "target_triple": null,
+  "script": "examples/adafruit-qtpy-esp32s3/.negative-smoke.lK4I4T",
+  "system": "configs/systems/.qtpy-s3-negative.cJZjRc",
+  "profile": "release",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T23:02:58Z",
+  "finished_at_utc": "2026-12-07T23:03:00Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2254,
+  "failure_stage": "",
+  "first_error_signature": "",
+  "failure_hint": "",
+  "threshold_seconds": 3600,
+  "threshold_met": true,
+  "stages_seconds": {
+    "build_cli": 0.647,
+    "build_firmware": null,
+    "run_smoke": 1.486
+  },
+  "stages_ms": {
+    "build_cli": 647,
+    "build_firmware": null,
+    "run_smoke": 1486
+  },
+  "prebuilt_firmware": "tests/fixtures/tier1/adafruit-qtpy-esp32s3.elf"
+}
