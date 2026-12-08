@@ -14,7 +14,14 @@ use crate::wire::{
     crc_ok, decode, digest, high_water_rss_kib, mac_random, mark_unique, matching_ack, mpdu,
     schedule,
 };
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
+
+#[derive(Default)]
+struct DropCounts {
+    cells: Vec<u64>,
+    bins: Vec<u64>,
+}
 
 struct InFlight {
     mpdu: Vec<u8>,
@@ -49,8 +56,9 @@ struct Replay<'a> {
     seed: u64,
     s: EventScheduler,
     in_flight: Vec<Option<InFlight>>,
-    /// Blackout drops already counted, per medium (one when shared).
+    /// Medium counters already sampled for the replay digest.
     drops_seen: Vec<u64>,
+    drops: Arc<Mutex<DropCounts>>,
     access: Vec<Option<Access>>,
     delivered: Vec<u64>,
     acknowledged: Vec<u64>,
@@ -124,6 +132,39 @@ impl<'a> Replay<'a> {
             "paired slots require nonoverlapping exchanges"
         );
         let media = Media::build(&c, rf);
+        // An ACK can be resolved by any query on the shared medium. Map each
+        // transmitting endpoint to its own cell, including router endpoints.
+        let mut owners = vec![Vec::new(); if media.shared.is_some() { 1 } else { c.routers }];
+        for (cell_id, cell) in media.cells.iter().enumerate() {
+            let medium = if media.shared.is_some() { 0 } else { cell_id };
+            let map = &mut owners[medium];
+            map.resize(map.len().max(cell.router + 1), 0);
+            map[cell.router] = cell_id;
+        }
+        for (id, &endpoint) in media.endpoints.iter().enumerate() {
+            let cell = id % c.routers;
+            let medium = if media.shared.is_some() { 0 } else { cell };
+            let map = &mut owners[medium];
+            map.resize(map.len().max(endpoint + 1), 0);
+            map[endpoint] = cell;
+        }
+        let drops = Arc::new(Mutex::new(DropCounts {
+            cells: vec![0; c.routers],
+            bins: vec![0; BINS],
+        }));
+        for (medium, owners) in owners.into_iter().enumerate() {
+            let counts = Arc::clone(&drops);
+            media.cells[medium]
+                .air
+                .set_interference_observer(move |source, _, start| {
+                    let bin =
+                        (u128::from(start) * BINS as u128 / u128::from(c.duration_ns)) as usize;
+                    let mut counts = counts.lock().expect("drop accounting lock poisoned");
+                    counts.cells[owners[source]] += 1;
+                    counts.bins[bin] += 1;
+                })
+                .unwrap();
+        }
         let csma = rf.and_then(|rf| rf.csma);
         // Longest retry transaction: every CSMA-CA backoff and CCA, then TX.
         let retry_span_ns = exchange_ns
@@ -148,6 +189,7 @@ impl<'a> Replay<'a> {
             s,
             in_flight: (0..c.sensors).map(|_| None).collect(),
             drops_seen: vec![0; c.routers],
+            drops,
             access: (0..c.sensors).map(|_| None).collect(),
             delivered: vec![0u64; samples.div_ceil(64)],
             acknowledged: vec![0u64; samples.div_ceil(64)],
@@ -256,7 +298,6 @@ impl<'a> Replay<'a> {
         let drops = self.new_drops(e.cell);
         self.out.count(e.cell, e.bin, |n| {
             n.attempts += 1;
-            n.interference_drops += drops;
         });
         self.in_flight[e.id] = Some(InFlight {
             mpdu: frame,
@@ -320,11 +361,8 @@ impl<'a> Replay<'a> {
             // Frames still on the air when the sensor sleeps are lost to it.
             cell.air.abandon_unfinished(endpoint, e.now);
         }
-        // The medium decides an ACK, and a blackout suppresses it, at the
-        // first query at or after its start.
-        let ack_drops = self.new_drops(e.cell);
-        self.out
-            .count(e.cell, e.bin, |n| n.interference_drops += ack_drops);
+        // Keep the medium counter sampled as before for the replay digest.
+        self.new_drops(e.cell);
         let cell = &self.media.cells[e.cell];
         self.media.filters[e.id].listening = false;
         cell.air.set_filter(endpoint, &self.media.filters[e.id]);
@@ -334,9 +372,7 @@ impl<'a> Replay<'a> {
         );
     }
 
-    /// Blackout drops on `cell`'s medium not counted yet. On the shared RF
-    /// medium an ACK drop is counted for the cell of the event that observes
-    /// it first; totals are exact.
+    /// Blackout drops on this medium since the last digest sample.
     fn new_drops(&mut self, cell: usize) -> u64 {
         let medium = if self.media.shared.is_some() { 0 } else { cell };
         let total = self.media.cells[cell].air.interference_drops();
@@ -429,6 +465,26 @@ impl<'a> Replay<'a> {
         let out = &mut self.out;
         assert!(self.in_flight.iter().all(Option::is_none));
         assert!(self.access.iter().all(Option::is_none));
+        let drops = self.drops.lock().expect("drop accounting lock poisoned");
+        for (cell, &count) in out.cells.iter_mut().zip(&drops.cells) {
+            cell.counts.interference_drops = count;
+        }
+        for (bin, &count) in out.timeline.iter_mut().zip(&drops.bins) {
+            bin.counts.interference_drops = count;
+        }
+        out.counts.interference_drops = drops.cells.iter().sum();
+        assert_eq!(out.counts.interference_drops, drops.bins.iter().sum());
+        drop(drops);
+        let medium_drops = match &self.media.shared {
+            Some(air) => air.interference_drops(),
+            None => self
+                .media
+                .cells
+                .iter()
+                .map(|cell| cell.air.interference_drops())
+                .sum(),
+        };
+        assert_eq!(out.counts.interference_drops, medium_drops);
         assert_eq!(out.counts.generated, samples as u64);
         assert!(out.counts.delivered_unique <= out.counts.generated);
         assert!(out.counts.acknowledged <= out.counts.delivered_unique);

@@ -341,6 +341,35 @@ fn rf_self_test() -> u32 {
         ),
         (&[0][..], &[11][..])
     );
+    // Cell 1 completes first and resolves cell 0's earlier ACK decision.
+    // Only that ACK overlaps the blackout; its owner is the cell 0 router.
+    let staggered = Config {
+        key: "staggered-ack-blackout",
+        sensors: 2,
+        duration_ns: 300 * SECOND,
+        fault_start_ns: 2_500_000,
+        fault_end_ns: 2_900_000,
+        affected_cells: 1,
+        ..base
+    };
+    let mut staggered_rf = two_cell_rf(None, [11, 12], Some(CsmaCa::default()));
+    staggered_rf.seed = 4;
+    let ack_loss = run(staggered, Some(&staggered_rf));
+    assert_eq!(drops(&ack_loss), [1, 0]);
+    assert_eq!(ack_loss.counts.interference_drops, 1);
+    assert_eq!(ack_loss.counts.delivered_unique, 2);
+    assert_eq!(ack_loss.counts.acknowledged, 1);
+    assert_eq!(ack_loss.timeline[0].counts.interference_drops, 1);
+    let no_blackout = run(
+        Config {
+            affected_cells: 0,
+            ..staggered
+        },
+        Some(&staggered_rf),
+    );
+    assert_eq!(drops(&no_blackout), [0, 0]);
+    assert_eq!(no_blackout.counts.delivered_unique, 2);
+    assert_eq!(no_blackout.counts.acknowledged, 2);
     // 7. Invalid or unexplained calibration is rejected.
     let mut bad = two_cell_rf(None, [11, 11], None);
     bad.provenance.clear();

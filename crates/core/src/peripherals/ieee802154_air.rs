@@ -512,6 +512,14 @@ struct Observation {
 /// first bit is at most this far before its ACK start.
 const ACK_LOOKBACK_NS: u64 = TURNAROUND_NS + MAX_PPDU_NS;
 
+struct InterferenceObserver(Box<dyn Fn(usize, u32, u64) + Send + Sync>);
+
+impl std::fmt::Debug for InterferenceObserver {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("InterferenceObserver(..)")
+    }
+}
+
 #[derive(Debug, Default)]
 struct Air {
     /// Latest published receive settings of each radio, in effect from
@@ -571,6 +579,7 @@ struct Air {
     interference_windows: BTreeMap<u32, Vec<(u64, u64)>>,
     interference_window_count: usize,
     interference_drops: u64,
+    interference_observer: Option<InterferenceObserver>,
     next_seq: u64,
     history: VecDeque<AirFrame>,
     phy: Option<LinkBudget>,
@@ -600,6 +609,9 @@ impl Air {
                 });
         if dropped_by_interference {
             self.interference_drops += 1;
+            if let Some(observer) = &self.interference_observer {
+                (observer.0)(source, channel, start_ns);
+            }
         }
         let frame = AirFrame {
             seq: self.next_seq,
@@ -1713,6 +1725,23 @@ impl Ieee802154AirBus {
             .lock()
             .map(|air| air.interference_drops)
             .unwrap_or_default()
+    }
+
+    /// Observe each frame suppressed by a declared window, including generated
+    /// ACKs. The callback receives the transmitting endpoint, channel and
+    /// frame start time; it runs under the air lock and must not call this bus.
+    /// Install it before the first transmission. Like `interference_drops`, it
+    /// records pushes, including any subsequently revised ACK decisions.
+    pub fn set_interference_observer(
+        &self,
+        observer: impl Fn(usize, u32, u64) + Send + Sync + 'static,
+    ) -> Result<(), &'static str> {
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        if air.next_seq != 0 {
+            return Err("interference observer must be installed before transmission");
+        }
+        air.interference_observer = Some(InterferenceObserver(Box::new(observer)));
+        Ok(())
     }
 
     /// Add a radio; returns its index, or `None` past [`MAX_NODES`].

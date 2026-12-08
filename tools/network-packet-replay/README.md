@@ -160,7 +160,9 @@ The declared blackout is a window on a channel of the medium. On the shared
 medium it therefore covers every cell on the channel of a declared cell. The
 RF report states `declared_cells`, the cells it actually reached
 (`affected_cells`, `affected_cell_ids`) and its `channels`; the run fails if
-a cell outside that list records an interference drop.
+a cell outside that list records an interference drop. Each drop is attributed
+to the transmitting sensor or router's cell and to the timeline bin containing
+the frame's start, even when another cell's query resolves an ACK.
 
 Limits of the RF mode: packet-level aggregate-power capture, not O-QPSK chip
 decoding; no fading,
