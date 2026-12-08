@@ -1351,6 +1351,10 @@ mod tests {
     #[test]
     fn ideal_air_still_delivers_overlapping_frames() {
         // Negative control for the collision test: same timing, default air.
+        // Ideal air has no capture and no link budget, but one radio still
+        // acquires one SFD: both delimiters start at the same instant, so the
+        // air keeps the first in source order (a) and the radio queues that
+        // frame. The link-budget collision test queues none.
         let air = Ieee802154AirBus::new();
         let clock = CycleClock::default();
         let mut a = on_air(&air, &clock, 1);
@@ -1361,7 +1365,12 @@ mod tests {
         send(&mut c, 2, 3, 2, b"same");
         clock.publish(10_000 * US);
         tick(&mut b);
-        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 2 * (1 + 25 + 2));
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + 25 + 2);
+        // The queued frame is a's: its DSN is 1, not c's 2.
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 25 + 2);
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 0x0061);
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 0x00DC);
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 1);
         assert_eq!(air.link_drops(), 0);
     }
 
