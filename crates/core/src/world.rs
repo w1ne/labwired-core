@@ -1129,7 +1129,9 @@ impl World {
     }
 
     /// Update the receive filter at a host boundary, not inside a simulated step.
-    /// An endpoint that stops listening keeps the frames that ended by now
+    /// It takes effect at the conservative world time (the slowest native
+    /// node): AUTOACK for a frame on the air before then uses the previous
+    /// filter. An endpoint that stops listening keeps the frames that ended by now
     /// for its next [`Self::ieee802154_receive`]; later frames do not wait
     /// for it while it sleeps.
     pub fn ieee802154_set_filter(
@@ -1146,7 +1148,7 @@ impl World {
             .behavioral
             .get(id)
             .ok_or_else(|| anyhow::anyhow!("unknown behavioral endpoint '{id}'"))?;
-        world.air.set_filter(*index, &filter);
+        world.air.set_filter_at(*index, &filter, now);
         if filter.listening {
             world.asleep_since.remove(id);
         } else {
@@ -1256,6 +1258,7 @@ impl World {
 
     pub fn ieee802154_report(&self) -> Option<Ieee802154WorldReport> {
         let world = self.ieee802154.as_ref()?;
+        world.air.resolve_acks(self.ieee802154_floor_ns());
         Some(Ieee802154WorldReport {
             firmware: world.firmware.clone(),
             behavioral: world.behavioral.clone(),

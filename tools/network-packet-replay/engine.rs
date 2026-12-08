@@ -49,6 +49,8 @@ struct Replay<'a> {
     seed: u64,
     s: EventScheduler,
     in_flight: Vec<Option<InFlight>>,
+    /// Blackout drops already counted, per medium (one when shared).
+    drops_seen: Vec<u64>,
     access: Vec<Option<Access>>,
     delivered: Vec<u64>,
     acknowledged: Vec<u64>,
@@ -140,6 +142,7 @@ impl<'a> Replay<'a> {
             seed: rf.map_or(0, |rf| rf.seed),
             s,
             in_flight: (0..c.sensors).map(|_| None).collect(),
+            drops_seen: vec![0; c.routers],
             access: (0..c.sensors).map(|_| None).collect(),
             delivered: vec![0u64; samples.div_ceil(64)],
             acknowledged: vec![0u64; samples.div_ceil(64)],
@@ -232,10 +235,9 @@ impl<'a> Replay<'a> {
         self.media.filters[e.id].listening = true;
         cell.air.set_filter(endpoint, &self.media.filters[e.id]);
         let frame = mpdu(e.id, e.cell, e.round, e.created_ns);
-        let before = cell.air.interference_drops();
         let data_end = cell.air.transmit(endpoint, cell.channel, frame.clone(), start);
         assert_eq!(data_end, start + airtime_ns(DATA_LEN));
-        let drops = cell.air.interference_drops() - before;
+        let drops = self.new_drops(e.cell);
         self.out.count(e.cell, e.bin, |n| {
             n.attempts += 1;
             n.interference_drops += drops;
@@ -297,12 +299,26 @@ impl<'a> Replay<'a> {
             // Frames still on the air when the sensor sleeps are lost to it.
             cell.air.abandon_unfinished(endpoint, e.now);
         }
+        // The medium decides an ACK, and a blackout suppresses it, at the
+        // first query at or after its start.
+        let ack_drops = self.new_drops(e.cell);
+        self.out.count(e.cell, e.bin, |n| n.interference_drops += ack_drops);
+        let cell = &self.media.cells[e.cell];
         self.media.filters[e.id].listening = false;
         cell.air.set_filter(endpoint, &self.media.filters[e.id]);
         digest(
             &mut self.out.replay_digest,
             &[e.now, e.id as u64, e.round as u64, u64::from(ack)],
         );
+    }
+
+    /// Blackout drops on `cell`'s medium not counted yet. On the shared RF
+    /// medium an ACK drop is counted for the cell of the event that observes
+    /// it first; totals are exact.
+    fn new_drops(&mut self, cell: usize) -> u64 {
+        let medium = if self.media.shared.is_some() { 0 } else { cell };
+        let total = self.media.cells[cell].air.interference_drops();
+        total - std::mem::replace(&mut self.drops_seen[medium], total)
     }
 
     /// Count the samples the router decoded by `e.now`, once per sample.

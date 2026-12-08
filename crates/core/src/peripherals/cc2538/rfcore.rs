@@ -57,7 +57,10 @@
 //!   or this radio's own frame is past its SFD; `RSSI`/`CCA` see another
 //!   radio's frame on the channel as a -40 dBm signal (channel busy);
 //! - AUTOACK: the air sends the ACK on this radio's behalf from its published
-//!   filter settings (see [`crate::peripherals::ieee802154_air`]).
+//!   filter settings (see [`crate::peripherals::ieee802154_air`]), stamped
+//!   with this radio's time; the radio counts as listening only from the end
+//!   of RX calibration, and not from a TX strobe until 192 µs after its
+//!   frame, so the ACK follows the frame's actual reception interval.
 //!
 //! NOT modelled: the CSP (`RFST` program instructions other than the
 //! immediate strobes above), the MAC timer count (`MTM*`/`MTMOVF*` are
@@ -325,9 +328,20 @@ impl Cc2538RfCore {
         }
     }
 
+    /// Publish the receive settings at this radio's time: listening only
+    /// once a first bit can be detected (RX calibration done and not
+    /// transmitting), so AUTOACK follows the actual reception interval.
     fn publish_filter(&self) {
         if let Some((air, node)) = &self.air {
-            air.set_filter(*node, &self.rx_filter());
+            let now = self.now();
+            let mut f = self.rx_filter();
+            let ready = self.rx_ready_cycle();
+            f.listening = ready.is_some_and(|r| r <= now);
+            air.set_filter_at(*node, &f, self.ns(now));
+            if let Some(ready) = ready.filter(|&r| r > now) {
+                f.listening = true;
+                air.set_filter_at(*node, &f, self.ns(ready));
+            }
         }
     }
 
@@ -1165,6 +1179,56 @@ mod tests {
         tick(&mut b);
         assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 2 * (1 + 25 + 2));
         assert_eq!(air.link_drops(), 0);
+    }
+
+    /// a sends at 1,000 µs (first bit 1,192 µs). b, whose clock is
+    /// `b_lag_us` behind a's, toggles RX with `strobe` at `b_at_us` on its
+    /// own clock, after a's frame was published. Returns (b's RX FIFO
+    /// bytes, a's RX FIFO bytes = the ACK, ACKs on the air).
+    fn rx_switch_before_first_bit(b_on: bool, b_lag_us: u64, b_at_us: u64) -> (u32, u32, usize) {
+        let air = Ieee802154AirBus::new();
+        let (clock_a, clock_b) = (CycleClock::default(), CycleClock::default());
+        let mut a = on_air(&air, &clock_a, 1);
+        let mut b = on_air(&air, &clock_b, 2);
+        if b_on {
+            b.write_u32(RFST, u32::from(ISRFOFF)).unwrap();
+        }
+        clock_a.publish(1_000 * US);
+        clock_b.publish((1_000 - b_lag_us) * US);
+        send(&mut a, 2, 1, 0x33, b"hi");
+        clock_b.publish(b_at_us * US);
+        let strobe = if b_on { ISRXON } else { ISRFOFF };
+        b.write_u32(RFST, u32::from(strobe)).unwrap();
+        let end = 1_000 + TURNAROUND_US + (SHR_BYTES + 1 + 25) * BYTE_US;
+        let ack_end = end + TURNAROUND_US + (6 + 5) * BYTE_US;
+        clock_b.publish(end * US);
+        tick(&mut b);
+        clock_a.publish(ack_end * US);
+        tick(&mut a);
+        let acks = air
+            .trace_snapshot()
+            .iter()
+            .filter(|f| f.mpdu.len() == 5)
+            .count();
+        (
+            b.read_u32(RXFIFOCNT).unwrap(),
+            a.read_u32(RXFIFOCNT).unwrap(),
+            acks,
+        )
+    }
+
+    #[test]
+    fn autoack_follows_rx_switching_between_tx_strobe_and_first_bit() {
+        let frame = 1 + 23 + 2;
+        let ack = 1 + 3 + 2;
+        // b turns RX off 100 µs after a's strobe: no frame, no false ACK.
+        assert_eq!(rx_switch_before_first_bit(false, 0, 1_100), (0, 0, 0));
+        // b's clock is 100 µs behind; it turns RX on at 950 µs, calibrated
+        // at 1,142 µs before the first bit: it receives and ACKs.
+        assert_eq!(rx_switch_before_first_bit(true, 100, 950), (frame, ack, 1));
+        // Negative control: RX on at 1,050 µs is calibrated after the first
+        // bit: neither the frame nor an ACK.
+        assert_eq!(rx_switch_before_first_bit(true, 100, 1_050), (0, 0, 0));
     }
 
     #[test]

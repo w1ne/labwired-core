@@ -24,12 +24,17 @@
 //!   (per-receiver delivery mask), as on a real shared channel.
 //! * **Hardware acknowledgments.** The CC2538 AUTOACK hardware decides from
 //!   its own frame-filter settings alone (SWRU319C §23.9.8.3), so the air
-//!   makes that decision for every registered receiver when the frame is
-//!   pushed, from the receiver's [`RxFilter`], and queues the 5-byte ACK
-//!   from that receiver 12 symbols (192 µs) after the frame ends
-//!   (IEEE 802.15.4-2006 §7.5.6.4.2 aTurnaroundTime). Deciding at push time
-//!   keeps the ACK on time no matter how far apart the nodes' simulated
-//!   clocks are within their lockstep window.
+//!   makes that decision for every registered receiver and queues the
+//!   5-byte ACK from that receiver 12 symbols (192 µs) after the frame ends
+//!   (IEEE 802.15.4-2006 §7.5.6.4.2 aTurnaroundTime). Receivers publish
+//!   time-stamped [`RxFilter`] settings ([`Ieee802154AirBus::set_filter_at`]);
+//!   a receiver ACKs only if it listened on the channel with AUTOACK
+//!   accepting the frame from the first bit to the last bit, and decoded it.
+//!   The air decides when it is first queried at or after the ACK start, in
+//!   ACK start order, so an ACK's energy counts in later decisions and an
+//!   ACK that is never sent masks nothing. Under conservative stepping (a
+//!   round shorter than 192 µs) every radio has passed the frame's last bit
+//!   by then, so the decision does not depend on the query order.
 //! * **Frame filtering** ([`filter`]): SWRU319C §23.9.5.1, length, reserved
 //!   FCF bits, frame version, address modes, destination PAN/short/extended
 //!   address and the per-frame-type rules.
@@ -49,9 +54,11 @@
 //!   Outside those windows, two overlapping transmissions are both delivered. Every node hears
 //!   every other node (the Renode `cc2538_rpl-udp` topology puts the two
 //!   clients out of each other's range; here they hear each other too).
-//! * The ACK decision uses the receiver's filter settings at push time, not
-//!   at the frame's end, and the acknowledging radio's own FSM does not show
-//!   the ACK transmission.
+//! * Untimed [`Ieee802154AirBus::set_filter`] settings apply to every ACK
+//!   not decided yet. A frame pushed after ACKs that it overlaps were
+//!   decided (not conservative stepping) makes the air decide those ACKs
+//!   again in order; an ACK already consumed cannot be withdrawn. The
+//!   acknowledging radio's own FSM does not show the ACK transmission.
 //! * `MODIFY_FT_FILTER`, source matching and AUTOPEND are not modelled; the
 //!   ACK frame-pending bit is `FRMCTRL1.PENDING_OR` only.
 
@@ -407,15 +414,46 @@ impl PendingFrame {
     }
 }
 
+/// A data frame that requested an acknowledgment. Its ACKs are decided in
+/// ACK start order, once the air is queried at or after the ACK start.
+#[derive(Debug)]
+struct AckRequest {
+    frame: AirFrame,
+    /// Snapshot mode: the channel's listeners when the data frame was pushed.
+    /// Those still listening when an ACK is pushed are its audience.
+    listeners: Option<Vec<usize>>,
+}
+
+/// `(ACK start, data seq)`: the order in which ACK decisions are made.
+type AckKey = (u64, u64);
+
+/// Receive settings older than this can still decide an ACK: a data frame's
+/// first bit is at most this far before its ACK start.
+const ACK_LOOKBACK_NS: u64 = TURNAROUND_NS + MAX_PPDU_NS;
+
 #[derive(Debug, Default)]
 struct Air {
+    /// Latest published receive settings of each radio, in effect from
+    /// `rx_since`. `rx_history` keeps the earlier settings, oldest first,
+    /// that a pending ACK decision can still need.
     nodes: Vec<RxFilter>,
+    rx_since: Vec<u64>,
+    rx_history: Vec<Vec<(u64, RxFilter)>>,
     snapshot_listeners: bool,
     listeners: BTreeMap<u32, BTreeSet<usize>>,
     frames: VecDeque<PendingFrame>,
     // Sorted endpoint IDs preserve the old ACK insertion order. Radios that
-    // cannot ACK do not participate in this per-channel candidate scan.
+    // cannot ACK at any retained time do not participate in this per-channel
+    // candidate scan.
     ack_candidates: BTreeMap<u32, BTreeSet<usize>>,
+    /// ACK decisions not made yet, and the latest ones made (kept so that a
+    /// late out-of-order transmission can revise them).
+    unresolved: BTreeMap<AckKey, AckRequest>,
+    resolved: BTreeMap<AckKey, AckRequest>,
+    /// Every ACK starting at or before this time is decided.
+    resolved_ns: u64,
+    /// Latest data-frame end among decided ACK requests.
+    resolved_max_end: u64,
     pending_evictions: u64,
     interference_windows: BTreeMap<u32, Vec<(u64, u64)>>,
     interference_window_count: usize,
@@ -435,6 +473,7 @@ impl Air {
         mpdu: Vec<u8>,
         start_ns: u64,
         ack_parent: Option<u64>,
+        listeners: Option<&[usize]>,
     ) -> AirFrame {
         let end_ns = start_ns.saturating_add(airtime_ns(mpdu.len()));
         // The schedule is immutable after the first transmission. Interference
@@ -459,14 +498,8 @@ impl Air {
             dropped_by_interference,
         };
         self.next_seq += 1;
-        let audience = self.snapshot_listeners.then(|| {
-            self.listeners
-                .get(&channel)
-                .into_iter()
-                .flat_map(|ids| ids.iter().copied())
-                .filter(|&id| id != source)
-                .collect()
-        });
+        let audience =
+            listeners.map(|ids| ids.iter().copied().filter(|&id| id != source).collect());
         let mut pending = PendingFrame::new(frame.clone(), self.nodes.len(), audience);
         pending.ack_parent = ack_parent;
         self.frames.push_back(pending);
@@ -482,8 +515,92 @@ impl Air {
         while self.history.len() > TX_HISTORY_CAP {
             self.history.pop_front();
         }
-        self.cancel_invalid_acks(&frame);
         frame
+    }
+
+    /// See [`Ieee802154AirBus::set_filter`] (`at_ns` = `None`) and
+    /// [`Ieee802154AirBus::set_filter_at`].
+    fn set_filter(&mut self, node: usize, f: &RxFilter, at_ns: Option<u64>) {
+        let Some(old) = self.nodes.get(node).cloned() else {
+            return;
+        };
+        let timed = at_ns.is_some() || !self.rx_history[node].is_empty();
+        if !timed && old == *f {
+            return;
+        }
+        let old_channels = timed.then(|| self.ack_channels(node));
+        match at_ns {
+            None => {
+                self.rx_history[node].clear();
+                self.rx_since[node] = 0;
+                self.nodes[node] = f.clone();
+            }
+            Some(at) => {
+                let history = &mut self.rx_history[node];
+                if self.rx_since[node] >= at {
+                    // Replace the settings published for `at` and later.
+                    while history.last().is_some_and(|&(t, _)| t >= at) {
+                        history.pop();
+                    }
+                    match history.pop() {
+                        Some((since, before)) => {
+                            self.rx_since[node] = since;
+                            self.nodes[node] = before;
+                        }
+                        None => {
+                            self.rx_since[node] = at;
+                            self.nodes[node] = f.clone();
+                        }
+                    }
+                }
+                if self.nodes[node] != *f {
+                    let since = std::mem::replace(&mut self.rx_since[node], at);
+                    let before = std::mem::replace(&mut self.nodes[node], f.clone());
+                    self.rx_history[node].push((since, before));
+                }
+                let stale = self.stale_history(node, self.history_horizon_ns());
+                self.rx_history[node].drain(..stale);
+            }
+        }
+        let new = self.nodes[node].clone();
+        if self.snapshot_listeners {
+            let (was, is) = (old.listening, new.listening);
+            if was && (!is || old.channel != new.channel) {
+                if let Some(listeners) = self.listeners.get_mut(&old.channel) {
+                    listeners.remove(&node);
+                    if listeners.is_empty() {
+                        self.listeners.remove(&old.channel);
+                    }
+                }
+            }
+            if is && (!was || old.channel != new.channel) {
+                self.listeners.entry(new.channel).or_default().insert(node);
+            }
+        }
+        let channel =
+            |f: &RxFilter| (f.listening && f.frame_filter && f.autoack).then_some(f.channel);
+        match old_channels {
+            // Untimed: only the latest settings can ACK.
+            None => {
+                let (old, new) = (channel(&old), channel(&new));
+                self.update_ack_candidates(node, old.as_slice(), new.as_slice());
+            }
+            Some(old) => {
+                let new = self.ack_channels(node);
+                self.update_ack_candidates(node, &old, &new);
+            }
+        }
+    }
+
+    /// Snapshot mode: the listening endpoints on `channel` now.
+    fn listener_snapshot(&self, channel: u32) -> Option<Vec<usize>> {
+        self.snapshot_listeners.then(|| {
+            self.listeners
+                .get(&channel)
+                .into_iter()
+                .flat_map(|ids| ids.iter().copied())
+                .collect()
+        })
     }
 
     /// Frames ending after this stay on the air as energy once consumed.
@@ -494,11 +611,24 @@ impl Air {
             return u64::MAX;
         }
         let nodes = self.nodes.len();
+        // A pending ACK decision needs every frame that overlaps its data.
+        let undecided = self
+            .unresolved
+            .keys()
+            .next()
+            .map_or(u64::MAX, |&(ack_start, _)| {
+                ack_start.saturating_sub(ACK_LOOKBACK_NS)
+            });
         self.frames
             .iter()
             .filter(|pending| !pending.fully_seen(nodes))
             .map(|pending| pending.frame.start_ns)
-            .fold(self.newest_start_ns.saturating_sub(MAX_PPDU_NS), u64::min)
+            .fold(
+                self.newest_start_ns
+                    .saturating_sub(MAX_PPDU_NS)
+                    .min(undecided),
+                u64::min,
+            )
     }
 
     /// Drop frames every endpoint has observed, except energy that a
@@ -644,50 +774,230 @@ impl Air {
         self.decodes(&p.frame, rx, p.cancelled)
     }
 
-    /// Withdraw generated ACKs whose data frame `newcomer` made undecodable
-    /// at the acknowledging radio. Only correct under conservative stepping:
-    /// an ACK that a radio already consumed cannot be withdrawn.
-    fn cancel_invalid_acks(&mut self, newcomer: &AirFrame) {
-        if self.phy.is_none() {
-            return;
-        }
-        // Only data frames that overlap the newcomer can lose their ACK.
-        let parents: Vec<(u64, usize)> = (0..self.frames.len())
-            .filter(|&j| {
-                let data = &self.frames[j].frame;
-                data.seq != newcomer.seq
-                    && data.channel == newcomer.channel
-                    && data.start_ns < newcomer.end_ns
-                    && newcomer.start_ns < data.end_ns
-            })
-            .map(|j| (self.frames[j].frame.seq, j))
+    /// The receive settings of `node` in effect at some time in
+    /// `[from_ns, to_ns)`, oldest first. Settings before the oldest retained
+    /// entry are that entry's.
+    fn rx_states(&self, node: usize, from_ns: u64, to_ns: u64) -> Vec<&RxFilter> {
+        let current = (self.rx_since[node], &self.nodes[node]);
+        let entries: Vec<(u64, &RxFilter)> = self.rx_history[node]
+            .iter()
+            .map(|(t, f)| (*t, f))
+            .chain(std::iter::once(current))
             .collect();
-        if parents.is_empty() {
-            return;
-        }
-        let cancel: Vec<u64> = (0..self.frames.len())
-            .filter(|&i| {
-                let ack = &self.frames[i];
-                let Some(parent) = ack.ack_parent.filter(|_| !ack.cancelled) else {
-                    return false;
-                };
-                parents
-                    .iter()
-                    .find(|&&(seq, _)| seq == parent)
-                    .is_some_and(|&(_, j)| !self.decodes_pending(j, ack.frame.source))
-            })
-            .map(|i| self.frames[i].frame.seq)
+        let first = entries
+            .iter()
+            .rposition(|&(t, _)| t <= from_ns)
+            .unwrap_or(0);
+        entries[first..]
+            .iter()
+            .enumerate()
+            .filter(|&(k, &(t, _))| k == 0 || t < to_ns)
+            .map(|(_, &(_, f))| f)
+            .collect()
+    }
+
+    /// The hardware ACK decision of radio `rx` for data frame `f`, from what
+    /// actually happened at `rx` while `f` was on the air: `rx` listened on
+    /// the channel with AUTOACK accepting `f` from the first bit to the last
+    /// bit, and decoded it. Returns the ACK's frame-pending bit.
+    fn ack_from(&self, f: &AirFrame, rx: usize) -> Option<bool> {
+        let acks = |s: &RxFilter| s.listening && s.channel == f.channel && filter(s, &f.mpdu).ack;
+        let pending = if self.rx_history[rx].is_empty() {
+            // One setting for all time: the common case.
+            let s = &self.nodes[rx];
+            acks(s).then_some(s.ack_pending)?
+        } else {
+            let states = self.rx_states(rx, f.start_ns, f.end_ns);
+            states
+                .iter()
+                .all(|s| acks(s))
+                .then(|| states.last().is_some_and(|s| s.ack_pending))?
+        };
+        self.decodes(f, rx, false).then_some(pending)
+    }
+
+    /// Receive settings older than this decide no future ACK.
+    fn history_horizon_ns(&self) -> u64 {
+        let first = |m: &BTreeMap<AckKey, AckRequest>| m.keys().next().map(|k| k.0);
+        [first(&self.unresolved), first(&self.resolved)]
+            .into_iter()
+            .flatten()
+            .fold(self.resolved_ns, u64::min)
+            .saturating_sub(ACK_LOOKBACK_NS)
+    }
+
+    /// Channels on which `node` can ACK at some retained time.
+    fn ack_channels(&self, node: usize) -> Vec<u32> {
+        let mut channels: Vec<u32> = self.rx_history[node]
+            .iter()
+            .map(|(_, f)| f)
+            .chain(std::iter::once(&self.nodes[node]))
+            .filter(|f| f.listening && f.frame_filter && f.autoack)
+            .map(|f| f.channel)
             .collect();
-        if cancel.is_empty() {
-            return;
-        }
-        for p in self.frames.iter_mut() {
-            if cancel.contains(&p.frame.seq) {
-                p.cancelled = true;
+        channels.sort_unstable();
+        channels.dedup();
+        channels
+    }
+
+    fn update_ack_candidates(&mut self, node: usize, old: &[u32], new: &[u32]) {
+        for channel in old.iter().filter(|c| !new.contains(c)) {
+            if let Some(candidates) = self.ack_candidates.get_mut(channel) {
+                candidates.remove(&node);
+                if candidates.is_empty() {
+                    self.ack_candidates.remove(channel);
+                }
             }
         }
-        // The trace never reports an ACK that the receiver did not send.
-        self.history.retain(|f| !cancel.contains(&f.seq));
+        for &channel in new.iter().filter(|c| !old.contains(c)) {
+            self.ack_candidates.entry(channel).or_default().insert(node);
+        }
+    }
+
+    /// Number of oldest settings of `node` superseded by `horizon_ns`.
+    fn stale_history(&self, node: usize, horizon_ns: u64) -> usize {
+        let history = &self.rx_history[node];
+        let next_since = |k: usize| history.get(k + 1).map_or(self.rx_since[node], |e| e.0);
+        (0..history.len())
+            .take_while(|&k| next_since(k) <= horizon_ns)
+            .count()
+    }
+
+    /// Forget receive settings of `node` superseded before `horizon_ns`.
+    fn prune_history(&mut self, node: usize, horizon_ns: u64) {
+        let stale = self.stale_history(node, horizon_ns);
+        if stale == 0 {
+            return;
+        }
+        let old = self.ack_channels(node);
+        self.rx_history[node].drain(..stale);
+        let new = self.ack_channels(node);
+        self.update_ack_candidates(node, &old, &new);
+    }
+
+    /// Decide every ACK that starts at or before `now_ns`, in ACK start
+    /// order. Under conservative stepping every radio's clock has passed a
+    /// data frame's last bit before any radio reaches its ACK start, so the
+    /// receivers' settings over the frame and every overlapping frame are
+    /// known. An ACK decided earlier carries its energy into later decisions.
+    fn resolve_due(&mut self, now_ns: u64) {
+        self.resolved_ns = self.resolved_ns.max(now_ns);
+        while let Some(entry) = self.unresolved.first_entry() {
+            if entry.key().0 > now_ns {
+                break;
+            }
+            let (key, request) = entry.remove_entry();
+            self.decide_acks(&request, false);
+            self.keep_resolved(key, request);
+        }
+    }
+
+    fn keep_resolved(&mut self, key: AckKey, request: AckRequest) {
+        self.resolved_max_end = self.resolved_max_end.max(request.frame.end_ns);
+        self.resolved.insert(key, request);
+        while self.resolved.len() > AIR_DEPTH {
+            self.resolved.pop_first();
+        }
+    }
+
+    /// Push the ACKs of `request`'s data frame. With `revise`, also withdraw
+    /// or restore ACKs decided before, so the result equals a decision made
+    /// in order. An ACK that a radio already consumed cannot be withdrawn.
+    fn decide_acks(&mut self, request: &AckRequest, revise: bool) {
+        let f = &request.frame;
+        let horizon = self.history_horizon_ns();
+        let candidates: Vec<usize> = self
+            .ack_candidates
+            .get(&f.channel)
+            .into_iter()
+            .flat_map(|ids| ids.iter().copied())
+            .filter(|&i| i != f.source)
+            .collect();
+        for rx in candidates {
+            self.prune_history(rx, horizon);
+            let ack = self.ack_from(f, rx);
+            let existing = revise
+                .then(|| {
+                    self.frames
+                        .iter()
+                        .position(|p| p.ack_parent == Some(f.seq) && p.frame.source == rx)
+                })
+                .flatten();
+            match (ack, existing) {
+                (Some(pending), None) => {
+                    // Snapshot mode: the data frame's audience that still
+                    // listens; a radio that slept since abandoned the ACK.
+                    let audience: Option<Vec<usize>> = request.listeners.as_ref().map(|ids| {
+                        let now = self.listeners.get(&f.channel);
+                        ids.iter()
+                            .copied()
+                            .filter(|id| now.is_some_and(|l| l.contains(id)))
+                            .collect()
+                    });
+                    let mut mpdu = vec![0x02, 0x00, f.mpdu.get(2).copied().unwrap_or(0)];
+                    if pending {
+                        mpdu[0] |= 1 << 4;
+                    }
+                    let c = fcs(&mpdu);
+                    mpdu.extend_from_slice(&c.to_le_bytes());
+                    self.push(
+                        rx,
+                        f.channel,
+                        mpdu,
+                        f.end_ns + TURNAROUND_NS,
+                        Some(f.seq),
+                        audience.as_deref(),
+                    );
+                }
+                (Some(_), Some(i)) if self.frames[i].cancelled => {
+                    self.frames[i].cancelled = false;
+                    let frame = self.frames[i].frame.clone();
+                    self.history.push_back(frame);
+                    while self.history.len() > TX_HISTORY_CAP {
+                        self.history.pop_front();
+                    }
+                }
+                (None, Some(i)) if !self.frames[i].cancelled => {
+                    self.frames[i].cancelled = true;
+                    // The trace never reports an ACK that the radio did not send.
+                    let seq = self.frames[i].frame.seq;
+                    self.history.retain(|h| h.seq != seq);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A transmission pushed after ACKs that it can change were decided (not
+    /// conservative stepping): decide again, in order, every retained request
+    /// whose data ends after `start_ns`, and every late undecided one.
+    fn revise_acks_after(&mut self, start_ns: u64) {
+        let resolved_ns = self.resolved_ns;
+        let mut redo: Vec<(AckKey, AckRequest)> = Vec::new();
+        let keys: Vec<AckKey> = self
+            .resolved
+            .iter()
+            .filter(|(_, r)| r.frame.end_ns > start_ns)
+            .map(|(&k, _)| k)
+            .chain(
+                self.unresolved
+                    .range(..=(resolved_ns, u64::MAX))
+                    .map(|(&k, _)| k),
+            )
+            .collect();
+        for key in keys {
+            let request = self
+                .resolved
+                .remove(&key)
+                .or_else(|| self.unresolved.remove(&key))
+                .expect("collected");
+            redo.push((key, request));
+        }
+        redo.sort_by_key(|&(key, _)| key);
+        for (key, request) in redo {
+            self.decide_acks(&request, true);
+            self.keep_resolved(key, request);
+        }
     }
 }
 
@@ -709,8 +1019,9 @@ impl Ieee802154AirBus {
     /// and advance transmission/receive observations monotonically per bus.
     /// Sleeping or later-registered endpoints cannot consume earlier frames.
     ///
-    /// Receiver changes after a push do not revise that frame's audience; in
-    /// particular, generated ACK audiences are captured at data push time.
+    /// Receiver changes after a push do not revise that frame's audience. A
+    /// generated ACK's audience is the data frame's audience (captured at
+    /// data push time) that still listens when the ACK is decided.
     /// This mode must not be used to claim native asynchronous RX fidelity.
     /// The default constructor retains the native integration's legacy mode.
     pub fn with_listening_snapshot() -> Self {
@@ -873,6 +1184,8 @@ impl Ieee802154AirBus {
             return None;
         }
         air.nodes.push(RxFilter::default());
+        air.rx_since.push(0);
+        air.rx_history.push(Vec::new());
         if let Some(phy) = &mut air.phy {
             phy.radios.push(None);
             phy.groups.push(None);
@@ -888,55 +1201,33 @@ impl Ieee802154AirBus {
             .unwrap_or_default()
     }
 
-    /// Publish a radio's current receive settings (used for the AUTOACK
-    /// decision on frames pushed later).
+    /// Publish a radio's receive settings for every ACK decision not made
+    /// yet, whatever the frame's time. Use [`Self::set_filter_at`] when the
+    /// change happens at a known time.
     pub fn set_filter(&self, node: usize, f: &RxFilter) {
         if let Ok(mut air) = self.inner.lock() {
-            let Some(old) = air.nodes.get(node) else {
-                return;
-            };
-            if old == f {
-                return;
-            }
-            let old_channel = old.channel;
-            let old_listening = old.listening;
-            let old_eligible = old.listening && old.frame_filter && old.autoack;
-            let new_eligible = f.listening && f.frame_filter && f.autoack;
-            if air.snapshot_listeners {
-                if old_listening && (!f.listening || old_channel != f.channel) {
-                    if let Some(listeners) = air.listeners.get_mut(&old_channel) {
-                        listeners.remove(&node);
-                        if listeners.is_empty() {
-                            air.listeners.remove(&old_channel);
-                        }
-                    }
-                }
-                if f.listening && (!old_listening || old_channel != f.channel) {
-                    air.listeners.entry(f.channel).or_default().insert(node);
-                }
-            }
-            if old_eligible && (!new_eligible || old_channel != f.channel) {
-                if let Some(candidates) = air.ack_candidates.get_mut(&old_channel) {
-                    candidates.remove(&node);
-                    if candidates.is_empty() {
-                        air.ack_candidates.remove(&old_channel);
-                    }
-                }
-            }
-            if new_eligible && (!old_eligible || old_channel != f.channel) {
-                air.ack_candidates
-                    .entry(f.channel)
-                    .or_default()
-                    .insert(node);
-            }
-            air.nodes[node] = f.clone();
+            air.set_filter(node, f, None);
+        }
+    }
+
+    /// Publish a radio's receive settings in effect from `at_ns` (world
+    /// time). Settings published earlier for `at_ns` or later are replaced:
+    /// publish a complete schedule, the current settings first, then any
+    /// settings that a known future instant changes (for example the end of
+    /// an RX calibration). AUTOACK decides from the settings in effect while
+    /// each frame is on the air (see [`Self::transmit`]).
+    pub fn set_filter_at(&self, node: usize, f: &RxFilter, at_ns: u64) {
+        if let Ok(mut air) = self.inner.lock() {
+            air.set_filter(node, f, Some(at_ns));
         }
     }
 
     /// Put `mpdu` (FCS included) on `channel` from `node`, its first bit at
-    /// `start_ns`. Every other listening radio on the channel whose filter
-    /// accepts it with AUTOACK answers with an ACK 192 µs after it ends.
-    /// Returns the frame's end time.
+    /// `start_ns`. Every other radio on the channel that listened from the
+    /// first bit to the last bit with a filter that accepts it with AUTOACK,
+    /// and decoded it, answers with an ACK 192 µs after it ends. The air
+    /// makes that decision when it is first queried at or after the ACK
+    /// start. Returns the frame's end time.
     pub fn transmit(&self, node: usize, channel: u32, mpdu: Vec<u8>, start_ns: u64) -> u64 {
         let Ok(mut air) = self.inner.lock() else {
             return start_ns + airtime_ns(mpdu.len());
@@ -948,45 +1239,35 @@ impl Ieee802154AirBus {
             let nodes = air.nodes.len();
             let floor = air.energy_floor_ns().min(start_ns);
             // Reclaim at the caller's data-transmission time, never at the
-            // speculative future start of an automatically generated ACK.
+            // future start of an automatically generated ACK.
             air.frames
                 .retain(|pending| !pending.fully_seen(nodes) || pending.frame.end_ns > floor);
         }
         let ack_requested = mpdu.first().is_some_and(|byte| byte & 0x20 != 0);
-        let seqno = mpdu.get(2).copied().unwrap_or(0);
-        let frame = air.push(node, channel, mpdu, start_ns, None);
-        let acks: Vec<(usize, bool)> = if ack_requested {
-            air.ack_candidates
-                .get(&channel)
-                .into_iter()
-                .flat_map(|ids| ids.iter().copied())
-                .filter(|&i| i != node && filter(&air.nodes[i], &frame.mpdu).ack)
-                .filter(|&i| air.decodes(&frame, i, false))
-                .map(|i| (i, air.nodes[i].ack_pending))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let listeners = air.listener_snapshot(channel);
+        let frame = air.push(node, channel, mpdu, start_ns, None, listeners.as_deref());
+        let end_ns = frame.end_ns;
         // A frame blocked by a declared fault cannot produce a hardware ACK.
-        if frame.dropped_by_interference {
-            return frame.end_ns;
+        if ack_requested && !frame.dropped_by_interference {
+            let key = (end_ns + TURNAROUND_NS, frame.seq);
+            air.unresolved.insert(key, AckRequest { frame, listeners });
         }
-        for (acker, pending) in acks {
-            let mut ack = vec![0x02, 0x00, seqno];
-            if pending {
-                ack[0] |= 1 << 4;
-            }
-            let c = fcs(&ack);
-            ack.extend_from_slice(&c.to_le_bytes());
-            air.push(
-                acker,
-                channel,
-                ack,
-                frame.end_ns + TURNAROUND_NS,
-                Some(frame.seq),
-            );
+        // Energy decides ACKs only with a link budget. Under conservative
+        // stepping no frame starts before a data frame whose ACK is decided;
+        // any frame that does (ACK request or not) revises those decisions.
+        if air.phy.is_some() && start_ns < air.resolved_max_end {
+            air.revise_acks_after(start_ns);
         }
-        frame.end_ns
+        end_ns
+    }
+
+    /// Decide every hardware ACK that starts at or before `now_ns`. Queries
+    /// at a time do this themselves; call it before [`Self::trace_snapshot`]
+    /// to see the ACKs up to `now_ns`.
+    pub fn resolve_acks(&self, now_ns: u64) {
+        if let Ok(mut air) = self.inner.lock() {
+            air.resolve_due(now_ns);
+        }
     }
 
     /// Frames for `node` that ended by `now_ns`, oldest end first, each
@@ -1000,6 +1281,7 @@ impl Ieee802154AirBus {
         if node >= nodes {
             return Vec::new();
         }
+        air.resolve_due(now_ns);
         // Decide before marking: capture needs every overlapping frame.
         let due: Vec<(usize, bool)> = (0..air.frames.len())
             .filter(|&i| {
@@ -1069,7 +1351,8 @@ impl Ieee802154AirBus {
     /// (see [`Self::cca_busy`]), the earliest-starting audible frame from
     /// another radio, as `(start_ns, end_ns)`.
     pub fn on_air(&self, node: usize, channel: u32, now_ns: u64) -> Option<(u64, u64)> {
-        let air = self.inner.lock().ok()?;
+        let mut air = self.inner.lock().ok()?;
+        air.resolve_due(now_ns);
         if !air.energy_busy(node, channel, now_ns, now_ns.saturating_add(1)) {
             return None;
         }
@@ -1092,6 +1375,7 @@ impl Ieee802154AirBus {
         let Ok(mut air) = self.inner.lock() else {
             return 0;
         };
+        air.resolve_due(now_ns);
         air.frames
             .iter_mut()
             .filter(|pending| pending.frame.end_ns > now_ns && pending.unseen_by(node))
@@ -1108,9 +1392,10 @@ impl Ieee802154AirBus {
     /// nothing. Call it once the window has ended, so every frame that
     /// starts inside the window is already on the air.
     pub fn cca_busy(&self, node: usize, channel: u32, from_ns: u64, to_ns: u64) -> bool {
-        self.inner
-            .lock()
-            .is_ok_and(|air| air.energy_busy(node, channel, from_ns, to_ns))
+        self.inner.lock().is_ok_and(|mut air| {
+            air.resolve_due(to_ns);
+            air.energy_busy(node, channel, from_ns, to_ns)
+        })
     }
 
     /// Calibrated level of one directed link in dBm; `None` in ideal air
@@ -1123,8 +1408,9 @@ impl Ieee802154AirBus {
     /// other transmitter on `channel`. Link-budget mode only; `None` means
     /// no modelled energy (the radio reports its own noise floor).
     pub fn on_air_rssi_dbm(&self, receiver: usize, channel: u32, now_ns: u64) -> Option<i16> {
-        let air = self.inner.lock().ok()?;
+        let mut air = self.inner.lock().ok()?;
         air.phy.as_ref()?;
+        air.resolve_due(now_ns);
         let total_mw: f64 = air
             .frames
             .iter()
@@ -2097,5 +2383,94 @@ mod tests {
         assert_eq!(air.release_unheard(&[(s, e2, 20_000_001)]), 1);
         assert!(air.take_received(s, 0, u64::MAX).is_empty());
         assert!(air.inner.lock().unwrap().frames.is_empty());
+    }
+
+    /// A (1) -> B (2) data D1, C (3) -> D (4) data D2 during B's ACK slot,
+    /// and optionally E's (5) non-AR frame D3 colliding with D1 at B. B's
+    /// ACK reaches D 10 dB above D2. Returns (ACKs at A, ACKs at C).
+    fn ack_chain(with_d3: bool, query_before_d3: bool) -> (usize, usize) {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let ids: Vec<usize> = (0..5).map(|_| air.register().unwrap()).collect();
+        let [a, b, c, d, e] = ids[..] else {
+            unreachable!()
+        };
+        for (id, addr) in ids.iter().zip(1..) {
+            air.set_filter(*id, &node(ext(addr)));
+        }
+        set_test_radio_phy(&air, &ids);
+        for (from, to, loss) in [(a, b, 70), (b, a, 70), (e, b, 70), (c, d, 80), (b, d, 70)] {
+            air.set_path_loss(from, to, loss).unwrap();
+        }
+        air.set_path_loss(d, c, 70).unwrap();
+        let e1 = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, true), 0);
+        let d2_start = e1 + TURNAROUND_NS + 50_000;
+        let e2 = air.transmit(c, 0x0B, unicast(ext(4), ext(3), 2, true), d2_start);
+        let ack2_end = e2 + TURNAROUND_NS + airtime_ns(5);
+        if query_before_d3 {
+            // ACKs up to D2's ACK start are decided before D3 is pushed.
+            assert!(air.on_air(c, 0x0B, e2 + TURNAROUND_NS).is_none());
+        }
+        if with_d3 {
+            air.transmit(e, 0x0B, unicast(ext(9), ext(5), 3, false), e1 - 100_000);
+        }
+        let acks = |rx: usize, seq: u8| {
+            air.take_received(rx, 0, ack2_end)
+                .iter()
+                .filter(|f| f.mpdu.len() == 5 && f.mpdu[2] == seq)
+                .count()
+        };
+        let counts = (acks(a, 1), acks(c, 2));
+        let traced = air
+            .trace_snapshot()
+            .iter()
+            .filter(|f| f.mpdu.len() == 5)
+            .count();
+        assert_eq!(traced, counts.0 + counts.1, "trace matches the sent ACKs");
+        counts
+    }
+
+    #[test]
+    fn withdrawn_ack_energy_lets_a_later_frame_be_acknowledged() {
+        // Negative control: B's ACK to D1 masks D2 at D, so D cannot ACK.
+        assert_eq!(ack_chain(false, false), (1, 0));
+        // D3 kills D1 at B: B sends no ACK, D decodes D2 and ACKs it,
+        // whether D3 is pushed before the ACKs are decided or after.
+        assert_eq!(ack_chain(true, false), (0, 1));
+        assert_eq!(ack_chain(true, true), (0, 1));
+    }
+
+    #[test]
+    fn ack_follows_the_receiver_settings_while_the_frame_is_on_the_air() {
+        let start = 1_000_000;
+        // (settings change time, listening after it) -> ACK expected.
+        let cases = [
+            (None, true),
+            (Some((start - 100_000, false)), false),
+            (Some((start + 10_000, false)), false),
+            (Some((start - 50_000, true)), true),
+            (Some((start + 10_000, true)), false),
+        ];
+        for (k, &(change, ack)) in cases.iter().enumerate() {
+            let air = Ieee802154AirBus::new();
+            let a = air.register().unwrap();
+            let b = air.register().unwrap();
+            let mut f = node(ext(2));
+            // Before the change, b is in the opposite state.
+            f.listening = change.is_none_or(|(_, on)| !on);
+            air.set_filter_at(b, &f, 0);
+            let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 4, true), start);
+            if let Some((at, on)) = change {
+                // Published after the push, as by a radio whose clock is behind.
+                f.listening = on;
+                air.set_filter_at(b, &f, at);
+            }
+            // Turning off after the last bit does not withdraw the ACK.
+            f.listening = false;
+            air.set_filter_at(b, &f, end);
+            let acked = !air
+                .take_received(a, 0, end + TURNAROUND_NS + airtime_ns(5))
+                .is_empty();
+            assert_eq!(acked, ack, "case {k}");
+        }
     }
 }
