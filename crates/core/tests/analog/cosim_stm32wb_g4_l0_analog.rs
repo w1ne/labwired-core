@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Seventeen more STM32 profiles solve the generic NTC divider and Shockley diode
+//! Eighteen more STM32 profiles solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile            | Chip        | Converter layout | PA0 / PA1    |
@@ -24,6 +24,7 @@
 //! | `stm32wba52`       | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
 //! | `nucleo_wba52cg` (onboarding) | STM32WBA52CG | WBA (`CHSELR`) | IN9 / IN8 |
 //! | `stm32l151`        | STM32L151ZD | L1 (`SQR5`)      | IN0 / IN1    |
+//! | `ramn`             | STM32L562CE | L4 (`SQR1`)      | IN5 / IN6    |
 //!
 //! The L552 has no deck of its own: it reuses the NUCLEO-L476RG deck, because
 //! the circuit and the PA0/PA1 endpoints are identical. Its descriptor is the
@@ -34,7 +35,7 @@
 //!
 //! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071`,
 //! `stm32l072`, `stm32l552`, `stm32wba52`, the second `nucleo_wba52cg` and
-//! `stm32l151` are
+//! `stm32l151` and `ramn` are
 //! imported Renode platforms under `configs/systems/onboarding/`. Each has its
 //! own chip descriptor (the Discovery one includes `stm32f072`), so each pad
 //! map is checked separately.
@@ -167,6 +168,22 @@ const L552_PADS: &[(&str, u8)] = &[
     ("PC1", 2),
     ("PC2", 3),
     ("PC3", 4),
+    ("PA0", 5),
+    ("PA1", 6),
+    ("PA2", 7),
+    ("PA3", 8),
+    ("PA4", 9),
+    ("PA5", 10),
+    ("PA6", 11),
+    ("PA7", 12),
+    ("PB0", 15),
+    ("PB1", 16),
+];
+
+/// LQFP48 ADC1 inputs of the STM32L562CET6 on the RAMN ECU board, Zephyr
+/// hal_stm32 `stm32l562cetx-pinctrl.dtsi`. The package bonds no PC0-PC3, so
+/// IN1-IN4 of the LQFP144 map are absent.
+const RAMN_PADS: &[(&str, u8)] = &[
     ("PA0", 5),
     ("PA1", 6),
     ("PA2", 7),
@@ -547,6 +564,26 @@ const BOARDS: &[Board] = &[
         other_pad: ("PE8", 23),
         // PB2 is ADC_IN0b, a bank B input the map does not publish.
         refused_pad: "PB2",
+    },
+    // RAMN ECU (STM32L562CET6, LQFP48). It reuses the NUCLEO-L476RG deck:
+    // PA0/PA1 are IN5/IN6 here too.
+    Board {
+        profile: "ramn",
+        system: "configs/systems/onboarding/ramn.yaml",
+        deck: "examples/nucleo-l476rg/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
+        adc_base: 0x4202_8000,
+        // CMSIS stm32l562xx.h: RCC at 0x4002_1000, AHB2ENR at 0x4C, ADCEN
+        // bit 13.
+        rcc: Some((0x4002_1000 + 0x4C, 1 << 13)),
+        select: Select::Sqr1,
+        regulator: true,
+        pads: RAMN_PADS,
+        // PA4 is one of the three inputs the RAMN firmware samples
+        // (RAMNV1.ioc ADCx_IN9).
+        other_pad: ("PA4", 9),
+        // PC0 is ADC1_IN1 on the LQFP144 part, not bonded on the LQFP48.
+        refused_pad: "PC0",
     },
 ];
 

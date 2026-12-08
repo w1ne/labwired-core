@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
@@ -34,7 +38,7 @@
     "event_register": false
   },
   "steps_executed": 800000,
-  "cycles": 400082,
+  "cycles": 800000,
   "instructions": 800000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "6e8c2a056c5e34dc21f27b99bee871fa663cfaff8f8c759ba00c61cce339b62f",
+  "firmware_hash": "1496d91067e8644724372e45583f09f0cbdb555953245edc479b99415d9c9357",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-atsamd51-demo",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/atsamd51g19a.yaml",
