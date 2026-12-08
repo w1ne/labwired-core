@@ -94,13 +94,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "2cb31dd612e5f95a703ce295c49204c42ca80f251c3b15d9b12ef720fa940a27",
+  "firmware_hash": "2798c21d6358cf2dc9515e5e50edb83fbc37157c89927e9c62ddab098f6243cc",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-l552ze-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32l552.yaml",
@@ -161,6 +165,13 @@
         "name": "lpuart1",
         "kind": "native",
         "base": 1073774592,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "adc1",
+        "kind": "native",
+        "base": 1107460096,
         "registers": [],
         "artifacts": []
       },

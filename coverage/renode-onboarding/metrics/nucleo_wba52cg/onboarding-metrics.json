@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/nucleo_wba52cg-smoke.yaml",
   "system": "configs/systems/onboarding/nucleo_wba52cg.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "aca46d0d7ed5b5acfbb7925f92dc55e2bc421a45eca95e8e987693bf7a4896f3",
+    "files": [
+      "configs/chips/onboarding/nucleo_wba52cg.yaml",
+      "configs/systems/onboarding/nucleo_wba52cg.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-21T03:17:08Z",
-  "finished_at_utc": "2026-11-21T03:17:13Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4782,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:45:40Z",
+  "finished_at_utc": "2026-12-08T17:45:42Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2536,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 2.723,
-    "build_firmware": 0.512,
-    "run_smoke": 1.485
+    "build_cli": 0.456,
+    "build_firmware": 0.739,
+    "run_smoke": 1.283
   },
   "stages_ms": {
-    "build_cli": 2723,
-    "build_firmware": 512,
-    "run_smoke": 1485
+    "build_cli": 456,
+    "build_firmware": 739,
+    "run_smoke": 1283
   }
 }

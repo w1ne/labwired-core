@@ -4894,16 +4894,17 @@
 <li>pass_depth_unknown: <code>0/231</code></li>
 <li>pass_claimed_peripherals_total: <code>1828</code></li>
 <li>pass_claimed_peripherals_median: <code>5</code></li>
-<li>pass_descriptor_unchanged: <code>121/231</code></li>
-<li>pass_descriptor_changed: <code>110/231</code></li>
-<li>pass_descriptor_drift_unknown: <code>0/231</code></li>
-<li>median_elapsed_ms: <code>1949</code></li>
-<li>median_elapsed_seconds: <code>1.949</code></li>
+<li>pass_descriptor_unchanged: <code>32/231</code></li>
+<li>pass_descriptor_changed: <code>166/231</code></li>
+<li>pass_descriptor_drift_unknown: <code>33/231</code></li>
+<li>pass_descriptor_drift_from_git_history: <code>199/231</code></li>
+<li>median_elapsed_ms: <code>2162</code></li>
+<li>median_elapsed_seconds: <code>2.162</code></li>
 <li>threshold_seconds: <code>3600</code></li>
 <li>threshold_met: <code>231/231</code></li>
 </ul>
 <blockquote>
-<p><code>booted</code> means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. <code>not_run</code> means no firmware run was attempted for that descriptor. <code>Zero Windows</code> lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (<code>crates/core/src/bus/known_stubs.rs</code>) and answer reads with zeros; a pass with zero windows did not exercise those blocks. <code>Smoke Depth</code> is <code>stop_reason_only</code> when the script asserts nothing but <code>expected_stop_reason</code> (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and <code>observable</code> when it also checks a UART, memory, GPIO or fidelity result. <code>Claimed</code> is the number of peripheral windows the loaded chip profile declares and <code>Checks</code> the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large <code>Claimed</code> next to a single <code>uart_contains</code> is a profile claim the smoke does not prove. <code>Descriptor Drift</code> compares the system and chip files the target loads with the revision that ran: <code>changed</code> means the descriptor was edited after the measurement, so <code>Claimed</code> and <code>Zero Windows</code> describe the current YAML, not the measured build; re-run the target with <code>--only</code> before trusting those claims. <code>unchanged</code> uses the run-time sha256 when the metric records one, otherwise the git history of the same file closure; <code>unknown</code> means neither was available.</p>
+<p><code>booted</code> means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. <code>not_run</code> means no firmware run was attempted for that descriptor. <code>Zero Windows</code> lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (<code>crates/core/src/bus/known_stubs.rs</code>) and answer reads with zeros; a pass with zero windows did not exercise those blocks. <code>Smoke Depth</code> is <code>stop_reason_only</code> when the script asserts nothing but <code>expected_stop_reason</code> (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and <code>observable</code> when it also checks a UART, memory, GPIO or fidelity result. <code>Claimed</code> is the number of peripheral windows the loaded chip profile declares and <code>Checks</code> the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large <code>Claimed</code> next to a single <code>uart_contains</code> is a profile claim the smoke does not prove. <code>Descriptor Drift</code> compares the system, chip, include and <code>path:</code> peripheral files the target loads with the revision that ran: <code>changed</code> means the descriptor was edited after the measurement, so <code>Claimed</code> and <code>Zero Windows</code> describe the current YAML, not the measured build; re-run the target with <code>--only</code> before trusting those claims. A plain label uses the run-time sha256 the metric records, an exact answer. A <code>(git)</code> label has no comparable recorded sha256: the file closure at the newest first-parent commit dated before the run start is compared with the working tree, where a difference is <code>changed</code>. An equal tree stays <code>unknown</code>, not <code>unchanged</code>, because git dates a fast-forwarded commit by its author date and cannot prove which tree the run saw; re-run those rows with <code>--only</code> to record a sha256. <code>unknown</code> also covers a metric with no usable start time and a descriptor whose referenced file is missing or outside the repository.</p>
 </blockquote>
 <table>
 <thead>
@@ -4940,7 +4941,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -4958,7 +4959,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -4994,7 +4995,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5012,7 +5013,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5030,7 +5031,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5059,14 +5060,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>7408</code></td>
-<td style="text-align: right;"><code>7.408</code></td>
+<td style="text-align: right;"><code>3012</code></td>
+<td style="text-align: right;"><code>3.012</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>51</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5084,7 +5085,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5102,7 +5103,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5120,7 +5121,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5138,7 +5139,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5149,14 +5150,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>2336</code></td>
-<td style="text-align: right;"><code>2.336</code></td>
+<td style="text-align: right;"><code>4351</code></td>
+<td style="text-align: right;"><code>4.351</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5192,7 +5193,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5210,7 +5211,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5228,7 +5229,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5246,7 +5247,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5264,7 +5265,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5282,7 +5283,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5300,7 +5301,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5318,7 +5319,7 @@
 <td style="text-align: right;"><code>13</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5336,7 +5337,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5354,7 +5355,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5365,14 +5366,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>3391</code></td>
-<td style="text-align: right;"><code>3.391</code></td>
+<td style="text-align: right;"><code>14173</code></td>
+<td style="text-align: right;"><code>14.173</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>24</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5390,7 +5391,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5408,7 +5409,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5426,7 +5427,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5444,7 +5445,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5462,7 +5463,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5480,7 +5481,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5498,7 +5499,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5516,7 +5517,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5534,7 +5535,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5552,7 +5553,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5570,7 +5571,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5588,7 +5589,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5606,7 +5607,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5624,7 +5625,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5642,7 +5643,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5660,7 +5661,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5678,7 +5679,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5696,7 +5697,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5714,7 +5715,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5732,7 +5733,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5750,7 +5751,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5768,7 +5769,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5786,7 +5787,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5804,7 +5805,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5822,7 +5823,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5840,7 +5841,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5858,7 +5859,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5876,7 +5877,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5894,7 +5895,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5912,7 +5913,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5930,7 +5931,7 @@
 <td style="text-align: right;"><code>13</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5948,7 +5949,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5966,7 +5967,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5984,7 +5985,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6002,7 +6003,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6020,7 +6021,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6038,7 +6039,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6056,7 +6057,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6074,7 +6075,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6092,7 +6093,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6110,7 +6111,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6128,7 +6129,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6146,7 +6147,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_regex</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6164,7 +6165,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6182,7 +6183,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6254,7 +6255,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6272,7 +6273,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6290,7 +6291,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6308,7 +6309,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6362,7 +6363,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6380,7 +6381,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6416,7 +6417,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6434,7 +6435,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6452,7 +6453,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6470,7 +6471,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6488,7 +6489,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6506,7 +6507,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6524,7 +6525,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6542,7 +6543,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6560,7 +6561,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6578,7 +6579,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6596,7 +6597,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6614,7 +6615,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6632,7 +6633,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6650,7 +6651,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6668,7 +6669,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6686,7 +6687,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6704,7 +6705,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6740,7 +6741,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6751,14 +6752,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>7586</code></td>
-<td style="text-align: right;"><code>7.586</code></td>
+<td style="text-align: right;"><code>7658</code></td>
+<td style="text-align: right;"><code>7.658</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6769,14 +6770,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>2783</code></td>
-<td style="text-align: right;"><code>2.783</code></td>
+<td style="text-align: right;"><code>2366</code></td>
+<td style="text-align: right;"><code>2.366</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6794,7 +6795,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6812,7 +6813,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6830,7 +6831,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6848,7 +6849,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6884,7 +6885,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6902,7 +6903,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6920,7 +6921,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6938,7 +6939,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6956,7 +6957,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6974,7 +6975,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6992,7 +6993,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7010,7 +7011,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7021,14 +7022,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1601</code></td>
-<td style="text-align: right;"><code>1.601</code></td>
+<td style="text-align: right;"><code>3734</code></td>
+<td style="text-align: right;"><code>3.734</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>51</code></td>
 <td><code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7046,7 +7047,7 @@
 <td style="text-align: right;"><code>51</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7064,7 +7065,7 @@
 <td style="text-align: right;"><code>53</code></td>
 <td><code>uart_regex</code>, <code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7075,14 +7076,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>2273</code></td>
-<td style="text-align: right;"><code>2.273</code></td>
+<td style="text-align: right;"><code>3157</code></td>
+<td style="text-align: right;"><code>3.157</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_regex</code>, <code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7093,14 +7094,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>4782</code></td>
-<td style="text-align: right;"><code>4.782</code></td>
+<td style="text-align: right;"><code>2536</code></td>
+<td style="text-align: right;"><code>2.536</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7118,7 +7119,7 @@
 <td style="text-align: right;"><code>47</code></td>
 <td><code>uart_contains</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7136,7 +7137,7 @@
 <td style="text-align: right;"><code>47</code></td>
 <td><code>uart_contains</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7154,7 +7155,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7165,14 +7166,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>952</code></td>
-<td style="text-align: right;"><code>0.952</code></td>
+<td style="text-align: right;"><code>4105</code></td>
+<td style="text-align: right;"><code>4.105</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7190,7 +7191,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7208,7 +7209,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7226,7 +7227,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7244,7 +7245,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7262,7 +7263,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7280,7 +7281,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7298,7 +7299,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7352,7 +7353,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7363,14 +7364,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>7609</code></td>
-<td style="text-align: right;"><code>7.609</code></td>
+<td style="text-align: right;"><code>4089</code></td>
+<td style="text-align: right;"><code>4.089</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>7</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7388,7 +7389,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7399,14 +7400,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1916</code></td>
-<td style="text-align: right;"><code>1.916</code></td>
+<td style="text-align: right;"><code>4305</code></td>
+<td style="text-align: right;"><code>4.305</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>5</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7417,14 +7418,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1793</code></td>
-<td style="text-align: right;"><code>1.793</code></td>
+<td style="text-align: right;"><code>1767</code></td>
+<td style="text-align: right;"><code>1.767</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7435,14 +7436,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>2044</code></td>
-<td style="text-align: right;"><code>2.044</code></td>
+<td style="text-align: right;"><code>2791</code></td>
+<td style="text-align: right;"><code>2.791</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>4</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7453,14 +7454,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1616</code></td>
-<td style="text-align: right;"><code>1.616</code></td>
+<td style="text-align: right;"><code>5931</code></td>
+<td style="text-align: right;"><code>5.931</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>4</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7471,14 +7472,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>5336</code></td>
-<td style="text-align: right;"><code>5.336</code></td>
+<td style="text-align: right;"><code>2350</code></td>
+<td style="text-align: right;"><code>2.35</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7489,14 +7490,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1228</code></td>
-<td style="text-align: right;"><code>1.228</code></td>
+<td style="text-align: right;"><code>1227</code></td>
+<td style="text-align: right;"><code>1.227</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7507,14 +7508,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>2685</code></td>
-<td style="text-align: right;"><code>2.685</code></td>
+<td style="text-align: right;"><code>2516</code></td>
+<td style="text-align: right;"><code>2.516</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>6</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7532,7 +7533,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7550,7 +7551,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_regex</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7568,7 +7569,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7586,7 +7587,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7604,7 +7605,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7622,7 +7623,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7633,14 +7634,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>2855</code></td>
-<td style="text-align: right;"><code>2.855</code></td>
+<td style="text-align: right;"><code>2220</code></td>
+<td style="text-align: right;"><code>2.22</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7651,14 +7652,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>4269</code></td>
-<td style="text-align: right;"><code>4.269</code></td>
+<td style="text-align: right;"><code>3837</code></td>
+<td style="text-align: right;"><code>3.837</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7669,14 +7670,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>5720</code></td>
-<td style="text-align: right;"><code>5.72</code></td>
+<td style="text-align: right;"><code>3523</code></td>
+<td style="text-align: right;"><code>3.523</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7687,14 +7688,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>4095</code></td>
-<td style="text-align: right;"><code>4.095</code></td>
+<td style="text-align: right;"><code>4107</code></td>
+<td style="text-align: right;"><code>4.107</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>14</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7705,14 +7706,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>7329</code></td>
-<td style="text-align: right;"><code>7.329</code></td>
+<td style="text-align: right;"><code>8736</code></td>
+<td style="text-align: right;"><code>8.736</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7723,8 +7724,8 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>9710</code></td>
-<td style="text-align: right;"><code>9.71</code></td>
+<td style="text-align: right;"><code>5975</code></td>
+<td style="text-align: right;"><code>5.975</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>22</code></td>
@@ -7748,7 +7749,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7766,7 +7767,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7784,7 +7785,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7802,7 +7803,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7820,7 +7821,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7838,7 +7839,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7856,7 +7857,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7874,7 +7875,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7892,7 +7893,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7910,7 +7911,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7928,7 +7929,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7946,7 +7947,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7964,7 +7965,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7982,7 +7983,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8000,7 +8001,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8018,7 +8019,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8036,7 +8037,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8054,7 +8055,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8072,7 +8073,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8090,7 +8091,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8108,7 +8109,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8126,7 +8127,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8144,7 +8145,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8162,7 +8163,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8180,7 +8181,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8198,7 +8199,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8216,7 +8217,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8234,7 +8235,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8252,7 +8253,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8270,7 +8271,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8288,7 +8289,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8306,7 +8307,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8324,7 +8325,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8342,7 +8343,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8360,7 +8361,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8378,7 +8379,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8396,7 +8397,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8414,7 +8415,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8432,7 +8433,7 @@
 <td style="text-align: right;"><code>13</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8450,7 +8451,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8468,7 +8469,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8486,7 +8487,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8504,7 +8505,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8522,7 +8523,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8540,7 +8541,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8551,14 +8552,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1872</code></td>
-<td style="text-align: right;"><code>1.872</code></td>
+<td style="text-align: right;"><code>2235</code></td>
+<td style="text-align: right;"><code>2.235</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>21</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8569,14 +8570,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1939</code></td>
-<td style="text-align: right;"><code>1.939</code></td>
+<td style="text-align: right;"><code>8201</code></td>
+<td style="text-align: right;"><code>8.201</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>29</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8587,14 +8588,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1420</code></td>
-<td style="text-align: right;"><code>1.42</code></td>
+<td style="text-align: right;"><code>3038</code></td>
+<td style="text-align: right;"><code>3.038</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>29</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8612,7 +8613,7 @@
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_contains</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8623,8 +8624,8 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1779</code></td>
-<td style="text-align: right;"><code>1.779</code></td>
+<td style="text-align: right;"><code>4094</code></td>
+<td style="text-align: right;"><code>4.094</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>7</code></td>
@@ -8648,7 +8649,7 @@
 <td style="text-align: right;"><code>29</code></td>
 <td><code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8666,7 +8667,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8684,7 +8685,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8702,7 +8703,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8720,7 +8721,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8738,7 +8739,7 @@
 <td style="text-align: right;"><code>49</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8756,7 +8757,7 @@
 <td style="text-align: right;"><code>53</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8774,7 +8775,7 @@
 <td style="text-align: right;"><code>49</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8792,7 +8793,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8810,7 +8811,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8828,7 +8829,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8846,7 +8847,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8864,7 +8865,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8875,14 +8876,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>5083</code></td>
-<td style="text-align: right;"><code>5.083</code></td>
+<td style="text-align: right;"><code>4316</code></td>
+<td style="text-align: right;"><code>4.316</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>28</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8893,14 +8894,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>5917</code></td>
-<td style="text-align: right;"><code>5.917</code></td>
+<td style="text-align: right;"><code>3482</code></td>
+<td style="text-align: right;"><code>3.482</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>30</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8911,14 +8912,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>3780</code></td>
-<td style="text-align: right;"><code>3.78</code></td>
+<td style="text-align: right;"><code>4602</code></td>
+<td style="text-align: right;"><code>4.602</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>28</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8929,14 +8930,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>1450</code></td>
-<td style="text-align: right;"><code>1.45</code></td>
+<td style="text-align: right;"><code>2880</code></td>
+<td style="text-align: right;"><code>2.88</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_regex</code>, <code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8954,7 +8955,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8972,7 +8973,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8990,7 +8991,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9008,7 +9009,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9026,7 +9027,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9062,7 +9063,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9080,7 +9081,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9098,7 +9099,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9116,7 +9117,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9134,7 +9135,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9152,7 +9153,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9188,7 +9189,7 @@
 <td style="text-align: right;"><code>0</code></td>
 <td><code>memory_value</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9206,7 +9207,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9224,7 +9225,7 @@
 <td style="text-align: right;"><code>24</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code>, <code>fidelity_clean</code></td>
 <td>0</td>
-<td><code>changed</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9242,7 +9243,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>unknown (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9260,7 +9261,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9278,7 +9279,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9296,7 +9297,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9314,7 +9315,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9332,7 +9333,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
-<td><code>unchanged</code></td>
+<td><code>changed (git)</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="9" failures="0" errors="0" time="3.476230">
+<testsuite name="labwired" tests="9" failures="0" errors="0" time="1.336203">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
     <property name="firmware_hash" value="7ed0b5243755332c7e8c2f552f17f1bf68465928616245ea911787a889719923"/>
   </properties>
-  <testcase classname="labwired" name="run" time="3.476230">
+  <testcase classname="labwired" name="run" time="1.336203">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_ordered: [&quot;SAM E70 RENODE SMOKE&quot;, &quot;chipid cidr=a1020e00 exid=00000002 ok&quot;, &quot;eefc fmr=00000600 ok&quot;, &quot;eefc getd size…" time="0.000000">
   </testcase>

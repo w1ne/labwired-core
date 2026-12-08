@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="8" failures="0" errors="0" time="0.465467">
+<testsuite name="labwired" tests="8" failures="0" errors="0" time="0.362924">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="c0d0fce593a3580fab543beba0463910befbcd95c7f52d107949a46ccfaa2b12"/>
+    <property name="firmware_hash" value="7fa25c4e896ff3b6582ccdcf4d491bda331b3a3d43bf4a9d5090c3199b498a87"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.465467">
+  <testcase classname="labwired" name="run" time="0.362924">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_ordered: [&quot;NRF52840 RENODE SMOKE&quot;, &quot;ficr part=52840 nvmc ready=1 ok&quot;, &quot;clock hfstat=00010001 lfstat=00010001 ok&quot;, …" time="0.000000">
   </testcase>

@@ -14,24 +14,33 @@
   "target_triple": "thumbv7m-none-eabi",
   "script": "examples/renode-onboarding/cc2538-smoke.yaml",
   "system": "configs/systems/onboarding/cc2538.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "82b104a638731885e55edb9865d6d4facf750fde83018c16a6e59ea695700ff7",
+    "files": [
+      "configs/chips/cc2538sf53.yaml",
+      "configs/systems/onboarding/cc2538.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:37:39Z",
-  "finished_at_utc": "2026-11-19T17:37:43Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3391,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:43:18Z",
+  "finished_at_utc": "2026-12-08T17:43:32Z",
+  "elapsed_seconds": 15,
+  "elapsed_ms": 14173,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.328,
-    "build_firmware": 2.508,
-    "run_smoke": 0.519
+    "build_cli": 5.283,
+    "build_firmware": 5.511,
+    "run_smoke": 3.337
   },
   "stages_ms": {
-    "build_cli": 328,
-    "build_firmware": 2508,
-    "run_smoke": 519
+    "build_cli": 5283,
+    "build_firmware": 5511,
+    "run_smoke": 3337
   }
 }
