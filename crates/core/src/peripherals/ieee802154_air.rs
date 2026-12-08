@@ -2015,9 +2015,13 @@ impl Ieee802154AirBus {
         if let Ok(mut air) = self.inner.lock() {
             air.settled_ns = air.settled_ns.max(ns);
             air.forget_settled();
+            // Settled ACK requests no longer pin their data frames. Reclaim
+            // them now so the watermark also bounds receive history without a
+            // later time query.
+            let settled = air.settled_ns;
+            air.reclaim(settled);
             // A transmission over a window that ends by the watermark is
             // late anyway: those records are no longer needed.
-            let settled = air.settled_ns;
             air.observations.retain(|o| o.to_ns > settled);
             if air
                 .observations_forgotten
@@ -2201,7 +2205,11 @@ impl Ieee802154AirBus {
             }
         }
         if released > 0 {
-            air.reclaim(0);
+            // Every endpoint has either consumed a released frame or proved
+            // that it cannot detect it, so a frame that is now fully seen can
+            // be dropped even if it is still on the air at some endpoint's
+            // clock. A single `now` cannot express that for all endpoints.
+            air.reclaim(u64::MAX);
         }
         released
     }
@@ -2851,6 +2859,10 @@ mod tests {
                             air.take_received(id, 0, now);
                         }
                     }
+                    // Declare progress as the lockstep world does: every radio
+                    // has reached `now`, so no later publication can revise
+                    // this event's ACK decision or pin its data frame.
+                    air.set_progress_watermark(now);
                 }
                 assert_eq!(air.pending_evictions(), 0);
                 drops += air.interference_drops();
@@ -3375,7 +3387,9 @@ mod tests {
 
     #[test]
     fn late_sfd_dependencies_are_reported_with_half_open_windows() {
-        let start = 1_000_000;
+        // Leave room for a frame that starts before `start` on the other
+        // channel; the relative timing is what the half-open windows test.
+        let start = 10_000_000;
         let now = start + SFD_NS;
         let setup = || {
             let air = Ieee802154AirBus::with_link_budget(6.0);
@@ -3714,16 +3728,18 @@ mod tests {
         let (a, b) = (air.register().unwrap(), air.register().unwrap());
         air.set_filter(a, &node(ext(1)));
         air.set_filter(b, &node(ext(2)));
+        // Radio configuration is frozen once a frame is on the air, so the
+        // calibration must be installed before the first transmission.
+        set_test_radio_phy(&air, &[a, b]);
+        air.set_radio_group(a, 0).unwrap();
+        air.set_radio_group(b, 1).unwrap();
+        air.set_group_path_loss(1, 0, 60).unwrap();
         let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, true), 0);
         assert!(!air.cca_busy(b, 0x0B, 0, end));
         assert!(air.take_received(b, 0, end).is_empty());
         assert!(air.take_received(a, 0, end + 1_000_000).is_empty());
         assert_eq!(air.link_drops(), 1);
         // Groups without a group path loss stay disconnected too.
-        set_test_radio_phy(&air, &[a, b]);
-        air.set_radio_group(a, 0).unwrap();
-        air.set_radio_group(b, 1).unwrap();
-        air.set_group_path_loss(1, 0, 60).unwrap();
         assert_eq!(
             air.link_rx_power_dbm(a, b),
             None,
@@ -4901,7 +4917,9 @@ mod tests {
     fn observation_records_are_bounded_and_settled_by_the_watermark() {
         let frame = || unicast(ext(9), ext(1), 1, false);
         let air_ns = airtime_ns(frame().len());
-        let base = 1_000_000;
+        // The frame that overlaps the first poll starts one airtime earlier,
+        // so the base must be at least one airtime into the timeline.
+        let base = 10_000_000;
         // Polls further apart than one frame: each is its own record.
         let polls = MAX_OBSERVATIONS as u64 + 44;
         let poll_at = |i: u64| base + i * 2 * air_ns;

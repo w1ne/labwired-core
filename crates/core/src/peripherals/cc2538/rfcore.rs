@@ -1349,8 +1349,10 @@ mod tests {
     }
 
     #[test]
-    fn ideal_air_still_delivers_overlapping_frames() {
+    fn ideal_air_delivers_the_frame_that_holds_the_sfd() {
         // Negative control for the collision test: same timing, default air.
+        // The first delimiter acquires the SFD; the overlapping second frame
+        // cannot replace that acquisition, so only the first frame is queued.
         let air = Ieee802154AirBus::new();
         let clock = CycleClock::default();
         let mut a = on_air(&air, &clock, 1);
@@ -1361,7 +1363,7 @@ mod tests {
         send(&mut c, 2, 3, 2, b"same");
         clock.publish(10_000 * US);
         tick(&mut b);
-        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 2 * (1 + 25 + 2));
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + 25 + 2);
         assert_eq!(air.link_drops(), 0);
     }
 
