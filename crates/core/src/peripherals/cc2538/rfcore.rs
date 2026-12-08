@@ -57,7 +57,10 @@
 //!   or this radio's own frame is past its SFD; `RSSI`/`CCA` see another
 //!   radio's frame on the channel as a -40 dBm signal (channel busy);
 //! - AUTOACK: the air sends the ACK on this radio's behalf from its published
-//!   filter settings (see [`crate::peripherals::ieee802154_air`]).
+//!   filter settings (see [`crate::peripherals::ieee802154_air`]), stamped
+//!   with this radio's time; the radio counts as listening only from the end
+//!   of RX calibration, and not from a TX strobe until 192 µs after its
+//!   frame, so the ACK follows the frame's actual reception interval.
 //!
 //! NOT modelled: the CSP (`RFST` program instructions other than the
 //! immediate strobes above), the MAC timer count (`MTM*`/`MTMOVF*` are
@@ -212,6 +215,12 @@ const RX_CORRELATION: u8 = 108;
 const NOISE_FLOOR_DBM: i32 = -100;
 const RSSI_OFFSET_DB: i32 = 73;
 const RSSI_INVALID: u32 = 0x80;
+
+/// Encode dBm in the signed, offset RSSI field without wrapping at its limits.
+fn encode_rssi(dbm: i32) -> u8 {
+    dbm.saturating_add(RSSI_OFFSET_DB)
+        .clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8 as u8
+}
 /// CC2538 reset SYS clock: 16-MHz HF-RC with `SYS_DIV` = 1 (Table 7-3).
 pub const DEFAULT_CLOCK_HZ: u64 = 16_000_000;
 const LFSR_SEED: u16 = 0xACE1;
@@ -222,6 +231,8 @@ const LFSR_SEED: u16 = 0xACE1;
 struct TxBurst {
     start: u64,
     end: u64,
+    #[serde(default)]
+    air_seq: Option<u64>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -293,13 +304,6 @@ impl Cc2538RfCore {
         self.reg(FREQCTRL) & 0x7F
     }
 
-    /// Another radio's frame on this radio's channel at `now`, if any, as
-    /// world-time `(start_ns, end_ns)`.
-    fn air_signal(&self, now: u64) -> Option<(u64, u64)> {
-        let (air, node) = self.air.as_ref()?;
-        air.on_air(*node, self.channel(), self.ns(now))
-    }
-
     /// This radio's receive settings as the air needs them for AUTOACK.
     fn rx_filter(&self) -> RxFilter {
         let f0 = self.reg(FRMFILT0);
@@ -325,9 +329,20 @@ impl Cc2538RfCore {
         }
     }
 
+    /// Publish the receive settings at this radio's time: listening only
+    /// once a first bit can be detected (RX calibration done and not
+    /// transmitting), so AUTOACK follows the actual reception interval.
     fn publish_filter(&self) {
         if let Some((air, node)) = &self.air {
-            air.set_filter(*node, &self.rx_filter());
+            let now = self.now();
+            let mut f = self.rx_filter();
+            let ready = self.rx_ready_cycle();
+            f.listening = ready.is_some_and(|r| r <= now);
+            air.set_filter_at(*node, &f, self.ns(now));
+            if let Some(ready) = ready.filter(|&r| r > now) {
+                f.listening = true;
+                air.set_filter_at(*node, &f, self.ns(ready));
+            }
         }
     }
 
@@ -354,26 +369,19 @@ impl Cc2538RfCore {
         let Some((air, node)) = self.air.clone() else {
             return;
         };
-        let frames = air.take_received(node, 0, self.ns(now));
+        let frames = air.take_received_heard(node, 0, self.ns(now));
         if frames.is_empty() {
             return;
         }
-        let filter = self.rx_filter();
-        let own = self.tx.map(|b| {
-            (
-                self.ns(b.start + self.cycles(TURNAROUND_US)),
-                self.ns(b.end),
-            )
-        });
-        let ready = self.rx_ready_cycle().map(|c| self.ns(c));
-        for f in frames {
-            if f.channel != filter.channel || ready.is_none_or(|r| f.start_ns < r) {
-                continue;
-            }
-            if own.is_some_and(|(s, e)| f.start_ns < e && f.end_ns > s) {
-                continue;
-            }
-            if !ieee802154_air::filter(&filter, &f.mpdu).accepted {
+        // RX already off: frames that ended while it was on were taken then.
+        if self.rxenable == 0 {
+            return;
+        }
+        for (f, heard) in frames {
+            // The published settings over the whole frame: RX calibrated, not
+            // transmitting, on the channel and accepting, as for AUTOACK.
+            // Decided as the frame is consumed, while the air keeps them.
+            if !heard {
                 continue;
             }
             let mut fifo = self.rx_fifo.borrow_mut();
@@ -388,7 +396,8 @@ impl Cc2538RfCore {
                 let (body, tail) = f.mpdu.split_at(n.saturating_sub(2));
                 let crc_ok = tail.len() == 2
                     && ieee802154_air::fcs(body) == u16::from_le_bytes([tail[0], tail[1]]);
-                fifo.push_back((SIGNAL_DBM + RSSI_OFFSET_DB) as i8 as u8);
+                let power_dbm = air.link_rx_power_dbm(f.source, node).unwrap_or(SIGNAL_DBM);
+                fifo.push_back(encode_rssi(power_dbm));
                 fifo.push_back(if crc_ok { 0x80 } else { 0 } | RX_CORRELATION);
             } else {
                 fifo.extend(&f.mpdu[n.saturating_sub(2)..]);
@@ -396,6 +405,15 @@ impl Cc2538RfCore {
             drop(fifo);
             self.regs[(RFIRQF0 / 4) as usize] |=
                 RFIRQF0_SFD | RFIRQF0_FIFOP | RFIRQF0_FRAME_ACCEPTED | RFIRQF0_RXPKTDONE;
+        }
+    }
+
+    /// Frames that ended while RX was on stay in the RX FIFO after RX turns
+    /// off. Take them before `RXENABLE` becomes `remaining`, so that the air
+    /// can release later frames for this sleeping radio.
+    fn receive_before_rx_off(&mut self, remaining: u32) {
+        if self.rxenable != 0 && remaining == 0 {
+            self.receive(self.now());
         }
     }
 
@@ -448,12 +466,18 @@ impl Cc2538RfCore {
 
     fn rssi_raw(&self, now: u64) -> u32 {
         if self.rssi_valid(now) {
-            let dbm = if self.air_signal(now).is_some() {
-                SIGNAL_DBM
-            } else {
-                NOISE_FLOOR_DBM
-            };
-            ((dbm + RSSI_OFFSET_DB) as i8 as u8).into()
+            let (ns, channel) = (self.ns(now), self.channel());
+            let dbm = self.air.as_ref().map_or(NOISE_FLOOR_DBM, |(air, node)| {
+                match air.on_air_rssi_dbm(*node, channel, ns) {
+                    // Link budget: the summed in-band energy, independent of
+                    // any CCA threshold; CCACTRL0 alone decides CCA.
+                    Some(energy) => energy.max(NOISE_FLOOR_DBM),
+                    // Ideal air: a fixed strong level for any carrier.
+                    None if air.on_air(*node, channel, ns).is_some() => SIGNAL_DBM,
+                    None => NOISE_FLOOR_DBM,
+                }
+            });
+            encode_rssi(dbm).into()
         } else {
             RSSI_INVALID
         }
@@ -487,8 +511,9 @@ impl Cc2538RfCore {
             .is_some_and(|b| now >= b.start + self.cycles(TURNAROUND_US + SHR_BYTES * BYTE_US));
         let rx_sfd = state == FSM_SFD_WAIT
             && self
-                .air_signal(now)
-                .is_some_and(|(s, _)| self.ns(now) >= s + ieee802154_air::SFD_NS);
+                .air
+                .as_ref()
+                .is_some_and(|(air, node)| air.detects_sfd(*node, self.channel(), self.ns(now)));
         if own_sfd || rx_sfd {
             v |= FSMSTAT1_SFD;
         }
@@ -554,7 +579,12 @@ impl Cc2538RfCore {
         let on_air = (SHR_BYTES + self.tx_fifo.len() as u64 + fcs) * BYTE_US;
         let start = now;
         let end = start + self.cycles(TURNAROUND_US) + self.cycles(on_air);
-        self.tx = Some(TxBurst { start, end });
+        self.abort_tx(now);
+        self.tx = Some(TxBurst {
+            start,
+            end,
+            air_seq: None,
+        });
         self.tx_done_flagged = false;
         self.last_tx_frame = self.tx_fifo.clone();
         if let Some((air, node)) = &self.air {
@@ -567,10 +597,23 @@ impl Cc2538RfCore {
                 mpdu.extend_from_slice(&c.to_le_bytes());
             }
             let first_bit = self.ns(start + self.cycles(TURNAROUND_US));
-            air.transmit(*node, self.channel(), mpdu, first_bit);
+            let (_, seq) = air.transmit_tracked(*node, self.channel(), mpdu, first_bit);
+            if let Some(tx) = &mut self.tx {
+                tx.air_seq = seq;
+            }
         }
         if self.reg(FRMCTRL1) & FRMCTRL1_SET_RXENMASK_ON_TX != 0 {
             self.rxenable |= 1 << 6;
+        }
+    }
+
+    fn abort_tx(&mut self, now: u64) {
+        if let Some(tx) = self.tx.take() {
+            if now < tx.end {
+                if let (Some((air, _)), Some(seq)) = (&self.air, tx.air_seq) {
+                    air.abort_transmission(seq, self.ns(now));
+                }
+            }
         }
     }
 
@@ -579,15 +622,16 @@ impl Cc2538RfCore {
         match cmd {
             ISRXON => {
                 // Aborts TX and forces an RX calibration (§23.9.1).
-                self.tx = None;
+                self.abort_tx(now);
                 self.rxenable |= 1 << 7;
                 self.rx_since = now;
             }
             ISTXON => self.start_tx(now),
             ISTXONCCA if self.cca(now) => self.start_tx(now),
             ISRFOFF => {
+                self.receive_before_rx_off(0);
                 self.rxenable = 0;
-                self.tx = None;
+                self.abort_tx(now);
             }
             ISFLUSHTX => self.tx_fifo.clear(),
             ISFLUSHRX => self.rx_fifo.borrow_mut().clear(),
@@ -611,7 +655,10 @@ impl Cc2538RfCore {
                 }
             }
             RXMASKSET => self.rxenable |= byte,
-            RXMASKCLR => self.rxenable &= !byte,
+            RXMASKCLR => {
+                self.receive_before_rx_off(self.rxenable & !byte);
+                self.rxenable &= !byte;
+            }
             MTCTRL => self.regs[(MTCTRL / 4) as usize] = byte & MTCTRL_RW,
             RFIRQF0 | RFIRQF1 => self.regs[(off / 4) as usize] = byte,
             // Read-only status and computed registers.
@@ -723,6 +770,7 @@ impl Peripheral for Cc2538RfCore {
     }
 
     fn on_node_reset(&mut self) {
+        self.abort_tx(self.now());
         let clock = self.clock.take();
         let air = self.air.take();
         *self = Self::new(self.clock_hz);
@@ -908,6 +956,30 @@ mod tests {
     }
 
     #[test]
+    fn tx_abort_strobes_cancel_pending_frame_and_ack_at_each_phase() {
+        for strobe in [ISRXON, ISRFOFF] {
+            for offset_us in [100, 192 + 200] {
+                let air = Ieee802154AirBus::new();
+                let clock = CycleClock::default();
+                let mut a = on_air(&air, &clock, 1);
+                let mut b = on_air(&air, &clock, 2);
+                clock.publish(1_000 * US);
+                send(&mut a, 2, 1, 0x5A, b"hi");
+                let end = a.tx.unwrap().end;
+                clock.publish((1_000 + offset_us) * US);
+                a.write_u32(RFST, u32::from(strobe)).unwrap();
+                clock.publish(end + (192 + 500) * US);
+                tick(&mut a);
+                tick(&mut b);
+                assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+                assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0);
+                assert!(air.trace_snapshot().is_empty());
+                assert_eq!(air.late_publications(), 0);
+            }
+        }
+    }
+
+    #[test]
     fn a_unicast_frame_reaches_the_addressee_fifo_and_is_auto_acked() {
         let air = Ieee802154AirBus::new();
         let clock = CycleClock::default();
@@ -960,6 +1032,439 @@ mod tests {
         a.write_u32(RFST, u32::from(ISFLUSHRX)).unwrap();
         assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0);
         assert_ne!(a.read_u32(RFIRQF1).unwrap() & RFIRQF1_TXDONE, 0);
+    }
+
+    /// Illustrative fixture values, not measured CowManager or CC2538 board RF.
+    fn set_fixture_phy(air: &Ieee802154AirBus, ids: std::ops::Range<usize>) {
+        use crate::peripherals::ieee802154_air::RadioPhy;
+        for id in ids {
+            air.set_radio_phy(
+                id,
+                RadioPhy {
+                    tx_power_dbm: 0,
+                    sensitivity_dbm: -97,
+                    cca_threshold_dbm: -85,
+                },
+            )
+            .unwrap();
+        }
+    }
+
+    #[test]
+    fn measured_link_budget_reaches_radio_rssi_register_and_fifo() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        set_fixture_phy(&air, 0..2);
+        air.set_path_loss(0, 1, 65).unwrap();
+        air.set_path_loss(1, 0, 65).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        let first_bit = 1_000 + TURNAROUND_US;
+        let body = 21 + 4;
+        // The extra byte is the PHR: SHR_BYTES counts only the preamble/SFD.
+        let end = first_bit + (SHR_BYTES + 1 + body + FCS_BYTES) * BYTE_US;
+        clock.publish((first_bit + 5 * BYTE_US) * US);
+        assert_eq!(
+            b.read_u32(RSSI).unwrap() as u8 as i8,
+            (-65 + RSSI_OFFSET_DB) as i8
+        );
+        clock.publish(end * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + body as u32 + 2);
+        let fifo: Vec<u8> = (0..(1 + body + 2))
+            .map(|_| b.read_u32(RFDATA).unwrap() as u8)
+            .collect();
+        assert_eq!(fifo[1 + body as usize] as i8, (-65 + RSSI_OFFSET_DB) as i8);
+        assert_ne!(fifo[2 + body as usize] & 0x80, 0, "CRC_OK from actual MPDU");
+        // A separate air with too much loss means no RX.
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        set_fixture_phy(&air, 0..2);
+        air.set_path_loss(0, 1, 120).unwrap();
+        clock.publish((end + 5_000) * US);
+        send(&mut a, 2, 1, 8, b"link");
+        clock.publish((end + 10_000) * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+    }
+
+    #[test]
+    fn rssi_encoding_saturates_register_and_fifo_without_clearing_cca() {
+        use crate::peripherals::ieee802154_air::RadioPhy;
+        for (power, expected) in [
+            (-202, -128),
+            (-201, -128),
+            (54, 127),
+            (55, 127),
+            (i16::MAX, 127),
+        ] {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let clock = CycleClock::default();
+            let mut a = on_air(&air, &clock, 1);
+            let mut b = on_air(&air, &clock, 2);
+            for (id, tx) in [(0, power), (1, 0)] {
+                air.set_radio_phy(
+                    id,
+                    RadioPhy {
+                        tx_power_dbm: tx,
+                        sensitivity_dbm: i16::MIN,
+                        cca_threshold_dbm: -85,
+                    },
+                )
+                .unwrap();
+            }
+            air.set_path_loss(0, 1, 0).unwrap();
+            clock.publish(1_000 * US);
+            send(&mut a, 2, 1, 7, b"link");
+            let first_bit = 1_000 + TURNAROUND_US;
+            clock.publish((first_bit + 5 * BYTE_US) * US);
+            // The register reports at least the model's noise floor.
+            let register = b.read_u32(RSSI).unwrap() as u8 as i8;
+            assert_eq!(
+                register,
+                expected.max((NOISE_FLOOR_DBM + RSSI_OFFSET_DB) as i8)
+            );
+            if power >= 54 {
+                assert_eq!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_CCA, 0);
+            }
+            let body = 21 + 4;
+            let end = first_bit + (SHR_BYTES + 1 + body + FCS_BYTES) * BYTE_US;
+            clock.publish(end * US);
+            tick(&mut b);
+            assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + body as u32 + 2);
+            let fifo: Vec<u8> = (0..(1 + body + 2))
+                .map(|_| b.read_u32(RFDATA).unwrap() as u8)
+                .collect();
+            assert_eq!(fifo[1 + body as usize] as i8, expected);
+        }
+        assert_eq!(encode_rssi(i32::MIN) as i8, i8::MIN);
+        assert_eq!(encode_rssi(i32::MAX) as i8, i8::MAX);
+    }
+
+    /// RSSI register at `b` while `a` (and `c`, if `pair`) send at 90 dB
+    /// path loss: -90 dBm each, below the -85 dBm `RadioPhy` CCA threshold.
+    /// Returns (RSSI as signed raw, FSMSTAT1.CCA at reset, CCA at CCA_THR).
+    fn weak_carrier(pair: bool, cca_thr_raw: i8) -> (i8, bool, bool) {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        set_fixture_phy(&air, 0..3);
+        air.set_path_loss(0, 1, 90).unwrap();
+        air.set_path_loss(2, 1, 90).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        if pair {
+            send(&mut c, 2, 3, 8, b"link");
+        }
+        clock.publish((1_000 + TURNAROUND_US + 5 * BYTE_US) * US);
+        let rssi = b.read_u32(RSSI).unwrap() as u8 as i8;
+        let reset_cca = b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_CCA != 0;
+        b.write_u32(CCACTRL0, u32::from(cca_thr_raw as u8)).unwrap();
+        (
+            rssi,
+            reset_cca,
+            b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_CCA != 0,
+        )
+    }
+
+    #[test]
+    fn rssi_reports_energy_below_the_phy_threshold_and_cca_thr_decides() {
+        let raw = |dbm: i32| (dbm + RSSI_OFFSET_DB) as i8;
+        // -90 dBm reads as -90 dBm, not as the -100 dBm noise floor.
+        let (rssi, reset_cca, low_thr_cca) = weak_carrier(false, raw(-93));
+        assert_eq!(rssi, raw(-90));
+        assert!(reset_cca, "reset CCA_THR -81 dBm: -90 dBm is clear");
+        assert!(!low_thr_cca, "firmware CCA_THR -93 dBm: -90 dBm is busy");
+        // Negative control: firmware threshold just above the energy.
+        assert!(weak_carrier(false, raw(-89)).2);
+        // Two concurrent -90 dBm carriers sum to -87 dBm.
+        let (rssi, _, cca) = weak_carrier(true, raw(-88));
+        assert_eq!(rssi, raw(-87));
+        assert!(!cca, "aggregate energy reaches CCA_THR -88 dBm");
+    }
+
+    #[test]
+    fn sfd_detects_decodable_signal_below_cca_threshold() {
+        for (loss, interferer, expect_sfd) in
+            [(90, false, true), (98, false, false), (90, true, false)]
+        {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let clock = CycleClock::default();
+            let mut a = on_air(&air, &clock, 1);
+            let mut b = on_air(&air, &clock, 2);
+            let mut c = on_air(&air, &clock, 3);
+            set_fixture_phy(&air, 0..3);
+            air.set_path_loss(0, 1, loss).unwrap();
+            if interferer {
+                air.set_path_loss(2, 1, 90).unwrap();
+            }
+            clock.publish(1_000 * US);
+            send(&mut a, 2, 1, 7, b"link");
+            if interferer {
+                send(&mut c, 2, 3, 8, b"link");
+            }
+            let first_bit = 1_000 + TURNAROUND_US;
+            clock.publish((first_bit + 5 * BYTE_US) * US - 1);
+            assert_eq!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+            clock.publish((first_bit + 5 * BYTE_US) * US);
+            let status = b.read_u32(FSMSTAT1).unwrap();
+            assert_eq!(status & FSMSTAT1_SFD != 0, expect_sfd);
+            if loss == 90 && !interferer {
+                assert_ne!(status & FSMSTAT1_CCA, 0, "CCA remains clear");
+            }
+            let end = first_bit + (SHR_BYTES + 1 + 25 + FCS_BYTES) * BYTE_US;
+            clock.publish(end * US);
+            tick(&mut b);
+            assert_eq!(b.read_u32(RXFIFOCNT).unwrap() != 0, expect_sfd);
+        }
+    }
+
+    #[test]
+    fn sfd_stays_high_when_payload_interference_corrupts_the_frame() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        set_fixture_phy(&air, 0..3);
+        air.set_path_loss(0, 1, 90).unwrap();
+        air.set_path_loss(2, 1, 90).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        let first_bit = 1_000 + TURNAROUND_US;
+        let interferer_start = first_bit + (SHR_BYTES + 1 + 21) * BYTE_US;
+        clock.publish((first_bit + SHR_BYTES * BYTE_US) * US);
+        assert_ne!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+        clock.publish((interferer_start - TURNAROUND_US) * US);
+        send(&mut c, 2, 3, 8, b"link");
+        clock.publish(interferer_start * US);
+        assert_ne!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+        let end = first_bit + (SHR_BYTES + 1 + 25 + FCS_BYTES) * BYTE_US;
+        clock.publish((end - 1) * US);
+        assert_ne!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+        clock.publish(end * US);
+        assert_eq!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+    }
+
+    #[test]
+    fn stronger_frame_with_blocked_sfd_does_not_enter_fifo_or_trigger_ack() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        set_fixture_phy(&air, 0..3);
+        air.set_path_loss(0, 1, 90).unwrap();
+        air.set_path_loss(2, 1, 80).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        let first_bit = 1_000 + TURNAROUND_US;
+        clock.publish((first_bit + 5 * BYTE_US) * US);
+        assert_ne!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+        clock.publish((first_bit + 5 * BYTE_US + 1) * US);
+        send(&mut c, 2, 3, 8, &[42; 40]);
+        let second_bit = first_bit + 5 * BYTE_US + 1 + TURNAROUND_US;
+        let second_end = second_bit + (SHR_BYTES + 1 + 21 + 40 + FCS_BYTES) * BYTE_US;
+        clock.publish((second_end + TURNAROUND_US + 11 * BYTE_US) * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+        assert!(!air.trace_snapshot().iter().any(|frame| frame.source == 1));
+    }
+
+    #[test]
+    fn rx_off_keeps_frames_that_ended_while_rx_was_on() {
+        for strobe in [true, false] {
+            let air = Ieee802154AirBus::new();
+            let clock = CycleClock::default();
+            let mut a = on_air(&air, &clock, 1);
+            let mut b = on_air(&air, &clock, 2);
+            clock.publish(1_000 * US);
+            send(&mut a, 2, 1, 7, b"link");
+            let end = 1_000 + TURNAROUND_US + (SHR_BYTES + 1 + 25 + FCS_BYTES) * BYTE_US;
+            clock.publish(end * US);
+            // No bus tick between the last bit and RX off.
+            if strobe {
+                b.write_u32(RFST, u32::from(ISRFOFF)).unwrap();
+            } else {
+                b.write_u32(RXMASKCLR, 0x80).unwrap();
+            }
+            assert_eq!(b.read_u32(RXENABLE).unwrap(), 0);
+            assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + 25 + 2);
+        }
+    }
+
+    #[test]
+    fn link_budget_without_radio_parameters_hears_nothing() {
+        // Negative control: enabling the link budget never invents a link.
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        let first_bit = 1_000 + TURNAROUND_US;
+        clock.publish((first_bit + 5 * BYTE_US) * US);
+        assert_eq!(
+            b.read_u32(RSSI).unwrap() as u8 as i8,
+            (NOISE_FLOOR_DBM + RSSI_OFFSET_DB) as i8,
+            "no modelled energy at an unconfigured radio"
+        );
+        clock.publish(10_000 * US);
+        tick(&mut b);
+        tick(&mut a);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+        assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0, "no ACK");
+        assert_eq!(air.link_drops(), 1, "b dropped a's frame once");
+    }
+
+    #[test]
+    fn collided_transmitters_do_not_raise_receiver_fifo_or_ack() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        set_fixture_phy(&air, 0..3);
+        for (src, dst) in [(0, 1), (2, 1), (1, 0), (1, 2)] {
+            air.set_path_loss(src, dst, 60).unwrap();
+        }
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 1, b"same");
+        send(&mut c, 2, 3, 2, b"same");
+        clock.publish(10_000 * US);
+        tick(&mut b);
+        tick(&mut a);
+        tick(&mut c);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0, "equal-power collision");
+        assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0, "no phantom ACK for a");
+        assert_eq!(c.read_u32(RXFIFOCNT).unwrap(), 0, "no phantom ACK for c");
+    }
+
+    #[test]
+    fn ideal_air_still_delivers_overlapping_frames() {
+        // Negative control for the collision test: same timing, default air.
+        // Ideal air has no capture and no link budget, but one radio still
+        // acquires one SFD: both delimiters start at the same instant, so the
+        // air keeps the first in source order (a) and the radio queues that
+        // frame. The link-budget collision test queues none.
+        let air = Ieee802154AirBus::new();
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 1, b"same");
+        send(&mut c, 2, 3, 2, b"same");
+        clock.publish(10_000 * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 1 + 25 + 2);
+        // The queued frame is a's: its DSN is 1, not c's 2.
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 25 + 2);
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 0x0061);
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 0x00DC);
+        assert_eq!(b.read_u32(RFDATA).unwrap(), 1);
+        assert_eq!(air.link_drops(), 0);
+    }
+
+    /// a sends at 1,000 µs (first bit 1,192 µs). b, whose clock is
+    /// `b_lag_us` behind a's, toggles RX with `strobe` at `b_at_us` on its
+    /// own clock, after a's frame was published. Returns (b's RX FIFO
+    /// bytes, a's RX FIFO bytes = the ACK, ACKs on the air).
+    fn rx_switch_before_first_bit(b_on: bool, b_lag_us: u64, b_at_us: u64) -> (u32, u32, usize) {
+        let air = Ieee802154AirBus::new();
+        let (clock_a, clock_b) = (CycleClock::default(), CycleClock::default());
+        let mut a = on_air(&air, &clock_a, 1);
+        let mut b = on_air(&air, &clock_b, 2);
+        if b_on {
+            b.write_u32(RFST, u32::from(ISRFOFF)).unwrap();
+        }
+        clock_a.publish(1_000 * US);
+        clock_b.publish((1_000 - b_lag_us) * US);
+        send(&mut a, 2, 1, 0x33, b"hi");
+        clock_b.publish(b_at_us * US);
+        let strobe = if b_on { ISRXON } else { ISRFOFF };
+        b.write_u32(RFST, u32::from(strobe)).unwrap();
+        let end = 1_000 + TURNAROUND_US + (SHR_BYTES + 1 + 25) * BYTE_US;
+        let ack_end = end + TURNAROUND_US + (6 + 5) * BYTE_US;
+        clock_b.publish(end * US);
+        tick(&mut b);
+        clock_a.publish(ack_end * US);
+        tick(&mut a);
+        let acks = air
+            .trace_snapshot()
+            .iter()
+            .filter(|f| f.mpdu.len() == 5)
+            .count();
+        (
+            b.read_u32(RXFIFOCNT).unwrap(),
+            a.read_u32(RXFIFOCNT).unwrap(),
+            acks,
+        )
+    }
+
+    #[test]
+    fn autoack_follows_rx_switching_between_tx_strobe_and_first_bit() {
+        let frame = 1 + 23 + 2;
+        let ack = 1 + 3 + 2;
+        // b turns RX off 100 µs after a's strobe: no frame, no false ACK.
+        assert_eq!(rx_switch_before_first_bit(false, 0, 1_100), (0, 0, 0));
+        // b's clock is 100 µs behind; it turns RX on at 950 µs, calibrated
+        // at 1,142 µs before the first bit: it receives and ACKs.
+        assert_eq!(rx_switch_before_first_bit(true, 100, 950), (frame, ack, 1));
+        // Negative control: RX on at 1,050 µs is calibrated after the first
+        // bit: neither the frame nor an ACK.
+        assert_eq!(rx_switch_before_first_bit(true, 100, 1_050), (0, 0, 0));
+    }
+
+    /// a sends on channel 0x0B at 1,000 µs (first bit 1,192 µs). b starts
+    /// on `start` and writes each `(µs after the first bit, FREQCTRL)` hop.
+    /// b drains its FIFO only after the frame and the ACK slot. Returns (b's
+    /// RX FIFO bytes, a's RX FIFO bytes = the ACK).
+    fn channel_hops(start: u32, hops: &[(u64, u32)]) -> (u32, u32) {
+        let air = Ieee802154AirBus::new();
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        b.write_u32(FREQCTRL, start).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 0x44, b"hi");
+        let first_bit = 1_000 + TURNAROUND_US;
+        for &(after, freq) in hops {
+            clock.publish((first_bit + after) * US);
+            b.write_u32(FREQCTRL, freq).unwrap();
+        }
+        let end = first_bit + (SHR_BYTES + 1 + 25) * BYTE_US;
+        let ack_end = end + TURNAROUND_US + (6 + 5) * BYTE_US;
+        clock.publish((ack_end + 1_000) * US);
+        tick(&mut b);
+        tick(&mut a);
+        (
+            b.read_u32(RXFIFOCNT).unwrap(),
+            a.read_u32(RXFIFOCNT).unwrap(),
+        )
+    }
+
+    #[test]
+    fn fifo_delivery_follows_the_channel_over_the_whole_frame() {
+        let (frame, ack) = (1 + 23 + 2, 1 + 3 + 2);
+        let (on, off) = (0x0B, 0x0C);
+        assert_eq!(channel_hops(on, &[]), (frame, ack), "control");
+        // Into the frame's channel halfway: the first bit was missed.
+        assert_eq!(channel_hops(off, &[(400, on)]), (0, 0));
+        // Out of it halfway, then drained on the other channel.
+        assert_eq!(channel_hops(on, &[(400, off)]), (0, 0));
+        // Away and back onto it within the frame.
+        assert_eq!(channel_hops(on, &[(300, off), (500, on)]), (0, 0));
+        // A change after the last bit keeps the received frame in the FIFO.
+        assert_eq!(channel_hops(on, &[(1_200, off)]), (frame, ack));
     }
 
     #[test]
