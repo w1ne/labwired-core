@@ -819,7 +819,7 @@ impl Air {
         })
     }
 
-    /// Record a carrier, RSSI or CCA result of `node` on `channel` over
+    /// Record a carrier, SFD, RSSI or CCA result of `node` on `channel` over
     /// `[from_ns, to_ns)`. A window that ends by the watermark needs no
     /// record: a transmission that overlaps it is late anyway.
     fn observe(&mut self, node: usize, channel: u32, from_ns: u64, to_ns: u64) {
@@ -872,7 +872,7 @@ impl Air {
     }
 
     /// Calibrated signal level at `to` from `from`; `None` = disconnected.
-    fn rx_power(&self, from: usize, to: usize) -> Option<i16> {
+    fn rx_power(&self, from: usize, to: usize) -> Option<i32> {
         let phy = self.phy.as_ref()?;
         if from == to {
             return None;
@@ -886,7 +886,7 @@ impl Air {
             }
         };
         let tx = phy.radios.get(from)?.as_ref()?.tx_power_dbm;
-        Some(tx.saturating_sub(loss))
+        Some(i32::from(tx) - i32::from(loss))
     }
 
     fn radio(&self, node: usize) -> Option<&RadioPhy> {
@@ -965,6 +965,11 @@ impl Air {
     /// on the air simultaneously during `f`. Not DSSS chip decoding. Ideal
     /// air decodes everything not withdrawn.
     fn decodes(&self, f: &AirFrame, rx: usize, cancelled: bool) -> bool {
+        self.decodes_until(f, rx, cancelled, f.end_ns)
+    }
+
+    /// Apply the same RF model to the portion of a frame observed so far.
+    fn decodes_until(&self, f: &AirFrame, rx: usize, cancelled: bool, end_ns: u64) -> bool {
         if cancelled {
             return false;
         }
@@ -974,7 +979,7 @@ impl Air {
         let (Some(radio), Some(signal)) = (self.radio(rx), self.rx_power(f.source, rx)) else {
             return false;
         };
-        if signal < radio.sensitivity_dbm {
+        if signal < i32::from(radio.sensitivity_dbm) {
             return false;
         }
         let half_duplex = self.frames.iter().any(|p| {
@@ -982,14 +987,14 @@ impl Air {
             !p.cancelled
                 // Any channel: a transmitting radio cannot receive at all.
                 && o.source == rx
-                && o.start_ns < f.end_ns
+                && o.start_ns < end_ns
                 && f.start_ns < o.end_ns
         });
         if half_duplex {
             return false;
         }
         let interference =
-            self.peak_energy(rx, f.channel, (f.start_ns, f.end_ns), |o| o.seq == f.seq);
+            self.peak_energy(rx, f.channel, (f.start_ns, end_ns), |o| o.seq == f.seq);
         interference.is_none_or(|peak| f64::from(signal) - peak >= phy.capture_margin_db)
     }
 
@@ -1563,7 +1568,7 @@ impl Ieee802154AirBus {
         // with a link budget, a forgotten ACK decision cannot be revised.
         // The same holds for a frame whose energy the air already reclaimed,
         // and for a frame a receiver already decided on without this one.
-        // A carrier, RSSI or CCA result already obtained over the frame
+        // A carrier, SFD, RSSI or CCA result already obtained over the frame
         // cannot be revised either.
         let forgotten = air.forgotten_end_ns.max(air.energy_forgotten_end_ns);
         let end = start_ns.saturating_add(airtime_ns(mpdu.len()));
@@ -1652,7 +1657,7 @@ impl Ieee802154AirBus {
     /// that overlap a frame a receiver already decided on; and revised ACK
     /// decisions whose ACK some radio already consumed or whose start some
     /// radio already observed the air past; transmissions that overlap a
-    /// carrier, RSSI or CCA window ([`Self::on_air`],
+    /// carrier, SFD, RSSI or CCA window ([`Self::on_air`], [`Self::detects_sfd`],
     /// [`Self::on_air_rssi_dbm`], [`Self::cca_busy`]) of another radio that
     /// can hear them; and timed settings that change the settings in effect
     /// over a frame the radio already consumed with
@@ -1824,6 +1829,48 @@ impl Ieee802154AirBus {
             .map(|f| (f.start_ns, f.end_ns))
     }
 
+    /// Whether a receiver can detect an SFD in a frame currently on air.
+    /// Detection uses sensitivity and capture through the observation time,
+    /// independently of CCA and without inspecting future interference.
+    pub fn detects_sfd(&self, node: usize, channel: u32, now_ns: u64) -> bool {
+        let Ok(mut air) = self.inner.lock() else {
+            return false;
+        };
+        air.resolve_due(now_ns);
+        let observed_end = now_ns.saturating_add(1);
+        air.observed_ns = air.observed_ns.max(observed_end);
+        let observed_start = air
+            .frames
+            .iter()
+            .filter_map(|pending| {
+                let f = &pending.frame;
+                (!pending.cancelled
+                    && f.source != node
+                    && f.channel == channel
+                    && f.start_ns.saturating_add(SFD_NS) <= now_ns
+                    && now_ns < f.end_ns)
+                    .then_some(f.start_ns)
+            })
+            .min()
+            .unwrap_or(now_ns);
+        air.observe(node, channel, observed_start, observed_end);
+        if node >= air.nodes.len() {
+            return false;
+        }
+        air.frames.iter().any(|pending| {
+            let f = &pending.frame;
+            f.source != node
+                && f.channel == channel
+                && f.start_ns.saturating_add(SFD_NS) <= now_ns
+                && now_ns < f.end_ns
+                && air
+                    .rx_states(node, f.start_ns, observed_end)
+                    .iter()
+                    .all(|s| s.listening && s.channel == channel)
+                && air.decodes_until(f, node, pending.cancelled, observed_end)
+        })
+    }
+
     /// A receiver that stops listening at `now_ns` cannot complete frames
     /// that end later. Mark those frames observed for `node` so that they do
     /// not wait for a sleeping radio. Call it after the final
@@ -1859,20 +1906,21 @@ impl Ieee802154AirBus {
 
     /// Calibrated level of one directed link in dBm; `None` in ideal air
     /// (radios keep their fixed ideal RSSI) or for a disconnected link.
-    pub fn link_rx_power_dbm(&self, source: usize, receiver: usize) -> Option<i16> {
+    /// The wider return type preserves the full transmit-power minus loss range.
+    pub fn link_rx_power_dbm(&self, source: usize, receiver: usize) -> Option<i32> {
         self.inner.lock().ok()?.rx_power(source, receiver)
     }
 
     /// Total in-band energy at `receiver` at `now_ns`, in dBm, from every
     /// other transmitter on `channel`. Link-budget mode only; `None` means
     /// no modelled energy (the radio reports its own noise floor).
-    pub fn on_air_rssi_dbm(&self, receiver: usize, channel: u32, now_ns: u64) -> Option<i16> {
+    pub fn on_air_rssi_dbm(&self, receiver: usize, channel: u32, now_ns: u64) -> Option<i32> {
         let mut air = self.inner.lock().ok()?;
         air.phy.as_ref()?;
         air.resolve_due(now_ns);
         air.observed_ns = air.observed_ns.max(now_ns.saturating_add(1));
         air.observe(receiver, channel, now_ns, now_ns.saturating_add(1));
-        let powers: Vec<i16> = air
+        let powers: Vec<i32> = air
             .frames
             .iter()
             .filter(|p| !p.cancelled)
@@ -1890,7 +1938,7 @@ impl Ieee802154AirBus {
             .iter()
             .map(|&p| libm::pow(10.0, (f64::from(p) - f64::from(reference)) / 10.0))
             .sum();
-        Some(libm::round(f64::from(reference) + 10.0 * libm::log10(relative_power)) as i16)
+        Some(libm::round(f64::from(reference) + 10.0 * libm::log10(relative_power)) as i32)
     }
 
     /// Number of bounded air-buffer evictions while at least one endpoint
@@ -2536,6 +2584,34 @@ mod tests {
             .is_empty());
     }
 
+    #[test]
+    fn sfd_uses_only_observed_interference_and_requires_listening_from_start() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b, c, late) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        set_test_radio_phy(&air, &[a, b, c, late]);
+        for receiver in [b, late] {
+            air.set_path_loss(a, receiver, 90).unwrap();
+            air.set_path_loss(c, receiver, 90).unwrap();
+        }
+        air.set_filter(b, &node(ext(2)));
+        let mut late_filter = node(ext(4));
+        late_filter.listening = false;
+        air.set_filter_at(late, &late_filter, 0);
+        late_filter.listening = true;
+        air.set_filter_at(late, &late_filter, 1);
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 1, false), 0);
+        air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, false), SFD_NS + 1);
+        assert!(air.detects_sfd(b, 0x0B, SFD_NS));
+        assert!(!air.detects_sfd(late, 0x0B, SFD_NS));
+        assert!(!air.detects_sfd(b, 0x0B, SFD_NS + 1));
+        assert!(air.take_received(b, 0, end).is_empty());
+    }
+
     /// a sends to b on 0x0B; b listens on 0x0B and, if `b_tx` is set,
     /// transmits on that channel during a's frame. Returns (frames b
     /// decoded, ACKs back at a).
@@ -2696,17 +2772,19 @@ mod tests {
             let wanted = unicast(ext(2), ext(1), 1, false);
             let end = air.transmit(a, 0x0B, wanted.clone(), 0);
             air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, false), 0);
-            let strongest = wanted_tx
-                .saturating_sub(wanted_loss)
-                .max(other_tx.saturating_sub(other_loss));
-            assert_eq!(air.cca_busy(b, 0x0B, 0, end), strongest == i16::MAX);
+            let strongest = (i32::from(wanted_tx) - i32::from(wanted_loss))
+                .max(i32::from(other_tx) - i32::from(other_loss));
+            assert_eq!(
+                air.cca_busy(b, 0x0B, 0, end),
+                strongest == i32::from(i16::MAX)
+            );
             assert_eq!(air.on_air_rssi_dbm(b, 0x0B, 1), Some(strongest));
             air.take_received(b, 0, end)
                 .iter()
                 .any(|f| f.mpdu == wanted)
         }
 
-        // The second link saturates at the accepted minimum received power.
+        // The second link reaches the accepted minimum received power.
         assert!(run(10, 0, -1, i16::MAX, 6.0));
         // The inverse difference also exceeds i16, and must lose to the interferer.
         assert!(!run(-1, i16::MAX, i16::MAX, 0, 6.0));
@@ -2729,8 +2807,54 @@ mod tests {
             air.set_path_loss(a, b, 0).unwrap();
             let end = air.transmit(a, 0x0B, with_fcs(vec![2, 0, 1]), 0);
             assert!(air.cca_busy(b, 0x0B, 0, end));
-            assert_eq!(air.on_air_rssi_dbm(b, 0x0B, 1), Some(power));
+            assert_eq!(air.on_air_rssi_dbm(b, 0x0B, 1), Some(i32::from(power)));
         }
+    }
+
+    #[test]
+    fn received_power_below_i16_min_keeps_sensitivity_cca_and_capture_faithful() {
+        fn run(wanted_loss: i16, other_loss: Option<i16>) -> (i32, i32, bool, bool) {
+            let air = Ieee802154AirBus::with_link_budget(0.5);
+            let (a, b, c) = (
+                air.register().unwrap(),
+                air.register().unwrap(),
+                air.register().unwrap(),
+            );
+            air.set_filter(b, &node(ext(2)));
+            let radio = RadioPhy {
+                tx_power_dbm: i16::MIN,
+                sensitivity_dbm: i16::MIN,
+                cca_threshold_dbm: i16::MIN,
+            };
+            for id in [a, b, c] {
+                air.set_radio_phy(id, radio).unwrap();
+            }
+            air.set_path_loss(a, b, wanted_loss).unwrap();
+            if let Some(loss) = other_loss {
+                air.set_path_loss(c, b, loss).unwrap();
+            }
+            let wanted = unicast(ext(2), ext(1), 1, false);
+            let end = air.transmit(a, 0x0B, wanted.clone(), 0);
+            if other_loss.is_some() {
+                air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, false), 0);
+            }
+            let power = air.link_rx_power_dbm(a, b).unwrap();
+            let rssi = air.on_air_rssi_dbm(b, 0x0B, 1).unwrap();
+            let busy = air.cca_busy(b, 0x0B, 0, end);
+            let received = air
+                .take_received(b, 0, end)
+                .iter()
+                .any(|f| f.mpdu == wanted);
+            (power, rssi, busy, received)
+        }
+
+        assert_eq!(run(1, None), (-32769, -32769, false, false));
+        assert_eq!(run(0, None), (-32768, -32768, true, true));
+        // The weaker interferer is 1 dB below the wanted signal, so a
+        // 0.5 dB capture margin succeeds even across the i16 boundary.
+        assert_eq!(run(0, Some(1)), (-32768, -32765, true, true));
+        // Two individually sub-threshold signals can still make CCA busy.
+        assert_eq!(run(1, Some(1)), (-32769, -32766, true, false));
     }
 
     #[test]

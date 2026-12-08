@@ -296,13 +296,6 @@ impl Cc2538RfCore {
         self.reg(FREQCTRL) & 0x7F
     }
 
-    /// Another radio's frame on this radio's channel at `now`, if any, as
-    /// world-time `(start_ns, end_ns)`.
-    fn air_signal(&self, now: u64) -> Option<(u64, u64)> {
-        let (air, node) = self.air.as_ref()?;
-        air.on_air(*node, self.channel(), self.ns(now))
-    }
-
     /// This radio's receive settings as the air needs them for AUTOACK.
     fn rx_filter(&self) -> RxFilter {
         let f0 = self.reg(FRMFILT0);
@@ -395,9 +388,7 @@ impl Cc2538RfCore {
                 let (body, tail) = f.mpdu.split_at(n.saturating_sub(2));
                 let crc_ok = tail.len() == 2
                     && ieee802154_air::fcs(body) == u16::from_le_bytes([tail[0], tail[1]]);
-                let power_dbm = air
-                    .link_rx_power_dbm(f.source, node)
-                    .map_or(SIGNAL_DBM, i32::from);
+                let power_dbm = air.link_rx_power_dbm(f.source, node).unwrap_or(SIGNAL_DBM);
                 fifo.push_back((power_dbm + RSSI_OFFSET_DB) as i8 as u8);
                 fifo.push_back(if crc_ok { 0x80 } else { 0 } | RX_CORRELATION);
             } else {
@@ -472,7 +463,7 @@ impl Cc2538RfCore {
                 match air.on_air_rssi_dbm(*node, channel, ns) {
                     // Link budget: the summed in-band energy, independent of
                     // any CCA threshold; CCACTRL0 alone decides CCA.
-                    Some(energy) => i32::from(energy).max(NOISE_FLOOR_DBM),
+                    Some(energy) => energy.max(NOISE_FLOOR_DBM),
                     // Ideal air: a fixed strong level for any carrier.
                     None if air.on_air(*node, channel, ns).is_some() => SIGNAL_DBM,
                     None => NOISE_FLOOR_DBM,
@@ -512,8 +503,9 @@ impl Cc2538RfCore {
             .is_some_and(|b| now >= b.start + self.cycles(TURNAROUND_US + SHR_BYTES * BYTE_US));
         let rx_sfd = state == FSM_SFD_WAIT
             && self
-                .air_signal(now)
-                .is_some_and(|(s, _)| self.ns(now) >= s + ieee802154_air::SFD_NS);
+                .air
+                .as_ref()
+                .is_some_and(|(air, node)| air.detects_sfd(*node, self.channel(), self.ns(now)));
         if own_sfd || rx_sfd {
             v |= FSMSTAT1_SFD;
         }
@@ -1091,6 +1083,42 @@ mod tests {
         let (rssi, _, cca) = weak_carrier(true, raw(-88));
         assert_eq!(rssi, raw(-87));
         assert!(!cca, "aggregate energy reaches CCA_THR -88 dBm");
+    }
+
+    #[test]
+    fn sfd_detects_decodable_signal_below_cca_threshold() {
+        for (loss, interferer, expect_sfd) in
+            [(90, false, true), (98, false, false), (90, true, false)]
+        {
+            let air = Ieee802154AirBus::with_link_budget(6.0);
+            let clock = CycleClock::default();
+            let mut a = on_air(&air, &clock, 1);
+            let mut b = on_air(&air, &clock, 2);
+            let mut c = on_air(&air, &clock, 3);
+            set_fixture_phy(&air, 0..3);
+            air.set_path_loss(0, 1, loss).unwrap();
+            if interferer {
+                air.set_path_loss(2, 1, 90).unwrap();
+            }
+            clock.publish(1_000 * US);
+            send(&mut a, 2, 1, 7, b"link");
+            if interferer {
+                send(&mut c, 2, 3, 8, b"link");
+            }
+            let first_bit = 1_000 + TURNAROUND_US;
+            clock.publish((first_bit + 5 * BYTE_US) * US - 1);
+            assert_eq!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+            clock.publish((first_bit + 5 * BYTE_US) * US);
+            let status = b.read_u32(FSMSTAT1).unwrap();
+            assert_eq!(status & FSMSTAT1_SFD != 0, expect_sfd);
+            if loss == 90 && !interferer {
+                assert_ne!(status & FSMSTAT1_CCA, 0, "CCA remains clear");
+            }
+            let end = first_bit + (SHR_BYTES + 1 + 25 + FCS_BYTES) * BYTE_US;
+            clock.publish(end * US);
+            tick(&mut b);
+            assert_eq!(b.read_u32(RXFIFOCNT).unwrap() != 0, expect_sfd);
+        }
     }
 
     #[test]
