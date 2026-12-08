@@ -2209,7 +2209,7 @@ impl Ieee802154AirBus {
             }
         }
         if released > 0 {
-            // Frames that ended by the slowest released clock and that every
+            // Frames that ended by the latest released clock and that every
             // endpoint consumed are final; reclaiming at time 0 would keep
             // them forever.
             air.reclaim(clock);
