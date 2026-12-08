@@ -4956,9 +4956,9 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
 <li>Profiles in <code>configs/systems/</code>: <strong>449</strong></li>
-<li>Covered end to end: <strong>303</strong></li>
-<li>Not covered: <strong>146</strong></li>
-<li>Not covered but with an ADC pad map: <strong>1</strong> (these are the
+<li>Covered end to end: <strong>304</strong></li>
+<li>Not covered: <strong>145</strong></li>
+<li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
   endpoint first)</li>
@@ -4969,22 +4969,7 @@ not the board.</p>
 Every such entry in this tree names an ADC peripheral, so the count is what
 the generic decks can reach without new routing.</p>
 <h2 id="next-queue-not-covered-adc-pads-already-mapped">Next queue: not covered, ADC pads already mapped</h2>
-<table>
-<thead>
-<tr>
-<th>Profile</th>
-<th>Chip</th>
-<th style="text-align: right;">Analog pad map</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>adafruit-qtpy-esp32s3</code></td>
-<td><code>esp32s3</code></td>
-<td style="text-align: right;">10</td>
-</tr>
-</tbody>
-</table>
+<p>None.</p>
 <h2 id="not-covered">Not covered</h2>
 <table>
 <thead>
@@ -4995,11 +4980,6 @@ the generic decks can reach without new routing.</p>
 </tr>
 </thead>
 <tbody>
-<tr>
-<td><code>adafruit-qtpy-esp32s3</code></td>
-<td><code>esp32s3</code></td>
-<td style="text-align: right;">10</td>
-</tr>
 <tr>
 <td><code>ci-fixture-l476-readonly</code></td>
 <td><code>ci-fixture-stm32l476-readonly</code></td>
@@ -5771,6 +5751,11 @@ the generic decks can reach without new routing.</p>
 <td><code>adafruit-feather-rp2350</code></td>
 <td><code>rp2350-feather</code></td>
 <td><code>crates/core/tests/analog/cosim_rp2040_family_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>adafruit-qtpy-esp32s3</code></td>
+<td><code>esp32s3</code></td>
+<td><code>crates/core/tests/analog/cosim_esp32s3_boards_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>adxl345-sensor-lab</code></td>
