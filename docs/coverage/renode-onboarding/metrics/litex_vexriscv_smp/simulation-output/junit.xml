@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="3" failures="0" errors="0" time="0.010392">
+<testsuite name="labwired" tests="3" failures="0" errors="0" time="0.011176">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
     <property name="firmware_hash" value="9ba7bf6666cd97017d982010208a94f9ff3880ba62d16f58914a7e97b09cb0e4"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.010392">
+  <testcase classname="labwired" name="run" time="0.011176">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_ordered: [&quot;LITEX VEXRISCV SMP SINGLE-HART SMOKE&quot;, &quot;cpu=rv32im hart=0 uart=litex&quot;, &quot;mul=000000d1&quot;]" time="0.000000">
   </testcase>

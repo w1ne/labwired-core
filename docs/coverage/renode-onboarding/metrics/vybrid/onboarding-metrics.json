@@ -14,27 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/vybrid-cortex-m4-smoke.yaml",
   "system": "configs/systems/onboarding/vybrid.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "06454f89caf34151b19deed8117921a224885f6242ca5f3b4a31145cdcab22a4",
+    "files": [
+      "configs/chips/onboarding/vybrid.yaml",
+      "configs/systems/onboarding/vybrid.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-07T11:49:26Z",
-  "finished_at_utc": "2026-12-07T11:49:27Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1557,
+  "started_at_utc": "2026-12-08T21:54:16Z",
+  "finished_at_utc": "2026-12-08T21:54:20Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3716,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.587,
+    "build_cli": 1.39,
     "build_firmware": null,
-    "run_smoke": 0.925
+    "run_smoke": 2.292
   },
   "stages_ms": {
-    "build_cli": 587,
+    "build_cli": 1390,
     "build_firmware": null,
-    "run_smoke": 925
+    "run_smoke": 2292
   },
   "prebuilt_firmware": "tests/fixtures/colibri-vf61-cortex-m4-smoke.elf"
 }

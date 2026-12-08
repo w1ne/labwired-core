@@ -14,26 +14,34 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/stm32f7_discovery-bb-smoke.yaml",
   "system": "configs/systems/onboarding/stm32f7_discovery-bb.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "a40d346b4cfe47d0306e50131af6e71a8ba26bbdddd85707f53262cedd355d6f",
+    "files": [
+      "configs/chips/onboarding/stm32f746.yaml",
+      "configs/chips/onboarding/stm32f7_discovery-bb.yaml",
+      "configs/systems/onboarding/stm32f7_discovery-bb.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-01T14:13:14Z",
-  "finished_at_utc": "2026-12-01T14:13:17Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3813,
+  "started_at_utc": "2026-12-08T21:29:47Z",
+  "finished_at_utc": "2026-12-08T21:29:51Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4280,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.723,
-    "build_firmware": 1.342,
-    "run_smoke": 1.701
+    "build_cli": 0.826,
+    "build_firmware": 1.218,
+    "run_smoke": 2.189
   },
   "stages_ms": {
-    "build_cli": 723,
-    "build_firmware": 1342,
-    "run_smoke": 1701
+    "build_cli": 826,
+    "build_firmware": 1218,
+    "run_smoke": 2189
   }
 }
