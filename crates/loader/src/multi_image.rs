@@ -57,22 +57,10 @@ use std::path::{Path, PathBuf};
 /// `labwired_loader::load_elf` path is untouched — this function is
 /// additive, not a replacement for it.
 pub fn elf_alloc_sections(buffer: &[u8]) -> Result<Vec<(u64, Vec<u8>)>> {
-    use goblin::elf::program_header::PT_LOAD;
     use goblin::elf::section_header::{SHF_ALLOC, SHT_NOBITS};
     use goblin::elf::Elf;
 
     let elf = Elf::parse(buffer).context("failed to parse ELF binary")?;
-    let load_address = |offset: u64, size: u64, vma: u64| {
-        elf.program_headers
-            .iter()
-            .find(|ph| {
-                ph.p_type == PT_LOAD
-                    && ph.p_filesz > 0
-                    && offset >= ph.p_offset
-                    && offset + size <= ph.p_offset + ph.p_filesz
-            })
-            .map_or(vma, |ph| ph.p_paddr + (offset - ph.p_offset))
-    };
     let mut out = Vec::new();
     for sh in &elf.section_headers {
         if sh.sh_flags as u32 & SHF_ALLOC == 0 {
@@ -81,17 +69,49 @@ pub fn elf_alloc_sections(buffer: &[u8]) -> Result<Vec<(u64, Vec<u8>)>> {
         if sh.sh_type == SHT_NOBITS || sh.sh_size == 0 {
             continue; // .bss/.heap: no on-disk bytes, nothing to place in flash.
         }
-        let start = sh.sh_offset as usize;
-        let end = start + sh.sh_size as usize;
-        if end > buffer.len() {
-            bail!("section out of bounds in ELF file");
-        }
+        let end = sh
+            .sh_offset
+            .checked_add(sh.sh_size)
+            .filter(|&end| end <= buffer.len() as u64)
+            .context("section out of bounds in ELF file")?;
         out.push((
-            load_address(sh.sh_offset, sh.sh_size, sh.sh_addr),
-            buffer[start..end].to_vec(),
+            section_load_address(&elf.program_headers, sh.sh_offset, sh.sh_size, sh.sh_addr)?,
+            buffer[sh.sh_offset as usize..end as usize].to_vec(),
         ));
     }
     Ok(out)
+}
+
+/// The load address of the section whose file bytes are `offset..offset + size`
+/// and whose run address is `vma`; see [`elf_alloc_sections`]. The header
+/// fields come from an untrusted file, so every sum is checked.
+fn section_load_address(
+    program_headers: &[goblin::elf::ProgramHeader],
+    offset: u64,
+    size: u64,
+    vma: u64,
+) -> Result<u64> {
+    use goblin::elf::program_header::PT_LOAD;
+
+    let end = offset
+        .checked_add(size)
+        .context("section offset + size overflows in ELF file")?;
+    for ph in program_headers {
+        if ph.p_type != PT_LOAD || ph.p_filesz == 0 {
+            continue;
+        }
+        let segment_end = ph
+            .p_offset
+            .checked_add(ph.p_filesz)
+            .context("PT_LOAD offset + size overflows in ELF file")?;
+        if offset >= ph.p_offset && end <= segment_end {
+            return ph
+                .p_paddr
+                .checked_add(offset - ph.p_offset)
+                .context("section load address overflows in ELF file");
+        }
+    }
+    Ok(vma)
 }
 
 /// One `--flash-image <path>@<hex-offset>` piece, resolved to concrete bytes.
@@ -307,6 +327,40 @@ mod tests {
         assert_eq!(data.1, buffer[0x2000..0x2004]);
         // Code keeps its address: VMA and LMA are the same.
         assert!(sections.iter().any(|(addr, _)| *addr == 0x0800_0180));
+    }
+
+    fn pt_load(p_offset: u64, p_filesz: u64, p_paddr: u64) -> goblin::elf::ProgramHeader {
+        goblin::elf::ProgramHeader {
+            p_type: goblin::elf::program_header::PT_LOAD,
+            p_offset,
+            p_filesz,
+            p_paddr,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn section_load_address_uses_the_covering_segment() {
+        let headers = [pt_load(0x1000, 0x100, 0x0800_0000)];
+        assert_eq!(
+            section_load_address(&headers, 0x1010, 0x10, 0x2000_0000).unwrap(),
+            0x0800_0010
+        );
+        // Not covered by any segment: keeps its run address.
+        assert_eq!(
+            section_load_address(&headers, 0x2000, 0x10, 0x2000_0000).unwrap(),
+            0x2000_0000
+        );
+    }
+
+    #[test]
+    fn section_load_address_rejects_wrapping_header_fields() {
+        // Section offset + size wraps.
+        assert!(section_load_address(&[], u64::MAX, 2, 0).is_err());
+        // PT_LOAD offset + size wraps.
+        assert!(section_load_address(&[pt_load(u64::MAX, 2, 0)], 0, 1, 0).is_err());
+        // p_paddr + offset into the segment wraps.
+        assert!(section_load_address(&[pt_load(0, 0x100, u64::MAX)], 0x10, 0x10, 0).is_err());
     }
 
     #[test]
