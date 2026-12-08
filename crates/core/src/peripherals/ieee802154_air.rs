@@ -626,7 +626,17 @@ impl Air {
                         && p.frame.start_ns < old.frame.end_ns
                         && old.frame.start_ns < p.frame.end_ns
                 });
-                if self.snapshot_listeners || !old.fully_seen(self.nodes.len()) || overlaps {
+                let requested = ack_parent == Some(old.frame.seq)
+                    || self
+                        .unresolved
+                        .values()
+                        .chain(self.resolved.values())
+                        .any(|request| request.frame.seq == old.frame.seq);
+                if self.snapshot_listeners
+                    || !old.fully_seen(self.nodes.len())
+                    || overlaps
+                    || requested
+                {
                     self.pending_evictions += 1;
                 }
                 self.forget_energy(&old);
@@ -792,7 +802,8 @@ impl Air {
     }
 
     /// Keep acquisition dependencies on the same channel as each live frame.
-    /// Unresolved ACK requests also need their data and its predecessors.
+    /// Unresolved and revisable ACK requests also need their data and its
+    /// predecessors. Resolved requests expire at the watermark or depth limit.
     /// A reverse sweep finds the transitive overlap chains without repeatedly
     /// rescanning the queue, and without joining unrelated channels.
     fn reclaim(&mut self, now_ns: u64) {
@@ -802,6 +813,7 @@ impl Air {
         let requests: HashSet<u64> = self
             .unresolved
             .values()
+            .chain(self.resolved.values())
             .map(|request| request.frame.seq)
             .collect();
         let mut floors = BTreeMap::<u32, u64>::new();
@@ -1482,8 +1494,7 @@ impl Air {
     /// whose data ends after `start_ns`, and every late undecided one.
     fn revise_acks_after(&mut self, start_ns: u64) {
         let resolved_ns = self.resolved_ns;
-        let mut redo: Vec<(AckKey, AckRequest)> = Vec::new();
-        let keys: Vec<AckKey> = self
+        let mut keys: Vec<AckKey> = self
             .resolved
             .iter()
             .filter(|(_, r)| r.frame.end_ns > start_ns)
@@ -1494,16 +1505,18 @@ impl Air {
                     .map(|(&k, _)| k),
             )
             .collect();
+        keys.sort_unstable();
         for key in keys {
-            let request = self
+            // Keep the other requests visible to eviction and history tracking
+            // while this decision may push new ACK frames.
+            let Some(mut request) = self
                 .resolved
                 .remove(&key)
                 .or_else(|| self.unresolved.remove(&key))
-                .expect("collected");
-            redo.push((key, request));
-        }
-        redo.sort_by_key(|&(key, _)| key);
-        for (key, mut request) in redo {
+            else {
+                // An earlier decision may have exhausted the retention depth.
+                continue;
+            };
             self.decide_acks(&mut request);
             self.keep_resolved(key, request);
         }
@@ -2176,8 +2189,9 @@ impl Ieee802154AirBus {
     }
 
     /// Number of bounded air-buffer evictions while at least one endpoint
-    /// had not consumed the frame or another retained frame overlaps it,
-    /// plus undecided ACK requests dropped beyond the same depth. A nonzero
+    /// had not consumed the frame, another retained frame overlaps it, or a
+    /// retained ACK request needs it, plus undecided ACK requests dropped
+    /// beyond the same depth. A nonzero
     /// value is a fidelity warning, not a modeled RF loss. Callers must not
     /// use it as packet-loss evidence.
     pub fn pending_evictions(&self) -> u64 {
@@ -3012,6 +3026,7 @@ mod tests {
                 .iter()
                 .any(|(_, heard)| *heard));
             start = ack_end;
+            air.set_progress_watermark(start);
         }
         assert_eq!(air.pending_evictions(), 0);
         assert_eq!(air.late_publications(), 0);
@@ -4242,6 +4257,102 @@ mod tests {
         assert_eq!((acks, late), (one(&set), 1));
     }
 
+    #[test]
+    fn resolved_ack_keeps_acquisition_history_until_settled() {
+        for physical in [false, true] {
+            for snapshot in [false, true] {
+                let air = if snapshot {
+                    Ieee802154AirBus::with_listening_snapshot()
+                } else {
+                    Ieee802154AirBus::new()
+                };
+                if physical {
+                    air.enable_link_budget(6.0).unwrap();
+                }
+                let (a, b) = (air.register().unwrap(), air.register().unwrap());
+                if physical {
+                    set_test_radio_phy(&air, &[a, b]);
+                    air.set_path_loss(a, b, 60).unwrap();
+                    air.set_path_loss(b, a, 60).unwrap();
+                }
+                air.set_filter(a, &node(ext(1)));
+                let mut settings = node(ext(2));
+                air.set_filter_at(b, &settings, 0);
+                let start = 1_000_000;
+                let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 7, true), start);
+                let ack_start = end + TURNAROUND_NS;
+                air.resolve_acks(ack_start);
+                assert_eq!(air.take_received(b, 0, end).len(), 1);
+                assert!(air
+                    .inner
+                    .lock()
+                    .unwrap()
+                    .frames
+                    .iter()
+                    .any(|p| p.frame.source == a));
+                settings.ack_pending = true;
+                air.set_filter_at(b, &settings, start + 10_000);
+                let ack = ack_mpdu(7, true);
+                assert!(air.trace_snapshot().iter().any(|f| f.mpdu == ack));
+                assert_eq!(
+                    air.take_received(a, 0, ack_start + airtime_ns(5))[0].mpdu,
+                    ack
+                );
+                assert_eq!(air.late_publications(), 0);
+                assert_eq!(air.pending_evictions(), 0);
+                assert_eq!(air.history_evictions(), 0);
+                air.set_progress_watermark(ack_start + airtime_ns(5));
+                air.take_received(b, 0, ack_start + airtime_ns(5));
+                air.take_received(a, 0, ack_start + airtime_ns(5));
+                let inner = air.inner.lock().unwrap();
+                assert!(inner.resolved.is_empty());
+                if !physical {
+                    assert!(inner.frames.is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn resolved_ack_keeps_consumed_acquisition_predecessors() {
+        let air = Ieee802154AirBus::new();
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        air.set_filter(a, &node(ext(1)));
+        let mut settings = node(ext(2));
+        settings.listening = false;
+        air.set_filter_at(b, &settings, 0);
+        let precursor_end = air.transmit(c, 0x0B, vec![0; 25], 0);
+        let start = SFD_NS + 1;
+        settings.listening = true;
+        air.set_filter_at(b, &settings, start);
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 7, true), start);
+        assert!(precursor_end > start + SFD_NS && precursor_end < end);
+        air.resolve_acks(end + TURNAROUND_NS);
+        for id in [a, b, c] {
+            air.take_received(id, 0, end);
+        }
+        assert!(air
+            .inner
+            .lock()
+            .unwrap()
+            .frames
+            .iter()
+            .any(|p| p.frame.source == c));
+        settings.ack_pending = true;
+        air.set_filter_at(b, &settings, start + 10_000);
+        assert!(air
+            .trace_snapshot()
+            .iter()
+            .any(|f| f.mpdu == ack_mpdu(7, true)));
+        assert_eq!(air.late_publications(), 0);
+        assert_eq!(air.pending_evictions(), 0);
+        assert_eq!(air.history_evictions(), 0);
+    }
+
     /// a sends `requests` ACK-requesting frames: the first to b, the rest
     /// to c, each decided and consumed by every radio before the next. No
     /// progress watermark. Then b publishes a timed setting, effective at
@@ -4278,7 +4389,9 @@ mod tests {
                 air.take_received(id, 0, ack_end);
             }
         }
-        assert_eq!(air.pending_evictions(), 0);
+        // With no watermark, revisable requests pin their data until the
+        // bounded frame queue fills; any forced loss is reported.
+        assert_eq!(air.pending_evictions() > 0, requests >= AIR_DEPTH as u64);
         assert_eq!(air.late_publications(), 0, "in-order run");
         fb.listening = false;
         air.set_filter_at(b, &fb, start + at);
@@ -4292,13 +4405,24 @@ mod tests {
             // b's ACK to the first frame is retained: revising it is
             // attempted, and the ACK it cannot withdraw is reported.
             let retained = AIR_DEPTH as u64;
-            assert_eq!(forgotten_setting(link_budget, retained, 10_000), (1, 0));
+            let (late, history) = forgotten_setting(link_budget, retained, 10_000);
+            assert!(late > 0);
+            assert_eq!(history, 0);
             // One request more forgets that decision beyond the depth: the
             // setting cannot revise it, and that is reported too.
             let forgotten = retained + 1;
-            assert_eq!(forgotten_setting(link_budget, forgotten, 10_000), (1, 0));
-            // Negative control: a setting after the forgotten frame ended.
-            assert_eq!(forgotten_setting(link_budget, forgotten, first_end), (0, 0));
+            let (late, history) = forgotten_setting(link_budget, forgotten, 10_000);
+            assert!(late > 0);
+            assert_eq!(history, 0);
+            // Negative control: a setting after every request ended.
+            assert_eq!(
+                forgotten_setting(
+                    link_budget,
+                    forgotten,
+                    (forgotten - 1) * 10_000_000 + first_end
+                ),
+                (0, 0)
+            );
         }
     }
 
