@@ -144,58 +144,78 @@ def descriptor_fingerprint(system: str | None) -> dict | None:
     return onboarding_fingerprint.descriptor_fingerprint(system, REPO_ROOT)
 
 
-_LAST_COMMIT_CACHE: dict[str, int | None] = {}
+_COMMIT_BEFORE_CACHE: dict[int, str | None] = {}
 
 
-def _last_commit_epoch(path: Path) -> int | None:
-    key = str(path)
-    if key in _LAST_COMMIT_CACHE:
-        return _LAST_COMMIT_CACHE[key]
+def _run_git(*args: str) -> subprocess.CompletedProcess | None:
+    """Git output, or None when git cannot answer (absent binary or repository)."""
     try:
-        relative = str(path.resolve().relative_to(REPO_ROOT))
-        out = subprocess.run(
-            # --first-parent dates a branch edit by the merge that brought it
-            # into this line of history, not by its earlier author commit.
-            ["git", "-C", str(REPO_ROOT), "log", "-1", "--first-parent", "--format=%ct", "--", relative],
+        return subprocess.run(
+            ["git", "-C", str(REPO_ROOT), *args],
             capture_output=True,
             text=True,
             check=False,
         )
-        value = int(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else None
-    except (OSError, ValueError):
-        value = None
-    _LAST_COMMIT_CACHE[key] = value
-    return value
+    except OSError:
+        return None
+
+
+def _head_before(started: float) -> str | None:
+    """The newest first-parent commit dated before the run started.
+
+    This is the best available reconstruction of the measured tree, not a
+    proof: git dates a fast-forwarded commit by its author date, so a
+    descriptor edit can carry a pre-run date and still enter this history
+    after the run.
+    """
+    second = int(started)
+    if second in _COMMIT_BEFORE_CACHE:
+        return _COMMIT_BEFORE_CACHE[second]
+    stamp = datetime.datetime.fromtimestamp(second, datetime.timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+    out = _run_git("rev-list", "-1", "--first-parent", f"--before={stamp}", "HEAD")
+    value = out.stdout.strip() if out is not None and out.returncode == 0 else ""
+    _COMMIT_BEFORE_CACHE[second] = value or None
+    return _COMMIT_BEFORE_CACHE[second]
+
+
+def _descriptor_differs(commit: str, files: list[str]) -> bool | None:
+    """Whether the working tree differs from `commit` for these files."""
+    out = _run_git("diff", "--quiet", "--no-ext-diff", commit, "--", *files)
+    if out is None:
+        return None
+    if out.returncode == 0:
+        return False
+    if out.returncode == 1:
+        return True
+    return None
 
 
 def _parse_utc(value: str | None) -> float | None:
-    if not value:
+    if not isinstance(value, str) or not value:
         return None
     try:
-        return datetime.datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        parsed = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
-
-
-def _uncommitted(files: list[str]) -> bool:
-    out = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "status", "--porcelain", "--", *files],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return out.returncode != 0 or bool(out.stdout.strip())
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed.timestamp()
 
 
 def descriptor_drift(m: dict) -> tuple[str, str]:
     """(drift, basis): whether the descriptor files changed after this run.
 
-    Basis `sha256`: the metric's run-time fingerprint against the current tree.
-    Basis `git`: older metrics without one compare the run start with the
-    first-parent commit time of the same file closure, and report `changed`
-    for uncommitted edits. It is weaker than sha256 (a measurement on a tree
-    that already lacked a later-dated first-parent commit reads `unchanged`),
-    so the scoreboard labels it. `unknown` means neither check could be made.
+    Basis `sha256`: the metric's run-time fingerprint against the current tree,
+    an exact answer.
+
+    Basis `git`: older metrics have no fingerprint, so the file closure at the
+    newest first-parent commit dated before the run start is compared with the
+    working tree. A difference is `changed`. An equal tree is `unknown`, not
+    `unchanged`: git dates a fast-forwarded commit by its author date, so an
+    edit can predate the run and still enter this history after it. Rows on
+    this basis need a `--only` re-run to record a sha256.
     """
     ran = bool(m.get("run_attempted")) or m.get("status") == "pass"
     if not ran:
@@ -211,15 +231,13 @@ def descriptor_drift(m: dict) -> tuple[str, str]:
     started = _parse_utc(m.get("started_at_utc"))
     if current is None or started is None:
         return "unknown", "none"
-    if _uncommitted(current["files"]):
-        return "changed", "git"
-    newest = max(
-        (value for value in (_last_commit_epoch(REPO_ROOT / f) for f in current["files"]) if value),
-        default=None,
-    )
-    if newest is None:
+    commit = _head_before(started)
+    if commit is None:
         return "unknown", "none"
-    return ("changed" if newest > started else "unchanged"), "git"
+    differs = _descriptor_differs(commit, current["files"])
+    if differs is None:
+        return "unknown", "none"
+    return ("changed", "git") if differs else ("unknown", "git")
 
 
 def annotate_descriptor_drift(metrics: list[dict]) -> None:
@@ -383,7 +401,7 @@ def build_markdown(
         f"- threshold_seconds: `{threshold_seconds}`",
         f"- threshold_met: `{threshold_hits}/{summary['run_attempted']}`",
         "",
-        "> `booted` means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. `not_run` means no firmware run was attempted for that descriptor. `Zero Windows` lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (`crates/core/src/bus/known_stubs.rs`) and answer reads with zeros; a pass with zero windows did not exercise those blocks. `Smoke Depth` is `stop_reason_only` when the script asserts nothing but `expected_stop_reason` (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and `observable` when it also checks a UART, memory, GPIO or fidelity result. `Claimed` is the number of peripheral windows the loaded chip profile declares and `Checks` the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large `Claimed` next to a single `uart_contains` is a profile claim the smoke does not prove. `Descriptor Drift` compares the system, chip, include and `path:` peripheral files the target loads with the revision that ran: `changed` means the descriptor was edited after the measurement, so `Claimed` and `Zero Windows` describe the current YAML, not the measured build; re-run the target with `--only` before trusting those claims. A plain label uses the run-time sha256 the metric records. A `(git)` label has no recorded sha256 and compares the run start with the first-parent commit time of the same files (uncommitted edits count as `changed`); it is weaker, so re-run those rows to record a sha256. `unknown` means neither was available.",
+        "> `booted` means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. `not_run` means no firmware run was attempted for that descriptor. `Zero Windows` lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (`crates/core/src/bus/known_stubs.rs`) and answer reads with zeros; a pass with zero windows did not exercise those blocks. `Smoke Depth` is `stop_reason_only` when the script asserts nothing but `expected_stop_reason` (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and `observable` when it also checks a UART, memory, GPIO or fidelity result. `Claimed` is the number of peripheral windows the loaded chip profile declares and `Checks` the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large `Claimed` next to a single `uart_contains` is a profile claim the smoke does not prove. `Descriptor Drift` compares the system, chip, include and `path:` peripheral files the target loads with the revision that ran: `changed` means the descriptor was edited after the measurement, so `Claimed` and `Zero Windows` describe the current YAML, not the measured build; re-run the target with `--only` before trusting those claims. A plain label uses the run-time sha256 the metric records, an exact answer. A `(git)` label has no comparable recorded sha256: the file closure at the newest first-parent commit dated before the run start is compared with the working tree, where a difference is `changed`. An equal tree stays `unknown`, not `unchanged`, because git dates a fast-forwarded commit by its author date and cannot prove which tree the run saw; re-run those rows with `--only` to record a sha256. `unknown` also covers a metric with no usable start time and a descriptor whose referenced file is missing or outside the repository.",
         "",
         "| Target | Status | Run Attempted | Booted | Smoke Passed | Elapsed (ms) | Elapsed (s) | Threshold Met | Smoke Depth | Claimed | Checks | Zero Windows | Descriptor Drift | Failure Stage | Hint | Signature |",
         "|---|---|---|---|---|---:|---:|---|---|---:|---|---|---|---|---|---|",

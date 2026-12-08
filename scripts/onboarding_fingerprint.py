@@ -50,12 +50,24 @@ def _chip_path(system_path: Path, spec: str, repo_root: Path) -> Path:
 
 
 def descriptor_files(system: Path, repo_root: Path) -> list[Path]:
-    """The system YAML plus every chip, include and peripheral file it loads."""
+    """The system YAML plus every chip, include and peripheral file it loads.
+
+    An unresolvable closure returns [], so no fingerprint is recorded and the
+    scoreboard reports `unknown`. A digest that silently skips a referenced
+    file would call a descriptor with a deleted or out-of-tree include
+    `unchanged`, which is a false coverage claim.
+    """
+    repo_root = repo_root.resolve()
     seen: list[Path] = []
+    missing = False
 
     def add(path: Path) -> None:
+        nonlocal missing
         path = path.resolve()
-        if path in seen or not path.is_file():
+        if path in seen:
+            return
+        if not path.is_file() or not path.is_relative_to(repo_root):
+            missing = True
             return
         seen.append(path)
         text = path.read_text(encoding="utf-8")
@@ -66,9 +78,10 @@ def descriptor_files(system: Path, repo_root: Path) -> list[Path]:
         return []
     add(system)
     chip = _CHIP.search(system.read_text(encoding="utf-8"))
-    if chip:
-        add(_chip_path(system, chip.group(1).strip(), repo_root))
-    return sorted(seen, key=str)
+    if not chip:
+        return []
+    add(_chip_path(system, chip.group(1).strip(), repo_root))
+    return [] if missing else sorted(seen, key=str)
 
 
 def descriptor_fingerprint(system: str | Path | None, repo_root: Path) -> dict | None:

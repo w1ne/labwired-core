@@ -67,6 +67,22 @@ class Closure(unittest.TestCase):
         files = descriptor_fingerprint("configs/systems/b.yaml", self.root)["files"]
         self.assertIn("configs/chips/c.yaml", files)
 
+    def test_missing_include_records_no_fingerprint(self):
+        (self.root / "configs/chips/extra.yaml").unlink()
+        self.assertIsNone(descriptor_fingerprint("configs/systems/s.yaml", self.root))
+
+    def test_system_without_chip_records_no_fingerprint(self):
+        write(self.root, "configs/systems/nochip.yaml", "name: nochip\n")
+        self.assertIsNone(descriptor_fingerprint("configs/systems/nochip.yaml", self.root))
+
+    def test_out_of_tree_system_records_no_fingerprint(self):
+        outside = self.root.parent / f"{self.root.name}-outside.yaml"
+        outside.write_text("name: outside\n", encoding="utf-8")
+        try:
+            self.assertIsNone(descriptor_fingerprint(outside, self.root))
+        finally:
+            outside.unlink()
+
 
 class GitFallback(unittest.TestCase):
     def git(self, *args, date=None):
@@ -86,13 +102,13 @@ class GitFallback(unittest.TestCase):
         self.git("commit", "-q", "-m", "base", date="2026-12-01T00:00:00Z")
         self.saved = scoreboard.REPO_ROOT
         scoreboard.REPO_ROOT = self.root
-        scoreboard._LAST_COMMIT_CACHE.clear()
+        scoreboard._COMMIT_BEFORE_CACHE.clear()
         self.metric = {"status": "pass", "system": "configs/systems/s.yaml",
                        "started_at_utc": "2026-12-01T12:00:00Z"}
 
     def tearDown(self):
         scoreboard.REPO_ROOT = self.saved
-        scoreboard._LAST_COMMIT_CACHE.clear()
+        scoreboard._COMMIT_BEFORE_CACHE.clear()
         self.tmp.cleanup()
 
     def test_branch_edit_merged_after_the_run_reads_changed(self):
@@ -107,10 +123,39 @@ class GitFallback(unittest.TestCase):
         self.git("merge", "-q", "--no-ff", "edit", "-m", "merge", date="2026-12-01T14:00:00Z")
         self.assertEqual(scoreboard.descriptor_drift(self.metric), ("changed", "git"))
 
+    def test_unchanged_tree_on_the_git_basis_is_unknown_not_unchanged(self):
+        # A commit dated before the run can still have entered this history
+        # afterwards, so an equal tree does not prove what the run saw.
+        self.assertEqual(scoreboard.descriptor_drift(self.metric), ("unknown", "git"))
+
     def test_uncommitted_edit_reads_changed(self):
-        self.assertEqual(scoreboard.descriptor_drift(self.metric), ("unchanged", "git"))
         write(self.root, "configs/chips/c.yaml", "name: dirty\n")
         self.assertEqual(scoreboard.descriptor_drift(self.metric), ("changed", "git"))
+
+    def test_fast_forward_edit_after_the_run_is_unknown(self):
+        # An --ff-only merge keeps the edit commit's pre-run author date.
+        self.git("checkout", "-q", "-b", "ff")
+        write(self.root, "configs/chips/c.yaml", "name: c2\n")
+        self.git("commit", "-q", "-am", "edit", date="2026-12-01T10:00:00Z")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--ff-only", "ff")
+        self.assertEqual(scoreboard.descriptor_drift(self.metric), ("unknown", "git"))
+
+    def test_missing_git_history_reads_unknown(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write(root, "configs/systems/s.yaml", "chip: ../chips/c.yaml\n")
+            write(root, "configs/chips/c.yaml", "name: c\n")
+            saved = scoreboard.REPO_ROOT
+            scoreboard.REPO_ROOT = root
+            scoreboard._COMMIT_BEFORE_CACHE.clear()
+            try:
+                metric = {"status": "pass", "system": "configs/systems/s.yaml",
+                          "started_at_utc": "2026-12-01T12:00:00Z"}
+                self.assertEqual(scoreboard.descriptor_drift(metric), ("unknown", "none"))
+            finally:
+                scoreboard.REPO_ROOT = saved
+                scoreboard._COMMIT_BEFORE_CACHE.clear()
 
     def test_recorded_sha256_takes_precedence(self):
         fingerprint = descriptor_fingerprint("configs/systems/s.yaml", self.root)
@@ -125,7 +170,7 @@ class GitFallback(unittest.TestCase):
         fingerprint = descriptor_fingerprint("configs/systems/s.yaml", self.root)
         older = dict(fingerprint, files=fingerprint["files"][:-1], sha256="0" * 64)
         metric = dict(self.metric, descriptor_fingerprint=older)
-        self.assertEqual(scoreboard.descriptor_drift(metric), ("unchanged", "git"))
+        self.assertEqual(scoreboard.descriptor_drift(metric), ("unknown", "git"))
         write(self.root, "configs/chips/c.yaml", "name: dirty\n")
         self.assertEqual(scoreboard.descriptor_drift(metric), ("changed", "git"))
 

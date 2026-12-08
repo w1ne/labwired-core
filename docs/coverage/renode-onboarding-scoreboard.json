@@ -13,9 +13,9 @@
     "pass_depth_unknown": 0,
     "pass_claimed_peripherals_total": 1828,
     "pass_claimed_peripherals_median": 5,
-    "pass_descriptor_unchanged": 65,
+    "pass_descriptor_unchanged": 32,
     "pass_descriptor_changed": 166,
-    "pass_descriptor_drift_unknown": 0,
+    "pass_descriptor_drift_unknown": 33,
     "pass_descriptor_drift_from_git_history": 199,
     "median_elapsed_ms": 2162,
     "median_elapsed_seconds": 2.162,
@@ -559,7 +559,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -607,7 +607,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -1313,7 +1313,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -2841,7 +2841,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -3379,7 +3379,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -3708,7 +3708,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -3758,7 +3758,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -3807,7 +3807,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -3994,7 +3994,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -4418,7 +4418,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -4563,7 +4563,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -4660,7 +4660,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -4756,7 +4756,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -4946,7 +4946,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -5398,7 +5398,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -5848,7 +5848,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -7277,7 +7277,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -7423,7 +7423,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -7473,7 +7473,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -10276,7 +10276,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -10480,7 +10480,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -10530,7 +10530,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -10630,7 +10630,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -10682,7 +10682,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -10734,7 +10734,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -11356,7 +11356,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -11404,7 +11404,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -11545,7 +11545,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -11689,7 +11689,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -11737,7 +11737,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -11789,7 +11789,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -11927,7 +11927,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
@@ -12025,7 +12025,7 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unchanged",
+      "descriptor_drift": "unknown",
       "descriptor_drift_basis": "git"
     },
     {
