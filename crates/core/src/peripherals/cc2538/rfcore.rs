@@ -231,6 +231,8 @@ const LFSR_SEED: u16 = 0xACE1;
 struct TxBurst {
     start: u64,
     end: u64,
+    #[serde(default)]
+    air_seq: Option<u64>,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -577,7 +579,12 @@ impl Cc2538RfCore {
         let on_air = (SHR_BYTES + self.tx_fifo.len() as u64 + fcs) * BYTE_US;
         let start = now;
         let end = start + self.cycles(TURNAROUND_US) + self.cycles(on_air);
-        self.tx = Some(TxBurst { start, end });
+        self.abort_tx(now);
+        self.tx = Some(TxBurst {
+            start,
+            end,
+            air_seq: None,
+        });
         self.tx_done_flagged = false;
         self.last_tx_frame = self.tx_fifo.clone();
         if let Some((air, node)) = &self.air {
@@ -590,10 +597,23 @@ impl Cc2538RfCore {
                 mpdu.extend_from_slice(&c.to_le_bytes());
             }
             let first_bit = self.ns(start + self.cycles(TURNAROUND_US));
-            air.transmit(*node, self.channel(), mpdu, first_bit);
+            let (_, seq) = air.transmit_tracked(*node, self.channel(), mpdu, first_bit);
+            if let Some(tx) = &mut self.tx {
+                tx.air_seq = seq;
+            }
         }
         if self.reg(FRMCTRL1) & FRMCTRL1_SET_RXENMASK_ON_TX != 0 {
             self.rxenable |= 1 << 6;
+        }
+    }
+
+    fn abort_tx(&mut self, now: u64) {
+        if let Some(tx) = self.tx.take() {
+            if now < tx.end {
+                if let (Some((air, _)), Some(seq)) = (&self.air, tx.air_seq) {
+                    air.abort_transmission(seq, self.ns(now));
+                }
+            }
         }
     }
 
@@ -602,7 +622,7 @@ impl Cc2538RfCore {
         match cmd {
             ISRXON => {
                 // Aborts TX and forces an RX calibration (§23.9.1).
-                self.tx = None;
+                self.abort_tx(now);
                 self.rxenable |= 1 << 7;
                 self.rx_since = now;
             }
@@ -611,7 +631,7 @@ impl Cc2538RfCore {
             ISRFOFF => {
                 self.receive_before_rx_off(0);
                 self.rxenable = 0;
-                self.tx = None;
+                self.abort_tx(now);
             }
             ISFLUSHTX => self.tx_fifo.clear(),
             ISFLUSHRX => self.rx_fifo.borrow_mut().clear(),
@@ -750,6 +770,7 @@ impl Peripheral for Cc2538RfCore {
     }
 
     fn on_node_reset(&mut self) {
+        self.abort_tx(self.now());
         let clock = self.clock.take();
         let air = self.air.take();
         *self = Self::new(self.clock_hz);
@@ -932,6 +953,30 @@ mod tests {
     fn tick(rf: &mut Cc2538RfCore) {
         let mut bus = crate::bus::SystemBus::new();
         rf.tick_with_bus(&mut bus);
+    }
+
+    #[test]
+    fn tx_abort_strobes_cancel_pending_frame_and_ack_at_each_phase() {
+        for strobe in [ISRXON, ISRFOFF] {
+            for offset_us in [100, 192 + 200] {
+                let air = Ieee802154AirBus::new();
+                let clock = CycleClock::default();
+                let mut a = on_air(&air, &clock, 1);
+                let mut b = on_air(&air, &clock, 2);
+                clock.publish(1_000 * US);
+                send(&mut a, 2, 1, 0x5A, b"hi");
+                let end = a.tx.unwrap().end;
+                clock.publish((1_000 + offset_us) * US);
+                a.write_u32(RFST, u32::from(strobe)).unwrap();
+                clock.publish(end + (192 + 500) * US);
+                tick(&mut a);
+                tick(&mut b);
+                assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+                assert_eq!(a.read_u32(RXFIFOCNT).unwrap(), 0);
+                assert!(air.trace_snapshot().is_empty());
+                assert_eq!(air.late_publications(), 0);
+            }
+        }
     }
 
     #[test]

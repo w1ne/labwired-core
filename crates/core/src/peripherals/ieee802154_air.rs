@@ -68,6 +68,10 @@
 //!   that already observed the air past the ACK start, cannot follow is
 //!   counted as a late publication. The acknowledging radio's own FSM does
 //!   not show the ACK transmission.
+//! * An aborted firmware transmission leaves its emitted prefix as energy
+//!   and possible SFD acquisition, but cannot be delivered or ACKed. The
+//!   bounded trace records complete frames only. If a prior observation or
+//!   forgotten history cannot be revised, the abort is reported as late.
 //! * Link-budget energy of consumed frames is reclaimed behind the newest
 //!   transmission. A later transmission that starts before the end of
 //!   reclaimed energy that the watermark did not settle, or that overlaps
@@ -398,6 +402,9 @@ struct PendingFrame {
     // later overlapping transmission withdrew that ACK.
     ack_parent: Option<u64>,
     cancelled: bool,
+    // A truncated transmission still contributes its emitted energy, but
+    // cannot be delivered as a complete frame.
+    incomplete: bool,
     // A receiver other than the source made its decode decision on this
     // frame: a later overlapping transmission cannot change that decision.
     decided: bool,
@@ -413,6 +420,7 @@ impl PendingFrame {
             audience,
             ack_parent: None,
             cancelled: false,
+            incomplete: false,
             decided: false,
         };
         if pending.audience.is_none() {
@@ -512,7 +520,7 @@ struct Observation {
 /// first bit is at most this far before its ACK start.
 const ACK_LOOKBACK_NS: u64 = TURNAROUND_NS + MAX_PPDU_NS;
 
-struct InterferenceObserver(Box<dyn Fn(usize, u32, u64) + Send + Sync>);
+struct InterferenceObserver(Box<dyn Fn(usize, u32, u64, bool) + Send + Sync>);
 
 impl std::fmt::Debug for InterferenceObserver {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -608,10 +616,7 @@ impl Air {
                     windows.get(i).is_some_and(|&(start, _)| start < end_ns)
                 });
         if dropped_by_interference {
-            self.interference_drops += 1;
-            if let Some(observer) = &self.interference_observer {
-                (observer.0)(source, channel, start_ns);
-            }
+            self.account_interference(source, channel, start_ns, true);
         }
         let frame = AirFrame {
             seq: self.next_seq,
@@ -660,6 +665,50 @@ impl Air {
             self.history.pop_front();
         }
         frame
+    }
+
+    // Keep aggregate and per-owner observers in sync when speculative frames
+    // are withdrawn or restored. The callback runs under the air lock.
+    fn account_interference(&mut self, source: usize, channel: u32, start_ns: u64, added: bool) {
+        if added {
+            self.interference_drops += 1;
+        } else {
+            self.interference_drops -= 1;
+        }
+        if let Some(observer) = &self.interference_observer {
+            (observer.0)(source, channel, start_ns, added);
+        }
+    }
+
+    /// Remove an aborted data frame's ACK decision, including any ACKs
+    /// already published by a speculative query.
+    fn withdraw_aborted_request(&mut self, key: AckKey) {
+        self.unresolved.remove(&key);
+        if let Some(request) = self.resolved.remove(&key) {
+            for ack in request.acks.into_iter().filter(|a| !a.withdrawn) {
+                if let Ok(j) = self.frames.binary_search_by_key(&ack.seq, |p| p.frame.seq) {
+                    let p = &self.frames[j];
+                    if self.observed_ns > p.frame.start_ns
+                        || p.seen_count > usize::from(p.audience.is_none())
+                    {
+                        self.late_publications += 1;
+                    }
+                    let frame = self.frames[j].frame.clone();
+                    if frame.dropped_by_interference {
+                        self.account_interference(
+                            frame.source,
+                            frame.channel,
+                            frame.start_ns,
+                            false,
+                        );
+                    }
+                    self.frames[j].cancelled = true;
+                    self.history.retain(|f| f.seq != ack.seq);
+                } else {
+                    self.late_publications += 1;
+                }
+            }
+        }
     }
 
     /// See [`Ieee802154AirBus::set_filter`] (`at_ns` = `None`) and
@@ -1481,6 +1530,15 @@ impl Air {
             let seq = last.seq;
             match ack {
                 None => {
+                    let frame = self.frames[i].frame.clone();
+                    if frame.dropped_by_interference {
+                        self.account_interference(
+                            frame.source,
+                            frame.channel,
+                            frame.start_ns,
+                            false,
+                        );
+                    }
                     self.frames[i].cancelled = true;
                     // The trace never reports an ACK that the radio did not send.
                     self.history.retain(|h| h.seq != seq);
@@ -1490,6 +1548,14 @@ impl Air {
                     self.frames[i].frame.mpdu = ack_mpdu(dsn, pending);
                     let frame = self.frames[i].frame.clone();
                     if restored {
+                        if frame.dropped_by_interference {
+                            self.account_interference(
+                                frame.source,
+                                frame.channel,
+                                frame.start_ns,
+                                true,
+                            );
+                        }
                         self.history.push_back(frame);
                         while self.history.len() > TX_HISTORY_CAP {
                             self.history.pop_front();
@@ -1719,7 +1785,8 @@ impl Ieee802154AirBus {
         Ok(())
     }
 
-    /// Total frames (including ACKs) suppressed by the declared windows.
+    /// Currently modeled complete frames (including ACKs) suppressed by the
+    /// declared windows. Speculative decisions may revise this total.
     pub fn interference_drops(&self) -> u64 {
         self.inner
             .lock()
@@ -1730,11 +1797,11 @@ impl Ieee802154AirBus {
     /// Observe each frame suppressed by a declared window, including generated
     /// ACKs. The callback receives the transmitting endpoint, channel and
     /// frame start time; it runs under the air lock and must not call this bus.
-    /// Install it before the first transmission. Like `interference_drops`, it
-    /// records pushes, including any subsequently revised ACK decisions.
+    /// The final argument is true when a drop is added and false when a
+    /// speculative drop is withdrawn. Install it before the first transmission.
     pub fn set_interference_observer(
         &self,
-        observer: impl Fn(usize, u32, u64) + Send + Sync + 'static,
+        observer: impl Fn(usize, u32, u64, bool) + Send + Sync + 'static,
     ) -> Result<(), &'static str> {
         let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
         if air.next_seq != 0 {
@@ -1799,11 +1866,23 @@ impl Ieee802154AirBus {
     /// makes that decision when it is first queried at or after the ACK
     /// start. Returns the frame's end time.
     pub fn transmit(&self, node: usize, channel: u32, mpdu: Vec<u8>, start_ns: u64) -> u64 {
+        self.transmit_tracked(node, channel, mpdu, start_ns).0
+    }
+
+    /// Publish a frame and return its end time and an opaque cancellation handle.
+    pub(crate) fn transmit_tracked(
+        &self,
+        node: usize,
+        channel: u32,
+        mpdu: Vec<u8>,
+        start_ns: u64,
+    ) -> (u64, Option<u64>) {
+        let fallback = start_ns.saturating_add(airtime_ns(mpdu.len()));
         let Ok(mut air) = self.inner.lock() else {
-            return start_ns + airtime_ns(mpdu.len());
+            return (fallback, None);
         };
         if node >= air.nodes.len() {
-            return start_ns + airtime_ns(mpdu.len());
+            return (fallback, None);
         }
         // Before the watermark the retained history may not cover the frame;
         // with a link budget, a forgotten ACK decision cannot be revised.
@@ -1830,6 +1909,7 @@ impl Ieee802154AirBus {
         let listeners = air.listener_snapshot(channel);
         let frame = air.push(node, channel, mpdu, start_ns, None, listeners.as_deref());
         let end_ns = frame.end_ns;
+        let seq = frame.seq;
         // A frame blocked by a declared fault cannot produce a hardware ACK.
         if ack_requested && !frame.dropped_by_interference {
             let key = (end_ns + TURNAROUND_NS, frame.seq);
@@ -1853,7 +1933,67 @@ impl Ieee802154AirBus {
         if start_ns < air.resolved_max_end {
             air.revise_acks_after(start_ns);
         }
-        end_ns
+        (end_ns, Some(seq))
+    }
+
+    /// Abort a published burst. Its emitted prefix remains as energy and may
+    /// occupy a receiver's SFD, but can never be delivered or acknowledged.
+    pub(crate) fn abort_transmission(&self, seq: u64, at_ns: u64) {
+        let Ok(mut air) = self.inner.lock() else {
+            return;
+        };
+        let Ok(i) = air.frames.binary_search_by_key(&seq, |p| p.frame.seq) else {
+            // Retention was exhausted. Never leave a retained request able to
+            // create an ACK for this incomplete transmission.
+            air.late_publications += 1;
+            if let Some(frame) = air.history.iter().find(|frame| frame.seq == seq).cloned() {
+                if frame.dropped_by_interference {
+                    air.account_interference(frame.source, frame.channel, frame.start_ns, false);
+                }
+                air.history.retain(|frame| frame.seq != seq);
+            }
+            let key = air
+                .unresolved
+                .keys()
+                .chain(air.resolved.keys())
+                .find(|key| key.1 == seq)
+                .copied();
+            if let Some(key) = key {
+                air.withdraw_aborted_request(key);
+            }
+            if at_ns < air.resolved_max_end {
+                air.revise_acks_after(at_ns);
+            }
+            return;
+        };
+        let frame = air.frames[i].frame.clone();
+        if at_ns >= frame.end_ns || air.frames[i].incomplete {
+            return;
+        }
+        let removed_start = at_ns.max(frame.start_ns);
+        if removed_start < air.settled_ns
+            || removed_start < air.forgotten_end_ns
+            || removed_start < air.sfd_forgotten_end_ns
+            || (air.phy.is_some() && removed_start < air.energy_forgotten_end_ns)
+            || air.overlaps_observed(frame.source, frame.channel, removed_start, frame.end_ns)
+            || air.overlaps_decided(frame.source, frame.channel, removed_start, frame.end_ns)
+            || air.frames[i].decided
+        {
+            air.late_publications += 1;
+        }
+        if frame.dropped_by_interference {
+            air.account_interference(frame.source, frame.channel, frame.start_ns, false);
+        }
+        air.frames[i].incomplete = true;
+        air.frames[i].cancelled = at_ns <= frame.start_ns;
+        air.frames[i].frame.end_ns = removed_start;
+        // Trace contains only complete transmissions.
+        air.history.retain(|f| f.seq != seq);
+        air.withdraw_aborted_request((frame.end_ns.saturating_add(TURNAROUND_NS), seq));
+        // Other data and ACK decisions may have depended on the removed tail.
+        if removed_start < air.resolved_max_end {
+            air.revise_acks_after(removed_start);
+        }
     }
 
     /// Decide every hardware ACK that starts at or before `now_ns`. Queries
@@ -2002,6 +2142,7 @@ impl Ieee802154AirBus {
             if pending.frame.dropped_by_interference
                 || pending.frame.start_ns < listen_since_ns
                 || pending.cancelled
+                || pending.incomplete
             {
                 continue;
             }
@@ -4310,6 +4451,141 @@ mod tests {
         assert_eq!((acks, late), (one(&clear), 1));
         let (acks, _, late) = late_pending(true, false, true);
         assert_eq!((acks, late), (one(&set), 1));
+    }
+
+    #[test]
+    fn revised_blackout_ack_updates_counter_and_observer_on_withdrawal_and_restore() {
+        use std::sync::{Arc, Mutex};
+        for snapshot in [false, true] {
+            let air = if snapshot {
+                Ieee802154AirBus::with_listening_snapshot()
+            } else {
+                Ieee802154AirBus::new()
+            };
+            let (a, b) = (air.register().unwrap(), air.register().unwrap());
+            let start = 1_000_000;
+            let data = unicast(ext(2), ext(1), 7, true);
+            let end = start + airtime_ns(data.len());
+            let ack_start = end + TURNAROUND_NS;
+            air.add_interference_window(0x0B, ack_start, ack_start + airtime_ns(5))
+                .unwrap();
+            let changes = Arc::new(Mutex::new(Vec::new()));
+            let observed = Arc::clone(&changes);
+            air.set_interference_observer(move |source, channel, start, added| {
+                observed
+                    .lock()
+                    .unwrap()
+                    .push((source, channel, start, added));
+            })
+            .unwrap();
+            air.set_filter(a, &node(ext(1)));
+            let mut receiver = node(ext(2));
+            air.set_filter_at(b, &receiver, 0);
+            air.transmit(a, 0x0B, data, start);
+            air.resolve_acks(ack_start);
+            assert_eq!(air.interference_drops(), 1);
+            receiver.listening = false;
+            air.set_filter_at(b, &receiver, start + 1);
+            assert_eq!(air.interference_drops(), 0);
+            assert!(!air.trace_snapshot().iter().any(|f| f.source == b));
+            receiver.listening = true;
+            air.set_filter_at(b, &receiver, start + 1);
+            assert_eq!(air.interference_drops(), 1);
+            assert_eq!(
+                air.trace_snapshot()
+                    .iter()
+                    .filter(|f| f.source == b)
+                    .count(),
+                1
+            );
+            assert_eq!(
+                *changes.lock().unwrap(),
+                vec![
+                    (b, 0x0B, ack_start, true),
+                    (b, 0x0B, ack_start, false),
+                    (b, 0x0B, ack_start, true)
+                ]
+            );
+            assert_eq!(air.late_publications(), 0);
+        }
+    }
+
+    #[test]
+    fn aborted_prefix_remains_energy_and_acquisition_but_is_never_delivered() {
+        for physical in [false, true] {
+            let air = if physical {
+                Ieee802154AirBus::with_link_budget(6.0)
+            } else {
+                Ieee802154AirBus::new()
+            };
+            let (a, b, c) = (
+                air.register().unwrap(),
+                air.register().unwrap(),
+                air.register().unwrap(),
+            );
+            air.set_filter(b, &node(ext(2)));
+            if physical {
+                set_test_radio_phy(&air, &[a, b, c]);
+                air.set_path_loss(a, b, 60).unwrap();
+                air.set_path_loss(c, b, 90).unwrap();
+            }
+            let start = 1_000_000;
+            let (_, seq) = air.transmit_tracked(a, 0x0B, unicast(ext(2), ext(1), 1, true), start);
+            let abort = start + SFD_NS + 200_000;
+            air.abort_transmission(seq.unwrap(), abort);
+            let second_start = start + SFD_NS + 1;
+            let second_end = air.transmit(c, 0x0B, unicast(ext(2), ext(3), 2, true), second_start);
+            assert!(air.cca_busy(b, 0x0B, start, abort));
+            assert!(!air.trace_snapshot().iter().any(|f| f.source == a));
+            let received = air.take_received_heard(b, 0, second_end);
+            assert!(received.iter().all(|(f, _)| f.source != a));
+            assert!(received.iter().all(|(f, heard)| f.source != c || !heard));
+            if !physical {
+                assert!(received.iter().any(|(f, heard)| f.source == c && !heard));
+            }
+            air.resolve_acks(second_end + TURNAROUND_NS);
+            assert!(air.trace_snapshot().iter().all(|f| f.source != b));
+            assert_eq!(air.late_publications(), 0);
+        }
+    }
+
+    #[test]
+    fn abort_withdraws_speculative_ack_and_its_blackout_drop() {
+        let air = Ieee802154AirBus::new();
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        let start = 1_000_000;
+        let data = unicast(ext(2), ext(1), 7, true);
+        let end = start + airtime_ns(data.len());
+        let ack_start = end + TURNAROUND_NS;
+        air.add_interference_window(0x0B, ack_start, ack_start + airtime_ns(5))
+            .unwrap();
+        air.set_filter(b, &node(ext(2)));
+        let (_, seq) = air.transmit_tracked(a, 0x0B, data, start);
+        air.resolve_acks(ack_start);
+        assert_eq!(air.interference_drops(), 1);
+        air.abort_transmission(seq.unwrap(), start + SFD_NS);
+        assert_eq!(air.interference_drops(), 0);
+        assert!(air.trace_snapshot().is_empty());
+        air.resolve_acks(ack_start + airtime_ns(5));
+        assert!(air
+            .take_received(a, 0, ack_start + airtime_ns(5))
+            .is_empty());
+        assert!(air
+            .take_received(b, 0, ack_start + airtime_ns(5))
+            .is_empty());
+        assert_eq!(air.late_publications(), 0);
+    }
+
+    #[test]
+    fn abort_after_observation_reports_lost_causality() {
+        let air = Ieee802154AirBus::new();
+        let (a, b) = (air.register().unwrap(), air.register().unwrap());
+        let start = 1_000_000;
+        let (end, seq) = air.transmit_tracked(a, 0x0B, vec![0; 30], start);
+        assert!(air.on_air(b, 0x0B, end - 1).is_some());
+        air.abort_transmission(seq.unwrap(), start + SFD_NS);
+        assert_eq!(air.late_publications(), 1);
+        assert!(air.take_received(b, 0, end).is_empty());
     }
 
     #[test]

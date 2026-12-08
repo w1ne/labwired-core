@@ -156,12 +156,17 @@ impl<'a> Replay<'a> {
             let counts = Arc::clone(&drops);
             media.cells[medium]
                 .air
-                .set_interference_observer(move |source, _, start| {
+                .set_interference_observer(move |source, _, start, added| {
                     let bin =
                         (u128::from(start) * BINS as u128 / u128::from(c.duration_ns)) as usize;
                     let mut counts = counts.lock().expect("drop accounting lock poisoned");
-                    counts.cells[owners[source]] += 1;
-                    counts.bins[bin] += 1;
+                    if added {
+                        counts.cells[owners[source]] += 1;
+                        counts.bins[bin] += 1;
+                    } else {
+                        counts.cells[owners[source]] -= 1;
+                        counts.bins[bin] -= 1;
+                    }
                 })
                 .unwrap();
         }
@@ -372,11 +377,12 @@ impl<'a> Replay<'a> {
         );
     }
 
-    /// Blackout drops on this medium since the last digest sample.
+    /// Change in blackout drops since the last digest sample. Negative
+    /// revisions use their wrapping two's-complement representation.
     fn new_drops(&mut self, cell: usize) -> u64 {
         let medium = if self.media.shared.is_some() { 0 } else { cell };
         let total = self.media.cells[cell].air.interference_drops();
-        total - std::mem::replace(&mut self.drops_seen[medium], total)
+        total.wrapping_sub(std::mem::replace(&mut self.drops_seen[medium], total))
     }
 
     /// Count the samples the router decoded by `e.now`, once per sample.
