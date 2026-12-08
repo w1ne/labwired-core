@@ -57,8 +57,13 @@ peripherals:
   # --- the S3 has SWD_CONF where the classic ESP32 has STORE5 and the C3 has
   # --- SW_CPU_STALL. `debug_schema` names registers only; it changes nothing
   # --- the bus does, and a peripheral that describes itself still wins.
+  # The Espressif UART IP (peripherals/esp_uart.rs), NOT the vendor-neutral
+  # `uart` type: that resolves to the STM32 register map, so a FIFO write lands
+  # on a status register, STATUS (0x1C) reports no TX occupancy, and
+  # from_config publishes no matrix TX pad. This is the same type
+  # configure_xtensa_esp32s3 registers for `uart0_s3` (interrupt source 27).
   - id: "uart0"
-    type: "uart"
+    type: "esp32s3_uart"
     base_address: 0x60000000
     size: "512B"
     config:

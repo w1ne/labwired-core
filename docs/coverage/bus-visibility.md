@@ -99,15 +99,10 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
   * I2C: esp32s2-arduino I2C0 is the classic ESP32 command-list engine with no PadLines wire cell; transactions are proven by esp32s2_arduino_i2c
 * **esp32s3**
   * SPI: esp32s3.yaml declares esp32s3_spi for GP-SPI2/3, but this gate has no S3 SPI drive arm
-  * UART: esp32s3.yaml is an address-map stub; from_config has no S3 UART model
-* **esp32s3-devkitc-1-n16r8-adc**
-  * UART: narrow N16R8 ADC profile of the S3 address-map stub; no UART bring-up for this family in the harness yet
 * **esp32s3-feather-4m**
   * SPI: esp32s3-feather-4m.yaml declares spi2_s3 for the Reverse TFT's ST7789, but no Feather smoke claims SPI bus bytes
-  * UART: esp32s3-feather-4m.yaml inherits the S3 address-map stub; from_config has no S3 UART model
 * **esp32s3-zero**
-  * SPI: esp32s3-zero.yaml inherits the S3 address-map stub
-  * UART: esp32s3-zero.yaml inherits the S3 address-map stub
+  * SPI: no S3 GP-SPI drive arm in this harness yet
 * **imxrt1064**
   * UART: no edge bring-up path for i.MX LPUART in this gate yet
 * **litex-vexriscv**
@@ -232,10 +227,10 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | esp32p4 | — | — | — |
 | esp32s2 | — | — | — |
 | esp32s2-arduino | — | — | — |
-| esp32s3 | ✓ | — | — |
-| esp32s3-devkitc-1-n16r8-adc | — | — | — |
-| esp32s3-feather-4m | ✓ | — | — |
-| esp32s3-zero | ✓ | — | — |
+| esp32s3 | ✓ | — | ✓ |
+| esp32s3-devkitc-1-n16r8-adc | — | — | ✓ |
+| esp32s3-feather-4m | ✓ | — | ✓ |
+| esp32s3-zero | ✓ | — | ✓ |
 | imxrt1064 | — | — | — |
 | litex-vexriscv | — | — | — |
 | mimxrt1062-teensy41 | — | — | — |

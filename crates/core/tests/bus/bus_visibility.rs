@@ -585,38 +585,17 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
          S3 SPI drive arm",
     ),
     (
-        "esp32s3",
-        BusKind::Uart,
-        "esp32s3.yaml is an address-map stub; from_config has no S3 UART model",
-    ),
-    (
-        "esp32s3-devkitc-1-n16r8-adc",
-        BusKind::Uart,
-        "narrow N16R8 ADC profile of the S3 address-map stub; no UART bring-up for this family in the harness yet",
-    ),
-    (
         "esp32s3-zero",
         BusKind::Spi,
-        "esp32s3-zero.yaml inherits the S3 address-map stub",
-    ),
-    (
-        "esp32s3-zero",
-        BusKind::Uart,
-        "esp32s3-zero.yaml inherits the S3 address-map stub",
+        "no S3 GP-SPI drive arm in this harness yet",
     ),
     // Adafruit Feather ESP32-S3: a fourth name over the same S3 address map.
-    // Its I2C0/I2C1 take the C3-family I2C drive; SPI and UART stay listed.
+    // Its I2C0/I2C1 and UART0 take the shared drives; SPI stays listed.
     (
         "esp32s3-feather-4m",
         BusKind::Spi,
         "esp32s3-feather-4m.yaml declares spi2_s3 for the Reverse TFT's \
          ST7789, but no Feather smoke claims SPI bus bytes",
-    ),
-    (
-        "esp32s3-feather-4m",
-        BusKind::Uart,
-        "esp32s3-feather-4m.yaml inherits the S3 address-map stub; from_config \
-         has no S3 UART model",
     ),
     (
         "mkw41z4",
@@ -1204,11 +1183,15 @@ enum Family {
     /// CLKDIV semantics), so only its own divisor constant is new — the C6's
     /// GPIO matrix exists but no SPI/I2C window is declared on this L1 target.
     Esp32c6,
-    /// ESP32-C5, C61 and the S3 descriptors. Each I²C is the C3-family
-    /// command-list engine (`esp32c5_i2c` / `esp32c61_i2c` / `esp32s3_i2c`), so they
-    /// take the C3/C6 I²C drive. Their UARTs carry EXCLUSIONS
-    /// rows; no UART or SPI drive is claimed for them.
+    /// ESP32-C5 and C61. Each I²C is the C3-family command-list engine
+    /// (`esp32c5_i2c` / `esp32c61_i2c`), so they take the C3/C6 I²C drive.
+    /// Their UARTs carry EXCLUSIONS rows; no UART or SPI drive is claimed.
     EspC3I2cOnly,
+    /// ESP32-S3 and its three profiles. Same C3-family I²C engine and the
+    /// shared Espressif UART IP (`esp32s3_uart`, 240 MHz core over the 80 MHz
+    /// APB source), so both buses have a real drive here. SPI stays excluded:
+    /// no S3 GP-SPI drive arm exists yet.
+    Esp32s3,
     Esp32,
     /// Silicon Labs EFR32 Series 2. ⚠️ "SPI" here is a USART with `CTRL.SYNC` —
     /// the part has no separate SPI peripheral — so both kinds land in the same
@@ -1236,15 +1219,20 @@ fn family_of(chip: &str) -> Family {
         Family::Esp32c3
     } else if chip == "esp32c6" || chip == "esp32c6fh4" {
         Family::Esp32c6
-    } else if chip == "esp32c5"
-        || chip == "esp32c61"
-        || chip == "esp32s3"
+    } else if chip == "esp32c5" || chip == "esp32c61" {
+        // The C5/C61 `esp32c5_i2c` / `esp32c61_i2c` are the same command-list
+        // engine (C3 register map and opcodes RSTART=6/WRITE=1/STOP=2); their
+        // UARTs carry EXCLUSIONS rows.
+        Family::EspC3I2cOnly
+    } else if chip == "esp32s3"
         || chip == "esp32s3-zero"
         || chip == "esp32s3-feather-4m"
+        || chip == "esp32s3-devkitc-1-n16r8-adc"
     {
-        // The S3 `esp32s3_i2c` is the same command-list engine (C3 register
-        // map and opcodes RSTART=6/WRITE=1/STOP=2); its UART/SPI carry rows.
-        Family::EspC3I2cOnly
+        // The S3 `esp32s3_i2c` is the same command-list engine, and every S3
+        // descriptor now declares `esp32s3_uart`, which is the shared EspUart
+        // (240 MHz core / 80 MHz APB source). Both drives are real.
+        Family::Esp32s3
     } else if chip == "esp32"
         || chip == "esp32-devkitc-32e-gpio-smoke"
         || chip == "esp32-devkitc-32e-uart1"
@@ -1409,6 +1397,13 @@ fn drive_uart(
             // 160/80 per frame).
             let _ = machine.bus.write_u32(inst.base + 0x14, 694);
             1388u64
+        }
+        Family::Esp32s3 => {
+            // Same EspUart CLKDIV (0x14) at the S3's 240 MHz core over the
+            // 80 MHz APB source: 694 * 240/80 = 2082 CPU cycles per bit, the
+            // reset divisor's 115200 baud.
+            let _ = machine.bus.write_u32(inst.base + 0x14, 694);
+            2082u64
         }
         Family::Esp32 => {
             // Classic Esp32Uart: CLKDIV @ 0x14. Core 240 MHz / APB 80 MHz.
@@ -1609,7 +1604,7 @@ fn transmit_uart(family: Family, machine: &mut Machine<CortexM>, inst: &BusInsta
             let _ = machine.bus.write_u32(inst.base + 0x008, 1); // TASKS_STARTTX
             true
         }
-        Family::Esp32c3 | Family::Esp32c6 | Family::Esp32 => {
+        Family::Esp32c3 | Family::Esp32c6 | Family::Esp32s3 | Family::Esp32 => {
             // FIFO @ 0x00 on EspUart / Esp32Uart. Also poke TDR for a generic
             // V2 UART that may share the same name on a stub yaml.
             for &b in &PAYLOAD {
@@ -1800,7 +1795,7 @@ fn drive_spi(
             let _ = machine.bus.write_u32(inst.base + 0x14, (1 << 4) | (1 << 2));
             // CMD
         }
-        Family::EspC3I2cOnly | Family::Unknown => {
+        Family::EspC3I2cOnly | Family::Esp32s3 | Family::Unknown => {
             return KindResult::Unsupported {
                 instance: inst.name.clone(),
                 reason: format!("no SPI bring-up for family of chip '{chip}'"),
@@ -1948,7 +1943,7 @@ fn transmit_spi(family: Family, machine: &mut Machine<CortexM>, inst: &BusInstan
             run(machine, PAYLOAD.len() as u64 * 10 * 160 + 256);
             true
         }
-        Family::EspC3I2cOnly | Family::Unknown => false,
+        Family::EspC3I2cOnly | Family::Esp32s3 | Family::Unknown => false,
     }
 }
 
@@ -2045,7 +2040,7 @@ fn drive_i2c(
                 .bus
                 .write_u32(inst.base + 0x588, u32::from(I2C_ADDR));
         }
-        Family::Esp32c6 | Family::EspC3I2cOnly => {
+        Family::Esp32c6 | Family::EspC3I2cOnly | Family::Esp32s3 => {
             // I²C0 (0x6000_4000) is the same esp32c3_i2c engine, so the C3
             // bring-up drives it verbatim. The C6's differing matrix signal
             // indices affect pad routing, not the controller's wire channels.
@@ -2233,7 +2228,7 @@ fn transmit_i2c(family: Family, machine: &mut Machine<CortexM>, inst: &BusInstan
             let _ = machine.bus.write_u32(reg_ctr, 1 << 5); // TRANS_START
             true
         }
-        Family::Esp32c6 | Family::EspC3I2cOnly => {
+        Family::Esp32c6 | Family::EspC3I2cOnly | Family::Esp32s3 => {
             // Same esp32c3_i2c command-list engine as the C3 arm.
             let cmd = |opcode: u32, byte_num: u32| (opcode << 11) | byte_num;
             let reg_cmd0 = inst.base + 0x58;

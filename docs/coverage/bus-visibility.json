@@ -242,23 +242,28 @@
   },
   {
     "buses": [
-      "I2C"
+      "I2C",
+      "UART"
     ],
     "name": "esp32s3"
   },
   {
-    "buses": [],
+    "buses": [
+      "UART"
+    ],
     "name": "esp32s3-devkitc-1-n16r8-adc"
   },
   {
     "buses": [
-      "I2C"
+      "I2C",
+      "UART"
     ],
     "name": "esp32s3-feather-4m"
   },
   {
     "buses": [
-      "I2C"
+      "I2C",
+      "UART"
     ],
     "name": "esp32s3-zero"
   },
