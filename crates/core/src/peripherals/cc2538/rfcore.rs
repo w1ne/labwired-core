@@ -372,22 +372,14 @@ impl Cc2538RfCore {
         if frames.is_empty() {
             return;
         }
-        let filter = self.rx_filter();
-        let own = self.tx.map(|b| {
-            (
-                self.ns(b.start + self.cycles(TURNAROUND_US)),
-                self.ns(b.end),
-            )
-        });
-        let ready = self.rx_ready_cycle().map(|c| self.ns(c));
+        // RX already off: frames that ended while it was on were taken then.
+        if self.rxenable == 0 {
+            return;
+        }
         for f in frames {
-            if f.channel != filter.channel || ready.is_none_or(|r| f.start_ns < r) {
-                continue;
-            }
-            if own.is_some_and(|(s, e)| f.start_ns < e && f.end_ns > s) {
-                continue;
-            }
-            if !ieee802154_air::filter(&filter, &f.mpdu).accepted {
+            // The published settings over the whole frame: RX calibrated, not
+            // transmitting, on the channel and accepting, as for AUTOACK.
+            if !air.heard_throughout(node, &f) {
                 continue;
             }
             let mut fifo = self.rx_fifo.borrow_mut();
@@ -1229,6 +1221,49 @@ mod tests {
         // Negative control: RX on at 1,050 µs is calibrated after the first
         // bit: neither the frame nor an ACK.
         assert_eq!(rx_switch_before_first_bit(true, 100, 1_050), (0, 0, 0));
+    }
+
+    /// a sends on channel 0x0B at 1,000 µs (first bit 1,192 µs). b starts
+    /// on `start` and writes each `(µs after the first bit, FREQCTRL)` hop.
+    /// b drains its FIFO only after the frame and the ACK slot. Returns (b's
+    /// RX FIFO bytes, a's RX FIFO bytes = the ACK).
+    fn channel_hops(start: u32, hops: &[(u64, u32)]) -> (u32, u32) {
+        let air = Ieee802154AirBus::new();
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        b.write_u32(FREQCTRL, start).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 0x44, b"hi");
+        let first_bit = 1_000 + TURNAROUND_US;
+        for &(after, freq) in hops {
+            clock.publish((first_bit + after) * US);
+            b.write_u32(FREQCTRL, freq).unwrap();
+        }
+        let end = first_bit + (SHR_BYTES + 1 + 25) * BYTE_US;
+        let ack_end = end + TURNAROUND_US + (6 + 5) * BYTE_US;
+        clock.publish((ack_end + 1_000) * US);
+        tick(&mut b);
+        tick(&mut a);
+        (
+            b.read_u32(RXFIFOCNT).unwrap(),
+            a.read_u32(RXFIFOCNT).unwrap(),
+        )
+    }
+
+    #[test]
+    fn fifo_delivery_follows_the_channel_over_the_whole_frame() {
+        let (frame, ack) = (1 + 23 + 2, 1 + 3 + 2);
+        let (on, off) = (0x0B, 0x0C);
+        assert_eq!(channel_hops(on, &[]), (frame, ack), "control");
+        // Into the frame's channel halfway: the first bit was missed.
+        assert_eq!(channel_hops(off, &[(400, on)]), (0, 0));
+        // Out of it halfway, then drained on the other channel.
+        assert_eq!(channel_hops(on, &[(400, off)]), (0, 0));
+        // Away and back onto it within the frame.
+        assert_eq!(channel_hops(on, &[(300, off), (500, on)]), (0, 0));
+        // A change after the last bit keeps the received frame in the FIFO.
+        assert_eq!(channel_hops(on, &[(1_200, off)]), (frame, ack));
     }
 
     #[test]

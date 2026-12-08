@@ -753,8 +753,8 @@ impl Air {
         let half_duplex = self.frames.iter().any(|p| {
             let o = &p.frame;
             !p.cancelled
+                // Any channel: a transmitting radio cannot receive at all.
                 && o.source == rx
-                && o.channel == f.channel
                 && o.start_ns < f.end_ns
                 && f.start_ns < o.end_ns
         });
@@ -794,6 +794,19 @@ impl Air {
             .filter(|&(k, &(t, _))| k == 0 || t < to_ns)
             .map(|(_, &(_, f))| f)
             .collect()
+    }
+
+    /// Whether radio `rx` listened on `f`'s channel with a filter that
+    /// accepts `f` from the first bit to the last bit.
+    fn heard_throughout(&self, f: &AirFrame, rx: usize) -> bool {
+        let hears =
+            |s: &RxFilter| s.listening && s.channel == f.channel && filter(s, &f.mpdu).accepted;
+        if self.rx_history[rx].is_empty() {
+            return hears(&self.nodes[rx]);
+        }
+        self.rx_states(rx, f.start_ns, f.end_ns)
+            .into_iter()
+            .all(hears)
     }
 
     /// The hardware ACK decision of radio `rx` for data frame `f`, from what
@@ -1251,6 +1264,12 @@ impl Ieee802154AirBus {
         if ack_requested && !frame.dropped_by_interference {
             let key = (end_ns + TURNAROUND_NS, frame.seq);
             air.unresolved.insert(key, AckRequest { frame, listeners });
+            // Bounded like the frame queue: a burst of ACK requests before
+            // any time query drops the earliest undecided one, reported.
+            while air.unresolved.len() > AIR_DEPTH {
+                air.unresolved.pop_first();
+                air.pending_evictions += 1;
+            }
         }
         // Energy decides ACKs only with a link budget. Under conservative
         // stepping no frame starts before a data frame whose ACK is decided;
@@ -1314,6 +1333,16 @@ impl Ieee802154AirBus {
         air.reclaim(now_ns);
         out.sort_by_key(|f| (f.end_ns, f.seq));
         out
+    }
+
+    /// Whether `node`'s published receive settings (see
+    /// [`Self::set_filter_at`]) listened on `frame`'s channel and accepted
+    /// it from its first bit to its last bit: the same reception interval
+    /// that AUTOACK decides from. A radio uses it to fill its RX FIFO.
+    pub fn heard_throughout(&self, node: usize, frame: &AirFrame) -> bool {
+        self.inner
+            .lock()
+            .is_ok_and(|air| node < air.nodes.len() && air.heard_throughout(frame, node))
     }
 
     /// Delivery lifecycle for endpoints that are not listening. Each entry
@@ -1429,7 +1458,8 @@ impl Ieee802154AirBus {
     }
 
     /// Number of bounded air-buffer evictions while at least one endpoint
-    /// had not consumed the frame. A nonzero value is a fidelity warning,
+    /// had not consumed the frame, plus undecided ACK requests dropped
+    /// beyond the same depth. A nonzero value is a fidelity warning,
     /// not a modeled RF loss. Callers must not use it as packet-loss evidence.
     pub fn pending_evictions(&self) -> u64 {
         self.inner
@@ -1993,6 +2023,70 @@ mod tests {
         assert!(air
             .take_received(a, 0, end2 + TURNAROUND_NS + airtime_ns(5))
             .is_empty());
+    }
+
+    /// a sends to b on 0x0B; b listens on 0x0B and, if `b_tx` is set,
+    /// transmits on that channel during a's frame. Returns (frames b
+    /// decoded, ACKs back at a).
+    fn half_duplex(b_tx: Option<u32>) -> (usize, usize) {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let (a, b, c) = (
+            air.register().unwrap(),
+            air.register().unwrap(),
+            air.register().unwrap(),
+        );
+        for (id, addr) in [(a, 1), (b, 2), (c, 3)] {
+            air.set_filter(id, &node(ext(addr)));
+        }
+        set_test_radio_phy(&air, &[a, b, c]);
+        for (from, to) in [(a, b), (b, a)] {
+            air.set_path_loss(from, to, 60).unwrap();
+        }
+        let end = air.transmit(a, 0x0B, unicast(ext(2), ext(1), 5, true), 10_000_000);
+        if let Some(channel) = b_tx {
+            air.transmit(b, channel, unicast(ext(3), ext(2), 6, false), 10_100_000);
+        }
+        let got = air.take_received(b, 0, end).len();
+        let acks = air
+            .take_received(a, 0, end + TURNAROUND_NS + airtime_ns(5))
+            .iter()
+            .filter(|f| f.mpdu.len() == 5)
+            .count();
+        (got, acks)
+    }
+
+    #[test]
+    fn a_transmitting_radio_decodes_nothing_on_any_channel() {
+        assert_eq!(half_duplex(None), (1, 1), "control");
+        assert_eq!(half_duplex(Some(0x0B)), (0, 0), "same channel");
+        assert_eq!(half_duplex(Some(0x0C)), (0, 0), "other channel");
+    }
+
+    #[test]
+    fn undecided_ack_requests_are_bounded_and_reported() {
+        let air = Ieee802154AirBus::new();
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        air.set_filter(b, &node(ext(2)));
+        let mut end = 0;
+        for i in 0..=AIR_DEPTH {
+            end = air.transmit(
+                a,
+                0x0B,
+                unicast(ext(2), ext(1), i as u8, true),
+                i as u64 * 10_000_000,
+            );
+        }
+        let inner = air.inner.lock().unwrap();
+        assert_eq!(inner.unresolved.len(), AIR_DEPTH);
+        // The earliest request is the one dropped.
+        assert_eq!(inner.unresolved.keys().next().unwrap().1, 1);
+        drop(inner);
+        // One data frame and one ACK request beyond the depth.
+        assert_eq!(air.pending_evictions(), 2);
+        let acks = air.take_received(a, 0, end + TURNAROUND_NS + airtime_ns(5));
+        assert_eq!(acks.len(), AIR_DEPTH);
+        assert!(acks.iter().all(|f| f.mpdu.len() == 5));
     }
 
     #[test]
