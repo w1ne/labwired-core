@@ -7,8 +7,8 @@ use crate::event_scheduler::{EventScheduler, ScheduledEvent};
 use crate::medium::Media;
 use crate::outcome::Outcome;
 use crate::scenario::{
-    Config, RfConfig, ACK_GUARD_NS, BINS, CCA, CHANNEL, COMPLETE, DATA_LEN, RETRY,
-    RETRY_COMPLETE, TX,
+    Config, RfConfig, ACK_GUARD_NS, BINS, CCA, CHANNEL, COMPLETE, DATA_LEN, RETRY, RETRY_COMPLETE,
+    TX,
 };
 use crate::wire::{
     crc_ok, decode, digest, high_water_rss_kib, mac_random, mark_unique, matching_ack, mpdu,
@@ -187,15 +187,24 @@ impl<'a> Replay<'a> {
         let csma = self.csma.expect("CCA events require CSMA-CA");
         let a = self.access[e.id].take().unwrap();
         let cell = &self.media.cells[e.cell];
-        let busy = cell
-            .air
-            .cca_busy(self.media.endpoints[e.id], cell.channel, e.now - CCA_NS, e.now);
+        let busy = cell.air.cca_busy(
+            self.media.endpoints[e.id],
+            cell.channel,
+            e.now - CCA_NS,
+            e.now,
+        );
         let rf_counts = self.out.rf.as_mut().unwrap();
         rf_counts.cca_attempts += 1;
         rf_counts.cca_busy += u64::from(busy);
         digest(
             &mut self.out.replay_digest,
-            &[e.now, e.id as u64, e.round as u64, e.kind as u64, u64::from(busy)],
+            &[
+                e.now,
+                e.id as u64,
+                e.round as u64,
+                e.kind as u64,
+                u64::from(busy),
+            ],
         );
         if !busy {
             // RX-to-TX turnaround after an idle CCA (aTurnaroundTime).
@@ -235,7 +244,9 @@ impl<'a> Replay<'a> {
         self.media.filters[e.id].listening = true;
         cell.air.set_filter(endpoint, &self.media.filters[e.id]);
         let frame = mpdu(e.id, e.cell, e.round, e.created_ns);
-        let data_end = cell.air.transmit(endpoint, cell.channel, frame.clone(), start);
+        let data_end = cell
+            .air
+            .transmit(endpoint, cell.channel, frame.clone(), start);
         assert_eq!(data_end, start + airtime_ns(DATA_LEN));
         let drops = self.new_drops(e.cell);
         self.out.count(e.cell, e.bin, |n| {
@@ -269,11 +280,16 @@ impl<'a> Replay<'a> {
         let sample_index = e.round as usize * self.c.sensors + e.id;
         let cell = &self.media.cells[e.cell];
         let endpoint = self.media.endpoints[e.id];
-        let ack_frames = cell.air.take_received(endpoint, tx.started_ns, e.now);
+        let ack_frames: Vec<_> = cell
+            .air
+            .take_received_heard(endpoint, tx.started_ns, e.now)
+            .into_iter()
+            .filter_map(|(frame, heard)| heard.then_some(frame))
+            .collect();
         let data_end = tx.started_ns + airtime_ns(DATA_LEN);
-        let ack = ack_frames.iter().any(|frame| {
-            matching_ack(frame, cell.router, cell.channel, e.round as u8, data_end)
-        });
+        let ack = ack_frames
+            .iter()
+            .any(|frame| matching_ack(frame, cell.router, cell.channel, e.round as u8, data_end));
         if self.rf.is_none() {
             assert!(ack_frames.len() <= 1);
         }
@@ -302,7 +318,8 @@ impl<'a> Replay<'a> {
         // The medium decides an ACK, and a blackout suppresses it, at the
         // first query at or after its start.
         let ack_drops = self.new_drops(e.cell);
-        self.out.count(e.cell, e.bin, |n| n.interference_drops += ack_drops);
+        self.out
+            .count(e.cell, e.bin, |n| n.interference_drops += ack_drops);
         let cell = &self.media.cells[e.cell];
         self.media.filters[e.id].listening = false;
         cell.air.set_filter(endpoint, &self.media.filters[e.id]);
@@ -325,7 +342,12 @@ impl<'a> Replay<'a> {
     fn drain_router(&mut self, e: Event, tx: &InFlight) {
         let (c, rf) = (self.c, self.rf.is_some());
         let cell = &self.media.cells[e.cell];
-        let mut received = cell.air.take_received(cell.router, 0, e.now);
+        let mut received: Vec<_> = cell
+            .air
+            .take_received_heard(cell.router, 0, e.now)
+            .into_iter()
+            .filter_map(|(frame, heard)| heard.then_some(frame))
+            .collect();
         if rf {
             // A shared medium also carries other cells' frames and
             // ACKs; the router keeps what its frame filter accepts.
@@ -385,7 +407,8 @@ impl<'a> Replay<'a> {
                         self.out.recovered_max_latency_ns.max(latency);
                 }
             } else {
-                self.out.count(e.cell, e.bin, |n| n.duplicate_deliveries += 1);
+                self.out
+                    .count(e.cell, e.bin, |n| n.duplicate_deliveries += 1);
             }
             digest(
                 &mut self.out.replay_digest,
@@ -407,7 +430,11 @@ impl<'a> Replay<'a> {
         if self.rf.is_none() {
             assert!(out.counts.attempts >= out.counts.generated);
         }
-        let delivered: u64 = self.delivered.iter().map(|n| u64::from(n.count_ones())).sum();
+        let delivered: u64 = self
+            .delivered
+            .iter()
+            .map(|n| u64::from(n.count_ones()))
+            .sum();
         assert_eq!(delivered, out.counts.delivered_unique);
         let totals = self.media.totals();
         out.pending_evictions = totals.pending_evictions;

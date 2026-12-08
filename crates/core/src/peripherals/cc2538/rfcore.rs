@@ -1210,6 +1210,31 @@ mod tests {
     }
 
     #[test]
+    fn stronger_frame_with_blocked_sfd_does_not_enter_fifo_or_trigger_ack() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let clock = CycleClock::default();
+        let mut a = on_air(&air, &clock, 1);
+        let mut b = on_air(&air, &clock, 2);
+        let mut c = on_air(&air, &clock, 3);
+        set_fixture_phy(&air, 0..3);
+        air.set_path_loss(0, 1, 90).unwrap();
+        air.set_path_loss(2, 1, 80).unwrap();
+        clock.publish(1_000 * US);
+        send(&mut a, 2, 1, 7, b"link");
+        let first_bit = 1_000 + TURNAROUND_US;
+        clock.publish((first_bit + 5 * BYTE_US) * US);
+        assert_ne!(b.read_u32(FSMSTAT1).unwrap() & FSMSTAT1_SFD, 0);
+        clock.publish((first_bit + 5 * BYTE_US + 1) * US);
+        send(&mut c, 2, 3, 8, &[42; 40]);
+        let second_bit = first_bit + 5 * BYTE_US + 1 + TURNAROUND_US;
+        let second_end = second_bit + (SHR_BYTES + 1 + 21 + 40 + FCS_BYTES) * BYTE_US;
+        clock.publish((second_end + TURNAROUND_US + 11 * BYTE_US) * US);
+        tick(&mut b);
+        assert_eq!(b.read_u32(RXFIFOCNT).unwrap(), 0);
+        assert!(!air.trace_snapshot().iter().any(|frame| frame.source == 1));
+    }
+
+    #[test]
     fn rx_off_keeps_frames_that_ended_while_rx_was_on() {
         for strobe in [true, false] {
             let air = Ieee802154AirBus::new();
