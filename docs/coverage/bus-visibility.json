@@ -241,7 +241,9 @@
     "name": "esp32s2-arduino"
   },
   {
-    "buses": [],
+    "buses": [
+      "I2C"
+    ],
     "name": "esp32s3"
   },
   {
@@ -249,11 +251,15 @@
     "name": "esp32s3-devkitc-1-n16r8-adc"
   },
   {
-    "buses": [],
+    "buses": [
+      "I2C"
+    ],
     "name": "esp32s3-feather-4m"
   },
   {
-    "buses": [],
+    "buses": [
+      "I2C"
+    ],
     "name": "esp32s3-zero"
   },
   {

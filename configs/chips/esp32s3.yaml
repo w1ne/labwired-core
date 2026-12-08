@@ -63,11 +63,15 @@ peripherals:
     size: "512B"
     config:
       debug_schema: "../peripherals/esp32s3/uart0.yaml"
+  # The S3 GPIO matrix model that configure_xtensa_esp32s3 installs, so
+  # from_config routes I2C/SPI/UART/LEDC matrix signals to GPIO0..GPIO48 pads.
+  # gpio.yaml stays as the register-name schema.
   - id: "gpio"
-    type: "declarative"
+    type: "esp32s3_gpio"
     base_address: 0x60004000
+    size: "2KiB"
     config:
-      path: "../peripherals/esp32s3/gpio.yaml"
+      debug_schema: "../peripherals/esp32s3/gpio.yaml"
   - id: "timg0"
     type: "declarative"
     base_address: 0x6001F000

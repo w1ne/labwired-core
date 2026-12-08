@@ -580,15 +580,9 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
     ),
     (
         "esp32s3",
-        BusKind::I2c,
-        "esp32s3.yaml declares esp32s3_i2c for I2C0/I2C1, but this gate has no \
-         S3 I2C bring-up arm and from_config builds no esp32s3_gpio matrix to \
-         route SCL/SDA to a pad",
-    ),
-    (
-        "esp32s3",
         BusKind::Spi,
-        "esp32s3.yaml is an address-map stub; from_config has no S3 SPI model",
+        "esp32s3.yaml declares esp32s3_spi for GP-SPI2/3, but this gate has no \
+         S3 SPI drive arm",
     ),
     (
         "esp32s3",
@@ -602,13 +596,6 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
     ),
     (
         "esp32s3-zero",
-        BusKind::I2c,
-        "esp32s3-zero.yaml declares esp32s3_i2c for I2C0/I2C1, but this gate has \
-         no S3 I2C bring-up arm and from_config builds no esp32s3_gpio matrix to \
-         route SCL/SDA to a pad",
-    ),
-    (
-        "esp32s3-zero",
         BusKind::Spi,
         "esp32s3-zero.yaml inherits the S3 address-map stub",
     ),
@@ -617,18 +604,8 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
         BusKind::Uart,
         "esp32s3-zero.yaml inherits the S3 address-map stub",
     ),
-    // Adafruit Feather ESP32-S3: a fourth name over the same S3 address-map
-    // stub, so from_config still builds no S3 I2C/SPI/UART model and there is
-    // no wire to probe. The board's own smoke proves a boot to an RGB GPIO
-    // toggle (GPIO33 after GPIO21 power enable) — it does not claim bus bytes,
-    // so no bus is excluded silently: all three kinds are listed here.
-    (
-        "esp32s3-feather-4m",
-        BusKind::I2c,
-        "esp32s3-feather-4m.yaml declares esp32s3_i2c for I2C0/I2C1, but this \
-         gate has no S3 I2C bring-up arm and from_config builds no esp32s3_gpio \
-         matrix to route SCL/SDA to a pad",
-    ),
+    // Adafruit Feather ESP32-S3: a fourth name over the same S3 address map.
+    // Its I2C0/I2C1 take the C3-family I2C drive; SPI and UART stay listed.
     (
         "esp32s3-feather-4m",
         BusKind::Spi,
@@ -914,8 +891,6 @@ fn ram_base_or(chip: &str, mapped: u64) -> u64 {
         | "esp32c6"
         | "esp32c6fh4"
         | "esp32"
-        | "esp32s3"
-        | "esp32s3-zero"
         | "esp32-devkitc-32e-gpio-smoke"
         | "esp32-devkitc-32e-uart1"
         | "nrf52840" => ram_base(chip),
@@ -927,11 +902,7 @@ fn ram_base(chip: &str) -> u64 {
     match chip {
         "esp32c3" => 0x3FC8_0000,
         "esp32c6" | "esp32c6fh4" => 0x4080_0000,
-        "esp32"
-        | "esp32s3"
-        | "esp32s3-zero"
-        | "esp32-devkitc-32e-gpio-smoke"
-        | "esp32-devkitc-32e-uart1" => 0x3FFC_0000,
+        "esp32" | "esp32-devkitc-32e-gpio-smoke" | "esp32-devkitc-32e-uart1" => 0x3FFC_0000,
         _ => 0x2000_0000,
     }
 }
@@ -1233,8 +1204,8 @@ enum Family {
     /// CLKDIV semantics), so only its own divisor constant is new — the C6's
     /// GPIO matrix exists but no SPI/I2C window is declared on this L1 target.
     Esp32c6,
-    /// ESP32-C5 and C61 HP cores. Each I²C0 is the C3-family command-list
-    /// engine (`esp32c5_i2c` / `esp32c61_i2c`, see their chip yamls), so they
+    /// ESP32-C5, C61 and the S3 descriptors. Each I²C is the C3-family
+    /// command-list engine (`esp32c5_i2c` / `esp32c61_i2c` / `esp32s3_i2c`), so they
     /// take the C3/C6 I²C drive. Their UARTs carry EXCLUSIONS
     /// rows; no UART or SPI drive is claimed for them.
     EspC3I2cOnly,
@@ -1265,7 +1236,14 @@ fn family_of(chip: &str) -> Family {
         Family::Esp32c3
     } else if chip == "esp32c6" || chip == "esp32c6fh4" {
         Family::Esp32c6
-    } else if chip == "esp32c5" || chip == "esp32c61" {
+    } else if chip == "esp32c5"
+        || chip == "esp32c61"
+        || chip == "esp32s3"
+        || chip == "esp32s3-zero"
+        || chip == "esp32s3-feather-4m"
+    {
+        // The S3 `esp32s3_i2c` is the same command-list engine (C3 register
+        // map and opcodes RSTART=6/WRITE=1/STOP=2); its UART/SPI carry rows.
         Family::EspC3I2cOnly
     } else if chip == "esp32"
         || chip == "esp32-devkitc-32e-gpio-smoke"

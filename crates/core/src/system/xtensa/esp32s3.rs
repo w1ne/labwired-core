@@ -871,10 +871,9 @@ pub(crate) fn register_esp32s3_peripherals(bus: &mut SystemBus, opts: &Esp32s3Op
     // ⚠️ This call was MISSING, and the S3 waveform gate did not notice because
     // it builds its own bus and calls the wiring by hand. So the narration was
     // green in test and dark on every real S3 lab — the "verified ≠ deployed"
-    // hole, in the one place it is hardest to see. `from_config` calls it too,
-    // but that path finds no `Esp32s3Gpio` either, because esp32s3.yaml still
-    // declares `gpio` as `type: "declarative"` rather than the `esp32s3_gpio`
-    // factory type; this programmatic path is what real S3 labs are built from.
+    // hole, in the one place it is hardest to see. `from_config` calls it too
+    // (the S3 chip YAMLs declare `gpio` as `esp32s3_gpio`); this programmatic
+    // path is what real S3 labs are built from.
     //
     // Must come AFTER both the gpio and i2c0 registrations above: pad_lines_arc
     // CREATES the wire cell, and a controller owning a cell no route reaches
@@ -884,11 +883,11 @@ pub(crate) fn register_esp32s3_peripherals(bus: &mut SystemBus, opts: &Esp32s3Op
     // UART's TX (12/15/18).
     //
     // ⚠️ These calls live HERE, not only in `from_config`, for the reason the
-    // I²C comment above records: `esp32s3.yaml` is an address-map stub — `uart0`
-    // is the vendor-neutral `uart` type, `gpio` is `declarative`, and there is no
-    // `spi2` entry at all — so `from_config` finds no S3 model to route and this
-    // programmatic builder is what every real S3 lab is built from. Gating on
-    // `from_config` alone would be green in test and dark in production.
+    // I²C comment above records: in `esp32s3.yaml` `uart0` is the
+    // vendor-neutral `uart` type, so `from_config` finds no S3 UART model to
+    // route, and this programmatic builder is what every real S3 lab is built
+    // from. Gating on `from_config` alone would be green in test and dark in
+    // production.
     bus.wire_esp32s3_spi_pads();
     bus.wire_esp32s3_uart_pads();
     bus.wire_esp32s3_ledc_pads();

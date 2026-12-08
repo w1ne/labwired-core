@@ -101,17 +101,12 @@ peripherals:
     size: "512B"
     config:
       debug_schema: "../peripherals/esp32s3/uart0.yaml"
+  # The S3 GPIO matrix model that configure_xtensa_esp32s3 installs (was an
+  # STM32F1-layout placeholder), as esp32s3.yaml declares it.
   - id: "gpio"
-    type: "gpio"
+    type: "esp32s3_gpio"
     base_address: 0x60004000
     size: "2KiB"
-    # Placeholder layout: the ESP32-S3 GPIO matrix has no dedicated GpioPort
-    # model yet, and this chip boots via the Xtensa system builder (not the
-    # from_config GPIO path). Pinned explicitly to the classic STM32F1 map it
-    # historically resolved to, so the profile is a visible choice rather than
-    # an omission-driven silent default (see SystemBus::gpio_layout_for).
-    config:
-      profile: "stm32f1"
   - id: "timg0"
     type: "timer_group"
     base_address: 0x6001F000
