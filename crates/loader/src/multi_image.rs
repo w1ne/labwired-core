@@ -31,7 +31,13 @@ use std::path::{Path, PathBuf};
 
 /// Extract only the real `SHF_ALLOC` sections with actual bytes (skips
 /// `SHT_NOBITS` like `.bss`/`.heap`, and skips debug/symbol sections that
-/// have no `ALLOC` flag) from an ELF, at their section-header addresses.
+/// have no `ALLOC` flag) from an ELF, at their load addresses.
+///
+/// A section's load address is its LMA: the `p_paddr` of the `PT_LOAD`
+/// segment whose file bytes contain it, plus the section's offset into that
+/// segment. For initialised data, `sh_addr` is the RAM address (VMA) that the
+/// startup code copies the section to, not where the flasher writes it. A
+/// section that no `PT_LOAD` segment covers keeps `sh_addr`.
 ///
 /// This is deliberately NOT the same thing as walking `PT_LOAD` program
 /// headers (see [`crate::load_elf_bytes`]): some toolchains (observed with
@@ -63,14 +69,49 @@ pub fn elf_alloc_sections(buffer: &[u8]) -> Result<Vec<(u64, Vec<u8>)>> {
         if sh.sh_type == SHT_NOBITS || sh.sh_size == 0 {
             continue; // .bss/.heap: no on-disk bytes, nothing to place in flash.
         }
-        let start = sh.sh_offset as usize;
-        let end = start + sh.sh_size as usize;
-        if end > buffer.len() {
-            bail!("section out of bounds in ELF file");
-        }
-        out.push((sh.sh_addr, buffer[start..end].to_vec()));
+        let end = sh
+            .sh_offset
+            .checked_add(sh.sh_size)
+            .filter(|&end| end <= buffer.len() as u64)
+            .context("section out of bounds in ELF file")?;
+        out.push((
+            section_load_address(&elf.program_headers, sh.sh_offset, sh.sh_size, sh.sh_addr)?,
+            buffer[sh.sh_offset as usize..end as usize].to_vec(),
+        ));
     }
     Ok(out)
+}
+
+/// The load address of the section whose file bytes are `offset..offset + size`
+/// and whose run address is `vma`; see [`elf_alloc_sections`]. The header
+/// fields come from an untrusted file, so every sum is checked.
+fn section_load_address(
+    program_headers: &[goblin::elf::ProgramHeader],
+    offset: u64,
+    size: u64,
+    vma: u64,
+) -> Result<u64> {
+    use goblin::elf::program_header::PT_LOAD;
+
+    let end = offset
+        .checked_add(size)
+        .context("section offset + size overflows in ELF file")?;
+    for ph in program_headers {
+        if ph.p_type != PT_LOAD || ph.p_filesz == 0 {
+            continue;
+        }
+        let segment_end = ph
+            .p_offset
+            .checked_add(ph.p_filesz)
+            .context("PT_LOAD offset + size overflows in ELF file")?;
+        if offset >= ph.p_offset && end <= segment_end {
+            return ph
+                .p_paddr
+                .checked_add(offset - ph.p_offset)
+                .context("section load address overflows in ELF file");
+        }
+    }
+    Ok(vma)
 }
 
 /// One `--flash-image <path>@<hex-offset>` piece, resolved to concrete bytes.
@@ -275,6 +316,67 @@ pub fn check_no_overlaps(segments: &[Segment]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `.data` runs at 0x2000_0000 but is stored in flash right after
+    /// `.ARM.exidx`, at 0x0800_0df8 (`readelf -l`: VirtAddr 0x20000000,
+    /// PhysAddr 0x08000df8).
+    #[test]
+    fn initialised_data_is_placed_at_its_flash_load_address() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/at32f421g8u7-smoke.elf");
+        let buffer = std::fs::read(&path).unwrap();
+        let sections = elf_alloc_sections(&buffer).unwrap();
+
+        assert!(
+            sections.iter().all(|(addr, _)| *addr < 0x2000_0000),
+            "a section was placed at a RAM address: {:x?}",
+            sections
+                .iter()
+                .map(|(a, d)| (*a, d.len()))
+                .collect::<Vec<_>>()
+        );
+        let data = sections
+            .iter()
+            .find(|(addr, _)| *addr == 0x0800_0df8)
+            .expect(".data at its flash load address");
+        assert_eq!(data.1, buffer[0x2000..0x2004]);
+        // Code keeps its address: VMA and LMA are the same.
+        assert!(sections.iter().any(|(addr, _)| *addr == 0x0800_0180));
+    }
+
+    fn pt_load(p_offset: u64, p_filesz: u64, p_paddr: u64) -> goblin::elf::ProgramHeader {
+        goblin::elf::ProgramHeader {
+            p_type: goblin::elf::program_header::PT_LOAD,
+            p_offset,
+            p_filesz,
+            p_paddr,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn section_load_address_uses_the_covering_segment() {
+        let headers = [pt_load(0x1000, 0x100, 0x0800_0000)];
+        assert_eq!(
+            section_load_address(&headers, 0x1010, 0x10, 0x2000_0000).unwrap(),
+            0x0800_0010
+        );
+        // Not covered by any segment: keeps its run address.
+        assert_eq!(
+            section_load_address(&headers, 0x2000, 0x10, 0x2000_0000).unwrap(),
+            0x2000_0000
+        );
+    }
+
+    #[test]
+    fn section_load_address_rejects_wrapping_header_fields() {
+        // Section offset + size wraps.
+        assert!(section_load_address(&[], u64::MAX, 2, 0).is_err());
+        // PT_LOAD offset + size wraps.
+        assert!(section_load_address(&[pt_load(u64::MAX, 2, 0)], 0, 1, 0).is_err());
+        // p_paddr + offset into the segment wraps.
+        assert!(section_load_address(&[pt_load(0, 0x100, u64::MAX)], 0x10, 0x10, 0).is_err());
+    }
 
     #[test]
     fn parse_offset_arg_accepts_0x_prefix() {
