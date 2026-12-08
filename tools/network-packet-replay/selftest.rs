@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: MIT
 //! Small runs with exact expected counts, and RF mechanism checks with
 //! negative controls. Fixture values are illustrative, not measured.
-use crate::air::{airtime_ns, fcs, CsmaCa, RadioPhy, TURNAROUND_NS};
+use crate::air::{airtime_ns, fcs, CsmaCa, Ieee802154AirBus, RadioPhy, TURNAROUND_NS};
 use crate::engine::run;
+use crate::medium::MediumTotals;
 use crate::outcome::{report, Counts, Outcome};
 use crate::scenario::{Config, RfConfig, DATA_LEN, SECOND};
+use crate::wire::radio_filter;
 use serde_json::json;
 
 pub fn self_test() {
@@ -83,12 +85,57 @@ pub fn self_test() {
     assert_eq!(data_retry.counts, replay.counts);
     assert_eq!(data_retry.timeline, replay.timeline);
     assert_eq!(data_retry.replay_digest, replay.replay_digest);
+    fidelity_warnings_reject_the_run();
     let rf = rf_self_test();
     println!(
         "{}",
-        json!({"self_tests_passed":4 + rf,"ack_only_loss_retry_deduplicated":true,
-        "data_loss_recovery":true,"deterministic_replay":true,"rf_checks_passed":rf})
+        json!({"self_tests_passed":5 + rf,"ack_only_loss_retry_deduplicated":true,
+        "data_loss_recovery":true,"deterministic_replay":true,"fidelity_fail_closed":true,
+        "rf_checks_passed":rf})
     );
+}
+/// Every air fidelity warning rejects the run, and the counters are
+/// collected from the production air.
+fn fidelity_warnings_reject_the_run() {
+    let clean = MediumTotals::default();
+    assert_eq!(clean.fidelity_failure(), None, "negative control");
+    for bad in [
+        MediumTotals {
+            pending_evictions: 1,
+            ..clean
+        },
+        MediumTotals {
+            late_publications: 1,
+            ..clean
+        },
+        MediumTotals {
+            history_evictions: 1,
+            ..clean
+        },
+    ] {
+        assert!(bad.fidelity_failure().is_some(), "{bad:?}");
+    }
+    // A transmission before the declared progress is a late publication.
+    let air = Ieee802154AirBus::new();
+    let a = air.register().unwrap();
+    assert_eq!(MediumTotals::of(&air).fidelity_failure(), None);
+    air.set_progress_watermark(SECOND);
+    air.transmit(a, 11, vec![0x41, 0x88, 0, 0xCD, 0xAB, 0xFF, 0xFF, 0, 0], 0);
+    let late = MediumTotals::of(&air);
+    assert_eq!((late.late_publications, late.history_evictions), (1, 0));
+    assert!(late.fidelity_failure().is_some());
+    // Timed receive settings beyond the per-radio depth, with no declared
+    // progress, are history evictions.
+    let air = Ieee802154AirBus::new();
+    let b = air.register().unwrap();
+    for i in 0..300u64 {
+        let channel = if i % 2 == 0 { 11 } else { 12 };
+        air.set_filter_at(b, &radio_filter(1, channel, true, true), i * SECOND);
+    }
+    let evicted = MediumTotals::of(&air);
+    assert_eq!(evicted.late_publications, 0);
+    assert!(evicted.history_evictions > 0);
+    assert!(evicted.fidelity_failure().is_some());
 }
 /// Illustrative two-cell geometry for mechanism checks. It is not a
 /// measurement of any CowManager deployment or board.

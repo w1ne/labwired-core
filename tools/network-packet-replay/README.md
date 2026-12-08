@@ -166,7 +166,10 @@ clock drift, adjacent-channel rejection, MAC frame retries
 (macMaxFrameRetries) or slotted (beacon) CSMA-CA. Cell slots stay
 synchronized across cells as in the ideal scenario, which is a worst case
 for cross-cell overlap. RF outcomes have no closed-form oracle; the
-conservation invariants and zero-eviction check still apply.
+conservation invariants and zero-eviction check still apply. A run with
+any air fidelity warning (pending evictions, late publications or receive
+history evictions) is rejected; RF reports show the last two as
+`medium_late_publications` and `medium_history_evictions`, always 0.
 
 `rf-illustrative-grid.json` is **not a calibration**. Its radio values cite
 TI CC2538 typicals (SWRS096D sensitivity -97 dBm; CCA threshold -81 dBm from

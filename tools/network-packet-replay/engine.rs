@@ -409,16 +409,18 @@ impl<'a> Replay<'a> {
         }
         let delivered: u64 = self.delivered.iter().map(|n| u64::from(n.count_ones())).sum();
         assert_eq!(delivered, out.counts.delivered_unique);
-        let (evictions, registered, link_drops) = self.media.totals();
-        out.pending_evictions = evictions;
-        out.registered_endpoints = registered;
-        if let (Some(rf), Some(drops)) = (out.rf.as_mut(), link_drops) {
+        let totals = self.media.totals();
+        out.pending_evictions = totals.pending_evictions;
+        out.registered_endpoints = totals.registered;
+        if let (Some(rf), Some(drops)) = (out.rf.as_mut(), totals.link_drops) {
             rf.medium_link_drops = drops;
+            rf.medium_late_publications = totals.late_publications;
+            rf.medium_history_evictions = totals.history_evictions;
         }
-        assert_eq!(
-            out.pending_evictions, 0,
-            "buffer eviction would invalidate RF loss claims"
-        );
+        // Fail closed: a warning means the counts are not model outputs.
+        if let Some(reason) = totals.fidelity_failure() {
+            panic!("{reason}: {totals:?}");
+        }
         assert_eq!(out.registered_endpoints, c.sensors + c.routers);
         let per_cell: u64 = out.cells.iter().map(|r| r.counts.delivered_unique).sum();
         let per_bin: u64 = out.timeline.iter().map(|r| r.counts.delivered_unique).sum();

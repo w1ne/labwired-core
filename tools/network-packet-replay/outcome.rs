@@ -28,6 +28,10 @@ pub struct RfCounts {
     /// Medium-wide (frame, listening receiver) pairs not decoded, including
     /// other cells' frames that a router or awake sensor could not decode.
     pub medium_link_drops: u64,
+    /// Air fidelity warnings; a run with either nonzero is rejected, so a
+    /// report always shows 0.
+    pub medium_late_publications: u64,
+    pub medium_history_evictions: u64,
 }
 #[derive(Default, Clone, Serialize, PartialEq, Eq, Debug)]
 pub struct TimelineBin {

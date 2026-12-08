@@ -119,21 +119,61 @@ impl Media {
         }
     }
 
-    /// `(pending evictions, registered endpoints, medium link drops)`.
-    pub fn totals(&self) -> (u64, usize, Option<u64>) {
+    /// Medium-wide counters over every air of the run.
+    pub fn totals(&self) -> MediumTotals {
         match &self.shared {
-            Some(air) => (
-                air.pending_evictions(),
-                air.registered_count(),
-                Some(air.link_drops()),
-            ),
-            None => self.cells.iter().fold((0, 0, None), |(e, r, _), cell| {
-                (
-                    e + cell.air.pending_evictions(),
-                    r + cell.air.registered_count(),
-                    None,
-                )
-            }),
+            Some(air) => MediumTotals {
+                link_drops: Some(air.link_drops()),
+                ..MediumTotals::of(air)
+            },
+            None => self
+                .cells
+                .iter()
+                .map(|cell| MediumTotals::of(&cell.air))
+                .fold(MediumTotals::default(), |t, c| MediumTotals {
+                    pending_evictions: t.pending_evictions + c.pending_evictions,
+                    registered: t.registered + c.registered,
+                    link_drops: None,
+                    late_publications: t.late_publications + c.late_publications,
+                    history_evictions: t.history_evictions + c.history_evictions,
+                }),
+        }
+    }
+}
+
+/// Medium-wide counters of one run.
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MediumTotals {
+    pub pending_evictions: u64,
+    pub registered: usize,
+    /// Link-budget mode only.
+    pub link_drops: Option<u64>,
+    pub late_publications: u64,
+    pub history_evictions: u64,
+}
+
+impl MediumTotals {
+    pub fn of(air: &Ieee802154AirBus) -> Self {
+        Self {
+            pending_evictions: air.pending_evictions(),
+            registered: air.registered_count(),
+            link_drops: None,
+            late_publications: air.late_publications(),
+            history_evictions: air.history_evictions(),
+        }
+    }
+
+    /// The first air fidelity warning that invalidates RF delivery and loss
+    /// results, if any. Such a run is rejected, not reported.
+    pub fn fidelity_failure(&self) -> Option<&'static str> {
+        if self.pending_evictions != 0 {
+            Some("buffer eviction would invalidate RF loss claims")
+        } else if self.late_publications != 0 {
+            Some("late publication: the air kept a decision it could not revise")
+        } else if self.history_evictions != 0 {
+            Some("receive history eviction: a decision lacked its receive settings")
+        } else {
+            None
         }
     }
 }
