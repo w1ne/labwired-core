@@ -8,11 +8,14 @@ pub(crate) use labwired_core::cosim::ngspice::{
     parse_response, request_json, require_outputs, validate_browser_config, NgspiceInputLatch,
     NgspiceTrace,
 };
-use labwired_core::cosim::{CosimAdapter, CosimSourcePin, CosimStep, CosimStepResult};
+use labwired_core::cosim::{
+    analog_ngspice, CosimAdapter, CosimSourcePin, CosimStep, CosimStepResult,
+};
 use labwired_core::{SimResult, SimulationError};
 use serde::Deserialize;
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use wasm_bindgen::JsValue;
 
@@ -213,8 +216,10 @@ pub(crate) fn adapter(
 }
 
 /// The browser adapter factory shared by `WasmSimulator` and the Flex entry
-/// points (`WasmFlexRuntime`, `WasmFlexTestRun`): `adapter: ngspice` goes to
-/// the host callback, every other adapter to the generic core factory.
+/// points (`WasmFlexRuntime`, `WasmFlexTestRun`): `adapter: ngspice`, and
+/// `adapter: analog` with `config.solver: ngspice` (translated as on the
+/// native host), go to the host callback; every other adapter goes to the
+/// generic core factory.
 /// `WasmSimulator` checks its models with [`crate::cosim::check_browser_models`]
 /// first; the Flex entry points do not call it and have only the Flex
 /// manifest checks. The ngspice callback reads no path: the host page
@@ -223,17 +228,79 @@ pub(crate) fn browser_adapter(
     config: &labwired_config::CosimModelConfig,
     callback: Option<&Function>,
 ) -> SimResult<Box<dyn CosimAdapter>> {
-    if config.adapter == labwired_config::CosimAdapter::Ngspice {
-        let callback = callback.ok_or_else(|| {
+    let needs_callback = || {
+        callback.ok_or_else(|| {
             SimulationError::Other(format!(
                 "co-sim model {} needs an ngspice callback",
                 config.id
             ))
-        })?;
-        adapter(config, callback)
-    } else {
-        labwired_core::cosim::build_cosim_adapter_with_base(config, std::path::Path::new("."))
+        })
+    };
+    match config.adapter {
+        labwired_config::CosimAdapter::Ngspice => adapter(config, needs_callback()?),
+        labwired_config::CosimAdapter::Analog
+            if analog_ngspice::selects_ngspice(config).map_err(SimulationError::Other)? =>
+        {
+            let callback = needs_callback()?;
+            let translation = browser_translation(config).map_err(SimulationError::Other)?;
+            let host = adapter(&translation.config, callback)?;
+            Ok(analog_ngspice::analog_on_ngspice_host(
+                config,
+                translation,
+                host,
+            ))
+        }
+        _ => labwired_core::cosim::build_cosim_adapter_with_base(config, Path::new(".")),
     }
+}
+
+/// The translation the browser runs: the native deck, stopped after
+/// [`analog_ngspice::MAX_BROWSER_OUTPUT_STEPS`] output steps so the page's
+/// heap budget admits it.
+fn browser_translation(
+    config: &labwired_config::CosimModelConfig,
+) -> Result<analog_ngspice::NgspiceTranslation, String> {
+    let mut translation = analog_ngspice::translate_analog_model(config, Path::new("."))?;
+    translation.limit_output_steps(analog_ngspice::MAX_BROWSER_OUTPUT_STEPS);
+    Ok(translation)
+}
+
+/// What the host page feeds its ngspice exchange for `system_yaml`: the
+/// manifest with each `adapter: analog`, `config.solver: ngspice` model
+/// replaced by its `adapter: ngspice` translation, and the translated decks
+/// keyed by model path. Other models are returned unchanged.
+pub(crate) fn analog_ngspice_decks_json(system_yaml: &str) -> Result<String, String> {
+    let mut manifest: serde_yaml::Value =
+        serde_yaml::from_str(system_yaml).map_err(|error| error.to_string())?;
+    let mut netlists = serde_json::Map::new();
+    if let Some(models) = manifest
+        .get_mut("cosim_models")
+        .and_then(serde_yaml::Value::as_sequence_mut)
+    {
+        for entry in models {
+            let config: labwired_config::CosimModelConfig =
+                serde_yaml::from_value(entry.clone()).map_err(|error| error.to_string())?;
+            if config.adapter != labwired_config::CosimAdapter::Analog
+                || !analog_ngspice::selects_ngspice(&config)?
+            {
+                continue;
+            }
+            let translation = browser_translation(&config)?;
+            let path = translation.config.model.clone().unwrap_or_default();
+            netlists.insert(path, translation.netlist.into());
+            *entry =
+                serde_yaml::to_value(&translation.config).map_err(|error| error.to_string())?;
+        }
+    }
+    let system_yaml = serde_yaml::to_string(&manifest).map_err(|error| error.to_string())?;
+    Ok(serde_json::json!({ "system_yaml": system_yaml, "netlists": netlists }).to_string())
+}
+
+/// [`analog_ngspice_decks_json`] for the host page: returns
+/// `{"system_yaml": ..., "netlists": {path: deck}}` as a JSON string.
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn analog_ngspice_decks(system_yaml: &str) -> Result<String, JsValue> {
+    analog_ngspice_decks_json(system_yaml).map_err(|error| JsValue::from_str(&error))
 }
 
 fn js_error_message(error: &JsValue) -> String {

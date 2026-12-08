@@ -1,0 +1,29 @@
+# Adafruit QT Py ESP32-S3 WiFi Dev Board with STEMMA QT (PID 5426,
+# ESP32-S3FN8, 8 MB flash, no PSRAM), with an Adafruit BME280 STEMMA QT
+# breakout on the STEMMA QT port.
+# Narrow profile: UART0 console, the onboard NeoPixel on GPIO39 (driven by
+# RMT channel 0 through the GPIO matrix, power switch on GPIO38) and the
+# STEMMA QT port (Arduino Wire1: SDA1 = GPIO41, SCL1 = GPIO40) on I2C1.
+# The profile does not claim the BOOT button, the castellated pads,
+# USB-OTG/USB-Serial-JTAG or RF.
+name: "adafruit-qtpy-esp32s3"
+chip: "../chips/esp32s3.yaml"
+cpu_hz: 240_000_000
+debug_uart: "uart0"
+external_devices:
+  - id: "rgb_led"
+    type: "neopixel"
+    connection: "gpio"
+    config:
+      data_pin: "GPIO39"
+      num_pixels: 1
+      cpu_hz: 240000000
+  - id: "bme280"
+    type: "bme280"
+    connection: "i2c1"
+    route:
+      sda: "GPIO41"
+      scl: "GPIO40"
+    config:
+      i2c_address: 0x77
+board_io: []

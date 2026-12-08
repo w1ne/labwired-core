@@ -59,6 +59,23 @@
 //! re-pends the line every cycle, as the walk's `tick_elapsed` does. Without
 //! a clock (feature off, a hand-built bus, `force_legacy_walk`) the job
 //! counts down in `tick_elapsed`.
+//!
+//! S32K1 layout (`layout: s32k1`, ADC0 of the S32K118): the same converter
+//! behind a different register map, from NXP `S32K118_ADC.h` (hal_nxp):
+//! SC1A..SC1P at 0x00..0x3c, CFG1 0x40, CFG2 0x44, RA..RP 0x48..0x84, CV1/2
+//! 0x88/0x8c, SC2 0x90, SC3 0x94 and 21 calibration registers 0x98..0xe8.
+//! SC1C..SC1P only hold their value, as SC1B does. The ADCH encoding is the
+//! ADC16 one (S32K1 SDK RTM 4.0.2 `adc_driver.h`: AD0..AD15 = 0..15, TEMP
+//! 0x1a, BANDGAP 0x1b, VREFSH 0x1d, VREFSL 0x1e, disabled 0x1f); ADCH 16..25
+//! and 28 (absent or internal inputs) are refused. There is no SC1.DIFF,
+//! CFG2.MUXSEL or SC3.CALF; a SC1A store aborts calibration without a flag.
+//! CFG1.MODE 3 is reserved and refused, and ADICLK other than 0 is refused
+//! (the S32K118 SDK feature header has only ADC_CLK_ALT_1). CFG2 is SMPLTS,
+//! reset 0x0c; UG resets to 4 (`S32K118_features.h`); the other calibration
+//! registers read 0 until written (reset values not sourced). Timing is an
+//! ASSUMPTION, not checked against silicon: per sample (SMPLTS + 1) + N + 2
+//! ADCK, N = resolution bits; ADCK is `cpu_hz` / 2^ADIV (the PCC clock
+//! source is not modelled).
 
 use crate::{CycleClock, Peripheral, PeripheralTickResult, SimResult, SimulationError};
 use std::any::Any;
@@ -66,6 +83,10 @@ use std::cell::Cell;
 
 /// AD0..AD23 plus AD4b..AD7b (inputs 24..27).
 const INPUTS: usize = 28;
+/// AD0..AD15 on the S32K1 layout.
+const S32K1_INPUTS: usize = 16;
+/// SC1A..SC1P; the ADC16 layout has SC1A and SC1B.
+const SC1_MAX: usize = 16;
 const MUX_B_FIRST: usize = 24;
 
 const SC1_ADCH: u32 = 0x1f;
@@ -102,6 +123,79 @@ const CAL_RESET: [u16; 18] = [
 ];
 const CAL_FIRST: u64 = 0x28;
 const CAL_RESERVED: u64 = 0x50;
+/// BASE_OFS..CLP9_OFS (0x98..0xe8) on the S32K1 layout; UG (0xb0) resets
+/// to 4.
+const S32K1_CAL_RESET: [u16; 21] = {
+    let mut r = [0; 21];
+    r[6] = 4;
+    r
+};
+
+/// Register map of the converter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Adc16Layout {
+    /// Kinetis ADC16 (MK64F12, MKW41Z4).
+    Kinetis,
+    /// S32K1 ADC (S32K118).
+    S32k1,
+}
+
+/// A register, independent of the layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reg {
+    Sc1(usize),
+    Cfg1,
+    Cfg2,
+    R(usize),
+    Cv(usize),
+    Sc2,
+    Sc3,
+    Cal(usize),
+    /// Reads 0, stores ignored.
+    Reserved,
+    Outside,
+}
+
+impl Adc16Layout {
+    fn reg(self, offset: u64) -> Reg {
+        let word = |base: u64| ((offset - base) / 4) as usize;
+        match (self, offset) {
+            (Self::Kinetis, 0x00 | 0x04) => Reg::Sc1(word(0)),
+            (Self::Kinetis, 0x08) => Reg::Cfg1,
+            (Self::Kinetis, 0x0c) => Reg::Cfg2,
+            (Self::Kinetis, 0x10 | 0x14) => Reg::R(word(0x10)),
+            (Self::Kinetis, 0x18 | 0x1c) => Reg::Cv(word(0x18)),
+            (Self::Kinetis, 0x20) => Reg::Sc2,
+            (Self::Kinetis, 0x24) => Reg::Sc3,
+            (Self::Kinetis, CAL_RESERVED) => Reg::Reserved,
+            (Self::Kinetis, CAL_FIRST..=0x6c) => Reg::Cal(word(CAL_FIRST)),
+            // The S32K1 arms below are ranges, so refuse a misaligned word here.
+            (Self::S32k1, o) if o % 4 != 0 => Reg::Outside,
+            (Self::S32k1, 0x00..=0x3c) => Reg::Sc1(word(0)),
+            (Self::S32k1, 0x40) => Reg::Cfg1,
+            (Self::S32k1, 0x44) => Reg::Cfg2,
+            (Self::S32k1, 0x48..=0x84) => Reg::R(word(0x48)),
+            (Self::S32k1, 0x88 | 0x8c) => Reg::Cv(word(0x88)),
+            (Self::S32k1, 0x90) => Reg::Sc2,
+            (Self::S32k1, 0x94) => Reg::Sc3,
+            (Self::S32k1, 0x98..=0xe8) => Reg::Cal(word(0x98)),
+            _ => Reg::Outside,
+        }
+    }
+    /// SC1n / Rn channel slots the layout exposes.
+    fn sc1_slots(self) -> usize {
+        match self {
+            Self::Kinetis => 2,
+            Self::S32k1 => SC1_MAX,
+        }
+    }
+    fn inputs(self) -> usize {
+        match self {
+            Self::Kinetis => INPUTS,
+            Self::S32k1 => S32K1_INPUTS,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Job {
@@ -114,9 +208,10 @@ enum Job {
 
 #[derive(Debug)]
 pub struct KinetisAdc16 {
+    layout: Adc16Layout,
     vref_mv: u32,
     cpu_hz: u64,
-    sc1: [u32; 2],
+    sc1: [u32; SC1_MAX],
     coco: Cell<[bool; 2]>,
     cfg1: u32,
     cfg2: u32,
@@ -124,7 +219,8 @@ pub struct KinetisAdc16 {
     cv: [u32; 2],
     sc2: u32,
     sc3: u32,
-    cal: [u16; 18],
+    /// Calibration registers; the ADC16 layout uses the first 18.
+    cal: [u16; 21],
     inputs_mv: [u16; INPUTS],
     job: Job,
     /// CPU cycles until the running job completes.
@@ -143,18 +239,30 @@ pub struct KinetisAdc16 {
 
 impl KinetisAdc16 {
     pub fn new(vref_mv: u32, cpu_hz: u64) -> Self {
+        Self::with_layout(Adc16Layout::Kinetis, vref_mv, cpu_hz)
+    }
+    pub fn with_layout(layout: Adc16Layout, vref_mv: u32, cpu_hz: u64) -> Self {
+        let mut cal = [0; 21];
+        match layout {
+            Adc16Layout::Kinetis => cal[..18].copy_from_slice(&CAL_RESET),
+            Adc16Layout::S32k1 => cal = S32K1_CAL_RESET,
+        }
         Self {
+            layout,
             vref_mv: vref_mv.max(1),
             cpu_hz: cpu_hz.max(1),
-            sc1: [ADCH_DISABLED; 2],
+            sc1: [ADCH_DISABLED; SC1_MAX],
             coco: Cell::new([false; 2]),
             cfg1: 0,
-            cfg2: 0,
+            cfg2: match layout {
+                Adc16Layout::Kinetis => 0,
+                Adc16Layout::S32k1 => 0x0c,
+            },
             result: [0; 2],
             cv: [0; 2],
             sc2: 0,
             sc3: 0,
-            cal: CAL_RESET,
+            cal,
             inputs_mv: [0; INPUTS],
             job: Job::Idle,
             remaining: 0,
@@ -169,10 +277,13 @@ impl KinetisAdc16 {
             "kinetis ADC16 slice: {what}"
         )))
     }
+    fn s32k1(&self) -> bool {
+        self.layout == Adc16Layout::S32k1
+    }
     /// Register reset. The pad voltages and VREFH are not ADC register state
     /// and survive.
     fn reset(&mut self) {
-        let mut fresh = Self::new(self.vref_mv, self.cpu_hz);
+        let mut fresh = Self::with_layout(self.layout, self.vref_mv, self.cpu_hz);
         fresh.inputs_mv = self.inputs_mv;
         fresh.refusal = self.refusal.take();
         fresh.clock = self.clock.take();
@@ -212,6 +323,11 @@ impl KinetisAdc16 {
     }
     /// ADCK cycles of one job of `samples` samples.
     fn adck_cycles(&self, samples: u64) -> u64 {
+        if self.s32k1() {
+            let per_sample =
+                u64::from(self.cfg2 & 0xff) + 1 + u64::from(self.resolution_bits()) + 2;
+            return samples * per_sample;
+        }
         let base = match self.resolution_bits() {
             8 => 17,
             16 => 25,
@@ -228,6 +344,10 @@ impl KinetisAdc16 {
     /// CPU cycles of one job of `samples` samples.
     fn job_cycles(&self, samples: u64) -> u64 {
         let adck = self.adck_cycles(samples) << ((self.cfg1 >> 5) & 3);
+        if self.s32k1() {
+            // ADICLK other than 0 is refused on the CFG1 store.
+            return adck;
+        }
         match self.cfg1 & 3 {
             0 => adck,
             1 => adck * 2,
@@ -256,6 +376,15 @@ impl KinetisAdc16 {
     /// The input SC1A selects, or a refusal for what this slice does not
     /// convert.
     fn input(&self, sc1: u32) -> SimResult<u32> {
+        if self.s32k1() {
+            return match sc1 & SC1_ADCH {
+                adch @ 0..=15 => Ok(adch),
+                26 => Self::refuse("the temperature sensor (ADCH 0x1a)"),
+                27 => Self::refuse("the bandgap (ADCH 0x1b)"),
+                adch @ (ADCH_VREFSH | ADCH_VREFSL) => Ok(adch),
+                adch => Self::refuse(&format!("internal or absent input ADCH {adch}")),
+            };
+        }
         if sc1 & SC1_DIFF != 0 {
             return Self::refuse("differential mode (SC1.DIFF)");
         }
@@ -278,43 +407,50 @@ impl KinetisAdc16 {
         (0..2).any(|n| coco[n] && self.sc1[n] & SC1_AIEN != 0)
     }
     fn read_reg(&self, offset: u64, clear: bool) -> u32 {
-        match offset {
-            0x00 | 0x04 => {
-                let n = (offset / 4) as usize;
-                self.sc1[n] | if self.coco.get()[n] { SC1_COCO } else { 0 }
+        let coco = self.coco.get();
+        match self.layout.reg(offset) {
+            Reg::Sc1(n) => {
+                self.sc1[n]
+                    | if coco.get(n) == Some(&true) {
+                        SC1_COCO
+                    } else {
+                        0
+                    }
             }
-            0x08 => self.cfg1,
-            0x0c => self.cfg2,
-            0x10 | 0x14 => {
-                let n = ((offset - 0x10) / 4) as usize;
+            Reg::Cfg1 => self.cfg1,
+            Reg::Cfg2 => self.cfg2,
+            Reg::R(n) if n < 2 => {
                 if clear {
                     self.set_coco(n, false);
                 }
                 u32::from(self.result[n])
             }
-            0x18 | 0x1c => self.cv[((offset - 0x18) / 4) as usize],
-            0x20 => {
+            Reg::Cv(n) => self.cv[n],
+            Reg::Sc2 => {
                 let busy = matches!(self.job, Job::Convert(_));
                 self.sc2 | if busy { 1 << 7 } else { 0 }
             }
-            0x24 => self.sc3,
-            CAL_RESERVED => 0,
-            CAL_FIRST..=0x6c => u32::from(self.cal[((offset - CAL_FIRST) / 4) as usize]),
-            _ => 0,
+            Reg::Sc3 => self.sc3,
+            Reg::Cal(i) => u32::from(self.cal[i]),
+            Reg::R(_) | Reg::Reserved | Reg::Outside => 0,
         }
     }
     fn write_reg(&mut self, offset: u64, value: u32) -> SimResult<()> {
-        match offset {
-            0x00 => {
+        let s32k1 = self.s32k1();
+        match self.layout.reg(offset) {
+            Reg::Sc1(0) => {
                 let input = match value & SC1_ADCH {
                     ADCH_DISABLED => None,
                     _ => Some(self.input(value)?),
                 };
-                self.sc1[0] = value & (SC1_AIEN | SC1_DIFF | SC1_ADCH);
+                let diff = if s32k1 { 0 } else { SC1_DIFF };
+                self.sc1[0] = value & (SC1_AIEN | diff | SC1_ADCH);
                 self.set_coco(0, false);
                 if self.job == Job::Calibrate {
-                    // A SC1A store aborts calibration and sets CALF.
-                    self.sc3 = (self.sc3 & !SC3_CAL) | SC3_CALF;
+                    // A SC1A store aborts calibration and sets CALF (the
+                    // S32K1 has no CALF).
+                    let calf = if s32k1 { 0 } else { SC3_CALF };
+                    self.sc3 = (self.sc3 & !SC3_CAL) | calf;
                 }
                 // It also aborts a running conversion; with ADCH 31 nothing
                 // replaces it.
@@ -327,22 +463,35 @@ impl KinetisAdc16 {
                 };
                 self.arm();
             }
-            0x04 => {
-                if value & SC1_DIFF != 0 {
+            Reg::Sc1(n) => {
+                if !s32k1 && value & SC1_DIFF != 0 {
                     return Self::refuse("differential mode (SC1.DIFF)");
                 }
-                self.sc1[1] = value & (SC1_AIEN | SC1_ADCH);
-                self.set_coco(1, false);
+                self.sc1[n] = value & (SC1_AIEN | SC1_ADCH);
+                if n < 2 {
+                    self.set_coco(n, false);
+                }
             }
-            0x08 => {
+            Reg::Cfg1 if s32k1 => {
+                if value & 3 != 0 {
+                    return Self::refuse("ADICLK other than ALTCLK1 (CFG1.ADICLK != 0)");
+                }
+                if (value >> 2) & 3 == 3 {
+                    return Self::refuse("reserved CFG1.MODE 3");
+                }
+                // CLRLTRG (bit 8) clears trigger latches; none are modelled.
+                self.cfg1 = value & 0x6c;
+            }
+            Reg::Cfg1 => {
                 if value & 3 == 2 {
                     return Self::refuse("ALTCLK (CFG1.ADICLK = 2)");
                 }
                 self.cfg1 = value & 0xff;
             }
-            0x0c => self.cfg2 = value & 0x1f,
-            0x18 | 0x1c => self.cv[((offset - 0x18) / 4) as usize] = value & 0xffff,
-            0x20 => {
+            Reg::Cfg2 if s32k1 => self.cfg2 = value & 0xff,
+            Reg::Cfg2 => self.cfg2 = value & 0x1f,
+            Reg::Cv(n) => self.cv[n] = value & 0xffff,
+            Reg::Sc2 => {
                 if value & SC2_ADTRG != 0 {
                     return Self::refuse("hardware triggers (SC2.ADTRG)");
                 }
@@ -357,11 +506,11 @@ impl KinetisAdc16 {
                 }
                 self.sc2 = value & SC2_STORED;
             }
-            0x24 => {
+            Reg::Sc3 => {
                 if value & SC3_ADCO != 0 {
                     return Self::refuse("continuous conversion (SC3.ADCO)");
                 }
-                let calf = if value & SC3_CALF != 0 {
+                let calf = if s32k1 || value & SC3_CALF != 0 {
                     0
                 } else {
                     self.sc3 & SC3_CALF
@@ -375,11 +524,11 @@ impl KinetisAdc16 {
                     self.arm();
                 }
             }
-            CAL_RESERVED => {}
-            CAL_FIRST..=0x6c => self.cal[((offset - CAL_FIRST) / 4) as usize] = value as u16,
-            // RA and RB are read-only.
-            0x10 | 0x14 => {}
-            _ => return Self::refuse("store outside the ADC16 register file"),
+            Reg::Reserved => {}
+            Reg::Cal(i) => self.cal[i] = value as u16,
+            // The result registers are read-only.
+            Reg::R(_) => {}
+            Reg::Outside => return Self::refuse("store outside the ADC16 register file"),
         }
         Ok(())
     }
@@ -502,6 +651,9 @@ impl Peripheral for KinetisAdc16 {
         }
     }
     fn set_adc_channel_input(&mut self, channel: u8, millivolts: u16) -> bool {
+        if usize::from(channel) >= self.layout.inputs() {
+            return false;
+        }
         match self.inputs_mv.get_mut(usize::from(channel)) {
             Some(input) => {
                 *input = millivolts;
@@ -511,7 +663,7 @@ impl Peripheral for KinetisAdc16 {
         }
     }
     fn adc_channel_count(&self) -> Option<u8> {
-        Some(INPUTS as u8)
+        Some(self.layout.inputs() as u8)
     }
     fn as_any(&self) -> Option<&dyn Any> {
         Some(self)
@@ -520,7 +672,8 @@ impl Peripheral for KinetisAdc16 {
         Some(self)
     }
     fn snapshot(&self) -> serde_json::Value {
-        serde_json::json!({"peripheral": "kinetis_adc16", "sc1": self.sc1,
+        serde_json::json!({"peripheral": "kinetis_adc16",
+            "sc1": &self.sc1[..self.layout.sc1_slots()],
             "coco": self.coco.get(), "cfg1": self.cfg1, "cfg2": self.cfg2,
             "r": self.result, "sc2": self.sc2, "sc3": self.sc3,
             "job": format!("{:?}", self.job), "refusal": self.refusal})
@@ -562,6 +715,8 @@ mod tests {
         assert_eq!(adc.read_u32(PG).unwrap(), 0x8200);
         assert_eq!(adc.read_u32(0x34).unwrap(), 0xa);
         assert_eq!(adc.read_u32(CLM0).unwrap(), 0x20);
+        // Two SC1n slots, as before the S32K1 layout existed.
+        assert_eq!(adc.snapshot()["sc1"].as_array().unwrap().len(), 2);
     }
 
     #[test]
@@ -711,6 +866,117 @@ mod tests {
         adc.write_u32(SC1A, 5).unwrap();
         adc.tick_elapsed(1_000);
         assert_eq!(adc.read_u32(RA).unwrap(), 2048, "input kept across reset");
+    }
+
+    mod s32k1 {
+        use super::super::*;
+
+        const SC1A: u64 = 0x00;
+        const SC1C: u64 = 0x08;
+        const CFG1: u64 = 0x40;
+        const CFG2: u64 = 0x44;
+        const RA: u64 = 0x48;
+        const SC2: u64 = 0x90;
+        const SC3: u64 = 0x94;
+        const UG: u64 = 0xb0;
+        const CLP9_OFS: u64 = 0xe8;
+
+        /// 48 MHz CPU, 5 V VREFH, AD15 = 2.5 V.
+        fn adc() -> KinetisAdc16 {
+            let mut adc = KinetisAdc16::with_layout(Adc16Layout::S32k1, 5000, 48_000_000);
+            assert!(adc.set_adc_channel_input(15, 2500));
+            adc
+        }
+
+        #[test]
+        fn reset_values_and_input_count() {
+            let mut adc = adc();
+            assert_eq!(adc.read_u32(SC1A).unwrap(), 0x1f);
+            assert_eq!(adc.read_u32(0x3c).unwrap(), 0x1f, "SC1P");
+            assert_eq!(adc.read_u32(CFG2).unwrap(), 0x0c, "SMPLTS resets to 12");
+            assert_eq!(adc.read_u32(UG).unwrap(), 4);
+            assert_eq!(adc.read_u32(CLP9_OFS).unwrap(), 0);
+            assert_eq!(adc.adc_channel_count(), Some(16));
+            assert!(!adc.set_adc_channel_input(16, 1000), "AD16 is not bonded");
+        }
+
+        #[test]
+        fn sc1a_converts_into_ra_with_smplts_timing() {
+            let mut adc = adc();
+            adc.write_u32(CFG1, 1 << 2).unwrap(); // 12-bit, ADIV 1
+            adc.write_u32(CFG2, 3).unwrap(); // SMPLTS 3
+            adc.write_u32(SC1A, 15 | SC1_AIEN).unwrap();
+            assert_ne!(adc.read_u32(SC2).unwrap() & (1 << 7), 0, "ADACT");
+            // (3 + 1) + 12 + 2 = 18 ADCK.
+            adc.tick_elapsed(17);
+            assert_eq!(adc.read_u32(SC1A).unwrap() & SC1_COCO, 0);
+            assert!(adc.tick_elapsed(1).irq);
+            assert_eq!(adc.read_u32(SC1A).unwrap(), 15 | SC1_AIEN | SC1_COCO);
+            assert_eq!(adc.read_u32(RA).unwrap(), 2048, "2.5 V on 5 V");
+            assert_eq!(
+                adc.read_u32(SC1A).unwrap() & SC1_COCO,
+                0,
+                "RA read clears COCO"
+            );
+            // VREFSH / VREFSL keep the ADC16 codes.
+            adc.write_u32(SC1A, ADCH_VREFSH).unwrap();
+            adc.tick_elapsed(100);
+            assert_eq!(adc.read_u32(RA).unwrap(), 4095);
+            // 8-bit with ADIV /4: (12 + 1 + 8 + 2) * 4 = 92 CPU cycles.
+            adc.write_u32(CFG1, 2 << 5).unwrap();
+            adc.write_u32(CFG2, 12).unwrap();
+            adc.write_u32(SC1A, 15).unwrap();
+            adc.tick_elapsed(91);
+            assert_eq!(adc.read_u32(SC1A).unwrap() & SC1_COCO, 0);
+            adc.tick_elapsed(1);
+            assert_eq!(adc.read_u32(RA).unwrap(), 128);
+        }
+
+        #[test]
+        fn sc1c_holds_and_never_converts() {
+            let mut adc = adc();
+            adc.write_u32(SC1C, 15 | SC1_AIEN).unwrap();
+            adc.tick_elapsed(1000);
+            assert_eq!(adc.read_u32(SC1C).unwrap(), 15 | SC1_AIEN);
+            assert_eq!(adc.read_u32(0x50).unwrap(), 0, "RC");
+            assert!(!adc.line());
+        }
+
+        #[test]
+        fn calibration_ends_with_coco_and_an_abort_sets_no_calf() {
+            let mut adc = adc();
+            adc.write_u32(SC3, SC3_CAL).unwrap();
+            assert_eq!(adc.read_u32(SC3).unwrap(), SC3_CAL);
+            adc.tick_elapsed(100_000);
+            assert_eq!(adc.read_u32(SC3).unwrap(), 0);
+            assert_ne!(adc.read_u32(SC1A).unwrap() & SC1_COCO, 0);
+            adc.write_u32(SC3, SC3_CAL).unwrap();
+            adc.write_u32(SC1A, ADCH_DISABLED).unwrap();
+            assert_eq!(adc.read_u32(SC3).unwrap(), 0, "abort clears CAL, no CALF");
+            // A CALF-position write is not stored.
+            adc.write_u32(SC3, SC3_CALF).unwrap();
+            assert_eq!(adc.read_u32(SC3).unwrap(), 0);
+        }
+
+        #[test]
+        fn absent_inputs_and_reserved_modes_are_refused() {
+            let mut adc = adc();
+            for adch in [16, 21, 25, 28] {
+                assert!(adc.write_u32(SC1A, adch).is_err(), "ADCH {adch}");
+            }
+            assert!(adc.write_u32(SC1A, 0x1a).is_err(), "temperature sensor");
+            assert!(adc.write_u32(SC1A, 0x1b).is_err(), "bandgap");
+            assert!(adc.write_u32(CFG1, 3 << 2).is_err(), "MODE 3");
+            assert!(adc.write_u32(CFG1, 1).is_err(), "ADICLK 1");
+            assert!(adc.write_u32(0xec, 0).is_err(), "past CLP9_OFS");
+            for misaligned in [0x01, 0x4a, 0x9a] {
+                assert!(adc.write_u32(misaligned, 0).is_err(), "{misaligned:#x}");
+            }
+            assert_eq!(adc.snapshot()["sc1"].as_array().unwrap().len(), 16);
+            // SC1.DIFF has no meaning here; bit 5 is dropped, not refused.
+            adc.write_u32(SC1A, SC1_DIFF | 15).unwrap();
+            assert_eq!(adc.read_u32(SC1A).unwrap() & SC1_DIFF, 0);
+        }
     }
 
     #[test]

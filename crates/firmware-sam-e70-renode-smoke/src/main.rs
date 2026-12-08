@@ -16,11 +16,11 @@
 //    releases it, a second WDT_MR write is ignored. Then PMC clocks on both
 //    banks, the PIO latch on PIOA-E, the PIOA input change interrupt (pull-up
 //    on a floating PA11 raises the pad: NVIC line 10), and a line out of
-//    every other UART/USART.
+//    every other UART/USART, then one AFEC0 conversion of AD0/AD1.
 //
 // Check bits persist across the reboots in a word below the summary (not in
 // .bss, which cortex-m-rt zeroes on every boot). Summary = 0xE700_0000 |
-// bits; 0xE700_7FFF means all fifteen passed.
+// bits; 0xE700_FFFF means all sixteen passed.
 
 #![no_std]
 #![no_main]
@@ -32,7 +32,7 @@ use panic_halt as _;
 // 4 KiB below the top of SRAM, clear of the stack.
 const SUMMARY: u32 = 0x2045_F000;
 const STATE: u32 = SUMMARY - 0x100;
-const ALL: u32 = 0x7FFF;
+const ALL: u32 = 0xFFFF;
 
 const PMC_PCER0: u32 = 0x400E_0610;
 const PMC_PCSR0: u32 = 0x400E_0618;
@@ -127,6 +127,29 @@ const US_CR_RXEN: u32 = 1 << 4;
 const US_CR_TXEN: u32 = 1 << 6;
 const US_CSR_TXRDY: u32 = 1 << 1;
 const US_MR_8N1: u32 = 0x8C0;
+
+// AFEC0 (DS60001527J chapter 51): PMC id 29, NVIC line 29.
+const AFEC0: u32 = 0x4003_C000;
+const ID_AFEC0: u32 = 29;
+const AFE_CR: u32 = 0x00;
+const AFE_MR: u32 = 0x04;
+const AFE_EMR: u32 = 0x08;
+const AFE_CHER: u32 = 0x14;
+const AFE_LCDR: u32 = 0x20;
+const AFE_IER: u32 = 0x24;
+const AFE_IDR: u32 = 0x28;
+const AFE_ISR: u32 = 0x30;
+const AFE_CSELR: u32 = 0x64;
+const AFE_CDR: u32 = 0x68;
+const AFE_COCR: u32 = 0x6C;
+const AFE_ACR: u32 = 0x94;
+const AFE_CR_START: u32 = 1 << 1;
+// TRANSFER = 3 (reset value), ONE = 1 (bit 23 must be written 1), PRESCAL = 1.
+const AFE_MR_PRESCAL_1: u32 = 0x3080_0100;
+const AFE_EMR_TAG: u32 = 1 << 24;
+const AFE_ISR_DRDY: u32 = 1 << 24;
+// IBCTL reset value | PGA0EN | PGA1EN.
+const AFE_ACR_PGA: u32 = 0x10C;
 
 fn rd(addr: u32) -> u32 {
     unsafe { read_volatile(addr as *const u32) }
@@ -424,6 +447,58 @@ fn peripherals() {
     }
     puts("uarts=7");
     finish("", true, 13);
+
+    afec0();
+}
+
+// AFEC0 converts AD0 (the smoke's potentiometer at 25 % of 3.3 V = 825 mV)
+// and AD1 (undriven, 0 V) with one software START. Table 51-11:
+// round(4096 * 825 / 3300) - 1 = 0x3FF. DRDY pends NVIC line 29; after the
+// LCDR read clears DRDY, an ICPR clear must stay clear. LCDR holds the last
+// channel (CHNB = 1 with EMR.TAG); ad1 == 0 alone equals the CDR reset value,
+// so the LCDR tag is what proves AD1 converted.
+fn afec0() {
+    wr(PMC_PCER0, 1 << ID_AFEC0);
+    wr(AFEC0 + AFE_MR, AFE_MR_PRESCAL_1);
+    wr(AFEC0 + AFE_EMR, AFE_EMR_TAG);
+    for ch in 0..2 {
+        wr(AFEC0 + AFE_CSELR, ch);
+        wr(AFEC0 + AFE_COCR, 512);
+    }
+    wr(AFEC0 + AFE_ACR, AFE_ACR_PGA);
+    wr(AFEC0 + AFE_CHER, 0b11);
+    wr(NVIC_ICPR0, 1 << ID_AFEC0);
+    wr(AFEC0 + AFE_IER, AFE_ISR_DRDY);
+    wr(AFEC0 + AFE_CR, AFE_CR_START);
+    let mut polls = 0;
+    while rd(AFEC0 + AFE_ISR) & 0b11 != 0b11 && polls < 10_000 {
+        polls += 1;
+    }
+    let pended = rd(NVIC_ISPR0) & (1 << ID_AFEC0) != 0;
+    let lcdr = rd(AFEC0 + AFE_LCDR);
+    wr(NVIC_ICPR0, 1 << ID_AFEC0);
+    spin(8);
+    let released = rd(NVIC_ISPR0) & (1 << ID_AFEC0) == 0;
+    wr(AFEC0 + AFE_IDR, AFE_ISR_DRDY);
+    wr(AFEC0 + AFE_CSELR, 0);
+    let ad0 = rd(AFEC0 + AFE_CDR);
+    wr(AFEC0 + AFE_CSELR, 1);
+    let ad1 = rd(AFEC0 + AFE_CDR);
+    puts("afec0 ad0=");
+    put_hex(ad0, 3);
+    puts(" ad1=");
+    put_hex(ad1, 3);
+    puts(" lcdr=");
+    put_hex(lcdr, 8);
+    puts(" pend=");
+    put_hex(pended as u32, 1);
+    puts(" released=");
+    put_hex(released as u32, 1);
+    finish(
+        "",
+        ad0 == 0x3FF && ad1 == 0 && lcdr == 1 << 24 && pended && released,
+        15,
+    );
 }
 
 #[entry]

@@ -12,6 +12,7 @@
 //! | `onboarding/nxp-k6xf`    | `onboarding/nxp-k6xf.yaml`  | ADC0, ADC1  |
 //! | `frdm-kw41z`             | `mkw41z4.yaml`              | ADC0        |
 //! | `frdm-kw41z-lcd`         | `mkw41z4.yaml`              | ADC0        |
+//! | `onboarding/s32k118`     | `onboarding/s32k118.yaml`   | ADC0 (S32K1 map) |
 //!
 //! The circuits are the Teensy 4.1 deck's three netlists, unchanged. Only the
 //! pad each one names differs. On the K64F the diode sits on PTC11
@@ -46,8 +47,33 @@ struct Input {
     muxsel: bool,
 }
 
+/// Register offsets of one converter layout.
+#[derive(Clone, Copy)]
+struct Regs {
+    sc1a: u64,
+    cfg1: u64,
+    cfg2: u64,
+    ra: u64,
+}
+
+const ADC16_REGS: Regs = Regs {
+    sc1a: 0x00,
+    cfg1: 0x08,
+    cfg2: 0x0c,
+    ra: 0x10,
+};
+
+/// NXP `S32K118_ADC.h`: SC1[16], CFG1 0x40, CFG2 0x44, R[16] at 0x48.
+const S32K1_REGS: Regs = Regs {
+    sc1a: 0x00,
+    cfg1: 0x40,
+    cfg2: 0x44,
+    ra: 0x48,
+};
+
 struct Family {
     profiles: &'static [&'static str],
+    regs: &'static Regs,
     /// (pad, converter id, input) of every ADC pad on the package.
     pads: &'static [(&'static str, &'static str, u8)],
     ntc: Input,
@@ -67,6 +93,7 @@ const K64F: Family = Family {
         "configs/systems/frdm-k64f.yaml",
         "configs/systems/onboarding/nxp-k6xf.yaml",
     ],
+    regs: &ADC16_REGS,
     pads: &[
         ("PTA17", "adc1", 17),
         ("PTB0", "adc0", 8),
@@ -124,6 +151,7 @@ const KW41Z: Family = Family {
         "configs/systems/frdm-kw41z.yaml",
         "configs/systems/frdm-kw41z-lcd.yaml",
     ],
+    regs: &ADC16_REGS,
     pads: &[
         ("PTA19", "adc0", 5),
         ("PTB1", "adc0", 1),
@@ -158,14 +186,60 @@ const KW41Z: Family = Family {
     foreign_pad: "PTB10",
 };
 
+const S32K118: Family = Family {
+    profiles: &["configs/systems/onboarding/s32k118.yaml"],
+    regs: &S32K1_REGS,
+    pads: &[
+        ("PTA0", "adc0", 0),
+        ("PTA1", "adc0", 1),
+        ("PTA6", "adc0", 2),
+        ("PTA7", "adc0", 3),
+        ("PTB0", "adc0", 4),
+        ("PTB1", "adc0", 5),
+        ("PTB2", "adc0", 6),
+        ("PTB3", "adc0", 7),
+        ("PTC0", "adc0", 8),
+        ("PTC1", "adc0", 9),
+        ("PTC14", "adc0", 12),
+        ("PTC15", "adc0", 13),
+        ("PTC16", "adc0", 14),
+        ("PTC17", "adc0", 15),
+        ("PTC2", "adc0", 10),
+        ("PTC3", "adc0", 11),
+    ],
+    ntc: Input {
+        pad: "PTA0",
+        base: ADC0,
+        adch: 0,
+        muxsel: false,
+    },
+    diode: Input {
+        pad: "PTC14",
+        base: ADC0,
+        adch: 12,
+        muxsel: false,
+    },
+    divider: Input {
+        pad: "PTB2",
+        base: ADC0,
+        adch: 6,
+        muxsel: false,
+    },
+    idle: Input {
+        pad: "PTB3",
+        base: ADC0,
+        adch: 7,
+        muxsel: false,
+    },
+    foreign_pad: "PTB10",
+};
+
+const FAMILIES: [&Family; 3] = [&K64F, &KW41Z, &S32K118];
+
 /// Parked `b .` guest in SRAM; both parts map 0x2000_0000 upward.
 const SPIN_PC: u32 = 0x2000_0100;
 const STACK_TOP: u32 = 0x2000_4000;
 
-const SC1A: u64 = 0x00;
-const CFG1: u64 = 0x08;
-const CFG2: u64 = 0x0c;
-const RA: u64 = 0x10;
 const SC1_COCO: u32 = 1 << 7;
 /// CFG1.MODE = 1: 12-bit single-ended, bus clock, ADIV 1.
 const CFG1_12_BIT: u32 = 1 << 2;
@@ -229,20 +303,28 @@ fn bench(
 }
 
 /// Convert `input` once and return RA, or None when COCO never rises.
-fn convert(machine: &mut Machine<CortexM>, input: Input) -> Option<u32> {
-    let cfg2 = if input.muxsel { CFG2_MUXSEL } else { 0 };
+/// On the S32K1 a CFG2 of 0 is SMPLTS 0 (one ADCK of sampling).
+fn convert(machine: &mut Machine<CortexM>, family: &Family, input: Input) -> Option<u32> {
+    let Regs {
+        sc1a,
+        cfg1,
+        cfg2,
+        ra,
+    } = *family.regs;
+    let (sc1a, ra) = (input.base + sc1a, input.base + ra);
+    let cfg2_value = if input.muxsel { CFG2_MUXSEL } else { 0 };
     let bus = &mut machine.bus;
-    bus.write_u32(input.base + CFG1, CFG1_12_BIT)
+    bus.write_u32(input.base + cfg1, CFG1_12_BIT)
         .expect("write CFG1");
-    bus.write_u32(input.base + CFG2, cfg2).expect("write CFG2");
-    bus.write_u32(input.base + SC1A, input.adch)
-        .expect("write SC1A");
+    bus.write_u32(input.base + cfg2, cfg2_value)
+        .expect("write CFG2");
+    bus.write_u32(sc1a, input.adch).expect("write SC1A");
     // 3 + 20 ADCK on the bus clock is 23 CPU cycles.
     for _ in 0..100 {
-        if machine.bus.read_u32(input.base + SC1A).expect("read SC1A") & SC1_COCO != 0 {
-            let code = machine.bus.read_u32(input.base + RA).expect("read RA");
-            let sc1a = machine.bus.read_u32(input.base + SC1A).expect("read SC1A");
-            assert_eq!(sc1a & SC1_COCO, 0, "the RA read clears COCO");
+        if machine.bus.read_u32(sc1a).expect("read SC1A") & SC1_COCO != 0 {
+            let code = machine.bus.read_u32(ra).expect("read RA");
+            let status = machine.bus.read_u32(sc1a).expect("read SC1A");
+            assert_eq!(status & SC1_COCO, 0, "the RA read clears COCO");
             return Some(code);
         }
         machine.run(Some(1)).expect("advance the guest one cycle");
@@ -252,7 +334,7 @@ fn convert(machine: &mut Machine<CortexM>, input: Input) -> Option<u32> {
 
 #[test]
 fn kinetis_analog_pins_are_the_package_adc_pads() {
-    for family in [&K64F, &KW41Z] {
+    for family in FAMILIES {
         for system in family.profiles {
             let (_machine, _session, chip) = bench(system, family, family.divider.pad);
             let mapped: BTreeMap<&str, (&str, u8)> = chip
@@ -272,7 +354,7 @@ fn kinetis_analog_pins_are_the_package_adc_pads() {
 
 #[test]
 fn kinetis_ntc_diode_divider_reach_the_adc_end_to_end() {
-    for family in [&K64F, &KW41Z] {
+    for family in FAMILIES {
         for system in family.profiles {
             let (mut machine, mut session, _chip) = bench(system, family, family.divider.pad);
             assert_eq!(
@@ -314,7 +396,7 @@ fn kinetis_ntc_diode_divider_reach_the_adc_end_to_end() {
                     "{system}: the divider should be {expected_divider_v} V, got {divider_v} V"
                 );
 
-                let ntc_code = convert(&mut machine, family.ntc).expect("NTC conversion");
+                let ntc_code = convert(&mut machine, family, family.ntc).expect("NTC conversion");
                 assert_eq!(
                     ntc_code,
                     expected_code(ntc_v),
@@ -322,19 +404,19 @@ fn kinetis_ntc_diode_divider_reach_the_adc_end_to_end() {
                     family.ntc.pad
                 );
                 assert_eq!(
-                    convert(&mut machine, family.diode),
+                    convert(&mut machine, family, family.diode),
                     Some(expected_code(diode_v)),
                     "{system}: RA ({}) reports the solved diode voltage",
                     family.diode.pad
                 );
                 assert_eq!(
-                    convert(&mut machine, family.divider),
+                    convert(&mut machine, family, family.divider),
                     Some(expected_code(divider_v)),
                     "{system}: RA ({}) reports the solved divider voltage",
                     family.divider.pad
                 );
                 assert_eq!(
-                    convert(&mut machine, family.idle),
+                    convert(&mut machine, family, family.idle),
                     Some(0),
                     "{system}: {} is unrouted and keeps the 0 mV default",
                     family.idle.pad
@@ -345,7 +427,7 @@ fn kinetis_ntc_diode_divider_reach_the_adc_end_to_end() {
                         ..family.diode
                     };
                     assert_eq!(
-                        convert(&mut machine, a_side),
+                        convert(&mut machine, family, a_side),
                         Some(0),
                         "{system}: ADCH {} with MUXSEL clear is the unrouted a pad",
                         a_side.adch
@@ -370,7 +452,7 @@ fn kinetis_ntc_diode_divider_reach_the_adc_end_to_end() {
 /// not aliased onto another input.
 #[test]
 fn kinetis_foreign_pad_is_refused() {
-    for family in [&K64F, &KW41Z] {
+    for family in FAMILIES {
         for system in family.profiles {
             let pad = family.foreign_pad;
             let (_machine, session, chip) = bench(system, family, pad);

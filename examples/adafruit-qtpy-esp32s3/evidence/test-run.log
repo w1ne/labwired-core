@@ -1,0 +1,3 @@
+committed adafruit-qtpy-esp32s3.elf digest verified: 1fbc6111aa8feeec0299dcb5d7c7ad8b482dd96509ef51514b019fc94aae43d2
+decoded one pixel (wire bytes GRB=34 12 56)
+negative control: moved LED input decoded no lit pixel

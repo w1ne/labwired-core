@@ -159,6 +159,19 @@ boards:
     kind: sim-validate
     path: examples/m5stack-atom-lite
     gate: true
+  # Rank-1 ESP32 family depth: M5Stack AtomS3U (ESP32-S3FN8) decodes one
+  # WS2812 pixel from RMT0 on G35; negative control moves the LED to G36.
+  - id: m5stack-atoms3u
+    kind: sim-validate
+    path: examples/m5stack-atoms3u
+    gate: true
+  # Rank-1 ESP32 family depth: Adafruit QT Py ESP32-S3 (PID 5426) reads a
+  # BME280 on the STEMMA QT port through I2C1 (GPIO41/40) and decodes one
+  # WS2812 pixel from RMT0 on GPIO39; negative control moves both off-pad.
+  - id: adafruit-qtpy-esp32s3
+    kind: sim-validate
+    path: examples/adafruit-qtpy-esp32s3
+    gate: true
   # Rank-1 ESP32 family depth: DevKitM-1 reads the BME280 chip ID on I2C0.
   - id: esp32-devkitm-1-bme280
     kind: sim-validate

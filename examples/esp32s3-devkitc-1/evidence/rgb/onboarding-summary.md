@@ -1,8 +1,12 @@
 # Onboarding Smoke: esp32s3-devkitc-1-v11-rgb
 
 - status: `pass`
-- elapsed_seconds: `4`
-- elapsed_ms: `3724`
+- run_attempted: `True`
+- booted: `True`
+- smoke_passed: `True`
+- cli_source: `source-build`
+- elapsed_seconds: `2`
+- elapsed_ms: `1179`
 - threshold_seconds: `3600`
 - threshold_met: `True`
 - failure_stage: `n/a`
