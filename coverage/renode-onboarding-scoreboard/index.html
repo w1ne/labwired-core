@@ -4892,15 +4892,18 @@
 <li>pass_observable_assertions: <code>231/231</code></li>
 <li>pass_stop_reason_only: <code>0/231</code></li>
 <li>pass_depth_unknown: <code>0/231</code></li>
-<li>pass_claimed_peripherals_total: <code>1826</code></li>
+<li>pass_claimed_peripherals_total: <code>1828</code></li>
 <li>pass_claimed_peripherals_median: <code>5</code></li>
-<li>median_elapsed_ms: <code>1955</code></li>
-<li>median_elapsed_seconds: <code>1.955</code></li>
+<li>pass_descriptor_unchanged: <code>121/231</code></li>
+<li>pass_descriptor_changed: <code>110/231</code></li>
+<li>pass_descriptor_drift_unknown: <code>0/231</code></li>
+<li>median_elapsed_ms: <code>1949</code></li>
+<li>median_elapsed_seconds: <code>1.949</code></li>
 <li>threshold_seconds: <code>3600</code></li>
 <li>threshold_met: <code>231/231</code></li>
 </ul>
 <blockquote>
-<p><code>booted</code> means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. <code>not_run</code> means no firmware run was attempted for that descriptor. <code>Zero Windows</code> lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (<code>crates/core/src/bus/known_stubs.rs</code>) and answer reads with zeros; a pass with zero windows did not exercise those blocks. <code>Smoke Depth</code> is <code>stop_reason_only</code> when the script asserts nothing but <code>expected_stop_reason</code> (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and <code>observable</code> when it also checks a UART, memory, GPIO or fidelity result. <code>Claimed</code> is the number of peripheral windows the loaded chip profile declares and <code>Checks</code> the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large <code>Claimed</code> next to a single <code>uart_contains</code> is a profile claim the smoke does not prove.</p>
+<p><code>booted</code> means a real run produced a result with at least one executed firmware instruction. A smoke pass proves only the assertions in that target's script, not full peripheral coverage. <code>not_run</code> means no firmware run was attempted for that descriptor. <code>Zero Windows</code> lists the peripherals in the chip the target's system actually loads that are allowlisted stubs (<code>crates/core/src/bus/known_stubs.rs</code>) and answer reads with zeros; a pass with zero windows did not exercise those blocks. <code>Smoke Depth</code> is <code>stop_reason_only</code> when the script asserts nothing but <code>expected_stop_reason</code> (the CPU stepped to its budget without faulting; no UART, memory or GPIO result is checked) and <code>observable</code> when it also checks a UART, memory, GPIO or fidelity result. <code>Claimed</code> is the number of peripheral windows the loaded chip profile declares and <code>Checks</code> the assertion kinds the smoke script uses; a smoke rarely exercises every claimed window, so a large <code>Claimed</code> next to a single <code>uart_contains</code> is a profile claim the smoke does not prove. <code>Descriptor Drift</code> compares the system and chip files the target loads with the revision that ran: <code>changed</code> means the descriptor was edited after the measurement, so <code>Claimed</code> and <code>Zero Windows</code> describe the current YAML, not the measured build; re-run the target with <code>--only</code> before trusting those claims. <code>unchanged</code> uses the run-time sha256 when the metric records one, otherwise the git history of the same file closure; <code>unknown</code> means neither was available.</p>
 </blockquote>
 <table>
 <thead>
@@ -4917,6 +4920,7 @@
 <th style="text-align: right;">Claimed</th>
 <th>Checks</th>
 <th>Zero Windows</th>
+<th>Descriptor Drift</th>
 <th>Failure Stage</th>
 <th>Hint</th>
 <th>Signature</th>
@@ -4936,6 +4940,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -4953,6 +4958,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -4970,6 +4976,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td>n/a</td>
 <td>1: <code>hpet:hpet</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no x86-64 CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -4987,6 +4994,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5004,6 +5012,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5021,6 +5030,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5038,6 +5048,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td>n/a</td>
 <td>7: <code>led:led</code>, <code>button:button</code>, <code>lm74:ti_lm74</code>, <code>spi0:stub</code>, <code>spi1:stub</code>, <code>pwm:stub</code>, <code>scss:stub</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no IA-32 (Intel Quark) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -5055,6 +5066,7 @@
 <td style="text-align: right;"><code>51</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5072,6 +5084,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5089,6 +5102,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5106,6 +5120,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5123,6 +5138,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5140,6 +5156,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5150,13 +5167,14 @@
 <td><code>True</code></td>
 <td><code>yes</code></td>
 <td><code>yes</code></td>
-<td style="text-align: right;"><code>2430</code></td>
-<td style="text-align: right;"><code>2.43</code></td>
+<td style="text-align: right;"><code>782</code></td>
+<td style="text-align: right;"><code>0.782</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5174,6 +5192,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5191,6 +5210,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5208,6 +5228,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5225,6 +5246,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5242,6 +5264,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5259,6 +5282,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5276,6 +5300,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5293,6 +5318,7 @@
 <td style="text-align: right;"><code>13</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5310,6 +5336,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5327,6 +5354,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5344,6 +5372,7 @@
 <td style="text-align: right;"><code>24</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5361,6 +5390,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5378,6 +5408,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5395,6 +5426,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5412,6 +5444,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5429,6 +5462,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5446,6 +5480,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5463,6 +5498,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5480,6 +5516,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5497,6 +5534,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5514,6 +5552,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5531,6 +5570,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5548,6 +5588,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5565,6 +5606,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5582,6 +5624,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5599,6 +5642,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5616,6 +5660,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5633,6 +5678,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5650,6 +5696,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5667,6 +5714,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5684,6 +5732,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5701,6 +5750,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5718,6 +5768,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5735,6 +5786,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5752,6 +5804,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5769,6 +5822,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5786,6 +5840,7 @@
 <td style="text-align: right;"><code>12</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5803,6 +5858,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5820,6 +5876,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5837,6 +5894,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5854,6 +5912,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5871,6 +5930,7 @@
 <td style="text-align: right;"><code>13</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5888,6 +5948,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5905,6 +5966,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5922,6 +5984,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5939,6 +6002,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5956,6 +6020,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5973,6 +6038,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -5990,6 +6056,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6007,6 +6074,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6024,6 +6092,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6041,6 +6110,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6058,6 +6128,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6075,6 +6146,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_regex</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6092,6 +6164,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6109,6 +6182,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6126,6 +6200,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td>n/a</td>
 <td>8: <code>ftmctrl:gaisler_faulttolerantmemorycontroller</code>, <code>gptimer:stub</code>, <code>grtimer:stub</code>, <code>greth:gaislereth</code>, <code>phy:ethernetphysicallayer</code>, <code>ahbInfo:gaislerahbplugandplayinfo</code>, <code>apb1Controller:gaislerapbcontroller</code>, <code>apb2Controller:gaislerapbcontroller</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no SPARC V8 (LEON3FT) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -6143,6 +6218,7 @@
 <td style="text-align: right;"><code>9</code></td>
 <td>n/a</td>
 <td>1: <code>timer0:stub</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no SPARC V8 (LEON3FT) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -6160,6 +6236,7 @@
 <td style="text-align: right;"><code>13</code></td>
 <td>n/a</td>
 <td>5: <code>switch0:button</code>, <code>switch1:button</code>, <code>switch2:button</code>, <code>switch3:button</code>, <code>timer0:stub</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no SPARC V8 (LEON3FT) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -6177,6 +6254,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6194,6 +6272,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6211,6 +6290,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6228,6 +6308,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6245,6 +6326,7 @@
 <td style="text-align: right;"><code>9</code></td>
 <td>n/a</td>
 <td>7: <code>ahbInfo:gaislerahbplugandplayinfo</code>, <code>apbController:gaislerapbcontroller</code>, <code>esaMemController:esamemorycontroller</code>, <code>timer:stub</code>, <code>eth:gaislereth</code>, <code>phy:ethernetphysicallayer</code>, <code>led:led</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no SPARC V8 (LEON3) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -6262,6 +6344,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td>n/a</td>
 <td>1: <code>phy:ethernetphysicallayer</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Measure the concrete LiteX platforms that include it instead.</td>
 <td>Shared LiteX include with no CPU of its own; it is not a runnable platform.</td>
@@ -6279,6 +6362,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6296,6 +6380,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6313,6 +6398,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td>n/a</td>
 <td>1: <code>timer0:stub</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no OpenPOWER (Microwatt) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -6330,6 +6416,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6347,6 +6434,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6364,6 +6452,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6381,6 +6470,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6398,6 +6488,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6415,6 +6506,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6432,6 +6524,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6449,6 +6542,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6466,6 +6560,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6483,6 +6578,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6500,6 +6596,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6517,6 +6614,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6534,6 +6632,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6551,6 +6650,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6568,6 +6668,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6585,6 +6686,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6602,6 +6704,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6619,6 +6722,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td>n/a</td>
 <td>1: <code>uart:stub</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no OpenPOWER (Microwatt) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -6636,6 +6740,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6653,6 +6758,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6670,6 +6776,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6687,6 +6794,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6704,6 +6812,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6721,6 +6830,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6738,6 +6848,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6755,6 +6866,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td>n/a</td>
 <td>3: <code>fec:fastethernetcontroller</code>, <code>emios:emios</code>, <code>fmpllSynsr:pythonperipheral</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no PowerPC e200z6 CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -6772,6 +6884,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6789,6 +6902,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6806,6 +6920,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6823,6 +6938,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6840,6 +6956,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6857,6 +6974,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6874,6 +6992,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6891,6 +7010,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6908,6 +7028,7 @@
 <td style="text-align: right;"><code>51</code></td>
 <td><code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6925,6 +7046,7 @@
 <td style="text-align: right;"><code>51</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6942,6 +7064,7 @@
 <td style="text-align: right;"><code>53</code></td>
 <td><code>uart_regex</code>, <code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6959,6 +7082,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_regex</code>, <code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6976,6 +7100,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -6993,6 +7118,7 @@
 <td style="text-align: right;"><code>47</code></td>
 <td><code>uart_contains</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7010,6 +7136,7 @@
 <td style="text-align: right;"><code>47</code></td>
 <td><code>uart_contains</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7027,6 +7154,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7044,6 +7172,7 @@
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7061,6 +7190,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7078,6 +7208,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7095,6 +7226,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7112,6 +7244,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7129,6 +7262,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7146,6 +7280,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7163,6 +7298,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7180,6 +7316,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td>n/a</td>
 <td>4: <code>spi0:stub</code>, <code>spi1:stub</code>, <code>pwm:stub</code>, <code>scss:stub</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no IA-32 (Intel Quark) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -7197,6 +7334,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td>n/a</td>
 <td>8: <code>led:led</code>, <code>button:button</code>, <code>radio:cc2520</code>, <code>lm74:ti_lm74</code>, <code>spi0:stub</code>, <code>spi1:stub</code>, <code>pwm:stub</code>, <code>scss:stub</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no IA-32 (Intel Quark) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -7211,9 +7349,10 @@
 <td style="text-align: right;"><code>2.963</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
-<td style="text-align: right;"><code>4</code></td>
+<td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7231,6 +7370,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7248,6 +7388,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7265,6 +7406,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7282,6 +7424,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7299,6 +7442,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7316,6 +7460,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7333,6 +7478,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7350,6 +7496,7 @@
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7367,6 +7514,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7384,6 +7532,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7401,6 +7550,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_regex</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7418,6 +7568,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7435,6 +7586,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7452,6 +7604,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7469,6 +7622,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7483,9 +7637,10 @@
 <td style="text-align: right;"><code>2.855</code></td>
 <td><code>True</code></td>
 <td><code>observable</code></td>
-<td style="text-align: right;"><code>6</code></td>
+<td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7503,6 +7658,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7520,6 +7676,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7537,6 +7694,7 @@
 <td style="text-align: right;"><code>14</code></td>
 <td><code>uart_ordered</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7554,6 +7712,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7571,6 +7730,7 @@
 <td style="text-align: right;"><code>22</code></td>
 <td><code>uart_ordered</code>, <code>uart_contains</code>, <code>memory_value</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7588,6 +7748,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7605,6 +7766,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7622,6 +7784,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7639,6 +7802,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7656,6 +7820,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7673,6 +7838,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7690,6 +7856,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7707,6 +7874,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7724,6 +7892,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7741,6 +7910,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7758,6 +7928,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7775,6 +7946,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7792,6 +7964,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7809,6 +7982,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7826,6 +8000,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7843,6 +8018,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7860,6 +8036,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7877,6 +8054,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7894,6 +8072,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7911,6 +8090,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7928,6 +8108,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7945,6 +8126,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7962,6 +8144,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7979,6 +8162,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -7996,6 +8180,7 @@
 <td style="text-align: right;"><code>4</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8013,6 +8198,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8030,6 +8216,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8047,6 +8234,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8064,6 +8252,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8081,6 +8270,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8098,6 +8288,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8115,6 +8306,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8132,6 +8324,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8149,6 +8342,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8166,6 +8360,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8183,6 +8378,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8200,6 +8396,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8217,6 +8414,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8234,6 +8432,7 @@
 <td style="text-align: right;"><code>13</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8251,6 +8450,7 @@
 <td style="text-align: right;"><code>15</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8268,6 +8468,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8285,6 +8486,7 @@
 <td style="text-align: right;"><code>10</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8302,6 +8504,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8319,6 +8522,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8336,6 +8540,7 @@
 <td style="text-align: right;"><code>16</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8353,6 +8558,7 @@
 <td style="text-align: right;"><code>21</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8370,6 +8576,7 @@
 <td style="text-align: right;"><code>29</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8387,6 +8594,7 @@
 <td style="text-align: right;"><code>29</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8404,6 +8612,7 @@
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_contains</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8421,6 +8630,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8438,6 +8648,7 @@
 <td style="text-align: right;"><code>29</code></td>
 <td><code>uart_ordered</code>, <code>gpio_edges</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8455,6 +8666,7 @@
 <td style="text-align: right;"><code>6</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8472,6 +8684,7 @@
 <td style="text-align: right;"><code>11</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8489,6 +8702,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8506,6 +8720,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8523,6 +8738,7 @@
 <td style="text-align: right;"><code>49</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8540,6 +8756,7 @@
 <td style="text-align: right;"><code>53</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8557,6 +8774,7 @@
 <td style="text-align: right;"><code>49</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8574,6 +8792,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8591,6 +8810,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8608,6 +8828,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8625,6 +8846,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8642,6 +8864,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8659,6 +8882,7 @@
 <td style="text-align: right;"><code>28</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8676,6 +8900,7 @@
 <td style="text-align: right;"><code>30</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8693,6 +8918,7 @@
 <td style="text-align: right;"><code>28</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8710,6 +8936,7 @@
 <td style="text-align: right;"><code>9</code></td>
 <td><code>uart_regex</code>, <code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8727,6 +8954,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8744,6 +8972,7 @@
 <td style="text-align: right;"><code>5</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>gpio_edges</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8761,6 +8990,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8778,6 +9008,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8795,6 +9026,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>memory_value</code>, <code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8812,6 +9044,7 @@
 <td style="text-align: right;"><code>3</code></td>
 <td>n/a</td>
 <td>2: <code>hpet:hpet</code>, <code>pci:pythonperipheral</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no x86-64 CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -8829,6 +9062,7 @@
 <td style="text-align: right;"><code>7</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8846,6 +9080,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8863,6 +9098,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8880,6 +9116,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8897,6 +9134,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8914,6 +9152,7 @@
 <td style="text-align: right;"><code>8</code></td>
 <td><code>uart_contains</code>, <code>uart_ordered</code>, <code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8931,6 +9170,7 @@
 <td style="text-align: right;"><code>2</code></td>
 <td>n/a</td>
 <td>1: <code>hpet:hpet</code></td>
+<td><code>n/a</code></td>
 <td><code>not_configured</code></td>
 <td>Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M.</td>
 <td>The engine has no IA-32 (x86) CPU core; the chip declares <code>arch: unknown</code> and is refused. No firmware run was attempted.</td>
@@ -8948,6 +9188,7 @@
 <td style="text-align: right;"><code>0</code></td>
 <td><code>memory_value</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8965,6 +9206,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8982,6 +9224,7 @@
 <td style="text-align: right;"><code>24</code></td>
 <td><code>uart_contains</code>, <code>memory_value</code>, <code>gpio_edges</code>, <code>fidelity_clean</code></td>
 <td>0</td>
+<td><code>changed</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -8999,6 +9242,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9016,6 +9260,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9033,6 +9278,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9050,6 +9296,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9067,6 +9314,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>
@@ -9084,6 +9332,7 @@
 <td style="text-align: right;"><code>1</code></td>
 <td><code>uart_contains</code></td>
 <td>0</td>
+<td><code>unchanged</code></td>
 <td><code>n/a</code></td>
 <td>n/a</td>
 <td>n/a</td>

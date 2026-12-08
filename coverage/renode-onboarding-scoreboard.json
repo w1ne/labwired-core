@@ -11,10 +11,13 @@
     "pass_observable_assertions": 231,
     "pass_stop_reason_only": 0,
     "pass_depth_unknown": 0,
-    "pass_claimed_peripherals_total": 1826,
+    "pass_claimed_peripherals_total": 1828,
     "pass_claimed_peripherals_median": 5,
-    "median_elapsed_ms": 1955,
-    "median_elapsed_seconds": 1.955,
+    "pass_descriptor_unchanged": 121,
+    "pass_descriptor_changed": 110,
+    "pass_descriptor_drift_unknown": 0,
+    "median_elapsed_ms": 1949,
+    "median_elapsed_seconds": 1.949,
     "threshold_seconds": 3600,
     "threshold_met": 231,
     "descriptors_present": 245,
@@ -65,7 +68,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "a20",
@@ -111,7 +115,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "acrn_x86_64",
@@ -151,7 +156,8 @@
       ],
       "claimed_peripherals": 2,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "alif_ae822fa0e5597bs0",
@@ -199,7 +205,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "ambiq-apollo4",
@@ -245,7 +252,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "andes_ae350_n25",
@@ -291,7 +299,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "arduino_101-shield",
@@ -337,7 +346,8 @@
       ],
       "claimed_peripherals": 10,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "arduino_nano_33_ble",
@@ -384,7 +394,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "arduino_uno_r4_minima",
@@ -430,7 +441,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "arty_litex_vexriscv",
@@ -476,7 +488,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "arvsom",
@@ -524,7 +537,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "at91rm9200",
@@ -570,7 +584,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "atsamd21j17d-aft",
@@ -618,7 +633,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "atsamd51g19a",
@@ -636,25 +652,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/atsamd51g19a-smoke.yaml",
       "system": "configs/systems/onboarding/atsamd51g19a.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "7971dd35ab09435748a99bc0b4b5d07d37c6c19241a390f9455aa738c817255c",
+        "files": [
+          "configs/chips/onboarding/atsamd51g19a.yaml",
+          "configs/systems/onboarding/atsamd51g19a.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:37:10Z",
-      "finished_at_utc": "2026-11-19T17:37:12Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2430,
+      "cli_source": "shared-default",
+      "cli_artifact_sha256": "e6237c2994366b2b3db2bfd6eeb6d0624f226f5aa8589e80f5834bc303dcc116",
+      "started_at_utc": "2026-12-08T13:16:39Z",
+      "finished_at_utc": "2026-12-08T13:16:40Z",
+      "elapsed_seconds": 1,
+      "elapsed_ms": 782,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.254,
-        "build_firmware": 0.705,
-        "run_smoke": 0.434
+        "build_cli": null,
+        "build_firmware": 0.359,
+        "run_smoke": 0.156
       },
       "stages_ms": {
-        "build_cli": 1254,
-        "build_firmware": 705,
-        "run_smoke": 434
+        "build_cli": null,
+        "build_firmware": 359,
+        "run_smoke": 156
       },
       "_artifact_path": "atsamd51g19a",
       "zero_answering_windows": [],
@@ -664,7 +689,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "beaglev-fire",
@@ -711,7 +737,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "beaglev_starlight",
@@ -756,7 +783,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "brd4116a",
@@ -801,7 +829,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "brd4117a",
@@ -846,7 +875,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "brd4118a",
@@ -891,7 +921,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "brd4120a",
@@ -936,7 +967,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "brd4121a",
@@ -981,7 +1013,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "brd4162a",
@@ -1029,7 +1062,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "brd4186c",
@@ -1075,7 +1109,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "brd4402a",
@@ -1121,7 +1156,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "cc2538",
@@ -1167,7 +1203,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "colibri-vf61",
@@ -1217,7 +1254,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "core-v-mcu",
@@ -1263,7 +1301,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex-a53-gicv2",
@@ -1309,7 +1348,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex-a53-gicv3",
@@ -1355,7 +1395,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex-a53-gicv3_smp",
@@ -1401,7 +1442,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex-a78",
@@ -1447,7 +1489,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex-r52",
@@ -1493,7 +1536,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex-r52_smp",
@@ -1539,7 +1583,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex-r52_smp_4",
@@ -1585,7 +1630,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex_a53_console",
@@ -1631,7 +1677,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "cortex_a53_virtio",
@@ -1677,7 +1724,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "crosslink-nx-evn",
@@ -1723,7 +1771,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "efm32g210",
@@ -1771,7 +1820,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32g222",
@@ -1819,7 +1869,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32g232",
@@ -1867,7 +1918,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32g842",
@@ -1915,7 +1967,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32g890",
@@ -1963,7 +2016,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32gg942",
@@ -2011,7 +2065,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32gg995",
@@ -2059,7 +2114,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32hg350",
@@ -2107,7 +2163,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32jg1",
@@ -2155,7 +2212,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32jg12",
@@ -2203,7 +2261,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32lg942",
@@ -2251,7 +2310,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32lg995",
@@ -2299,7 +2359,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32pg1",
@@ -2347,7 +2408,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32pg12",
@@ -2395,7 +2457,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32tg840",
@@ -2443,7 +2506,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32wg995",
@@ -2491,7 +2555,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efm32zg222",
@@ -2539,7 +2604,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efr32mg1",
@@ -2587,7 +2653,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efr32mg12",
@@ -2635,7 +2702,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efr32mg13",
@@ -2683,7 +2751,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "efr32mg24",
@@ -2729,7 +2798,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efr32mg26",
@@ -2774,7 +2844,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "efr32xg22",
@@ -2820,7 +2891,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "egis_et171",
@@ -2866,7 +2938,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "eos-s3",
@@ -2913,7 +2986,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "eos-s3-qomu",
@@ -2960,7 +3034,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "eos-s3-quickfeather",
@@ -3007,7 +3082,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "ezr32hg320",
@@ -3055,7 +3131,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "ezr32lg330",
@@ -3103,7 +3180,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "ezr32wg330",
@@ -3151,7 +3229,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "focaltech_ft9001",
@@ -3199,7 +3278,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "fomu",
@@ -3244,7 +3324,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "fsl_lx2160ardb",
@@ -3290,7 +3371,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "gr712rc",
@@ -3337,7 +3419,8 @@
       ],
       "claimed_peripherals": 16,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "gr716",
@@ -3377,7 +3460,8 @@
       ],
       "claimed_peripherals": 9,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "gr716-devboard",
@@ -3421,7 +3505,8 @@
       ],
       "claimed_peripherals": 13,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "ice40up5k-mdp-evn",
@@ -3466,7 +3551,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "imxrt1064",
@@ -3514,7 +3600,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "imxrt500",
@@ -3562,7 +3649,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "kendryte_k210",
@@ -3609,7 +3697,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "leon3",
@@ -3655,7 +3744,8 @@
       ],
       "claimed_peripherals": 9,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "litex_common",
@@ -3695,7 +3785,8 @@
       ],
       "claimed_peripherals": 1,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "litex_ibex",
@@ -3741,7 +3832,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_linux_vexriscv_sdcard",
@@ -3788,7 +3880,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_microwatt",
@@ -3828,7 +3921,8 @@
       ],
       "claimed_peripherals": 2,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "litex_minerva",
@@ -3874,7 +3968,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_nexys_video_vexriscv_linux",
@@ -3919,7 +4014,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_picorv32",
@@ -3965,7 +4061,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_tock",
@@ -4010,7 +4107,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv",
@@ -4056,7 +4154,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv_linux",
@@ -4101,7 +4200,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv_micropython",
@@ -4147,7 +4247,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv_smp",
@@ -4194,7 +4295,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv_tftp",
@@ -4239,7 +4341,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv_verilated_cfu",
@@ -4285,7 +4388,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv_verilated_liteuart",
@@ -4333,7 +4437,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_vexriscv_zephyr",
@@ -4379,7 +4484,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "litex_zephyr_vexriscv_i2s",
@@ -4426,7 +4532,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "lpc2294",
@@ -4472,7 +4579,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "mars_zx3",
@@ -4518,7 +4626,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "max32652",
@@ -4565,7 +4674,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "max32652-evkit",
@@ -4612,7 +4722,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "microwatt",
@@ -4652,7 +4763,8 @@
       ],
       "claimed_peripherals": 1,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "mimxrt1064_evk",
@@ -4700,7 +4812,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "mimxrt700_evk",
@@ -4747,7 +4860,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "mimxrt798s",
@@ -4794,7 +4908,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "miv",
@@ -4840,7 +4955,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "miv-board",
@@ -4886,7 +5002,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "miv-board-additional-uarts",
@@ -4932,7 +5049,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "miv_rv32",
@@ -4978,7 +5096,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "mpc5567",
@@ -5020,7 +5139,8 @@
       ],
       "claimed_peripherals": 5,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "mpfs-icicle-kit",
@@ -5067,7 +5187,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "msp430f2619",
@@ -5116,7 +5237,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "mspsim-msp430f149",
@@ -5163,7 +5285,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "mspsim-msp430f1611",
@@ -5210,7 +5333,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "mspsim-msp430f2617",
@@ -5257,7 +5381,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "mspsim-msp430f5437",
@@ -5304,7 +5429,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "murax_vexriscv",
@@ -5349,7 +5475,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "murax_vexriscv_verilated_uart",
@@ -5394,7 +5521,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "nrf52840",
@@ -5441,7 +5569,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "nrf52840dk_nrf52840",
@@ -5488,7 +5617,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "nucleo_f767zi",
@@ -5539,7 +5669,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "nucleo_h753zi",
@@ -5587,7 +5718,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "nucleo_wba52cg",
@@ -5634,7 +5766,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "nuvoton_npcx9",
@@ -5682,7 +5815,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "nuvoton_npcx9m6fb_evb",
@@ -5730,7 +5864,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "nxp-frdm-imx8mplus",
@@ -5776,7 +5911,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "nxp-k6xf",
@@ -5824,7 +5960,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "nxp-mimx8ml",
@@ -5870,7 +6007,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "nxp-s32k388",
@@ -5918,7 +6056,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "nxp-s32k388evb",
@@ -5966,7 +6105,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "opentitan-earlgrey",
@@ -6012,7 +6152,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "opentitan-earlgrey-cw310",
@@ -6058,7 +6199,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "picosoc",
@@ -6103,7 +6245,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "polarfire-soc",
@@ -6150,7 +6293,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "quark-c1000",
@@ -6193,7 +6337,8 @@
       ],
       "claimed_peripherals": 7,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "quark_c1000-cc2520",
@@ -6240,7 +6385,8 @@
       ],
       "claimed_peripherals": 11,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "ramn",
@@ -6280,7 +6426,7 @@
       },
       "_artifact_path": "ramn",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -6288,7 +6434,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-ck_ra6m5",
@@ -6335,7 +6482,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-da14592",
@@ -6382,7 +6530,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "renesas-ek_ra2e1",
@@ -6429,7 +6578,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-ek_ra8m1",
@@ -6476,7 +6626,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-r7fa2e1a9",
@@ -6523,7 +6674,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-r7fa2l1a",
@@ -6570,7 +6722,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-r7fa4m1a",
@@ -6616,7 +6769,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-r7fa6m5b",
@@ -6664,7 +6818,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-r7fa8m1a",
@@ -6711,7 +6866,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "renesas-rz_t2m_rsk",
@@ -6757,7 +6913,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "renesas_rz_g2l",
@@ -6807,7 +6964,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "renesas_rz_t2m",
@@ -6853,7 +7011,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "ri5cy",
@@ -6899,7 +7058,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "riscv_verilated_uartlite",
@@ -6947,7 +7107,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "riscv_virt",
@@ -6995,7 +7156,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "s32k118",
@@ -7035,7 +7197,7 @@
       },
       "_artifact_path": "s32k118",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 7,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -7043,7 +7205,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "sam4s",
@@ -7092,7 +7255,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "sam4s16c",
@@ -7141,7 +7305,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "sam4s8b",
@@ -7190,7 +7355,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "sam4s_xplained",
@@ -7240,7 +7406,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "sam_e70",
@@ -7290,7 +7457,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "sifive-fe310",
@@ -7337,7 +7505,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "sifive-fu540",
@@ -7383,7 +7552,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "sifive-fu740",
@@ -7428,7 +7598,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "simavr-at90usb162",
@@ -7475,7 +7646,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "simavr-atmega128",
@@ -7523,7 +7695,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega1280",
@@ -7571,7 +7744,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega1281",
@@ -7619,7 +7793,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega1284p",
@@ -7667,7 +7842,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega128rfa1",
@@ -7714,7 +7890,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega128rfr2",
@@ -7761,7 +7938,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega16",
@@ -7809,7 +7987,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega164",
@@ -7857,7 +8036,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega168",
@@ -7905,7 +8085,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega169p",
@@ -7952,7 +8133,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega16m1",
@@ -7999,7 +8181,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega2560",
@@ -8046,7 +8229,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega32",
@@ -8094,7 +8278,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega324",
@@ -8142,7 +8327,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega328",
@@ -8189,7 +8375,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega328pb",
@@ -8236,7 +8423,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega32u4",
@@ -8282,7 +8470,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "simavr-atmega48",
@@ -8330,7 +8519,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega644",
@@ -8378,7 +8568,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega64m1",
@@ -8425,7 +8616,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega8",
@@ -8473,7 +8665,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-atmega88",
@@ -8521,7 +8714,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny13",
@@ -8568,7 +8762,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny1634",
@@ -8615,7 +8810,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny2313",
@@ -8663,7 +8859,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "simavr-attiny2313a",
@@ -8711,7 +8908,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "simavr-attiny24",
@@ -8758,7 +8956,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny25",
@@ -8805,7 +9004,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny4313",
@@ -8853,7 +9053,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "simavr-attiny44",
@@ -8900,7 +9101,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny45",
@@ -8947,7 +9149,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny84",
@@ -8994,7 +9197,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "simavr-attiny85",
@@ -9041,7 +9245,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "sltb001a",
@@ -9089,7 +9294,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "sltb004a",
@@ -9137,7 +9343,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "slwstk6220a",
@@ -9185,7 +9392,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "starfive-jh7100",
@@ -9230,7 +9438,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stk3200",
@@ -9278,7 +9487,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stk3600",
@@ -9326,7 +9536,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stk3700",
@@ -9374,7 +9585,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stk3800",
@@ -9422,7 +9634,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32f042",
@@ -9470,7 +9683,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32f072",
@@ -9518,7 +9732,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32f072b_discovery",
@@ -9566,7 +9781,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32f103",
@@ -9614,7 +9830,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f4",
@@ -9660,7 +9877,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f401cdu6-blackpill",
@@ -9707,7 +9925,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32f412",
@@ -9753,7 +9972,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f429",
@@ -9801,7 +10021,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f4_discovery",
@@ -9849,7 +10070,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f4_discovery-kit",
@@ -9895,7 +10117,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f746",
@@ -9945,7 +10168,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f777",
@@ -9995,7 +10219,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32f7_discovery-bb",
@@ -10045,7 +10270,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32h7",
@@ -10091,7 +10317,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32h743",
@@ -10137,7 +10364,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32h747",
@@ -10183,7 +10411,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32h747-disco",
@@ -10229,7 +10458,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32h753",
@@ -10275,7 +10505,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "stm32l071",
@@ -10323,7 +10554,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32l072",
@@ -10371,7 +10603,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32l151",
@@ -10419,7 +10652,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32l552",
@@ -10466,7 +10700,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32w108",
@@ -10512,7 +10747,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "stm32wba52",
@@ -10561,7 +10797,8 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "tegra2",
@@ -10607,7 +10844,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "tegra3",
@@ -10653,7 +10891,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "tock_veer_el2_sim",
@@ -10699,7 +10938,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "up_squared_x86_64",
@@ -10740,7 +10980,8 @@
       ],
       "claimed_peripherals": 3,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "ut32m0r500",
@@ -10788,7 +11029,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "vegaboard_ri5cy",
@@ -10834,7 +11076,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "verilated_ibex",
@@ -10880,7 +11123,8 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "versatile",
@@ -10926,7 +11170,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "vexpress",
@@ -10972,7 +11217,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "vybrid",
@@ -11022,7 +11268,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "x86",
@@ -11062,7 +11309,8 @@
       ],
       "claimed_peripherals": 2,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a"
     },
     {
       "target_id": "xtensa-sample-controller",
@@ -11108,7 +11356,8 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "zedboard",
@@ -11154,7 +11403,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "zolertia-firefly",
@@ -11202,7 +11452,8 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed"
     },
     {
       "target_id": "zynq-7000",
@@ -11248,7 +11499,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "zynqmp",
@@ -11294,7 +11546,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "zynqmp-zcu102-revA",
@@ -11340,7 +11593,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "zynqmp-zcu102-revB",
@@ -11386,7 +11640,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "zynqmp-zcu104",
@@ -11432,7 +11687,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     },
     {
       "target_id": "zynqmp-zcu106-vcu",
@@ -11478,7 +11734,8 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged"
     }
   ]
 }
