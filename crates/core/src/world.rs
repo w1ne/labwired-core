@@ -1186,6 +1186,9 @@ impl World {
                 .map(|(id, &since)| (world.behavioral[id], since, floor)),
         );
         world.air.release_unheard(&idle);
+        // Every node has reached `floor`: later transmissions and receive
+        // settings are published at or after it.
+        world.air.set_progress_watermark(floor);
     }
 
     /// Declare deterministic channel interference before executing any firmware.

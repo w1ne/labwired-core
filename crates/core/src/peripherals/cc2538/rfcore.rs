@@ -368,7 +368,7 @@ impl Cc2538RfCore {
         let Some((air, node)) = self.air.clone() else {
             return;
         };
-        let frames = air.take_received(node, 0, self.ns(now));
+        let frames = air.take_received_heard(node, 0, self.ns(now));
         if frames.is_empty() {
             return;
         }
@@ -376,10 +376,11 @@ impl Cc2538RfCore {
         if self.rxenable == 0 {
             return;
         }
-        for f in frames {
+        for (f, heard) in frames {
             // The published settings over the whole frame: RX calibrated, not
             // transmitting, on the channel and accepting, as for AUTOACK.
-            if !air.heard_throughout(node, &f) {
+            // Decided as the frame is consumed, while the air keeps them.
+            if !heard {
                 continue;
             }
             let mut fifo = self.rx_fifo.borrow_mut();
