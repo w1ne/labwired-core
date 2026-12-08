@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **449**
-- Covered end to end: **301**
-- Not covered: **148**
+- Covered end to end: **302**
+- Not covered: **147**
 - Not covered but with an ADC pad map: **1** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -148,7 +148,6 @@ the generic decks can reach without new routing.
 | `ri5cy` | `ri5cy` | 0 |
 | `riscv_verilated_uartlite` | `riscv_verilated_uartlite` | 0 |
 | `riscv_virt` | `riscv_virt` | 0 |
-| `s32k118` | `s32k118` | 0 |
 | `sifive-fe310` | `sifive-fe310` | 0 |
 | `sifive-fu540` | `sifive-fu540` | 0 |
 | `sifive-fu740` | `sifive-fu740` | 0 |
@@ -367,6 +366,7 @@ the generic decks can reach without new routing.
 | `renesas-r7fa4m1a` | `renesas-r7fa4m1a` | `crates/core/tests/analog/cosim_ra4m1_analog.rs` |
 | `renesas-r7fa6m5b` | `renesas-r7fa6m5b` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
 | `renesas-r7fa8m1a` | `renesas-r7fa8m1a` | `crates/core/tests/analog/cosim_ek_ra_adc_pad_analog.rs` |
+| `s32k118` | `s32k118` | `crates/core/tests/analog/cosim_kinetis_boards_analog.rs` |
 | `sam4s` | `sam4s` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s16c` | `sam4s16c` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |
 | `sam4s8b` | `sam4s8b` | `crates/core/tests/analog/cosim_sam4s_boards_analog.rs` |

@@ -264,7 +264,7 @@ pub const MODEL_TYPES: &[&str] = &[
     // `pads` and `pmc_base`, optional `vref_mv`.
     "sam_afec",
     // Kinetis ADC16 (`build_kinetis_adc16`): IRQ from the yaml, optional
-    // `vref_mv`, required `cpu_hz` (ADACK timing).
+    // `vref_mv` and `layout` (kinetis | s32k1), required `cpu_hz`.
     "kinetis_adc16",
     // EFM32 Series-0 TIMER0..3 (`build_efm32_timer`): IRQ from the yaml.
     "efm32s0_timer",
@@ -1003,26 +1003,35 @@ fn build_stm32l1_adc(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Periphe
 #[cold]
 #[inline(never)]
 fn build_kinetis_adc16(p_cfg: &PeripheralConfig) -> anyhow::Result<Box<dyn Peripheral>> {
-    use crate::peripherals::kinetis_adc16::KinetisAdc16;
+    use crate::peripherals::kinetis_adc16::{Adc16Layout, KinetisAdc16};
     if let Some(key) = p_cfg
         .config
         .keys()
-        .find(|k| !matches!(k.as_str(), "vref_mv" | "cpu_hz"))
+        .find(|k| !matches!(k.as_str(), "vref_mv" | "cpu_hz" | "layout"))
     {
-        anyhow::bail!("kinetis_adc16 admits only `vref_mv` and `cpu_hz`, not `{key}`");
+        anyhow::bail!("kinetis_adc16 admits only `vref_mv`, `cpu_hz` and `layout`, not `{key}`");
     }
+    let layout = match p_cfg.config.get("layout").map(|v| v.as_str()) {
+        None | Some(Some("kinetis")) => Adc16Layout::Kinetis,
+        Some(Some("s32k1")) => Adc16Layout::S32k1,
+        _ => anyhow::bail!("kinetis_adc16 layout must be kinetis or s32k1"),
+    };
+    // A sanity range, not a datasheet VREFH limit; the S32K1 runs from 5 V.
+    let vref_max = match layout {
+        Adc16Layout::Kinetis => 3600,
+        Adc16Layout::S32k1 => 5500,
+    };
     let vref_mv = match p_cfg.config.get("vref_mv") {
         None => 3300,
         Some(v) => match v.as_u64() {
-            // A sanity range, not a datasheet VREFH limit.
-            Some(mv @ 1000..=3600) => mv as u32,
-            _ => anyhow::bail!("kinetis_adc16 vref_mv must be 1000..=3600"),
+            Some(mv) if (1000..=vref_max).contains(&mv) => mv as u32,
+            _ => anyhow::bail!("kinetis_adc16 vref_mv must be 1000..={vref_max}"),
         },
     };
     let Some(cpu_hz) = p_cfg.config.get("cpu_hz").and_then(|v| v.as_u64()) else {
         anyhow::bail!("kinetis_adc16 requires `cpu_hz`");
     };
-    Ok(Box::new(KinetisAdc16::new(vref_mv, cpu_hz)))
+    Ok(Box::new(KinetisAdc16::with_layout(layout, vref_mv, cpu_hz)))
 }
 
 // EFM32 Series-0 ADC0: fixed IRQ; `vdd_mv` is the board VDD (the VDD
