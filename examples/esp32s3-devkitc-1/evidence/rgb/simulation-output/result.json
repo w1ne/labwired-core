@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 802657,
-  "cycles": 802657,
-  "instructions": 802657,
+  "steps_executed": 810000,
+  "cycles": 810000,
+  "instructions": 810000,
   "stop_reason": "assertions_passed",
   "stop_reason_details": {
     "triggered_stop_condition": "assertions_passed",
@@ -49,13 +49,13 @@
       1610703964,
       1070464864
     ],
-    "pc": 1107303821,
+    "pc": 1107303875,
     "ps": 262144,
-    "window_base": 0,
-    "window_start": 1,
+    "window_base": 1,
+    "window_start": 3,
     "vecbase": 1073741824
   },
-  "firmware_hash": "88c0a38b75aaf742d49b2aaa0f58ffcc577df5d38e6b72a283878164dd152063",
+  "firmware_hash": "0654d3abbacd268559b6d72a5f9e0bf68e3ad4390bf24b07e5f2dfde009ef245",
   "config": {
     "firmware": "examples/esp32s3-devkitc-1/../../tests/fixtures/tier1/esp32s3-devkitc1-rgb.elf",
     "system": "examples/esp32s3-devkitc-1/../../configs/systems/esp32s3-devkitc-1-v11-rgb.yaml",
@@ -7276,26 +7276,26 @@
       "address": "0x0",
       "first_pc": "0x0",
       "count": 1,
-      "detail": "no power net drives the MCU (board.power.vdd_volts is not routed); VDD assumed an ideal rail, so power-on and brown-out reset are not simulated"
+      "detail": "no power net drives the MCU (board.power.vdd_volts is not routed); VDD assumed an ideal 3.3 V rail, so power-on and brown-out reset are not simulated"
     }
   ],
   "uart_lines": {
     "lines": [
       {
         "text": "DEVKITC1_V11_RGB38_TX_DONE",
-        "cycle_lo": 182156,
-        "cycle": 182157,
-        "end_cycle": 744297
+        "cycle_lo": 180000,
+        "cycle": 190000,
+        "end_cycle": 750000
       }
     ],
     "dropped_lines": 0
   },
   "footprint": {
     "method": "elf_section_totals_v1",
-    "text_bytes": 227511,
+    "text_bytes": 227567,
     "data_bytes": 67230,
     "bss_bytes": 511491,
-    "flash_used_bytes": 294741,
+    "flash_used_bytes": 294797,
     "ram_static_bytes": 578721,
     "flash_total_bytes": 16777216,
     "ram_total_bytes": 524288,
@@ -7312,88 +7312,23 @@
     "heap_method": "unsupported"
   },
   "metrics": {
-    "cycles": 802657,
-    "instructions": 802657,
-    "steps_executed": 802657,
+    "cycles": 810000,
+    "instructions": 810000,
+    "steps_executed": 810000,
     "memory_reads": 0,
     "memory_writes": 0,
-    "peripheral_accesses": 872408,
+    "peripheral_accesses": 880170,
     "exceptions": 0,
     "pc_samples": [
       {
-        "pc": 1107303819,
-        "count": 2501,
+        "pc": 1107303875,
+        "count": 2539,
         "symbol": "labwired_entry"
       },
       {
-        "pc": 1107303580,
-        "count": 125,
+        "pc": 1107303657,
+        "count": 625,
         "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303585,
-        "count": 125,
-        "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303590,
-        "count": 125,
-        "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303594,
-        "count": 125,
-        "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303599,
-        "count": 125,
-        "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303280,
-        "count": 1,
-        "symbol": "rmtBit"
-      },
-      {
-        "pc": 1107303302,
-        "count": 1,
-        "symbol": "rmtBit"
-      },
-      {
-        "pc": 1107303435,
-        "count": 1,
-        "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303455,
-        "count": 1,
-        "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303632,
-        "count": 1,
-        "symbol": "sendRedPixel"
-      },
-      {
-        "pc": 1107303719,
-        "count": 1,
-        "symbol": "labwired_entry"
-      },
-      {
-        "pc": 1107303751,
-        "count": 1,
-        "symbol": "labwired_entry"
-      },
-      {
-        "pc": 1107303797,
-        "count": 1,
-        "symbol": "labwired_entry"
-      },
-      {
-        "pc": 1107303813,
-        "count": 1,
-        "symbol": "labwired_entry"
       }
     ]
   }

@@ -110,13 +110,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "eac0014aac359c8657a0af1878ff4c60c9c0e02fbc8be2d96ebb4bb0dd313548",
+  "firmware_hash": "6b9daafdc6910b021af3de5c97a91d36a8ddfbadbd23110386ad95a28d0a978a",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv6m-none-eabi/release/firmware-s32k118-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/s32k118.yaml",
@@ -167,6 +171,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1073983488,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -177,6 +188,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

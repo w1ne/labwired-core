@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.026435">
+<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.029983">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="6e9caf0d96196d1c66fb69079836a0553cef38cbd111f056bd0b4a022dec5992"/>
+    <property name="firmware_hash" value="a11b9f858a055788c3812d86702253119c17adfe20f506e249fee6cb56abd0b1"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.026435">
+  <testcase classname="labwired" name="run" time="0.029983">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: CC2538DK SMOKE" time="0.000000">
   </testcase>

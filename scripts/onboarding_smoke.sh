@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Stable root for the descriptor fingerprint, independent of the caller's cwd.
+ONBOARDING_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export ONBOARDING_REPO_ROOT
+
 TARGET_ID=""
 CRATE=""
 CRATE_FEATURES=""
@@ -521,11 +525,16 @@ export failure_hint
 python3 - <<'PY'
 import json
 import os
+import sys
 from pathlib import Path
 
 out_dir = Path(os.environ["OUT_DIR"])
 status = os.environ["status"]
 threshold_met = os.environ["threshold_met"].lower() == "true"
+repo_root = Path(os.environ.get("ONBOARDING_REPO_ROOT") or ".").resolve()
+sys.path.insert(0, str(repo_root / "scripts"))
+from onboarding_fingerprint import descriptor_fingerprint
+
 
 def parse_int(name: str):
     value = os.environ.get(name, "")
@@ -564,6 +573,7 @@ metrics = {
     "target_triple": os.environ["TARGET"] or None,
     "script": os.environ["SCRIPT"],
     "system": os.environ["SYSTEM"],
+    "descriptor_fingerprint": descriptor_fingerprint(os.environ["SYSTEM"], repo_root),
     "profile": os.environ["PROFILE"],
     "cli_source": os.environ["cli_source"],
     "cli_artifact_sha256": os.environ["cli_artifact_sha256"] or None,

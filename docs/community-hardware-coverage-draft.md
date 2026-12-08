@@ -398,6 +398,91 @@ void loop() {}
 The 135x240 glass crop, orientation, backlight, buttons, battery ADC, CH9102
 USB-serial bridge, and RF remain outside this profile.
 
+### M5Stack ATOM Lite (ESP32-PICO-D4)
+
+This is board depth for the **ESP32-family rank 1** target and the first
+classic-ESP32 (LX6) board with an onboard addressable LED. M5Stack's store
+listed SKU C008 as in stock at USD 7.50 on 2026-12-07. The smoke sends one
+SK6812 pixel from RMT0 on G27 and checks the decoded GRB bytes. A negative
+control moves the LED input to G26 and requires zero lit pixels. The same
+change makes the classic RMT divider count APB or REF_TICK, not core cycles.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/m5stack-atom-lite/README.md)
+- [Live availability receipt](../examples/m5stack-atom-lite/vendor-status.md)
+- [Committed local LED smoke evidence](../examples/m5stack-atom-lite/evidence/)
+
+```cpp
+void setup() {
+  rgbLedWrite(27, 0x12, 0x34, 0x56);  // SK6812 on G27: red, green, blue
+}
+
+void loop() {}
+```
+
+The smoke does not run this sketch. Its fast-boot fixture writes the RMT
+registers directly and bypasses Arduino/IDF startup.
+
+The G39 button, G12 IR LED, Grove port, USB-serial bridge, and RF remain
+outside this profile.
+
+### M5Stack AtomS3U (ESP32-S3FN8)
+
+This is board depth for the **ESP32-family rank 1** target on the S3 (LX7).
+M5Stack's store listed SKU K125 as in stock at USD 12.50 on 2026-12-07. The
+smoke sends one WS2812 pixel from RMT0 on G35 and checks the decoded GRB
+bytes. A negative control moves the LED input to G36 and requires zero lit
+pixels. The same change makes the S3 RMT divider count the SYS_CONF group
+clock (APB, RC_FAST or XTAL), not core cycles.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/m5stack-atoms3u/README.md)
+- [Live availability receipt](../examples/m5stack-atoms3u/vendor-status.md)
+- [Committed local LED smoke evidence](../examples/m5stack-atoms3u/evidence/)
+
+```cpp
+void setup() {
+  rgbLedWrite(35, 0x12, 0x34, 0x56);  // WS2812 on G35: red, green, blue
+}
+
+void loop() {}
+```
+
+The G41 button, G12 IR LED, PDM microphone, Grove port, USB, and RF remain
+outside this profile.
+
+### Adafruit QT Py ESP32-S3 (PID 5426) + BME280
+
+This is board depth for the **ESP32-family rank 1** target on the S3 (LX7).
+Adafruit listed PID 5426 as "42 in stock" at USD 12.50 on 2026-12-07. The
+smoke reads a BME280 on the STEMMA QT port through I2C1 (GPIO41/GPIO40) and
+sends one WS2812 pixel from RMT0 to the NeoPixel on GPIO39. A negative
+control moves the breakout to the Wire pads and the LED input to GPIO38. It
+requires an I2C NACK and zero lit pixels.
+
+- [Board scope, copy-paste sketch, and smoke command](../examples/adafruit-qtpy-esp32s3/README.md)
+- [Live availability receipt](../examples/adafruit-qtpy-esp32s3/vendor-status.md)
+- [Committed local sensor and LED smoke evidence](../examples/adafruit-qtpy-esp32s3/evidence/)
+
+```cpp
+#include <Wire.h>
+
+void setup() {
+  Serial.begin(115200);
+  Wire1.begin(SDA1, SCL1, 100000);  // STEMMA QT: GPIO41 / GPIO40
+  Wire1.beginTransmission(0x77);
+  Wire1.write(0xD0);
+  Wire1.endTransmission(false);
+  Wire1.requestFrom(0x77, 1);
+  Serial.printf("BME280_ID=0x%02X\n", Wire1.read());
+  pinMode(NEOPIXEL_POWER, OUTPUT);
+  digitalWrite(NEOPIXEL_POWER, NEOPIXEL_POWER_ON);
+  rgbLedWrite(PIN_NEOPIXEL, 0x12, 0x34, 0x56);
+}
+
+void loop() {}
+```
+
+The BOOT button, castellated pads, USB, and RF remain outside this profile.
+
 ## Arduino kit boards — rank 3, 37% of main-project kits
 
 ### Arduino UNO R4 Minima + BME280

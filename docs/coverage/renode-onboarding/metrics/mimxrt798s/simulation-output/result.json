@@ -101,13 +101,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "cc1305c63b45a48f248c1ac644bee69ce9b7aa668045e401ac9200a02b3c2f90",
+  "firmware_hash": "5402f9f9d330da797ec999f11271f75a881612d3097553daee0f298b02e07e53",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-mimxrt798s-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/mimxrt798s.yaml",
@@ -130,6 +134,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1075888128,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -140,6 +151,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

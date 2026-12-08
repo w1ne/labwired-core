@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/sam4s16c-smoke.yaml",
   "system": "configs/systems/onboarding/sam4s16c.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "e40a66cbd6444cea91d75e9e8b6b451224678e3470eb3c06739f97f0322abc07",
+    "files": [
+      "configs/chips/onboarding/sam4s16c.yaml",
+      "configs/systems/onboarding/sam4s16c.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-20T19:24:38Z",
-  "finished_at_utc": "2026-11-20T19:30:10Z",
-  "elapsed_seconds": 333,
-  "elapsed_ms": 332072,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:22:04Z",
+  "finished_at_utc": "2026-12-08T17:22:07Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3523,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 321.452,
-    "build_firmware": 3.742,
-    "run_smoke": 6.775
+    "build_cli": 0.546,
+    "build_firmware": 1.408,
+    "run_smoke": 1.504
   },
   "stages_ms": {
-    "build_cli": 321452,
-    "build_firmware": 3742,
-    "run_smoke": 6775
+    "build_cli": 546,
+    "build_firmware": 1408,
+    "run_smoke": 1504
   }
 }

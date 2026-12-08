@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.base-none-eabi",
   "script": "examples/renode-onboarding/renesas-r7fa2l1a-smoke.yaml",
   "system": "configs/systems/onboarding/renesas-r7fa2l1a.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "ae733a1e45df83fa7455c544773a7cad12708168112dd2d1be308dd2461be1dd",
+    "files": [
+      "configs/chips/onboarding/renesas-r7fa2l1a.yaml",
+      "configs/systems/onboarding/renesas-r7fa2l1a.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:50Z",
-  "finished_at_utc": "2026-11-19T17:56:51Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1616,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:41:42Z",
+  "finished_at_utc": "2026-12-08T17:41:48Z",
+  "elapsed_seconds": 6,
+  "elapsed_ms": 5931,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.51,
-    "build_firmware": 0.617,
-    "run_smoke": 0.434
+    "build_cli": 0.48,
+    "build_firmware": 1.968,
+    "run_smoke": 3.409
   },
   "stages_ms": {
-    "build_cli": 510,
-    "build_firmware": 617,
-    "run_smoke": 434
+    "build_cli": 480,
+    "build_firmware": 1968,
+    "run_smoke": 3409
   }
 }

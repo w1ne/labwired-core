@@ -30,10 +30,12 @@ const FUNC_OUT_SEL48: u64 = GPIO_BASE + 0x554 + 48 * 4;
 const RMTMEM: u64 = RMT_BASE + 0x400;
 const DATA_PIN: u8 = 48;
 
-/// 8 MHz decode clock → WS2812 HIGH threshold = 4 sim cycles, reset = 320.
-const CPU_HZ: u64 = 8_000_000;
-/// One RMT symbol per WS2812 bit: HIGH = 2 (bit 0) or 6 (bit 1) cycles, both
-/// straddling the 4-cycle threshold; LOW = 2 cycles (well under the reset gap).
+/// The model runs the core at 240 MHz and RMT_SCLK at APB 80 MHz (SYS_CONF
+/// below), so one DIV_CNT=1 tick is 3 sim cycles. The observer clock is 24 MHz
+/// (240 MHz / 10) → WS2812 HIGH threshold = 12 sim cycles = 4 ticks.
+const CPU_HZ: u64 = 24_000_000;
+/// One RMT symbol per WS2812 bit: HIGH = 2 (bit 0) or 6 (bit 1) ticks, both
+/// straddling the 4-tick threshold; LOW = 2 ticks (well under the reset gap).
 const T0H: u32 = 2;
 const T1H: u32 = 6;
 const TLOW: u32 = 2;
@@ -99,6 +101,9 @@ fn rmt_drives_ws2812_frame_decoded_end_to_end() {
         bus.write_u32(RMTMEM + (i as u64) * 4, *w).unwrap();
     }
 
+    // RMT_SCLK = APB / 1 (SCLK_SEL=1, DIV_NUM=0), as ESP-IDF configures it.
+    bus.write_u32(RMT_BASE + 0xC0, (1 << 31) | (1 << 26) | (1 << 24))
+        .unwrap();
     // Configure CH0: DIV_CNT=1, MEM_SIZE=2 (72 symbols need >48 words), then
     // start. The config write precedes TX_START so the arm captures DIV/MEM.
     bus.write_u32(RMT_BASE + 0x20, (1 << 8) | (2 << 16))
@@ -106,14 +111,14 @@ fn rmt_drives_ws2812_frame_decoded_end_to_end() {
     bus.write_u32(RMT_BASE + 0x20, TX_START_BIT | (1 << 8) | (2 << 16))
         .unwrap();
 
-    // Play the whole waveform out (one bus tick per sim cycle). 72 bits × ~8
-    // cycles/bit ≈ 600; tick generously. GPIO stamps edges via the bus
+    // Play the whole waveform out (one bus tick per sim cycle). 72 bits × ~24
+    // cycles/bit ≈ 1700; tick generously. GPIO stamps edges via the bus
     // CycleClock (the walk-free path), so the current cycle must be published
     // explicitly the way `Machine::commit_advance_boundary` does on real
     // ticks — a bare `tick_peripherals()` loop leaves every edge stamped at
     // cycle 0, collapsing every bit's HIGH duration to zero and starving the
     // WS2812 decoder of any real timing to distinguish 0s from 1s.
-    for c in 0..1200u64 {
+    for c in 0..3600u64 {
         bus.set_current_cycle(c);
         bus.tick_peripherals();
     }

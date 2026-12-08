@@ -856,6 +856,7 @@ jobs:
         uses: dtolnay/rust-toolchain@1.95.0
         with:
           components: rustfmt, clippy
+          targets: thumbv7em-none-eabi
 
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
@@ -868,15 +869,22 @@ jobs:
       - name: Install ngspice reference engine
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ngspice libngspice0
 
-      # Both targets build the same CLI. Keep them in one Cargo invocation
+      # The RC oscilloscope lab firmware runs on both solvers in
+      # rc_oscilloscope_lab; without the ELF that test would skip.
+      - name: Build the RC oscilloscope lab firmware
+        run: cargo build --locked -p rc-oscilloscope-lab --release --target thumbv7em-none-eabi
+
+      # All targets build the same CLI. Keep them in one Cargo invocation
       # and under the existing required pr-core-feature-off aggregate.
       - name: Compare analog traces against ngspice and verify CLI fault exits
         env:
           LABWIRED_REQUIRE_NGSPICE: "1"
+          LABWIRED_REQUIRE_FIRMWARE: rc-oscilloscope-lab
         run: >
           scripts/ci/cargo-test-nonvacuous.sh --locked -p labwired-cli
           --test analog_vs_ngspice_differential --test analog_decks_vs_ngspice
-          --test analog_models_on_ngspice --test run_exit_code -- --nocapture
+          --test analog_models_on_ngspice --test rc_oscilloscope_lab
+          --test run_exit_code -- --nocapture
 
   # Manual only: a cold `cargo build -p labwired-core --timings` on CI hardware,
   # so build-time work (crate splits, test-binary consolidation) has a measured
@@ -1169,6 +1177,65 @@ jobs:
       contents: read
     uses: ./.github/workflows/core-perf-pr.yml
 
+  # IEEE 802.15.4 shared air: the native CC2538 mixed-world integration
+  # target and the packet replay self-test. Neither is reached by the `--lib`
+  # lanes, and the workspace integration shards are dispatch-only. A private
+  # target directory, not the shared cache, so that `run.sh` links the replay
+  # against exactly one `serde`, `serde_json` and `libm` from this build.
+  pr-ieee802154-world:
+    name: pr-ieee802154-world
+    if: >
+      !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target-ieee802154
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+
+      - name: Native CC2538 and behavioral endpoints on one world air
+        run: >
+          scripts/ci/cargo-test-nonvacuous.sh --locked -p labwired-core
+          --test ieee802154_mixed_world
+
+      - name: Build the packet replay against the production air
+        env:
+          REPLAY_DEPS_DIR: ${{ github.workspace }}/target-ieee802154/debug/deps
+        run: tools/network-packet-replay/run.sh --build-only
+
+      # The self-test includes its fail-closed checks (fidelity warnings and
+      # invalid RF configurations rejected). Its JSON report must say so.
+      - name: Packet replay self-test
+        run: |
+          set -euo pipefail
+          report=$(tools/network-packet-replay/.build/packet-replay --self-test)
+          echo "$report"
+          python3 -c 'import json,sys; r=json.loads(sys.argv[1]); assert r["fidelity_fail_closed"] is True and r["rf_checks_passed"] > 0, r' "$report"
+
+      - name: Packet replay rejects invalid input
+        run: |
+          # Not -e: each call is expected to fail with the usage exit code.
+          set +e -u
+          replay=tools/network-packet-replay/.build/packet-replay
+          bad_rf="$RUNNER_TEMP/bad-rf.json"
+          echo '{"unknown_field": 1}' > "$bad_rf"
+          expect_usage_error() {
+            "$replay" "$@" > /dev/null 2>&1
+            rc=$?
+            if [ "$rc" != 2 ]; then
+              echo "::error::packet-replay $* exited $rc, expected 2"
+              exit 1
+            fi
+          }
+          expect_usage_error --scenario unknown
+          expect_usage_error --scenario healthy --rf-config "$RUNNER_TEMP/missing.json"
+          expect_usage_error --scenario healthy --rf-config "$bad_rf"
+          expect_usage_error --bogus
+
   # Keep the release ROM boot out of the time-constrained pr-gate job.
   pr-oled-routing:
     if: >
@@ -1196,7 +1263,7 @@ jobs:
     # Skipped on drafts (both test jobs it aggregates are skipped there); the
     # name differs so no draft run ever reports the required context.
     name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.draft) && 'pr-core-feature-off (draft-light)' || 'pr-core-feature-off' }}
-    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance, pr-oled-routing]
+    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance, pr-oled-routing, pr-ieee802154-world]
     if: >
       always() &&
       !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
@@ -1204,16 +1271,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Required library, ngspice, performance and OLED jobs must pass
+      - name: Required library, ngspice, performance, OLED and IEEE 802.15.4 jobs must pass
         env:
           DEFAULT_MEMBERS_RESULT: ${{ needs.pr-default-members-lib.result }}
           FEATURE_OFF_RESULT: ${{ needs.pr-core-feature-off-tests.result }}
           NGSPICE_RESULT: ${{ needs.pr-ngspice-differential.result }}
           PERF_RESULT: ${{ needs.pr-performance.result }}
           OLED_RESULT: ${{ needs.pr-oled-routing.result }}
+          IEEE802154_RESULT: ${{ needs.pr-ieee802154-world.result }}
         run: |
-          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ] || [ "$OLED_RESULT" != success ]; then
-            echo "::error::Required jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT oled=$OLED_RESULT"
+          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ] || [ "$OLED_RESULT" != success ] || [ "$IEEE802154_RESULT" != success ]; then
+            echo "::error::Required jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT oled=$OLED_RESULT ieee802154=$IEEE802154_RESULT"
             exit 1
           fi
 

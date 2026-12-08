@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="93" failures="0" errors="0" time="0.615566">
+<testsuite name="labwired" tests="94" failures="0" errors="0" time="0.675152">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="0b8d45706601b450cb38521526b70be56ff21744d5f2434aa4d79d09fec7f839"/>
+    <property name="firmware_hash" value="58eecae28cb87352b98ebdb230711740d596bd92555a2b339c6ff776bd6ae5a1"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.615566">
+  <testcase classname="labwired" name="run" time="0.675152">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: F103 I2C" time="0.000000">
   </testcase>
@@ -189,6 +189,8 @@
   </testcase>
   <testcase classname="labwired" name="assertion 91: uart_contains: DONE" time="0.000000">
   </testcase>
-  <testcase classname="labwired" name="assertion 92: expected_stop_reason: MaxSteps" time="0.000000">
+  <testcase classname="labwired" name="assertion 92: fidelity_clean: true" time="0.000000">
+  </testcase>
+  <testcase classname="labwired" name="assertion 93: expected_stop_reason: MaxSteps" time="0.000000">
   </testcase>
 </testsuite>

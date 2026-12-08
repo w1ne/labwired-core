@@ -37,16 +37,18 @@
 //! Dedicated FLASH_* command bits (RDID/RDSR/WREN/…) complete the same way
 //! and deposit results in `SPI_RD_STATUS` where the ROM/driver expects them.
 //!
-//! Multi-device CS-arbitration is intentionally not modeled — the same
-//! simplification as `peripherals::spi::Spi`. For the e-paper lab one
-//! SSD1680 panel is attached on SPI3.
+//! GPIO chip select follows the STM32 route (`bus/spi_cs.rs`): a device whose
+//! `cs_pin` is a plain GPIO output driven high is off the bus, and CS edges
+//! reach it as `cs_select` / `cs_release`. A `cs_pin` that is not a plain
+//! GPIO output (hardware CS through the GPIO matrix, or a pad not configured
+//! yet) keeps the device on the bus, as before this route.
 
 use crate::cycle_clock::CycleClock;
 use crate::peripherals::esp_gpspi_wire::EspSpiWire;
 use crate::peripherals::pad_lines::PadLines;
 use crate::peripherals::spi::SpiDevice;
 use crate::peripherals::spi_waveform::SpiFraming;
-use crate::{Peripheral, PeripheralTickResult, SimResult};
+use crate::{Bus, Peripheral, PeripheralTickResult, SimResult};
 use std::sync::{Arc, Mutex};
 
 /// Read once per process — this sits on the SPI transfer path.
@@ -247,6 +249,11 @@ pub struct Esp32Spi {
     flash: Option<Arc<Mutex<Vec<u8>>>>,
 
     pub attached_devices: Vec<Box<dyn SpiDevice>>,
+    /// Per-device GPIO chip-select state, index-aligned with
+    /// `attached_devices`: `Some(true)` = CS pad driven low, `Some(false)` =
+    /// driven high (off the bus), `None` = not a plain GPIO output, so the
+    /// device stays on the bus.
+    gpio_cs: Vec<Option<bool>>,
 
     /// Optional capture of every byte streamed via CMD.USR. Off by default;
     /// enable with `record_bytes()` so tests can inspect the wire trace
@@ -527,8 +534,8 @@ impl Esp32Spi {
     /// exchange — each FIFO MOSI byte is clocked through every `SpiDevice`
     /// and the first non-zero MISO response is written back into the same
     /// FIFO lane when `USR_MISO` is set. CS is **not** pulsed per CMD.USR —
-    /// real firmware holds CS via GPIO across many transfers (soft-CS on the
-    /// declarative kit restarts a frame after a completed word).
+    /// real firmware holds CS via GPIO across many transfers. A device whose
+    /// GPIO CS is driven high is skipped (see `sync_gpio_chip_selects`).
     ///
     /// Without attached devices: MISO still fills from the modeled SPI-NOR
     /// response for the opcode in USER2 (RDID/RDSR/READ/…). That path is what
@@ -565,9 +572,13 @@ impl Esp32Spi {
                 }
                 self.wire.push(mosi, framing, bit_time, now);
                 let mut miso = 0u8;
-                for dev in &mut self.attached_devices {
+                for (index, dev) in self.attached_devices.iter_mut().enumerate() {
+                    let selected = self.gpio_cs.get(index).copied().flatten() != Some(false);
+                    if !selected && !dev.clocks_when_deselected() {
+                        continue;
+                    }
                     let resp = dev.transfer(mosi);
-                    if miso == 0 {
+                    if selected && miso == 0 {
                         miso = resp;
                     }
                 }
@@ -909,6 +920,37 @@ impl Peripheral for Esp32Spi {
         &mut self,
     ) -> Option<&mut Vec<Box<dyn crate::peripherals::device::SpiDevice>>> {
         Some(&mut self.attached_devices)
+    }
+
+    fn gpio_chip_select_pins(&self) -> Vec<String> {
+        self.attached_devices
+            .iter()
+            .map(|d| d.cs_pin().to_string())
+            .filter(|pin| !pin.is_empty())
+            .collect()
+    }
+
+    /// Re-read each device's CS pad and deliver the edges that moved, the
+    /// same rule as the STM32 route: `cs_select` when it goes low,
+    /// `cs_release` when it leaves low.
+    fn sync_gpio_chip_selects(&mut self, bus: &dyn Bus) {
+        // `take_spi_devices` can empty the device list behind our back.
+        self.gpio_cs.resize(self.attached_devices.len(), None);
+        for (index, device) in self.attached_devices.iter_mut().enumerate() {
+            let pin = device.cs_pin();
+            if pin.is_empty() {
+                continue;
+            }
+            let next = bus.read_gpio_output_by_label(pin).map(|high| !high);
+            let was = self.gpio_cs[index] == Some(true);
+            let now = next == Some(true);
+            if now && !was {
+                device.cs_select();
+            } else if was && !now {
+                device.cs_release();
+            }
+            self.gpio_cs[index] = next;
+        }
     }
 
     /// This controller hosts off-chip SPI devices, so the machine's central

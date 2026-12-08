@@ -100,13 +100,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "6e9caf0d96196d1c66fb69079836a0553cef38cbd111f056bd0b4a022dec5992",
+  "firmware_hash": "a11b9f858a055788c3812d86702253119c17adfe20f506e249fee6cb56abd0b1",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-cc2538dk-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/cc2538.yaml",

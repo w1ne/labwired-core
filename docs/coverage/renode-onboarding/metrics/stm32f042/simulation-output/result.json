@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 4009412,
-  "cycles": 3480000,
-  "instructions": 4009412,
+  "steps_executed": 4000000,
+  "cycles": 4000000,
+  "instructions": 4000000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -13,7 +13,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 4009412
+      "value": 4000000
     }
   },
   "limits": {
@@ -123,13 +123,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "b6559e9bb07671217b494cb9ab6f7e07dbfe90766f2640b690692462bdcd122a",
+  "firmware_hash": "ac24ed42c5a7ebc8aaa2610cd110eecd7d1f98bd375039adca0e9fac74615176",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv6m-none-eabi/release/firmware-stm32f042-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f042.yaml",
@@ -315,6 +319,13 @@
         "artifacts": []
       },
       {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scs_debug",
         "kind": "native",
         "base": 3758157308,
@@ -457,7 +468,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 3480000,
+    "now_cycle": 4000000,
     "channels": [
       {
         "ch": 0,
@@ -819,9 +830,9 @@
     "heap_top": 536877056
   },
   "metrics": {
-    "cycles": 3480000,
-    "instructions": 4009412,
-    "steps_executed": 4009412,
+    "cycles": 4000000,
+    "instructions": 4000000,
+    "steps_executed": 4000000,
     "memory_reads": 206740,
     "memory_writes": 1140,
     "peripheral_accesses": 727584,
@@ -829,7 +840,7 @@
     "pc_samples": [
       {
         "pc": 134234302,
-        "count": 2070,
+        "count": 4102,
         "symbol": "firmware_stm32f042_smoke::__cortex_m_rt_main"
       },
       {

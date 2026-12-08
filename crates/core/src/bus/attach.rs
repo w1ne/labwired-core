@@ -4742,15 +4742,30 @@ impl SystemBus {
     /// Same D/C semantics as [`Self::maybe_latch_dc`] — generic for any SPI
     /// device that declares a `dc_source`, not panel-specific.
     pub fn clock_parking_spi(&mut self, mosi: u8) -> u8 {
+        self.clock_parking_spi_where(None, mosi)
+    }
+
+    /// [`Self::clock_parking_spi`] limited to the parking controller named
+    /// `controller` (a CPU with two SPI units keeps each unit's kits apart).
+    /// Returns 0 when no such controller exists.
+    pub fn clock_parking_spi_on(&mut self, controller: &str, mosi: u8) -> u8 {
+        match self.find_peripheral_index_by_name(controller) {
+            Some(idx) => self.clock_parking_spi_where(Some(idx), mosi),
+            None => 0,
+        }
+    }
+
+    fn clock_parking_spi_where(&mut self, only: Option<usize>, mosi: u8) -> u8 {
         let indices: Vec<usize> = self
             .peripherals
             .iter()
             .enumerate()
-            .filter(|(_, entry)| {
-                entry
-                    .dev
-                    .spi_attached_devices()
-                    .is_some_and(|devs| !devs.is_empty())
+            .filter(|(i, entry)| {
+                only.is_none_or(|o| o == *i)
+                    && entry
+                        .dev
+                        .spi_attached_devices()
+                        .is_some_and(|devs| !devs.is_empty())
             })
             .map(|(i, _)| i)
             .collect();

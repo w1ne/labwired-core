@@ -42,6 +42,19 @@ peripherals:
     type: "i2c"
     base_address: 0x00010010
     size: "16"
+  # Parking I2C controller for TWI1 (SDA1 PE0, SCL1 PE1); the CPU owns
+  # TWBR1..TWAMR1 at data-space 0xD8..0xDD. Kits wired to `i2c1` move there.
+  - id: "i2c1"
+    type: "i2c"
+    base_address: 0x000100E0
+    size: "16"
+  # Parking SPI controller for SPI1 (SCK1 PC1, MISO1 PC0, MOSI1 PE3, SS1 PE2);
+  # the CPU owns SPCR1/SPSR1/SPDR1 at data-space 0xAC..0xAE and clocks only
+  # this controller's kits from SPDR1 (SPI0 clocks only `spi`).
+  - id: "spi1"
+    type: "spi"
+    base_address: 0x000100F0
+    size: "16"
   # Port mirrors (base + 0/1/2 = PIN/DDR/PORT). The real PINx/DDRx/PORTx live
   # at 0x23..0x2B in the CPU IO map; bus flash@0 would swallow low MMIO writes,
   # so the Avr interpreter mirrors every port write to its high window, and

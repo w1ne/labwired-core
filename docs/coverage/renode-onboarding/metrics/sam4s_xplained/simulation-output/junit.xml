@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="6" failures="0" errors="0" time="2.049377">
+<testsuite name="labwired" tests="7" failures="0" errors="0" time="3.255290">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="30f57e6d0e49f1a351ea303dcc6199d257d373cf9d06135fdf0db59202690696"/>
+    <property name="firmware_hash" value="f4feccea36fbe44b17d07ae7bcc393a53cb6fe24db388bc86797b2d9980680b2"/>
   </properties>
-  <testcase classname="labwired" name="run" time="2.049377">
+  <testcase classname="labwired" name="run" time="3.255290">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_ordered: [&quot;SAM4S XPLAINED RENODE SMOKE&quot;, &quot;eefc fmr=00000500 ok&quot;, &quot;eefc getd size=00100000&quot;, &quot;eefc gpnvm=2 set=3 gl…" time="0.000000">
   </testcase>
@@ -15,6 +15,8 @@
   </testcase>
   <testcase classname="labwired" name="assertion 4: memory_value: @0x2001ff04=0x5a4503ff" time="0.000000">
   </testcase>
-  <testcase classname="labwired" name="assertion 5: expected_stop_reason: MaxSteps" time="0.000000">
+  <testcase classname="labwired" name="assertion 5: fidelity_clean: true" time="0.000000">
+  </testcase>
+  <testcase classname="labwired" name="assertion 6: expected_stop_reason: MaxSteps" time="0.000000">
   </testcase>
 </testsuite>

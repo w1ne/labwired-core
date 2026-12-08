@@ -1,0 +1,10 @@
+# The fast-boot fixture sends one SK6812 pixel from RMT0 on G27.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/tier1/m5stack-atom-lite-esp32.elf"
+  system: "../../configs/systems/m5stack-atom-lite-esp32.yaml"
+limits:
+  max_steps: 4000000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "ATOM_LITE_SK6812_G27_TX_DONE"

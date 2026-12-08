@@ -1677,11 +1677,7 @@ fn run_firmware_avr(
     cpu.load_program_image(&image);
     // SPI kits stay on the parking controller; SPDR clocks via
     // SystemBus::clock_parking_spi. I²C slaves move onto the CPU TWI model.
-    for name in ["i2c", "i2c0", "twi"] {
-        for dev in bus.take_i2c_slaves(name) {
-            cpu.push_i2c_slave(dev);
-        }
-    }
+    cpu.take_bus_i2c_slaves(&mut bus);
 
     let limit = args.max_steps.unwrap_or(u64::MAX);
     let mut machine = Machine::new(cpu, bus);

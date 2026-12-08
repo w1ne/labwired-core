@@ -15,10 +15,12 @@
   "script": "examples/renode-onboarding/vybrid-cortex-m4-smoke.yaml",
   "system": "configs/systems/onboarding/vybrid.yaml",
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:44Z",
-  "finished_at_utc": "2026-11-19T18:00:45Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-07T11:49:26Z",
+  "finished_at_utc": "2026-12-07T11:49:27Z",
   "elapsed_seconds": 2,
-  "elapsed_ms": 1497,
+  "elapsed_ms": 1557,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
@@ -27,12 +29,12 @@
   "stages_seconds": {
     "build_cli": 0.587,
     "build_firmware": null,
-    "run_smoke": 0.85
+    "run_smoke": 0.925
   },
   "stages_ms": {
     "build_cli": 587,
     "build_firmware": null,
-    "run_smoke": 850
+    "run_smoke": 925
   },
   "prebuilt_firmware": "tests/fixtures/colibri-vf61-cortex-m4-smoke.elf"
 }

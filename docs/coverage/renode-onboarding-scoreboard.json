@@ -11,10 +11,14 @@
     "pass_observable_assertions": 231,
     "pass_stop_reason_only": 0,
     "pass_depth_unknown": 0,
-    "pass_claimed_peripherals_total": 1711,
-    "pass_claimed_peripherals_median": 4,
-    "median_elapsed_ms": 1904,
-    "median_elapsed_seconds": 1.904,
+    "pass_claimed_peripherals_total": 1828,
+    "pass_claimed_peripherals_median": 5,
+    "pass_descriptor_unchanged": 32,
+    "pass_descriptor_changed": 166,
+    "pass_descriptor_drift_unknown": 33,
+    "pass_descriptor_drift_from_git_history": 199,
+    "median_elapsed_ms": 2162,
+    "median_elapsed_seconds": 2.162,
     "threshold_seconds": 3600,
     "threshold_met": 231,
     "descriptors_present": 245,
@@ -65,7 +69,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "a20",
@@ -111,7 +117,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "acrn_x86_64",
@@ -151,7 +159,9 @@
       ],
       "claimed_peripherals": 2,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "alif_ae822fa0e5597bs0",
@@ -199,7 +209,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "ambiq-apollo4",
@@ -245,7 +257,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "andes_ae350_n25",
@@ -291,7 +305,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "arduino_101-shield",
@@ -337,7 +353,9 @@
       ],
       "claimed_peripherals": 10,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "arduino_nano_33_ble",
@@ -355,25 +373,35 @@
       "target_triple": "thumbv7em-none-eabihf",
       "script": "examples/renode-onboarding/arduino_nano_33_ble-smoke.yaml",
       "system": "configs/systems/onboarding/arduino_nano_33_ble.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "4445508c1af231c4b2f30410dad9d4b7aee0d34e9a32f168dca938efcfcc0c88",
+        "files": [
+          "configs/chips/onboarding/arduino_nano_33_ble.yaml",
+          "configs/chips/onboarding/nrf52840.yaml",
+          "configs/systems/onboarding/arduino_nano_33_ble.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-20T09:28:32Z",
-      "finished_at_utc": "2026-11-20T09:28:40Z",
-      "elapsed_seconds": 8,
-      "elapsed_ms": 7408,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:46:32Z",
+      "finished_at_utc": "2026-12-08T17:46:35Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3012,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 3.127,
-        "build_firmware": 2.378,
-        "run_smoke": 1.853
+        "build_cli": 0.471,
+        "build_firmware": 0.768,
+        "run_smoke": 1.708
       },
       "stages_ms": {
-        "build_cli": 3127,
-        "build_firmware": 2378,
-        "run_smoke": 1853
+        "build_cli": 471,
+        "build_firmware": 768,
+        "run_smoke": 1708
       },
       "_artifact_path": "arduino_nano_33_ble",
       "zero_answering_windows": [],
@@ -384,7 +412,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "arduino_uno_r4_minima",
@@ -424,13 +454,15 @@
       },
       "_artifact_path": "arduino_uno_r4_minima",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 8,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "arty_litex_vexriscv",
@@ -476,7 +508,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "arvsom",
@@ -495,24 +529,26 @@
       "script": "examples/renode-onboarding/arvsom-rv64-cpu-smoke.yaml",
       "system": "configs/systems/onboarding/arvsom.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:37:00Z",
-      "finished_at_utc": "2026-11-19T17:37:03Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:47:45Z",
+      "finished_at_utc": "2026-12-07T11:47:48Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2948,
+      "elapsed_ms": 2547,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.822,
-        "build_firmware": 1.523,
-        "run_smoke": 0.513
+        "build_cli": 0.973,
+        "build_firmware": 1.014,
+        "run_smoke": 0.502
       },
       "stages_ms": {
-        "build_cli": 822,
-        "build_firmware": 1523,
-        "run_smoke": 513
+        "build_cli": 973,
+        "build_firmware": 1014,
+        "run_smoke": 502
       },
       "_artifact_path": "arvsom",
       "zero_answering_windows": [],
@@ -522,7 +558,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "at91rm9200",
@@ -568,7 +606,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "atsamd21j17d-aft",
@@ -586,29 +626,42 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/atsamd21j17d-aft-smoke.yaml",
       "system": "configs/systems/onboarding/atsamd21j17d-aft.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "441703e8db7145c9b49d8f03ab71e2d80de6c893c555e6067efedc66e006e501",
+        "files": [
+          "configs/chips/onboarding/atsamd21j17d-aft.yaml",
+          "configs/peripherals/atsamd21g18a/gclk.yaml",
+          "configs/peripherals/atsamd21g18a/nvmctrl.yaml",
+          "configs/peripherals/atsamd21g18a/pm.yaml",
+          "configs/peripherals/atsamd21g18a/sysctrl.yaml",
+          "configs/systems/onboarding/atsamd21j17d-aft.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T19:01:41Z",
-      "finished_at_utc": "2026-11-19T19:01:44Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2336,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:40:46Z",
+      "finished_at_utc": "2026-12-08T17:40:50Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4351,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.4,
-        "build_firmware": 1.364,
-        "run_smoke": 0.532
+        "build_cli": 1.694,
+        "build_firmware": 1.944,
+        "run_smoke": 0.661
       },
       "stages_ms": {
-        "build_cli": 400,
-        "build_firmware": 1364,
-        "run_smoke": 532
+        "build_cli": 1694,
+        "build_firmware": 1944,
+        "run_smoke": 661
       },
       "_artifact_path": "atsamd21j17d-aft",
       "zero_answering_windows": [],
-      "claimed_peripherals": 14,
+      "claimed_peripherals": 15,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -616,7 +669,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "atsamd51g19a",
@@ -634,35 +689,46 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/atsamd51g19a-smoke.yaml",
       "system": "configs/systems/onboarding/atsamd51g19a.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "7971dd35ab09435748a99bc0b4b5d07d37c6c19241a390f9455aa738c817255c",
+        "files": [
+          "configs/chips/onboarding/atsamd51g19a.yaml",
+          "configs/systems/onboarding/atsamd51g19a.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:37:10Z",
-      "finished_at_utc": "2026-11-19T17:37:12Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2430,
+      "cli_source": "shared-default",
+      "cli_artifact_sha256": "e6237c2994366b2b3db2bfd6eeb6d0624f226f5aa8589e80f5834bc303dcc116",
+      "started_at_utc": "2026-12-08T13:16:39Z",
+      "finished_at_utc": "2026-12-08T13:16:40Z",
+      "elapsed_seconds": 1,
+      "elapsed_ms": 782,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.254,
-        "build_firmware": 0.705,
-        "run_smoke": 0.434
+        "build_cli": null,
+        "build_firmware": 0.359,
+        "run_smoke": 0.156
       },
       "stages_ms": {
-        "build_cli": 1254,
-        "build_firmware": 705,
-        "run_smoke": 434
+        "build_cli": null,
+        "build_firmware": 359,
+        "run_smoke": 156
       },
       "_artifact_path": "atsamd51g19a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 6,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "beaglev-fire",
@@ -709,7 +775,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "beaglev_starlight",
@@ -754,7 +822,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4116a",
@@ -794,12 +864,14 @@
       },
       "_artifact_path": "brd4116a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4117a",
@@ -839,12 +911,14 @@
       },
       "_artifact_path": "brd4117a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4118a",
@@ -884,12 +958,14 @@
       },
       "_artifact_path": "brd4118a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4120a",
@@ -929,12 +1005,14 @@
       },
       "_artifact_path": "brd4120a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4121a",
@@ -974,12 +1052,14 @@
       },
       "_artifact_path": "brd4121a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4162a",
@@ -1019,7 +1099,7 @@
       },
       "_artifact_path": "brd4162a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 12,
+      "claimed_peripherals": 13,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -1027,7 +1107,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4186c",
@@ -1067,13 +1149,15 @@
       },
       "_artifact_path": "brd4186c",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 7,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "brd4402a",
@@ -1113,13 +1197,15 @@
       },
       "_artifact_path": "brd4402a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 5,
+      "claimed_peripherals": 6,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cc2538",
@@ -1137,25 +1223,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/cc2538-smoke.yaml",
       "system": "configs/systems/onboarding/cc2538.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "82b104a638731885e55edb9865d6d4facf750fde83018c16a6e59ea695700ff7",
+        "files": [
+          "configs/chips/cc2538sf53.yaml",
+          "configs/systems/onboarding/cc2538.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:37:39Z",
-      "finished_at_utc": "2026-11-19T17:37:43Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3391,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:43:18Z",
+      "finished_at_utc": "2026-12-08T17:43:32Z",
+      "elapsed_seconds": 15,
+      "elapsed_ms": 14173,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.328,
-        "build_firmware": 2.508,
-        "run_smoke": 0.519
+        "build_cli": 5.283,
+        "build_firmware": 5.511,
+        "run_smoke": 3.337
       },
       "stages_ms": {
-        "build_cli": 328,
-        "build_firmware": 2508,
-        "run_smoke": 519
+        "build_cli": 5283,
+        "build_firmware": 5511,
+        "run_smoke": 3337
       },
       "_artifact_path": "cc2538",
       "zero_answering_windows": [],
@@ -1165,7 +1260,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "colibri-vf61",
@@ -1184,24 +1281,26 @@
       "script": "examples/renode-onboarding/colibri-vf61-cortex-m4-smoke.yaml",
       "system": "configs/systems/onboarding/colibri-vf61.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:37:43Z",
-      "finished_at_utc": "2026-11-19T17:37:44Z",
-      "elapsed_seconds": 1,
-      "elapsed_ms": 828,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:47:51Z",
+      "finished_at_utc": "2026-12-07T11:47:52Z",
+      "elapsed_seconds": 2,
+      "elapsed_ms": 1051,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.471,
+        "build_cli": 0.504,
         "build_firmware": null,
-        "run_smoke": 0.309
+        "run_smoke": 0.49
       },
       "stages_ms": {
-        "build_cli": 471,
+        "build_cli": 504,
         "build_firmware": null,
-        "run_smoke": 309
+        "run_smoke": 490
       },
       "prebuilt_firmware": "tests/fixtures/colibri-vf61-cortex-m4-smoke.elf",
       "_artifact_path": "colibri-vf61",
@@ -1213,7 +1312,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "core-v-mcu",
@@ -1259,7 +1360,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex-a53-gicv2",
@@ -1305,7 +1408,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex-a53-gicv3",
@@ -1351,7 +1456,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex-a53-gicv3_smp",
@@ -1397,7 +1504,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex-a78",
@@ -1443,7 +1552,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex-r52",
@@ -1489,7 +1600,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex-r52_smp",
@@ -1535,7 +1648,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex-r52_smp_4",
@@ -1581,7 +1696,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex_a53_console",
@@ -1627,7 +1744,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "cortex_a53_virtio",
@@ -1673,7 +1792,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "crosslink-nx-evn",
@@ -1719,7 +1840,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32g210",
@@ -1759,7 +1882,7 @@
       },
       "_artifact_path": "efm32g210",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -1767,7 +1890,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32g222",
@@ -1807,7 +1932,7 @@
       },
       "_artifact_path": "efm32g222",
       "zero_answering_windows": [],
-      "claimed_peripherals": 10,
+      "claimed_peripherals": 11,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -1815,7 +1940,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32g232",
@@ -1855,7 +1982,7 @@
       },
       "_artifact_path": "efm32g232",
       "zero_answering_windows": [],
-      "claimed_peripherals": 10,
+      "claimed_peripherals": 11,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -1863,7 +1990,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32g842",
@@ -1903,7 +2032,7 @@
       },
       "_artifact_path": "efm32g842",
       "zero_answering_windows": [],
-      "claimed_peripherals": 10,
+      "claimed_peripherals": 11,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -1911,7 +2040,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32g890",
@@ -1951,7 +2082,7 @@
       },
       "_artifact_path": "efm32g890",
       "zero_answering_windows": [],
-      "claimed_peripherals": 10,
+      "claimed_peripherals": 11,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -1959,7 +2090,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32gg942",
@@ -1999,7 +2132,7 @@
       },
       "_artifact_path": "efm32gg942",
       "zero_answering_windows": [],
-      "claimed_peripherals": 11,
+      "claimed_peripherals": 12,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2007,7 +2140,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32gg995",
@@ -2047,7 +2182,7 @@
       },
       "_artifact_path": "efm32gg995",
       "zero_answering_windows": [],
-      "claimed_peripherals": 15,
+      "claimed_peripherals": 16,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2055,7 +2190,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32hg350",
@@ -2095,7 +2232,7 @@
       },
       "_artifact_path": "efm32hg350",
       "zero_answering_windows": [],
-      "claimed_peripherals": 10,
+      "claimed_peripherals": 11,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2103,7 +2240,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32jg1",
@@ -2143,7 +2282,7 @@
       },
       "_artifact_path": "efm32jg1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2151,7 +2290,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32jg12",
@@ -2191,7 +2332,7 @@
       },
       "_artifact_path": "efm32jg12",
       "zero_answering_windows": [],
-      "claimed_peripherals": 11,
+      "claimed_peripherals": 12,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2199,7 +2340,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32lg942",
@@ -2239,7 +2382,7 @@
       },
       "_artifact_path": "efm32lg942",
       "zero_answering_windows": [],
-      "claimed_peripherals": 11,
+      "claimed_peripherals": 12,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2247,7 +2390,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32lg995",
@@ -2287,7 +2432,7 @@
       },
       "_artifact_path": "efm32lg995",
       "zero_answering_windows": [],
-      "claimed_peripherals": 15,
+      "claimed_peripherals": 16,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2295,7 +2440,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32pg1",
@@ -2335,7 +2482,7 @@
       },
       "_artifact_path": "efm32pg1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2343,7 +2490,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32pg12",
@@ -2383,7 +2532,7 @@
       },
       "_artifact_path": "efm32pg12",
       "zero_answering_windows": [],
-      "claimed_peripherals": 11,
+      "claimed_peripherals": 12,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2391,7 +2540,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32tg840",
@@ -2431,7 +2582,7 @@
       },
       "_artifact_path": "efm32tg840",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2439,7 +2590,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32wg995",
@@ -2479,7 +2632,7 @@
       },
       "_artifact_path": "efm32wg995",
       "zero_answering_windows": [],
-      "claimed_peripherals": 15,
+      "claimed_peripherals": 16,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2487,7 +2640,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efm32zg222",
@@ -2527,7 +2682,7 @@
       },
       "_artifact_path": "efm32zg222",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2535,7 +2690,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efr32mg1",
@@ -2575,7 +2732,7 @@
       },
       "_artifact_path": "efr32mg1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2583,7 +2740,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efr32mg12",
@@ -2623,7 +2782,7 @@
       },
       "_artifact_path": "efr32mg12",
       "zero_answering_windows": [],
-      "claimed_peripherals": 12,
+      "claimed_peripherals": 13,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -2631,7 +2790,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efr32mg13",
@@ -2679,7 +2840,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efr32mg24",
@@ -2719,13 +2882,15 @@
       },
       "_artifact_path": "efr32mg24",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 7,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efr32mg26",
@@ -2765,12 +2930,14 @@
       },
       "_artifact_path": "efr32mg26",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "efr32xg22",
@@ -2810,13 +2977,15 @@
       },
       "_artifact_path": "efr32xg22",
       "zero_answering_windows": [],
-      "claimed_peripherals": 5,
+      "claimed_peripherals": 6,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "egis_et171",
@@ -2862,7 +3031,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "eos-s3",
@@ -2909,7 +3080,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "eos-s3-qomu",
@@ -2956,7 +3129,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "eos-s3-quickfeather",
@@ -3003,7 +3178,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "ezr32hg320",
@@ -3043,7 +3220,7 @@
       },
       "_artifact_path": "ezr32hg320",
       "zero_answering_windows": [],
-      "claimed_peripherals": 10,
+      "claimed_peripherals": 11,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -3051,7 +3228,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "ezr32lg330",
@@ -3091,7 +3270,7 @@
       },
       "_artifact_path": "ezr32lg330",
       "zero_answering_windows": [],
-      "claimed_peripherals": 14,
+      "claimed_peripherals": 15,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -3099,7 +3278,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "ezr32wg330",
@@ -3139,7 +3320,7 @@
       },
       "_artifact_path": "ezr32wg330",
       "zero_answering_windows": [],
-      "claimed_peripherals": 14,
+      "claimed_peripherals": 15,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -3147,7 +3328,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "focaltech_ft9001",
@@ -3166,24 +3349,26 @@
       "script": "examples/renode-onboarding/focaltech_ft9001-smoke.yaml",
       "system": "configs/systems/onboarding/focaltech_ft9001.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:54:25Z",
-      "finished_at_utc": "2026-11-19T17:54:27Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1678,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:47:56Z",
+      "finished_at_utc": "2026-12-07T11:48:00Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4510,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.423,
-        "build_firmware": 0.275,
-        "run_smoke": 0.934
+        "build_cli": 1.23,
+        "build_firmware": 0.979,
+        "run_smoke": 2.264
       },
       "stages_ms": {
-        "build_cli": 423,
-        "build_firmware": 275,
-        "run_smoke": 934
+        "build_cli": 1230,
+        "build_firmware": 979,
+        "run_smoke": 2264
       },
       "_artifact_path": "focaltech_ft9001",
       "zero_answering_windows": [],
@@ -3193,7 +3378,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "fomu",
@@ -3238,7 +3425,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "fsl_lx2160ardb",
@@ -3284,7 +3473,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "gr712rc",
@@ -3331,7 +3522,9 @@
       ],
       "claimed_peripherals": 16,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "gr716",
@@ -3371,7 +3564,9 @@
       ],
       "claimed_peripherals": 9,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "gr716-devboard",
@@ -3415,7 +3610,9 @@
       ],
       "claimed_peripherals": 13,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "ice40up5k-mdp-evn",
@@ -3460,7 +3657,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "imxrt1064",
@@ -3479,24 +3678,26 @@
       "script": "examples/renode-onboarding/imxrt1064-smoke.yaml",
       "system": "configs/systems/onboarding/imxrt1064.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-20T18:21:40Z",
-      "finished_at_utc": "2026-11-20T18:26:53Z",
-      "elapsed_seconds": 314,
-      "elapsed_ms": 313839,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:04Z",
+      "finished_at_utc": "2026-12-07T11:48:07Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3734,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 298.579,
-        "build_firmware": 3.736,
-        "run_smoke": 11.425
+        "build_cli": 0.486,
+        "build_firmware": 1.382,
+        "run_smoke": 1.815
       },
       "stages_ms": {
-        "build_cli": 298579,
-        "build_firmware": 3736,
-        "run_smoke": 11425
+        "build_cli": 486,
+        "build_firmware": 1382,
+        "run_smoke": 1815
       },
       "_artifact_path": "imxrt1064",
       "zero_answering_windows": [],
@@ -3506,7 +3707,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "imxrt500",
@@ -3525,34 +3728,38 @@
       "script": "examples/renode-onboarding/imxrt500-smoke.yaml",
       "system": "configs/systems/onboarding/imxrt500.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:54:35Z",
-      "finished_at_utc": "2026-11-19T17:54:39Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3827,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:16Z",
+      "finished_at_utc": "2026-12-07T11:48:20Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4422,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.361,
-        "build_firmware": 0.325,
-        "run_smoke": 3.098
+        "build_cli": 2.033,
+        "build_firmware": 0.978,
+        "run_smoke": 1.354
       },
       "stages_ms": {
-        "build_cli": 361,
-        "build_firmware": 325,
-        "run_smoke": 3098
+        "build_cli": 2033,
+        "build_firmware": 978,
+        "run_smoke": 1354
       },
       "_artifact_path": "imxrt500",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 7,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "kendryte_k210",
@@ -3571,24 +3778,26 @@
       "script": "examples/renode-onboarding/kendryte_k210-smoke.yaml",
       "system": "configs/systems/onboarding/kendryte_k210.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:54:39Z",
-      "finished_at_utc": "2026-11-19T17:54:40Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1623,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:23Z",
+      "finished_at_utc": "2026-12-07T11:48:26Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3136,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.864,
-        "build_firmware": 0.409,
-        "run_smoke": 0.315
+        "build_cli": 1.576,
+        "build_firmware": 0.56,
+        "run_smoke": 0.962
       },
       "stages_ms": {
-        "build_cli": 864,
-        "build_firmware": 409,
-        "run_smoke": 315
+        "build_cli": 1576,
+        "build_firmware": 560,
+        "run_smoke": 962
       },
       "_artifact_path": "kendryte_k210",
       "zero_answering_windows": [],
@@ -3597,7 +3806,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "leon3",
@@ -3643,7 +3854,9 @@
       ],
       "claimed_peripherals": 9,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "litex_common",
@@ -3683,7 +3896,9 @@
       ],
       "claimed_peripherals": 1,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "litex_ibex",
@@ -3729,7 +3944,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_linux_vexriscv_sdcard",
@@ -3748,24 +3965,26 @@
       "script": "examples/renode-onboarding/litex_linux_vexriscv_sdcard-smoke.yaml",
       "system": "configs/systems/onboarding/litex_linux_vexriscv_sdcard.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:54:42Z",
-      "finished_at_utc": "2026-11-19T17:54:43Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1419,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:30Z",
+      "finished_at_utc": "2026-12-07T11:48:32Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2567,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.322,
-        "build_firmware": 0.573,
-        "run_smoke": 0.479
+        "build_cli": 0.509,
+        "build_firmware": 0.827,
+        "run_smoke": 1.193
       },
       "stages_ms": {
-        "build_cli": 322,
-        "build_firmware": 573,
-        "run_smoke": 479
+        "build_cli": 509,
+        "build_firmware": 827,
+        "run_smoke": 1193
       },
       "_artifact_path": "litex_linux_vexriscv_sdcard",
       "zero_answering_windows": [],
@@ -3774,7 +3993,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_microwatt",
@@ -3814,7 +4035,9 @@
       ],
       "claimed_peripherals": 2,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "litex_minerva",
@@ -3860,7 +4083,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_nexys_video_vexriscv_linux",
@@ -3905,7 +4130,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_picorv32",
@@ -3951,7 +4178,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_tock",
@@ -3996,7 +4225,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv",
@@ -4042,7 +4273,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv_linux",
@@ -4087,7 +4320,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv_micropython",
@@ -4133,7 +4368,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv_smp",
@@ -4152,24 +4389,26 @@
       "script": "examples/renode-onboarding/litex_vexriscv_smp-smoke.yaml",
       "system": "configs/systems/onboarding/litex_vexriscv_smp.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:54:57Z",
-      "finished_at_utc": "2026-11-19T17:54:58Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1395,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:36Z",
+      "finished_at_utc": "2026-12-07T11:48:39Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2398,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.323,
-        "build_firmware": 0.533,
-        "run_smoke": 0.493
+        "build_cli": 0.364,
+        "build_firmware": 0.955,
+        "run_smoke": 1.039
       },
       "stages_ms": {
-        "build_cli": 323,
-        "build_firmware": 533,
-        "run_smoke": 493
+        "build_cli": 364,
+        "build_firmware": 955,
+        "run_smoke": 1039
       },
       "_artifact_path": "litex_vexriscv_smp",
       "zero_answering_windows": [],
@@ -4178,7 +4417,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv_tftp",
@@ -4223,7 +4464,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv_verilated_cfu",
@@ -4269,7 +4512,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv_verilated_liteuart",
@@ -4288,24 +4533,26 @@
       "script": "examples/renode-onboarding/litex_vexriscv_verilated_liteuart-smoke.yaml",
       "system": "configs/systems/onboarding/litex_vexriscv_verilated_liteuart.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:55:04Z",
-      "finished_at_utc": "2026-11-19T17:55:06Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2361,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:42Z",
+      "finished_at_utc": "2026-12-07T11:48:45Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3331,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.337,
-        "build_firmware": 0.678,
-        "run_smoke": 1.306
+        "build_cli": 0.831,
+        "build_firmware": 0.837,
+        "run_smoke": 1.616
       },
       "stages_ms": {
-        "build_cli": 337,
-        "build_firmware": 678,
-        "run_smoke": 1306
+        "build_cli": 831,
+        "build_firmware": 837,
+        "run_smoke": 1616
       },
       "_artifact_path": "litex_vexriscv_verilated_liteuart",
       "zero_answering_windows": [],
@@ -4315,7 +4562,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_vexriscv_zephyr",
@@ -4361,7 +4610,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "litex_zephyr_vexriscv_i2s",
@@ -4380,24 +4631,26 @@
       "script": "examples/renode-onboarding/litex_zephyr_vexriscv_i2s-smoke.yaml",
       "system": "configs/systems/onboarding/litex_zephyr_vexriscv_i2s.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:55:08Z",
-      "finished_at_utc": "2026-11-19T17:55:10Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1614,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:48Z",
+      "finished_at_utc": "2026-12-07T11:48:51Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3007,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.394,
-        "build_firmware": 0.736,
-        "run_smoke": 0.445
+        "build_cli": 0.677,
+        "build_firmware": 1.534,
+        "run_smoke": 0.76
       },
       "stages_ms": {
-        "build_cli": 394,
-        "build_firmware": 736,
-        "run_smoke": 445
+        "build_cli": 677,
+        "build_firmware": 1534,
+        "run_smoke": 760
       },
       "_artifact_path": "litex_zephyr_vexriscv_i2s",
       "zero_answering_windows": [],
@@ -4406,7 +4659,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "lpc2294",
@@ -4452,7 +4707,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "mars_zx3",
@@ -4498,7 +4755,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "max32652",
@@ -4545,7 +4804,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "max32652-evkit",
@@ -4592,7 +4853,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "microwatt",
@@ -4632,7 +4895,9 @@
       ],
       "claimed_peripherals": 1,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "mimxrt1064_evk",
@@ -4651,34 +4916,38 @@
       "script": "examples/renode-onboarding/mimxrt1064_evk-smoke.yaml",
       "system": "configs/systems/onboarding/mimxrt1064_evk.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-20T18:27:19Z",
-      "finished_at_utc": "2026-11-20T18:27:30Z",
-      "elapsed_seconds": 11,
-      "elapsed_ms": 10298,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:48:54Z",
+      "finished_at_utc": "2026-12-07T11:48:57Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2796,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 2.915,
-        "build_firmware": 4.408,
-        "run_smoke": 2.91
+        "build_cli": 1.282,
+        "build_firmware": 0.624,
+        "run_smoke": 0.847
       },
       "stages_ms": {
-        "build_cli": 2915,
-        "build_firmware": 4408,
-        "run_smoke": 2910
+        "build_cli": 1282,
+        "build_firmware": 624,
+        "run_smoke": 847
       },
       "_artifact_path": "mimxrt1064_evk",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "mimxrt700_evk",
@@ -4696,36 +4965,47 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/mimxrt700_evk-smoke.yaml",
       "system": "configs/systems/onboarding/mimxrt700_evk.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "db82bc581197737e00905d75df5e9acf6fbc79fce8d1a5eab1352ad7d581924f",
+        "files": [
+          "configs/chips/onboarding/mimxrt700_evk.yaml",
+          "configs/systems/onboarding/mimxrt700_evk.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T19:03:16Z",
-      "finished_at_utc": "2026-11-19T19:03:23Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:44:11Z",
+      "finished_at_utc": "2026-12-08T17:44:19Z",
       "elapsed_seconds": 8,
-      "elapsed_ms": 7586,
+      "elapsed_ms": 7658,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.34,
-        "build_firmware": 0.536,
-        "run_smoke": 6.667
+        "build_cli": 0.338,
+        "build_firmware": 0.701,
+        "run_smoke": 6.577
       },
       "stages_ms": {
-        "build_cli": 340,
-        "build_firmware": 536,
-        "run_smoke": 6667
+        "build_cli": 338,
+        "build_firmware": 701,
+        "run_smoke": 6577
       },
       "_artifact_path": "mimxrt700_evk",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "mimxrt798s",
@@ -4743,36 +5023,47 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/mimxrt798s-smoke.yaml",
       "system": "configs/systems/onboarding/mimxrt798s.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "aa25f8b3c238ae614fe2d8ddcb522df69d7abb56244a56b6b4ddf89466ca214d",
+        "files": [
+          "configs/chips/onboarding/mimxrt798s.yaml",
+          "configs/systems/onboarding/mimxrt798s.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:55:35Z",
-      "finished_at_utc": "2026-11-19T17:55:38Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:44:58Z",
+      "finished_at_utc": "2026-12-08T17:45:00Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2783,
+      "elapsed_ms": 2366,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.319,
-        "build_firmware": 0.642,
-        "run_smoke": 1.753
+        "build_cli": 0.625,
+        "build_firmware": 0.281,
+        "run_smoke": 1.415
       },
       "stages_ms": {
-        "build_cli": 319,
-        "build_firmware": 642,
-        "run_smoke": 1753
+        "build_cli": 625,
+        "build_firmware": 281,
+        "run_smoke": 1415
       },
       "_artifact_path": "mimxrt798s",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "miv",
@@ -4818,7 +5109,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "miv-board",
@@ -4864,7 +5157,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "miv-board-additional-uarts",
@@ -4910,7 +5205,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "miv_rv32",
@@ -4956,7 +5253,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "mpc5567",
@@ -4998,7 +5297,9 @@
       ],
       "claimed_peripherals": 5,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "mpfs-icicle-kit",
@@ -5045,7 +5346,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "msp430f2619",
@@ -5094,7 +5397,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "mspsim-msp430f149",
@@ -5141,7 +5446,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "mspsim-msp430f1611",
@@ -5188,7 +5495,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "mspsim-msp430f2617",
@@ -5235,7 +5544,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "mspsim-msp430f5437",
@@ -5282,7 +5593,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "murax_vexriscv",
@@ -5327,7 +5640,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "murax_vexriscv_verilated_uart",
@@ -5372,7 +5687,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nrf52840",
@@ -5390,25 +5707,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/nrf52840-smoke.yaml",
       "system": "configs/systems/onboarding/nrf52840.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "6260ef4c58c431080e205c7f4fcb85e4616a314d7100a16761e03181f9a77c07",
+        "files": [
+          "configs/chips/onboarding/nrf52840.yaml",
+          "configs/systems/onboarding/nrf52840.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-23T20:02:41Z",
-      "finished_at_utc": "2026-11-23T20:02:42Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1601,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:19:19Z",
+      "finished_at_utc": "2026-12-08T17:19:22Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3734,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.325,
-        "build_firmware": 0.219,
-        "run_smoke": 1.012
+        "build_cli": 0.544,
+        "build_firmware": 2.079,
+        "run_smoke": 1.031
       },
       "stages_ms": {
-        "build_cli": 325,
-        "build_firmware": 219,
-        "run_smoke": 1012
+        "build_cli": 544,
+        "build_firmware": 2079,
+        "run_smoke": 1031
       },
       "_artifact_path": "nrf52840",
       "zero_answering_windows": [],
@@ -5419,7 +5745,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "nrf52840dk_nrf52840",
@@ -5466,7 +5794,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nucleo_f767zi",
@@ -5517,7 +5847,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nucleo_h753zi",
@@ -5535,29 +5867,39 @@
       "target_triple": "thumbv7em-none-eabihf",
       "script": "examples/renode-onboarding/nucleo_h753zi-smoke.yaml",
       "system": "configs/systems/onboarding/nucleo_h753zi.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "752811336e871679e91bba57b6fde0258648e278887d56d895956b759c787dab",
+        "files": [
+          "configs/chips/onboarding/nucleo_h753zi.yaml",
+          "configs/peripherals/stm32h723zg/adc12-common.yaml",
+          "configs/systems/onboarding/nucleo_h753zi.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:09Z",
-      "finished_at_utc": "2026-11-19T17:56:11Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2273,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:40:04Z",
+      "finished_at_utc": "2026-12-08T17:40:07Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3157,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.402,
-        "build_firmware": 0.697,
-        "run_smoke": 1.124
+        "build_cli": 0.398,
+        "build_firmware": 0.811,
+        "run_smoke": 1.896
       },
       "stages_ms": {
-        "build_cli": 402,
-        "build_firmware": 697,
-        "run_smoke": 1124
+        "build_cli": 398,
+        "build_firmware": 811,
+        "run_smoke": 1896
       },
       "_artifact_path": "nucleo_h753zi",
       "zero_answering_windows": [],
-      "claimed_peripherals": 5,
+      "claimed_peripherals": 8,
       "smoke_assertion_kinds": [
         "uart_regex",
         "uart_contains",
@@ -5565,7 +5907,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "nucleo_wba52cg",
@@ -5583,36 +5927,47 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/nucleo_wba52cg-smoke.yaml",
       "system": "configs/systems/onboarding/nucleo_wba52cg.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "aca46d0d7ed5b5acfbb7925f92dc55e2bc421a45eca95e8e987693bf7a4896f3",
+        "files": [
+          "configs/chips/onboarding/nucleo_wba52cg.yaml",
+          "configs/systems/onboarding/nucleo_wba52cg.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-21T03:17:08Z",
-      "finished_at_utc": "2026-11-21T03:17:13Z",
-      "elapsed_seconds": 5,
-      "elapsed_ms": 4782,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:45:40Z",
+      "finished_at_utc": "2026-12-08T17:45:42Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2536,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 2.723,
-        "build_firmware": 0.512,
-        "run_smoke": 1.485
+        "build_cli": 0.456,
+        "build_firmware": 0.739,
+        "run_smoke": 1.283
       },
       "stages_ms": {
-        "build_cli": 2723,
-        "build_firmware": 512,
-        "run_smoke": 1485
+        "build_cli": 456,
+        "build_firmware": 739,
+        "run_smoke": 1283
       },
       "_artifact_path": "nucleo_wba52cg",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "nuvoton_npcx9",
@@ -5622,7 +5977,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 291705,
+        "instructions": 160173,
         "stop_reason": "max_cycles"
       },
       "smoke_passed": true,
@@ -5631,33 +5986,38 @@
       "script": "examples/renode-onboarding/nuvoton_npcx9-smoke.yaml",
       "system": "configs/systems/onboarding/nuvoton_npcx9.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:13Z",
-      "finished_at_utc": "2026-11-19T17:56:15Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1630,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:47:27Z",
+      "finished_at_utc": "2026-12-07T11:47:33Z",
+      "elapsed_seconds": 7,
+      "elapsed_ms": 6074,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.396,
-        "build_firmware": 0.635,
-        "run_smoke": 0.554
+        "build_cli": 0.458,
+        "build_firmware": 1.29,
+        "run_smoke": 4.283
       },
       "stages_ms": {
-        "build_cli": 396,
-        "build_firmware": 635,
-        "run_smoke": 554
+        "build_cli": 458,
+        "build_firmware": 1290,
+        "run_smoke": 4283
       },
       "_artifact_path": "nuvoton_npcx9",
       "zero_answering_windows": [],
-      "claimed_peripherals": 46,
+      "claimed_peripherals": 47,
       "smoke_assertion_kinds": [
         "uart_contains",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nuvoton_npcx9m6fb_evb",
@@ -5667,7 +6027,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 291705,
+        "instructions": 160173,
         "stop_reason": "max_cycles"
       },
       "smoke_passed": true,
@@ -5676,33 +6036,38 @@
       "script": "examples/renode-onboarding/nuvoton_npcx9m6fb_evb-smoke.yaml",
       "system": "configs/systems/onboarding/nuvoton_npcx9m6fb_evb.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:15Z",
-      "finished_at_utc": "2026-11-19T17:56:18Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3009,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:47:37Z",
+      "finished_at_utc": "2026-12-07T11:47:40Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2303,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.349,
-        "build_firmware": 2.208,
-        "run_smoke": 0.413
+        "build_cli": 0.771,
+        "build_firmware": 1.016,
+        "run_smoke": 0.462
       },
       "stages_ms": {
-        "build_cli": 349,
-        "build_firmware": 2208,
-        "run_smoke": 413
+        "build_cli": 771,
+        "build_firmware": 1016,
+        "run_smoke": 462
       },
       "_artifact_path": "nuvoton_npcx9m6fb_evb",
       "zero_answering_windows": [],
-      "claimed_peripherals": 46,
+      "claimed_peripherals": 47,
       "smoke_assertion_kinds": [
         "uart_contains",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nxp-frdm-imx8mplus",
@@ -5748,7 +6113,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nxp-k6xf",
@@ -5766,37 +6133,51 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/nxp-k6xf-smoke.yaml",
       "system": "configs/systems/onboarding/nxp-k6xf.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "7c6aa79aaba42a6e25be343ca33a24a712f1acd0bb9c7a8b5ad06b41d155e485",
+        "files": [
+          "configs/chips/onboarding/nxp-k6xf.yaml",
+          "configs/peripherals/mk64f12/port.yaml",
+          "configs/peripherals/mk64f12/sim.yaml",
+          "configs/peripherals/mk64f12/wdog.yaml",
+          "configs/systems/onboarding/nxp-k6xf.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:19Z",
-      "finished_at_utc": "2026-11-19T17:56:20Z",
-      "elapsed_seconds": 1,
-      "elapsed_ms": 952,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:26:34Z",
+      "finished_at_utc": "2026-12-08T17:26:38Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4105,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.365,
+        "build_cli": 1.476,
         "build_firmware": null,
-        "run_smoke": 0.541
+        "run_smoke": 2.586
       },
       "stages_ms": {
-        "build_cli": 365,
+        "build_cli": 1476,
         "build_firmware": null,
-        "run_smoke": 541
+        "run_smoke": 2586
       },
       "prebuilt_firmware": "tests/fixtures/frdm-k64f-smoke.elf",
       "_artifact_path": "nxp-k6xf",
       "zero_answering_windows": [],
-      "claimed_peripherals": 7,
+      "claimed_peripherals": 9,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "nxp-mimx8ml",
@@ -5842,7 +6223,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nxp-s32k388",
@@ -5890,7 +6273,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "nxp-s32k388evb",
@@ -5938,7 +6323,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "opentitan-earlgrey",
@@ -5984,7 +6371,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "opentitan-earlgrey-cw310",
@@ -6030,7 +6419,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "picosoc",
@@ -6075,7 +6466,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "polarfire-soc",
@@ -6122,7 +6515,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "quark-c1000",
@@ -6165,7 +6560,9 @@
       ],
       "claimed_peripherals": 7,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "quark_c1000-cc2520",
@@ -6212,7 +6609,9 @@
       ],
       "claimed_peripherals": 11,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "ramn",
@@ -6252,7 +6651,7 @@
       },
       "_artifact_path": "ramn",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -6260,7 +6659,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "renesas-ck_ra6m5",
@@ -6278,36 +6679,48 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/renesas-ck_ra6m5-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-ck_ra6m5.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "ca88a19d754d6ba9dd11aae376bf896b63e8feccf825e30d50066a3f1f9f1574",
+        "files": [
+          "configs/chips/onboarding/renesas-ck_ra6m5.yaml",
+          "configs/peripherals/r7fa6m5bh/mstp.yaml",
+          "configs/systems/onboarding/renesas-ck_ra6m5.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:34Z",
-      "finished_at_utc": "2026-11-19T17:56:42Z",
-      "elapsed_seconds": 8,
-      "elapsed_ms": 7609,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:27:16Z",
+      "finished_at_utc": "2026-12-08T17:27:20Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4089,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 3.394,
-        "build_firmware": 2.218,
-        "run_smoke": 1.953
+        "build_cli": 1.836,
+        "build_firmware": 1.701,
+        "run_smoke": 0.512
       },
       "stages_ms": {
-        "build_cli": 3394,
-        "build_firmware": 2218,
-        "run_smoke": 1953
+        "build_cli": 1836,
+        "build_firmware": 1701,
+        "run_smoke": 512
       },
       "_artifact_path": "renesas-ck_ra6m5",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 7,
       "smoke_assertion_kinds": [
         "memory_value",
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-da14592",
@@ -6354,7 +6767,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "renesas-ek_ra2e1",
@@ -6372,36 +6787,47 @@
       "target_triple": "thumbv8m.base-none-eabi",
       "script": "examples/renode-onboarding/renesas-ek_ra2e1-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-ek_ra2e1.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "3253aeebaa5bdc9501442dbc1d2a69866d7e926fd448c645912b17b02a58e5e1",
+        "files": [
+          "configs/chips/onboarding/renesas-ek_ra2e1.yaml",
+          "configs/systems/onboarding/renesas-ek_ra2e1.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:44Z",
-      "finished_at_utc": "2026-11-19T17:56:46Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1916,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:42:32Z",
+      "finished_at_utc": "2026-12-08T17:42:37Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4305,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.458,
-        "build_firmware": 0.909,
-        "run_smoke": 0.479
+        "build_cli": 1.23,
+        "build_firmware": 1.567,
+        "run_smoke": 1.464
       },
       "stages_ms": {
-        "build_cli": 458,
-        "build_firmware": 909,
-        "run_smoke": 479
+        "build_cli": 1230,
+        "build_firmware": 1567,
+        "run_smoke": 1464
       },
       "_artifact_path": "renesas-ek_ra2e1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "memory_value",
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-ek_ra8m1",
@@ -6419,36 +6845,48 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/renesas-ek_ra8m1-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-ek_ra8m1.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "7a5ea6589edaad9e8d8b9750e9b46503695841749da34582b4b51db318c5022a",
+        "files": [
+          "configs/chips/onboarding/renesas-ek_ra8m1.yaml",
+          "configs/peripherals/r7fa8m1ah/mstp.yaml",
+          "configs/systems/onboarding/renesas-ek_ra8m1.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:46Z",
-      "finished_at_utc": "2026-11-19T17:56:48Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:28:41Z",
+      "finished_at_utc": "2026-12-08T17:28:43Z",
       "elapsed_seconds": 2,
-      "elapsed_ms": 1793,
+      "elapsed_ms": 1767,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.395,
-        "build_firmware": 0.634,
-        "run_smoke": 0.691
+        "build_cli": 0.384,
+        "build_firmware": 0.963,
+        "run_smoke": 0.377
       },
       "stages_ms": {
-        "build_cli": 395,
-        "build_firmware": 634,
-        "run_smoke": 691
+        "build_cli": 384,
+        "build_firmware": 963,
+        "run_smoke": 377
       },
       "_artifact_path": "renesas-ek_ra8m1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-r7fa2e1a9",
@@ -6466,36 +6904,47 @@
       "target_triple": "thumbv8m.base-none-eabi",
       "script": "examples/renode-onboarding/renesas-r7fa2e1a9-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-r7fa2e1a9.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "d365bfd2dd32a731cfd73a97f60877d1483907eed3d42383f7a28cc033825e89",
+        "files": [
+          "configs/chips/onboarding/renesas-r7fa2e1a9.yaml",
+          "configs/systems/onboarding/renesas-r7fa2e1a9.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:48Z",
-      "finished_at_utc": "2026-11-19T17:56:50Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:29:21Z",
+      "finished_at_utc": "2026-12-08T17:29:24Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2044,
+      "elapsed_ms": 2791,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.735,
-        "build_firmware": 0.767,
-        "run_smoke": 0.492
+        "build_cli": 0.467,
+        "build_firmware": 1.913,
+        "run_smoke": 0.368
       },
       "stages_ms": {
-        "build_cli": 735,
-        "build_firmware": 767,
-        "run_smoke": 492
+        "build_cli": 467,
+        "build_firmware": 1913,
+        "run_smoke": 368
       },
       "_artifact_path": "renesas-r7fa2e1a9",
       "zero_answering_windows": [],
-      "claimed_peripherals": 3,
+      "claimed_peripherals": 4,
       "smoke_assertion_kinds": [
         "memory_value",
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-r7fa2l1a",
@@ -6513,36 +6962,47 @@
       "target_triple": "thumbv8m.base-none-eabi",
       "script": "examples/renode-onboarding/renesas-r7fa2l1a-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-r7fa2l1a.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "ae733a1e45df83fa7455c544773a7cad12708168112dd2d1be308dd2461be1dd",
+        "files": [
+          "configs/chips/onboarding/renesas-r7fa2l1a.yaml",
+          "configs/systems/onboarding/renesas-r7fa2l1a.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:50Z",
-      "finished_at_utc": "2026-11-19T17:56:51Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1616,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:41:42Z",
+      "finished_at_utc": "2026-12-08T17:41:48Z",
+      "elapsed_seconds": 6,
+      "elapsed_ms": 5931,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.51,
-        "build_firmware": 0.617,
-        "run_smoke": 0.434
+        "build_cli": 0.48,
+        "build_firmware": 1.968,
+        "run_smoke": 3.409
       },
       "stages_ms": {
-        "build_cli": 510,
-        "build_firmware": 617,
-        "run_smoke": 434
+        "build_cli": 480,
+        "build_firmware": 1968,
+        "run_smoke": 3409
       },
       "_artifact_path": "renesas-r7fa2l1a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 3,
+      "claimed_peripherals": 4,
       "smoke_assertion_kinds": [
         "memory_value",
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-r7fa4m1a",
@@ -6560,35 +7020,46 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/renesas-r7fa4m1a-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-r7fa4m1a.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "3cf9a88775682f40c0bda01f21c3ee3c1f0bc635c205174381247001cc7a9f4c",
+        "files": [
+          "configs/chips/onboarding/renesas-r7fa4m1a.yaml",
+          "configs/systems/onboarding/renesas-r7fa4m1a.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T19:02:31Z",
-      "finished_at_utc": "2026-11-19T19:02:37Z",
-      "elapsed_seconds": 6,
-      "elapsed_ms": 5336,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:30:52Z",
+      "finished_at_utc": "2026-12-08T17:30:54Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2350,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.696,
-        "build_firmware": 0.457,
-        "run_smoke": 3.139
+        "build_cli": 0.378,
+        "build_firmware": 1.181,
+        "run_smoke": 0.742
       },
       "stages_ms": {
-        "build_cli": 1696,
-        "build_firmware": 457,
-        "run_smoke": 3139
+        "build_cli": 378,
+        "build_firmware": 1181,
+        "run_smoke": 742
       },
       "_artifact_path": "renesas-r7fa4m1a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 8,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-r7fa6m5b",
@@ -6606,37 +7077,49 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/renesas-r7fa6m5b-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-r7fa6m5b.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "5087e1fd6c6d8f407310e93ec595856beb122b14c0098e59b7845907d02eda4b",
+        "files": [
+          "configs/chips/onboarding/renesas-r7fa6m5b.yaml",
+          "configs/peripherals/r7fa6m5bh/mstp.yaml",
+          "configs/systems/onboarding/renesas-r7fa6m5b.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:53Z",
-      "finished_at_utc": "2026-11-19T17:56:54Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:31:37Z",
+      "finished_at_utc": "2026-12-08T17:31:39Z",
       "elapsed_seconds": 2,
-      "elapsed_ms": 1228,
+      "elapsed_ms": 1227,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.602,
+        "build_cli": 0.489,
         "build_firmware": null,
-        "run_smoke": 0.571
+        "run_smoke": 0.662
       },
       "stages_ms": {
-        "build_cli": 602,
+        "build_cli": 489,
         "build_firmware": null,
-        "run_smoke": 571
+        "run_smoke": 662
       },
       "prebuilt_firmware": "tests/fixtures/ek-ra6m5-smoke.elf",
       "_artifact_path": "renesas-r7fa6m5b",
       "zero_answering_windows": [],
-      "claimed_peripherals": 8,
+      "claimed_peripherals": 9,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-r7fa8m1a",
@@ -6654,36 +7137,48 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/renesas-r7fa8m1a-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-r7fa8m1a.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "792d5684746d88452583f8ffba5a159a739cbc17dee16b8e8c86f8dbca72beaf",
+        "files": [
+          "configs/chips/onboarding/renesas-r7fa8m1a.yaml",
+          "configs/peripherals/r7fa8m1ah/mstp.yaml",
+          "configs/systems/onboarding/renesas-r7fa8m1a.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:54Z",
-      "finished_at_utc": "2026-11-19T17:56:57Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:32:24Z",
+      "finished_at_utc": "2026-12-08T17:32:27Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2685,
+      "elapsed_ms": 2516,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.699,
-        "build_firmware": 1.323,
-        "run_smoke": 0.611
+        "build_cli": 0.584,
+        "build_firmware": 1.294,
+        "run_smoke": 0.583
       },
       "stages_ms": {
-        "build_cli": 699,
-        "build_firmware": 1323,
-        "run_smoke": 611
+        "build_cli": 584,
+        "build_firmware": 1294,
+        "run_smoke": 583
       },
       "_artifact_path": "renesas-r7fa8m1a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 5,
+      "claimed_peripherals": 6,
       "smoke_assertion_kinds": [
         "memory_value",
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas-rz_t2m_rsk",
@@ -6729,7 +7224,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "renesas_rz_g2l",
@@ -6748,24 +7245,26 @@
       "script": "examples/renode-onboarding/rzg2l-cm33-cpu-smoke.yaml",
       "system": "configs/systems/onboarding/renesas_rz_g2l.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:57:02Z",
-      "finished_at_utc": "2026-11-19T17:57:05Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3164,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:49:04Z",
+      "finished_at_utc": "2026-12-07T11:49:09Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4759,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 2.757,
+        "build_cli": 3.359,
         "build_firmware": null,
-        "run_smoke": 0.357
+        "run_smoke": 1.279
       },
       "stages_ms": {
-        "build_cli": 2757,
+        "build_cli": 3359,
         "build_firmware": null,
-        "run_smoke": 357
+        "run_smoke": 1279
       },
       "prebuilt_firmware": "tests/fixtures/rzg2l-cm33-cpu-smoke.elf",
       "_artifact_path": "renesas_rz_g2l",
@@ -6777,7 +7276,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "renesas_rz_t2m",
@@ -6823,7 +7324,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "ri5cy",
@@ -6869,7 +7372,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "riscv_verilated_uartlite",
@@ -6888,24 +7393,26 @@
       "script": "examples/renode-onboarding/riscv_verilated_uartlite-smoke.yaml",
       "system": "configs/systems/onboarding/riscv_verilated_uartlite.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:57:13Z",
-      "finished_at_utc": "2026-11-19T17:57:15Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1603,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:49:14Z",
+      "finished_at_utc": "2026-12-07T11:49:16Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2365,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.951,
-        "build_firmware": 0.257,
-        "run_smoke": 0.353
+        "build_cli": 0.434,
+        "build_firmware": 0.735,
+        "run_smoke": 1.149
       },
       "stages_ms": {
-        "build_cli": 951,
-        "build_firmware": 257,
-        "run_smoke": 353
+        "build_cli": 434,
+        "build_firmware": 735,
+        "run_smoke": 1149
       },
       "_artifact_path": "riscv_verilated_uartlite",
       "zero_answering_windows": [],
@@ -6915,7 +7422,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "riscv_virt",
@@ -6934,24 +7443,26 @@
       "script": "examples/renode-onboarding/riscv_virt-smoke.yaml",
       "system": "configs/systems/onboarding/riscv_virt.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:57:15Z",
-      "finished_at_utc": "2026-11-19T17:57:16Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1120,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:49:19Z",
+      "finished_at_utc": "2026-12-07T11:49:22Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3166,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.355,
-        "build_firmware": 0.386,
-        "run_smoke": 0.34
+        "build_cli": 0.615,
+        "build_firmware": 1.053,
+        "run_smoke": 1.441
       },
       "stages_ms": {
-        "build_cli": 355,
-        "build_firmware": 386,
-        "run_smoke": 340
+        "build_cli": 615,
+        "build_firmware": 1053,
+        "run_smoke": 1441
       },
       "_artifact_path": "riscv_virt",
       "zero_answering_windows": [],
@@ -6961,7 +7472,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "s32k118",
@@ -6979,29 +7492,38 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/s32k118-smoke.yaml",
       "system": "configs/systems/onboarding/s32k118.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "51410c64e682b33c5054cf536567ec0e85d019df3500f7b909381c952021134d",
+        "files": [
+          "configs/chips/onboarding/s32k118.yaml",
+          "configs/systems/onboarding/s32k118.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:57:16Z",
-      "finished_at_utc": "2026-11-19T17:57:19Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:25:53Z",
+      "finished_at_utc": "2026-12-08T17:25:56Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2855,
+      "elapsed_ms": 2220,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.325,
-        "build_firmware": 0.34,
-        "run_smoke": 2.152
+        "build_cli": 0.58,
+        "build_firmware": 0.883,
+        "run_smoke": 0.694
       },
       "stages_ms": {
-        "build_cli": 325,
-        "build_firmware": 340,
-        "run_smoke": 2152
+        "build_cli": 580,
+        "build_firmware": 883,
+        "run_smoke": 694
       },
       "_artifact_path": "s32k118",
       "zero_answering_windows": [],
-      "claimed_peripherals": 6,
+      "claimed_peripherals": 7,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -7009,7 +7531,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "sam4s",
@@ -7027,35 +7551,47 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/sam4s-smoke.yaml",
       "system": "configs/systems/onboarding/sam4s.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "57fe83a56c606316887bc1ece8a230ebfb7e691c92292a86432f58c0e546edd6",
+        "files": [
+          "configs/chips/onboarding/sam4s.yaml",
+          "configs/systems/onboarding/sam4s.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-20T19:31:14Z",
-      "finished_at_utc": "2026-11-20T19:31:19Z",
-      "elapsed_seconds": 5,
-      "elapsed_ms": 4448,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:21:11Z",
+      "finished_at_utc": "2026-12-08T17:21:15Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3837,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.704,
-        "build_firmware": 2.898,
-        "run_smoke": 0.809
+        "build_cli": 0.689,
+        "build_firmware": 1.465,
+        "run_smoke": 1.615
       },
       "stages_ms": {
-        "build_cli": 704,
-        "build_firmware": 2898,
-        "run_smoke": 809
+        "build_cli": 689,
+        "build_firmware": 1465,
+        "run_smoke": 1615
       },
       "_artifact_path": "sam4s",
       "zero_answering_windows": [],
-      "claimed_peripherals": 13,
+      "claimed_peripherals": 15,
       "smoke_assertion_kinds": [
         "uart_ordered",
         "memory_value",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "sam4s16c",
@@ -7073,35 +7609,47 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/sam4s16c-smoke.yaml",
       "system": "configs/systems/onboarding/sam4s16c.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "e40a66cbd6444cea91d75e9e8b6b451224678e3470eb3c06739f97f0322abc07",
+        "files": [
+          "configs/chips/onboarding/sam4s16c.yaml",
+          "configs/systems/onboarding/sam4s16c.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-20T19:24:38Z",
-      "finished_at_utc": "2026-11-20T19:30:10Z",
-      "elapsed_seconds": 333,
-      "elapsed_ms": 332072,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:22:04Z",
+      "finished_at_utc": "2026-12-08T17:22:07Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3523,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 321.452,
-        "build_firmware": 3.742,
-        "run_smoke": 6.775
+        "build_cli": 0.546,
+        "build_firmware": 1.408,
+        "run_smoke": 1.504
       },
       "stages_ms": {
-        "build_cli": 321452,
-        "build_firmware": 3742,
-        "run_smoke": 6775
+        "build_cli": 546,
+        "build_firmware": 1408,
+        "run_smoke": 1504
       },
       "_artifact_path": "sam4s16c",
       "zero_answering_windows": [],
-      "claimed_peripherals": 13,
+      "claimed_peripherals": 15,
       "smoke_assertion_kinds": [
         "uart_ordered",
         "memory_value",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "sam4s8b",
@@ -7119,35 +7667,47 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/sam4s8b-smoke.yaml",
       "system": "configs/systems/onboarding/sam4s8b.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "622437c62dacb684721dfafea8470c62fb5e530648afddc2278da83f3a5508af",
+        "files": [
+          "configs/chips/onboarding/sam4s8b.yaml",
+          "configs/systems/onboarding/sam4s8b.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-20T19:31:25Z",
-      "finished_at_utc": "2026-11-20T19:31:30Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:22:57Z",
+      "finished_at_utc": "2026-12-08T17:23:01Z",
       "elapsed_seconds": 5,
-      "elapsed_ms": 4491,
+      "elapsed_ms": 4107,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.77,
-        "build_firmware": 2.003,
-        "run_smoke": 1.675
+        "build_cli": 0.486,
+        "build_firmware": 1.404,
+        "run_smoke": 2.169
       },
       "stages_ms": {
-        "build_cli": 770,
-        "build_firmware": 2003,
-        "run_smoke": 1675
+        "build_cli": 486,
+        "build_firmware": 1404,
+        "run_smoke": 2169
       },
       "_artifact_path": "sam4s8b",
       "zero_answering_windows": [],
-      "claimed_peripherals": 12,
+      "claimed_peripherals": 14,
       "smoke_assertion_kinds": [
         "uart_ordered",
         "memory_value",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "sam4s_xplained",
@@ -7165,36 +7725,49 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/sam4s_xplained-smoke.yaml",
       "system": "configs/systems/onboarding/sam4s_xplained.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "a9c3c4bceca5fe8db56eccc6e8f4518d5b5314d685b2f9ff0c27310929b74384",
+        "files": [
+          "configs/chips/onboarding/sam4s16c.yaml",
+          "configs/chips/onboarding/sam4s_xplained.yaml",
+          "configs/systems/onboarding/sam4s_xplained.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-20T19:31:32Z",
-      "finished_at_utc": "2026-11-20T19:31:39Z",
-      "elapsed_seconds": 8,
-      "elapsed_ms": 7209,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:23:53Z",
+      "finished_at_utc": "2026-12-08T17:24:02Z",
+      "elapsed_seconds": 9,
+      "elapsed_ms": 8736,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.383,
-        "build_firmware": 4.343,
-        "run_smoke": 2.429
+        "build_cli": 0.811,
+        "build_firmware": 2.948,
+        "run_smoke": 4.918
       },
       "stages_ms": {
-        "build_cli": 383,
-        "build_firmware": 4343,
-        "run_smoke": 2429
+        "build_cli": 811,
+        "build_firmware": 2948,
+        "run_smoke": 4918
       },
       "_artifact_path": "sam4s_xplained",
       "zero_answering_windows": [],
-      "claimed_peripherals": 13,
+      "claimed_peripherals": 15,
       "smoke_assertion_kinds": [
         "uart_ordered",
         "gpio_edges",
         "memory_value",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "sam_e70",
@@ -7212,36 +7785,49 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/sam_e70-smoke.yaml",
       "system": "configs/systems/onboarding/sam_e70.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "a780c772b350df0edc4d06470697df33b79036610ed2f9b9e897f9584dd01813",
+        "files": [
+          "configs/chips/onboarding/sam_e70.yaml",
+          "configs/peripherals/same70q21/chipid.yaml",
+          "configs/systems/onboarding/sam_e70.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:57:39Z",
-      "finished_at_utc": "2026-11-19T17:57:44Z",
-      "elapsed_seconds": 5,
-      "elapsed_ms": 4512,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:47:18Z",
+      "finished_at_utc": "2026-12-08T17:47:24Z",
+      "elapsed_seconds": 6,
+      "elapsed_ms": 5975,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.355,
-        "build_firmware": 1.257,
-        "run_smoke": 1.815
+        "build_cli": 1.676,
+        "build_firmware": 1.284,
+        "run_smoke": 2.972
       },
       "stages_ms": {
-        "build_cli": 1355,
-        "build_firmware": 1257,
-        "run_smoke": 1815
+        "build_cli": 1676,
+        "build_firmware": 1284,
+        "run_smoke": 2972
       },
       "_artifact_path": "sam_e70",
       "zero_answering_windows": [],
-      "claimed_peripherals": 19,
+      "claimed_peripherals": 22,
       "smoke_assertion_kinds": [
         "uart_ordered",
         "uart_contains",
         "memory_value",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "sifive-fe310",
@@ -7288,7 +7874,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "sifive-fu540",
@@ -7334,7 +7922,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "sifive-fu740",
@@ -7379,7 +7969,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-at90usb162",
@@ -7426,7 +8018,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega128",
@@ -7467,14 +8061,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega128-io-smoke.elf",
       "_artifact_path": "simavr-atmega128",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega1280",
@@ -7515,14 +8111,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega1280-io-smoke.elf",
       "_artifact_path": "simavr-atmega1280",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega1281",
@@ -7563,14 +8161,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega1281-io-smoke.elf",
       "_artifact_path": "simavr-atmega1281",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 4,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega1284p",
@@ -7611,14 +8211,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega1284p-io-smoke.elf",
       "_artifact_path": "simavr-atmega1284p",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega128rfa1",
@@ -7659,13 +8261,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega128rfa1-io-smoke.elf",
       "_artifact_path": "simavr-atmega128rfa1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega128rfr2",
@@ -7706,13 +8310,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega128rfr2-io-smoke.elf",
       "_artifact_path": "simavr-atmega128rfr2",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega16",
@@ -7753,14 +8359,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega16-io-smoke.elf",
       "_artifact_path": "simavr-atmega16",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega164",
@@ -7801,14 +8409,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega164-io-smoke.elf",
       "_artifact_path": "simavr-atmega164",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega168",
@@ -7849,14 +8459,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega168-io-smoke.elf",
       "_artifact_path": "simavr-atmega168",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega169p",
@@ -7897,13 +8509,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega169p-io-smoke.elf",
       "_artifact_path": "simavr-atmega169p",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega16m1",
@@ -7944,13 +8558,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega16m1-io-smoke.elf",
       "_artifact_path": "simavr-atmega16m1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 1,
+      "claimed_peripherals": 2,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega2560",
@@ -7991,13 +8607,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/arduino-mega-2560-io.elf",
       "_artifact_path": "simavr-atmega2560",
       "zero_answering_windows": [],
-      "claimed_peripherals": 7,
+      "claimed_peripherals": 8,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega32",
@@ -8038,14 +8656,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega32-io-smoke.elf",
       "_artifact_path": "simavr-atmega32",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega324",
@@ -8086,14 +8706,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega324-io-smoke.elf",
       "_artifact_path": "simavr-atmega324",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega328",
@@ -8134,13 +8756,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/arduino-uno-blinky.elf",
       "_artifact_path": "simavr-atmega328",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 4,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega328pb",
@@ -8181,13 +8805,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega328pb-usart1.elf",
       "_artifact_path": "simavr-atmega328pb",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 4,
       "smoke_assertion_kinds": [
         "uart_contains",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega32u4",
@@ -8233,7 +8859,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega48",
@@ -8274,14 +8902,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega48-io-smoke.elf",
       "_artifact_path": "simavr-atmega48",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega644",
@@ -8322,14 +8952,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega644-io-smoke.elf",
       "_artifact_path": "simavr-atmega644",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega64m1",
@@ -8370,13 +9002,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega64m1-io-smoke.elf",
       "_artifact_path": "simavr-atmega64m1",
       "zero_answering_windows": [],
-      "claimed_peripherals": 1,
+      "claimed_peripherals": 2,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega8",
@@ -8417,14 +9051,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega8-io-smoke.elf",
       "_artifact_path": "simavr-atmega8",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 4,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-atmega88",
@@ -8465,14 +9101,16 @@
       "prebuilt_firmware": "tests/fixtures/avr/atmega88-io-smoke.elf",
       "_artifact_path": "simavr-atmega88",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny13",
@@ -8513,13 +9151,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny13-io-smoke.elf",
       "_artifact_path": "simavr-attiny13",
       "zero_answering_windows": [],
-      "claimed_peripherals": 1,
+      "claimed_peripherals": 2,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny1634",
@@ -8560,13 +9200,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny1634-io-smoke.elf",
       "_artifact_path": "simavr-attiny1634",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny2313",
@@ -8614,7 +9256,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny2313a",
@@ -8662,7 +9306,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny24",
@@ -8703,13 +9349,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny24-io-smoke.elf",
       "_artifact_path": "simavr-attiny24",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny25",
@@ -8750,13 +9398,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny25-io-smoke.elf",
       "_artifact_path": "simavr-attiny25",
       "zero_answering_windows": [],
-      "claimed_peripherals": 1,
+      "claimed_peripherals": 2,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny4313",
@@ -8804,7 +9454,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny44",
@@ -8845,13 +9497,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny44-io-smoke.elf",
       "_artifact_path": "simavr-attiny44",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny45",
@@ -8892,13 +9546,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny45-io-smoke.elf",
       "_artifact_path": "simavr-attiny45",
       "zero_answering_windows": [],
-      "claimed_peripherals": 1,
+      "claimed_peripherals": 2,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny84",
@@ -8939,13 +9595,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny84-io-smoke.elf",
       "_artifact_path": "simavr-attiny84",
       "zero_answering_windows": [],
-      "claimed_peripherals": 2,
+      "claimed_peripherals": 3,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "simavr-attiny85",
@@ -8986,13 +9644,15 @@
       "prebuilt_firmware": "tests/fixtures/avr/attiny85-io-smoke.elf",
       "_artifact_path": "simavr-attiny85",
       "zero_answering_windows": [],
-      "claimed_peripherals": 1,
+      "claimed_peripherals": 2,
       "smoke_assertion_kinds": [
         "memory_value",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "sltb001a",
@@ -9032,7 +9692,7 @@
       },
       "_artifact_path": "sltb001a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -9040,7 +9700,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "sltb004a",
@@ -9080,7 +9742,7 @@
       },
       "_artifact_path": "sltb004a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 12,
+      "claimed_peripherals": 13,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -9088,7 +9750,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "slwstk6220a",
@@ -9128,7 +9792,7 @@
       },
       "_artifact_path": "slwstk6220a",
       "zero_answering_windows": [],
-      "claimed_peripherals": 14,
+      "claimed_peripherals": 15,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -9136,7 +9800,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "starfive-jh7100",
@@ -9181,7 +9847,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stk3200",
@@ -9221,7 +9889,7 @@
       },
       "_artifact_path": "stk3200",
       "zero_answering_windows": [],
-      "claimed_peripherals": 9,
+      "claimed_peripherals": 10,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -9229,7 +9897,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stk3600",
@@ -9269,7 +9939,7 @@
       },
       "_artifact_path": "stk3600",
       "zero_answering_windows": [],
-      "claimed_peripherals": 15,
+      "claimed_peripherals": 16,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -9277,7 +9947,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stk3700",
@@ -9317,7 +9989,7 @@
       },
       "_artifact_path": "stk3700",
       "zero_answering_windows": [],
-      "claimed_peripherals": 15,
+      "claimed_peripherals": 16,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -9325,7 +9997,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stk3800",
@@ -9365,7 +10039,7 @@
       },
       "_artifact_path": "stk3800",
       "zero_answering_windows": [],
-      "claimed_peripherals": 15,
+      "claimed_peripherals": 16,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -9373,7 +10047,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f042",
@@ -9383,7 +10059,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 4009412,
+        "instructions": 4000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -9391,25 +10067,34 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/stm32f042-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f042.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "4ee0e0a73990b71235ed0b6062f948b8de71ddbaf8f304a3eda2be116948e60f",
+        "files": [
+          "configs/chips/onboarding/stm32f042.yaml",
+          "configs/systems/onboarding/stm32f042.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:11Z",
-      "finished_at_utc": "2026-11-19T17:59:12Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1872,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:12:07Z",
+      "finished_at_utc": "2026-12-08T17:12:10Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2235,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.394,
-        "build_firmware": 0.447,
-        "run_smoke": 0.987
+        "build_cli": 0.444,
+        "build_firmware": 0.313,
+        "run_smoke": 1.419
       },
       "stages_ms": {
-        "build_cli": 394,
-        "build_firmware": 447,
-        "run_smoke": 987
+        "build_cli": 444,
+        "build_firmware": 313,
+        "run_smoke": 1419
       },
       "_artifact_path": "stm32f042",
       "zero_answering_windows": [],
@@ -9421,7 +10106,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f072",
@@ -9431,7 +10118,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 4001306,
+        "instructions": 4000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -9439,25 +10126,34 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/stm32f072-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f072.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "1523b98514ceec97bbd2218210578b7f8272b1a1825b4689b80864ead07b8793",
+        "files": [
+          "configs/chips/onboarding/stm32f072.yaml",
+          "configs/systems/onboarding/stm32f072.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:13Z",
-      "finished_at_utc": "2026-11-19T17:59:15Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1939,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:39:13Z",
+      "finished_at_utc": "2026-12-08T17:39:21Z",
+      "elapsed_seconds": 9,
+      "elapsed_ms": 8201,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.735,
-        "build_firmware": 0.371,
-        "run_smoke": 0.787
+        "build_cli": 1.874,
+        "build_firmware": 1.299,
+        "run_smoke": 4.971
       },
       "stages_ms": {
-        "build_cli": 735,
-        "build_firmware": 371,
-        "run_smoke": 787
+        "build_cli": 1874,
+        "build_firmware": 1299,
+        "run_smoke": 4971
       },
       "_artifact_path": "stm32f072",
       "zero_answering_windows": [],
@@ -9469,7 +10165,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f072b_discovery",
@@ -9479,7 +10177,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 4005254,
+        "instructions": 4000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -9487,25 +10185,35 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/stm32f072b_discovery-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f072b_discovery.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "d718fcf3cd25df031e787c3c0607073f9bf678d20e1592be9e013227d538eeaa",
+        "files": [
+          "configs/chips/onboarding/stm32f072.yaml",
+          "configs/chips/onboarding/stm32f072b_discovery.yaml",
+          "configs/systems/onboarding/stm32f072b_discovery.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:15Z",
-      "finished_at_utc": "2026-11-19T17:59:16Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1420,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:12:58Z",
+      "finished_at_utc": "2026-12-08T17:13:01Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3038,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.33,
-        "build_firmware": 0.391,
-        "run_smoke": 0.654
+        "build_cli": 0.472,
+        "build_firmware": 1.729,
+        "run_smoke": 0.795
       },
       "stages_ms": {
-        "build_cli": 330,
-        "build_firmware": 391,
-        "run_smoke": 654
+        "build_cli": 472,
+        "build_firmware": 1729,
+        "run_smoke": 795
       },
       "_artifact_path": "stm32f072b_discovery",
       "zero_answering_windows": [],
@@ -9517,7 +10225,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f103",
@@ -9538,33 +10248,36 @@
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-11-30T05:02:18Z",
-      "finished_at_utc": "2026-11-30T05:09:47Z",
-      "elapsed_seconds": 449,
-      "elapsed_ms": 448960,
+      "started_at_utc": "2026-12-07T13:58:00Z",
+      "finished_at_utc": "2026-12-07T14:01:40Z",
+      "elapsed_seconds": 220,
+      "elapsed_ms": 219410,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 445.82,
-        "build_firmware": 1.886,
-        "run_smoke": 1.167
+        "build_cli": 214.816,
+        "build_firmware": 1.804,
+        "run_smoke": 2.743
       },
       "stages_ms": {
-        "build_cli": 445820,
-        "build_firmware": 1886,
-        "run_smoke": 1167
+        "build_cli": 214816,
+        "build_firmware": 1804,
+        "run_smoke": 2743
       },
       "_artifact_path": "stm32f103",
       "zero_answering_windows": [],
       "claimed_peripherals": 9,
       "smoke_assertion_kinds": [
         "uart_contains",
+        "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f4",
@@ -9582,25 +10295,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32f4-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f4.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "34fe5cd96bd6bfb13ebe370491e28619ad5e392dccc3f6c3a8b75d7045973a10",
+        "files": [
+          "configs/chips/onboarding/stm32f4.yaml",
+          "configs/systems/onboarding/stm32f4.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:18Z",
-      "finished_at_utc": "2026-11-19T17:59:20Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1779,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T18:35:35Z",
+      "finished_at_utc": "2026-12-08T18:35:40Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4094,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.362,
-        "build_firmware": 0.331,
-        "run_smoke": 1.044
+        "build_cli": 1.042,
+        "build_firmware": 0.719,
+        "run_smoke": 2.276
       },
       "stages_ms": {
-        "build_cli": 362,
-        "build_firmware": 331,
-        "run_smoke": 1044
+        "build_cli": 1042,
+        "build_firmware": 719,
+        "run_smoke": 2276
       },
       "_artifact_path": "stm32f4",
       "zero_answering_windows": [],
@@ -9610,7 +10332,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f401cdu6-blackpill",
@@ -9657,7 +10381,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f412",
@@ -9703,7 +10429,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f429",
@@ -9751,7 +10479,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f4_discovery",
@@ -9770,24 +10500,26 @@
       "script": "examples/renode-onboarding/stm32f4_discovery-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f4_discovery.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:27Z",
-      "finished_at_utc": "2026-11-19T17:59:33Z",
-      "elapsed_seconds": 7,
-      "elapsed_ms": 6416,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T22:20:05Z",
+      "finished_at_utc": "2026-12-07T22:20:26Z",
+      "elapsed_seconds": 21,
+      "elapsed_ms": 20979,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 3.794,
-        "build_firmware": 1.272,
-        "run_smoke": 1.31
+        "build_cli": 1.561,
+        "build_firmware": 1.022,
+        "run_smoke": 18.198
       },
       "stages_ms": {
-        "build_cli": 3794,
-        "build_firmware": 1272,
-        "run_smoke": 1310
+        "build_cli": 1561,
+        "build_firmware": 1022,
+        "run_smoke": 18198
       },
       "_artifact_path": "stm32f4_discovery",
       "zero_answering_windows": [],
@@ -9797,7 +10529,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f4_discovery-kit",
@@ -9843,7 +10577,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f746",
@@ -9893,7 +10629,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f777",
@@ -9943,7 +10681,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32f7_discovery-bb",
@@ -9993,7 +10733,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32h7",
@@ -10039,7 +10781,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32h743",
@@ -10085,7 +10829,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32h747",
@@ -10131,7 +10877,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32h747-disco",
@@ -10177,7 +10925,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32h753",
@@ -10223,7 +10973,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32l071",
@@ -10233,7 +10985,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 4002792,
+        "instructions": 4000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -10241,25 +10993,34 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/stm32l071-smoke.yaml",
       "system": "configs/systems/onboarding/stm32l071.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "73e2db286c5d9d972bbd34f28f056674bbfec815fc9ab73ea0dad0b145ae2731",
+        "files": [
+          "configs/chips/onboarding/stm32l071.yaml",
+          "configs/systems/onboarding/stm32l071.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:00:05Z",
-      "finished_at_utc": "2026-11-19T18:00:10Z",
-      "elapsed_seconds": 6,
-      "elapsed_ms": 5083,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:13:51Z",
+      "finished_at_utc": "2026-12-08T17:13:55Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4316,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 2.046,
-        "build_firmware": 1.049,
-        "run_smoke": 1.912
+        "build_cli": 0.785,
+        "build_firmware": 2.03,
+        "run_smoke": 1.448
       },
       "stages_ms": {
-        "build_cli": 2046,
-        "build_firmware": 1049,
-        "run_smoke": 1912
+        "build_cli": 785,
+        "build_firmware": 2030,
+        "run_smoke": 1448
       },
       "_artifact_path": "stm32l071",
       "zero_answering_windows": [],
@@ -10271,7 +11032,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32l072",
@@ -10281,7 +11044,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 4006420,
+        "instructions": 4000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -10289,25 +11052,34 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/stm32l072-smoke.yaml",
       "system": "configs/systems/onboarding/stm32l072.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "aaa7fca6bd8c26ee6b5a9300c51079a606ef0ae6722890fd18bcf1da2e227fe3",
+        "files": [
+          "configs/chips/onboarding/stm32l072.yaml",
+          "configs/systems/onboarding/stm32l072.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:00:11Z",
-      "finished_at_utc": "2026-11-19T18:00:16Z",
-      "elapsed_seconds": 6,
-      "elapsed_ms": 5917,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:14:44Z",
+      "finished_at_utc": "2026-12-08T17:14:48Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3482,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.605,
-        "build_firmware": 0.781,
-        "run_smoke": 4.478
+        "build_cli": 0.484,
+        "build_firmware": 1.587,
+        "run_smoke": 1.358
       },
       "stages_ms": {
-        "build_cli": 605,
-        "build_firmware": 781,
-        "run_smoke": 4478
+        "build_cli": 484,
+        "build_firmware": 1587,
+        "run_smoke": 1358
       },
       "_artifact_path": "stm32l072",
       "zero_answering_windows": [],
@@ -10319,7 +11091,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32l151",
@@ -10329,7 +11103,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 4007542,
+        "instructions": 4000000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -10337,29 +11111,38 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/stm32l151-smoke.yaml",
       "system": "configs/systems/onboarding/stm32l151.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "9f2e20ce33fba694c23b680b6d3988fb46a55bac96b450182e458e1e9aa6e5c1",
+        "files": [
+          "configs/chips/onboarding/stm32l151.yaml",
+          "configs/systems/onboarding/stm32l151.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:00:17Z",
-      "finished_at_utc": "2026-11-19T18:00:21Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3780,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:15:36Z",
+      "finished_at_utc": "2026-12-08T17:15:41Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4602,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 2.508,
-        "build_firmware": 0.346,
-        "run_smoke": 0.89
+        "build_cli": 0.48,
+        "build_firmware": 2.759,
+        "run_smoke": 1.325
       },
       "stages_ms": {
-        "build_cli": 2508,
-        "build_firmware": 346,
-        "run_smoke": 890
+        "build_cli": 480,
+        "build_firmware": 2759,
+        "run_smoke": 1325
       },
       "_artifact_path": "stm32l151",
       "zero_answering_windows": [],
-      "claimed_peripherals": 27,
+      "claimed_peripherals": 28,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
@@ -10367,7 +11150,9 @@
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32l552",
@@ -10385,36 +11170,47 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/stm32l552-smoke.yaml",
       "system": "configs/systems/onboarding/stm32l552.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "3945a210cd6a3fe02f2a5c1068b79b64f4737c0dc6903cf9ca1fb4704d119874",
+        "files": [
+          "configs/chips/onboarding/stm32l552.yaml",
+          "configs/systems/onboarding/stm32l552.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:00:21Z",
-      "finished_at_utc": "2026-11-19T18:00:23Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1450,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T17:16:30Z",
+      "finished_at_utc": "2026-12-08T17:16:33Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2880,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.542,
-        "build_firmware": 0.337,
-        "run_smoke": 0.519
+        "build_cli": 0.474,
+        "build_firmware": 1.583,
+        "run_smoke": 0.778
       },
       "stages_ms": {
-        "build_cli": 542,
-        "build_firmware": 337,
-        "run_smoke": 519
+        "build_cli": 474,
+        "build_firmware": 1583,
+        "run_smoke": 778
       },
       "_artifact_path": "stm32l552",
       "zero_answering_windows": [],
-      "claimed_peripherals": 8,
+      "claimed_peripherals": 9,
       "smoke_assertion_kinds": [
         "uart_regex",
         "uart_contains",
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32w108",
@@ -10460,7 +11256,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "stm32wba52",
@@ -10502,14 +11300,16 @@
       },
       "_artifact_path": "stm32wba52",
       "zero_answering_windows": [],
-      "claimed_peripherals": 4,
+      "claimed_peripherals": 5,
       "smoke_assertion_kinds": [
         "uart_contains",
         "uart_ordered",
         "gpio_edges",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "tegra2",
@@ -10555,7 +11355,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "tegra3",
@@ -10601,7 +11403,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "tock_veer_el2_sim",
@@ -10647,7 +11451,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "up_squared_x86_64",
@@ -10688,7 +11494,9 @@
       ],
       "claimed_peripherals": 3,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "ut32m0r500",
@@ -10736,7 +11544,9 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "vegaboard_ri5cy",
@@ -10782,7 +11592,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "verilated_ibex",
@@ -10828,7 +11640,9 @@
         "uart_ordered",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "versatile",
@@ -10874,7 +11688,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "vexpress",
@@ -10920,7 +11736,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "vybrid",
@@ -10939,10 +11757,12 @@
       "script": "examples/renode-onboarding/vybrid-cortex-m4-smoke.yaml",
       "system": "configs/systems/onboarding/vybrid.yaml",
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:00:44Z",
-      "finished_at_utc": "2026-11-19T18:00:45Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-07T11:49:26Z",
+      "finished_at_utc": "2026-12-07T11:49:27Z",
       "elapsed_seconds": 2,
-      "elapsed_ms": 1497,
+      "elapsed_ms": 1557,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
@@ -10951,12 +11771,12 @@
       "stages_seconds": {
         "build_cli": 0.587,
         "build_firmware": null,
-        "run_smoke": 0.85
+        "run_smoke": 0.925
       },
       "stages_ms": {
         "build_cli": 587,
         "build_firmware": null,
-        "run_smoke": 850
+        "run_smoke": 925
       },
       "prebuilt_firmware": "tests/fixtures/colibri-vf61-cortex-m4-smoke.elf",
       "_artifact_path": "vybrid",
@@ -10968,7 +11788,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "x86",
@@ -11008,7 +11830,9 @@
       ],
       "claimed_peripherals": 2,
       "smoke_assertion_kinds": null,
-      "smoke_depth": "unknown"
+      "smoke_depth": "unknown",
+      "descriptor_drift": "n/a",
+      "descriptor_drift_basis": "none"
     },
     {
       "target_id": "xtensa-sample-controller",
@@ -11054,7 +11878,9 @@
         "memory_value",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zedboard",
@@ -11100,7 +11926,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zolertia-firefly",
@@ -11148,7 +11976,9 @@
         "fidelity_clean",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zynq-7000",
@@ -11194,7 +12024,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "unknown",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zynqmp",
@@ -11240,7 +12072,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zynqmp-zcu102-revA",
@@ -11286,7 +12120,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zynqmp-zcu102-revB",
@@ -11332,7 +12168,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zynqmp-zcu104",
@@ -11378,7 +12216,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     },
     {
       "target_id": "zynqmp-zcu106-vcu",
@@ -11424,7 +12264,9 @@
         "uart_contains",
         "expected_stop_reason"
       ],
-      "smoke_depth": "observable"
+      "smoke_depth": "observable",
+      "descriptor_drift": "changed",
+      "descriptor_drift_basis": "git"
     }
   ]
 }

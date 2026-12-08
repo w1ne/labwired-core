@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.base-none-eabi",
   "script": "examples/renode-onboarding/renesas-ek_ra2e1-smoke.yaml",
   "system": "configs/systems/onboarding/renesas-ek_ra2e1.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "3253aeebaa5bdc9501442dbc1d2a69866d7e926fd448c645912b17b02a58e5e1",
+    "files": [
+      "configs/chips/onboarding/renesas-ek_ra2e1.yaml",
+      "configs/systems/onboarding/renesas-ek_ra2e1.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:44Z",
-  "finished_at_utc": "2026-11-19T17:56:46Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1916,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:42:32Z",
+  "finished_at_utc": "2026-12-08T17:42:37Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4305,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.458,
-    "build_firmware": 0.909,
-    "run_smoke": 0.479
+    "build_cli": 1.23,
+    "build_firmware": 1.567,
+    "run_smoke": 1.464
   },
   "stages_ms": {
-    "build_cli": 458,
-    "build_firmware": 909,
-    "run_smoke": 479
+    "build_cli": 1230,
+    "build_firmware": 1567,
+    "run_smoke": 1464
   }
 }

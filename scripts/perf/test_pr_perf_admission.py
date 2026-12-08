@@ -57,6 +57,7 @@ class WorkflowControls(unittest.TestCase):
         self.assertEqual(aggregate["needs"], [
             "pr-default-members-lib", "pr-core-feature-off-tests",
             "pr-ngspice-differential", "pr-performance", "pr-oled-routing",
+            "pr-ieee802154-world",
         ])
         self.assertIn("always()", aggregate["if"])
         self.assertIn("draft-light", aggregate["name"])
@@ -86,6 +87,7 @@ class WorkflowControls(unittest.TestCase):
             "NGSPICE_RESULT": "success",
             "PERF_RESULT": "success",
             "OLED_RESULT": "success",
+            "IEEE802154_RESULT": "success",
         }
         worker_jobs = {
             "DEFAULT_MEMBERS_RESULT": "pr-default-members-lib",
@@ -93,6 +95,7 @@ class WorkflowControls(unittest.TestCase):
             "NGSPICE_RESULT": "pr-ngspice-differential",
             "PERF_RESULT": "pr-performance",
             "OLED_RESULT": "pr-oled-routing",
+            "IEEE802154_RESULT": "pr-ieee802154-world",
         }
         for variable, job in worker_jobs.items():
             self.assertEqual(step["env"][variable], f"${{{{ needs.{job}.result }}}}")
@@ -206,7 +209,7 @@ class RealSelectorControls(HistoryControls):
         self.assertEqual(fields["required"], "false")
         self.assertEqual(verdict.check("success", fields["required"], "skipped", "false"), "not-required")
         step = workflow("core-ci.yml")["jobs"]["pr-core-feature-off"]["steps"][0]
-        proc = subprocess.run(["bash", "-e", "-c", step["run"]], env=dict(os.environ, DEFAULT_MEMBERS_RESULT="success", FEATURE_OFF_RESULT="success", NGSPICE_RESULT="success", PERF_RESULT="success", OLED_RESULT="success"), capture_output=True, text=True)
+        proc = subprocess.run(["bash", "-e", "-c", step["run"]], env=dict(os.environ, DEFAULT_MEMBERS_RESULT="success", FEATURE_OFF_RESULT="success", NGSPICE_RESULT="success", PERF_RESULT="success", OLED_RESULT="success", IEEE802154_RESULT="success"), capture_output=True, text=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
 

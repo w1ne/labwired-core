@@ -14,24 +14,34 @@
   "target_triple": "thumbv7em-none-eabihf",
   "script": "examples/renode-onboarding/arduino_nano_33_ble-smoke.yaml",
   "system": "configs/systems/onboarding/arduino_nano_33_ble.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "4445508c1af231c4b2f30410dad9d4b7aee0d34e9a32f168dca938efcfcc0c88",
+    "files": [
+      "configs/chips/onboarding/arduino_nano_33_ble.yaml",
+      "configs/chips/onboarding/nrf52840.yaml",
+      "configs/systems/onboarding/arduino_nano_33_ble.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-20T09:28:32Z",
-  "finished_at_utc": "2026-11-20T09:28:40Z",
-  "elapsed_seconds": 8,
-  "elapsed_ms": 7408,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:46:32Z",
+  "finished_at_utc": "2026-12-08T17:46:35Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3012,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 3.127,
-    "build_firmware": 2.378,
-    "run_smoke": 1.853
+    "build_cli": 0.471,
+    "build_firmware": 0.768,
+    "run_smoke": 1.708
   },
   "stages_ms": {
-    "build_cli": 3127,
-    "build_firmware": 2378,
-    "run_smoke": 1853
+    "build_cli": 471,
+    "build_firmware": 768,
+    "run_smoke": 1708
   }
 }

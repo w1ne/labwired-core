@@ -25,6 +25,9 @@ on:
       - '**/*.sh'
       - '*.sh'
       - 'scripts/ci/test_onboarding_shared_cli.py'
+      - 'scripts/ci/test_onboarding_fingerprint.py'
+      - 'scripts/onboarding_fingerprint.py'
+      - 'scripts/generate_onboarding_scoreboard.py'
   push:
     branches: [main]
     paths:
@@ -34,6 +37,9 @@ on:
       - '**/*.sh'
       - '*.sh'
       - 'scripts/ci/test_onboarding_shared_cli.py'
+      - 'scripts/ci/test_onboarding_fingerprint.py'
+      - 'scripts/onboarding_fingerprint.py'
+      - 'scripts/generate_onboarding_scoreboard.py'
   workflow_dispatch:
 
 permissions:
@@ -112,3 +118,6 @@ jobs:
 
       - name: Shared onboarding CLI positive and negative controls
         run: python3 scripts/ci/test_onboarding_shared_cli.py
+
+      - name: Onboarding descriptor fingerprint and drift basis
+        run: python3 scripts/ci/test_onboarding_fingerprint.py

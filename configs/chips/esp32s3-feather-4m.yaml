@@ -81,11 +81,17 @@ peripherals:
     config:
       debug_schema: "../peripherals/esp32s3/efuse.yaml"
   - id: "i2c0"
-    type: "i2c"
+    type: "esp32s3_i2c"
     base_address: 0x60013000
     size: "4KiB"
+    irq: 42
     config:
       debug_schema: "../peripherals/esp32s3/i2c0.yaml"
+  - id: "i2c1"
+    type: "esp32s3_i2c"
+    base_address: 0x60027000
+    size: "4KiB"
+    irq: 43
   # Address-map declarations matching configure_xtensa_esp32s3's
   # programmatic registrations (model sources in
   # crates/core/src/peripherals/esp32s3/).

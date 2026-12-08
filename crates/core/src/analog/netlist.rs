@@ -2481,6 +2481,10 @@ pub struct Circuit {
     pub ignored_temperature_directives: Vec<usize>,
     /// Script blocks are not executed by the in-core adapter.
     pub ignored_control_directives: Vec<usize>,
+    /// `(line, model)` of each element this engine models from its own
+    /// library: a built-in card used with no `.model` line, or an `X` macro.
+    /// Another SPICE engine has neither.
+    pub library_models: Vec<(usize, String)>,
     /// Resistors, in netlist order.
     pub resistors: Vec<Resistor>,
     /// Capacitors, in netlist order.
@@ -3682,10 +3686,13 @@ fn bind_models(
             text: &device.text,
         };
         let key = device.model_name.to_ascii_lowercase();
-        let resolved = models
-            .get(&key)
-            .copied()
-            .or_else(|| builtin_model(&device.model_name));
+        let declared = models.get(&key).copied();
+        let resolved = declared.or_else(|| builtin_model(&device.model_name));
+        if device.letter == 'X' || (declared.is_none() && resolved.is_some()) {
+            circuit
+                .library_models
+                .push((device.line, device.model_name.clone()));
+        }
         if device.letter == 'X' {
             // Only an op-amp, comparator or regulator card makes an `X` line
             // ours; any other `X` is a call into a subcircuit library.

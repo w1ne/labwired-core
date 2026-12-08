@@ -18,15 +18,30 @@
 //!   at 300.00 K.
 //! - `integration: be` becomes `method=gear maxord=1` (backward Euler);
 //!   `trap` stays trapezoidal.
-//! - `.tran` limits the internal step to `step_ns / substeps`, the in-core
-//!   substep, and runs to the host's 1000 s ceiling.
+//! - `.tran` steps and limits the internal step at `step_ns / substeps`, the
+//!   in-core substep, and runs to the native host's 1000 s ceiling. The
+//!   browser host budgets its WASM heap by `tstop / tstep` (800 MB at 10 us
+//!   to 1000 s), so the browser path stops the deck after
+//!   [`MAX_BROWSER_OUTPUT_STEPS`] steps
+//!   ([`NgspiceTranslation::limit_output_steps`]). The output step stays at
+//!   the substep because both hosts prime at the first internal step,
+//!   `tstep / 100` (measured on ngspice-42: a 100 us output step put that
+//!   point at 1 us, and an RC driven from the first boundary read 2.8 mV low;
+//!   a 10 us output step, 0.1 us and 0.17 mV).
 //! - A Beta NTC resistor (`R… beta= tnom= temp=`, an in-core extension)
 //!   becomes a `B` current source with the same law, read from a control
 //!   source that holds the temperature in volts (1 V = 1 °C). A routed
 //!   temperature drives that control source.
-//! - A routed voltage source on a `board.gpio*` route scales a logic level by
-//!   `vdd`, as the in-core engine does; other routes pass volts, amps or ohms
-//!   through. An absent input keeps the netlist value, as in-core.
+//! - A `config.thermistors` (beta curve, °C) or `config.photoresistors`
+//!   (power law, lx) entry turns its resistor into the same kind of `B`
+//!   source, read from `Vlw_<resistor>_degc` or `Vlw_<resistor>_lux`, which
+//!   holds the input (1 V = 1 °C or 1 lx) and starts at the curve's
+//!   reference. Its `min`/`max` become `config.input_ranges`, so either host
+//!   stops on a value outside them, as in-core does.
+//! - A routed voltage source on a logic `board.gpio*` route scales a logic
+//!   level by `vdd`, as the in-core engine does; other routes, including
+//!   `board.gpio_pad_volts`, pass volts, amps or ohms through. An absent
+//!   input keeps the netlist value, as in-core.
 //! - A switch closed by a routed input (`S… n1 n2 <input> ron= roff=`, an
 //!   in-core extension) becomes an `SW` switch with the same `ron`/`roff`,
 //!   sensing a control source `Vlw_<input>_ctl` with `vt = vdd/2`, `vh = 0`.
@@ -48,7 +63,8 @@
 //!   same element checks in-core makes.
 //!
 //! What has no equivalent here is refused by name, not approximated:
-//! `thermistors`, `photoresistors`, a `tc1`/`tc2` resistor, a probe or
+//! an element whose model comes from the in-core library (a built-in card
+//! with no `.model` line, or an `X` macro), a `tc1`/`tc2` resistor, a probe or
 //! `trace` expression other than `v(node)` or `i(<V, L, E, H or D element>)`,
 //! an input that both drives a source and controls a switch, a node named
 //! `ground`, a GPIO route on anything but a voltage source, and a GPIO-routed
@@ -67,7 +83,8 @@
 //! `ngspice`). The co-sim registry builds a model that selects `ngspice`
 //! through this translation on the native host.
 
-use super::ngspice::{build_native_adapter_from_spec, NgspiceModelSpec};
+use super::ngspice::{build_native_adapter_from_spec, is_logic_route, NgspiceModelSpec};
+use crate::analog::adapter::{PhotoresistorConfig, ThermistorConfig};
 use crate::analog::{netlist_source_with_registry, parse_netlist, Circuit, NodeRef, Switch};
 use crate::cosim::{
     AnalogTraceHandle, CosimAdapter, CosimInputKind, CosimSignalValue, CosimSourcePin, CosimStep,
@@ -81,7 +98,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 /// `config:` keys of an `adapter: analog` model that the translation reads.
-const TRANSLATED_KEYS: [&str; 11] = [
+const TRANSLATED_KEYS: [&str; 13] = [
     "solver",
     "netlist_text",
     "netlist",
@@ -93,6 +110,8 @@ const TRANSLATED_KEYS: [&str; 11] = [
     "input_sampling",
     "trace",
     "trace_samples",
+    "thermistors",
+    "photoresistors",
 ];
 
 /// Directives the in-core parser accepts and ignores.
@@ -101,6 +120,13 @@ const IGNORED_DIRECTIVES: [&str; 12] = [
     ".end", ".tran", ".op", ".save", ".print", ".plot", ".probe", ".width", ".nodeset", ".title",
     ".options", ".option",
 ];
+
+/// The most `.tran` output steps a translated deck asks the browser host to
+/// size for (10 s at 10 us, as the committed browser decks use).
+pub const MAX_BROWSER_OUTPUT_STEPS: f64 = 1e6;
+
+/// The native host's transient stop time, in seconds.
+const NATIVE_TSTOP_S: f64 = 1e3;
 
 /// An `adapter: analog` model rewritten for the ngspice host.
 #[derive(Debug, Clone)]
@@ -111,16 +137,36 @@ pub struct NgspiceTranslation {
     pub netlist: String,
     /// How in-core reads each routed input.
     pub inputs: BTreeMap<String, RoutedInput>,
+    /// The `.tran` output step, in nanoseconds.
+    tstep_ns: f64,
+}
+
+impl NgspiceTranslation {
+    /// Stop the transient after `max_steps` output steps, not at the native
+    /// 1000 s ceiling. A run past that time fails with the host's
+    /// "stopped at" error.
+    pub fn limit_output_steps(&mut self, max_steps: f64) {
+        let tstop_s = (self.tstep_ns * max_steps / 1e9).min(NATIVE_TSTOP_S);
+        let old = tran_line(self.tstep_ns, NATIVE_TSTOP_S);
+        self.netlist = self
+            .netlist
+            .replace(&old, &tran_line(self.tstep_ns, tstop_s));
+    }
+}
+
+/// The deck's `.tran` directive.
+fn tran_line(tstep_ns: f64, tstop_s: f64) -> String {
+    format!(".tran {tstep_ns}n {tstop_s} 0 {tstep_ns}n\n")
 }
 
 /// How the in-core engine reads a routed input; the ngspice host alone does
 /// not know these.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoutedInput {
-    /// The unit in-core reports: `V`, `A`, `ohm` or `°C`.
+    /// The unit in-core reports: `V`, `A`, `ohm`, `°C` or `lx`.
     pub unit: &'static str,
-    /// The netlist value in-core primes the input with: a resistance or an
-    /// NTC temperature.
+    /// The value in-core primes the input with: a resistance, an NTC
+    /// temperature or a curve's reference temperature or illuminance.
     pub initial: Option<f64>,
     /// A GPIO route: the host scales its boolean by `vdd` itself.
     pub logic: bool,
@@ -191,6 +237,11 @@ pub fn translate_analog_model_with_registry(
             "a .control script (line {line}) is refused in-core"
         )));
     }
+    if let Some((line, model)) = circuit.library_models.first() {
+        return Err(fail(format!(
+            "`{model}` (line {line}) comes from the in-core model library, which ngspice does not have"
+        )));
+    }
     let vdd = number(&config.config, "vdd", 3.3).map_err(fail)?;
     let substeps = number(&config.config, "substeps", 10.0).map_err(fail)?;
     let tstep_ns = config.step_ns as f64 / substeps;
@@ -215,7 +266,7 @@ pub fn translate_analog_model_with_registry(
     let mut routed_inputs = BTreeMap::new();
     for (input, element) in &routed {
         let route = config.inputs.get(input);
-        let logic = route.is_some_and(|route| route.starts_with("board.gpio"));
+        let logic = route.is_some_and(|route| is_logic_route(route));
         let transient = |name: &str| {
             fail(format!(
                 "config.sources.{input} routes to `{name}`, which the netlist drives with a transient function"
@@ -336,9 +387,50 @@ pub fn translate_analog_model_with_registry(
         entry.insert("default_value".into(), default);
         input_sources.insert(input.clone().into(), entry.into());
     }
+    let curves = resistor_curves(&config.config, &circuit).map_err(fail)?;
+    let mut input_ranges = Mapping::new();
+    for (resistor, curve) in &curves {
+        let input = &curve.input;
+        if routed.contains_key(input) {
+            return Err(fail(format!("input `{input}` is assigned more than once")));
+        }
+        if routed
+            .values()
+            .any(|element| element.eq_ignore_ascii_case(resistor))
+        {
+            return Err(fail(format!(
+                "resistor `{resistor}` has multiple routed owners"
+            )));
+        }
+        // An unrouted curve holds its reference on both engines.
+        if !config.inputs.contains_key(input) {
+            continue;
+        }
+        routed_inputs.insert(
+            input.clone(),
+            RoutedInput {
+                unit: curve.unit,
+                initial: Some(curve.reference),
+                logic: false,
+                boolean_volts: None,
+                switch: false,
+            },
+        );
+        let mut entry = Mapping::new();
+        entry.insert("element".into(), curve.control.clone().into());
+        entry.insert("scale".into(), 1.0.into());
+        entry.insert("offset".into(), 0.0.into());
+        entry.insert("default_value".into(), curve.reference.into());
+        input_sources.insert(input.clone().into(), entry.into());
+        let mut range = Mapping::new();
+        range.insert("min".into(), curve.min.into());
+        range.insert("max".into(), curve.max.into());
+        range.insert("unit".into(), curve.unit.into());
+        input_ranges.insert(input.clone().into(), range.into());
+    }
     for switch in digital_switches(&circuit) {
         let input = &switch.ctrl;
-        if routed.contains_key(input) {
+        if routed.contains_key(input) || curves.values().any(|curve| &curve.input == input) {
             return Err(fail(format!(
                 "input `{input}` both drives a source and controls switch `{}`",
                 switch.name
@@ -350,7 +442,7 @@ pub fn translate_analog_model_with_registry(
         if input_sources.contains_key(input.as_str()) {
             continue;
         }
-        let logic = route.starts_with("board.gpio");
+        let logic = is_logic_route(route);
         routed_inputs.insert(
             input.clone(),
             RoutedInput {
@@ -409,6 +501,16 @@ pub fn translate_analog_model_with_registry(
                 "probe `{probe}` is not v(<node>) or i(<V, L, E, H or D element>)"
             ))
         })?;
+        // A `trace` expression named like a probe is one channel only when
+        // both read the same vector.
+        if let Some(existing) = output_nodes.get(output.as_str()) {
+            if existing["node"].as_str() == Some(node.as_str()) {
+                continue;
+            }
+            return Err(fail(format!(
+                "trace expression `{output}` is also the name of a probe that reads another vector"
+            )));
+        }
         // In-core traces every probe and `trace` expression.
         if node.ends_with("#branch") {
             trace_amps.push(output.clone().into());
@@ -431,10 +533,13 @@ pub fn translate_analog_model_with_registry(
         &config.id,
         &deck,
         &circuit,
-        method,
-        tstep_ns,
-        vdd,
-        &sensed_diodes,
+        &DeckContext {
+            method,
+            tstep_ns,
+            vdd,
+            sensed_diodes: &sensed_diodes,
+            curves: &curves,
+        },
     )
     .map_err(fail)?;
     let mut translated = config.clone();
@@ -463,6 +568,11 @@ pub fn translate_analog_model_with_registry(
     translated
         .config
         .insert("trace_amps".into(), trace_amps.into());
+    if !input_ranges.is_empty() {
+        translated
+            .config
+            .insert("input_ranges".into(), input_ranges.into());
+    }
     if let Some(sampling) = config.config.get("input_sampling") {
         translated
             .config
@@ -472,6 +582,7 @@ pub fn translate_analog_model_with_registry(
         config: translated,
         netlist,
         inputs: routed_inputs,
+        tstep_ns,
     })
 }
 
@@ -491,22 +602,51 @@ pub fn build_native_analog_adapter(
     .map_err(SimulationError::Other)?;
     let source_pin = CosimSourcePin::spice_netlist_inline(&translation.netlist);
     let host = build_native_adapter_from_spec(&translation.config, &spec, source_pin)?;
-    Ok(Box::new(AnalogOnNgspice {
+    Ok(analog_on_ngspice_host(config, translation, host))
+}
+
+/// Put an ngspice host built from `translation.config` (the native process,
+/// or the browser callback) behind the `adapter: analog` input contract of
+/// `config`. The run report pins the translated deck.
+pub fn analog_on_ngspice_host(
+    config: &CosimModelConfig,
+    translation: NgspiceTranslation,
+    host: Box<dyn CosimAdapter>,
+) -> Box<dyn CosimAdapter> {
+    Box::new(AnalogOnNgspice {
         host,
         model_id: config.id.clone(),
+        source_pin: CosimSourcePin::spice_netlist_inline(&translation.netlist),
         inputs: translation.inputs,
-    }))
+        primed: false,
+    })
 }
 
 /// The ngspice host behind the `adapter: analog` input contract.
 struct AnalogOnNgspice {
     host: Box<dyn CosimAdapter>,
     model_id: String,
+    source_pin: CosimSourcePin,
     inputs: BTreeMap<String, RoutedInput>,
+    /// The host has seen its `(time_ns = 0, dt_ns = 0)` initialization step.
+    primed: bool,
 }
 
 impl CosimAdapter for AnalogOnNgspice {
     fn step(&mut self, mut step: CosimStep) -> SimResult<CosimStepResult> {
+        // In-core solves the operating point from the netlist's DC values
+        // before any input arrives. Flex sends that initialization step; a
+        // machine session does not, and its first `.tran` would solve the
+        // operating point with the first boundary's inputs instead (an RC
+        // node already charged). Prime with no inputs, so either host uses
+        // each source's `default_value`, the netlist value.
+        if !std::mem::replace(&mut self.primed, true) && (step.time_ns, step.dt_ns) != (0, 0) {
+            self.host.step(CosimStep {
+                time_ns: 0,
+                dt_ns: 0,
+                inputs: Default::default(),
+            })?;
+        }
         for (name, value) in step.inputs.iter_mut() {
             let (CosimSignalValue::Bool(level), Some(input)) = (&*value, self.inputs.get(name))
             else {
@@ -548,7 +688,7 @@ impl CosimAdapter for AnalogOnNgspice {
     }
 
     fn source_pin(&self) -> Option<CosimSourcePin> {
-        self.host.source_pin()
+        Some(self.source_pin.clone())
     }
 }
 
@@ -570,16 +710,30 @@ fn digital_switches(circuit: &Circuit) -> impl Iterator<Item = &Switch> {
         .filter(|s| s.voltage.is_none() && !s.ctrl.is_empty())
 }
 
+/// What [`ngspice_deck`] needs beyond the model, its deck and its nodes.
+#[derive(Clone, Copy)]
+struct DeckContext<'a> {
+    method: &'a str,
+    tstep_ns: f64,
+    vdd: f64,
+    sensed_diodes: &'a std::collections::BTreeSet<String>,
+    curves: &'a BTreeMap<String, ResistorCurve>,
+}
+
 /// The deck as ngspice reads it.
 fn ngspice_deck(
     id: &str,
     deck: &str,
     circuit: &Circuit,
-    method: &str,
-    tstep_ns: f64,
-    vdd: f64,
-    sensed_diodes: &std::collections::BTreeSet<String>,
+    ctx: &DeckContext<'_>,
 ) -> Result<String, String> {
+    let DeckContext {
+        method,
+        tstep_ns,
+        vdd,
+        sensed_diodes,
+        curves,
+    } = *ctx;
     let node = |node: NodeRef| match node {
         None => "0".to_string(),
         Some(index) => circuit.node_name(index).to_ascii_lowercase(),
@@ -648,6 +802,28 @@ fn ngspice_deck(
             out += &format!("{}\n{sense} {anode} {sense_node} dc 0\n", tokens.join(" "));
             continue;
         }
+        if let Some((resistor, curve)) = circuit
+            .resistors
+            .iter()
+            .find(|r| r.name.eq_ignore_ascii_case(name))
+            .and_then(|r| Some((r, curves.get(&r.name.to_ascii_lowercase())?)))
+        {
+            if continued {
+                return Err(format!(
+                    "resistor `{name}` continues on a `+` line; write it on one line"
+                ));
+            }
+            let (a, b) = (node(resistor.a), node(resistor.b));
+            let control_node = curve.control[1..].to_ascii_lowercase();
+            out += &format!(
+                "B{name} {a} {b} I=V({a},{b})/({ohms})\n{control} {control_node} 0 dc {reference:e}\n",
+                name = resistor.name,
+                ohms = curve.ohms.replace("{v}", &format!("V({control_node})")),
+                control = curve.control,
+                reference = curve.reference,
+            );
+            continue;
+        }
         let Some((resistor, ntc)) = circuit
             .resistors
             .iter()
@@ -676,11 +852,117 @@ fn ngspice_deck(
             temp = ntc.temperature_celsius,
         );
     }
-    out += &format!(
-        ".options temp=26.85 tnom=26.85 method={method}\n\
-         .tran {tstep_ns}n 1e3 0 {tstep_ns}n\n.end\n"
-    );
+    out += &format!(".options temp=26.85 tnom=26.85 method={method}\n");
+    out += &tran_line(tstep_ns, NATIVE_TSTOP_S);
+    out += ".end\n";
     Ok(out)
+}
+
+/// A `config.thermistors` or `config.photoresistors` entry as ngspice reads it.
+struct ResistorCurve {
+    input: String,
+    /// The control source that holds the input value in volts.
+    control: String,
+    /// The resistance in ohms, with `{v}` for the control voltage.
+    ohms: String,
+    unit: &'static str,
+    reference: f64,
+    min: f64,
+    max: f64,
+}
+
+/// Every `config.thermistors` and `config.photoresistors` entry, by
+/// lowercase resistor name, after the checks in-core makes.
+fn resistor_curves(
+    config: &HashMap<String, Value>,
+    circuit: &Circuit,
+) -> Result<BTreeMap<String, ResistorCurve>, String> {
+    fn entries<T: serde::de::DeserializeOwned>(
+        config: &HashMap<String, Value>,
+        key: &str,
+    ) -> Result<BTreeMap<String, T>, String> {
+        config.get(key).map_or(Ok(BTreeMap::new()), |value| {
+            serde_yaml::from_value(value.clone()).map_err(|error| format!("config.{key}: {error}"))
+        })
+    }
+    let thermistors = entries::<ThermistorConfig>(config, "thermistors")?;
+    let photoresistors = entries::<PhotoresistorConfig>(config, "photoresistors")?;
+    let mut curves = BTreeMap::new();
+    let mut add =
+        |kind: &str, input: &str, resistor: &str, r_ref: f64, mut curve: ResistorCurve| {
+            let found = circuit
+                .resistors
+                .iter()
+                .find(|r| r.name.eq_ignore_ascii_case(resistor))
+                .ok_or_else(|| format!("{kind} `{input}` names missing resistor `{resistor}`"))?;
+            if !found.ohms.is_finite() || (found.ohms - r_ref).abs() > r_ref * 1e-9 {
+                return Err(format!(
+                    "{kind} `{input}` initial resistor must match r_ref_ohms"
+                ));
+            }
+            if found.ntc.is_some() {
+                return Err(format!("resistor `{resistor}` has multiple routed owners"));
+            }
+            curve.control = format!("Vlw_{}_{}", found.name.to_ascii_lowercase(), curve.control);
+            if curves
+                .values()
+                .any(|existing: &ResistorCurve| existing.input == input)
+            {
+                return Err(format!("input `{input}` is assigned more than once"));
+            }
+            match curves.insert(found.name.to_ascii_lowercase(), curve) {
+                Some(_) => Err(format!("resistor `{resistor}` has multiple routed owners")),
+                None => Ok(()),
+            }
+        };
+    for (input, model) in thermistors {
+        model.validate().map_err(|error| error.to_string())?;
+        let curve = ResistorCurve {
+            input: input.clone(),
+            control: "degc".into(),
+            ohms: format!(
+                "{:e}*exp({:e}*(1/({{v}}+273.15)-1/({:e}+273.15)))",
+                model.r_ref_ohms, model.beta_kelvin, model.reference_c
+            ),
+            unit: "°C",
+            reference: model.reference_c,
+            min: model.min_c,
+            max: model.max_c,
+        };
+        add(
+            "thermistor",
+            &input,
+            &model.resistor,
+            model.r_ref_ohms,
+            curve,
+        )?;
+    }
+    for (input, model) in photoresistors {
+        model.validate().map_err(|error| error.to_string())?;
+        let curve = ResistorCurve {
+            input: input.clone(),
+            control: "lux".into(),
+            // ngspice steps sources up from 0 V for the operating point,
+            // where `pow(0, -gamma)` fails; `min_lux` holds the base positive
+            // and a routed value below it stops the run first.
+            ohms: format!(
+                "{:e}*pow(max({{v}},{:e})/{:e},{:e})",
+                model.r_ref_ohms, model.min_lux, model.reference_lux, -model.gamma
+            ),
+            unit: "lx",
+            reference: model.reference_lux,
+            min: model.min_lux,
+            max: model.max_lux,
+        };
+        add(
+            "photoresistor",
+            &input,
+            &model.resistor,
+            model.r_ref_ohms,
+            curve,
+        )?;
+    }
+    Ok(curves)
 }
 
 /// The 0 V source in series with a probed diode's anode.
@@ -777,8 +1059,16 @@ mod tests {
             "{deck}"
         );
         assert!(
-            deck.contains("method=gear maxord=1\n.tran 100n 1e3 0 100n\n.end\n"),
+            deck.contains("method=gear maxord=1\n.tran 100n 1000 0 100n\n.end\n"),
             "{deck}"
+        );
+        // The browser path stops after 1e6 output steps.
+        let mut browser = translation.clone();
+        browser.limit_output_steps(MAX_BROWSER_OUTPUT_STEPS);
+        assert!(
+            browser.netlist.contains("\n.tran 100n 0.1 0 100n\n.end\n"),
+            "{}",
+            browser.netlist
         );
         let source = &translation.config.config["input_sources"]["temperature"];
         assert_eq!(source["element"].as_str(), Some("Vlw_rntc_degc"));
@@ -810,7 +1100,7 @@ mod tests {
     fn a_routed_switch_a_gpio_in_output_and_a_diode_probe_translate() {
         let translation = translate_analog_model(
             &model(
-                "id: pad\nadapter: analog\nstep_ns: 1000\ninputs: { drv: board.gpio_pad.pb5, ctl: board.gpio_driven.pb5, touch: ui.touch.pressed }\noutputs: { in_pb5: board.gpio_in.pb5 }\nconfig:\n  vdd: 5\n  netlist_text: |\n    Vdrv d 0 dc 0\n    Sdrv d pad ctl ron=25 roff=1e12\n    Stouch pad f touch ron=1k roff=1e12\n    Sidle pad 0 unrouted ron=1 roff=1e12\n    Dled pad 0 LED\n    .model LED D (IS=2e-18 N=2)\n  probes: { in_pb5: \"v(pad)\", led: \"i(Dled)\" }\n  trace: [\"i(Vdrv)\"]\n  sources: { drv: Vdrv }\n",
+                "id: pad\nadapter: analog\nstep_ns: 1000\ninputs: { drv: board.gpio_pad.pb5, ctl: board.gpio_driven.pb5, touch: ui.touch.pressed, pv: board.gpio_pad_volts.pa5 }\noutputs: { in_pb5: board.gpio_in.pb5 }\nconfig:\n  vdd: 5\n  netlist_text: |\n    Vdrv d 0 dc 0\n    Sdrv d pad ctl ron=25 roff=1e12\n    Stouch pad f touch ron=1k roff=1e12\n    Sidle pad 0 unrouted ron=1 roff=1e12\n    Spv pad 0 pv ron=1 roff=1e12\n    Dled pad 0 LED\n    .model LED D (IS=2e-18 N=2)\n  probes: { in_pb5: \"v(pad)\", led: \"i(Dled)\" }\n  trace: [\"i(Vdrv)\"]\n  sources: { drv: Vdrv }\n",
             ),
             Path::new("."),
         )
@@ -834,6 +1124,14 @@ mod tests {
         let touch = &config["input_sources"]["touch"];
         assert_eq!(touch["scale"].as_f64(), Some(1.0));
         assert_eq!(touch["default_value"].as_f64(), Some(0.0));
+        // Pad volts are a number on a board route, not a logic level.
+        let pv = &config["input_sources"]["pv"];
+        assert_eq!(pv["scale"].as_f64(), Some(1.0));
+        assert_eq!(pv["default_value"].as_f64(), Some(0.0));
+        assert!(!translation.inputs["pv"].logic);
+        // The runtime adapter reads the same route the same way.
+        super::super::ngspice::validate_input_sources(&translation.config)
+            .expect("the adapter accepts the translated input sources");
         assert!(translation.inputs["touch"].switch);
         assert_eq!(translation.inputs["touch"].boolean_volts, Some(5.0));
         assert!(!translation.inputs["drv"].switch);
@@ -861,6 +1159,97 @@ mod tests {
         );
     }
 
+    /// Board routes that read a boolean are logic; pad volts are a number.
+    #[test]
+    fn logic_routes_are_the_boolean_board_reads() {
+        use super::super::ngspice::is_logic_route;
+        for route in [
+            "board.gpio.pa5",
+            "board.gpio_output.pa5",
+            "board.gpio_in.pa5",
+            "board.gpio_pad.pa5",
+            "board.gpio_driven.pa5",
+        ] {
+            assert!(is_logic_route(route), "{route}");
+        }
+        for route in [
+            "board.gpio_pad_volts.pa5",
+            "board.analog.pa0_volts",
+            "ui.touch.pressed",
+        ] {
+            assert!(!is_logic_route(route), "{route}");
+        }
+    }
+
+    /// A `trace` expression named like a probe is that probe's channel, and
+    /// never replaces the vector the probe's route reads.
+    #[test]
+    fn a_trace_expression_named_like_a_probe() {
+        let translate = |probe: &str| {
+            translate_analog_model(
+                &model(&format!("id: m\nadapter: analog\nstep_ns: 1000\noutputs: {{ \"v(a)\": x.v }}\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a b 1k\\nR2 b 0 1k\\n\"\n  probes: {{ \"v(a)\": \"{probe}\" }}\n  trace: [\"v(a)\"]\n")),
+                Path::new("."),
+            )
+        };
+        let translation = translate("v(a)").expect("one channel");
+        assert_eq!(
+            translation.config.config["trace_volts"],
+            serde_yaml::from_str::<Value>("[v(a)]").unwrap()
+        );
+        let error = translate("v(b)").unwrap_err();
+        assert!(error.contains("reads another vector"), "{error}");
+    }
+
+    /// A thermistor or photoresistor curve becomes a B source read from a
+    /// control source at the curve's reference, and its range stops the run.
+    #[test]
+    fn resistor_curves_become_b_sources_with_their_ranges() {
+        let translate = |curve: &str| {
+            translate_analog_model(
+                &model(&format!("id: m\nadapter: analog\nstep_ns: 1000\ninputs: {{ x: env.x }}\noutputs: {{ v: y.v }}\nconfig:\n  netlist_text: \"V1 a 0 dc 3.3\\nR1 a b 10k\\nRS b 0 15k\\n\"\n  probes: {{ v: \"v(b)\" }}\n{curve}")),
+                Path::new("."),
+            )
+        };
+        let ldr = translate("  photoresistors: { x: { resistor: RS, r_ref_ohms: 15000, reference_lux: 10, gamma: 0.6, min_lux: 1, max_lux: 100 } }\n")
+            .expect("photoresistor translates");
+        assert!(
+            ldr.netlist.contains("BRS b 0 I=V(b,0)/(1.5e4*pow(max(V(lw_rs_lux),1e0)/1e1,-6e-1))\nVlw_rs_lux lw_rs_lux 0 dc 1e1\n"),
+            "{}",
+            ldr.netlist
+        );
+        assert!(!ldr.netlist.contains("RS b 0 15k"), "{}", ldr.netlist);
+        assert_eq!(ldr.inputs["x"].unit, "lx");
+        assert_eq!(ldr.inputs["x"].initial, Some(10.0));
+        assert_eq!(ldr.inputs["x"].boolean_volts, None);
+        assert_eq!(
+            ldr.config.config["input_ranges"],
+            serde_yaml::from_str::<Value>("{ x: { min: 1.0, max: 100.0, unit: lx } }").unwrap()
+        );
+        assert_eq!(
+            ldr.config.config["input_sources"]["x"]["element"],
+            Value::from("Vlw_rs_lux")
+        );
+
+        let ntc = translate("  thermistors: { x: { resistor: RS, r_ref_ohms: 15000, beta_kelvin: 3380, reference_c: 25, min_c: 10, max_c: 60 } }\n")
+            .expect("thermistor translates");
+        assert!(
+            ntc.netlist.contains("BRS b 0 I=V(b,0)/(1.5e4*exp(3.38e3*(1/(V(lw_rs_degc)+273.15)-1/(2.5e1+273.15))))\nVlw_rs_degc lw_rs_degc 0 dc 2.5e1\n"),
+            "{}",
+            ntc.netlist
+        );
+        assert_eq!(ntc.inputs["x"].unit, "°C");
+
+        for (curve, expected) in [
+            ("  photoresistors: { x: { resistor: RX, r_ref_ohms: 15000, reference_lux: 10, gamma: 0.6, min_lux: 1, max_lux: 100 } }\n", "names missing resistor `RX`"),
+            ("  photoresistors: { x: { resistor: RS, r_ref_ohms: 10000, reference_lux: 10, gamma: 0.6, min_lux: 1, max_lux: 100 } }\n", "initial resistor must match r_ref_ohms"),
+            ("  photoresistors: { x: { resistor: RS, r_ref_ohms: 15000, reference_lux: 10, gamma: 0.6, min_lux: 20, max_lux: 100 } }\n", "valid positive illuminance range"),
+            ("  sources: { x: RS }\n  photoresistors: { x: { resistor: RS, r_ref_ohms: 15000, reference_lux: 10, gamma: 0.6, min_lux: 1, max_lux: 100 } }\n", "assigned more than once"),
+        ] {
+            let error = translate(curve).unwrap_err();
+            assert!(error.contains(expected), "{curve}: {error}");
+        }
+    }
+
     #[test]
     fn what_ngspice_cannot_express_is_refused_by_name() {
         let refused = |config: &str, expected: &str| {
@@ -872,8 +1261,8 @@ mod tests {
         };
         refused("  trace: [\"i(R1)\"]\n", "probe `i(R1)` is not");
         refused(
-            "  photoresistors: { lux: { resistor: R1 } }\n",
-            "config.photoresistors has no ngspice translation",
+            "  untranslated: 1\n",
+            "config.untranslated has no ngspice translation",
         );
         let error = translate_analog_model(
             &model("id: m\nadapter: analog\nstep_ns: 1000\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 1\\nR1 a b 1k\\nR2 b 0 1k\\n\"\n  probes: { v: \"v(a,b)\" }\n"),
@@ -966,11 +1355,16 @@ mod tests {
     }
 
     /// Records the inputs the host would receive.
-    struct Recorder(std::sync::Arc<std::sync::Mutex<Vec<crate::cosim::CosimSignals>>>);
+    type Seen = std::sync::Arc<std::sync::Mutex<Vec<(u64, u64, crate::cosim::CosimSignals)>>>;
+
+    struct Recorder(Seen);
 
     impl CosimAdapter for Recorder {
         fn step(&mut self, step: CosimStep) -> SimResult<CosimStepResult> {
-            self.0.lock().unwrap().push(step.inputs);
+            self.0
+                .lock()
+                .unwrap()
+                .push((step.time_ns, step.dt_ns, step.inputs));
             Ok(CosimStepResult {
                 outputs: Default::default(),
             })
@@ -983,11 +1377,8 @@ mod tests {
     /// scales it by `vdd` itself.
     #[test]
     fn a_boolean_on_a_non_gpio_route_follows_the_in_core_rule() {
-        let translation = translate_analog_model(
-            &model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { drive: ui.drive, load: ui.load, pin: board.gpio.pa0 }\noutputs: { v: x.v }\nconfig:\n  vdd: 5\n  netlist_text: \"V1 a 0 dc 0\\nR1 a b 1k\\nR2 b 0 1k\\nV2 c 0 dc 0\\nR3 c 0 1k\\n\"\n  probes: { v: \"v(b)\" }\n  sources: { drive: V1, load: R2, pin: V2 }\n"),
-            Path::new("."),
-        )
-        .expect("translates");
+        let config = model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { drive: ui.drive, load: ui.load, pin: board.gpio.pa0 }\noutputs: { v: x.v }\nconfig:\n  vdd: 5\n  netlist_text: \"V1 a 0 dc 0\\nR1 a b 1k\\nR2 b 0 1k\\nV2 c 0 dc 0\\nR3 c 0 1k\\n\"\n  probes: { v: \"v(b)\" }\n  sources: { drive: V1, load: R2, pin: V2 }\n");
+        let translation = translate_analog_model(&config, Path::new(".")).expect("translates");
         let read = |unit, initial, logic, boolean_volts| RoutedInput {
             unit,
             initial,
@@ -1004,11 +1395,14 @@ mod tests {
             ])
         );
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-        let mut adapter = AnalogOnNgspice {
-            host: Box::new(Recorder(seen.clone())),
-            model_id: "m".into(),
-            inputs: translation.inputs,
-        };
+        let deck = translation.netlist.clone();
+        let mut adapter =
+            analog_on_ngspice_host(&config, translation, Box::new(Recorder(seen.clone())));
+        // The run report pins the translated deck on either host.
+        assert_eq!(
+            adapter.source_pin(),
+            Some(CosimSourcePin::spice_netlist_inline(&deck))
+        );
         let step = |inputs: &[(&str, CosimSignalValue)]| CosimStep {
             time_ns: 1000,
             dt_ns: 1000,
@@ -1027,9 +1421,14 @@ mod tests {
             .step(step(&[("drive", CosimSignalValue::Bool(false))]))
             .expect("steps");
         let seen = seen.lock().unwrap();
-        assert_eq!(seen[0]["drive"], CosimSignalValue::F64(5.0));
-        assert_eq!(seen[0]["pin"], CosimSignalValue::Bool(true));
-        assert_eq!(seen[1]["drive"], CosimSignalValue::F64(0.0));
+        // A machine session sends no initialization step: the adapter primes
+        // the host with no inputs, so it solves the netlist's operating point.
+        assert_eq!(seen[0], (0, 0, Default::default()));
+        assert_eq!(seen[1].0, 1000);
+        assert_eq!(seen[1].2["drive"], CosimSignalValue::F64(5.0));
+        assert_eq!(seen[1].2["pin"], CosimSignalValue::Bool(true));
+        assert_eq!(seen[2].2["drive"], CosimSignalValue::F64(0.0));
+        assert_eq!(seen.len(), 3);
         drop(seen);
         let error = adapter
             .step(step(&[("load", CosimSignalValue::Bool(true))]))
@@ -1049,6 +1448,29 @@ mod tests {
         assert_eq!(adapter.input_unit("drive"), Some("V"));
     }
 
+    /// Flex sends its own initialization step; the adapter adds none.
+    #[test]
+    fn a_runner_initialization_step_is_not_repeated() {
+        let config = model("id: m\nadapter: analog\nstep_ns: 1000\ninputs: { gpio: board.gpio.pa0 }\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"V1 a 0 dc 0\\nR1 a 0 1k\\n\"\n  probes: { v: \"v(a)\" }\n  sources: { gpio: V1 }\n");
+        let translation = translate_analog_model(&config, Path::new(".")).expect("translates");
+        let seen = Seen::default();
+        let mut adapter =
+            analog_on_ngspice_host(&config, translation, Box::new(Recorder(seen.clone())));
+        for (time_ns, dt_ns) in [(0, 0), (1000, 1000)] {
+            adapter
+                .step(CosimStep {
+                    time_ns,
+                    dt_ns,
+                    inputs: [("gpio".to_string(), CosimSignalValue::Bool(true))].into(),
+                })
+                .expect("steps");
+        }
+        let seen = seen.lock().unwrap();
+        let times: Vec<_> = seen.iter().map(|(t, dt, _)| (*t, *dt)).collect();
+        assert_eq!(times, [(0, 0), (1000, 1000)]);
+        assert_eq!(seen[0].2["gpio"], CosimSignalValue::Bool(true));
+    }
+
     /// The registry checks a model on ngspice by its translation, and the
     /// in-core engine refuses to run a model that selects another solver.
     #[test]
@@ -1063,12 +1485,9 @@ mod tests {
         assert!(validate(with("  trace: [\"v(a)\"]\n")).is_empty());
         assert!(validate(with("  solver: ngspice\n  trace: [\"v(a)\"]\n")).is_empty());
         let issues = validate(with(
-            "  solver: ngspice\n  photoresistors: { lux: { resistor: R1 } }\n",
+            "  solver: ngspice\n  photoresistors: { lux: { resistor: R2 } }\n",
         ));
-        assert!(
-            issues[0].contains("config.photoresistors has no ngspice translation"),
-            "{issues:?}"
-        );
+        assert!(issues[0].contains("config.photoresistors"), "{issues:?}");
         let issues = validate(with("  solver: spice3\n"));
         assert!(issues[0].contains("`in_core` or `ngspice`"), "{issues:?}");
         let Err(error) = crate::analog::AnalogCosimAdapter::from_manifest_config(

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! Fifteen more STM32 profiles solve the generic NTC divider and Shockley diode
+//! Eighteen more STM32 profiles solve the generic NTC divider and Shockley diode
 //! load line through their chip descriptor's `analog_pins:` map:
 //!
 //! | Profile            | Chip        | Converter layout | PA0 / PA1    |
@@ -23,6 +23,8 @@
 //! | `stm32l552`        | STM32L552ZE | L4 (`SQR1`)      | IN5 / IN6    |
 //! | `stm32wba52`       | STM32WBA52CG | WBA (`CHSELR`)  | IN9 / IN8    |
 //! | `nucleo_wba52cg` (onboarding) | STM32WBA52CG | WBA (`CHSELR`) | IN9 / IN8 |
+//! | `stm32l151`        | STM32L151ZD | L1 (`SQR5`)      | IN0 / IN1    |
+//! | `ramn`             | STM32L562CE | L4 (`SQR1`)      | IN5 / IN6    |
 //!
 //! The L552 has no deck of its own: it reuses the NUCLEO-L476RG deck, because
 //! the circuit and the PA0/PA1 endpoints are identical. Its descriptor is the
@@ -32,7 +34,8 @@
 //! is ADC4, and its pad numbering runs backwards: PA0 is IN9 and PA1 is IN8.
 //!
 //! `stm32f072`, `stm32f072b_discovery`, `stm32f042`, `stm32l071`,
-//! `stm32l072`, `stm32l552`, `stm32wba52` and the second `nucleo_wba52cg` are
+//! `stm32l072`, `stm32l552`, `stm32wba52`, the second `nucleo_wba52cg` and
+//! `stm32l151` and `ramn` are
 //! imported Renode platforms under `configs/systems/onboarding/`. Each has its
 //! own chip descriptor (the Discovery one includes `stm32f072`), so each pad
 //! map is checked separately.
@@ -46,7 +49,8 @@
 //! The conversion uses each model's register map: the WB55, G4 and L552 select
 //! `SQR1.SQ1` behind `RCC_AHB2ENR` bit 13, the L0 and F072 set a `CHSELR`
 //! bit behind `RCC_APB2ENR` bit 9, the WBA52 sets a `CHSELR` bit behind
-//! `RCC_AHB4ENR` bit 5. The F072 has no ADC regulator, so its
+//! `RCC_AHB4ENR` bit 5, the L151 sets `SQR5.SQ1` on the RM0038 map, with no
+//! RCC in its descriptor. The F072 has no ADC regulator, so its
 //! sequence never writes `ADVREGEN`: `ADEN` alone must raise `ADRDY`. It is
 //! not a silicon bring-up sequence (it skips the ADC clock source, regulator
 //! delay and calibration).
@@ -73,6 +77,16 @@ const CR_ADEN: u32 = 1 << 0;
 const CR_ADSTART: u32 = 1 << 2;
 const CR_ADVREGEN: u32 = 1 << 28;
 
+// STM32L1 (RM0038; CMSIS `stm32l151xd.h`).
+const L1_SR: u64 = 0x00;
+const L1_CR2: u64 = 0x08;
+const L1_SQR5: u64 = 0x40;
+const L1_DR: u64 = 0x58;
+const L1_SR_EOC: u32 = 1 << 1;
+const L1_SR_ADONS: u32 = 1 << 6;
+const L1_CR2_ADON: u32 = 1 << 0;
+const L1_CR2_SWSTART: u32 = 1 << 30;
+
 const VREF_MV: f64 = 3_300.0;
 const SUPPLY_V: f64 = 3.3;
 
@@ -83,6 +97,9 @@ enum Select {
     Sqr1,
     /// L0-layout channel bitmap: one `CHSELR` bit per input.
     Chselr,
+    /// L1 rank field: `SQR5.SQ1` at bits 4:0 on the RM0038 map (`SR`,
+    /// `CR2.ADON`/`SWSTART`, `DR` @ 0x58), which has no `CR`/`ISR`.
+    L1Sqr5,
 }
 
 struct Board {
@@ -92,9 +109,9 @@ struct Board {
     /// The descriptor's id for the converter the pad map names.
     adc: &'static str,
     adc_base: u64,
-    /// Address of the RCC enable register that gates the ADC, and its bit.
-    rcc_enr: u64,
-    rcc_adcen: u32,
+    /// Address of the RCC enable register that gates the ADC, and its bit;
+    /// `None` when the descriptor declares no RCC.
+    rcc: Option<(u64, u32)>,
     select: Select,
     /// Whether the converter has an `ADVREGEN` regulator to start first.
     regulator: bool,
@@ -163,6 +180,22 @@ const L552_PADS: &[(&str, u8)] = &[
     ("PB1", 16),
 ];
 
+/// LQFP48 ADC1 inputs of the STM32L562CET6 on the RAMN ECU board, Zephyr
+/// hal_stm32 `stm32l562cetx-pinctrl.dtsi`. The package bonds no PC0-PC3, so
+/// IN1-IN4 of the LQFP144 map are absent.
+const RAMN_PADS: &[(&str, u8)] = &[
+    ("PA0", 5),
+    ("PA1", 6),
+    ("PA2", 7),
+    ("PA3", 8),
+    ("PA4", 9),
+    ("PA5", 10),
+    ("PA6", 11),
+    ("PA7", 12),
+    ("PB0", 15),
+    ("PB1", 16),
+];
+
 /// UFQFPN48 ADC4 inputs of the STM32WBA52CG, Zephyr hal_stm32
 /// `stm32wba52cgux-pinctrl.dtsi`.
 const WBA52_PADS: &[(&str, u8)] = &[
@@ -177,6 +210,40 @@ const WBA52_PADS: &[(&str, u8)] = &[
     ("PB9", 10),
 ];
 
+/// LQFP144 ADC1 bank A inputs of the STM32L151ZD, Zephyr hal_stm32
+/// `stm32l151zdtx-pinctrl.dtsi`.
+const L151_PADS: &[(&str, u8)] = &[
+    ("PA0", 0),
+    ("PA1", 1),
+    ("PA2", 2),
+    ("PA3", 3),
+    ("PA4", 4),
+    ("PA5", 5),
+    ("PA6", 6),
+    ("PA7", 7),
+    ("PB0", 8),
+    ("PB1", 9),
+    ("PB12", 18),
+    ("PB13", 19),
+    ("PB14", 20),
+    ("PB15", 21),
+    ("PC0", 10),
+    ("PC1", 11),
+    ("PC2", 12),
+    ("PC3", 13),
+    ("PC4", 14),
+    ("PC5", 15),
+    ("PE10", 25),
+    ("PE7", 22),
+    ("PE8", 23),
+    ("PE9", 24),
+    ("PF10", 31),
+    ("PF6", 27),
+    ("PF7", 28),
+    ("PF8", 29),
+    ("PF9", 30),
+];
+
 const BOARDS: &[Board] = &[
     Board {
         profile: "mb1355c",
@@ -185,8 +252,7 @@ const BOARDS: &[Board] = &[
         adc: "adc1",
         adc_base: 0x5004_0000,
         // RM0434: RCC at 0x5800_0000, AHB2ENR at 0x4C, ADCEN bit 13.
-        rcc_enr: 0x5800_0000 + 0x4C,
-        rcc_adcen: 1 << 13,
+        rcc: Some((0x5800_0000 + 0x4C, 1 << 13)),
         select: Select::Sqr1,
         regulator: true,
         pads: &[
@@ -218,8 +284,7 @@ const BOARDS: &[Board] = &[
         adc: "adc1",
         adc_base: 0x5000_0000,
         // RM0440: RCC at 0x4002_1000, AHB2ENR at 0x4C, ADC12EN bit 13.
-        rcc_enr: 0x4002_1000 + 0x4C,
-        rcc_adcen: 1 << 13,
+        rcc: Some((0x4002_1000 + 0x4C, 1 << 13)),
         select: Select::Sqr1,
         regulator: true,
         pads: G4_PADS,
@@ -233,8 +298,7 @@ const BOARDS: &[Board] = &[
         deck: "examples/nucleo_g474re/analog-ntc-diode-pa0-pa1-system.yaml",
         adc: "adc1",
         adc_base: 0x5000_0000,
-        rcc_enr: 0x4002_1000 + 0x4C,
-        rcc_adcen: 1 << 13,
+        rcc: Some((0x4002_1000 + 0x4C, 1 << 13)),
         select: Select::Sqr1,
         regulator: true,
         pads: G4_PADS,
@@ -249,8 +313,7 @@ const BOARDS: &[Board] = &[
         adc: "adc1",
         adc_base: 0x4001_2400,
         // RM0377: RCC at 0x4002_1000, APB2ENR at 0x34, ADCEN bit 9.
-        rcc_enr: 0x4002_1000 + 0x34,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x34, 1 << 9)),
         select: Select::Chselr,
         regulator: true,
         pads: &[
@@ -275,8 +338,7 @@ const BOARDS: &[Board] = &[
         adc: "adc1",
         adc_base: 0x4001_2400,
         // RM0367: RCC at 0x4002_1000, APB2ENR at 0x34, ADCEN bit 9.
-        rcc_enr: 0x4002_1000 + 0x34,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x34, 1 << 9)),
         select: Select::Chselr,
         regulator: true,
         pads: &[
@@ -308,8 +370,7 @@ const BOARDS: &[Board] = &[
         adc: "adc1",
         adc_base: 0x4001_2400,
         // RM0360: RCC at 0x4002_1000, APB2ENR at 0x18, ADCEN bit 9.
-        rcc_enr: 0x4002_1000 + 0x18,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x18, 1 << 9)),
         select: Select::Chselr,
         regulator: false,
         pads: F072_PADS,
@@ -325,8 +386,7 @@ const BOARDS: &[Board] = &[
         deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
         adc: "adc",
         adc_base: 0x4001_2400,
-        rcc_enr: 0x4002_1000 + 0x18,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x18, 1 << 9)),
         select: Select::Chselr,
         regulator: false,
         pads: F072_PADS,
@@ -343,8 +403,7 @@ const BOARDS: &[Board] = &[
         deck: "examples/stm32f072b-disco/analog-ntc-diode-pa0-pa1-system.yaml",
         adc: "adc",
         adc_base: 0x4001_2400,
-        rcc_enr: 0x4002_1000 + 0x18,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x18, 1 << 9)),
         select: Select::Chselr,
         regulator: false,
         pads: F072_PADS,
@@ -360,8 +419,7 @@ const BOARDS: &[Board] = &[
         adc: "adc",
         adc_base: 0x4001_2400,
         // RM0091: RCC at 0x4002_1000, APB2ENR at 0x18, ADCEN bit 9.
-        rcc_enr: 0x4002_1000 + 0x18,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x18, 1 << 9)),
         select: Select::Chselr,
         regulator: false,
         pads: &[
@@ -387,8 +445,7 @@ const BOARDS: &[Board] = &[
         deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
         adc: "adc",
         adc_base: 0x4001_2400,
-        rcc_enr: 0x4002_1000 + 0x34,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x34, 1 << 9)),
         select: Select::Chselr,
         regulator: true,
         pads: F072_PADS,
@@ -401,8 +458,7 @@ const BOARDS: &[Board] = &[
         deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
         adc: "adc",
         adc_base: 0x4001_2400,
-        rcc_enr: 0x4002_1000 + 0x34,
-        rcc_adcen: 1 << 9,
+        rcc: Some((0x4002_1000 + 0x34, 1 << 9)),
         select: Select::Chselr,
         regulator: true,
         pads: F072_PADS,
@@ -417,8 +473,7 @@ const BOARDS: &[Board] = &[
         adc_base: 0x4202_8000,
         // RM0438 / CMSIS stm32l552xx.h: RCC at 0x4002_1000, AHB2ENR at 0x4C,
         // ADCEN bit 13.
-        rcc_enr: 0x4002_1000 + 0x4C,
-        rcc_adcen: 1 << 13,
+        rcc: Some((0x4002_1000 + 0x4C, 1 << 13)),
         select: Select::Sqr1,
         regulator: true,
         pads: L552_PADS,
@@ -435,8 +490,7 @@ const BOARDS: &[Board] = &[
         adc_base: 0x4602_1000,
         // stm32wba52.svd / CMSIS stm32wba52xx.h: RCC at 0x4602_0C00, AHB4ENR
         // at 0x94, ADC4EN bit 5.
-        rcc_enr: 0x4602_0C00 + 0x94,
-        rcc_adcen: 1 << 5,
+        rcc: Some((0x4602_0C00 + 0x94, 1 << 5)),
         select: Select::Chselr,
         regulator: true,
         pads: WBA52_PADS,
@@ -452,8 +506,7 @@ const BOARDS: &[Board] = &[
         adc_base: 0x4202_8000,
         // RM0438 / CMSIS stm32l552xx.h: RCC at 0x4002_1000, AHB2ENR at 0x4C,
         // ADCEN bit 13.
-        rcc_enr: 0x4002_1000 + 0x4C,
-        rcc_adcen: 1 << 13,
+        rcc: Some((0x4002_1000 + 0x4C, 1 << 13)),
         select: Select::Sqr1,
         regulator: true,
         pads: L552_PADS,
@@ -470,8 +523,7 @@ const BOARDS: &[Board] = &[
         adc_base: 0x4602_1000,
         // stm32wba52.svd / CMSIS stm32wba52xx.h: RCC at 0x4602_0C00, AHB4ENR
         // at 0x94, ADC4EN bit 5.
-        rcc_enr: 0x4602_0C00 + 0x94,
-        rcc_adcen: 1 << 5,
+        rcc: Some((0x4602_0C00 + 0x94, 1 << 5)),
         select: Select::Chselr,
         regulator: true,
         pads: WBA52_PADS,
@@ -489,14 +541,49 @@ const BOARDS: &[Board] = &[
         adc_base: 0x4602_1000,
         // stm32wba52.svd / CMSIS stm32wba52xx.h: RCC at 0x4602_0C00, AHB4ENR
         // at 0x94, ADC4EN bit 5.
-        rcc_enr: 0x4602_0C00 + 0x94,
-        rcc_adcen: 1 << 5,
+        rcc: Some((0x4602_0C00 + 0x94, 1 << 5)),
         select: Select::Chselr,
         regulator: true,
         pads: WBA52_PADS,
         other_pad: ("PB9", 10),
         // PA4 has no ADC4 input on the UFQFPN48 package.
         refused_pad: "PA4",
+    },
+    // The Renode-imported STM32L151 platform: RM0038 register map, no RCC.
+    Board {
+        profile: "stm32l151",
+        system: "configs/systems/onboarding/stm32l151.yaml",
+        deck: "examples/nucleo-l073rz/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
+        adc_base: 0x4001_2400,
+        rcc: None,
+        select: Select::L1Sqr5,
+        regulator: false,
+        pads: L151_PADS,
+        // PE8 is ADC_IN23, past the IN0..15 of the SQR1-layout parts.
+        other_pad: ("PE8", 23),
+        // PB2 is ADC_IN0b, a bank B input the map does not publish.
+        refused_pad: "PB2",
+    },
+    // RAMN ECU (STM32L562CET6, LQFP48). It reuses the NUCLEO-L476RG deck:
+    // PA0/PA1 are IN5/IN6 here too.
+    Board {
+        profile: "ramn",
+        system: "configs/systems/onboarding/ramn.yaml",
+        deck: "examples/nucleo-l476rg/analog-ntc-diode-pa0-pa1-system.yaml",
+        adc: "adc1",
+        adc_base: 0x4202_8000,
+        // CMSIS stm32l562xx.h: RCC at 0x4002_1000, AHB2ENR at 0x4C, ADCEN
+        // bit 13.
+        rcc: Some((0x4002_1000 + 0x4C, 1 << 13)),
+        select: Select::Sqr1,
+        regulator: true,
+        pads: RAMN_PADS,
+        // PA4 is one of the three inputs the RAMN firmware samples
+        // (RAMNV1.ioc ADCx_IN9).
+        other_pad: ("PA4", 9),
+        // PC0 is ADC1_IN1 on the LQFP144 part, not bonded on the LQFP48.
+        refused_pad: "PC0",
     },
 ];
 
@@ -565,12 +652,18 @@ fn convert(board: &Board, machine: &mut Machine<CortexM>, channel: u8) -> u32 {
     let name = board.profile;
     let base = board.adc_base;
     let bus = &mut machine.bus;
-    let current = bus.read_u32(board.rcc_enr).expect("read the RCC gate");
-    bus.write_u32(board.rcc_enr, current | board.rcc_adcen)
-        .expect("enable the ADC clock");
+    if let Some((rcc_enr, rcc_adcen)) = board.rcc {
+        let current = bus.read_u32(rcc_enr).expect("read the RCC gate");
+        bus.write_u32(rcc_enr, current | rcc_adcen)
+            .expect("enable the ADC clock");
+    }
+    if let Select::L1Sqr5 = board.select {
+        return convert_l1(board, machine, channel);
+    }
     match board.select {
         Select::Sqr1 => bus.write_u32(base + ADC_SQR1, u32::from(channel) << 6),
         Select::Chselr => bus.write_u32(base + ADC_CHSELR, 1 << channel),
+        Select::L1Sqr5 => unreachable!(),
     }
     .expect("select the regular channel");
     let regulator = if board.regulator { CR_ADVREGEN } else { 0 };
@@ -590,6 +683,38 @@ fn convert(board: &Board, machine: &mut Machine<CortexM>, channel: u8) -> u32 {
     assert_ne!(status & ISR_ADRDY, 0, "{name}: ADRDY must be set");
     assert_ne!(status & ISR_EOC, 0, "{name}: EOC must follow ADSTART");
     bus.read_u32(base + ADC_DR).expect("read ADC DR")
+}
+
+/// The RM0038 sequence: `ADON`, wait for `SR.ADONS`, `SQR5.SQ1`, `SWSTART`,
+/// `SR.EOC`, `DR` @ 0x58. SMP 0 at 32 MHz on HSI16 is 16 ADC clocks = 32
+/// CPU cycles.
+fn convert_l1(board: &Board, machine: &mut Machine<CortexM>, channel: u8) -> u32 {
+    let name = board.profile;
+    let base = board.adc_base;
+    let bus = &mut machine.bus;
+    bus.write_u32(base + L1_CR2, L1_CR2_ADON)
+        .expect("power the converter");
+    let status = bus.read_u32(base + L1_SR).expect("read ADC SR");
+    assert_ne!(status & L1_SR_ADONS, 0, "{name}: ADONS must follow ADON");
+    bus.write_u32(base + L1_SQR5, u32::from(channel))
+        .expect("select the regular channel");
+    bus.write_u32(base + L1_CR2, L1_CR2_ADON | L1_CR2_SWSTART)
+        .expect("software-start the conversion");
+    for cycle in 0..40 {
+        if cycle == 30 {
+            let status = machine.bus.read_u32(base + L1_SR).expect("read ADC SR");
+            assert_eq!(
+                status & L1_SR_EOC,
+                0,
+                "{name}: 32-cycle conversion done early"
+            );
+        }
+        machine.run(Some(1)).expect("advance the guest one cycle");
+    }
+    let bus = &mut machine.bus;
+    let status = bus.read_u32(base + L1_SR).expect("read ADC SR");
+    assert_ne!(status & L1_SR_EOC, 0, "{name}: EOC must follow SWSTART");
+    bus.read_u32(base + L1_DR).expect("read ADC DR")
 }
 
 /// Load the board profile, replace its co-simulation with the example deck
@@ -715,7 +840,8 @@ fn boards_solve_generic_decks_and_convert() {
 /// on the G431 and ADC_IN8 on the L031; PA8 is ADC1_IN15 on the WB55; PB14 is
 /// ADC1_IN5 on the G474; PC0 is ADC_IN10 on the L073 and F072; PB1 is ADC_IN9
 /// on the F042; PC5 and PC3 are ADC_IN15 and IN13 on the L071 and L072; PA3
-/// is ADC1_IN8 on the L552; PA7 is ADC4_IN2 on the WBA52. The solved voltage must arrive on that channel,
+/// is ADC1_IN8 on the L552; PA7 is ADC4_IN2 on the WBA52; PE8 is ADC_IN23
+/// on the L151. The solved voltage must arrive on that channel,
 /// and the channel PA1 used before must no longer carry it.
 #[test]
 fn a_rerouted_diode_converts_on_the_channel_each_descriptor_names() {

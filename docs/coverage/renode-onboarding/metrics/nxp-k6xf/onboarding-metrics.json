@@ -14,25 +14,37 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/nxp-k6xf-smoke.yaml",
   "system": "configs/systems/onboarding/nxp-k6xf.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "7c6aa79aaba42a6e25be343ca33a24a712f1acd0bb9c7a8b5ad06b41d155e485",
+    "files": [
+      "configs/chips/onboarding/nxp-k6xf.yaml",
+      "configs/peripherals/mk64f12/port.yaml",
+      "configs/peripherals/mk64f12/sim.yaml",
+      "configs/peripherals/mk64f12/wdog.yaml",
+      "configs/systems/onboarding/nxp-k6xf.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:19Z",
-  "finished_at_utc": "2026-11-19T17:56:20Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 952,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T17:26:34Z",
+  "finished_at_utc": "2026-12-08T17:26:38Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4105,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.365,
+    "build_cli": 1.476,
     "build_firmware": null,
-    "run_smoke": 0.541
+    "run_smoke": 2.586
   },
   "stages_ms": {
-    "build_cli": 365,
+    "build_cli": 1476,
     "build_firmware": null,
-    "run_smoke": 541
+    "run_smoke": 2586
   },
   "prebuilt_firmware": "tests/fixtures/frdm-k64f-smoke.elf"
 }

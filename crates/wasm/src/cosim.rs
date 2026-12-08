@@ -32,7 +32,7 @@ pub(crate) const NETLIST_FILE_IN_BROWSER: &str =
 
 /// Why a browser build refuses an analog model that selects another solver.
 pub(crate) const ANALOG_SOLVER_IN_BROWSER: &str =
-    "config.solver: ngspice runs on the native host only; the browser runs `solver: in_core`";
+    "config.solver: ngspice needs the browser ngspice callback; without one, use `solver: in_core`";
 
 /// Refuse the model shapes a browser cannot run, naming the model.
 ///
@@ -69,14 +69,6 @@ pub(crate) fn check_browser_models(
                 Some("ngspice requires a browser solver callback")
             }
             CosimAdapter::Ngspice => None,
-            CosimAdapter::Analog
-                if model
-                    .config
-                    .get("solver")
-                    .is_some_and(|solver| solver.as_str() != Some("in_core")) =>
-            {
-                Some(ANALOG_SOLVER_IN_BROWSER)
-            }
             // `netlist_text` wins over `netlist` when both are given (see
             // `labwired_core::analog::adapter::netlist_source`), so only a
             // model that would actually read a file is refused.
@@ -85,6 +77,12 @@ pub(crate) fn check_browser_models(
                     && !model.config.contains_key("netlist_text") =>
             {
                 Some(NETLIST_FILE_IN_BROWSER)
+            }
+            CosimAdapter::Analog
+                if !has_ngspice_callback
+                    && labwired_core::cosim::analog_ngspice::selects_ngspice(model)? =>
+            {
+                Some(ANALOG_SOLVER_IN_BROWSER)
             }
             CosimAdapter::Analog
             | CosimAdapter::Behavior
