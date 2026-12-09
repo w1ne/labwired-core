@@ -107,13 +107,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "cb60b3042e2b59c1ca13e5495908eac34f5b46bffead666b5f33219dfccbf7da",
+  "firmware_hash": "0aa2a89ee95c094293176a944b699248f8bc7ecd0420cac05a5b7ba90a25eda2",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-efm32jg12-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/efm32jg12.yaml",
@@ -199,6 +203,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1073750016,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -209,6 +220,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

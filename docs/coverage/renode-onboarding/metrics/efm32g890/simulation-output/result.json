@@ -103,13 +103,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "d560ca5e297f0bd4bf9150ed19d45ca2ee928282ada34495e701a63273a8cb30",
+  "firmware_hash": "b79dee267ec2b512bb53da861a19e1a1a50b12bbe388fa6cb2455c22b82d54b7",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-efm32g890-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/efm32g890.yaml",
@@ -188,6 +192,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1073750016,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -198,6 +209,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

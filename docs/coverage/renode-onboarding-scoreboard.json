@@ -13,12 +13,12 @@
     "pass_depth_unknown": 0,
     "pass_claimed_peripherals_total": 1828,
     "pass_claimed_peripherals_median": 5,
-    "pass_descriptor_unchanged": 75,
-    "pass_descriptor_changed": 156,
+    "pass_descriptor_unchanged": 92,
+    "pass_descriptor_changed": 139,
     "pass_descriptor_drift_unknown": 0,
-    "pass_descriptor_drift_from_git_history": 156,
-    "median_elapsed_ms": 2370,
-    "median_elapsed_seconds": 2.37,
+    "pass_descriptor_drift_from_git_history": 139,
+    "median_elapsed_ms": 2791,
+    "median_elapsed_seconds": 2.791,
     "threshold_seconds": 3600,
     "threshold_met": 231,
     "descriptors_present": 245,
@@ -1883,25 +1883,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32g210-smoke.yaml",
       "system": "configs/systems/onboarding/efm32g210.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "954270eb13229c0e8acdd8ae02f8b97e09e303335b6e2cd1e8f050ffffcf6f67",
+        "files": [
+          "configs/chips/onboarding/efm32g210.yaml",
+          "configs/systems/onboarding/efm32g210.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:31Z",
-      "finished_at_utc": "2026-11-19T17:53:33Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:50:24Z",
+      "finished_at_utc": "2026-12-09T11:50:26Z",
       "elapsed_seconds": 2,
-      "elapsed_ms": 1897,
+      "elapsed_ms": 1988,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.495,
-        "build_firmware": 0.434,
-        "run_smoke": 0.904
+        "build_cli": 0.995,
+        "build_firmware": 0.226,
+        "run_smoke": 0.708
       },
       "stages_ms": {
-        "build_cli": 495,
-        "build_firmware": 434,
-        "run_smoke": 904
+        "build_cli": 995,
+        "build_firmware": 226,
+        "run_smoke": 708
       },
       "_artifact_path": "efm32g210",
       "zero_answering_windows": [],
@@ -1914,8 +1923,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32g222",
@@ -1933,25 +1942,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32g222-smoke.yaml",
       "system": "configs/systems/onboarding/efm32g222.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "2a9a3a98d6b6396f71eed7a8e4b1d2995ce0a858f314c570e85d3d4ae814e293",
+        "files": [
+          "configs/chips/onboarding/efm32g222.yaml",
+          "configs/systems/onboarding/efm32g222.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:33Z",
-      "finished_at_utc": "2026-11-19T17:53:35Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1562,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:42:51Z",
+      "finished_at_utc": "2026-12-09T11:43:05Z",
+      "elapsed_seconds": 15,
+      "elapsed_ms": 14177,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.47,
-        "build_firmware": 0.422,
-        "run_smoke": 0.621
+        "build_cli": 3.505,
+        "build_firmware": 2.235,
+        "run_smoke": 8.395
       },
       "stages_ms": {
-        "build_cli": 470,
-        "build_firmware": 422,
-        "run_smoke": 621
+        "build_cli": 3505,
+        "build_firmware": 2235,
+        "run_smoke": 8395
       },
       "_artifact_path": "efm32g222",
       "zero_answering_windows": [],
@@ -1964,8 +1982,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32g232",
@@ -1983,25 +2001,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32g232-smoke.yaml",
       "system": "configs/systems/onboarding/efm32g232.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "cefb3353541e4b7abfa32ad0b61b0b6aa20670e9e130b9c183aeb50d53dc6576",
+        "files": [
+          "configs/chips/onboarding/efm32g232.yaml",
+          "configs/systems/onboarding/efm32g232.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:35Z",
-      "finished_at_utc": "2026-11-19T17:53:38Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3242,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:43:21Z",
+      "finished_at_utc": "2026-12-09T11:43:24Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2969,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.417,
-        "build_firmware": 0.868,
-        "run_smoke": 0.905
+        "build_cli": 0.667,
+        "build_firmware": 1.59,
+        "run_smoke": 0.671
       },
       "stages_ms": {
-        "build_cli": 1417,
-        "build_firmware": 868,
-        "run_smoke": 905
+        "build_cli": 667,
+        "build_firmware": 1590,
+        "run_smoke": 671
       },
       "_artifact_path": "efm32g232",
       "zero_answering_windows": [],
@@ -2014,8 +2041,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32g842",
@@ -2033,25 +2060,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32g842-smoke.yaml",
       "system": "configs/systems/onboarding/efm32g842.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "0f5585b297810afa32ef772611300100a5f4ab46a5499f89ce1efc1d35440e9d",
+        "files": [
+          "configs/chips/onboarding/efm32g842.yaml",
+          "configs/systems/onboarding/efm32g842.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:38Z",
-      "finished_at_utc": "2026-11-19T17:53:40Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1325,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:43:40Z",
+      "finished_at_utc": "2026-12-09T11:44:22Z",
+      "elapsed_seconds": 43,
+      "elapsed_ms": 42255,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.358,
-        "build_firmware": 0.266,
-        "run_smoke": 0.656
+        "build_cli": 3.112,
+        "build_firmware": 37.911,
+        "run_smoke": 1.185
       },
       "stages_ms": {
-        "build_cli": 358,
-        "build_firmware": 266,
-        "run_smoke": 656
+        "build_cli": 3112,
+        "build_firmware": 37911,
+        "run_smoke": 1185
       },
       "_artifact_path": "efm32g842",
       "zero_answering_windows": [],
@@ -2064,8 +2100,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32g890",
@@ -2083,25 +2119,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32g890-smoke.yaml",
       "system": "configs/systems/onboarding/efm32g890.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "8b4a7de97b09f3f206874a578bb6918c8bc8f244d5458dd99bbcc5d949515de1",
+        "files": [
+          "configs/chips/onboarding/efm32g890.yaml",
+          "configs/systems/onboarding/efm32g890.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:40Z",
-      "finished_at_utc": "2026-11-19T17:53:42Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1786,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:44:40Z",
+      "finished_at_utc": "2026-12-09T11:44:53Z",
+      "elapsed_seconds": 13,
+      "elapsed_ms": 12643,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.45,
-        "build_firmware": 0.482,
-        "run_smoke": 0.792
+        "build_cli": 8.619,
+        "build_firmware": 1.574,
+        "run_smoke": 2.401
       },
       "stages_ms": {
-        "build_cli": 450,
-        "build_firmware": 482,
-        "run_smoke": 792
+        "build_cli": 8619,
+        "build_firmware": 1574,
+        "run_smoke": 2401
       },
       "_artifact_path": "efm32g890",
       "zero_answering_windows": [],
@@ -2114,8 +2159,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32gg942",
@@ -2133,25 +2178,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32gg942-smoke.yaml",
       "system": "configs/systems/onboarding/efm32gg942.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "988430d4d420504b05dc439fea22b7e8a7eb2dc1a5cb94b6ce03faf3ee6a7eb3",
+        "files": [
+          "configs/chips/onboarding/efm32gg942.yaml",
+          "configs/systems/onboarding/efm32gg942.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:42Z",
-      "finished_at_utc": "2026-11-19T17:53:43Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1648,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:45:09Z",
+      "finished_at_utc": "2026-12-09T11:45:13Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3139,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.674,
-        "build_firmware": 0.389,
-        "run_smoke": 0.543
+        "build_cli": 0.76,
+        "build_firmware": 1.637,
+        "run_smoke": 0.694
       },
       "stages_ms": {
-        "build_cli": 674,
-        "build_firmware": 389,
-        "run_smoke": 543
+        "build_cli": 760,
+        "build_firmware": 1637,
+        "run_smoke": 694
       },
       "_artifact_path": "efm32gg942",
       "zero_answering_windows": [],
@@ -2164,8 +2218,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32gg995",
@@ -2183,25 +2237,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32gg995-smoke.yaml",
       "system": "configs/systems/onboarding/efm32gg995.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "0b5f50c21bc2e923fc2b21ef34c8a545fc982e17d3f74bc92a3073fd54c1be51",
+        "files": [
+          "configs/chips/onboarding/efm32gg995.yaml",
+          "configs/systems/onboarding/efm32gg995.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:43Z",
-      "finished_at_utc": "2026-11-19T17:53:45Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1265,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:45:30Z",
+      "finished_at_utc": "2026-12-09T11:45:37Z",
+      "elapsed_seconds": 8,
+      "elapsed_ms": 7613,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.348,
-        "build_firmware": 0.294,
-        "run_smoke": 0.579
+        "build_cli": 1.669,
+        "build_firmware": 3.199,
+        "run_smoke": 2.706
       },
       "stages_ms": {
-        "build_cli": 348,
-        "build_firmware": 294,
-        "run_smoke": 579
+        "build_cli": 1669,
+        "build_firmware": 3199,
+        "run_smoke": 2706
       },
       "_artifact_path": "efm32gg995",
       "zero_answering_windows": [],
@@ -2214,8 +2277,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32hg350",
@@ -2233,25 +2296,34 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/efm32hg350-smoke.yaml",
       "system": "configs/systems/onboarding/efm32hg350.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "8b0a9fcdd3a14375e14ce13e016a92e2ed757b7bf4512676f8652de79c58db83",
+        "files": [
+          "configs/chips/onboarding/efm32hg350.yaml",
+          "configs/systems/onboarding/efm32hg350.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:45Z",
-      "finished_at_utc": "2026-11-19T17:53:47Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1903,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:45:55Z",
+      "finished_at_utc": "2026-12-09T11:46:02Z",
+      "elapsed_seconds": 8,
+      "elapsed_ms": 7028,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.444,
-        "build_firmware": 0.862,
-        "run_smoke": 0.548
+        "build_cli": 1.503,
+        "build_firmware": 4.236,
+        "run_smoke": 1.221
       },
       "stages_ms": {
-        "build_cli": 444,
-        "build_firmware": 862,
-        "run_smoke": 548
+        "build_cli": 1503,
+        "build_firmware": 4236,
+        "run_smoke": 1221
       },
       "_artifact_path": "efm32hg350",
       "zero_answering_windows": [],
@@ -2264,8 +2336,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32jg1",
@@ -2283,25 +2355,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32jg1-smoke.yaml",
       "system": "configs/systems/onboarding/efm32jg1.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "18fe28f16cb9dcd03e333e5f31d2fb1677b67b5e1a7d572366846aeaf9086018",
+        "files": [
+          "configs/chips/onboarding/efm32jg1.yaml",
+          "configs/systems/onboarding/efm32jg1.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:47Z",
-      "finished_at_utc": "2026-11-19T17:53:48Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1190,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:46:27Z",
+      "finished_at_utc": "2026-12-09T11:46:47Z",
+      "elapsed_seconds": 20,
+      "elapsed_ms": 19824,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.393,
-        "build_firmware": 0.304,
-        "run_smoke": 0.457
+        "build_cli": 1.018,
+        "build_firmware": 3.175,
+        "run_smoke": 15.577
       },
       "stages_ms": {
-        "build_cli": 393,
-        "build_firmware": 304,
-        "run_smoke": 457
+        "build_cli": 1018,
+        "build_firmware": 3175,
+        "run_smoke": 15577
       },
       "_artifact_path": "efm32jg1",
       "zero_answering_windows": [],
@@ -2314,8 +2395,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32jg12",
@@ -2333,25 +2414,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32jg12-smoke.yaml",
       "system": "configs/systems/onboarding/efm32jg12.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "38c1b0c0a384239cd98a5a9cc89e3162c36b2cfe8c0a065d0b76f8dee27aff27",
+        "files": [
+          "configs/chips/onboarding/efm32jg12.yaml",
+          "configs/systems/onboarding/efm32jg12.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:48Z",
-      "finished_at_utc": "2026-11-19T17:53:49Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1338,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:47:05Z",
+      "finished_at_utc": "2026-12-09T11:47:25Z",
+      "elapsed_seconds": 20,
+      "elapsed_ms": 19787,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.475,
-        "build_firmware": 0.321,
-        "run_smoke": 0.502
+        "build_cli": 0.87,
+        "build_firmware": 17.819,
+        "run_smoke": 1.056
       },
       "stages_ms": {
-        "build_cli": 475,
-        "build_firmware": 321,
-        "run_smoke": 502
+        "build_cli": 870,
+        "build_firmware": 17819,
+        "run_smoke": 1056
       },
       "_artifact_path": "efm32jg12",
       "zero_answering_windows": [],
@@ -2364,8 +2454,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32lg942",
@@ -2383,25 +2473,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32lg942-smoke.yaml",
       "system": "configs/systems/onboarding/efm32lg942.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "d948c2e4b6ce0bceee72a7153108c73cfe2d2a15fbc46a5a4462948ceadac2ec",
+        "files": [
+          "configs/chips/onboarding/efm32lg942.yaml",
+          "configs/systems/onboarding/efm32lg942.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:49Z",
-      "finished_at_utc": "2026-11-19T17:53:51Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1364,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:47:42Z",
+      "finished_at_utc": "2026-12-09T11:47:50Z",
+      "elapsed_seconds": 9,
+      "elapsed_ms": 8557,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.371,
-        "build_firmware": 0.314,
-        "run_smoke": 0.616
+        "build_cli": 0.748,
+        "build_firmware": 7.177,
+        "run_smoke": 0.588
       },
       "stages_ms": {
-        "build_cli": 371,
-        "build_firmware": 314,
-        "run_smoke": 616
+        "build_cli": 748,
+        "build_firmware": 7177,
+        "run_smoke": 588
       },
       "_artifact_path": "efm32lg942",
       "zero_answering_windows": [],
@@ -2414,8 +2513,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32lg995",
@@ -2433,25 +2532,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32lg995-smoke.yaml",
       "system": "configs/systems/onboarding/efm32lg995.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "c6309f18b6c89639c4cabb4c4a18ed18bbe57d9ea0a1f492f093a229ee6f8ff2",
+        "files": [
+          "configs/chips/onboarding/efm32lg995.yaml",
+          "configs/systems/onboarding/efm32lg995.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:51Z",
-      "finished_at_utc": "2026-11-19T17:53:52Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1621,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:48:05Z",
+      "finished_at_utc": "2026-12-09T11:48:09Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3594,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.545,
-        "build_firmware": 0.418,
-        "run_smoke": 0.609
+        "build_cli": 0.777,
+        "build_firmware": 1.516,
+        "run_smoke": 1.263
       },
       "stages_ms": {
-        "build_cli": 545,
-        "build_firmware": 418,
-        "run_smoke": 609
+        "build_cli": 777,
+        "build_firmware": 1516,
+        "run_smoke": 1263
       },
       "_artifact_path": "efm32lg995",
       "zero_answering_windows": [],
@@ -2464,8 +2572,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32pg1",
@@ -2483,25 +2591,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/efm32pg1-smoke.yaml",
       "system": "configs/systems/onboarding/efm32pg1.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "c177152f29970f8105bae6cc4a68ceb7c456b3e03887f6dbe6a36290870a39c0",
+        "files": [
+          "configs/chips/onboarding/efm32pg1.yaml",
+          "configs/systems/onboarding/efm32pg1.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:53Z",
-      "finished_at_utc": "2026-11-19T17:53:54Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1690,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:48:28Z",
+      "finished_at_utc": "2026-12-09T11:48:31Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3393,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.602,
-        "build_firmware": 0.49,
-        "run_smoke": 0.556
+        "build_cli": 0.784,
+        "build_firmware": 1.895,
+        "run_smoke": 0.67
       },
       "stages_ms": {
-        "build_cli": 602,
-        "build_firmware": 490,
-        "run_smoke": 556
+        "build_cli": 784,
+        "build_firmware": 1895,
+        "run_smoke": 670
       },
       "_artifact_path": "efm32pg1",
       "zero_answering_windows": [],
@@ -2514,8 +2631,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32pg12",
@@ -2533,25 +2650,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/efm32pg12-smoke.yaml",
       "system": "configs/systems/onboarding/efm32pg12.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "6727117c38e263ac9e13e9568f3f63f9c3f4c9563135af764239ee971c9deeeb",
+        "files": [
+          "configs/chips/onboarding/efm32pg12.yaml",
+          "configs/systems/onboarding/efm32pg12.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:54Z",
-      "finished_at_utc": "2026-11-19T17:53:56Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1546,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:48:46Z",
+      "finished_at_utc": "2026-12-09T11:48:49Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2850,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.409,
-        "build_firmware": 0.524,
-        "run_smoke": 0.558
+        "build_cli": 0.491,
+        "build_firmware": 1.662,
+        "run_smoke": 0.656
       },
       "stages_ms": {
-        "build_cli": 409,
-        "build_firmware": 524,
-        "run_smoke": 558
+        "build_cli": 491,
+        "build_firmware": 1662,
+        "run_smoke": 656
       },
       "_artifact_path": "efm32pg12",
       "zero_answering_windows": [],
@@ -2564,8 +2690,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32tg840",
@@ -2583,25 +2709,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32tg840-smoke.yaml",
       "system": "configs/systems/onboarding/efm32tg840.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "93c23429159705855d6571be575a831fa19ce613c4f0a75f8bde4921dec127d4",
+        "files": [
+          "configs/chips/onboarding/efm32tg840.yaml",
+          "configs/systems/onboarding/efm32tg840.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:56Z",
-      "finished_at_utc": "2026-11-19T17:53:57Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1447,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:49:09Z",
+      "finished_at_utc": "2026-12-09T11:49:16Z",
+      "elapsed_seconds": 8,
+      "elapsed_ms": 7189,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.374,
-        "build_firmware": 0.46,
-        "run_smoke": 0.564
+        "build_cli": 1.022,
+        "build_firmware": 2.642,
+        "run_smoke": 3.452
       },
       "stages_ms": {
-        "build_cli": 374,
-        "build_firmware": 460,
-        "run_smoke": 564
+        "build_cli": 1022,
+        "build_firmware": 2642,
+        "run_smoke": 3452
       },
       "_artifact_path": "efm32tg840",
       "zero_answering_windows": [],
@@ -2614,8 +2749,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32wg995",
@@ -2633,25 +2768,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/efm32wg995-smoke.yaml",
       "system": "configs/systems/onboarding/efm32wg995.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "828f1250b3471ef480ad29c698f31c7acad58d80931a75e89f93babd766e86de",
+        "files": [
+          "configs/chips/onboarding/efm32wg995.yaml",
+          "configs/systems/onboarding/efm32wg995.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:57Z",
-      "finished_at_utc": "2026-11-19T17:53:59Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1543,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:49:36Z",
+      "finished_at_utc": "2026-12-09T11:49:42Z",
+      "elapsed_seconds": 6,
+      "elapsed_ms": 5631,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.442,
-        "build_firmware": 0.42,
-        "run_smoke": 0.642
+        "build_cli": 0.469,
+        "build_firmware": 3.958,
+        "run_smoke": 1.094
       },
       "stages_ms": {
-        "build_cli": 442,
-        "build_firmware": 420,
-        "run_smoke": 642
+        "build_cli": 469,
+        "build_firmware": 3958,
+        "run_smoke": 1094
       },
       "_artifact_path": "efm32wg995",
       "zero_answering_windows": [],
@@ -2664,8 +2808,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efm32zg222",
@@ -2683,25 +2827,34 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/efm32zg222-smoke.yaml",
       "system": "configs/systems/onboarding/efm32zg222.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "511b3d1042b8516859afada146b9d93688068ef9911d8bf64008a356ddb26d79",
+        "files": [
+          "configs/chips/onboarding/efm32zg222.yaml",
+          "configs/systems/onboarding/efm32zg222.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:59Z",
-      "finished_at_utc": "2026-11-19T17:54:00Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1296,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T11:50:01Z",
+      "finished_at_utc": "2026-12-09T11:50:04Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2696,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.399,
-        "build_firmware": 0.27,
-        "run_smoke": 0.581
+        "build_cli": 0.454,
+        "build_firmware": 1.604,
+        "run_smoke": 0.598
       },
       "stages_ms": {
-        "build_cli": 399,
-        "build_firmware": 270,
-        "run_smoke": 581
+        "build_cli": 454,
+        "build_firmware": 1604,
+        "run_smoke": 598
       },
       "_artifact_path": "efm32zg222",
       "zero_answering_windows": [],
@@ -2714,8 +2867,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efr32mg1",
