@@ -15,8 +15,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.
 
 - Profiles in `configs/systems/`: **449**
-- Covered end to end: **304**
-- Not covered: **145**
+- Covered end to end: **305**
+- Not covered: **144**
 - Not covered but with an ADC pad map: **0** (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   `analog_pins:` block or `adc` pin functions, an ADC model, or a digital
@@ -51,7 +51,6 @@ None.
 | `lp-mspm0g3507` | `mspm0g3507` | 0 |
 | `luckfox-pico-mini-a` | `rv1103` | 0 |
 | `mpfs-disco-kit` | `mpfs095t` | 0 |
-| `nucleo-f103rb-bme280` | `stm32f103rb-nucleo-bme280-smoke` | 0 |
 | `A2_CV32E40P` | `A2_CV32E40P` | 0 |
 | `a20` | `a20` | 0 |
 | `acrn_x86_64` | `acrn_x86_64` | 0 |
@@ -281,6 +280,7 @@ None.
 | `nrf54l15dk` | `nrf54l15` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nrf54lm20dk` | `nrf54lm20a` | `crates/core/tests/analog/cosim_nrf52840_family_analog.rs` |
 | `nucleo-c031c6` | `stm32c031c6` | `crates/core/tests/analog/cosim_stm32g0b1_analog.rs` |
+| `nucleo-f103rb-bme280` | `stm32f103rb-nucleo-bme280-smoke` | `crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs` |
 | `nucleo-f103rb-epaper` | `stm32f103rb` | `crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs` |
 | `nucleo-f103rb` | `stm32f103rb` | `crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs` |
 | `nucleo-f401re` | `stm32f401` | `crates/core/tests/analog/cosim_nucleo_f401re_analog.rs` |

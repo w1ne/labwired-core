@@ -1,8 +1,9 @@
 # Narrow NUCLEO-F103RB + BME280 profile.
 #
 # Covers only the board paths exercised by this smoke: USART2 through the
-# ST-LINK VCP, LD2 on PA5, and I2C1 remapped to the Arduino D15/D14 pins
-# PB8/PB9. The wider STM32F103RB descriptor remains available separately.
+# ST-LINK VCP, LD2 on PA5, I2C1 remapped to the Arduino D15/D14 pins
+# PB8/PB9, and ADC1 on the Arduino A0/A1 pads PA0/PA1. The wider STM32F103RB
+# descriptor remains available separately.
 #
 # Sources: ST DS5319 (STM32F103RB geometry), RM0008 (register map and I2C1
 # remap), and UM1724 Table 14 (NUCLEO-F103RB Arduino pin mapping).
@@ -23,6 +24,14 @@ pin_count: 64
 gpio_pin_count: 51
 variant: "xB"
 orderable_suffixes: ["T6", "T6TR", "T7", "T7TR"]
+# Arduino-header analog inputs on the bonded LQFP64 pads. UM1724 Table 14 maps
+# A0 to PA0 and A1 to PA1; DS5319 Table 5 makes them ADC1_IN0 and ADC1_IN1. The
+# generic NTC and diode decks publish `board.analog.pa0_volts` /
+# `board.analog.pa1_volts`, which resolve through this table.
+analog_pins:
+  PA0: { peripheral: "adc1", channel: 0 }
+  PA1: { peripheral: "adc1", channel: 1 }
+
 # GPIO pad output resistance, ohms: a driven pad is VDD (or 0 V) behind it.
 # DS5319 Rev 20 (STM32F103x8/xB), section 5.3.13, Table 37 "Output voltage
 # characteristics", CMOS port, 2.7 V < VDD < 3.6 V: VOH min VDD - 0.4 V and VOL
@@ -88,6 +97,18 @@ peripherals:
     clock: { reg: "apb2enr", bit: 3 }
     config:
       debug_schema: "../peripherals/stm32f103/gpiob.yaml"
+      profile: "stm32f1"
+
+  - id: "adc1"
+    type: "adc"
+    base_address: 0x40012400
+    size: "1KB"
+    irq: 18
+    # RM0008 §7.3.7: ADC1EN (bit 9) gates the converter, so it is dead until
+    # firmware sets RCC_APB2ENR.ADC1EN. The analog deck test enables it.
+    clock: { reg: "apb2enr", bit: 9 }
+    config:
+      debug_schema: "../peripherals/stm32f103/adc1.yaml"
       profile: "stm32f1"
 
   - id: "uart2"
