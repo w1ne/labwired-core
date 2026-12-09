@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="6" failures="0" errors="0" time="0.062291">
+<testsuite name="labwired" tests="6" failures="0" errors="0" time="0.061591">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
-    <property name="firmware_hash" value="7599b5d20c05db68a5c2600bb70998b0e00a1f5a582d95144a165a7edce8476e"/>
+    <property name="firmware_hash" value="2a72b8d92ea3f6515a0a735914337feffb247eb8e460ab1b2967be22136283b5"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.062291">
+  <testcase classname="labwired" name="run" time="0.061591">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: EFM32JG1 RENODE SMOKE" time="0.000000">
   </testcase>

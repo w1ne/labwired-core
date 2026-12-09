@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "a950198f2d50bd648744ad6f59fd09a630242a94d1136dcb061824c6d7ef7fdf",
+  "firmware_hash": "5ff543e0020642d5c3181359986dda48482bbc87bf17be4994851df95ad59bea",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-efm32tg840-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/efm32tg840.yaml",

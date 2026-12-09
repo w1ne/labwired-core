@@ -14,12 +14,12 @@
 - pass_depth_unknown: `0/231`
 - pass_claimed_peripherals_total: `1828`
 - pass_claimed_peripherals_median: `5`
-- pass_descriptor_unchanged: `75/231`
-- pass_descriptor_changed: `156/231`
+- pass_descriptor_unchanged: `92/231`
+- pass_descriptor_changed: `139/231`
 - pass_descriptor_drift_unknown: `0/231`
-- pass_descriptor_drift_from_git_history: `156/231`
-- median_elapsed_ms: `2370`
-- median_elapsed_seconds: `2.37`
+- pass_descriptor_drift_from_git_history: `139/231`
+- median_elapsed_ms: `2791`
+- median_elapsed_seconds: `2.791`
 - threshold_seconds: `3600`
 - threshold_met: `231/231`
 
@@ -64,23 +64,23 @@
 | `cortex_a53_console` | `pass` | `True` | `yes` | `yes` | `3014` | `3.014` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
 | `cortex_a53_virtio` | `pass` | `True` | `yes` | `yes` | `895` | `0.895` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
 | `crosslink-nx-evn` | `pass` | `True` | `yes` | `yes` | `1544` | `1.544` | `True` | `observable` | `3` | `memory_value`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32g210` | `pass` | `True` | `yes` | `yes` | `1897` | `1.897` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32g222` | `pass` | `True` | `yes` | `yes` | `1562` | `1.562` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32g232` | `pass` | `True` | `yes` | `yes` | `3242` | `3.242` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32g842` | `pass` | `True` | `yes` | `yes` | `1325` | `1.325` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32g890` | `pass` | `True` | `yes` | `yes` | `1786` | `1.786` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32gg942` | `pass` | `True` | `yes` | `yes` | `1648` | `1.648` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32gg995` | `pass` | `True` | `yes` | `yes` | `1265` | `1.265` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32hg350` | `pass` | `True` | `yes` | `yes` | `1903` | `1.903` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32jg1` | `pass` | `True` | `yes` | `yes` | `1190` | `1.19` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32jg12` | `pass` | `True` | `yes` | `yes` | `1338` | `1.338` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32lg942` | `pass` | `True` | `yes` | `yes` | `1364` | `1.364` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32lg995` | `pass` | `True` | `yes` | `yes` | `1621` | `1.621` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32pg1` | `pass` | `True` | `yes` | `yes` | `1690` | `1.69` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32pg12` | `pass` | `True` | `yes` | `yes` | `1546` | `1.546` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32tg840` | `pass` | `True` | `yes` | `yes` | `1447` | `1.447` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32wg995` | `pass` | `True` | `yes` | `yes` | `1543` | `1.543` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efm32zg222` | `pass` | `True` | `yes` | `yes` | `1296` | `1.296` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `efm32g210` | `pass` | `True` | `yes` | `yes` | `1988` | `1.988` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32g222` | `pass` | `True` | `yes` | `yes` | `14177` | `14.177` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32g232` | `pass` | `True` | `yes` | `yes` | `2969` | `2.969` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32g842` | `pass` | `True` | `yes` | `yes` | `42255` | `42.255` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32g890` | `pass` | `True` | `yes` | `yes` | `12643` | `12.643` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32gg942` | `pass` | `True` | `yes` | `yes` | `3139` | `3.139` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32gg995` | `pass` | `True` | `yes` | `yes` | `7613` | `7.613` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32hg350` | `pass` | `True` | `yes` | `yes` | `7028` | `7.028` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32jg1` | `pass` | `True` | `yes` | `yes` | `19824` | `19.824` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32jg12` | `pass` | `True` | `yes` | `yes` | `19787` | `19.787` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32lg942` | `pass` | `True` | `yes` | `yes` | `8557` | `8.557` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32lg995` | `pass` | `True` | `yes` | `yes` | `3594` | `3.594` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32pg1` | `pass` | `True` | `yes` | `yes` | `3393` | `3.393` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32pg12` | `pass` | `True` | `yes` | `yes` | `2850` | `2.85` | `True` | `observable` | `12` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32tg840` | `pass` | `True` | `yes` | `yes` | `7189` | `7.189` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32wg995` | `pass` | `True` | `yes` | `yes` | `5631` | `5.631` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efm32zg222` | `pass` | `True` | `yes` | `yes` | `2696` | `2.696` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `efr32mg1` | `pass` | `True` | `yes` | `yes` | `5402` | `5.402` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
 | `efr32mg12` | `pass` | `True` | `yes` | `yes` | `4119` | `4.119` | `True` | `observable` | `13` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
 | `efr32mg13` | `pass` | `True` | `yes` | `yes` | `5936` | `5.936` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |

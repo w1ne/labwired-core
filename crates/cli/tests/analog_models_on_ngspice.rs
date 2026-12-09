@@ -24,8 +24,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use labwired_config::CosimModelConfig;
+use labwired_core::analog::{AnalogTrace, AnalogTraceHandle};
 use labwired_core::cosim::analog_ngspice::translate_analog_model;
 use labwired_core::cosim::{build_cosim_adapter_with_base, CosimSignalValue, CosimStep};
+use std::sync::{Arc, Mutex};
 
 /// Boundaries at the netlist's own values, then boundaries after the step.
 const SETTLE_STEPS: u64 = 20;
@@ -35,12 +37,10 @@ const STEPPED_STEPS: u64 = 20;
 const ABS_V: f64 = 1e-3;
 const REL: f64 = 1e-3;
 
-/// Models the translation refuses today, by origin: both use the in-core
-/// LM358/LM393/AMS1117 macros and built-in part cards, which ngspice lacks.
-const REFUSED: [&str; 2] = [
-    "crates/wasm/tests/fixtures/analog-macros/system.yaml#macros",
-    "crates/wasm/tests/fixtures/analog-regulator/system.yaml#power",
-];
+/// Models the translation refuses today. None: every `adapter: analog` model
+/// under `examples/` and the Flex fixtures now translates, the regulator deck
+/// included. A model that starts to refuse must be listed here by origin.
+const REFUSED: [&str; 0] = [];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -281,6 +281,94 @@ fn every_example_analog_model_runs_on_native_ngspice() {
     assert_eq!(
         refused, REFUSED,
         "the refused models changed; update REFUSED (and say why in the PR)"
+    );
+}
+
+/// The macro deck's whole trace, not only its routed `v_g` output: the LM358
+/// amplifier, the 1N4733A zener and the LM393 comparator must read the same on
+/// ngspice as in-core at every boundary. This is the proof that writing the
+/// in-core library cards out as `.model` and `.subckt` text preserves the
+/// circuit, not just the one routed signal.
+#[test]
+fn the_macros_fixture_trace_matches_in_core_on_ngspice() {
+    if !libngspice_ready() {
+        eprintln!("SKIP: python3 cannot load libngspice; no model was compared");
+        return;
+    }
+    let origin = "crates/wasm/tests/fixtures/analog-macros/system.yaml";
+    let models = collect_models();
+    let (_, dir, model) = models
+        .iter()
+        .find(|(found, _, _)| found.starts_with(origin))
+        .expect("the analog-macros fixture is collected");
+    let mut in_core = build_cosim_adapter_with_base(model, dir).expect("in-core adapter");
+    let mut selected = model.clone();
+    selected.config.insert("solver".into(), "ngspice".into());
+    let mut spiced = build_cosim_adapter_with_base(&selected, dir).expect("ngspice adapter");
+    let core_trace: AnalogTraceHandle = Arc::new(Mutex::new(AnalogTrace::new(4096)));
+    let ngspice_trace: AnalogTraceHandle = Arc::new(Mutex::new(AnalogTrace::new(4096)));
+    in_core.attach_analog_trace(&core_trace, "macros.");
+    spiced.attach_analog_trace(&ngspice_trace, "macros.");
+    for k in 1..=40u64 {
+        let step = CosimStep {
+            time_ns: k * model.step_ns,
+            dt_ns: model.step_ns,
+            inputs: BTreeMap::new(),
+        };
+        in_core.step(step.clone()).expect("in-core step");
+        spiced.step(step).expect("ngspice step");
+    }
+    let core = core_trace.lock().expect("core trace").snapshot(0);
+    let ngspice = ngspice_trace.lock().expect("ngspice trace").snapshot(0);
+    let readings: BTreeMap<(u64, &str), f64> = ngspice
+        .samples
+        .iter()
+        .flat_map(|sample| {
+            ngspice
+                .channels
+                .iter()
+                .enumerate()
+                .map(move |(slot, channel)| {
+                    (
+                        (sample.time_ns, channel.name.as_str()),
+                        f64::from(sample.values[slot]),
+                    )
+                })
+        })
+        .collect();
+    let mut compared = 0;
+    let mut worst = (0.0f64, String::new());
+    for sample in &core.samples {
+        for (slot, channel) in core.channels.iter().enumerate() {
+            let Some(&actual) = readings.get(&(sample.time_ns, channel.name.as_str())) else {
+                continue;
+            };
+            let expected = f64::from(sample.values[slot]);
+            let error = (expected - actual).abs();
+            if error > worst.0 {
+                worst = (
+                    error,
+                    format!(
+                        "{} at {} ns: in-core {expected} vs ngspice {actual}",
+                        channel.name, sample.time_ns
+                    ),
+                );
+            }
+            assert!(
+                error <= ABS_V + REL * expected.abs(),
+                "{} at {} ns: in-core {expected} vs ngspice {actual}",
+                channel.name,
+                sample.time_ns
+            );
+            compared += 1;
+        }
+    }
+    assert!(
+        compared >= 40 * 5,
+        "only {compared} trace readings shared a timestamp; the comparison is too thin \
+         (worst {:.3e}: {})",
+        worst.0,
+        worst.1
     );
 }
 
