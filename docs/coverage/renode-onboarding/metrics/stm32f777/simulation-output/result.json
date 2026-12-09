@@ -191,7 +191,7 @@
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "10c8b798c6f3c97f2ef55f511906aed855f7ccf38f1d38c2794b2c1908fce2d3",
+  "firmware_hash": "166f358057d44eb1edeb520481150e89e6349fe66bbf91dd550cf30e1f29f074",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-stm32f767-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f777.yaml",

@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="3" failures="0" errors="0" time="0.002217">
+<testsuite name="labwired" tests="3" failures="0" errors="0" time="0.002237">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
     <property name="firmware_hash" value="35e4037d340ed3fcfb7c9eb764df95281b5fe4eb3a2b55ad23ee3eba4d79d4ef"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.002217">
+  <testcase classname="labwired" name="run" time="0.002237">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: RV64 K210 UART smoke; mul=0000001100000011" time="0.000000">
   </testcase>

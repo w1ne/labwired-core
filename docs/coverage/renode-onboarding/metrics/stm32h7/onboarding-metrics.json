@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/stm32h7-smoke.yaml",
   "system": "configs/systems/onboarding/stm32h7.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "061d126a471cc2f0708198a6992f2e8d99335ca29400719cf61660faeb30777f",
+    "files": [
+      "configs/chips/onboarding/stm32h7.yaml",
+      "configs/systems/onboarding/stm32h7.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:59:44Z",
-  "finished_at_utc": "2026-11-19T17:59:48Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3854,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-09T02:36:26Z",
+  "finished_at_utc": "2026-12-09T02:36:31Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4624,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.357,
-    "build_firmware": 0.408,
-    "run_smoke": 3.042
+    "build_cli": 1.088,
+    "build_firmware": 0.959,
+    "run_smoke": 2.524
   },
   "stages_ms": {
-    "build_cli": 357,
-    "build_firmware": 408,
-    "run_smoke": 3042
+    "build_cli": 1088,
+    "build_firmware": 959,
+    "run_smoke": 2524
   }
 }

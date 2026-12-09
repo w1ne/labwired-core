@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/mars_zx3-a9-uart-smoke.yaml",
   "system": "configs/systems/onboarding/mars_zx3.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "9ed9a69ca764e33174e40f3726c4dc188bc961b300d2e476975eb66c6ef0040b",
+    "files": [
+      "configs/chips/onboarding/mars_zx3.yaml",
+      "configs/systems/onboarding/mars_zx3.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:18:20Z",
-  "finished_at_utc": "2026-11-19T18:18:22Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1595,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T21:52:01Z",
+  "finished_at_utc": "2026-12-08T21:52:08Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6955,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.611,
+    "build_cli": 2.295,
     "build_firmware": null,
-    "run_smoke": 0.929
+    "run_smoke": 4.615
   },
   "stages_ms": {
-    "build_cli": 611,
+    "build_cli": 2295,
     "build_firmware": null,
-    "run_smoke": 929
+    "run_smoke": 4615
   },
   "prebuilt_firmware": "tests/fixtures/zynq7000-a9-uart-smoke.elf"
 }

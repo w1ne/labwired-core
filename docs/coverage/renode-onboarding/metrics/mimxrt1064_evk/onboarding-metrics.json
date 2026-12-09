@@ -14,26 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/mimxrt1064_evk-smoke.yaml",
   "system": "configs/systems/onboarding/mimxrt1064_evk.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "549d26066eb432bc9183c998a8f1de81f2bf43d97e76da1593e10df25ed86ee5",
+    "files": [
+      "configs/chips/onboarding/mimxrt1064_evk.yaml",
+      "configs/systems/onboarding/mimxrt1064_evk.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-07T11:48:54Z",
-  "finished_at_utc": "2026-12-07T11:48:57Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2796,
+  "started_at_utc": "2026-12-08T21:26:16Z",
+  "finished_at_utc": "2026-12-08T21:26:21Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4806,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.282,
-    "build_firmware": 0.624,
-    "run_smoke": 0.847
+    "build_cli": 2.202,
+    "build_firmware": 1.446,
+    "run_smoke": 1.119
   },
   "stages_ms": {
-    "build_cli": 1282,
-    "build_firmware": 624,
-    "run_smoke": 847
+    "build_cli": 2202,
+    "build_firmware": 1446,
+    "run_smoke": 1119
   }
 }

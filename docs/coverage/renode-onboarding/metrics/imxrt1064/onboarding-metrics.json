@@ -14,26 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/imxrt1064-smoke.yaml",
   "system": "configs/systems/onboarding/imxrt1064.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "0df988b528091a0919f92bb045ee48dde49f18b11f0ead14aaa0d2709d7e5128",
+    "files": [
+      "configs/chips/onboarding/imxrt1064.yaml",
+      "configs/systems/onboarding/imxrt1064.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-07T11:48:04Z",
-  "finished_at_utc": "2026-12-07T11:48:07Z",
+  "started_at_utc": "2026-12-08T21:25:52Z",
+  "finished_at_utc": "2026-12-08T21:25:56Z",
   "elapsed_seconds": 4,
-  "elapsed_ms": 3734,
+  "elapsed_ms": 3265,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.486,
-    "build_firmware": 1.382,
-    "run_smoke": 1.815
+    "build_cli": 1.119,
+    "build_firmware": 0.676,
+    "run_smoke": 1.432
   },
   "stages_ms": {
-    "build_cli": 486,
-    "build_firmware": 1382,
-    "run_smoke": 1815
+    "build_cli": 1119,
+    "build_firmware": 676,
+    "run_smoke": 1432
   }
 }

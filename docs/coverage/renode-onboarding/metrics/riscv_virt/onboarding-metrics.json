@@ -14,26 +14,33 @@
   "target_triple": "riscv32imc-unknown-none-elf",
   "script": "examples/renode-onboarding/riscv_virt-smoke.yaml",
   "system": "configs/systems/onboarding/riscv_virt.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "9e235bce0b219843b12938285ebd77869110ac5166d2bff320a31c611ffffbf7",
+    "files": [
+      "configs/chips/onboarding/riscv_virt.yaml",
+      "configs/systems/onboarding/riscv_virt.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-07T11:49:19Z",
-  "finished_at_utc": "2026-12-07T11:49:22Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3166,
+  "started_at_utc": "2026-12-08T21:34:06Z",
+  "finished_at_utc": "2026-12-08T21:34:13Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7392,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.615,
-    "build_firmware": 1.053,
-    "run_smoke": 1.441
+    "build_cli": 1.487,
+    "build_firmware": 3.745,
+    "run_smoke": 2.121
   },
   "stages_ms": {
-    "build_cli": 615,
-    "build_firmware": 1053,
-    "run_smoke": 1441
+    "build_cli": 1487,
+    "build_firmware": 3745,
+    "run_smoke": 2121
   }
 }
