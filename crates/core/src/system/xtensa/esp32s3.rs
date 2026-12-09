@@ -882,12 +882,11 @@ pub(crate) fn register_esp32s3_peripherals(bus: &mut SystemBus, opts: &Esp32s3Op
     // Same for GP-SPI2 (SCK/MOSI/CS, matrix signals 101/103/110) and each
     // UART's TX (12/15/18).
     //
-    // ⚠️ These calls live HERE, not only in `from_config`, for the reason the
-    // I²C comment above records: in `esp32s3.yaml` `uart0` is the
-    // vendor-neutral `uart` type, so `from_config` finds no S3 UART model to
-    // route, and this programmatic builder is what every real S3 lab is built
-    // from. Gating on `from_config` alone would be green in test and dark in
-    // production.
+    // ⚠️ These calls live HERE, not only in `from_config`, because this builder
+    // is what process labs and the host-owned S3 flows construct; `from_config`
+    // is a second entry point, not the only one. The chip YAMLs declare
+    // `esp32s3_uart` as well, so both paths publish the same TX wire, but a gate
+    // that probed only `from_config` would leave this path uncovered.
     bus.wire_esp32s3_spi_pads();
     bus.wire_esp32s3_uart_pads();
     bus.wire_esp32s3_ledc_pads();
