@@ -13,10 +13,10 @@
     "pass_depth_unknown": 0,
     "pass_claimed_peripherals_total": 1828,
     "pass_claimed_peripherals_median": 5,
-    "pass_descriptor_unchanged": 65,
-    "pass_descriptor_changed": 166,
+    "pass_descriptor_unchanged": 70,
+    "pass_descriptor_changed": 161,
     "pass_descriptor_drift_unknown": 0,
-    "pass_descriptor_drift_from_git_history": 166,
+    "pass_descriptor_drift_from_git_history": 161,
     "median_elapsed_ms": 2350,
     "median_elapsed_seconds": 2.35,
     "threshold_seconds": 3600,
@@ -10938,25 +10938,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32h7-smoke.yaml",
       "system": "configs/systems/onboarding/stm32h7.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "061d126a471cc2f0708198a6992f2e8d99335ca29400719cf61660faeb30777f",
+        "files": [
+          "configs/chips/onboarding/stm32h7.yaml",
+          "configs/systems/onboarding/stm32h7.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:44Z",
-      "finished_at_utc": "2026-11-19T17:59:48Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3854,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T02:36:26Z",
+      "finished_at_utc": "2026-12-09T02:36:31Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4624,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.357,
-        "build_firmware": 0.408,
-        "run_smoke": 3.042
+        "build_cli": 1.088,
+        "build_firmware": 0.959,
+        "run_smoke": 2.524
       },
       "stages_ms": {
-        "build_cli": 357,
-        "build_firmware": 408,
-        "run_smoke": 3042
+        "build_cli": 1088,
+        "build_firmware": 959,
+        "run_smoke": 2524
       },
       "_artifact_path": "stm32h7",
       "zero_answering_windows": [],
@@ -10967,8 +10976,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32h743",
@@ -10986,25 +10995,34 @@
       "target_triple": "thumbv7em-none-eabihf",
       "script": "examples/renode-onboarding/stm32h743-smoke.yaml",
       "system": "configs/systems/onboarding/stm32h743.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "90da8cf1d225656f31e0408176c1f80ca1714d02df72a9946f2887f4d7027c41",
+        "files": [
+          "configs/chips/onboarding/stm32h743.yaml",
+          "configs/systems/onboarding/stm32h743.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:48Z",
-      "finished_at_utc": "2026-11-19T17:59:53Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T02:38:24Z",
+      "finished_at_utc": "2026-12-09T02:38:29Z",
       "elapsed_seconds": 6,
-      "elapsed_ms": 5072,
+      "elapsed_ms": 5001,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.605,
-        "build_firmware": 0.451,
-        "run_smoke": 3.973
+        "build_cli": 1.215,
+        "build_firmware": 0.665,
+        "run_smoke": 3.085
       },
       "stages_ms": {
-        "build_cli": 605,
-        "build_firmware": 451,
-        "run_smoke": 3973
+        "build_cli": 1215,
+        "build_firmware": 665,
+        "run_smoke": 3085
       },
       "_artifact_path": "stm32h743",
       "zero_answering_windows": [],
@@ -11015,8 +11033,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32h747",
@@ -11034,25 +11052,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32h747-smoke.yaml",
       "system": "configs/systems/onboarding/stm32h747.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "a0450ed044e30b1eebfb965336f13775195dadab1482027714cf135fb13f9c23",
+        "files": [
+          "configs/chips/onboarding/stm32h747.yaml",
+          "configs/systems/onboarding/stm32h747.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:58Z",
-      "finished_at_utc": "2026-11-19T18:00:02Z",
-      "elapsed_seconds": 5,
-      "elapsed_ms": 4431,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T02:37:10Z",
+      "finished_at_utc": "2026-12-09T02:37:17Z",
+      "elapsed_seconds": 7,
+      "elapsed_ms": 6924,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.987,
-        "build_firmware": 1.231,
-        "run_smoke": 1.076
+        "build_cli": 1.139,
+        "build_firmware": 1.054,
+        "run_smoke": 4.692
       },
       "stages_ms": {
-        "build_cli": 1987,
-        "build_firmware": 1231,
-        "run_smoke": 1076
+        "build_cli": 1139,
+        "build_firmware": 1054,
+        "run_smoke": 4692
       },
       "_artifact_path": "stm32h747",
       "zero_answering_windows": [],
@@ -11063,8 +11090,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32h747-disco",
@@ -11082,25 +11109,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32h747-disco-smoke.yaml",
       "system": "configs/systems/onboarding/stm32h747-disco.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "eae9baa3bd0a9bd3da97904c91b882e907f42b77450346b861178357ed5f39fc",
+        "files": [
+          "configs/chips/onboarding/stm32h747-disco.yaml",
+          "configs/systems/onboarding/stm32h747-disco.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:59:53Z",
-      "finished_at_utc": "2026-11-19T17:59:56Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T02:37:35Z",
+      "finished_at_utc": "2026-12-09T02:37:39Z",
       "elapsed_seconds": 4,
-      "elapsed_ms": 3227,
+      "elapsed_ms": 3997,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.71,
-        "build_firmware": 0.343,
-        "run_smoke": 2.115
+        "build_cli": 0.762,
+        "build_firmware": 0.226,
+        "run_smoke": 2.971
       },
       "stages_ms": {
-        "build_cli": 710,
-        "build_firmware": 343,
-        "run_smoke": 2115
+        "build_cli": 762,
+        "build_firmware": 226,
+        "run_smoke": 2971
       },
       "_artifact_path": "stm32h747-disco",
       "zero_answering_windows": [],
@@ -11111,8 +11147,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32h753",
@@ -11130,25 +11166,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32h753-smoke.yaml",
       "system": "configs/systems/onboarding/stm32h753.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "fe71b77ba5f0b1e56c92cad241258b0176eab560033ae222c01affdb127b5771",
+        "files": [
+          "configs/chips/onboarding/stm32h753.yaml",
+          "configs/systems/onboarding/stm32h753.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:00:03Z",
-      "finished_at_utc": "2026-11-19T18:00:05Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-09T02:36:49Z",
+      "finished_at_utc": "2026-12-09T02:36:51Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2686,
+      "elapsed_ms": 2467,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.651,
-        "build_firmware": 0.459,
-        "run_smoke": 1.516
+        "build_cli": 0.675,
+        "build_firmware": 0.304,
+        "run_smoke": 1.449
       },
       "stages_ms": {
-        "build_cli": 651,
-        "build_firmware": 459,
-        "run_smoke": 1516
+        "build_cli": 675,
+        "build_firmware": 304,
+        "run_smoke": 1449
       },
       "_artifact_path": "stm32h753",
       "zero_answering_windows": [],
@@ -11159,8 +11204,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32l071",
