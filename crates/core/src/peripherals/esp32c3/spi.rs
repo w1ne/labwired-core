@@ -37,6 +37,16 @@
 //! controller shifts in from an idle bus. Then `USR` auto-clears (so the
 //! firmware's poll exits) and `SPI_TRANS_DONE` latches in `SPI_DMA_INT_RAW`.
 //!
+//! ## GPIO chip select
+//!
+//! A device may name a plain GPIO `cs_pin` (Arduino `digitalWrite` CS, e.g.
+//! GPIO7 on the DevKitM-1). The bus watches the port that owns that pin; on a
+//! write it calls [`Self::sync_gpio_chip_selects`], which records the level
+//! and delivers `cs_select` / `cs_release` on the edges. [`Self::exchange_byte`]
+//! then skips a deselected device, so holding CS high leaves MISO floating
+//! (0xFF) instead of reading the chip. A `cs_pin` that is not a GPIO output
+//! leaves the device on the old pass-through path, exactly as before.
+//!
 //! ## GDMA data path (`SPI_DMA_CONF.DMA_TX_ENA` / `DMA_RX_ENA`)
 //!
 //! With DMA enabled the MOSI bytes come from what the GDMA OUT link bound to
@@ -180,6 +190,11 @@ pub struct Esp32c3Spi {
     /// Devices on this controller's bus: MOSI bytes broadcast to every device,
     /// first non-zero MISO byte wins (single-device labs in practice).
     pub(crate) attached_devices: Vec<Box<dyn SpiDevice>>,
+    /// Each attached device's GPIO chip-select level (`Some(low)` = selected),
+    /// refreshed by the bus after a write to the port that owns its `cs_pin`.
+    /// `None` — never routed, e.g. a pin that is not a GPIO output — leaves the
+    /// device on the pass-through path, the behaviour before CS routing.
+    gpio_cs: Vec<Option<bool>>,
     /// CPOL/CPHA of the first attached device that opted into edge-accurate
     /// sampling, resolved ONCE at attach time (mirrors the STM32 engine's
     /// `edge_slave`). `None` — no device opted in — leaves the byte-level
@@ -250,6 +265,7 @@ impl Esp32c3Spi {
             regs,
             int_raw: 0,
             attached_devices: Vec::new(),
+            gpio_cs: Vec::new(),
             edge_slave: None,
             edge_hold: (false, false),
             clock: None,
@@ -449,8 +465,9 @@ impl Esp32c3Spi {
     }
 
     /// Exchange one MOSI byte with every attached device; the FIRST non-zero
-    /// MISO response wins (per the `SpiDevice` v1 contract). With no device the
-    /// line floats high → 0xFF.
+    /// MISO response wins (per the `SpiDevice` v1 contract). With no device, or
+    /// with every device deselected by its GPIO chip select, the line floats
+    /// high → 0xFF.
     fn exchange_byte(&mut self, mosi: u8) -> u8 {
         if self.attached_devices.is_empty() {
             return 0xFF;
@@ -462,30 +479,47 @@ impl Esp32c3Spi {
         // real edges, not a fudge factor, and a matched mode is a no-op.
         let Some((s_cpol, s_cpha)) = self.edge_slave else {
             let mut winner = 0u8;
-            for dev in &mut self.attached_devices {
+            let mut any_selected = false;
+            for (index, dev) in self.attached_devices.iter_mut().enumerate() {
+                let selected = self.gpio_cs.get(index).copied().flatten() != Some(false);
+                if !selected && !dev.clocks_when_deselected() {
+                    continue;
+                }
                 let resp = dev.transfer(mosi);
-                if winner == 0 {
-                    winner = resp;
+                if selected {
+                    any_selected = true;
+                    if winner == 0 {
+                        winner = resp;
+                    }
                 }
             }
-            return winner;
+            return if any_selected { winner } else { 0xFF };
         };
         let w = self.wire_mode();
         let (prev_mosi, prev_miso) = self.edge_hold;
         let slave_rx = edge_slave_capture(&w, u16::from(mosi), prev_mosi, s_cpol, s_cpha) as u8;
         let mut winner = 0u8;
-        for dev in &mut self.attached_devices {
+        let mut any_selected = false;
+        for (index, dev) in self.attached_devices.iter_mut().enumerate() {
+            let selected = self.gpio_cs.get(index).copied().flatten() != Some(false);
+            if !selected && !dev.clocks_when_deselected() {
+                continue;
+            }
             let resp = dev.transfer(slave_rx);
-            if winner == 0 {
-                winner = resp;
+            if selected {
+                any_selected = true;
+                if winner == 0 {
+                    winner = resp;
+                }
             }
         }
         let (halves, master_rx) = edge_miso_wire(&w, u16::from(winner), prev_miso, s_cpol, s_cpha);
+        let master_rx = if any_selected { master_rx as u8 } else { 0xFF };
         self.edge_hold = (
             crate::peripherals::spi::frame_bit(&w, u16::from(mosi), w.bits - 1),
             (halves >> (2 * u32::from(w.bits) - 1)) & 1 != 0,
         );
-        master_rx as u8
+        master_rx
     }
 
     /// Launch the user transaction on the CPU (W-buffer) data path: shift each
@@ -600,6 +634,38 @@ impl Peripheral for Esp32c3Spi {
         &mut self,
     ) -> Option<&mut Vec<Box<dyn crate::peripherals::device::SpiDevice>>> {
         Some(&mut self.attached_devices)
+    }
+
+    fn gpio_chip_select_pins(&self) -> Vec<String> {
+        self.attached_devices
+            .iter()
+            .map(|d| d.cs_pin().to_string())
+            .filter(|pin| !pin.is_empty())
+            .collect()
+    }
+
+    /// Re-read each device's CS pad and deliver the edges that moved, the
+    /// same rule as the STM32 and ESP32-S3 routes: `cs_select` when it goes
+    /// low, `cs_release` when it leaves low. The stored level also gates
+    /// [`Self::exchange_byte`], so a deselected device sees no byte.
+    fn sync_gpio_chip_selects(&mut self, bus: &dyn crate::Bus) {
+        // `take_spi_devices` can empty the device list behind our back.
+        self.gpio_cs.resize(self.attached_devices.len(), None);
+        for (index, device) in self.attached_devices.iter_mut().enumerate() {
+            let pin = device.cs_pin();
+            if pin.is_empty() {
+                continue;
+            }
+            let next = bus.read_gpio_output_by_label(pin).map(|high| !high);
+            let was = self.gpio_cs[index] == Some(true);
+            let now = next == Some(true);
+            if now && !was {
+                device.cs_select();
+            } else if was && !now {
+                device.cs_release();
+            }
+            self.gpio_cs[index] = next;
+        }
     }
 
     /// This controller hosts off-chip SPI devices, so the machine's central

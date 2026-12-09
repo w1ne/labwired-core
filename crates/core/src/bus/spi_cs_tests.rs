@@ -357,3 +357,86 @@ fn esp32s3_unconfigured_cs_pad_keeps_the_device_on_the_bus() {
     assert_eq!(esp32s3_xfer(&mut bus, 0x11), 0xA1);
     assert_eq!(take(&log), ["a:11"]);
 }
+
+// ESP32-C3: GPIO block at 0x6000_4000, GP-SPI2 (FSPI) at 0x6002_4000. The
+// GPIO_OUT_W1TS / W1TC / ENABLE_W1TS offsets match the classic ESP32 and S3.
+const ESP32C3_GPIO: u64 = 0x6000_4000;
+const ESP32C3_SPI2: u64 = 0x6002_4000;
+
+fn esp32c3_bus_with_two_slaves(log: &Log) -> SystemBus {
+    let mut bus = SystemBus::new();
+    bus.peripherals.clear();
+    bus.add_peripheral(
+        "gpio",
+        ESP32C3_GPIO,
+        0x1000,
+        None,
+        Box::new(crate::peripherals::esp32c3::gpio::Esp32c3Gpio::new()),
+    );
+    bus.add_peripheral(
+        "spi2",
+        ESP32C3_SPI2,
+        0x1000,
+        None,
+        Box::new(crate::peripherals::esp32c3::spi::Esp32c3Spi::new(19)),
+    );
+    for (tag, cs, miso) in [("a", "GPIO5", 0xA1), ("b", "GPIO7", 0xB2)] {
+        bus.attach_spi_device(
+            "spi2",
+            Box::new(Probe {
+                tag,
+                cs,
+                miso,
+                log: log.clone(),
+            }),
+        )
+        .unwrap();
+    }
+    bus
+}
+
+/// One full-duplex byte through a CPU (W-buffer) transaction; returns W0.
+fn esp32c3_xfer(bus: &mut SystemBus, mosi: u8) -> u8 {
+    // SPI_MS_DLEN = 7; W0 = byte; CMD.USR (bit 24).
+    Bus::write_u32(bus, ESP32C3_SPI2 + 0x1C, 7).unwrap();
+    Bus::write_u32(bus, ESP32C3_SPI2 + 0x98, u32::from(mosi)).unwrap();
+    Bus::write_u32(bus, ESP32C3_SPI2, 1 << 24).unwrap();
+    Bus::read_u32(bus, ESP32C3_SPI2 + 0x98).unwrap() as u8
+}
+
+#[test]
+fn esp32c3_gpio_cs_selects_one_slave_on_spi2() {
+    let log: Log = Arc::default();
+    let mut bus = esp32c3_bus_with_two_slaves(&log);
+    let cs = (1 << 5) | (1 << 7);
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_OUT_W1TS, cs).unwrap();
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_ENABLE_W1TS, cs).unwrap();
+    assert_eq!(take(&log), Vec::<String>::new(), "idle-high CS is no edge");
+
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_OUT_W1TC, 1 << 7).unwrap();
+    assert_eq!(esp32c3_xfer(&mut bus, 0x5A), 0xB2);
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_OUT_W1TS, 1 << 7).unwrap();
+    assert_eq!(take(&log), ["b:select", "b:5a", "b:release"]);
+
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_OUT_W1TC, 1 << 5).unwrap();
+    assert_eq!(esp32c3_xfer(&mut bus, 0x3C), 0xA1);
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_OUT_W1TS, 1 << 5).unwrap();
+    assert_eq!(take(&log), ["a:select", "a:3c", "a:release"]);
+
+    // Nobody selected: no device is clocked and MISO floats high.
+    assert_eq!(esp32c3_xfer(&mut bus, 0x77), 0xFF);
+    assert_eq!(take(&log), Vec::<String>::new());
+}
+
+/// A CS pad that is not a GPIO output keeps the device on the bus with no
+/// edges, the ESP32-C3 behaviour before CS routing.
+#[test]
+fn esp32c3_unconfigured_cs_pad_keeps_the_device_on_the_bus() {
+    let log: Log = Arc::default();
+    let mut bus = esp32c3_bus_with_two_slaves(&log);
+    // GPIO7 an output driven high; GPIO5 left a reset-state input.
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_OUT_W1TS, 1 << 7).unwrap();
+    Bus::write_u32(&mut bus, ESP32C3_GPIO + ESP32_ENABLE_W1TS, 1 << 7).unwrap();
+    assert_eq!(esp32c3_xfer(&mut bus, 0x11), 0xA1);
+    assert_eq!(take(&log), ["a:11"]);
+}
