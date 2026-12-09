@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/zynq-7000-a9-uart-smoke.yaml",
   "system": "configs/systems/onboarding/zynq-7000.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "846f56fc1a4a40398a2268a6e3e5b93581a07a3b9a3439f1d8fcfb98741fb3f3",
+    "files": [
+      "configs/chips/onboarding/zynq-7000.yaml",
+      "configs/systems/onboarding/zynq-7000.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:18:47Z",
-  "finished_at_utc": "2026-11-19T18:18:51Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3593,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T21:54:58Z",
+  "finished_at_utc": "2026-12-08T21:55:05Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7303,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 2.655,
+    "build_cli": 1.558,
     "build_firmware": null,
-    "run_smoke": 0.895
+    "run_smoke": 5.708
   },
   "stages_ms": {
-    "build_cli": 2655,
+    "build_cli": 1558,
     "build_firmware": null,
-    "run_smoke": 895
+    "run_smoke": 5708
   },
   "prebuilt_firmware": "tests/fixtures/zynq7000-a9-uart-smoke.elf"
 }

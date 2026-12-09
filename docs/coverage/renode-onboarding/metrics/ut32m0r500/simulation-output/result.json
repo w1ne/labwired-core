@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 207980,
-  "cycles": 111000,
-  "instructions": 207980,
+  "steps_executed": 200000,
+  "cycles": 200000,
+  "instructions": 200000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -13,7 +13,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 207980
+      "value": 200000
     }
   },
   "limits": {
@@ -106,13 +106,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "c7a9af07d67f420b9117696a043f7235465dcdc2cb71a363fb84f34a7ee65c4d",
+  "firmware_hash": "8fd506bc789b58d5e32413c46cc63fd0a5fba2b452a90d6b04a6f04000ffe6ab",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv6m-none-eabi/release/firmware-ut32m0r500-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/ut32m0r500.yaml",
@@ -184,6 +188,13 @@
         "artifacts": []
       },
       {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scs_debug",
         "kind": "native",
         "base": 3758157308,
@@ -228,7 +239,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 111000,
+    "now_cycle": 200000,
     "channels": [
       {
         "ch": 0,
@@ -393,9 +404,9 @@
     "heap_top": 536968960
   },
   "metrics": {
-    "cycles": 111000,
-    "instructions": 207980,
-    "steps_executed": 207980,
+    "cycles": 200000,
+    "instructions": 200000,
+    "steps_executed": 200000,
     "memory_reads": 1326,
     "memory_writes": 61,
     "peripheral_accesses": 324,
@@ -403,7 +414,7 @@
     "pc_samples": [
       {
         "pc": 16781432,
-        "count": 391,
+        "count": 739,
         "symbol": "core::core_arch::arm_shared::hints::__yield"
       },
       {

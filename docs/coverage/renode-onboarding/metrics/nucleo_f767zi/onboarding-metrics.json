@@ -14,26 +14,35 @@
   "target_triple": "thumbv7em-none-eabihf",
   "script": "examples/renode-onboarding/nucleo_f767zi-smoke.yaml",
   "system": "configs/systems/onboarding/nucleo_f767zi.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "24e86bd7b47c58b638db46eddece3d7f0921e848d527ad53155aac7b35d08e85",
+    "files": [
+      "configs/chips/onboarding/nucleo_f767zi.yaml",
+      "configs/chips/onboarding/stm32f746.yaml",
+      "configs/chips/onboarding/stm32f777.yaml",
+      "configs/systems/onboarding/nucleo_f767zi.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-01T14:13:25Z",
-  "finished_at_utc": "2026-12-01T14:13:28Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2970,
+  "started_at_utc": "2026-12-08T21:27:05Z",
+  "finished_at_utc": "2026-12-08T21:27:39Z",
+  "elapsed_seconds": 35,
+  "elapsed_ms": 34238,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.403,
-    "build_firmware": 1.934,
-    "run_smoke": 0.59
+    "build_cli": 3.857,
+    "build_firmware": 28.779,
+    "run_smoke": 1.564
   },
   "stages_ms": {
-    "build_cli": 403,
-    "build_firmware": 1934,
-    "run_smoke": 590
+    "build_cli": 3857,
+    "build_firmware": 28779,
+    "run_smoke": 1564
   }
 }

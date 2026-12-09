@@ -126,7 +126,7 @@
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "7a254561d0343e28ba95c78203eb06aa85f5700b7fb9152cae5111f6eb24b9b3",
+  "firmware_hash": "7bf9273915357dfd5fdbf73a05acd0d428f51f1a12af7e81d4761c76ffdbb87e",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-stm32f746g-disco-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f7_discovery-bb.yaml",
