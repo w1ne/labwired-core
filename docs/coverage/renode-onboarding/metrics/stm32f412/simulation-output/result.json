@@ -107,13 +107,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "3eee9490e21991696056200cb90c2c8f5b39f15aefc7e40709d3fd7089e72a5b",
+  "firmware_hash": "102ed32ad41965831da166770f105cce5a81fba3395fc0e150f359bdac85a617",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-stm32f429-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f412.yaml",
