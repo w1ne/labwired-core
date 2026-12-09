@@ -72,6 +72,9 @@ The base board smoke exercises GPIOA/PA5 and USART2/PA2-PA3. The separate
 BME280 profile adds AFIO remapping and exercises one I2C1 register read on
 PB8/PB9. B1 is not exercised. The sensor smoke does not validate full I2C
 coverage, conversions, or other STM32F103 peripherals. USB, CAN, timers, DMA,
-ADC, SPI, and the wider clock tree remain outside these smoke claims. See the
+ADC, SPI, and the wider clock tree remain outside these smoke claims; the
+separate analog co-simulation does drive PA0/PA1 as ADC1_IN0/IN1 through the
+generic NTC and diode decks
+(`crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs`). See the
 [base validation boundary](../../examples/nucleo-f103rb/KNOWN_LIMITATIONS.md)
 and [BME280 model boundary](../../examples/nucleo-f103rb-bme280/README.md#model-boundary).
