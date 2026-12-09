@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "4e70b102a46e0cadbf284c15e3be33ac34aa530c0c74cb49a2674a90d8a9409d",
+  "firmware_hash": "fe93e794d813f95c4c6868b712592ce6116094a8be88d14a8010264f85f174f6",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv6m-none-eabi/release/firmware-efm32hg350-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/efm32hg350.yaml",

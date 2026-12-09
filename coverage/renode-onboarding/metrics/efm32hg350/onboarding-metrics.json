@@ -14,24 +14,33 @@
   "target_triple": "thumbv6m-none-eabi",
   "script": "examples/renode-onboarding/efm32hg350-smoke.yaml",
   "system": "configs/systems/onboarding/efm32hg350.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "8b0a9fcdd3a14375e14ce13e016a92e2ed757b7bf4512676f8652de79c58db83",
+    "files": [
+      "configs/chips/onboarding/efm32hg350.yaml",
+      "configs/systems/onboarding/efm32hg350.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:53:45Z",
-  "finished_at_utc": "2026-11-19T17:53:47Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1903,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-09T11:45:55Z",
+  "finished_at_utc": "2026-12-09T11:46:02Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7028,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.444,
-    "build_firmware": 0.862,
-    "run_smoke": 0.548
+    "build_cli": 1.503,
+    "build_firmware": 4.236,
+    "run_smoke": 1.221
   },
   "stages_ms": {
-    "build_cli": 444,
-    "build_firmware": 862,
-    "run_smoke": 548
+    "build_cli": 1503,
+    "build_firmware": 4236,
+    "run_smoke": 1221
   }
 }
