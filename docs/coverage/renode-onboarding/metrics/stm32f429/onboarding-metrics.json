@@ -14,26 +14,33 @@
   "target_triple": "thumbv7em-none-eabihf",
   "script": "examples/renode-onboarding/stm32f429-smoke.yaml",
   "system": "configs/systems/onboarding/stm32f429.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "841721aae8235c1db1e96d8c4f4ded6409eb56a79463251eab19fc71b4ce0db4",
+    "files": [
+      "configs/chips/onboarding/stm32f429.yaml",
+      "configs/systems/onboarding/stm32f429.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-01T14:13:30Z",
-  "finished_at_utc": "2026-12-01T14:13:33Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3286,
+  "started_at_utc": "2026-12-08T21:27:59Z",
+  "finished_at_utc": "2026-12-08T21:28:05Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6156,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.385,
-    "build_firmware": 2.337,
-    "run_smoke": 0.52
+    "build_cli": 1.207,
+    "build_firmware": 2.374,
+    "run_smoke": 2.537
   },
   "stages_ms": {
-    "build_cli": 385,
-    "build_firmware": 2337,
-    "run_smoke": 520
+    "build_cli": 1207,
+    "build_firmware": 2374,
+    "run_smoke": 2537
   }
 }

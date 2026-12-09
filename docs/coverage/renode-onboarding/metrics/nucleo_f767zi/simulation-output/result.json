@@ -165,7 +165,7 @@
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "e814c1225d44869abeacfa91503335accc42c2e6f92be36273fe7eb57adc822e",
+  "firmware_hash": "db2bbac7927b178fd19748b8021c146e9b8ad8c9497b4e97aae3dc32f2bea8d5",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabihf/release/firmware-nucleo-f767zi-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/nucleo_f767zi.yaml",

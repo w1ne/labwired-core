@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/at91rm9200-dbgu-smoke.yaml",
   "system": "configs/systems/onboarding/at91rm9200.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "16c771811af3d5e5a306616cd5f517881f969edb7550881f6a804ae51c9e7b05",
+    "files": [
+      "configs/chips/onboarding/at91rm9200.yaml",
+      "configs/systems/onboarding/at91rm9200.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:18:14Z",
-  "finished_at_utc": "2026-11-19T18:18:17Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2822,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-08T21:56:21Z",
+  "finished_at_utc": "2026-12-08T21:56:27Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6230,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.705,
+    "build_cli": 5.194,
     "build_firmware": null,
-    "run_smoke": 2.068
+    "run_smoke": 0.994
   },
   "stages_ms": {
-    "build_cli": 705,
+    "build_cli": 5194,
     "build_firmware": null,
-    "run_smoke": 2068
+    "run_smoke": 994
   },
   "prebuilt_firmware": "tests/fixtures/at91rm9200-dbgu-smoke.elf"
 }
