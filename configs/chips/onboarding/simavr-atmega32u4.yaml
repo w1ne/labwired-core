@@ -19,6 +19,35 @@ peripherals:
     type: avr_gpio
     base_address: 0x00010026
     size: 3
+  # 10-bit ADC (simavr sim_mega32u4.c at the commit below declares it: ADMUX
+  # MUX4:0 plus ADCSRB.MUX5, AREF/AVCC/2.56 V references). Input side:
+  # millivolts on ADC0..ADC13, two bytes per channel, at the same window as
+  # configs/chips/atmega32u4.yaml (past the port mirrors). Conversions run in
+  # the interpreter (`Avr::adc_convert`, cpu/avr.rs).
+  - id: adc
+    type: avr_adc
+    base_address: 0x00010200
+    size: 32
+    config:
+      channels: 16
+# Single-ended ADC inputs by pad, Microchip DS7766 Table 24-4 and Tables
+# 10-3, 10-8 and 10-13 (the same map as configs/chips/atmega32u4.yaml):
+# ADC0, ADC1, ADC4..ADC7 = PF0, PF1, PF4..PF7; ADC8..ADC13 = PD4, PD6, PD7,
+# PB4, PB5, PB6. The 44-pin package does not bond PF2/PF3 (ADC2/ADC3).
+# Channels 8..13 need ADCSRB.MUX5.
+analog_pins:
+  PF0: { peripheral: adc, channel: 0 }
+  PF1: { peripheral: adc, channel: 1 }
+  PF4: { peripheral: adc, channel: 4 }
+  PF5: { peripheral: adc, channel: 5 }
+  PF6: { peripheral: adc, channel: 6 }
+  PF7: { peripheral: adc, channel: 7 }
+  PD4: { peripheral: adc, channel: 8 }
+  PD6: { peripheral: adc, channel: 9 }
+  PD7: { peripheral: adc, channel: 10 }
+  PB4: { peripheral: adc, channel: 11 }
+  PB5: { peripheral: adc, channel: 12 }
+  PB6: { peripheral: adc, channel: 13 }
 provenance:
   source: simavr
   repo: https://github.com/buserror/simavr

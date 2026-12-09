@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 //! Generic MNA devices route through the ARDUINO LEONARDO ATmega32U4 profile
-//! into its 10-bit ADC. The same two decks already proven on the STM32, WCH,
+//! and the bare `simavr-atmega32u4` onboarding profile into the 10-bit ADC. The same two decks already proven on the STM32, WCH,
 //! nRF52, micro:bit and ATmega328P boards (`cosim_nucleo_f103rb_analog`,
 //! `cosim_ch32v003_analog`, `cosim_nrf52840_family_analog`,
 //! `cosim_avr_atmega328p_analog`) run here unchanged: a Beta-parameter NTC
@@ -115,32 +115,31 @@ struct Bench {
 }
 
 impl Bench {
-    /// Load the Leonardo profile, overlay the generic decks and build the
-    /// co-simulation. The profile's own `board_io` entry must survive.
-    fn new(system: &str, first_io: &str) -> Self {
+    /// Load an ATmega32U4 profile, overlay the generic decks and build the
+    /// co-simulation. The profile's own `board_io` entries must survive.
+    fn new(system: &str) -> Self {
         let system_path = root(system);
         let mut profile = SystemManifest::from_file(&system_path).expect("load AVR profile");
         assert!(
             profile.external_devices.is_empty(),
             "the generic decks are the only stimulus"
         );
-        assert_eq!(
-            profile.board_io.first().map(|io| io.id.as_str()),
-            Some(first_io),
-            "{system} keeps its own board_io bindings"
-        );
-        assert!(
-            profile.board_io.iter().any(|io| {
-                io.id == "status_led" && io.peripheral == "portc" && io.pin == 7 && io.active_high
-            }),
-            "the mixed-signal run keeps the Leonardo's D13 = PC7 status LED"
-        );
+        let board_io: Vec<String> = profile.board_io.iter().map(|io| io.id.clone()).collect();
 
         let analog = SystemManifest::from_file(root(
             "examples/arduino-leonardo/analog-ntc-diode-system.yaml",
         ))
         .expect("load generic NTC divider and diode netlists");
         profile.cosim_models = analog.cosim_models;
+        assert_eq!(
+            profile
+                .board_io
+                .iter()
+                .map(|io| io.id.clone())
+                .collect::<Vec<_>>(),
+            board_io,
+            "{system} keeps its own board_io bindings"
+        );
 
         let chip_path = system_path.parent().unwrap().join(&profile.chip);
         let chip = ChipDescriptor::from_file(&chip_path).expect("load ATmega32U4 descriptor");
@@ -191,7 +190,27 @@ impl Bench {
 #[test]
 fn atmega32u4_netlists_reach_pf7_pf6_pd7_adc_end_to_end() {
     let system = "configs/systems/arduino-leonardo.yaml";
-    let mut bench = Bench::new(system, "status_led");
+    let profile = SystemManifest::from_file(root(system)).expect("load Leonardo profile");
+    assert!(
+        profile.board_io.iter().any(|io| {
+            io.id == "status_led" && io.peripheral == "portc" && io.pin == 7 && io.active_high
+        }),
+        "the mixed-signal run keeps the Leonardo's D13 = PC7 status LED"
+    );
+    run_decks(system);
+}
+
+/// The bare simavr ATmega32U4 onboarding profile (no board wiring) carries
+/// the same ADC and pad map, so the unchanged decks reach its firmware too.
+#[test]
+fn simavr_atmega32u4_netlists_reach_pf7_pf6_pd7_adc_end_to_end() {
+    run_decks("configs/systems/onboarding/simavr-atmega32u4.yaml");
+}
+
+/// Solve the three decks at three NTC temperatures on `system` and read each
+/// routed voltage back through a firmware ADCL/ADCH conversion.
+fn run_decks(system: &str) {
+    let mut bench = Bench::new(system);
     let expected_diode_v = diode_load_line_voltage();
     let mut cycles = 0;
     let mut samples = Vec::new();
