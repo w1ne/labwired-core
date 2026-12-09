@@ -89,13 +89,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "6c6772521fa3dfdfe7e32c9a2a878332f5b75d271a7aba8d142a4cd9d2b4d381",
+  "firmware_hash": "7914a65cd759c3d45042ad411d2434c3e153d3930c8fbf8e3803103c5d3e5f40",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-stm32h743-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32h747.yaml",
@@ -163,6 +167,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

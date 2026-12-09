@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/stm32h753-smoke.yaml",
   "system": "configs/systems/onboarding/stm32h753.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "fe71b77ba5f0b1e56c92cad241258b0176eab560033ae222c01affdb127b5771",
+    "files": [
+      "configs/chips/onboarding/stm32h753.yaml",
+      "configs/systems/onboarding/stm32h753.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:03Z",
-  "finished_at_utc": "2026-11-19T18:00:05Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-09T02:36:49Z",
+  "finished_at_utc": "2026-12-09T02:36:51Z",
   "elapsed_seconds": 3,
-  "elapsed_ms": 2686,
+  "elapsed_ms": 2467,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.651,
-    "build_firmware": 0.459,
-    "run_smoke": 1.516
+    "build_cli": 0.675,
+    "build_firmware": 0.304,
+    "run_smoke": 1.449
   },
   "stages_ms": {
-    "build_cli": 651,
-    "build_firmware": 459,
-    "run_smoke": 1516
+    "build_cli": 675,
+    "build_firmware": 304,
+    "run_smoke": 1449
   }
 }

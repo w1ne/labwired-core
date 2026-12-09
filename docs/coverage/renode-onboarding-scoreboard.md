@@ -14,10 +14,10 @@
 - pass_depth_unknown: `0/231`
 - pass_claimed_peripherals_total: `1828`
 - pass_claimed_peripherals_median: `5`
-- pass_descriptor_unchanged: `65/231`
-- pass_descriptor_changed: `166/231`
+- pass_descriptor_unchanged: `70/231`
+- pass_descriptor_changed: `161/231`
 - pass_descriptor_drift_unknown: `0/231`
-- pass_descriptor_drift_from_git_history: `166/231`
+- pass_descriptor_drift_from_git_history: `161/231`
 - median_elapsed_ms: `2350`
 - median_elapsed_seconds: `2.35`
 - threshold_seconds: `3600`
@@ -241,11 +241,11 @@
 | `stm32f746` | `pass` | `True` | `yes` | `yes` | `7041` | `7.041` | `True` | `observable` | `49` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32f777` | `pass` | `True` | `yes` | `yes` | `7284` | `7.284` | `True` | `observable` | `53` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32f7_discovery-bb` | `pass` | `True` | `yes` | `yes` | `4280` | `4.28` | `True` | `observable` | `49` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `stm32h7` | `pass` | `True` | `yes` | `yes` | `3854` | `3.854` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stm32h743` | `pass` | `True` | `yes` | `yes` | `5072` | `5.072` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stm32h747` | `pass` | `True` | `yes` | `yes` | `4431` | `4.431` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stm32h747-disco` | `pass` | `True` | `yes` | `yes` | `3227` | `3.227` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stm32h753` | `pass` | `True` | `yes` | `yes` | `2686` | `2.686` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `stm32h7` | `pass` | `True` | `yes` | `yes` | `4624` | `4.624` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stm32h743` | `pass` | `True` | `yes` | `yes` | `5001` | `5.001` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stm32h747` | `pass` | `True` | `yes` | `yes` | `6924` | `6.924` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stm32h747-disco` | `pass` | `True` | `yes` | `yes` | `3997` | `3.997` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stm32h753` | `pass` | `True` | `yes` | `yes` | `2467` | `2.467` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32l071` | `pass` | `True` | `yes` | `yes` | `4316` | `4.316` | `True` | `observable` | `28` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32l072` | `pass` | `True` | `yes` | `yes` | `3482` | `3.482` | `True` | `observable` | `30` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32l151` | `pass` | `True` | `yes` | `yes` | `4602` | `4.602` | `True` | `observable` | `28` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
