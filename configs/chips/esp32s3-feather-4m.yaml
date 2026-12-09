@@ -95,8 +95,11 @@ peripherals:
   # Address-map declarations matching configure_xtensa_esp32s3's
   # programmatic registrations (model sources in
   # crates/core/src/peripherals/esp32s3/).
+  # The Espressif UART IP (peripherals/esp_uart.rs), not the vendor-neutral
+  # `uart` type, which is the STM32 register map; see esp32s3.yaml. Matches the
+  # `uart0_s3` model configure_xtensa_esp32s3 registers (interrupt source 27).
   - id: "uart0"
-    type: "uart"
+    type: "esp32s3_uart"
     base_address: 0x60000000
     size: "512B"
     config:

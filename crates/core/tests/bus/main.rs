@@ -28,6 +28,7 @@ mod cpu_hz_single_source;
 mod cpu_trace_conformance;
 mod esp32s3_i2c_from_config;
 mod esp32s3_mcpwm_from_config;
+mod esp32s3_uart_from_config;
 mod fault_lockstep;
 mod i2c_clock_stretch_wrappers;
 mod i2c_component;
