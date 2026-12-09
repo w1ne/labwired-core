@@ -4956,8 +4956,8 @@ list fixture paths, and helper tests do not count: they prove the model,
 not the board.</p>
 <ul>
 <li>Profiles in <code>configs/systems/</code>: <strong>449</strong></li>
-<li>Covered end to end: <strong>304</strong></li>
-<li>Not covered: <strong>145</strong></li>
+<li>Covered end to end: <strong>305</strong></li>
+<li>Not covered: <strong>144</strong></li>
 <li>Not covered but with an ADC pad map: <strong>0</strong> (these are the
   boards the generic NTC and diode decks can reach next; the rest need an
   <code>analog_pins:</code> block or <code>adc</code> pin functions, an ADC model, or a digital
@@ -5053,11 +5053,6 @@ the generic decks can reach without new routing.</p>
 <tr>
 <td><code>mpfs-disco-kit</code></td>
 <td><code>mpfs095t</code></td>
-<td style="text-align: right;">0</td>
-</tr>
-<tr>
-<td><code>nucleo-f103rb-bme280</code></td>
-<td><code>stm32f103rb-nucleo-bme280-smoke</code></td>
 <td style="text-align: right;">0</td>
 </tr>
 <tr>
@@ -6191,6 +6186,11 @@ the generic decks can reach without new routing.</p>
 <td><code>nucleo-c031c6</code></td>
 <td><code>stm32c031c6</code></td>
 <td><code>crates/core/tests/analog/cosim_stm32g0b1_analog.rs</code></td>
+</tr>
+<tr>
+<td><code>nucleo-f103rb-bme280</code></td>
+<td><code>stm32f103rb-nucleo-bme280-smoke</code></td>
+<td><code>crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs</code></td>
 </tr>
 <tr>
 <td><code>nucleo-f103rb-epaper</code></td>

@@ -5068,7 +5068,10 @@ ID is <code>stm32f103rb</code>; the carrier board ID is <code>nucleo-f103rb</cod
 BME280 profile adds AFIO remapping and exercises one I2C1 register read on
 PB8/PB9. B1 is not exercised. The sensor smoke does not validate full I2C
 coverage, conversions, or other STM32F103 peripherals. USB, CAN, timers, DMA,
-ADC, SPI, and the wider clock tree remain outside these smoke claims. See the
+ADC, SPI, and the wider clock tree remain outside these smoke claims; the
+separate analog co-simulation does drive PA0/PA1 as ADC1_IN0/IN1 through the
+generic NTC and diode decks
+(<code>crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs</code>). See the
 <a href="../../examples/nucleo-f103rb/KNOWN_LIMITATIONS.md">base validation boundary</a>
 and <a href="../../examples/nucleo-f103rb-bme280/README.md#model-boundary">BME280 model boundary</a>.</p>
 
