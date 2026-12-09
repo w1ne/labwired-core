@@ -147,7 +147,6 @@ None.
 | `sifive-fu540` | `sifive-fu540` | 0 |
 | `sifive-fu740` | `sifive-fu740` | 0 |
 | `simavr-at90usb162` | `simavr-at90usb162` | 0 |
-| `simavr-atmega32u4` | `simavr-atmega32u4` | 0 |
 | `simavr-attiny2313` | `simavr-attiny2313` | 0 |
 | `simavr-attiny2313a` | `simavr-attiny2313a` | 0 |
 | `simavr-attiny4313` | `simavr-attiny4313` | 0 |
@@ -386,6 +385,7 @@ None.
 | `simavr-atmega324` | `simavr-atmega324` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega328` | `simavr-atmega328` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega328pb` | `simavr-atmega328pb` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
+| `simavr-atmega32u4` | `simavr-atmega32u4` | `crates/core/tests/analog/cosim_avr_atmega32u4_analog.rs` |
 | `simavr-atmega48` | `simavr-atmega48` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega644` | `simavr-atmega644` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
 | `simavr-atmega64m1` | `simavr-atmega64m1` | `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` |
