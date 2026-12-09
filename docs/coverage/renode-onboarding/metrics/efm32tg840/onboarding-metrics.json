@@ -14,24 +14,33 @@
   "target_triple": "thumbv7m-none-eabi",
   "script": "examples/renode-onboarding/efm32tg840-smoke.yaml",
   "system": "configs/systems/onboarding/efm32tg840.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "93c23429159705855d6571be575a831fa19ce613c4f0a75f8bde4921dec127d4",
+    "files": [
+      "configs/chips/onboarding/efm32tg840.yaml",
+      "configs/systems/onboarding/efm32tg840.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:53:56Z",
-  "finished_at_utc": "2026-11-19T17:53:57Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1447,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-09T11:49:09Z",
+  "finished_at_utc": "2026-12-09T11:49:16Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7189,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.374,
-    "build_firmware": 0.46,
-    "run_smoke": 0.564
+    "build_cli": 1.022,
+    "build_firmware": 2.642,
+    "run_smoke": 3.452
   },
   "stages_ms": {
-    "build_cli": 374,
-    "build_firmware": 460,
-    "run_smoke": 564
+    "build_cli": 1022,
+    "build_firmware": 2642,
+    "run_smoke": 3452
   }
 }

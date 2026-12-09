@@ -14,24 +14,33 @@
   "target_triple": "thumbv7m-none-eabi",
   "script": "examples/renode-onboarding/efm32gg942-smoke.yaml",
   "system": "configs/systems/onboarding/efm32gg942.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "988430d4d420504b05dc439fea22b7e8a7eb2dc1a5cb94b6ce03faf3ee6a7eb3",
+    "files": [
+      "configs/chips/onboarding/efm32gg942.yaml",
+      "configs/systems/onboarding/efm32gg942.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:53:42Z",
-  "finished_at_utc": "2026-11-19T17:53:43Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1648,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-09T11:45:09Z",
+  "finished_at_utc": "2026-12-09T11:45:13Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3139,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.674,
-    "build_firmware": 0.389,
-    "run_smoke": 0.543
+    "build_cli": 0.76,
+    "build_firmware": 1.637,
+    "run_smoke": 0.694
   },
   "stages_ms": {
-    "build_cli": 674,
-    "build_firmware": 389,
-    "run_smoke": 543
+    "build_cli": 760,
+    "build_firmware": 1637,
+    "run_smoke": 694
   }
 }
