@@ -1863,7 +1863,7 @@ impl ModelCard {
 /// defaults: `NMOS` here is a working enhancement FET, whereas ngspice's
 /// level-1 defaults (`VTO = 0`) describe a device that is never off. Write a
 /// `.model` line when the deck has to mean the same thing to both engines.
-fn builtin_model(name: &str) -> Option<ModelCard> {
+pub(crate) fn builtin_model(name: &str) -> Option<ModelCard> {
     match name.to_ascii_uppercase().as_str() {
         // 1N4148-class small-signal silicon switching diode.
         "D" => Some(ModelCard::Diode(DiodeModel {
