@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "ca97021e67ef1751e189ece95a66c67f6d315856e1d8c117fa866fb05f2ca571",
+  "firmware_hash": "66f36ec6bdc506572dd606385cde233b9113f79db1a21bef5b058b81e6d8a546",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-f4-discovery-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f4_discovery-kit.yaml",

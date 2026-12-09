@@ -14,26 +14,33 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/stm32wba52-smoke.yaml",
   "system": "configs/systems/onboarding/stm32wba52.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "350c8ab92915743c53ab623b8aba2779cbc0974d99cde50aa8e54a1ad56cf7d2",
+    "files": [
+      "configs/chips/onboarding/stm32wba52.yaml",
+      "configs/systems/onboarding/stm32wba52.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-11-30T09:40:29Z",
-  "finished_at_utc": "2026-11-30T09:43:37Z",
-  "elapsed_seconds": 188,
-  "elapsed_ms": 187584,
+  "started_at_utc": "2026-12-09T04:57:57Z",
+  "finished_at_utc": "2026-12-09T04:58:02Z",
+  "elapsed_seconds": 6,
+  "elapsed_ms": 5484,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 181.303,
-    "build_firmware": 5.335,
-    "run_smoke": 0.902
+    "build_cli": 2.441,
+    "build_firmware": 0.708,
+    "run_smoke": 2.289
   },
   "stages_ms": {
-    "build_cli": 181303,
-    "build_firmware": 5335,
-    "run_smoke": 902
+    "build_cli": 2441,
+    "build_firmware": 708,
+    "run_smoke": 2289
   }
 }
