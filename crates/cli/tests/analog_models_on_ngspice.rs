@@ -37,10 +37,10 @@ const STEPPED_STEPS: u64 = 20;
 const ABS_V: f64 = 1e-3;
 const REL: f64 = 1e-3;
 
-/// Models the translation refuses today, by origin: the regulator deck uses
-/// the in-core AMS1117/MP1584/LM317 macros, which have no exact ngspice
-/// subcircuit yet. The macro deck (LM358/LM393/1N4733A) now translates.
-const REFUSED: [&str; 1] = ["crates/wasm/tests/fixtures/analog-regulator/system.yaml#power"];
+/// Models the translation refuses today. None: every `adapter: analog` model
+/// under `examples/` and the Flex fixtures now translates, the regulator deck
+/// included. A model that starts to refuse must be listed here by origin.
+const REFUSED: [&str; 0] = [];
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
