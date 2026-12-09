@@ -27,6 +27,10 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
@@ -59,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "d6a4f299a2f040b907eb3b950de6890e2fc544bdd7b5a9653421a97d7835380f",
+  "firmware_hash": "8caee2b18fef10f3cefbfb0120b134cc10ed52fe8bc7106e7272aebf74b94ed7",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-stm32w108-boot-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32w108.yaml",

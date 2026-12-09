@@ -113,7 +113,7 @@
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "75719ea7a453f4b5899e3de3c2f73e6487619a49e28ab45744d1d4335c240e66",
+  "firmware_hash": "8e6a77c9af5b665dd291d8c0d32938cd6521177211c75e69565ce5c6b59771c1",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-nucleo-wba52cg-demo",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32wba52.yaml",
@@ -150,6 +150,13 @@
         "artifacts": []
       },
       {
+        "name": "adc4",
+        "kind": "native",
+        "base": 1174540288,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -160,6 +167,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

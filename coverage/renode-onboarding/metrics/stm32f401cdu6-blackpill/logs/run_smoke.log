@@ -1,8 +1,9 @@
-[2m2026-11-21T05:28:23.842157Z[0m [32m INFO[0m [2mlabwired_core::system::builder[0m[2m:[0m Loading chip descriptor: ../../chips/onboarding/stm32f401cdu6-blackpill.yaml
-[2m2026-11-21T05:28:23.917295Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x80003a9
+[2m2026-12-09T04:57:02.638593Z[0m [32m INFO[0m [2mlabwired_core::system::builder[0m[2m:[0m Loading chip descriptor: ../../chips/onboarding/stm32f401cdu6-blackpill.yaml
+[2m2026-12-09T04:57:02.746234Z[0m [33m WARN[0m [2mlabwired_core::bus::declarative_device[0m[2m:[0m timing-dependent external device attached without a system or device cpu_hz; falling back to default clock [3mdevice_id[0m[2m=[0mbutton_user_pa0 [3mdevice_type[0m[2m=[0mpushbutton [3mfallback_cpu_hz[0m[2m=[0m80000000
+[2m2026-12-09T04:57:02.748796Z[0m [32m INFO[0m [2mlabwired_loader[0m[2m:[0m ELF Entry Point: 0x80003a9
 labwired-cli test: idle_ff=on (event_scheduler=on)
 labwired-cli test: hosted fast path (exact windows up to 1024 cycles)
-[2m2026-11-21T05:28:23.919272Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m uart_injection: 1 byte(s) delivered to 'usart1'
-[2m2026-11-21T05:28:23.919286Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m uart_injection: 2 byte(s) delivered to 'usart2'
-[2m2026-11-21T05:28:23.919558Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m stimulus: position = 25 applied
-PASS  4/4 checks · stm32f401cdu6-blackpill-smoke · 200000 steps · 0.13s
+[2m2026-12-09T04:57:02.750789Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m uart_injection: 1 byte(s) delivered to 'usart1'
+[2m2026-12-09T04:57:02.750801Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m uart_injection: 2 byte(s) delivered to 'usart2'
+[2m2026-12-09T04:57:02.751162Z[0m [32m INFO[0m [2mlabwired_cli::execute[0m[2m:[0m stimulus: position = 25 applied
+PASS  4/4 checks · stm32f401cdu6-blackpill-smoke · 200000 steps · 0.11s

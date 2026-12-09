@@ -14,24 +14,33 @@
   "target_triple": "thumbv7m-none-eabi",
   "script": "examples/renode-onboarding/stm32w108-boot-smoke.yaml",
   "system": "configs/systems/onboarding/stm32w108.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "0b6cf285527b4e7682b7bdc52b4883e6f7b1c80ef75472993c8b720cfa1dda82",
+    "files": [
+      "configs/chips/onboarding/stm32w108.yaml",
+      "configs/systems/onboarding/stm32w108.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-23T18:27:19Z",
-  "finished_at_utc": "2026-11-23T18:37:20Z",
-  "elapsed_seconds": 601,
-  "elapsed_ms": 600477,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-09T04:58:23Z",
+  "finished_at_utc": "2026-12-09T04:58:27Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4573,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 579.93,
-    "build_firmware": 12.805,
-    "run_smoke": 7.678
+    "build_cli": 2.809,
+    "build_firmware": 1.211,
+    "run_smoke": 0.508
   },
   "stages_ms": {
-    "build_cli": 579930,
-    "build_firmware": 12805,
-    "run_smoke": 7678
+    "build_cli": 2809,
+    "build_firmware": 1211,
+    "run_smoke": 508
   }
 }
