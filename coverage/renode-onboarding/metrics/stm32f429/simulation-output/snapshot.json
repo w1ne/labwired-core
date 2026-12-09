@@ -63,7 +63,7 @@
     "stop_when_assertions_pass_settle_steps": 100000,
     "stop_when_assertions_pass_min_steps": 0
   },
-  "firmware_hash": "9b063a3aa4ca8855b48daa1ae74ec6fa02c984c03b4e3084f59df194acf89f4f",
+  "firmware_hash": "347701a564ec195ea121bdacedca465f89dc50a345e6786ad6cbb9694d4941ef",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabihf/release/firmware-stm32f429-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stm32f429.yaml",

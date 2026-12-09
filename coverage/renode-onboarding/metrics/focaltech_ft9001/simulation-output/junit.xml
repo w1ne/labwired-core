@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.134447">
+<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.124565">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
     <property name="firmware_hash" value="49b163de33de903873c36007673474e9223fdd4450a62988db2e7166798d1516"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.134447">
+  <testcase classname="labwired" name="run" time="0.124565">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_regex: ^FT9001 SMOKE
 " time="0.000000">

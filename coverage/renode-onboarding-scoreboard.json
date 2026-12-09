@@ -13,12 +13,12 @@
     "pass_depth_unknown": 0,
     "pass_claimed_peripherals_total": 1828,
     "pass_claimed_peripherals_median": 5,
-    "pass_descriptor_unchanged": 32,
+    "pass_descriptor_unchanged": 65,
     "pass_descriptor_changed": 166,
-    "pass_descriptor_drift_unknown": 33,
-    "pass_descriptor_drift_from_git_history": 199,
-    "median_elapsed_ms": 2162,
-    "median_elapsed_seconds": 2.162,
+    "pass_descriptor_drift_unknown": 0,
+    "pass_descriptor_drift_from_git_history": 166,
+    "median_elapsed_ms": 2350,
+    "median_elapsed_seconds": 2.35,
     "threshold_seconds": 3600,
     "threshold_met": 231,
     "descriptors_present": 245,
@@ -528,27 +528,34 @@
       "target_triple": "riscv64imac-unknown-none-elf",
       "script": "examples/renode-onboarding/arvsom-rv64-cpu-smoke.yaml",
       "system": "configs/systems/onboarding/arvsom.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "2c8e5da513b37f228603d9d495afd54703684701ab310addc2240c3267d9a647",
+        "files": [
+          "configs/chips/onboarding/arvsom.yaml",
+          "configs/systems/onboarding/arvsom.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:47:45Z",
-      "finished_at_utc": "2026-12-07T11:47:48Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2547,
+      "started_at_utc": "2026-12-08T21:30:50Z",
+      "finished_at_utc": "2026-12-08T21:30:59Z",
+      "elapsed_seconds": 10,
+      "elapsed_ms": 9126,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.973,
-        "build_firmware": 1.014,
-        "run_smoke": 0.502
+        "build_cli": 0.512,
+        "build_firmware": 7.654,
+        "run_smoke": 0.919
       },
       "stages_ms": {
-        "build_cli": 973,
-        "build_firmware": 1014,
-        "run_smoke": 502
+        "build_cli": 512,
+        "build_firmware": 7654,
+        "run_smoke": 919
       },
       "_artifact_path": "arvsom",
       "zero_answering_windows": [],
@@ -559,8 +566,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "at91rm9200",
@@ -578,25 +585,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/at91rm9200-dbgu-smoke.yaml",
       "system": "configs/systems/onboarding/at91rm9200.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "16c771811af3d5e5a306616cd5f517881f969edb7550881f6a804ae51c9e7b05",
+        "files": [
+          "configs/chips/onboarding/at91rm9200.yaml",
+          "configs/systems/onboarding/at91rm9200.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:14Z",
-      "finished_at_utc": "2026-11-19T18:18:17Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2822,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:56:21Z",
+      "finished_at_utc": "2026-12-08T21:56:27Z",
+      "elapsed_seconds": 7,
+      "elapsed_ms": 6230,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.705,
+        "build_cli": 5.194,
         "build_firmware": null,
-        "run_smoke": 2.068
+        "run_smoke": 0.994
       },
       "stages_ms": {
-        "build_cli": 705,
+        "build_cli": 5194,
         "build_firmware": null,
-        "run_smoke": 2068
+        "run_smoke": 994
       },
       "prebuilt_firmware": "tests/fixtures/at91rm9200-dbgu-smoke.elf",
       "_artifact_path": "at91rm9200",
@@ -607,8 +623,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "atsamd21j17d-aft",
@@ -1280,27 +1296,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/colibri-vf61-cortex-m4-smoke.yaml",
       "system": "configs/systems/onboarding/colibri-vf61.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "8b45c2252fa0a028c5f6f8c7db17de560537b82408853e79c974dc2e6efc5f95",
+        "files": [
+          "configs/chips/onboarding/colibri-vf61.yaml",
+          "configs/systems/onboarding/colibri-vf61.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:47:51Z",
-      "finished_at_utc": "2026-12-07T11:47:52Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1051,
+      "started_at_utc": "2026-12-08T21:51:34Z",
+      "finished_at_utc": "2026-12-08T21:51:38Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3945,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.504,
+        "build_cli": 3.215,
         "build_firmware": null,
-        "run_smoke": 0.49
+        "run_smoke": 0.697
       },
       "stages_ms": {
-        "build_cli": 504,
+        "build_cli": 3215,
         "build_firmware": null,
-        "run_smoke": 490
+        "run_smoke": 697
       },
       "prebuilt_firmware": "tests/fixtures/colibri-vf61-cortex-m4-smoke.elf",
       "_artifact_path": "colibri-vf61",
@@ -1313,8 +1336,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "core-v-mcu",
@@ -2810,25 +2833,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/efr32mg13-smoke.yaml",
       "system": "configs/systems/onboarding/efr32mg13.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "b3745cd76f0766505678bc3488dd70228e0f38dda8a5de2f46e1e0605ef93b7f",
+        "files": [
+          "configs/chips/onboarding/efr32mg13.yaml",
+          "configs/systems/onboarding/efr32mg13.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T19:02:04Z",
-      "finished_at_utc": "2026-11-19T19:02:07Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3088,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:24:53Z",
+      "finished_at_utc": "2026-12-08T21:24:58Z",
+      "elapsed_seconds": 6,
+      "elapsed_ms": 5936,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.084,
-        "build_firmware": 0.396,
-        "run_smoke": 1.561
+        "build_cli": 2.402,
+        "build_firmware": 2.106,
+        "run_smoke": 1.387
       },
       "stages_ms": {
-        "build_cli": 1084,
-        "build_firmware": 396,
-        "run_smoke": 1561
+        "build_cli": 2402,
+        "build_firmware": 2106,
+        "run_smoke": 1387
       },
       "_artifact_path": "efr32mg13",
       "zero_answering_windows": [],
@@ -2841,8 +2873,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "efr32mg24",
@@ -3348,27 +3380,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/focaltech_ft9001-smoke.yaml",
       "system": "configs/systems/onboarding/focaltech_ft9001.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "62e77a162b4c806cd52bb435160ecc89927e56d844637ed1ffb711f67bb0ea6f",
+        "files": [
+          "configs/chips/onboarding/focaltech_ft9001.yaml",
+          "configs/systems/onboarding/focaltech_ft9001.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:47:56Z",
-      "finished_at_utc": "2026-12-07T11:48:00Z",
-      "elapsed_seconds": 5,
-      "elapsed_ms": 4510,
+      "started_at_utc": "2026-12-08T21:25:20Z",
+      "finished_at_utc": "2026-12-08T21:25:28Z",
+      "elapsed_seconds": 9,
+      "elapsed_ms": 8341,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.23,
-        "build_firmware": 0.979,
-        "run_smoke": 2.264
+        "build_cli": 2.476,
+        "build_firmware": 0.862,
+        "run_smoke": 4.962
       },
       "stages_ms": {
-        "build_cli": 1230,
-        "build_firmware": 979,
-        "run_smoke": 2264
+        "build_cli": 2476,
+        "build_firmware": 862,
+        "run_smoke": 4962
       },
       "_artifact_path": "focaltech_ft9001",
       "zero_answering_windows": [],
@@ -3379,8 +3418,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "fomu",
@@ -3677,27 +3716,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/imxrt1064-smoke.yaml",
       "system": "configs/systems/onboarding/imxrt1064.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "0df988b528091a0919f92bb045ee48dde49f18b11f0ead14aaa0d2709d7e5128",
+        "files": [
+          "configs/chips/onboarding/imxrt1064.yaml",
+          "configs/systems/onboarding/imxrt1064.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:04Z",
-      "finished_at_utc": "2026-12-07T11:48:07Z",
+      "started_at_utc": "2026-12-08T21:25:52Z",
+      "finished_at_utc": "2026-12-08T21:25:56Z",
       "elapsed_seconds": 4,
-      "elapsed_ms": 3734,
+      "elapsed_ms": 3265,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.486,
-        "build_firmware": 1.382,
-        "run_smoke": 1.815
+        "build_cli": 1.119,
+        "build_firmware": 0.676,
+        "run_smoke": 1.432
       },
       "stages_ms": {
-        "build_cli": 486,
-        "build_firmware": 1382,
-        "run_smoke": 1815
+        "build_cli": 1119,
+        "build_firmware": 676,
+        "run_smoke": 1432
       },
       "_artifact_path": "imxrt1064",
       "zero_answering_windows": [],
@@ -3708,8 +3754,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "imxrt500",
@@ -3727,27 +3773,34 @@
       "target_triple": "thumbv8m.main-none-eabi",
       "script": "examples/renode-onboarding/imxrt500-smoke.yaml",
       "system": "configs/systems/onboarding/imxrt500.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "35946c428861d2f860256b071972ae3afe1ba601ce2bd3803a175fc87a1a0a3c",
+        "files": [
+          "configs/chips/onboarding/imxrt500.yaml",
+          "configs/systems/onboarding/imxrt500.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:16Z",
-      "finished_at_utc": "2026-12-07T11:48:20Z",
+      "started_at_utc": "2026-12-08T21:26:40Z",
+      "finished_at_utc": "2026-12-08T21:26:45Z",
       "elapsed_seconds": 5,
-      "elapsed_ms": 4422,
+      "elapsed_ms": 4302,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 2.033,
-        "build_firmware": 0.978,
-        "run_smoke": 1.354
+        "build_cli": 0.916,
+        "build_firmware": 1.095,
+        "run_smoke": 2.255
       },
       "stages_ms": {
-        "build_cli": 2033,
-        "build_firmware": 978,
-        "run_smoke": 1354
+        "build_cli": 916,
+        "build_firmware": 1095,
+        "run_smoke": 2255
       },
       "_artifact_path": "imxrt500",
       "zero_answering_windows": [],
@@ -3758,8 +3811,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "kendryte_k210",
@@ -3777,27 +3830,34 @@
       "target_triple": "riscv64imac-unknown-none-elf",
       "script": "examples/renode-onboarding/kendryte_k210-smoke.yaml",
       "system": "configs/systems/onboarding/kendryte_k210.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "149f844f2bcfbedf8bcdc88d105a07976905cab183f47b97ecf5a349a847057c",
+        "files": [
+          "configs/chips/onboarding/kendryte_k210.yaml",
+          "configs/systems/onboarding/kendryte_k210.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:23Z",
-      "finished_at_utc": "2026-12-07T11:48:26Z",
+      "started_at_utc": "2026-12-08T21:31:20Z",
+      "finished_at_utc": "2026-12-08T21:31:24Z",
       "elapsed_seconds": 4,
-      "elapsed_ms": 3136,
+      "elapsed_ms": 3848,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.576,
-        "build_firmware": 0.56,
-        "run_smoke": 0.962
+        "build_cli": 2.04,
+        "build_firmware": 0.525,
+        "run_smoke": 1.235
       },
       "stages_ms": {
-        "build_cli": 1576,
-        "build_firmware": 560,
-        "run_smoke": 962
+        "build_cli": 2040,
+        "build_firmware": 525,
+        "run_smoke": 1235
       },
       "_artifact_path": "kendryte_k210",
       "zero_answering_windows": [],
@@ -3807,8 +3867,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "leon3",
@@ -3964,27 +4024,34 @@
       "target_triple": "riscv32im-unknown-none-elf",
       "script": "examples/renode-onboarding/litex_linux_vexriscv_sdcard-smoke.yaml",
       "system": "configs/systems/onboarding/litex_linux_vexriscv_sdcard.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "56389aa2a244be11473a1c088b57038f1bea287121dbfad149f3482bffd42da1",
+        "files": [
+          "configs/chips/onboarding/litex_linux_vexriscv_sdcard.yaml",
+          "configs/systems/onboarding/litex_linux_vexriscv_sdcard.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:30Z",
-      "finished_at_utc": "2026-12-07T11:48:32Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2567,
+      "started_at_utc": "2026-12-08T21:31:44Z",
+      "finished_at_utc": "2026-12-08T21:32:06Z",
+      "elapsed_seconds": 22,
+      "elapsed_ms": 21927,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.509,
-        "build_firmware": 0.827,
-        "run_smoke": 1.193
+        "build_cli": 0.802,
+        "build_firmware": 19.83,
+        "run_smoke": 1.251
       },
       "stages_ms": {
-        "build_cli": 509,
-        "build_firmware": 827,
-        "run_smoke": 1193
+        "build_cli": 802,
+        "build_firmware": 19830,
+        "run_smoke": 1251
       },
       "_artifact_path": "litex_linux_vexriscv_sdcard",
       "zero_answering_windows": [],
@@ -3994,8 +4061,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "litex_microwatt",
@@ -4388,27 +4455,34 @@
       "target_triple": "riscv32im-unknown-none-elf",
       "script": "examples/renode-onboarding/litex_vexriscv_smp-smoke.yaml",
       "system": "configs/systems/onboarding/litex_vexriscv_smp.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "2b40a9d1f266f5ae6b430130252460a2c16d007241f812a6fffc32a19834da05",
+        "files": [
+          "configs/chips/onboarding/litex_vexriscv_smp.yaml",
+          "configs/systems/onboarding/litex_vexriscv_smp.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:36Z",
-      "finished_at_utc": "2026-12-07T11:48:39Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2398,
+      "started_at_utc": "2026-12-08T21:32:27Z",
+      "finished_at_utc": "2026-12-08T21:32:33Z",
+      "elapsed_seconds": 6,
+      "elapsed_ms": 5344,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.364,
-        "build_firmware": 0.955,
-        "run_smoke": 1.039
+        "build_cli": 4.237,
+        "build_firmware": 0.611,
+        "run_smoke": 0.455
       },
       "stages_ms": {
-        "build_cli": 364,
-        "build_firmware": 955,
-        "run_smoke": 1039
+        "build_cli": 4237,
+        "build_firmware": 611,
+        "run_smoke": 455
       },
       "_artifact_path": "litex_vexriscv_smp",
       "zero_answering_windows": [],
@@ -4418,8 +4492,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "litex_vexriscv_tftp",
@@ -4532,27 +4606,34 @@
       "target_triple": "riscv32im-unknown-none-elf",
       "script": "examples/renode-onboarding/litex_vexriscv_verilated_liteuart-smoke.yaml",
       "system": "configs/systems/onboarding/litex_vexriscv_verilated_liteuart.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "6cae295ce7e8e8eee3fca8f9a76946e99ec1a9238fdf046ff40e7f2c17b5a41e",
+        "files": [
+          "configs/chips/onboarding/litex_vexriscv_verilated_liteuart.yaml",
+          "configs/systems/onboarding/litex_vexriscv_verilated_liteuart.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:42Z",
-      "finished_at_utc": "2026-12-07T11:48:45Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3331,
+      "started_at_utc": "2026-12-08T21:32:54Z",
+      "finished_at_utc": "2026-12-08T21:32:59Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4652,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.831,
-        "build_firmware": 0.837,
-        "run_smoke": 1.616
+        "build_cli": 1.924,
+        "build_firmware": 0.703,
+        "run_smoke": 1.977
       },
       "stages_ms": {
-        "build_cli": 831,
-        "build_firmware": 837,
-        "run_smoke": 1616
+        "build_cli": 1924,
+        "build_firmware": 703,
+        "run_smoke": 1977
       },
       "_artifact_path": "litex_vexriscv_verilated_liteuart",
       "zero_answering_windows": [],
@@ -4563,8 +4644,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "litex_vexriscv_zephyr",
@@ -4630,27 +4711,34 @@
       "target_triple": "riscv32imac-unknown-none-elf",
       "script": "examples/renode-onboarding/litex_zephyr_vexriscv_i2s-smoke.yaml",
       "system": "configs/systems/onboarding/litex_zephyr_vexriscv_i2s.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "e93feb7711f6d4ec0aa926286786ccc87abdf50aeb64fd3e50bb25656f2faa0b",
+        "files": [
+          "configs/chips/onboarding/litex_zephyr_vexriscv_i2s.yaml",
+          "configs/systems/onboarding/litex_zephyr_vexriscv_i2s.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:48Z",
-      "finished_at_utc": "2026-12-07T11:48:51Z",
+      "started_at_utc": "2026-12-08T21:33:21Z",
+      "finished_at_utc": "2026-12-08T21:33:24Z",
       "elapsed_seconds": 4,
-      "elapsed_ms": 3007,
+      "elapsed_ms": 3658,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.677,
-        "build_firmware": 1.534,
-        "run_smoke": 0.76
+        "build_cli": 1.091,
+        "build_firmware": 1.089,
+        "run_smoke": 1.433
       },
       "stages_ms": {
-        "build_cli": 677,
-        "build_firmware": 1534,
-        "run_smoke": 760
+        "build_cli": 1091,
+        "build_firmware": 1089,
+        "run_smoke": 1433
       },
       "_artifact_path": "litex_zephyr_vexriscv_i2s",
       "zero_answering_windows": [],
@@ -4660,8 +4748,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "lpc2294",
@@ -4727,25 +4815,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/mars_zx3-a9-uart-smoke.yaml",
       "system": "configs/systems/onboarding/mars_zx3.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "9ed9a69ca764e33174e40f3726c4dc188bc961b300d2e476975eb66c6ef0040b",
+        "files": [
+          "configs/chips/onboarding/mars_zx3.yaml",
+          "configs/systems/onboarding/mars_zx3.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:20Z",
-      "finished_at_utc": "2026-11-19T18:18:22Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1595,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:52:01Z",
+      "finished_at_utc": "2026-12-08T21:52:08Z",
+      "elapsed_seconds": 7,
+      "elapsed_ms": 6955,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.611,
+        "build_cli": 2.295,
         "build_firmware": null,
-        "run_smoke": 0.929
+        "run_smoke": 4.615
       },
       "stages_ms": {
-        "build_cli": 611,
+        "build_cli": 2295,
         "build_firmware": null,
-        "run_smoke": 929
+        "run_smoke": 4615
       },
       "prebuilt_firmware": "tests/fixtures/zynq7000-a9-uart-smoke.elf",
       "_artifact_path": "mars_zx3",
@@ -4756,8 +4853,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "max32652",
@@ -4915,27 +5012,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/mimxrt1064_evk-smoke.yaml",
       "system": "configs/systems/onboarding/mimxrt1064_evk.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "549d26066eb432bc9183c998a8f1de81f2bf43d97e76da1593e10df25ed86ee5",
+        "files": [
+          "configs/chips/onboarding/mimxrt1064_evk.yaml",
+          "configs/systems/onboarding/mimxrt1064_evk.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:48:54Z",
-      "finished_at_utc": "2026-12-07T11:48:57Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2796,
+      "started_at_utc": "2026-12-08T21:26:16Z",
+      "finished_at_utc": "2026-12-08T21:26:21Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4806,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.282,
-        "build_firmware": 0.624,
-        "run_smoke": 0.847
+        "build_cli": 2.202,
+        "build_firmware": 1.446,
+        "run_smoke": 1.119
       },
       "stages_ms": {
-        "build_cli": 1282,
-        "build_firmware": 624,
-        "run_smoke": 847
+        "build_cli": 2202,
+        "build_firmware": 1446,
+        "run_smoke": 1119
       },
       "_artifact_path": "mimxrt1064_evk",
       "zero_answering_windows": [],
@@ -4946,8 +5050,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "mimxrt700_evk",
@@ -5366,27 +5470,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/msp430f2619-uart-smoke.yaml",
       "system": "configs/systems/onboarding/msp430f2619.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "c17bb5a351291de11dc1bed9723f3b582b1850a3337c344f338d867d94125a5b",
+        "files": [
+          "configs/chips/onboarding/msp430f2619.yaml",
+          "configs/systems/onboarding/msp430f2619.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-03T05:27:00Z",
-      "finished_at_utc": "2026-12-03T05:35:43Z",
-      "elapsed_seconds": 523,
-      "elapsed_ms": 522901,
+      "started_at_utc": "2026-12-08T21:34:31Z",
+      "finished_at_utc": "2026-12-08T21:34:32Z",
+      "elapsed_seconds": 1,
+      "elapsed_ms": 710,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 522.423,
+        "build_cli": 0.318,
         "build_firmware": null,
-        "run_smoke": 0.428
+        "run_smoke": 0.354
       },
       "stages_ms": {
-        "build_cli": 522423,
+        "build_cli": 318,
         "build_firmware": null,
-        "run_smoke": 428
+        "run_smoke": 354
       },
       "prebuilt_firmware": "tests/fixtures/msp430f2619-uart-smoke.elf",
       "_artifact_path": "msp430f2619",
@@ -5398,8 +5509,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "mspsim-msp430f149",
@@ -5814,27 +5925,36 @@
       "target_triple": "thumbv7em-none-eabihf",
       "script": "examples/renode-onboarding/nucleo_f767zi-smoke.yaml",
       "system": "configs/systems/onboarding/nucleo_f767zi.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "24e86bd7b47c58b638db46eddece3d7f0921e848d527ad53155aac7b35d08e85",
+        "files": [
+          "configs/chips/onboarding/nucleo_f767zi.yaml",
+          "configs/chips/onboarding/stm32f746.yaml",
+          "configs/chips/onboarding/stm32f777.yaml",
+          "configs/systems/onboarding/nucleo_f767zi.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-01T14:13:25Z",
-      "finished_at_utc": "2026-12-01T14:13:28Z",
-      "elapsed_seconds": 3,
-      "elapsed_ms": 2970,
+      "started_at_utc": "2026-12-08T21:27:05Z",
+      "finished_at_utc": "2026-12-08T21:27:39Z",
+      "elapsed_seconds": 35,
+      "elapsed_ms": 34238,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.403,
-        "build_firmware": 1.934,
-        "run_smoke": 0.59
+        "build_cli": 3.857,
+        "build_firmware": 28.779,
+        "run_smoke": 1.564
       },
       "stages_ms": {
-        "build_cli": 403,
-        "build_firmware": 1934,
-        "run_smoke": 590
+        "build_cli": 3857,
+        "build_firmware": 28779,
+        "run_smoke": 1564
       },
       "_artifact_path": "nucleo_f767zi",
       "zero_answering_windows": [],
@@ -5848,8 +5968,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "nucleo_h753zi",
@@ -7244,27 +7364,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/rzg2l-cm33-cpu-smoke.yaml",
       "system": "configs/systems/onboarding/renesas_rz_g2l.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "83dff45f33b37599074e57736e59fd1dd7a40089fa50087875069804b8e41cf0",
+        "files": [
+          "configs/chips/onboarding/renesas_rz_g2l.yaml",
+          "configs/systems/onboarding/renesas_rz_g2l.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:49:04Z",
-      "finished_at_utc": "2026-12-07T11:49:09Z",
-      "elapsed_seconds": 5,
-      "elapsed_ms": 4759,
+      "started_at_utc": "2026-12-08T21:52:30Z",
+      "finished_at_utc": "2026-12-08T21:52:33Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3046,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 3.359,
+        "build_cli": 2.099,
         "build_firmware": null,
-        "run_smoke": 1.279
+        "run_smoke": 0.892
       },
       "stages_ms": {
-        "build_cli": 3359,
+        "build_cli": 2099,
         "build_firmware": null,
-        "run_smoke": 1279
+        "run_smoke": 892
       },
       "prebuilt_firmware": "tests/fixtures/rzg2l-cm33-cpu-smoke.elf",
       "_artifact_path": "renesas_rz_g2l",
@@ -7277,8 +7404,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas_rz_t2m",
@@ -7392,27 +7519,34 @@
       "target_triple": "riscv32im-unknown-none-elf",
       "script": "examples/renode-onboarding/riscv_verilated_uartlite-smoke.yaml",
       "system": "configs/systems/onboarding/riscv_verilated_uartlite.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "a3c80c292b93cacddc26287b867b317bc13accb8bcf5ba08a23cac4d07c86da8",
+        "files": [
+          "configs/chips/onboarding/riscv_verilated_uartlite.yaml",
+          "configs/systems/onboarding/riscv_verilated_uartlite.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:49:14Z",
-      "finished_at_utc": "2026-12-07T11:49:16Z",
+      "started_at_utc": "2026-12-08T21:33:43Z",
+      "finished_at_utc": "2026-12-08T21:33:46Z",
       "elapsed_seconds": 3,
-      "elapsed_ms": 2365,
+      "elapsed_ms": 2958,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.434,
-        "build_firmware": 0.735,
-        "run_smoke": 1.149
+        "build_cli": 1.541,
+        "build_firmware": 0.489,
+        "run_smoke": 0.893
       },
       "stages_ms": {
-        "build_cli": 434,
-        "build_firmware": 735,
-        "run_smoke": 1149
+        "build_cli": 1541,
+        "build_firmware": 489,
+        "run_smoke": 893
       },
       "_artifact_path": "riscv_verilated_uartlite",
       "zero_answering_windows": [],
@@ -7423,8 +7557,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "riscv_virt",
@@ -7442,27 +7576,34 @@
       "target_triple": "riscv32imc-unknown-none-elf",
       "script": "examples/renode-onboarding/riscv_virt-smoke.yaml",
       "system": "configs/systems/onboarding/riscv_virt.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "9e235bce0b219843b12938285ebd77869110ac5166d2bff320a31c611ffffbf7",
+        "files": [
+          "configs/chips/onboarding/riscv_virt.yaml",
+          "configs/systems/onboarding/riscv_virt.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:49:19Z",
-      "finished_at_utc": "2026-12-07T11:49:22Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3166,
+      "started_at_utc": "2026-12-08T21:34:06Z",
+      "finished_at_utc": "2026-12-08T21:34:13Z",
+      "elapsed_seconds": 8,
+      "elapsed_ms": 7392,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.615,
-        "build_firmware": 1.053,
-        "run_smoke": 1.441
+        "build_cli": 1.487,
+        "build_firmware": 3.745,
+        "run_smoke": 2.121
       },
       "stages_ms": {
-        "build_cli": 615,
-        "build_firmware": 1053,
-        "run_smoke": 1441
+        "build_cli": 1487,
+        "build_firmware": 3745,
+        "run_smoke": 2121
       },
       "_artifact_path": "riscv_virt",
       "zero_answering_windows": [],
@@ -7473,8 +7614,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "s32k118",
@@ -10245,27 +10386,34 @@
       "target_triple": "thumbv7m-none-eabi",
       "script": "examples/renode-onboarding/stm32f103-i2c-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f103.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "20526edd57fdfbe8b1f0938385ada5dde6a52b6a91d8b8843c64b598dd95e60e",
+        "files": [
+          "configs/chips/onboarding/stm32f103.yaml",
+          "configs/systems/onboarding/stm32f103.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T13:58:00Z",
-      "finished_at_utc": "2026-12-07T14:01:40Z",
-      "elapsed_seconds": 220,
-      "elapsed_ms": 219410,
+      "started_at_utc": "2026-12-08T21:55:43Z",
+      "finished_at_utc": "2026-12-08T21:56:02Z",
+      "elapsed_seconds": 19,
+      "elapsed_ms": 18320,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 214.816,
-        "build_firmware": 1.804,
-        "run_smoke": 2.743
+        "build_cli": 5.131,
+        "build_firmware": 0.907,
+        "run_smoke": 12.24
       },
       "stages_ms": {
-        "build_cli": 214816,
-        "build_firmware": 1804,
-        "run_smoke": 2743
+        "build_cli": 5131,
+        "build_firmware": 907,
+        "run_smoke": 12240
       },
       "_artifact_path": "stm32f103",
       "zero_answering_windows": [],
@@ -10276,8 +10424,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f4",
@@ -10449,27 +10597,34 @@
       "target_triple": "thumbv7em-none-eabihf",
       "script": "examples/renode-onboarding/stm32f429-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f429.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "841721aae8235c1db1e96d8c4f4ded6409eb56a79463251eab19fc71b4ce0db4",
+        "files": [
+          "configs/chips/onboarding/stm32f429.yaml",
+          "configs/systems/onboarding/stm32f429.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-01T14:13:30Z",
-      "finished_at_utc": "2026-12-01T14:13:33Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3286,
+      "started_at_utc": "2026-12-08T21:27:59Z",
+      "finished_at_utc": "2026-12-08T21:28:05Z",
+      "elapsed_seconds": 7,
+      "elapsed_ms": 6156,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.385,
-        "build_firmware": 2.337,
-        "run_smoke": 0.52
+        "build_cli": 1.207,
+        "build_firmware": 2.374,
+        "run_smoke": 2.537
       },
       "stages_ms": {
-        "build_cli": 385,
-        "build_firmware": 2337,
-        "run_smoke": 520
+        "build_cli": 1207,
+        "build_firmware": 2374,
+        "run_smoke": 2537
       },
       "_artifact_path": "stm32f429",
       "zero_answering_windows": [],
@@ -10480,8 +10635,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f4_discovery",
@@ -10499,27 +10654,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32f4_discovery-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f4_discovery.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "cac2171d68287cd6e124d88ea96c0a866b41a6f2531898daf25dae5ee7c9786d",
+        "files": [
+          "configs/chips/onboarding/stm32f4_discovery.yaml",
+          "configs/systems/onboarding/stm32f4_discovery.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T22:20:05Z",
-      "finished_at_utc": "2026-12-07T22:20:26Z",
-      "elapsed_seconds": 21,
-      "elapsed_ms": 20979,
+      "started_at_utc": "2026-12-08T21:28:25Z",
+      "finished_at_utc": "2026-12-08T21:28:32Z",
+      "elapsed_seconds": 7,
+      "elapsed_ms": 6842,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.561,
-        "build_firmware": 1.022,
-        "run_smoke": 18.198
+        "build_cli": 1.108,
+        "build_firmware": 1.325,
+        "run_smoke": 4.373
       },
       "stages_ms": {
-        "build_cli": 1561,
-        "build_firmware": 1022,
-        "run_smoke": 18198
+        "build_cli": 1108,
+        "build_firmware": 1325,
+        "run_smoke": 4373
       },
       "_artifact_path": "stm32f4_discovery",
       "zero_answering_windows": [],
@@ -10530,8 +10692,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f4_discovery-kit",
@@ -10597,27 +10759,34 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32f746-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f746.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "a8837001f3fc9abd3380a196bda39d6bae3c57f8719b5b15c0f9f82b342f8244",
+        "files": [
+          "configs/chips/onboarding/stm32f746.yaml",
+          "configs/systems/onboarding/stm32f746.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-01T14:09:09Z",
-      "finished_at_utc": "2026-12-01T14:13:08Z",
-      "elapsed_seconds": 239,
-      "elapsed_ms": 238467,
+      "started_at_utc": "2026-12-08T21:28:51Z",
+      "finished_at_utc": "2026-12-08T21:28:58Z",
+      "elapsed_seconds": 8,
+      "elapsed_ms": 7041,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 234.514,
-        "build_firmware": 2.938,
-        "run_smoke": 0.975
+        "build_cli": 1.611,
+        "build_firmware": 1.558,
+        "run_smoke": 3.831
       },
       "stages_ms": {
-        "build_cli": 234514,
-        "build_firmware": 2938,
-        "run_smoke": 975
+        "build_cli": 1611,
+        "build_firmware": 1558,
+        "run_smoke": 3831
       },
       "_artifact_path": "stm32f746",
       "zero_answering_windows": [],
@@ -10630,8 +10799,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f777",
@@ -10649,27 +10818,35 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32f777-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f777.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "ae3d948df74d1c71108aad45721453a56bacf05eb4fcc4c97542378f82aafc0a",
+        "files": [
+          "configs/chips/onboarding/stm32f746.yaml",
+          "configs/chips/onboarding/stm32f777.yaml",
+          "configs/systems/onboarding/stm32f777.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-01T14:13:20Z",
-      "finished_at_utc": "2026-12-01T14:13:23Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3110,
+      "started_at_utc": "2026-12-08T21:29:18Z",
+      "finished_at_utc": "2026-12-08T21:29:25Z",
+      "elapsed_seconds": 8,
+      "elapsed_ms": 7284,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.353,
-        "build_firmware": 1.831,
-        "run_smoke": 0.89
+        "build_cli": 2.296,
+        "build_firmware": 2.658,
+        "run_smoke": 2.26
       },
       "stages_ms": {
-        "build_cli": 353,
-        "build_firmware": 1831,
-        "run_smoke": 890
+        "build_cli": 2296,
+        "build_firmware": 2658,
+        "run_smoke": 2260
       },
       "_artifact_path": "stm32f777",
       "zero_answering_windows": [],
@@ -10682,8 +10859,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32f7_discovery-bb",
@@ -10701,27 +10878,35 @@
       "target_triple": "thumbv7em-none-eabi",
       "script": "examples/renode-onboarding/stm32f7_discovery-bb-smoke.yaml",
       "system": "configs/systems/onboarding/stm32f7_discovery-bb.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "a40d346b4cfe47d0306e50131af6e71a8ba26bbdddd85707f53262cedd355d6f",
+        "files": [
+          "configs/chips/onboarding/stm32f746.yaml",
+          "configs/chips/onboarding/stm32f7_discovery-bb.yaml",
+          "configs/systems/onboarding/stm32f7_discovery-bb.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-01T14:13:14Z",
-      "finished_at_utc": "2026-12-01T14:13:17Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3813,
+      "started_at_utc": "2026-12-08T21:29:47Z",
+      "finished_at_utc": "2026-12-08T21:29:51Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4280,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.723,
-        "build_firmware": 1.342,
-        "run_smoke": 1.701
+        "build_cli": 0.826,
+        "build_firmware": 1.218,
+        "run_smoke": 2.189
       },
       "stages_ms": {
-        "build_cli": 723,
-        "build_firmware": 1342,
-        "run_smoke": 1701
+        "build_cli": 826,
+        "build_firmware": 1218,
+        "run_smoke": 2189
       },
       "_artifact_path": "stm32f7_discovery-bb",
       "zero_answering_windows": [],
@@ -10734,8 +10919,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "stm32h7",
@@ -11327,25 +11512,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/tegra2-a9-uart-smoke.yaml",
       "system": "configs/systems/onboarding/tegra2.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "20d3266dc7434b46e45ce0f316178a6195804a7ecb719417c99cfbb11ce14042",
+        "files": [
+          "configs/chips/onboarding/tegra2.yaml",
+          "configs/systems/onboarding/tegra2.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:24Z",
-      "finished_at_utc": "2026-11-19T18:18:26Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1079,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:52:52Z",
+      "finished_at_utc": "2026-12-08T21:52:55Z",
+      "elapsed_seconds": 3,
+      "elapsed_ms": 2875,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.323,
+        "build_cli": 1.404,
         "build_firmware": null,
-        "run_smoke": 0.72
+        "run_smoke": 1.434
       },
       "stages_ms": {
-        "build_cli": 323,
+        "build_cli": 1404,
         "build_firmware": null,
-        "run_smoke": 720
+        "run_smoke": 1434
       },
       "prebuilt_firmware": "tests/fixtures/tegra-a9-uart-smoke.elf",
       "_artifact_path": "tegra2",
@@ -11356,8 +11550,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "tegra3",
@@ -11375,25 +11569,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/tegra3-a9-uart-smoke.yaml",
       "system": "configs/systems/onboarding/tegra3.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "d5eacc7bb888764842fb0645a06624f9f441242486a83b80efc786cd9abea663",
+        "files": [
+          "configs/chips/onboarding/tegra3.yaml",
+          "configs/systems/onboarding/tegra3.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:29Z",
-      "finished_at_utc": "2026-11-19T18:18:31Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1531,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:53:13Z",
+      "finished_at_utc": "2026-12-08T21:53:16Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3561,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.449,
+        "build_cli": 1.7,
         "build_firmware": null,
-        "run_smoke": 1.043
+        "run_smoke": 1.824
       },
       "stages_ms": {
-        "build_cli": 449,
+        "build_cli": 1700,
         "build_firmware": null,
-        "run_smoke": 1043
+        "run_smoke": 1824
       },
       "prebuilt_firmware": "tests/fixtures/tegra-a9-uart-smoke.elf",
       "_artifact_path": "tegra3",
@@ -11404,8 +11607,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "tock_veer_el2_sim",
@@ -11506,7 +11709,7 @@
       "booted": true,
       "boot_evidence": {
         "result_path": "simulation-output/result.json",
-        "instructions": 207980,
+        "instructions": 200000,
         "stop_reason": "max_steps"
       },
       "smoke_passed": true,
@@ -11514,25 +11717,34 @@
       "target_triple": "thumbv6m-none-eabi",
       "script": "examples/renode-onboarding/ut32m0r500-smoke.yaml",
       "system": "configs/systems/onboarding/ut32m0r500.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "ae7af4a80ed319c7b1f949695e7166bf48e7bac59a47f23bbfcbe684a04a596d",
+        "files": [
+          "configs/chips/onboarding/ut32m0r500.yaml",
+          "configs/systems/onboarding/ut32m0r500.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T19:03:13Z",
-      "finished_at_utc": "2026-11-19T19:03:14Z",
-      "elapsed_seconds": 1,
-      "elapsed_ms": 955,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:30:12Z",
+      "finished_at_utc": "2026-12-08T21:30:18Z",
+      "elapsed_seconds": 6,
+      "elapsed_ms": 5731,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.35,
-        "build_firmware": 0.237,
-        "run_smoke": 0.327
+        "build_cli": 2.544,
+        "build_firmware": 1.629,
+        "run_smoke": 1.502
       },
       "stages_ms": {
-        "build_cli": 350,
-        "build_firmware": 237,
-        "run_smoke": 327
+        "build_cli": 2544,
+        "build_firmware": 1629,
+        "run_smoke": 1502
       },
       "_artifact_path": "ut32m0r500",
       "zero_answering_windows": [],
@@ -11545,8 +11757,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "vegaboard_ri5cy",
@@ -11660,25 +11872,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/versatile-arm926-uart-smoke.yaml",
       "system": "configs/systems/onboarding/versatile.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "f031bb0f1c2e77462183fb148fe5708b9e9df24e0eb5dec89f55cac51dda8062",
+        "files": [
+          "configs/chips/onboarding/versatile.yaml",
+          "configs/systems/onboarding/versatile.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:33Z",
-      "finished_at_utc": "2026-11-19T18:18:34Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1331,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:53:35Z",
+      "finished_at_utc": "2026-12-08T21:53:39Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3298,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.42,
+        "build_cli": 2.45,
         "build_firmware": null,
-        "run_smoke": 0.866
+        "run_smoke": 0.812
       },
       "stages_ms": {
-        "build_cli": 420,
+        "build_cli": 2450,
         "build_firmware": null,
-        "run_smoke": 866
+        "run_smoke": 812
       },
       "prebuilt_firmware": "tests/fixtures/versatile-arm926-uart-smoke.elf",
       "_artifact_path": "versatile",
@@ -11689,8 +11910,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "vexpress",
@@ -11708,25 +11929,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/vexpress-a9-uart-smoke.yaml",
       "system": "configs/systems/onboarding/vexpress.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "faa9c972bcd90c6dc77d1e40b825b8981e17ec250cdbbe5cc6550f1753647c89",
+        "files": [
+          "configs/chips/onboarding/vexpress.yaml",
+          "configs/systems/onboarding/vexpress.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:37Z",
-      "finished_at_utc": "2026-11-19T18:18:39Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1904,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:53:56Z",
+      "finished_at_utc": "2026-12-08T21:53:59Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3144,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.691,
+        "build_cli": 1.829,
         "build_firmware": null,
-        "run_smoke": 1.12
+        "run_smoke": 1.276
       },
       "stages_ms": {
-        "build_cli": 691,
+        "build_cli": 1829,
         "build_firmware": null,
-        "run_smoke": 1120
+        "run_smoke": 1276
       },
       "prebuilt_firmware": "tests/fixtures/vexpress-a9-uart-smoke.elf",
       "_artifact_path": "vexpress",
@@ -11737,8 +11967,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "vybrid",
@@ -11756,27 +11986,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/vybrid-cortex-m4-smoke.yaml",
       "system": "configs/systems/onboarding/vybrid.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "06454f89caf34151b19deed8117921a224885f6242ca5f3b4a31145cdcab22a4",
+        "files": [
+          "configs/chips/onboarding/vybrid.yaml",
+          "configs/systems/onboarding/vybrid.yaml"
+        ]
+      },
       "profile": "release",
       "cli_source": "source-build",
       "cli_artifact_sha256": null,
-      "started_at_utc": "2026-12-07T11:49:26Z",
-      "finished_at_utc": "2026-12-07T11:49:27Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1557,
+      "started_at_utc": "2026-12-08T21:54:16Z",
+      "finished_at_utc": "2026-12-08T21:54:20Z",
+      "elapsed_seconds": 4,
+      "elapsed_ms": 3716,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.587,
+        "build_cli": 1.39,
         "build_firmware": null,
-        "run_smoke": 0.925
+        "run_smoke": 2.292
       },
       "stages_ms": {
-        "build_cli": 587,
+        "build_cli": 1390,
         "build_firmware": null,
-        "run_smoke": 925
+        "run_smoke": 2292
       },
       "prebuilt_firmware": "tests/fixtures/colibri-vf61-cortex-m4-smoke.elf",
       "_artifact_path": "vybrid",
@@ -11789,8 +12026,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "x86",
@@ -11898,25 +12135,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/zedboard-a9-uart-smoke.yaml",
       "system": "configs/systems/onboarding/zedboard.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "45a5074ea2a90038855cc1a88c525ad57a44200034f1a022033ad70a2ed15f06",
+        "files": [
+          "configs/chips/onboarding/zedboard.yaml",
+          "configs/systems/onboarding/zedboard.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:41Z",
-      "finished_at_utc": "2026-11-19T18:18:43Z",
-      "elapsed_seconds": 2,
-      "elapsed_ms": 1997,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:54:37Z",
+      "finished_at_utc": "2026-12-08T21:54:41Z",
+      "elapsed_seconds": 5,
+      "elapsed_ms": 4403,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.51,
+        "build_cli": 2.606,
         "build_firmware": null,
-        "run_smoke": 1.447
+        "run_smoke": 1.758
       },
       "stages_ms": {
-        "build_cli": 510,
+        "build_cli": 2606,
         "build_firmware": null,
-        "run_smoke": 1447
+        "run_smoke": 1758
       },
       "prebuilt_firmware": "tests/fixtures/zynq7000-a9-uart-smoke.elf",
       "_artifact_path": "zedboard",
@@ -11927,8 +12173,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "zolertia-firefly",
@@ -11996,25 +12242,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/zynq-7000-a9-uart-smoke.yaml",
       "system": "configs/systems/onboarding/zynq-7000.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "846f56fc1a4a40398a2268a6e3e5b93581a07a3b9a3439f1d8fcfb98741fb3f3",
+        "files": [
+          "configs/chips/onboarding/zynq-7000.yaml",
+          "configs/systems/onboarding/zynq-7000.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T18:18:47Z",
-      "finished_at_utc": "2026-11-19T18:18:51Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3593,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-08T21:54:58Z",
+      "finished_at_utc": "2026-12-08T21:55:05Z",
+      "elapsed_seconds": 8,
+      "elapsed_ms": 7303,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 2.655,
+        "build_cli": 1.558,
         "build_firmware": null,
-        "run_smoke": 0.895
+        "run_smoke": 5.708
       },
       "stages_ms": {
-        "build_cli": 2655,
+        "build_cli": 1558,
         "build_firmware": null,
-        "run_smoke": 895
+        "run_smoke": 5708
       },
       "prebuilt_firmware": "tests/fixtures/zynq7000-a9-uart-smoke.elf",
       "_artifact_path": "zynq-7000",
@@ -12025,8 +12280,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "unknown",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "zynqmp",

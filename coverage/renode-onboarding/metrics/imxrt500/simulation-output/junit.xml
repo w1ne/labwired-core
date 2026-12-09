@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.028161">
+<testsuite name="labwired" tests="4" failures="0" errors="0" time="0.024998">
   <properties>
     <property name="result_schema_version" value="1.0"/>
     <property name="stop_reason" value="MaxSteps"/>
     <property name="firmware_hash" value="ae82e018c92b4f8c152b6cb2058b0cdd99bce8e52055e507fce4ed9a41b52f3b"/>
   </properties>
-  <testcase classname="labwired" name="run" time="0.028161">
+  <testcase classname="labwired" name="run" time="0.024998">
   </testcase>
   <testcase classname="labwired" name="assertion 1: uart_contains: MIMXRT595 EVK SMOKE" time="0.000000">
   </testcase>

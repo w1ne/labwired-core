@@ -178,6 +178,13 @@
         "artifacts": []
       },
       {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scs_debug",
         "kind": "native",
         "base": 3758157308,
