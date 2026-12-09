@@ -62,9 +62,14 @@
 //!   `current_boundary`; so is a `sources` entry with no route, after the
 //!   same element checks in-core makes.
 //!
+//! An element that names an in-core library card with no `.model` line is
+//! written out: a built-in diode becomes a `.model … D(…)` line with every
+//! parameter, and a built-in op-amp or comparator becomes the documented
+//! macro as a `.subckt`. A regulator macro, a built-in transistor card, and
+//! an op-amp card that sets `IOLIM` or `SR` are refused by name.
+//!
 //! What has no equivalent here is refused by name, not approximated:
-//! an element whose model comes from the in-core library (a built-in card
-//! with no `.model` line, or an `X` macro), a `tc1`/`tc2` resistor, a probe or
+//! a `tc1`/`tc2` resistor, a probe or
 //! `trace` expression other than `v(node)` or `i(<V, L, E, H or D element>)`,
 //! an input that both drives a source and controls a switch, a node named
 //! `ground`, a GPIO route on anything but a voltage source, and a GPIO-routed
@@ -85,7 +90,12 @@
 
 use super::ngspice::{build_native_adapter_from_spec, is_logic_route, NgspiceModelSpec};
 use crate::analog::adapter::{PhotoresistorConfig, ThermistorConfig};
-use crate::analog::{netlist_source_with_registry, parse_netlist, Circuit, NodeRef, Switch};
+use crate::analog::netlist::builtin_model;
+use crate::analog::{
+    netlist_source_with_registry, parse_netlist, Circuit, ComparatorModel, ComparatorOutput,
+    DiodeModel, ModelCard, NodeRef, OpAmpModel, Switch, Waveform, COMPARATOR_PP_GAIN,
+    MACRO_CLAMP_DIODE, MACRO_GAIN_RESISTANCE,
+};
 use crate::cosim::{
     AnalogTraceHandle, CosimAdapter, CosimInputKind, CosimSignalValue, CosimSourcePin, CosimStep,
     CosimStepResult,
@@ -237,10 +247,29 @@ pub fn translate_analog_model_with_registry(
             "a .control script (line {line}) is refused in-core"
         )));
     }
-    if let Some((line, model)) = circuit.library_models.first() {
-        return Err(fail(format!(
-            "`{model}` (line {line}) comes from the in-core model library, which ngspice does not have"
-        )));
+    let definitions = library_definitions(&circuit).map_err(fail)?;
+    // Both engines read `PULSE(... pw = 0 ...)` differently: the in-core
+    // waveform falls over `tf` right after the rise, ngspice holds `v2` to the
+    // end of the period. Refuse rather than run two waveforms.
+    for source in circuit
+        .voltage_sources
+        .iter()
+        .map(|source| (&source.name, &source.wave))
+        .chain(
+            circuit
+                .current_sources
+                .iter()
+                .map(|source| (&source.name, &source.wave)),
+        )
+    {
+        if let Waveform::Pulse { width, period, .. } = source.1 {
+            if *period > 0.0 && *width <= 0.0 {
+                return Err(fail(format!(
+                    "source `{}` is a PULSE with `pw = 0`, which ngspice holds to the end of the period and this engine falls through; set a positive width",
+                    source.0
+                )));
+            }
+        }
     }
     let vdd = number(&config.config, "vdd", 3.3).map_err(fail)?;
     let substeps = number(&config.config, "substeps", 10.0).map_err(fail)?;
@@ -539,6 +568,7 @@ pub fn translate_analog_model_with_registry(
             vdd,
             sensed_diodes: &sensed_diodes,
             curves: &curves,
+            definitions: &definitions,
         },
     )
     .map_err(fail)?;
@@ -584,6 +614,275 @@ pub fn translate_analog_model_with_registry(
         inputs: routed_inputs,
         tstep_ns,
     })
+}
+
+/// The `.model` and `.subckt` text for every in-core library card the deck
+/// names, so ngspice reads each element as the same device.
+///
+/// A built-in diode card becomes one `.model … D(…)` line with every parameter
+/// written out: the in-core cards are calibrated values, not ngspice defaults.
+/// A built-in op-amp or comparator becomes a `.subckt` written from the
+/// documented macro (`OpAmpModel` and `ComparatorModel`), the same circuit the
+/// in-core lowering builds from primitives. What has no exact subcircuit here
+/// is refused by name, not approximated.
+fn library_definitions(circuit: &Circuit) -> Result<String, String> {
+    let mut cards = BTreeMap::<String, (String, ModelCard)>::new();
+    for (line, name) in &circuit.library_models {
+        let key = name.to_ascii_lowercase();
+        if cards.contains_key(&key) {
+            continue;
+        }
+        let card = builtin_model(name).ok_or_else(|| {
+            format!(
+                "`{name}` (line {line}) is not an in-core built-in card, so ngspice has no \
+                 counterpart to write"
+            )
+        })?;
+        cards.insert(key, (name.clone(), card));
+    }
+    let mut text = String::new();
+    let mut clamp = false;
+    for (name, card) in cards.values() {
+        let block = match card {
+            ModelCard::Diode(model) => format!(".model {name} D({})\n", diode_parameters(model)?),
+            ModelCard::OpAmp(model) => {
+                clamp = true;
+                opamp_subckt(name, model)?
+            }
+            ModelCard::Comparator(model) => {
+                clamp = true;
+                comparator_subckt(name, model)?
+            }
+            ModelCard::Regulator(_) => {
+                return Err(format!(
+                    "`{name}` is an in-core regulator macro; ngspice has no exact subcircuit for \
+                     an `LDO`, `LDOADJ` or `BUCK` card yet"
+                ))
+            }
+            ModelCard::Bjt(_) | ModelCard::Mos(_) | ModelCard::Jfet(_) => {
+                return Err(format!(
+                    "`{name}` is an in-core built-in transistor card, whose convenience values \
+                     have no ngspice translation yet; write a `.model` line"
+                ))
+            }
+            ModelCard::Switch(_) | ModelCard::CurrentSwitch(_) => {
+                return Err(format!(
+                    "`{name}` is an in-core switch card, which cannot come from a device's \
+                     built-in name"
+                ))
+            }
+        };
+        text += &block;
+    }
+    if clamp {
+        text += &format!(
+            ".model lw_clamp D({})\n",
+            diode_parameters(&MACRO_CLAMP_DIODE)?
+        );
+    }
+    Ok(text)
+}
+
+/// A diode card's parameters, in ngspice spelling.
+fn diode_parameters(model: &DiodeModel) -> Result<String, String> {
+    if model.vp != 0.0 {
+        return Err(format!(
+            "the card sets `VP = {}`, a soft reverse-recovery parameter ngspice does not model",
+            model.vp
+        ));
+    }
+    let mut text = format!(
+        "IS={:.17e} N={:.17e} RS={:.17e} TT={:.17e} CJO={:.17e} VJ={:.17e} M={:.17e} FC={:.17e} \
+         IBV={:.17e} IK={:.17e} IKR={:.17e} ISR={:.17e} NR={:.17e}",
+        model.is,
+        model.n,
+        model.rs,
+        model.tt,
+        model.cjo,
+        model.vj,
+        model.m,
+        model.fc,
+        model.ibv,
+        model.ik,
+        model.ikr,
+        model.isr,
+        model.nr,
+    );
+    if let Some(bv) = model.bv {
+        text += &format!(" BV={bv:.17e}");
+    }
+    if let Some(nbv) = model.nbv {
+        text += &format!(" NBV={nbv:.17e}");
+    }
+    Ok(text)
+}
+
+/// The op-amp macro as an ngspice subcircuit with pins `inp inn vcc vee out`.
+fn opamp_subckt(name: &str, model: &OpAmpModel) -> Result<String, String> {
+    if model.ilim.is_some() {
+        return Err(format!(
+            "`{name}` sets `IOLIM`, an output current limit with no exact ngspice subcircuit yet"
+        ));
+    }
+    if model.sr.is_some() {
+        return Err(format!(
+            "`{name}` sets `SR`, a slew-rate limit with no exact ngspice subcircuit yet"
+        ));
+    }
+    let rg = MACRO_GAIN_RESISTANCE;
+    let gm = model.aol / rg;
+    let cg = model.aol / (2.0 * core::f64::consts::PI * model.gbw * rg);
+    let cm_gain = common_mode_gain(model.cmrr)?;
+    let (ibias_plus, ibias_minus) = input_bias_currents(model.ibias, model.ios)?;
+    let mut text = format!(".subckt {name} inp inn vcc vee out\n");
+    if model.rin > 0.0 {
+        text += &format!("Rin inp inn {:.17e}\n", model.rin);
+    }
+    if model.rin_cm > 0.0 {
+        text += &format!(
+            "Rinp inp vee {:.17e}\nRinn inn vee {:.17e}\n",
+            model.rin_cm, model.rin_cm
+        );
+    }
+    if model.cin_cm > 0.0 {
+        text += &format!(
+            "Cinp inp vee {:.17e}\nCinn inn vee {:.17e}\n",
+            model.cin_cm, model.cin_cm
+        );
+    }
+    if model.cin_diff > 0.0 {
+        text += &format!("Cind inp inn {:.17e}\n", model.cin_diff);
+    }
+    if model.iq > 0.0 {
+        text += &format!("Iq vcc vee {:.17e}\n", model.iq);
+    }
+    text += &format!("G1 0 p inp inn {gm:.17e}\nRg p 0 {rg:.17e}\nCg p 0 {cg:.17e}\n");
+    if cm_gain > 0.0 {
+        let gcm = 0.5 * gm * cm_gain;
+        text += &format!("Gcmp 0 p inp vee {gcm:.17e}\nGcmm 0 p inn vcc {gcm:.17e}\n");
+    }
+    if model.vos != 0.0 {
+        text += &format!("Ios 0 p {:.17e}\n", gm * model.vos);
+    }
+    if ibias_plus != 0.0 {
+        text += &format!("Ibp inp vee {ibias_plus:.17e}\n");
+    }
+    if ibias_minus != 0.0 {
+        text += &format!("Ibn inn vee {ibias_minus:.17e}\n");
+    }
+    let hi = if model.drop_hi == 0.0 {
+        "vcc"
+    } else {
+        text += &format!("Vhi vcc hi {:.17e}\n", model.drop_hi);
+        "hi"
+    };
+    let lo = if model.drop_lo == 0.0 {
+        "vee"
+    } else {
+        text += &format!("Vlo lo vee {:.17e}\n", model.drop_lo);
+        "lo"
+    };
+    text += &format!("Dhi p {hi} lw_clamp\nDlo {lo} p lw_clamp\n");
+    text += &format!(
+        "Go 0 out p 0 {:.17e}\nRo out 0 {:.17e}\n.ends\n",
+        1.0 / model.rout,
+        model.rout
+    );
+    Ok(text)
+}
+
+/// The comparator macro as an ngspice subcircuit with pins
+/// `inp inn vcc vee out`.
+fn comparator_subckt(name: &str, model: &ComparatorModel) -> Result<String, String> {
+    let rg = MACRO_GAIN_RESISTANCE;
+    let gm = model.aol / rg;
+    let cq = model.aol / (2.0 * core::f64::consts::PI * model.gbw * rg);
+    let cm_gain = common_mode_gain(model.cmrr)?;
+    let (ibias_plus, ibias_minus) = input_bias_currents(model.ibias, model.ios)?;
+    let mut text = format!(".subckt {name} inp inn vcc vee out\n");
+    text += &format!("G1 vee q inn inp {gm:.17e}\nRq q vee {rg:.17e}\nCq q vee {cq:.17e}\n");
+    if cm_gain > 0.0 {
+        let gcm = 0.5 * gm * cm_gain;
+        text += &format!("Gcmp q vee inp vee {gcm:.17e}\nGcmm q vee inn vcc {gcm:.17e}\n");
+    }
+    if model.vos != 0.0 {
+        text += &format!("Ios q vee {:.17e}\n", gm * model.vos);
+    }
+    if ibias_plus != 0.0 {
+        text += &format!("Ibp inp vee {ibias_plus:.17e}\n");
+    }
+    if ibias_minus != 0.0 {
+        text += &format!("Ibn inn vee {ibias_minus:.17e}\n");
+    }
+    if model.vhys != 0.0 {
+        text += &format!(
+            "Gh vee q q vee {:.17e}\nIh q vee {:.17e}\n",
+            gm * model.vhys,
+            0.5 * gm * model.vhys
+        );
+    }
+    text += "Vqh qh vee 1\nDqh q qh lw_clamp\nDql vee q lw_clamp\n";
+    match model.output {
+        ComparatorOutput::OpenCollector => {
+            let mname = format!("lw_mout_{}", spice_identifier(name));
+            text += &format!(
+                "Mo out q vee vee {mname} W=1 L=1\n\
+                 .model {mname} NMOS(LEVEL=1 VTO=0.5 KP={:.17e} LAMBDA=0)\n",
+                2.0 / model.rout
+            );
+        }
+        ComparatorOutput::PushPull => {
+            let gp = COMPARATOR_PP_GAIN / rg;
+            text += &format!(
+                "Gp p 0 q vee {gp:.17e}\nIp 0 p {:.17e}\nRp p 0 {rg:.17e}\n\
+                 Dph p vcc lw_clamp\nDpl vee p lw_clamp\n\
+                 Go 0 out p 0 {:.17e}\nRo out 0 {:.17e}\n",
+                0.5 * gp,
+                1.0 / model.rout,
+                model.rout
+            );
+        }
+    }
+    text += ".ends\n";
+    Ok(text)
+}
+
+/// `10^(−CMRR/20)`, the in-core rule, or zero for an ideal input.
+fn common_mode_gain(cmrr_db: Option<f64>) -> Result<f64, String> {
+    let Some(cmrr_db) = cmrr_db else {
+        return Ok(0.0);
+    };
+    if !cmrr_db.is_finite() || cmrr_db < 0.0 {
+        return Err(format!(
+            "CMRR must be finite and non-negative, got {cmrr_db}"
+        ));
+    }
+    Ok(libm::pow(10.0, -cmrr_db / 20.0))
+}
+
+/// `IBIAS ± IOS/2`, the in-core split, as `(in+, in−)`.
+fn input_bias_currents(ibias: f64, ios: f64) -> Result<(f64, f64), String> {
+    let half = 0.5 * ios;
+    let (plus, minus) = (ibias + half, ibias - half);
+    if !plus.is_finite() || !minus.is_finite() {
+        return Err(format!(
+            "IBIAS {ibias} and IOS {ios} produce a non-finite input current"
+        ));
+    }
+    Ok((plus, minus))
+}
+
+/// A model or subcircuit name safe to spell inside another identifier.
+fn spice_identifier(name: &str) -> String {
+    name.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect()
 }
 
 /// Start the native ngspice host for an `adapter: analog` model.
@@ -718,6 +1017,9 @@ struct DeckContext<'a> {
     vdd: f64,
     sensed_diodes: &'a std::collections::BTreeSet<String>,
     curves: &'a BTreeMap<String, ResistorCurve>,
+    /// `.model` and `.subckt` text for the in-core library cards the deck
+    /// names, so ngspice reads the same devices.
+    definitions: &'a str,
 }
 
 /// The deck as ngspice reads it.
@@ -733,6 +1035,7 @@ fn ngspice_deck(
         vdd,
         sensed_diodes,
         curves,
+        definitions,
     } = *ctx;
     let node = |node: NodeRef| match node {
         None => "0".to_string(),
@@ -852,6 +1155,7 @@ fn ngspice_deck(
             temp = ntc.temperature_celsius,
         );
     }
+    out += definitions;
     out += &format!(".options temp=26.85 tnom=26.85 method={method}\n");
     out += &tran_line(tstep_ns, NATIVE_TSTOP_S);
     out += ".end\n";
@@ -1338,6 +1642,54 @@ mod tests {
         );
         assert_eq!(deck.matches(".end").count(), 1, "{deck}");
         assert_eq!(deck.matches(".tran").count(), 1, "{deck}");
+    }
+
+    /// The in-core library cards become the equivalent ngspice text: a
+    /// built-in diode one `.model` line with its calibrated parameters, an
+    /// op-amp and a comparator the documented macro as a `.subckt`.
+    #[test]
+    fn library_cards_become_models_and_subcircuits() {
+        let translation = translate_analog_model(
+            &model("id: m\nadapter: analog\nstep_ns: 1000\noutputs: { v: x.v }\nconfig:\n  netlist_text: \"Vcc vcc 0 dc 5\\nVee vee 0 dc -5\\nVin in 0 dc 0\\nRin in inn 10k\\nR2 inn 0 10k\\nXU1 0 inn vcc vee out LM358\\nXU2 out inn vcc 0 cmp LM393\\nRp vcc cmp 10k\\nD1 0 out 1N4733A\\n\"\n  probes: { v: \"v(out)\" }\n"),
+            Path::new("."),
+        )
+        .expect("translates");
+        let deck = &translation.netlist;
+        assert!(deck.contains(".subckt LM358 inp inn vcc vee out"), "{deck}");
+        assert!(deck.contains(".subckt LM393 inp inn vcc vee out"), "{deck}");
+        assert!(deck.contains(".model 1N4733A D("), "{deck}");
+        assert!(
+            deck.contains(".model 1N4733A D(") && deck.contains(" BV="),
+            "the zener keeps its breakdown voltage: {deck}"
+        );
+        assert!(deck.contains(".model lw_clamp D("), "{deck}");
+        assert!(deck.contains("Dhi p hi lw_clamp"), "{deck}");
+        assert!(
+            deck.contains(".model lw_mout_lm393 NMOS(LEVEL=1 VTO=0.5"),
+            "{deck}"
+        );
+    }
+
+    /// A card whose macro has no exact subcircuit is refused by name, and so
+    /// is a waveform the two engines read differently.
+    #[test]
+    fn macros_and_waveforms_without_a_shared_reading_are_refused() {
+        let refused = |netlist: &str, expected: &str| {
+            let error = translate_analog_model(
+                &model(&format!("id: m\nadapter: analog\nstep_ns: 1000\noutputs: {{ v: x.v }}\nconfig:\n  netlist_text: \"{netlist}\"\n  probes: {{ v: \"v(out)\" }}\n")),
+                Path::new("."),
+            )
+            .unwrap_err();
+            assert!(error.contains(expected), "{expected}: {error}");
+        };
+        refused(
+            "Vin in 0 dc 9\\nXU1 in out 0 AMS1117-3.3\\nRl out 0 330\\n",
+            "regulator macro",
+        );
+        refused(
+            "V1 out 0 PULSE(0 5 0 1u 1u 0 2u)\\nR1 out 0 1k\\n",
+            "pw = 0",
+        );
     }
 
     #[test]

@@ -36,7 +36,9 @@ cosim_models:
         * LM393 Schmitt trigger, open collector, 10 k pull-up
         V5 v5 0 dc 5
         Vref ref 0 dc 2.5
-        Vtri tri 0 PULSE(0 5 0 250u 250u 0 500u)
+        * 1 ns top, not 0: ngspice holds a zero-width pulse to the period end,
+        * while the in-core engine falls straight through. 250 + 1n + 250 us.
+        Vtri tri 0 PULSE(0 5 0 249.9995u 249.9995u 1n 500u)
         Rpu v5 cout 10k
         R1 ref cinp 10k
         R2 cout cinp 100k
