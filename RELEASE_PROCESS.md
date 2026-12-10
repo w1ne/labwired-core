@@ -154,15 +154,6 @@ failures can be retried on the same verified tag. A source defect requires a new
 reviewed candidate; do not move a published tag or replace the release with
 manually packaged, unverified binaries.
 
-### Historical runner image backfill
-
-The `v0.18.0` tag predates automatic runner image publication. If that historical
-image needs its initial backfill, explicitly dispatch
-[core-backfill-runner-image.yml](.github/workflows/core-backfill-runner-image.yml)
-with `version` set to `v0.18.0`. The workflow builds the exact tagged source,
-publishes only `ghcr.io/w1ne/labwired:v0.18.0`, and verifies an anonymous
-pull-and-run. It never updates `latest`. New core release tags use the normal
-release workflow instead.
 
 ## 5. Downstream updates and announcement
 

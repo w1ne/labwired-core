@@ -21,7 +21,3 @@ class CliReleaseTag(unittest.TestCase):
         release={'tag_name':'v0.25.0'}
         r=self.select([release]); self.assertEqual(r.returncode,0,r.stderr); self.assertEqual(r.stdout.strip(),'v0.25.0')
         r=self.select(release); self.assertNotEqual(r.returncode,0); self.assertEqual(r.stdout,'')
-    def test_windows_workflow_uses_source_owned_selector(self):
-        text=(ROOT/'.github/workflows/install-canary.yml').read_text(); start=text.index('  cli-windows:'); end=text.index('  cli-old-distros:', start) if '  cli-old-distros:' in text[start:] else text.index('  chips:',start)
-        leg=text[start:end]; self.assertIn('cli-release-tag.py',leg); self.assertIn('releases?per_page=100',leg); self.assertNotIn('releases/latest',leg)
-        self.assertIn('ConvertTo-Json -AsArray',leg,'pwsh must preserve release-array shape at cardinality one')

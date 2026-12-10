@@ -10,8 +10,6 @@
 Run unmodified ARM, RISC-V, and Xtensa firmware against modeled silicon, circuits, and boards — in your browser, terminal, CI, or AI coding agent.
 
 [![Rust Core CI](https://github.com/w1ne/labwired-core/actions/workflows/core-ci.yml/badge.svg?branch=main)](https://github.com/w1ne/labwired-core/actions/workflows/core-ci.yml)
-[![Board CI](https://github.com/w1ne/labwired-core/actions/workflows/core-board-ci.yml/badge.svg?branch=main)](https://github.com/w1ne/labwired-core/actions/workflows/core-board-ci.yml)
-[![HW target validation](https://github.com/w1ne/labwired-core/actions/workflows/core-validate-hw-targets.yml/badge.svg?branch=main)](https://github.com/w1ne/labwired-core/actions/workflows/core-validate-hw-targets.yml)
 [![Latest release](https://img.shields.io/github/v/release/w1ne/labwired-core?label=release&color=0b7285)](https://github.com/w1ne/labwired-core/releases/latest)
 [![Website](https://img.shields.io/badge/web-labwired.com-0b7285.svg)](https://labwired.com/)
 [![Documentation](https://img.shields.io/badge/docs-latest-blue.svg)](https://docs.labwired.com/)
@@ -436,14 +434,9 @@ peripheral, and external device execution; chip and system descriptors; CLI, tes
 debug adapters, and snapshot/trace tooling; and hardware-target validation metadata.
 Application UI, hosted Playground behavior, and product surfaces live outside this package.
 
-The merge gate is [`core-ci.yml`](.github/workflows/core-ci.yml). Narrower signals come from
-board smoke coverage ([`core-board-ci.yml`](.github/workflows/core-board-ci.yml)), coverage
-([matrix smoke](.github/workflows/core-coverage-matrix-smoke.yml),
-[weekly](.github/workflows/core-coverage-weekly.yml)),
-[unsupported instruction audits](.github/workflows/core-unsupported-audit.yml),
-[nightly validation](.github/workflows/core-nightly.yml),
-[hardware target sweeps](.github/workflows/core-validate-hw-targets.yml), and per-board
-throughput ([`core-perf.yml`](.github/workflows/core-perf.yml)). Release mechanics are in
+The merge gate is [`core-ci.yml`](.github/workflows/core-ci.yml) (pull requests only).
+Post-merge backstops, `core-full` and slow validation run daily in
+[`core-nightly.yml`](.github/workflows/core-nightly.yml). Release mechanics are in
 [RELEASE_PROCESS.md](RELEASE_PROCESS.md) and
 [RELEASE_READINESS_CHECKLIST.md](RELEASE_READINESS_CHECKLIST.md).
 
