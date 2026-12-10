@@ -49,14 +49,14 @@
 //!
 //! # How a name counts as covered
 //!
-//! `core-ci.yml` has exactly one job that does not gate a merge: `core-full`
-//! (schedule / `workflow_dispatch` / `[full-ci]`). The scan reads the file only
-//! UP TO that job, so a `--test <name>` it finds is necessarily inside a lane
-//! that runs on `pull_request` or on push to `main` (`pr-gate`,
-//! `pr-scheduler-observable`, `core-integrity`, `ci-runner-image`). `full:` is
-//! the last job in the file, and a companion test fails if that stops being
-//! true — otherwise a job appended after it would be silently excluded and its
-//! names would stop counting.
+//! `core-ci.yml` is PR-only: every `--test <name>` in it runs on
+//! `pull_request`. The post-merge backstops (`pr-scheduler-observable`,
+//! `core-integrity`, `ci-runner-image`) run daily in `core-nightly.yml`, which
+//! also holds `core-full`. The scan reads all of `core-ci.yml` plus
+//! `core-nightly.yml` UP TO `full:`, so a name it finds is inside a PR lane or a
+//! dedicated backstop lane. `full:` is the last job in `core-nightly.yml`, and a
+//! companion test fails if that stops being true — otherwise a job appended
+//! after it would be silently excluded and its names would stop counting.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -156,16 +156,23 @@ fn core_ci_yaml() -> String {
         .expect("read core-ci.yml")
 }
 
-/// Every `--test <name>` named in a MERGE-GATING job of `core-ci.yml`, i.e.
-/// everything above the `full:` job (see the module docs).
+fn core_nightly_yaml() -> String {
+    std::fs::read_to_string(repo_root().join(".github/workflows/core-nightly.yml"))
+        .expect("read core-nightly.yml")
+}
+
+/// Every `--test <name>` named in `core-ci.yml`, or in a dedicated backstop
+/// job of `core-nightly.yml`, i.e. everything above its `full:` job (see the
+/// module docs).
 fn tests_named_in_core_ci() -> BTreeSet<String> {
-    let src = core_ci_yaml();
-    let gating = src
+    let nightly = core_nightly_yaml();
+    let backstop = nightly
         .split_once("\n  full:\n")
         .map(|(before, _)| before)
-        .expect("core-ci.yml must still define the `full:` job");
+        .expect("core-nightly.yml must still define the `full:` job");
+    let src = format!("{}\n{}", core_ci_yaml(), backstop);
     let mut out = BTreeSet::new();
-    let mut rest = gating;
+    let mut rest = src.as_str();
     while let Some(pos) = rest.find("--test ") {
         rest = &rest[pos + "--test ".len()..];
         let name: String = rest
@@ -179,18 +186,18 @@ fn tests_named_in_core_ci() -> BTreeSet<String> {
     out
 }
 
-/// The premise of `tests_named_in_core_ci` is that `full:` — the one job in
-/// `core-ci.yml` that does not gate a merge — is LAST, so "everything above it"
+/// The premise of `tests_named_in_core_ci` is that `full:` — the catch-all
+/// job in `core-nightly.yml` — is LAST, so "everything above it"
 /// is exactly the gating set. A job appended after `full:` would be cut out of
 /// the scan and its `--test` names would stop counting, quietly shrinking the
 /// coverage this file claims to prove.
 #[test]
-fn core_full_must_stay_the_last_job_in_core_ci() {
-    let src = core_ci_yaml();
+fn core_full_must_stay_the_last_job_in_core_nightly() {
+    let src = core_nightly_yaml();
     let after = src
         .split_once("\n  full:\n")
         .map(|(_, after)| after)
-        .expect("core-ci.yml must still define the `full:` job");
+        .expect("core-nightly.yml must still define the `full:` job");
     let later_job = after
         .lines()
         .find(|l| {
@@ -206,15 +213,15 @@ fn core_full_must_stay_the_last_job_in_core_ci() {
         .map(str::trim);
     assert_eq!(
         later_job, None,
-        "a job now follows `full:` in core-ci.yml. `tests_named_in_core_ci` \
+        "a job now follows `full:` in core-nightly.yml. `tests_named_in_core_ci` \
          reads only what precedes `full:`, so that job's `--test` names no \
          longer count as coverage. Move it above `full:`, or teach the scan to \
          read each job's `if:` condition."
     );
 }
 
-/// A scheduler-gated integration test must be named in `core-ci.yml` (which
-/// means a PR or push-to-main lane runs it) or be listed in `NIGHTLY_ONLY` with
+/// A scheduler-gated integration test must be named in `core-ci.yml` (a PR
+/// lane) or in a `core-nightly.yml` backstop lane or be listed in `NIGHTLY_ONLY` with
 /// a reason.
 #[test]
 fn every_scheduler_gated_test_has_a_merge_gating_lane_or_a_written_reason() {
@@ -231,10 +238,10 @@ fn every_scheduler_gated_test_has_a_merge_gating_lane_or_a_written_reason() {
         orphaned.is_empty(),
         "these #![cfg(feature = \"event-scheduler\")] integration tests run in NO \
          merge-gating lane:\n  {}\n\nWith the feature off they do not fail, they \
-         report GREEN with zero tests run — so nothing on a PR or on push to main \
+         report GREEN with zero tests run — so no PR or backstop lane \
          is checking them. Either add `--test <name>` to a lane in \
-         .github/workflows/core-ci.yml (`pr-scheduler-observable` for the cheap \
-         ones, `core-integrity` for the push backstop), or add the name to \
+         .github/workflows/core-ci.yml or core-nightly.yml \
+         (`pr-scheduler-observable` / `core-integrity`), or add the name to \
          NIGHTLY_ONLY in this file WITH a reason. Do not delete this assertion: \
          core#823 collapsed nRF52840 BLE air time from 32 cycles to 2 and shipped \
          to main green, because nrf52_timer_walk_differential lived in exactly \
@@ -264,7 +271,7 @@ fn nightly_only_entries_are_real_and_still_needed() {
         );
         assert!(
             !named.contains(*name),
-            "NIGHTLY_ONLY excuses `{name}`, but core-ci.yml already runs it in a \
+            "NIGHTLY_ONLY excuses `{name}`, but core-ci.yml/core-nightly.yml already runs it in a \
              gating lane. Drop the excuse."
         );
         assert!(

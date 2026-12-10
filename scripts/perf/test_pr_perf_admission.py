@@ -150,17 +150,9 @@ class WorkflowControls(unittest.TestCase):
         self.assertNotIn("espup", commands)
         self.assertTrue(all(step.get("continue-on-error") is not True for step in job["steps"]))
 
-    def test_full_measurement_is_separate_and_fail_closed(self):
-        jobs = workflow("core-perf.yml")["jobs"]
-        self.assertIn("outputs.full_required", jobs["board-throughput"]["if"])
-        step = jobs["perf-verdict"]["steps"][-1]
-        self.assertEqual(step["env"]["REQUIRED"], "${{ needs.perf-scope.outputs.full_required }}")
-        self.assertIn("pr_perf_verdict.py", step["run"])
-        self.assertIn("always()", jobs["perf-verdict"]["if"])
-
 
 class RealSelectorControls(HistoryControls):
-    def run_selector(self, changed, label="false", invalid_source=False, workflow_file="core-perf-pr.yml"):
+    def run_selector(self, changed, label="false", invalid_source=False):
         self.run_git("checkout", "-b", "pr")
         self.write(changed, "changed\n")
         self.run_git("add", ".")
@@ -171,7 +163,7 @@ class RealSelectorControls(HistoryControls):
         tested = self.sha()
         self.write("scripts/perf/pr_hotpath_gate.py", (ROOT / "scripts/perf/pr_hotpath_gate.py").read_text())
         output = self.repo / "github-output"
-        select = next(s for s in workflow(workflow_file)["jobs"]["perf-scope"]["steps"] if s.get("id") == "select")
+        select = next(s for s in workflow("core-perf-pr.yml")["jobs"]["perf-scope"]["steps"] if s.get("id") == "select")
         env = dict(os.environ, EVENT="pull_request", REPOSITORY="w1ne/labwired-core", HEAD_REF="fix/pr", TESTED=tested,
                    BASE="bad" if invalid_source else self.initial, HEAD=head, PERF_LABELED=label, GITHUB_OUTPUT=str(output))
         proc = subprocess.run(["bash", "-e", "-o", "pipefail", "-c", select["run"]], env=env, capture_output=True, text=True)
@@ -182,16 +174,6 @@ class RealSelectorControls(HistoryControls):
         proc, fields = self.run_selector("crates/core/src/lib.rs")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(fields["required"], "true")
-
-    def test_full_lane_cannot_override_mandatory_scope_without_a_label(self):
-        proc, fields = self.run_selector("crates/wasm/src/stepping.rs", workflow_file="core-perf.yml")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(fields, {"required": "true", "full_required": "false"})
-
-    def test_perf_label_requests_additional_full_measurement(self):
-        proc, fields = self.run_selector("crates/core/src/lib.rs", label="true", workflow_file="core-perf.yml")
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(fields, {"required": "true", "full_required": "true"})
 
     def test_wasm_only_change_requires_measurement(self):
         proc, fields = self.run_selector("crates/wasm/src/stepping.rs")

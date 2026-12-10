@@ -11,7 +11,7 @@ workflow=.github/workflows/core-release.yml
 python_release_workflow=.github/workflows/core-python-release.yml
 native_archive_smoke=scripts/ci/release-artifact-smoke.py
 core_ci_workflow=.github/workflows/core-ci.yml
-backfill_workflow=.github/workflows/core-backfill-runner-image.yml
+core_nightly_workflow=.github/workflows/core-nightly.yml
 dockerfile=Dockerfile.ci
 action=.github/actions/labwired-test/action.yml
 renderer=.github/actions/labwired-test/render_report.py
@@ -86,7 +86,7 @@ require_file "$workflow"
 require_file "$python_release_workflow"
 require_file "$native_archive_smoke"
 require_file "$core_ci_workflow"
-require_file "$backfill_workflow"
+require_file "$core_nightly_workflow"
 require_file "$dockerfile"
 require_file "$action"
 require_file "$renderer"
@@ -117,9 +117,9 @@ core_integrity_block=$(awk '
   $0 == "  integrity:" { inside = 1; next }
   inside && $0 ~ /^  [[:alnum:]_-]+:$/ { exit }
   inside { print }
-' "$core_ci_workflow")
+' "$core_nightly_workflow")
 if [[ -z "$core_integrity_block" ]]; then
-  fail 'core-integrity job is present in Core CI'
+  fail 'core-integrity job is present in Core Nightly'
 fi
 # Docker runner smoke lives in a separate non-required job so PR integrity
 # stays lean (CI roast 2026-07-23). Still forbid registry publish from integrity.
@@ -131,9 +131,9 @@ ci_runner_image_block=$(awk '
   $0 == "  ci-runner-image:" { inside = 1; next }
   inside && $0 ~ /^  [[:alnum:]_-]+:$/ { exit }
   inside { print }
-' "$core_ci_workflow")
+' "$core_nightly_workflow")
 if [[ -z "$ci_runner_image_block" ]]; then
-  fail 'ci-runner-image job is present in Core CI'
+  fail 'ci-runner-image job is present in Core Nightly'
 fi
 require_block_literal "$ci_runner_image_block" 'docker build --pull' 'ci-runner-image builds the runner image from fresh base layers'
 require_block_literal "$ci_runner_image_block" '--file Dockerfile.ci' 'ci-runner-image uses the CI runner Dockerfile'
@@ -528,23 +528,6 @@ fi
 require_literal "$environment_smoke_manifest" 'id: alpha' 'release smoke environment includes alpha'
 require_literal "$environment_smoke_manifest" 'id: beta' 'release smoke environment includes beta'
 
-require_literal "$backfill_workflow" 'workflow_dispatch:' 'runner backfill workflow requires explicit manual dispatch'
-require_literal "$backfill_workflow" 'required: true' 'runner backfill requires an explicit release version'
-require_literal "$backfill_workflow" 'type: string' 'runner backfill version is a string input'
-require_literal "$backfill_workflow" '[[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]' 'runner backfill validates a semver release tag'
-require_literal "$backfill_workflow" 'ref: ${{ inputs.version }}' 'runner backfill checks out the exact released source tag'
-require_literal "$backfill_workflow" 'path: source' 'runner backfill keeps released source in a dedicated directory'
-require_literal "$backfill_workflow" 'path: release-tools' 'runner backfill keeps current release tooling in a dedicated directory'
-require_literal "$backfill_workflow" 'context: ./source' 'runner backfill builds the exact released source context'
-require_literal "$backfill_workflow" 'file: ./release-tools/Dockerfile.ci' 'runner backfill uses current CI runner packaging instructions'
-require_literal "$backfill_workflow" 'ghcr.io/w1ne/labwired:${{ inputs.version }}' 'runner backfill publishes the requested immutable image tag'
-require_absent_literal "$backfill_workflow" 'ghcr.io/w1ne/labwired:latest' 'runner backfill never overwrites the moving latest tag'
-require_literal "$backfill_workflow" 'docker logout ghcr.io || true' 'runner backfill verifies a public anonymous pull'
-require_literal "$backfill_workflow" 'docker pull "ghcr.io/w1ne/labwired:${{ inputs.version }}"' 'runner backfill pulls the immutable tag after publication'
-require_literal "$backfill_workflow" '--user "$(id -u):$(id -g)"' 'runner backfill preserves host ownership for bind-mounted artifacts'
-require_literal "$backfill_workflow" 'examples/ci/dummy-max-steps.yaml' 'runner backfill uses the deterministic CI smoke script'
-require_literal RELEASE_PROCESS.md 'core-backfill-runner-image.yml' 'release process documents the one-time runner image backfill workflow'
-require_literal RELEASE_PROCESS.md 'v0.18.0' 'release process documents the initial v0.18.0 runner image backfill'
 
 safe_action_sha=64ed5d9723e2d9f5f4a851a81a3468025671d94e
 safe_action_version=v0.23.0

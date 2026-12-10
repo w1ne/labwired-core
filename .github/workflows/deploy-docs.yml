@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: deploy-docs
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   deploy:
