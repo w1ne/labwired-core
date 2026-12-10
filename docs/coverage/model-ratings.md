@@ -114,7 +114,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | stm32wba52 | open | L1 | 22 | 834.4 | 1.5 | ≥1× (CI) | [doc](docs/boards/stm32wba52.md) |
 | mkw41z4 | open | L1 | 21 | 906.2 | 1.5 | ≥1× (CI) | [doc](docs/boards/mkw41z4.md) |
 | efr32mg26 | open | L2 | 34 | 1090.7 | 1.5 | ≥1× (CI) | [doc](docs/boards/efr32mg26.md) |
-| efr32mg24 | open | L0 | 14 | — | — | ≥1× (CI) | [doc](docs/boards/efr32mg24.md) |
+| efr32mg24 | open | L0 | 14 | 870.3 | 1.3 | ≥1× (CI) | [doc](docs/boards/efr32mg24.md) |
 | sixg301 | open | L0 | 13 | — | — | ≥1× (CI) | — |
 | atmega328p | open | L1 | 7 | 1044.8 | 7.6 | ≥1× (CI) | — |
 | atmega328pb | open | L1 | 11 | 1026.4 | 7.6 | ≥1× (CI) | — |
