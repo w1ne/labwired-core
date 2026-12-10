@@ -1006,6 +1006,18 @@ const CHIPS: &[ChipConf] = &[
         // and that five contacts read at their own idle polarities.
         behavior_gate: Some("efr32_deck_behavior::the_deck_firmware_drives_every_part"),
     },
+    ChipConf {
+        name: "efr32mg24",
+        yaml: "configs/chips/efr32mg24.yaml",
+        reset_oracle: None,
+        behavior_gate: None,
+    },
+    ChipConf {
+        name: "sixg301",
+        yaml: "configs/chips/sixg301.yaml",
+        reset_oracle: None,
+        behavior_gate: None,
+    },
     // Classic Arduino Nano / ATmega328P — sim-smoke twin (PORT/Timer0/USART0).
     // Behavior: PlatformIO nanoatmega328 golden (serial nano-ok + D13 toggle).
     // No silicon SWD capture yet → stays below L2 reg-match.

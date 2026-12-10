@@ -99,7 +99,7 @@ This page covers the public models. For every chip we model — public and priva
 | stm32g474re | **L1** | ✓ | 23 | — | — | firmware_survival::test_stm32g474_zephyr_survival |
 | stm32g431rb | **L0** | ✓ | 23 | — | — | — |
 | stm32h563 | **L1** | ✓ | 37 | — | — | firmware_survival::test_stm32h563_demo_survival |
-| stm32h533re | **L1** | ✓ | 6 | — | — | stm32h563_walk_differential::stm32h533re_boot_walk_vs_scheduler_is_byte_identical |
+| stm32h533re | **L1** | ✓ | 7 | — | — | stm32h563_walk_differential::stm32h533re_boot_walk_vs_scheduler_is_byte_identical |
 | stm32u575 | **L1** | ✓ | 43 | — | — | firmware_survival::test_stm32u575_zephyr_survival |
 | stm32u545 | **L1** | ✓ | 39 | — | — | firmware_survival::test_stm32u545_blinky_survival |
 | stm32u5a5zj | **L1** | ✓ | 45 | — | — | stm32u5_exec_oracle::u5a5_hash_saes_and_pka_execute_register_level_operations |
@@ -113,6 +113,8 @@ This page covers the public models. For every chip we model — public and priva
 | stm32wba52 | **L1** | ✓ | 22 | — | — | firmware_survival::test_stm32wba52_zephyr_survival |
 | mkw41z4 | **L1** | ✓ | 21 | — | — | firmware_survival::test_kw41z_smoke_survival |
 | efr32mg26 | **L2** | ✓ | 34 | 243/243 (100%) | 1 | efr32_deck_behavior::the_deck_firmware_drives_every_part |
+| efr32mg24 | **L0** | ✓ | 14 | — | — | — |
+| sixg301 | **L0** | ✓ | 13 | — | — | — |
 | atmega328p | **L1** | ✓ | 7 | — | — | avr_nano_golden_survival::arduino_nano_golden_prints_and_blinks |
 | atmega328pb | **L1** | ✓ | 11 | — | — | avr_atmega328pb_usart1::atmega328pb_firmware_uses_usart1_and_drives_pb5 |
 | atmega2560 | **L1** | ✓ | 18 | — | — | avr_mega2560_io::each_led_lands_on_its_mega_port_pin |
@@ -124,7 +126,7 @@ This page covers the public models. For every chip we model — public and priva
 | atsamd21 | **L1** | ✓ | 8 | — | — | firmware_survival::test_atsamd21_nano33_smoke_survival |
 | atsamd51 | **L1** | ✓ | 27 | — | — | firmware_survival::test_atsamd51_metro_m4_smoke_survival |
 | atsamd51-pybadge | **L0** | ✓ | 28 | — | — | — |
-| mspm0g3507 | **L0** | ✓ | 1 | — | — | — |
+| mspm0g3507 | **L0** | ✓ | 2 | — | — | — |
 | ra4m1 | **L1** | ✓ | 34 | — | — | firmware_survival::test_ra4m1_uno_r4_smoke_survival |
 | imxrt1064 | **L1** | ✓ | 8 | — | — | firmware_survival::test_imxrt1064_teensy41_smoke_survival |
 | stm32f746 | **L1** | ✓ | 20 | — | — | firmware_survival::test_stm32f746_discovery_smoke_survival |

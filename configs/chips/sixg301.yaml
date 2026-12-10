@@ -1,0 +1,124 @@
+# LabWired - Firmware Simulation Platform
+# Copyright (C) 2026 Andrii Shylenko
+#
+# This software is released under the MIT License.
+# See the LICENSE file in the project root for full license information.
+#
+# Silicon Labs SiXG301 — Series-3 Wireless SoC
+# Architecture: Dual-core SoC combining an ARM Cortex-M33 application processor
+# (78 MHz) with an integrated CV32E40P RISC-V radio sequencer core, 4096 KiB flash,
+# and 512 KiB SRAM, as fitted to the BRD4407A and BRD1019A boards.
+#
+# References:
+# - Silicon Labs Series 3 architecture specifications & CMSIS headers
+# - Antmicro Renode platform description:
+#   platforms/cpus/silabs/sixg30x/sixg301.repl
+#
+# Address-map:
+#   Flash: 0x0100_0000 (Non-Secure) / 0x1100_0000 (Secure), 4096 KiB.
+#   SRAM: 0x2000_0000 (Non-Secure) / 0x3000_0000 (Secure), 512 KiB.
+#   Sequencer RAM: 0xA000_0000 (Port 0 NS) / 0xB000_0000 (Port 0 S), 64 KiB.
+#   Peripherals mapped across the 0x408x_xxxx / 0x508x_xxxx blocks.
+
+schema_version: "1.0"
+name: "SiXG301"
+arch: "arm"
+core: "cortex-m33"
+cpu_hz: 78_000_000
+
+flash:
+  base: 0x01000000
+  size: "4096KB"
+
+atomic_register_aliases: "efr32s2"
+
+ram:
+  base: 0x20000000
+  size: "512KB"
+
+memory_regions:
+  - name: "seqram"
+    base: 0xA0000000
+    size: "64KB"
+
+peripherals:
+  - id: "cmu"
+    type: "efr32s2_cmu"
+    base_address: 0x40804000
+    size: "4KB"
+
+  - id: "i2c0"
+    type: "i2c"
+    base_address: 0x40200000
+    size: "4KB"
+    irq: 44
+    config:
+      profile: "efr32s2"
+
+  - id: "eusart0"
+    type: "efr32s2_usart"
+    base_address: 0x40208000
+    size: "4KB"
+    irq: 17
+
+  - id: "eusart1"
+    type: "efr32s2_usart"
+    base_address: 0x40884000
+    size: "4KB"
+    irq: 19
+
+  - id: "eusart2"
+    type: "efr32s2_usart"
+    base_address: 0x40888000
+    size: "4KB"
+    irq: 21
+
+  - id: "timer0"
+    type: "efr32s2_timer"
+    base_address: 0x40848000
+    size: "4KB"
+    config: { counter_bits: 32, peripheral_hz: 38400000 }
+    irq: 10
+
+  - id: "timer1"
+    type: "efr32s2_timer"
+    base_address: 0x4084C000
+    size: "4KB"
+    config: { counter_bits: 32, peripheral_hz: 38400000 }
+    irq: 11
+
+  - id: "timer2"
+    type: "efr32s2_timer"
+    base_address: 0x40850000
+    size: "4KB"
+    config: { counter_bits: 32, peripheral_hz: 38400000 }
+    irq: 12
+
+  - id: "timer3"
+    type: "efr32s2_timer"
+    base_address: 0x40854000
+    size: "4KB"
+    config: { counter_bits: 32, peripheral_hz: 38400000 }
+    irq: 13
+
+  - id: "gpio_head"
+    type: "efr32s2_gpio_head"
+    base_address: 0x4083C000
+    size: "4B"
+
+  - id: "gpioa"
+    type: "efr32s2_gpioport"
+    base_address: 0x4083C030
+    size: "48B"
+    config: { port: "A", num_pins: 16 }
+
+  - id: "gpiob"
+    type: "efr32s2_gpioport"
+    base_address: 0x4083C060
+    size: "48B"
+    config: { port: "B", num_pins: 16 }
+
+  - id: "systick"
+    type: "systick"
+    base_address: 0xE000E010
+    size: "16B"

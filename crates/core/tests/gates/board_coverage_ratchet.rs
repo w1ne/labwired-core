@@ -890,6 +890,8 @@ fn every_shipped_descriptor_is_ratcheted() {
         // silicon register oracle, CMU/TIMER0 are stubs. Promote when an
         // executing-fidelity differential exists.
         "efr32mg26",
+        "efr32mg24",
+        "sixg301",
         // The five maker-five descriptors (#1124). All five carry a UART/LED
         // smoke survival case and a config-build gate, and nothing else: no
         // executing-fidelity differential (no walk-vs-scheduler, no silicon

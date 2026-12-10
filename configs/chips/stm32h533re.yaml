@@ -101,6 +101,10 @@ peripherals:
       debug_schema: "../peripherals/stm32h563/adc1.yaml"
       profile: "stm32h5"
     clock: { reg: "ahb2enr", bit: 10 }
+  - id: "systick"
+    type: "systick"
+    base_address: 0xE000E010
+    size: "16B"
 
 # This is an intentionally narrow authoritative pin map: the board smoke uses
 # PA2/PA3 for USART2, PA5 for LD2, and PB6/PB7 for I2C1 SCL/SDA.
