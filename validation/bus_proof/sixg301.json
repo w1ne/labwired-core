@@ -1,0 +1,19 @@
+{
+  "id": "sixg301",
+  "in_boards": false,
+  "uart": {
+    "state": "none",
+    "gap": "Top-level L0 descriptor for Silicon Labs SiXG301 (Series 3 Cortex-M33 + CV32E40P sequencer); EUSART0-2 are declared at Series-3 bases but have no dedicated committed ELF bus-proof gate yet.",
+    "lane": "none"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI peripheral gate wired yet on configs/chips/sixg301.yaml.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "I2C0 (efr32s2 profile) is declared at 0x40200000 but has no dedicated committed ELF bus-proof gate yet.",
+    "lane": "none"
+  }
+}

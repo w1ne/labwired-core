@@ -1,0 +1,19 @@
+{
+  "id": "efr32mg24",
+  "in_boards": false,
+  "uart": {
+    "state": "none",
+    "gap": "Top-level L0 descriptor for Silicon Labs EFR32MG24 (Series 2); shares the efr32s2 USART/I2C/GPIO/TIMER/IADC peripheral blocks but has no dedicated committed ELF bus-proof gate yet.",
+    "lane": "none"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI peripheral gate wired yet on configs/chips/efr32mg24.yaml.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "I2C0 (efr32s2 profile) is declared at 0x4B000000 but has no dedicated committed ELF bus-proof gate yet.",
+    "lane": "none"
+  }
+}
