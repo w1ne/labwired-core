@@ -224,6 +224,12 @@ impl Efr32s2Cmu {
         Self::default()
     }
 
+    /// Replaces the MG26 `IPVERSION` (7) with another part's header value
+    /// (`_CMU_IPVERSION_RESETVALUE`: 3 on MG24, 8 on SiMG301).
+    pub fn set_ipversion(&mut self, value: u32) {
+        self.values[Self::slot(OFF_IPVERSION).expect("IPVERSION is in REGS")] = value;
+    }
+
     #[inline]
     fn slot(offset: u64) -> Option<usize> {
         REGS.iter().position(|r| r.offset == offset)
@@ -367,6 +373,15 @@ impl crate::Peripheral for Efr32s2Cmu {
 mod tests {
     use super::*;
     use crate::Peripheral;
+
+    #[test]
+    fn ipversion_override_is_read_only() {
+        let mut cmu = Efr32s2Cmu::new();
+        cmu.set_ipversion(8);
+        assert_eq!(cmu.read_word(OFF_IPVERSION), 8, "SiMG301 header value");
+        cmu.write_word(OFF_IPVERSION, 7);
+        assert_eq!(cmu.read_word(OFF_IPVERSION), 8);
+    }
 
     #[test]
     fn resets_to_the_header_values() {

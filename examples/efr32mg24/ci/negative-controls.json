@@ -5,20 +5,38 @@
     {
       "name": "usart0-clken0-bit10",
       "why": "CMU_CLKEN0.USART0 is bit 9 (efr32mg24_cmu.h). Gating USART0 on bit 10 (IADC0) leaves it unclocked after the firmware's enable, so no banner.",
-      "replace": ["clock: { reg: \"clken0\", bit: 9 }", "clock: { reg: \"clken0\", bit: 10 }"],
+      "replace": [
+        "clock: { reg: \"clken0\", bit: 9 }",
+        "clock: { reg: \"clken0\", bit: 10 }"
+      ],
       "must_fail": "EFR32MG24 Cortex-M33 USART0 smoke"
     },
     {
       "name": "timer0-nvic-line6",
       "why": "TIMER0_IRQn is 4. Routing TIMER0 to line 6 (TIMER2) means the enabled line 4 never fires.",
-      "replace": ["config: { counter_bits: 32, peripheral_hz: 19000000 }\n    irq: 4", "config: { counter_bits: 32, peripheral_hz: 19000000 }\n    irq: 6"],
+      "replace": [
+        "config: { counter_bits: 32, peripheral_hz: 19000000 }\n    irq: 4",
+        "config: { counter_bits: 32, peripheral_hz: 19000000 }\n    irq: 6"
+      ],
       "must_fail": "timers w32=1"
     },
     {
       "name": "timer0-16bit",
       "why": "TIMER0_CNTWIDTH is 0x20 (32 bits). A 16-bit TIMER0 truncates TOP and CNT.",
-      "replace": ["config: { counter_bits: 32, peripheral_hz: 19000000 }\n    irq: 4", "config: { counter_bits: 16, peripheral_hz: 19000000 }\n    irq: 4"],
+      "replace": [
+        "config: { counter_bits: 32, peripheral_hz: 19000000 }\n    irq: 4",
+        "config: { counter_bits: 16, peripheral_hz: 19000000 }\n    irq: 4"
+      ],
       "must_fail": "timers w32=1"
+    },
+    {
+      "name": "gpio-ipversion-mg26",
+      "why": "_GPIO_IPVERSION_RESETVALUE is 3 in efr32mg24_gpio.h. A GPIO head answering the MG26 value 7 fails the firmware's block-version check.",
+      "replace": [
+        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { ipversion: 3 }\n",
+        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { ipversion: 7 }\n"
+      ],
+      "must_fail": "gpio ip=3"
     }
   ]
 }

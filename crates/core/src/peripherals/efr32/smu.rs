@@ -130,6 +130,12 @@ impl Efr32s2Smu {
         }
     }
 
+    /// Replaces the MG26 `IPVERSION` (7) with another part's header value
+    /// (`_SMU_IPVERSION_RESETVALUE`: 3 on MG24).
+    pub fn set_ipversion(&mut self, value: u32) {
+        self.values[Self::index(0x000).expect("IPVERSION is in REGS")] = value;
+    }
+
     fn index(offset: u64) -> Option<usize> {
         REGS.iter().position(|r| r.offset == offset)
     }
@@ -179,6 +185,15 @@ impl crate::Peripheral for Efr32s2Smu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ipversion_override_is_read_only() {
+        let mut smu = Efr32s2Smu::new();
+        smu.set_ipversion(3);
+        assert_eq!(smu.read_word(0x000), 3, "MG24 header value");
+        smu.write_word(0x000, 7);
+        assert_eq!(smu.read_word(0x000), 3);
+    }
 
     #[test]
     fn resets_to_the_header_values() {

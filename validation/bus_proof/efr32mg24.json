@@ -3,7 +3,7 @@
   "in_boards": false,
   "uart": {
     "state": "none",
-    "gap": "Top-level L0 descriptor for Silicon Labs EFR32MG24 (Series 2); shares the efr32s2 USART/I2C/GPIO/TIMER/IADC peripheral blocks but has no dedicated committed ELF bus-proof gate yet.",
+    "gap": "No committed-ELF bus-proof gate. USART0 TX bytes are exercised on a CI-built ELF by the PR job core-ci.yml pr-silabs-firmware (examples/efr32mg24/firmware-smoke.yaml, uart_contains), which is a CLI smoke, not a cargo test this ledger can name.",
     "lane": "none"
   },
   "spi": {

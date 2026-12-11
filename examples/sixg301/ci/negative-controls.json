@@ -5,20 +5,47 @@
     {
       "name": "gpiod-clken0-bit27",
       "why": "CMU_CLKEN0.GPIO is bit 26 (simg301_cmu.h). Gating port D on bit 27 leaves it unclocked after the firmware's enable.",
-      "replace": ["clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }", "clock: { reg: \"clken0\", bit: 27 }\n    config: { port: \"D\", num_pins: 7 }"],
-      "must_fail": "\"expected_value\": 63"
+      "replace": [
+        "clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }",
+        "clock: { reg: \"clken0\", bit: 27 }\n    config: { port: \"D\", num_pins: 7 }"
+      ],
+      "must_fail": "\"expected_value\": 255"
     },
     {
       "name": "gpiod-ungated",
       "why": "Without the clock gate the MODEL store before CMU_CLKEN0.GPIO sticks, which silicon does not do (check bit 0).",
-      "replace": ["    clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }", "    config: { port: \"D\", num_pins: 7 }"],
-      "must_fail": "\"expected_value\": 63"
+      "replace": [
+        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }",
+        "    config: { port: \"D\", num_pins: 7 }"
+      ],
+      "must_fail": "\"expected_value\": 255"
     },
     {
       "name": "gpiod-two-pins",
       "why": "A port D without pin 2 cannot drive PD02.",
-      "replace": ["config: { port: \"D\", num_pins: 7 }", "config: { port: \"D\", num_pins: 2 }"],
+      "replace": [
+        "config: { port: \"D\", num_pins: 7 }",
+        "config: { port: \"D\", num_pins: 2 }"
+      ],
       "must_fail": "gpiod:2"
+    },
+    {
+      "name": "cmu-ipversion-series2",
+      "why": "_CMU_IPVERSION_RESETVALUE is 8 in simg301_cmu.h. A CMU answering the Series-2 MG26 value 7 fails check bit 6.",
+      "replace": [
+        "    size: \"4KB\"\n    config: { ipversion: 8 }",
+        "    size: \"4KB\"\n    config: { ipversion: 7 }"
+      ],
+      "must_fail": "\"expected_value\": 255"
+    },
+    {
+      "name": "gpio-ipversion-default",
+      "why": "_GPIO_IPVERSION_RESETVALUE is 8 in simg301_gpio.h. Without the override the GPIO head answers the MG26 default 7 and check bit 7 fails.",
+      "replace": [
+        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { ipversion: 8 }\n",
+        "    clock: { reg: \"clken0\", bit: 26 }\n"
+      ],
+      "must_fail": "\"expected_value\": 255"
     }
   ]
 }

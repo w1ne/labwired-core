@@ -783,11 +783,11 @@ _L2 on the conformance board (silicon reset oracle, 243/243 registers — docs/c
 
 ### `efr32mg24`
 
-_L0 estate descriptor only — no beyond-rubric firmware exercise yet. Maps the Silicon Labs EFR32MG24 (Series 2) memory geometry, CMU, MSC, SMU, USART0, I2C0, GPIO ports A-D, TIMER0/1, IADC0, and SysTick over the existing efr32s2 peripheral models; no radio sequencer or committed top-level firmware gate is claimed._
+_L0 descriptor. Maps the Silicon Labs EFR32MG24 (Series 2) memory geometry, CMU, MSC, SMU, USART0, I2C0, GPIO head and ports A-D, TIMER0/1, IADC0, and SysTick over the existing efr32s2 peripheral models; CMU/MSC/SMU/GPIO IPVERSION are the efr32mg24 header reset values (3), not measured. Firmware that runs: the PR job core-ci.yml pr-silabs-firmware builds crates/firmware-efr32mg24-smoke and runs examples/efr32mg24/firmware-smoke.yaml on the shipped descriptor (USART0 banner, PB02 DOUT SET/CLR/TGL with DIN, three TIMER0 overflow IRQs on NVIC line 4, TIMER1 overflow), then scripts/ci/descriptor_negative_controls.py requires three one-field descriptor mutations to fail. No committed ELF fixture and no radio sequencer._
 
 ### `sixg301`
 
-_L0 estate descriptor only — no beyond-rubric firmware exercise yet. Maps the Silicon Labs SiXG301 (Series 3) application processor memory map, sequencer RAM region, CMU, EUSART0-2, I2C0, GPIO ports A-B, TIMER0-3, and SysTick; the secondary CV32E40P radio sequencer execution and Series-3 radio/crypto blocks are not yet modelled._
+_L0 descriptor. Maps the Silicon Labs SiXG301 (Series 3) application processor memory map, sequencer RAM region, CMU, GPIO head and ports A-D, and SysTick; CMU and GPIO IPVERSION are the simg301 header reset values (8), not measured. TIMER0-3, EUSART0-2 and I2C0 are deliberately unmapped because their Series-3 register maps differ from the Series-2 models. Firmware that runs: the PR job core-ci.yml pr-silabs-firmware builds crates/firmware-sixg301-smoke and runs examples/sixg301/firmware-smoke.yaml on the shipped descriptor (GPIO dead until CMU_CLKEN0.GPIO, PD02 driven through MODEL and the DOUT SET/TGL/CLR aliases with DIN following), then requires three one-field descriptor mutations to fail. No console (no EUSART model), no committed ELF fixture, and the CV32E40P sequencer and Series-3 radio/crypto blocks are not modelled._
 
 ### `imxrt1064`
 

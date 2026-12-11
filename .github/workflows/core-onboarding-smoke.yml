@@ -742,25 +742,6 @@ jobs:
             target: thumbv8m.main-none-eabi
             script: examples/renode-onboarding/efr32mg24-smoke.yaml
             system: configs/systems/onboarding/efr32mg24.yaml
-          # The SHIPPED EFR32MG24 descriptor (configs/chips/efr32mg24.yaml),
-          # not the narrowed onboarding profile, on the same real ELF. The
-          # step "Run failing descriptor negative controls" below reruns it on
-          # one-field mutations of that descriptor and requires each to fail.
-          - id: efr32mg24-shipped
-            crate: firmware-efr32mg24-smoke
-            target: thumbv8m.main-none-eabi
-            script: examples/efr32mg24/firmware-smoke.yaml
-            system: examples/efr32mg24/system.yaml
-            negative_controls: examples/efr32mg24/ci/negative-controls.json
-          # The shipped SiXG301 descriptor: CMU clock gate and GPIO only (the
-          # Series-3 TIMER, EUSART and I2C have no matching model; see the
-          # descriptor header). Same negative-control step as above.
-          - id: sixg301-shipped
-            crate: firmware-sixg301-smoke
-            target: thumbv8m.main-none-eabi
-            script: examples/sixg301/firmware-smoke.yaml
-            system: examples/sixg301/system.yaml
-            negative_controls: examples/sixg301/ci/negative-controls.json
           # BRD4186C uses the same EFR32MG24 SoC; the imported profile is
           # narrowed to the model-backed CMU and USART0 used by this smoke.
           - id: brd4186c
@@ -1083,20 +1064,6 @@ jobs:
         run: |
           python3 examples/esp32c3-devkitm-1-n4x/ci/verify-rgb-evidence.py \
             "out/onboarding-smoke/${{ matrix.id }}/simulation-output/result.json"
-
-      - name: Run failing descriptor negative controls
-        if: matrix.negative_controls != ''
-        env:
-          SHARED_CLI_DIR: ${{ runner.temp }}/onboarding-shared-cli
-        run: |
-          set -euo pipefail
-          cli="target/debug/labwired"
-          if [[ -x "$SHARED_CLI_DIR/labwired" ]]; then
-            cli="$SHARED_CLI_DIR/labwired"
-          fi
-          python3 scripts/ci/descriptor_negative_controls.py --cli "$cli" \
-            --controls "${{ matrix.negative_controls }}" \
-            --out "out/onboarding-smoke/${{ matrix.id }}/negative-controls"
 
       - name: Publish onboarding summary
         if: always()

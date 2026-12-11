@@ -115,6 +115,7 @@ enum PendingOp {
 
 #[derive(Debug)]
 pub struct Efr32s2Msc {
+    ipversion: u32,
     readctrl: u32,
     rdatactrl: u32,
     writectrl: u32,
@@ -139,6 +140,7 @@ impl Default for Efr32s2Msc {
 impl Efr32s2Msc {
     pub fn new() -> Self {
         Self {
+            ipversion: RESET_IPVERSION,
             readctrl: RESET_READCTRL,
             rdatactrl: RESET_RDATACTRL,
             writectrl: 0,
@@ -155,6 +157,12 @@ impl Efr32s2Msc {
         }
     }
 
+    /// Replaces the measured MG26 `IPVERSION` (9) with another part's header
+    /// value (`_MSC_IPVERSION_RESETVALUE`: 3 on MG24).
+    pub fn set_ipversion(&mut self, value: u32) {
+        self.ipversion = value;
+    }
+
     /// Is `addr` inside a flash region this controller can modify?
     ///
     /// RM p.144 on `INVADDR`: "software has attempted to load an invalid
@@ -168,7 +176,7 @@ impl Efr32s2Msc {
 
     fn read_word(&self, reg: u64) -> u32 {
         match reg {
-            OFF_IPVERSION => RESET_IPVERSION,
+            OFF_IPVERSION => self.ipversion,
             OFF_READCTRL => self.readctrl,
             OFF_RDATACTRL => self.rdatactrl,
             OFF_WRITECTRL => self.writectrl,
@@ -400,6 +408,13 @@ mod tests {
         assert_eq!(msc().read_word(OFF_STATUS), 0x0B00_0008);
         // And the two bits that differ from the manual are exactly the banks.
         assert_eq!(msc().read_word(OFF_STATUS) & 0x0300_0000, 0x0300_0000);
+    }
+
+    #[test]
+    fn ipversion_override_replaces_the_mg26_value() {
+        let mut m = msc();
+        m.set_ipversion(3);
+        assert_eq!(m.read_word(OFF_IPVERSION), 3, "MG24 header value");
     }
 
     #[test]

@@ -24,24 +24,29 @@
 # MODELLED (register layout checked against the SiMG301 headers):
 #   CMU: CMU_NS_BASE 0x40804000. CLKEN0 (+0x64) and CLKEN1 (+0x68) are at the
 #     same offsets as Series 2, so efr32s2_cmu gates the GPIO block on
-#     CMU_CLKEN0.GPIO (bit 26).
-#   GPIO: GPIO_NS_BASE 0x4083C000; P[4] at +0x30, 0x30 bytes per port, with
-#     MODEL +0x04, DOUT +0x10, DIN +0x14 as on Series 2. Pin counts are the
-#     SiMG301M104LIL ones (GPIO_PA..PD_COUNT 9/4/8/7); they differ per part.
+#     CMU_CLKEN0.GPIO (bit 26). IPVERSION (+0x00) is
+#     _CMU_IPVERSION_RESETVALUE = 8 (simg301_cmu.h), set with `ipversion`;
+#     the model default is the MG26 value 7.
+#   GPIO: GPIO_NS_BASE 0x4083C000; IPVERSION at +0x00 then eleven reserved
+#     words, P[4] at +0x30, 0x30 bytes per port, with MODEL +0x04, DOUT +0x10,
+#     DIN +0x14 as on Series 2. GPIO IPVERSION is _GPIO_IPVERSION_RESETVALUE =
+#     8 (simg301_gpio.h). Pin counts are the SiMG301M104LIL ones
+#     (GPIO_PA..PD_COUNT 9/4/8/7); they differ per part.
+#   IPVERSION values are header reset values; none was read on a SiXG301 die.
 #   SysTick.
 #
 # ⚠️ NOT MODELLED — the Series-2 models do not match the Series-3 registers:
-#   TIMER0..3 (0x40848000.., IRQ 10..13): TIMER IPVERSION 2 adds STATUS2 at
-#     +0x14, which moves IF/IEN/TOP/TOPB/CNT to +0x18/+0x1C/+0x20/+0x24/+0x28;
+#   TIMER0..3 (0x40848000.., IRQ 10..13): TIMER IPVERSION 2 (Series-2 MG24
+#     and MG26: 1) adds STATUS2 at +0x14, which moves IF/IEN/TOP/TOPB/CNT to
+#     +0x18/+0x1C/+0x20/+0x24/+0x28;
 #     CC[] blocks are 0x30 bytes, not 0x20, and the dead-time block moves.
 #     efr32s2_timer has the Series-2 offsets.
 #   EUSART0..2 (0x40208000, 0x40884000, 0x40888000; IRQ 17..22): EUSART has a
 #     different register map from USART (TXDATA +0x44, STATUS +0x48). LabWired
 #     has no EUSART model; efr32s2_usart is a USART model.
-#   I2C0 (0x40200000, IRQ 44): I2C IPVERSION 1 adds SWRST at +0x08, which moves
-#     every later register; the efr32s2 I2C profile has the Series-2 offsets.
-#   GPIO IPVERSION (+0x00) reads 8 on SiMG301 and CMU IPVERSION reads 8; the
-#     efr32s2 models answer 7, so the GPIO head word is left unmapped.
+#   I2C0 (0x40200000, IRQ 44): I2C IPVERSION 1 (Series-2: 0) adds SWRST at
+#     +0x08, which moves every later register; the efr32s2 I2C profile has the
+#     Series-2 offsets.
 # These blocks are left unmapped so firmware that uses them faults loudly
 # instead of running against the wrong register map.
 
@@ -71,6 +76,14 @@ peripherals:
     type: "efr32s2_cmu"
     base_address: 0x40804000
     size: "4KB"
+    config: { ipversion: 8 }
+
+  - id: "gpio_head"
+    type: "efr32s2_gpio_head"
+    base_address: 0x4083C000
+    size: "4B"
+    clock: { reg: "clken0", bit: 26 }
+    config: { ipversion: 8 }
 
   - id: "gpioa"
     type: "efr32s2_gpioport"

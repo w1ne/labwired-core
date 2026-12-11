@@ -157,7 +157,8 @@ fn main() -> ! {
 
     puts(b"EFR32MG24 Cortex-M33 USART0 smoke\r\n");
 
-    // PB02 is LED0 on the BRD4186C. Check the block version, configure the
+    // PB02 is LED0 on the BRD4186C. Check the block version
+    // (`_GPIO_IPVERSION_RESETVALUE` = 3 in efr32mg24_gpio.h), configure the
     // Series-2 MODE field, and exercise DOUT's SET/TGL/CLR aliases. DIN must
     // follow the driven output level, and the smoke script watches PB02 for
     // the four real low/high transitions.
@@ -180,7 +181,7 @@ fn main() -> ! {
     unsafe { write_volatile(GPIOB_DOUT_CLR, GPIOB_PIN2) };
     let gpio_clear = (unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 == 0) as u32;
     let gpio_din_low_after_clear = (unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 == 0) as u32;
-    let gpio_ok = (gpio_ipversion == 7
+    let gpio_ok = (gpio_ipversion == 3
         && gpio_mode == 1
         && gpio_set == 1
         && gpio_din_high == 1

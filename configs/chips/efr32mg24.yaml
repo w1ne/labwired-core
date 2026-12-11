@@ -63,10 +63,15 @@ peripherals:
     config:
       profile: "efr32s2"
 
+  # IPVERSION reset values below are the efr32mg24_<block>.h
+  # `_<BLOCK>_IPVERSION_RESETVALUE` defines (3 for CMU, MSC, SMU and GPIO);
+  # the models default to the MG26 values. Header values, not measured on an
+  # MG24 die.
   - id: "cmu"
     type: "efr32s2_cmu"
     base_address: 0x40008000
     size: "4KB"
+    config: { ipversion: 3 }
 
   # CMU_CLKEN1.MSC is bit 16 (efr32mg24_cmu.h).
   - id: "msc"
@@ -75,6 +80,7 @@ peripherals:
     base_address: 0x40030000
     size: "4KB"
     irq: 50
+    config: { ipversion: 3 }
 
   # CMU_CLKEN1.SMU is bit 14 (efr32mg24_cmu.h).
   - id: "smu"
@@ -82,12 +88,14 @@ peripherals:
     clock: { reg: "clken1", bit: 14 }
     base_address: 0x44008000
     size: "4KB"
+    config: { ipversion: 3 }
 
   - id: "gpio_head"
     type: "efr32s2_gpio_head"
     base_address: 0x4003C000
     size: "4B"
     clock: { reg: "clken0", bit: 26 }
+    config: { ipversion: 3 }
 
   - id: "gpioa"
     type: "efr32s2_gpioport"
