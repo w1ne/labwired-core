@@ -572,6 +572,15 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
          baud divisor (CLKDIV), so bit_time_cycles() is None and no wire \
          waveform is narrated — there are no edges to decode",
     ),
+    // Same efr32s2_usart model as efr32mg26 (configs/chips/efr32mg24.yaml).
+    // USART0 bytes are checked by the pr-silabs-firmware CLI smoke instead.
+    (
+        "efr32mg24",
+        BusKind::Uart,
+        "the Efr32s2 layout models the console TX/RX byte path but captures no \
+         baud divisor (CLKDIV), so bit_time_cycles() is None and no wire \
+         waveform is narrated — there are no edges to decode",
+    ),
     (
         "esp32",
         BusKind::Spi,
