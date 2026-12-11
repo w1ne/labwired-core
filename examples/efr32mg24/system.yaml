@@ -1,0 +1,10 @@
+# LabWired - Firmware Simulation Platform
+# Copyright (C) 2026 Andrii Shylenko
+#
+# This software is released under the MIT License.
+# See the LICENSE file in the project root for full license information.
+#
+# Bare EFR32MG24 system on the shipped descriptor (configs/chips/efr32mg24.yaml).
+# No board devices: the smoke drives USART0, GPIO port B and TIMER0/TIMER1 only.
+name: "efr32mg24"
+chip: "../../configs/chips/efr32mg24.yaml"

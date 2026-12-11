@@ -4,21 +4,46 @@
 # This software is released under the MIT License.
 # See the LICENSE file in the project root for full license information.
 #
-# Silicon Labs SiXG301 — Series-3 Wireless SoC
-# Architecture: Dual-core SoC combining an ARM Cortex-M33 application processor
-# (78 MHz) with an integrated CV32E40P RISC-V radio sequencer core, 4096 KiB flash,
-# and 512 KiB SRAM, as fitted to the BRD4407A and BRD1019A boards.
+# Silicon Labs SiXG301 — Series-3 Wireless SoC, modelled as the
+# SiMG301M104LIL part (Cortex-M33 application core). The radio sequencer core
+# that Renode models (CV32E40P class) is not modelled here.
 #
 # References:
-# - Silicon Labs Series 3 architecture specifications & CMSIS headers
+# - Silicon Labs CMSIS device headers, simplicity_sdk
+#   platform/Device/SiliconLabs/SIMG301/Include: simg301m104lil.h,
+#   simg301_cmu.h, simg301_gpio.h, simg301_gpio_port.h, simg301_timer.h,
+#   simg301_i2c.h, simg301_eusart.h
 # - Antmicro Renode platform description:
-#   platforms/cpus/silabs/sixg30x/sixg301.repl
+#   platforms/cpus/silabs/sixg30x/sixg301.repl (boards brd4407a, brd1019a)
 #
-# Address-map:
-#   Flash: 0x0100_0000 (Non-Secure) / 0x1100_0000 (Secure), 4096 KiB.
-#   SRAM: 0x2000_0000 (Non-Secure) / 0x3000_0000 (Secure), 512 KiB.
-#   Sequencer RAM: 0xA000_0000 (Port 0 NS) / 0xB000_0000 (Port 0 S), 64 KiB.
-#   Peripherals mapped across the 0x408x_xxxx / 0x508x_xxxx blocks.
+# Address map (non-secure aliases, simg301m104lil.h):
+#   Flash: FLASH_NS_BASE 0x0100_0000, FLASH_SIZE 0x003D_0000 (3904 KiB).
+#   SRAM:  SRAM_NS_BASE  0x2000_0000, SRAM_SIZE  0x0008_0000 (512 KiB).
+#   Sequencer RAM: 0xA000_0000 (Renode seqram, Port 0 NS), 64 KiB.
+#
+# MODELLED (register layout checked against the SiMG301 headers):
+#   CMU: CMU_NS_BASE 0x40804000. CLKEN0 (+0x64) and CLKEN1 (+0x68) are at the
+#     same offsets as Series 2, so efr32s2_cmu gates the GPIO block on
+#     CMU_CLKEN0.GPIO (bit 26).
+#   GPIO: GPIO_NS_BASE 0x4083C000; P[4] at +0x30, 0x30 bytes per port, with
+#     MODEL +0x04, DOUT +0x10, DIN +0x14 as on Series 2. Pin counts are the
+#     SiMG301M104LIL ones (GPIO_PA..PD_COUNT 9/4/8/7); they differ per part.
+#   SysTick.
+#
+# ⚠️ NOT MODELLED — the Series-2 models do not match the Series-3 registers:
+#   TIMER0..3 (0x40848000.., IRQ 10..13): TIMER IPVERSION 2 adds STATUS2 at
+#     +0x14, which moves IF/IEN/TOP/TOPB/CNT to +0x18/+0x1C/+0x20/+0x24/+0x28;
+#     CC[] blocks are 0x30 bytes, not 0x20, and the dead-time block moves.
+#     efr32s2_timer has the Series-2 offsets.
+#   EUSART0..2 (0x40208000, 0x40884000, 0x40888000; IRQ 17..22): EUSART has a
+#     different register map from USART (TXDATA +0x44, STATUS +0x48). LabWired
+#     has no EUSART model; efr32s2_usart is a USART model.
+#   I2C0 (0x40200000, IRQ 44): I2C IPVERSION 1 adds SWRST at +0x08, which moves
+#     every later register; the efr32s2 I2C profile has the Series-2 offsets.
+#   GPIO IPVERSION (+0x00) reads 8 on SiMG301 and CMU IPVERSION reads 8; the
+#     efr32s2 models answer 7, so the GPIO head word is left unmapped.
+# These blocks are left unmapped so firmware that uses them faults loudly
+# instead of running against the wrong register map.
 
 schema_version: "1.0"
 name: "SiXG301"
@@ -28,7 +53,7 @@ cpu_hz: 78_000_000
 
 flash:
   base: 0x01000000
-  size: "4096KB"
+  size: 0x3D0000
 
 atomic_register_aliases: "efr32s2"
 
@@ -47,76 +72,33 @@ peripherals:
     base_address: 0x40804000
     size: "4KB"
 
-  - id: "i2c0"
-    type: "i2c"
-    base_address: 0x40200000
-    size: "4KB"
-    irq: 44
-    config:
-      profile: "efr32s2"
-
-  - id: "eusart0"
-    type: "efr32s2_usart"
-    base_address: 0x40208000
-    size: "4KB"
-    irq: 17
-
-  - id: "eusart1"
-    type: "efr32s2_usart"
-    base_address: 0x40884000
-    size: "4KB"
-    irq: 19
-
-  - id: "eusart2"
-    type: "efr32s2_usart"
-    base_address: 0x40888000
-    size: "4KB"
-    irq: 21
-
-  - id: "timer0"
-    type: "efr32s2_timer"
-    base_address: 0x40848000
-    size: "4KB"
-    config: { counter_bits: 32, peripheral_hz: 38400000 }
-    irq: 10
-
-  - id: "timer1"
-    type: "efr32s2_timer"
-    base_address: 0x4084C000
-    size: "4KB"
-    config: { counter_bits: 32, peripheral_hz: 38400000 }
-    irq: 11
-
-  - id: "timer2"
-    type: "efr32s2_timer"
-    base_address: 0x40850000
-    size: "4KB"
-    config: { counter_bits: 32, peripheral_hz: 38400000 }
-    irq: 12
-
-  - id: "timer3"
-    type: "efr32s2_timer"
-    base_address: 0x40854000
-    size: "4KB"
-    config: { counter_bits: 32, peripheral_hz: 38400000 }
-    irq: 13
-
-  - id: "gpio_head"
-    type: "efr32s2_gpio_head"
-    base_address: 0x4083C000
-    size: "4B"
-
   - id: "gpioa"
     type: "efr32s2_gpioport"
     base_address: 0x4083C030
     size: "48B"
-    config: { port: "A", num_pins: 16 }
+    clock: { reg: "clken0", bit: 26 }
+    config: { port: "A", num_pins: 9 }
 
   - id: "gpiob"
     type: "efr32s2_gpioport"
     base_address: 0x4083C060
     size: "48B"
-    config: { port: "B", num_pins: 16 }
+    clock: { reg: "clken0", bit: 26 }
+    config: { port: "B", num_pins: 4 }
+
+  - id: "gpioc"
+    type: "efr32s2_gpioport"
+    base_address: 0x4083C090
+    size: "48B"
+    clock: { reg: "clken0", bit: 26 }
+    config: { port: "C", num_pins: 8 }
+
+  - id: "gpiod"
+    type: "efr32s2_gpioport"
+    base_address: 0x4083C0C0
+    size: "48B"
+    clock: { reg: "clken0", bit: 26 }
+    config: { port: "D", num_pins: 7 }
 
   - id: "systick"
     type: "systick"

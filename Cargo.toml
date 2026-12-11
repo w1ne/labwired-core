@@ -134,6 +134,7 @@ members = [
     "crates/firmware-efr32mg26-smoke",
     "crates/firmware-efr32xg26-smoke",
     "crates/firmware-efr32mg24-smoke",
+    "crates/firmware-sixg301-smoke",
     "crates/firmware-efr32xg22-smoke",
     "crates/firmware-efr32mg12-smoke",
     "crates/firmware-efr32mg13-smoke",

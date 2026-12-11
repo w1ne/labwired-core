@@ -15,7 +15,10 @@
 #   platforms/cpus/silabs/efr32s2/efr32xg24.repl
 #
 # Address-map:
-#   Flash: 0x0800_0000, 1536 KiB. Reset vector at +0x8000 (32 KiB offset).
+#   Flash: 0x0800_0000, 1536 KiB. A full-flash image boots from the vector
+#   table at flash base. `reset_vector_offset: 0x8000` is only the engine's
+#   fallback for images whose flash-base vectors are not valid; it follows the
+#   BRD2709A (xG26) bootloader convention and is NOT taken from an MG24 header.
 #   SRAM: 0x2000_0000, 256 KiB.
 #   Peripherals mapped at their secure alias (0x4xxx_xxxx / 0x4Bxx_xxxx).
 
@@ -50,8 +53,10 @@ peripherals:
     size: "4KB"
     irq: 10
 
+  # CMU_CLKEN0.I2C0 is bit 14 (efr32mg24_cmu.h).
   - id: "i2c0"
     type: "i2c"
+    clock: { reg: "clken0", bit: 14 }
     base_address: 0x4B000000
     size: "4KB"
     irq: 27
@@ -63,14 +68,18 @@ peripherals:
     base_address: 0x40008000
     size: "4KB"
 
+  # CMU_CLKEN1.MSC is bit 16 (efr32mg24_cmu.h).
   - id: "msc"
     type: "efr32s2_msc"
+    clock: { reg: "clken1", bit: 16 }
     base_address: 0x40030000
     size: "4KB"
     irq: 50
 
+  # CMU_CLKEN1.SMU is bit 14 (efr32mg24_cmu.h).
   - id: "smu"
     type: "efr32s2_smu"
+    clock: { reg: "clken1", bit: 14 }
     base_address: 0x44008000
     size: "4KB"
 
