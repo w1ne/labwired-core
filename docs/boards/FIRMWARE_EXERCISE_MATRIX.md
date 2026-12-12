@@ -781,6 +781,14 @@ _L2 on the conformance board (silicon reset oracle, 243/243 registers — docs/c
 - `gpio_busalloc` (configs/chips/efr32mg26.yaml:265-269 (type efr32s2_busalloc; crates/core/src/peripherals/efr32/busalloc.rs:46-52)) — CLOSABLE: the three analog-bus words store and read back and adc0_owns() decodes them (6 unit tests), but IADC0 is not gated on the model — a firmware that never allocates still converts the pad, which reads 0 on silicon. Neither gated in-tree firmware allocates (the deck's fader converts without one; firmware-mg26-adc also skips it and its examples/brd2709a/adc-smoke.yaml is wired into no workflow); the external silabs-arduino analogRead is the one that writes it. Port path: gate IADC0 on adc0_owns, as RouteGate did for the USART/I2C routing.
 - `smu` (configs/chips/efr32mg26.yaml:529-534 (type efr32s2_smu; crates/core/src/peripherals/efr32/smu.rs:29-49)) — CLOSABLE: register file with header reset values and read-only members (4 unit tests, including SystemInit's exact sequence) but NO protection enforced — PPUFS never latches and the non-secure alias move is not modelled. Declared so a Simplicity-SDK SystemInit (CLKEN1_SET + PPUSATD*_CLR, three instructions in) cannot bus-fault; no in-tree gated firmware drives or polls it.
 
+### `efr32mg24`
+
+_L0 estate descriptor only — no beyond-rubric firmware exercise yet. Maps the Silicon Labs EFR32MG24 (Series 2) memory geometry, CMU, MSC, SMU, USART0, I2C0, GPIO ports A-D, TIMER0/1, IADC0, and SysTick over the existing efr32s2 peripheral models; no radio sequencer or committed top-level firmware gate is claimed._
+
+### `sixg301`
+
+_L0 estate descriptor only — no beyond-rubric firmware exercise yet. Maps the Silicon Labs SiXG301 (Series 3) application processor memory map, sequencer RAM region, CMU, EUSART0-2, I2C0, GPIO ports A-B, TIMER0-3, and SysTick; the secondary CV32E40P radio sequencer execution and Series-3 radio/crypto blocks are not yet modelled._
+
 ### `imxrt1064`
 
 _No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware that runs: the committed Teensy 4.1 smoke ELF, PR-gated as firmware_survival::test_imxrt1064_teensy41_smoke_survival (case firmware_survival.rs:1922-1935) and rebuilt by the nightly coverage-matrix cell examples/teensy-41/uart-smoke.yaml (core-coverage-matrix-smoke.yml:118-124); it un-gates CCM CCGR0/CCGR3, configures GPIO2_IO03 and prints OK over LPUART6 from a soft-float image linked in DTCM because FlexSPI/XIP is not modelled — the chip yaml deliberately claims neither 4 MiB SiP flash nor FlexSPI (configs/chips/imxrt1064.yaml:7-9). board_config_gates.rs builds the same descriptor. Beyond the rubric there are two shim blocks and the two ADC converters, all below; the CCM is the clock class and is firmware-driven._

@@ -735,6 +735,20 @@
     "reg_match": 243
   },
   {
+    "behavior": false,
+    "excluded": 0,
+    "level": 0,
+    "name": "efr32mg24",
+    "reg_match": 0
+  },
+  {
+    "behavior": false,
+    "excluded": 0,
+    "level": 0,
+    "name": "sixg301",
+    "reg_match": 0
+  },
+  {
     "behavior": true,
     "excluded": 0,
     "level": 1,

@@ -100,7 +100,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | stm32g474re | open | L1 | 23 | 834.1 | 1.5 | ≥1× (CI) | [doc](docs/boards/stm32g474re.md) |
 | stm32g431rb | open | L0 | 23 | 834.1 | 1.6 | ≥1× (CI) | [doc](docs/boards/stm32g431rb.md) |
 | stm32h563 | open | L1 | 37 | 839.1 | 1.8 | ≥1× (CI) | [doc](docs/boards/stm32h563.md) |
-| stm32h533re | open | L1 | 6 | 809.2 | 1.2 | ≥1× (CI) | — |
+| stm32h533re | open | L1 | 7 | 809.2 | 1.2 | ≥1× (CI) | — |
 | stm32u575 | open | L1 | 43 | 839.6 | 1.8 | ≥1× (CI) | [doc](docs/boards/stm32u575.md) |
 | stm32u545 | open | L1 | 39 | 839.6 | 1.8 | ≥1× (CI) | — |
 | stm32u5a5zj | open | L1 | 45 | 839.6 | 1.8 | ≥1× (CI) | [doc](docs/boards/stm32u5a5zj.md) |
@@ -114,6 +114,8 @@ same fields but never their source, chip YAML, binary or build paths.
 | stm32wba52 | open | L1 | 22 | 834.4 | 1.5 | ≥1× (CI) | [doc](docs/boards/stm32wba52.md) |
 | mkw41z4 | open | L1 | 21 | 906.2 | 1.5 | ≥1× (CI) | [doc](docs/boards/mkw41z4.md) |
 | efr32mg26 | open | L2 | 34 | 1090.7 | 1.5 | ≥1× (CI) | [doc](docs/boards/efr32mg26.md) |
+| efr32mg24 | open | L0 | 14 | 870.3 | 1.3 | ≥1× (CI) | [doc](docs/boards/efr32mg24.md) |
+| sixg301 | open | L0 | 13 | — | — | ≥1× (CI) | — |
 | atmega328p | open | L1 | 7 | 1044.8 | 7.6 | ≥1× (CI) | — |
 | atmega328pb | open | L1 | 11 | 1026.4 | 7.6 | ≥1× (CI) | — |
 | atmega2560 | open | L1 | 18 | — | — | ≥1× (CI) | — |
@@ -125,7 +127,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | atsamd21 | open | L1 | 8 | 895.0 | 1.4 | ≥1× (CI) | — |
 | atsamd51 | open | L1 | 27 | 893.5 | 1.4 | ≥1× (CI) | — |
 | atsamd51-pybadge | open | L0 | 28 | 904.6 | 1.5 | ≥1× (CI) | — |
-| mspm0g3507 | open | L0 | 1 | — | — | ≥1× (CI) | — |
+| mspm0g3507 | open | L0 | 2 | — | — | ≥1× (CI) | — |
 | ra4m1 | open | L1 | 34 | 895.0 | 1.4 | ≥1× (CI) | — |
 | imxrt1064 | open | L1 | 8 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/imxrt1064.md) |
 | stm32f746 | open | L1 | 20 | 895.0 | 1.4 | ≥1× (CI) | [doc](docs/boards/stm32f746.md) |
