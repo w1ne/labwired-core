@@ -9,16 +9,16 @@
         "clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }",
         "clock: { reg: \"clken0\", bit: 27 }\n    config: { port: \"D\", num_pins: 7 }"
       ],
-      "must_fail": "\"expected_value\": 255"
+      "must_fail": "\"expected_value\": 2047"
     },
     {
       "name": "gpiod-ungated",
-      "why": "Without the clock gate the MODEL store before CMU_CLKEN0.GPIO sticks, which silicon does not do (check bit 0).",
+      "why": "Without the simulated clock gate the MODEL stores before CMU_CLKEN0.GPIO, and while the CMU is locked, stick (check bits 0 and 2). The unclocked-access behaviour is a model assumption, not measured on silicon.",
       "replace": [
         "    clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }",
         "    config: { port: \"D\", num_pins: 7 }"
       ],
-      "must_fail": "\"expected_value\": 255"
+      "must_fail": "\"expected_value\": 2047"
     },
     {
       "name": "gpiod-two-pins",
@@ -30,22 +30,22 @@
       "must_fail": "gpiod:2"
     },
     {
-      "name": "cmu-ipversion-series2",
-      "why": "_CMU_IPVERSION_RESETVALUE is 8 in simg301_cmu.h. A CMU answering the Series-2 MG26 value 7 fails check bit 6.",
+      "name": "gpiod-series1-port-layout",
+      "why": "The Series-0/1 efr32_gpioport register map is not GPIO_PORT_TypeDef (DOUT +0x10, DIN +0x14 in simg301_gpio_port.h). With it, DIN does not follow the driven PD02 level.",
       "replace": [
-        "    size: \"4KB\"\n    config: { ipversion: 8 }",
-        "    size: \"4KB\"\n    config: { ipversion: 7 }"
+        "type: \"efr32s2_gpioport\"\n    base_address: 0x4083C0C0",
+        "type: \"efr32_gpioport\"\n    base_address: 0x4083C0C0"
       ],
-      "must_fail": "\"expected_value\": 255"
+      "must_fail": "\"expected_value\": 2047"
     },
     {
-      "name": "gpio-ipversion-default",
-      "why": "_GPIO_IPVERSION_RESETVALUE is 8 in simg301_gpio.h. Without the override the GPIO head answers the MG26 default 7 and check bit 7 fails.",
+      "name": "no-set-clr-tgl-aliases",
+      "why": "Without the +0x1000/+0x2000/+0x3000 SET/CLR/TGL aliases (PER_REG_BLOCK_*_OFFSET), the CMU_CLKEN0 SET alias store has no target and GPIO is never clocked.",
       "replace": [
-        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { ipversion: 8 }\n",
-        "    clock: { reg: \"clken0\", bit: 26 }\n"
+        "atomic_register_aliases: \"efr32s2\"\n",
+        ""
       ],
-      "must_fail": "\"expected_value\": 255"
+      "must_fail": "\"expected_value\": 2047"
     }
   ]
 }

@@ -66,7 +66,10 @@ peripherals:
   # IPVERSION reset values below are the efr32mg24_<block>.h
   # `_<BLOCK>_IPVERSION_RESETVALUE` defines (3 for CMU, MSC, SMU and GPIO);
   # the models default to the MG26 values. Header values, not measured on an
-  # MG24 die.
+  # MG24 die. Other CMU registers retain MG26-specific behavior, including a
+  # value at offset 0x40 measured on an MG26 board, not on MG24, and
+  # SYSCLKCTRL = 2 as read on an MG26 die (efr32mg24_cmu.h gives
+  # _CMU_SYSCLKCTRL_RESETVALUE = 1; no MG24 die read decides between them).
   - id: "cmu"
     type: "efr32s2_cmu"
     base_address: 0x40008000

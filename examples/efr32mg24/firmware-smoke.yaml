@@ -1,7 +1,11 @@
 # Real-ELF smoke on the shipped EFR32MG24 descriptor. The firmware is the MIT
-# crate crates/firmware-efr32mg24-smoke (bare registers, no HAL). It enables
-# CMU_CLKEN0 USART0/GPIO/TIMER0/TIMER1, prints a USART0 banner, drives PB02
-# through DOUT SET/CLR/TGL, and takes three TIMER0 overflow IRQs on NVIC line 4.
+# crate crates/firmware-efr32mg24-smoke (bare registers, no HAL). It locks the
+# CMU and checks that CMU_CLKEN0 writes are dropped and GPIO stays unclocked,
+# unlocks it and enables USART0/GPIO/TIMER0/TIMER1, prints a USART0 banner
+# through TXDATA, checks USART0 enable status, CLKDIV read-back and internal
+# loopback, drives PB02 through DOUT SET/CLR/TGL and the DISABLED and
+# WIREDANDPULLUP modes, and takes three TIMER0 overflow IRQs on NVIC line 4.
+# These are LabWired model checks, not hardware validation.
 # scripts/ci/descriptor_negative_controls.py (examples/efr32mg24/ci/
 # negative-controls.json) runs the same ELF on mutated copies of this
 # descriptor and requires each run to fail.
@@ -13,7 +17,9 @@ limits:
   max_steps: 400000
 assertions:
   - uart_contains: "EFR32MG24 Cortex-M33 USART0 smoke"
-  - uart_contains: "gpio ip=3 mode=1 set=1 din_hi=1 tgl=1 din_lo=1 set2=1 clr=1 ok"
+  - uart_contains: "cmu lock=1 dropped=1 gated=1 unlock=1 keyro=1 clken=1 ok"
+  - uart_contains: "usart<> txens=1 clkdiv=1 rxoff=1 rxens=1 loop=1 clearrx=1 rxdis=1 ok"
+  - uart_contains: "gpio mode=1 set=1 din_hi=1 tgl=1 din_lo=1 set2=1 clr=1 dis=1 wand=1 ok"
   - uart_contains: "timers w32=1 run=1 cnt=1 stop=1 irq=3 direct_kept=1 alias_clr=1 t1of=1 t1masked=1 t1pend=1 t1rel=1 ok"
   - gpio_edges:
       pin: "gpiob:2"

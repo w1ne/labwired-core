@@ -1306,6 +1306,7 @@ jobs:
       - name: Failing descriptor negative controls
         run: |
           set -euo pipefail
+          python3 -m unittest discover -s scripts/ci -p test_descriptor_negative_controls.py
           for chip in efr32mg24 sixg301; do
             python3 scripts/ci/descriptor_negative_controls.py \
               --cli ./target/debug/labwired \

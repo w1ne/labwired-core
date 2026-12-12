@@ -1519,6 +1519,15 @@ pub fn try_build(
             if let Some(v) = efr32_ipversion(p_cfg)? {
                 cmu.set_ipversion(v);
             }
+            if let Some(v) = p_cfg.config.get("sysclkctrl_reset") {
+                let value = v
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or_else(|| {
+                        anyhow::anyhow!("{}: `sysclkctrl_reset` must be a u32, got {v:?}", p_cfg.id)
+                    })?;
+                cmu.set_sysclkctrl_reset(value);
+            }
             Box::new(cmu)
         }
         // The GPIO block HEAD — `GPIO_TypeDef`'s first twelve words, which sit
@@ -1551,10 +1560,11 @@ pub fn try_build(
         // conversion; unmapped, that store bus-faulted and parked the sketch.
         "efr32s2_busalloc" => Box::new(crate::peripherals::efr32::busalloc::Efr32s2BusAlloc::new()),
         "efr32s2_gpio_head" => {
-            let mut s = crate::peripherals::stub::StubPeripheral::new(0x00);
-            s.values
-                .insert(0x00, efr32_ipversion(p_cfg)?.unwrap_or(0x0000_0007));
-            Box::new(s)
+            let mut head = crate::peripherals::efr32::gpio_head::Efr32s2GpioHead::new();
+            if let Some(v) = efr32_ipversion(p_cfg)? {
+                head.set_ipversion(v);
+            }
+            Box::new(head)
         }
         "rcc" => {
             let layout: RccRegisterLayout = SystemBus::parse_profile_or_default(p_cfg, "RCC")?;

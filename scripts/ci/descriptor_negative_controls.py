@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -65,9 +66,14 @@ def build_case(spec: dict, case_dir: Path, replace: list[str] | None) -> Path:
 
 
 def run(cli: str, script: Path, case_dir: Path) -> int:
+    # Never accept a previous invocation's assertions when this invocation
+    # exits before producing a result (for example, on a configuration error).
+    output_dir = case_dir / "run"
+    if output_dir.exists():
+        shutil.rmtree(output_dir)
     with open(case_dir / "cli.log", "w") as log:
         return subprocess.run(
-            [cli, "test", "--script", str(script), "--output-dir", str(case_dir / "run"),
+            [cli, "test", "--script", str(script), "--output-dir", str(output_dir),
              "--no-uart-stdout"],
             stdout=log, stderr=subprocess.STDOUT, check=False,
         ).returncode
@@ -102,7 +108,11 @@ def main() -> int:
         if rc != EXIT_ASSERT_FAIL:
             problems.append(f"{name}: exited {rc}, expected 1 = assertion failure ({case_dir}/cli.log)")
             continue
-        failed = failed_assertions(case_dir)
+        try:
+            failed = failed_assertions(case_dir)
+        except (OSError, ValueError, TypeError) as error:
+            problems.append(f"{name}: missing or invalid result.json: {error}")
+            continue
         if not any(must_fail in a for a in failed):
             problems.append(f"{name}: no failed assertion contains {must_fail!r}; failed: {failed}")
             continue

@@ -27,12 +27,20 @@
 #     CMU_CLKEN0.GPIO (bit 26). IPVERSION (+0x00) is
 #     _CMU_IPVERSION_RESETVALUE = 8 (simg301_cmu.h), set with `ipversion`;
 #     the model default is the MG26 value 7.
+#     SYSCLKCTRL (+0x70) starts at 1, _CMU_SYSCLKCTRL_RESETVALUE in
+#     simg301_cmu.h (header value, not read on a SiXG301 die).
+#     STATUS (+0x08), LOCK (+0x10) and the unlock key 0x93F7 are at the
+#     Series-2 offsets, so the model's configuration lock applies.
+#     Other CMU registers retain MG26-specific behavior; offset 0x40 exposes a
+#     value measured on an MG26 board. This is not a full Series-3 CMU model.
 #   GPIO: GPIO_NS_BASE 0x4083C000; IPVERSION at +0x00 then eleven reserved
 #     words, P[4] at +0x30, 0x30 bytes per port, with MODEL +0x04, DOUT +0x10,
 #     DIN +0x14 as on Series 2. GPIO IPVERSION is _GPIO_IPVERSION_RESETVALUE =
 #     8 (simg301_gpio.h). Pin counts are the SiMG301M104LIL ones
 #     (GPIO_PA..PD_COUNT 9/4/8/7); they differ per part.
 #   IPVERSION values are header reset values; none was read on a SiXG301 die.
+#   The GPIO head (efr32s2_gpio_head) is IPVERSION only: GPIO_LOCK (+0x300)
+#   is not modelled.
 #   SysTick.
 #
 # ⚠️ NOT MODELLED — the Series-2 models do not match the Series-3 registers:
@@ -76,7 +84,7 @@ peripherals:
     type: "efr32s2_cmu"
     base_address: 0x40804000
     size: "4KB"
-    config: { ipversion: 8 }
+    config: { ipversion: 8, sysclkctrl_reset: 1 }
 
   - id: "gpio_head"
     type: "efr32s2_gpio_head"

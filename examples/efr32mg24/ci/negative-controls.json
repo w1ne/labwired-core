@@ -30,13 +30,49 @@
       "must_fail": "timers w32=1"
     },
     {
-      "name": "gpio-ipversion-mg26",
-      "why": "_GPIO_IPVERSION_RESETVALUE is 3 in efr32mg24_gpio.h. A GPIO head answering the MG26 value 7 fails the firmware's block-version check.",
+      "name": "usart0-series1-register-map",
+      "why": "efr32mg24_usart.h places STATUS at +0x18 and TXDATA at +0x3C (Series 2). The Series-1 efr32_usart map puts STATUS at +0x10, so the firmware's TXBL poll never completes and no banner is printed.",
       "replace": [
-        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { ipversion: 3 }\n",
-        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { ipversion: 7 }\n"
+        "type: \"efr32s2_usart\"",
+        "type: \"efr32_usart\""
       ],
-      "must_fail": "gpio ip=3"
+      "must_fail": "EFR32MG24 Cortex-M33 USART0 smoke"
+    },
+    {
+      "name": "gpiob-clken0-bit27",
+      "why": "CMU_CLKEN0.GPIO is bit 26 (efr32mg24_cmu.h). Gating port B on bit 27 leaves it unclocked after the firmware's enable, so MODE, DOUT and DIN checks fail.",
+      "replace": [
+        "clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"B\", num_pins: 6 }",
+        "clock: { reg: \"clken0\", bit: 27 }\n    config: { port: \"B\", num_pins: 6 }"
+      ],
+      "must_fail": "gpio mode=1 set=1"
+    },
+    {
+      "name": "gpiob-two-pins",
+      "why": "A port B with two bonded pins has no PB02, so the MODE2 field and DOUT bit 2 do not stick.",
+      "replace": [
+        "config: { port: \"B\", num_pins: 6 }",
+        "config: { port: \"B\", num_pins: 2 }"
+      ],
+      "must_fail": "gpio mode=1 set=1"
+    },
+    {
+      "name": "gpiob-series1-port-layout",
+      "why": "The Series-0/1 efr32_gpioport register map is not GPIO_PORT_TypeDef on Series 2 (DOUT +0x10, DIN +0x14). With it, DIN does not follow the driven PB02 level.",
+      "replace": [
+        "type: \"efr32s2_gpioport\"\n    base_address: 0x4003C060",
+        "type: \"efr32_gpioport\"\n    base_address: 0x4003C060"
+      ],
+      "must_fail": "gpio mode=1 set=1"
+    },
+    {
+      "name": "no-set-clr-tgl-aliases",
+      "why": "Without the Series-2 +0x1000/+0x2000/+0x3000 SET/CLR/TGL aliases, the firmware's GPIO DOUT_SET store has no target, so the GPIO and timer checks do not complete.",
+      "replace": [
+        "atomic_register_aliases: \"efr32s2\"\n",
+        ""
+      ],
+      "must_fail": "gpio mode=1 set=1"
     }
   ]
 }

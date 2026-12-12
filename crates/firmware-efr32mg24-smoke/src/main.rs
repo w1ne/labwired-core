@@ -1,10 +1,26 @@
-// EFR32MG24 Renode-onboarding smoke. Keeps the USART0 banner, exercises PB02
-// GPIO, then TIMER0 (0x4004_8000, NVIC line 4) and TIMER1 (0x4004_C000,
-// NVIC line 5).
-// Bases, IRQ numbers, CMU_CLKEN0 bits and TIMER_CNTWIDTH = 32 come from the
-// Silicon Labs `efr32mg24b220f1536im48.h` / `efr32mg24_timer.h` headers;
+// EFR32MG24 Renode-onboarding smoke. Exercises the CMU configuration lock,
+// keeps the USART0 banner, checks USART0 enable status and internal loopback,
+// exercises PB02 GPIO, then TIMER0 (0x4004_8000, NVIC line 4) and TIMER1
+// (0x4004_C000, NVIC line 5).
+// Bases, IRQ numbers, CMU_CLKEN0 bits, CMU_LOCK/STATUS, USART_TypeDef and
+// TIMER_CNTWIDTH = 32 come from the Silicon Labs `efr32mg24b220f1536im48.h`,
+// `efr32mg24_cmu.h`, `efr32mg24_usart.h` and `efr32mg24_timer.h` headers;
 // Renode's efr32xg24.repl maps the same blocks (it declares `width: 16`,
 // the header says 32, and the profile follows the header).
+// These checks exercise LabWired models. They are not hardware validation.
+//
+// CMU: a LOCK write other than the unlock key 0x93F7 sets STATUS.LOCK and
+// drops CLKEN0 writes, so GPIO stays unclocked; the key clears STATUS.LOCK,
+// LOCK reads 0, and the CLKEN0 write then sticks. The model drops the store
+// to an unclocked GPIO register. That unclocked-access behaviour is a model
+// assumption, not measured on an MG24 die.
+// USART0: CMD.TXEN/RXEN/RXDIS drive STATUS.TXENS/RXENS, CLKDIV reads back,
+// and with CTRL.LOOPBK and the receiver enabled a TXDATA character returns
+// through RXDATA; CMD.CLEARRX empties RX; with the receiver disabled no
+// character arrives. The banner is written through TXDATA (+0x3C).
+// GPIO: PB02 push-pull with the DOUT SET/CLR/TGL aliases and DIN following;
+// in DISABLED mode a set DOUT does not reach DIN; in WIREDANDPULLUP a released
+// pin reads the pull-up and a driven-low pin reads 0.
 //
 // 1. TIMER0 holds a 32-bit TOP and CNT.
 // 2. 19 MHz / (PRESC + 1) = 1 MHz: START sets STATUS.RUNNING and CNT advances.
@@ -26,7 +42,11 @@ use cortex_m_rt::{entry, exception};
 use panic_halt as _;
 
 // EFR32 Series-2 CMU and USART0 register map, as used by the imported xG24 REPL.
+const CMU_STATUS: *const u32 = 0x4000_8008 as *const u32;
+const CMU_LOCK: *mut u32 = 0x4000_8010 as *mut u32;
 const CMU_CLKEN0: *mut u32 = 0x4000_8064 as *mut u32;
+const CMU_STATUS_LOCK: u32 = 1 << 31;
+const CMU_LOCK_UNLOCK: u32 = 0x93F7;
 const CMU_CLKEN0_GPIO: u32 = 1 << 26;
 const CMU_CLKEN0_TIMER0: u32 = 1 << 4;
 const CMU_CLKEN0_TIMER1: u32 = 1 << 5;
@@ -34,19 +54,27 @@ const CMU_CLKEN0_USART0: u32 = 1 << 9;
 
 const USART0_BASE: usize = 0x4005_C000;
 const USART0_EN: *mut u32 = (USART0_BASE + 0x04) as *mut u32;
+const USART0_CTRL: *mut u32 = (USART0_BASE + 0x08) as *mut u32;
 const USART0_CMD: *mut u32 = (USART0_BASE + 0x14) as *mut u32;
 const USART0_STATUS: *const u32 = (USART0_BASE + 0x18) as *const u32;
 const USART0_CLKDIV: *mut u32 = (USART0_BASE + 0x1C) as *mut u32;
-const USART0_TXDATA: *mut u32 = (USART0_BASE + 0x38) as *mut u32;
+const USART0_RXDATA: *const u32 = (USART0_BASE + 0x24) as *const u32;
+const USART0_TXDATA: *mut u32 = (USART0_BASE + 0x3C) as *mut u32;
 
+const USART_CTRL_LOOPBK: u32 = 1 << 1;
+const USART_CMD_RXEN: u32 = 1 << 0;
+const USART_CMD_RXDIS: u32 = 1 << 1;
 const USART_CMD_TXEN: u32 = 1 << 2;
+const USART_CMD_CLEARRX: u32 = 1 << 11;
+const USART_STATUS_RXENS: u32 = 1 << 0;
+const USART_STATUS_TXENS: u32 = 1 << 1;
 const USART_STATUS_TXBL: u32 = 1 << 6;
+const USART_STATUS_RXDATAV: u32 = 1 << 7;
 const USART0_CLKDIV_115200: u32 = 2384;
 
 // TIMER_TypeDef offsets; +0x1000 is the SET alias, +0x2000 the CLR alias.
 const TIMER0_BASE: usize = 0x4004_8000;
 const TIMER1_BASE: usize = 0x4004_C000;
-const GPIO_IPVERSION: *const u32 = 0x4003_C000 as *const u32;
 const GPIOB_BASE: usize = 0x4003_C060;
 const GPIOB_MODEL: *mut u32 = (GPIOB_BASE + 0x04) as *mut u32;
 const GPIOB_DOUT: *const u32 = (GPIOB_BASE + 0x10) as *const u32;
@@ -56,6 +84,8 @@ const GPIOB_DOUT_CLR: *mut u32 = (GPIOB_BASE + 0x2010) as *mut u32;
 const GPIOB_DOUT_TGL: *mut u32 = (GPIOB_BASE + 0x3010) as *mut u32;
 const GPIOB_PIN2: u32 = 1 << 2;
 const GPIOB_PIN2_PUSHPULL: u32 = 4 << (2 * 4);
+const GPIOB_PIN2_DISABLED: u32 = 0;
+const GPIOB_PIN2_WIREDANDPULLUP: u32 = 10 << (2 * 4);
 const T_CFG: usize = 0x04;
 const T_CMD: usize = 0x0C;
 const T_STATUS: usize = 0x10;
@@ -129,6 +159,18 @@ fn put_kv(key: &[u8], value: u32) {
     puts(&buf[i..]);
 }
 
+fn bit(cond: bool) -> u32 {
+    cond as u32
+}
+
+fn status_line(ok: bool) {
+    puts(if ok { b" ok\r\n" } else { b" FAIL\r\n" });
+}
+
+fn usart_status() -> u32 {
+    unsafe { read_volatile(USART0_STATUS) }
+}
+
 fn spin(n: u32) {
     for _ in 0..n {
         core::hint::spin_loop();
@@ -145,53 +187,129 @@ unsafe fn DefaultHandler(irqn: i16) {
 
 #[entry]
 fn main() -> ! {
+    // CMU configuration lock. The CMU itself has no clock gate.
+    let clocks = CMU_CLKEN0_GPIO | CMU_CLKEN0_USART0 | CMU_CLKEN0_TIMER0 | CMU_CLKEN0_TIMER1;
     unsafe {
-        write_volatile(
-            CMU_CLKEN0,
-            CMU_CLKEN0_GPIO | CMU_CLKEN0_USART0 | CMU_CLKEN0_TIMER0 | CMU_CLKEN0_TIMER1,
-        );
+        write_volatile(CMU_LOCK, 0);
+        write_volatile(CMU_CLKEN0, clocks);
+    }
+    let cmu_locked = bit(unsafe { read_volatile(CMU_STATUS) } & CMU_STATUS_LOCK != 0);
+    let cmu_dropped = bit(unsafe { read_volatile(CMU_CLKEN0) } == 0);
+    unsafe { write_volatile(GPIOB_MODEL, GPIOB_PIN2_PUSHPULL) };
+    let gpio_gated = bit(unsafe { read_volatile(GPIOB_MODEL) } == 0);
+    unsafe { write_volatile(CMU_LOCK, CMU_LOCK_UNLOCK) };
+    let cmu_unlocked = bit(unsafe { read_volatile(CMU_STATUS) } & CMU_STATUS_LOCK == 0);
+    let cmu_key_hidden = bit(unsafe { read_volatile(CMU_LOCK) } == 0);
+    unsafe { write_volatile(CMU_CLKEN0, clocks) };
+    let cmu_clken = bit(unsafe { read_volatile(CMU_CLKEN0) } == clocks);
+
+    let txens_before = bit(usart_status() & USART_STATUS_TXENS == 0);
+    unsafe {
         write_volatile(USART0_EN, 1);
         write_volatile(USART0_CLKDIV, USART0_CLKDIV_115200);
         write_volatile(USART0_CMD, USART_CMD_TXEN);
     }
+    let txens = bit(txens_before == 1 && usart_status() & USART_STATUS_TXENS != 0);
 
     puts(b"EFR32MG24 Cortex-M33 USART0 smoke\r\n");
+    puts(b"cmu");
+    put_kv(b"lock", cmu_locked);
+    put_kv(b"dropped", cmu_dropped);
+    put_kv(b"gated", gpio_gated);
+    put_kv(b"unlock", cmu_unlocked);
+    put_kv(b"keyro", cmu_key_hidden);
+    put_kv(b"clken", cmu_clken);
+    status_line(
+        cmu_locked == 1
+            && cmu_dropped == 1
+            && gpio_gated == 1
+            && cmu_unlocked == 1
+            && cmu_key_hidden == 1
+            && cmu_clken == 1,
+    );
 
-    // PB02 is LED0 on the BRD4186C. Check the block version
-    // (`_GPIO_IPVERSION_RESETVALUE` = 3 in efr32mg24_gpio.h), configure the
-    // Series-2 MODE field, and exercise DOUT's SET/TGL/CLR aliases. DIN must
-    // follow the driven output level, and the smoke script watches PB02 for
-    // the four real low/high transitions.
-    let gpio_ipversion = unsafe { read_volatile(GPIO_IPVERSION) };
+    // USART0 receiver enable status and internal loopback. The looped
+    // characters '<' and '>' also leave on TX, so they appear in the line.
+    puts(b"usart");
+    let clkdiv = bit(unsafe { read_volatile(USART0_CLKDIV) } == USART0_CLKDIV_115200);
+    let rx_off = bit(usart_status() & USART_STATUS_RXENS == 0);
+    unsafe {
+        write_volatile(USART0_CTRL, USART_CTRL_LOOPBK);
+        write_volatile(USART0_CMD, USART_CMD_RXEN);
+    }
+    let rxens = bit(usart_status() & USART_STATUS_RXENS != 0);
+    let rx_empty = usart_status() & USART_STATUS_RXDATAV == 0;
+    putc(b'<');
+    let rx_valid = usart_status() & USART_STATUS_RXDATAV != 0;
+    let looped = bit(rx_empty
+        && rx_valid
+        && unsafe { read_volatile(USART0_RXDATA) } & 0xFF == u32::from(b'<'));
+    putc(b'>');
+    let rx_pending = usart_status() & USART_STATUS_RXDATAV != 0;
+    unsafe { write_volatile(USART0_CMD, USART_CMD_CLEARRX) };
+    let cleared = bit(rx_pending && usart_status() & USART_STATUS_RXDATAV == 0);
+    unsafe { write_volatile(USART0_CMD, USART_CMD_RXDIS) };
+    let rx_disabled = usart_status() & USART_STATUS_RXENS == 0;
+    putc(b' ');
+    let rx_blocked = bit(rx_disabled && usart_status() & USART_STATUS_RXDATAV == 0);
+    unsafe { write_volatile(USART0_CTRL, 0) };
+    puts(b"txens");
+    putc(b'=');
+    putc(b'0' + txens as u8);
+    put_kv(b"clkdiv", clkdiv);
+    put_kv(b"rxoff", rx_off);
+    put_kv(b"rxens", rxens);
+    put_kv(b"loop", looped);
+    put_kv(b"clearrx", cleared);
+    put_kv(b"rxdis", rx_blocked);
+    status_line(
+        txens == 1
+            && clkdiv == 1
+            && rx_off == 1
+            && rxens == 1
+            && looped == 1
+            && cleared == 1
+            && rx_blocked == 1,
+    );
+
+    // PB02 is LED0 on the BRD4186C. Configure the Series-2 MODE field and
+    // exercise DOUT's SET/TGL/CLR aliases. DIN must follow the driven output
+    // level, and the smoke script watches PB02 for the real transitions.
     unsafe {
         write_volatile(GPIOB_MODEL, GPIOB_PIN2_PUSHPULL);
         write_volatile(GPIOB_DOUT_CLR, GPIOB_PIN2);
         write_volatile(GPIOB_DOUT_SET, GPIOB_PIN2);
     }
-    let gpio_mode = (unsafe { read_volatile(GPIOB_MODEL) } == GPIOB_PIN2_PUSHPULL) as u32;
-    let gpio_set = (unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 != 0) as u32;
-    let gpio_din_high = (unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 != 0) as u32;
+    let gpio_mode = bit(unsafe { read_volatile(GPIOB_MODEL) } == GPIOB_PIN2_PUSHPULL);
+    let gpio_set = bit(unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 != 0);
+    let gpio_din_high = bit(unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 != 0);
     unsafe { write_volatile(GPIOB_DOUT_TGL, GPIOB_PIN2) };
-    let gpio_toggle = (unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 == 0) as u32;
-    let gpio_din_low = (unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 == 0) as u32;
+    let gpio_toggle = bit(unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 == 0);
+    let gpio_din_low = bit(unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 == 0);
     unsafe {
         write_volatile(GPIOB_DOUT_SET, GPIOB_PIN2);
     }
-    let gpio_set_again = (unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 != 0) as u32;
+    let gpio_set_again = bit(unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 != 0);
     unsafe { write_volatile(GPIOB_DOUT_CLR, GPIOB_PIN2) };
-    let gpio_clear = (unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 == 0) as u32;
-    let gpio_din_low_after_clear = (unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 == 0) as u32;
-    let gpio_ok = (gpio_ipversion == 3
-        && gpio_mode == 1
-        && gpio_set == 1
-        && gpio_din_high == 1
-        && gpio_toggle == 1
-        && gpio_din_low == 1
-        && gpio_set_again == 1
-        && gpio_clear == 1
-        && gpio_din_low_after_clear == 1) as u32;
+    let gpio_clear = bit(unsafe { read_volatile(GPIOB_DOUT) } & GPIOB_PIN2 == 0);
+    let gpio_din_low_after_clear = bit(unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 == 0);
+
+    // DISABLED: the input buffer is off, so a set DOUT does not reach DIN.
+    unsafe {
+        write_volatile(GPIOB_MODEL, GPIOB_PIN2_DISABLED);
+        write_volatile(GPIOB_DOUT_SET, GPIOB_PIN2);
+    }
+    let gpio_disabled = bit(unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 == 0);
+    // WIREDANDPULLUP: DOUT=1 releases the pin onto the pull-up; DOUT=0 drives
+    // it low.
+    unsafe { write_volatile(GPIOB_MODEL, GPIOB_PIN2_WIREDANDPULLUP) };
+    let released_high = unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 != 0;
+    unsafe { write_volatile(GPIOB_DOUT_CLR, GPIOB_PIN2) };
+    let driven_low = unsafe { read_volatile(GPIOB_DIN) } & GPIOB_PIN2 == 0;
+    let gpio_wired_and = bit(released_high && driven_low);
+    unsafe { write_volatile(GPIOB_MODEL, GPIOB_PIN2_PUSHPULL) };
+
     puts(b"gpio");
-    put_kv(b"ip", gpio_ipversion);
     put_kv(b"mode", gpio_mode);
     put_kv(b"set", gpio_set);
     put_kv(b"din_hi", gpio_din_high);
@@ -199,11 +317,20 @@ fn main() -> ! {
     put_kv(b"din_lo", gpio_din_low);
     put_kv(b"set2", gpio_set_again);
     put_kv(b"clr", gpio_clear);
-    puts(if gpio_ok == 1 {
-        b" ok\r\n"
-    } else {
-        b" FAIL\r\n"
-    });
+    put_kv(b"dis", gpio_disabled);
+    put_kv(b"wand", gpio_wired_and);
+    status_line(
+        gpio_mode == 1
+            && gpio_set == 1
+            && gpio_din_high == 1
+            && gpio_toggle == 1
+            && gpio_din_low == 1
+            && gpio_set_again == 1
+            && gpio_clear == 1
+            && gpio_din_low_after_clear == 1
+            && gpio_disabled == 1
+            && gpio_wired_and == 1,
+    );
 
     // 1. Counter width. CFG is written while EN is clear, as on silicon.
     let t0 = TIMER0_BASE;
@@ -293,7 +420,7 @@ fn main() -> ! {
         && masked == 1
         && pend == 1
         && rel == 1;
-    puts(if ok { b" ok\r\n" } else { b" FAIL\r\n" });
+    status_line(ok);
 
     loop {
         core::hint::spin_loop();
