@@ -1320,7 +1320,7 @@ jobs:
         with:
           name: silabs-firmware-${{ github.run_id }}
           path: out/silabs
-          retention-days: 7
+          retention-days: 1
 
   # Preserve the protected context: always() makes failed, cancelled or
   # skipped prerequisites fail this required gate instead of skipping it.
