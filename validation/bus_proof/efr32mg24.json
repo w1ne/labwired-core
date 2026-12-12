@@ -1,0 +1,19 @@
+{
+  "id": "efr32mg24",
+  "in_boards": false,
+  "uart": {
+    "state": "none",
+    "gap": "No committed-ELF bus-proof gate. USART0 TX bytes are exercised on a CI-built ELF by the PR job core-ci.yml pr-silabs-firmware (examples/efr32mg24/firmware-smoke.yaml, uart_contains), which is a CLI smoke, not a cargo test this ledger can name.",
+    "lane": "none"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI peripheral gate wired yet on configs/chips/efr32mg24.yaml.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "I2C0 (efr32s2 profile) is declared at 0x4B000000 but has no dedicated committed ELF bus-proof gate yet.",
+    "lane": "none"
+  }
+}

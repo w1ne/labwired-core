@@ -335,6 +335,11 @@ FIXTURES = {
 # their own chip config and get their own baseline. A generic CPU-only smoke
 # fixture must not stand in for an unimplemented board platform.
 WAIVED: dict[str, str] = {
+    "sixg301": (
+        "The Silicon Labs SiXG301 (Series 3) maps flash at 0x01000000 and RAM "
+        "at 0x20000000; CI does not yet build a perf-spin fixture for this "
+        "Series-3 link map. No throughput claim is made for this part yet."
+    ),
     "ch32v307vct6": (
         "The CH32V307 model runs RV32IMAFC with WCH/F1-layout peripherals; CI "
         "has no perf-spin fixture built for this memory map. No throughput "

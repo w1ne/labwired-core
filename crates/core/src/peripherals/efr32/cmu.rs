@@ -36,9 +36,9 @@
 //!
 //! * `CLKEN0/1/2` as read/write state, and therefore real clock gating for
 //!   every peripheral that declares the matching `clock:` bit.
-//! * The documented reset values, including the ones that are not zero
-//!   (`IPVERSION` 0x7, `SYSCLKCTRL` 0x1, the `*CLKCTRL` selectors at 0x1,
-//!   `LOCK` at the unlock key 0x93F7 — i.e. the CMU boots unlocked).
+//! * MG26 defaults, including the observed `SYSCLKCTRL` value 0x2 and the
+//!   `*CLKCTRL` selectors at 0x1, with per-part overrides where specified
+//!   (`LOCK` at the unlock key 0x93F7 — i.e. the CMU boots unlocked).
 //! * `LOCK`/`WDOGLOCK`: writing anything but the unlock key (`0x93F7`, the
 //!   same key for both) locks the block, and while locked, writes to the
 //!   configuration registers are dropped — which is what silicon does and what
@@ -224,6 +224,17 @@ impl Efr32s2Cmu {
         Self::default()
     }
 
+    /// Replaces the MG26 `IPVERSION` (7) with another part's header value
+    /// (`_CMU_IPVERSION_RESETVALUE`: 3 on MG24, 8 on SiMG301).
+    pub fn set_ipversion(&mut self, value: u32) {
+        self.values[Self::slot(OFF_IPVERSION).expect("IPVERSION is in REGS")] = value;
+    }
+
+    /// Set the part-specific initial SYSCLKCTRL value before firmware runs.
+    pub fn set_sysclkctrl_reset(&mut self, value: u32) {
+        self.values[Self::slot(0x070).expect("SYSCLKCTRL is in REGS")] = value;
+    }
+
     #[inline]
     fn slot(offset: u64) -> Option<usize> {
         REGS.iter().position(|r| r.offset == offset)
@@ -277,7 +288,7 @@ impl Efr32s2Cmu {
     /// relevant lock is engaged — configuration registers drop the write.
     ///
     /// There are TWO locks with two scopes: `WDOGLOCK` guards the two
-    /// `WDOGnCLKCTRL` selectors (and boots engaged), `LOCK` guards everything
+    /// `WDOGnCLKCTRL` selectors (and boots disengaged), `LOCK` guards everything
     /// else (and boots disengaged).
     pub fn write_word(&mut self, offset: u64, value: u32) {
         let Some(i) = Self::slot(offset) else {
@@ -367,6 +378,25 @@ impl crate::Peripheral for Efr32s2Cmu {
 mod tests {
     use super::*;
     use crate::Peripheral;
+
+    #[test]
+    fn ipversion_override_is_read_only() {
+        let mut cmu = Efr32s2Cmu::new();
+        cmu.set_ipversion(8);
+        assert_eq!(cmu.read_word(OFF_IPVERSION), 8, "SiMG301 header value");
+        cmu.write_word(OFF_IPVERSION, 7);
+        assert_eq!(cmu.read_word(OFF_IPVERSION), 8);
+    }
+
+    #[test]
+    fn sysclkctrl_override_preserves_writes_and_series2_default() {
+        let mut series3 = Efr32s2Cmu::new();
+        series3.set_sysclkctrl_reset(1);
+        assert_eq!(series3.read_word(0x070), 1);
+        series3.write_word(0x070, 2);
+        assert_eq!(series3.read_word(0x070), 2);
+        assert_eq!(Efr32s2Cmu::new().read_word(0x070), 2);
+    }
 
     #[test]
     fn resets_to_the_header_values() {

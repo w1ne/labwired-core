@@ -38,3 +38,7 @@ peripherals:
       status_idle: 0x40
       enable_offset: 0x1100
       enable_mask: 0x11
+  - id: "systick"
+    type: "systick"
+    base_address: 0xE000E010
+    size: "16B"

@@ -338,6 +338,14 @@
       "expect": "MG26 OK",
       "note": "Bare-metal uart-smoke image for BRD2709A. Same ELF the example builds."
     },
+    "efr32mg24": {
+      "how": "needs-build",
+      "why": "Top-level EFR32MG24 (Series 2) descriptor is newer than the published CLI release checked by this gate and does not yet ship a committed top-level ELF fixture."
+    },
+    "sixg301": {
+      "how": "needs-build",
+      "why": "Top-level SiXG301 (Series 3) descriptor is newer than the published CLI release checked by this gate and does not yet ship a committed top-level ELF fixture."
+    },
     "nrf52832": {
       "how": "committed",
       "firmware": "tests/fixtures/tier1/nrf52832.elf",

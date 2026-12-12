@@ -1,0 +1,51 @@
+{
+  "chip": "configs/chips/sixg301.yaml",
+  "script": "examples/sixg301/firmware-smoke.yaml",
+  "controls": [
+    {
+      "name": "gpiod-clken0-bit27",
+      "why": "CMU_CLKEN0.GPIO is bit 26 (simg301_cmu.h). Gating port D on bit 27 leaves it unclocked after the firmware's enable.",
+      "replace": [
+        "clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }",
+        "clock: { reg: \"clken0\", bit: 27 }\n    config: { port: \"D\", num_pins: 7 }"
+      ],
+      "must_fail": "\"expected_value\": 2047"
+    },
+    {
+      "name": "gpiod-ungated",
+      "why": "Without the simulated clock gate the MODEL stores before CMU_CLKEN0.GPIO, and while the CMU is locked, stick (check bits 0 and 2). The unclocked-access behaviour is a model assumption, not measured on silicon.",
+      "replace": [
+        "    clock: { reg: \"clken0\", bit: 26 }\n    config: { port: \"D\", num_pins: 7 }",
+        "    config: { port: \"D\", num_pins: 7 }"
+      ],
+      "must_fail": "\"expected_value\": 2047"
+    },
+    {
+      "name": "gpiod-two-pins",
+      "why": "A port D without pin 2 cannot drive PD02.",
+      "replace": [
+        "config: { port: \"D\", num_pins: 7 }",
+        "config: { port: \"D\", num_pins: 2 }"
+      ],
+      "must_fail": "gpiod:2"
+    },
+    {
+      "name": "gpiod-series1-port-layout",
+      "why": "The Series-0/1 efr32_gpioport register map is not GPIO_PORT_TypeDef (DOUT +0x10, DIN +0x14 in simg301_gpio_port.h). With it, DIN does not follow the driven PD02 level.",
+      "replace": [
+        "type: \"efr32s2_gpioport\"\n    base_address: 0x4083C0C0",
+        "type: \"efr32_gpioport\"\n    base_address: 0x4083C0C0"
+      ],
+      "must_fail": "\"expected_value\": 2047"
+    },
+    {
+      "name": "no-set-clr-tgl-aliases",
+      "why": "Without the +0x1000/+0x2000/+0x3000 SET/CLR/TGL aliases (PER_REG_BLOCK_*_OFFSET), the CMU_CLKEN0 SET alias store has no target and GPIO is never clocked.",
+      "replace": [
+        "atomic_register_aliases: \"efr32s2\"\n",
+        ""
+      ],
+      "must_fail": "\"expected_value\": 2047"
+    }
+  ]
+}

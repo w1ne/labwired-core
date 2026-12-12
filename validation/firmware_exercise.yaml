@@ -1200,6 +1200,22 @@ chips:
       - {p: gpio_busalloc, ev: "configs/chips/efr32mg26.yaml:265-269 (type efr32s2_busalloc; crates/core/src/peripherals/efr32/busalloc.rs:46-52)", note: "CLOSABLE: the three analog-bus words store and read back and adc0_owns() decodes them (6 unit tests), but IADC0 is not gated on the model — a firmware that never allocates still converts the pad, which reads 0 on silicon. Neither gated in-tree firmware allocates (the deck's fader converts without one; firmware-mg26-adc also skips it and its examples/brd2709a/adc-smoke.yaml is wired into no workflow); the external silabs-arduino analogRead is the one that writes it. Port path: gate IADC0 on adc0_owns, as RouteGate did for the USART/I2C routing."}
       - {p: smu, ev: "configs/chips/efr32mg26.yaml:529-534 (type efr32s2_smu; crates/core/src/peripherals/efr32/smu.rs:29-49)", note: "CLOSABLE: register file with header reset values and read-only members (4 unit tests, including SystemInit's exact sequence) but NO protection enforced — PPUFS never latches and the non-secure alias move is not modelled. Declared so a Simplicity-SDK SystemInit (CLKEN1_SET + PPUSATD*_CLR, three instructions in) cannot bus-fault; no in-tree gated firmware drives or polls it."}
 
+  - id: efr32mg24
+    arch: cortex-m33
+    headline: "L0 descriptor. Maps the Silicon Labs EFR32MG24 (Series 2) memory geometry, CMU, MSC, SMU, USART0, I2C0, GPIO head and ports A-D, TIMER0/1, IADC0, and SysTick over the existing efr32s2 peripheral models; CMU/MSC/SMU/GPIO IPVERSION are the efr32mg24 header reset values (3), not measured. Firmware that runs: the PR job core-ci.yml pr-silabs-firmware builds crates/firmware-efr32mg24-smoke and runs examples/efr32mg24/firmware-smoke.yaml on the shipped descriptor (CMU LOCK dropping CLKEN0 writes, USART0 banner through TXDATA with CMD-driven enable status, CLKDIV read-back and CTRL.LOOPBK loopback, PB02 DOUT SET/CLR/TGL with DIN plus the DISABLED and WIREDANDPULLUP modes, three TIMER0 overflow IRQs on NVIC line 4, TIMER1 overflow), then scripts/ci/descriptor_negative_controls.py requires eight one-field descriptor mutations to fail (clock-gate bits, IRQ line, counter width, pin count, USART/GPIO register maps, SET/CLR/TGL aliases). These are model checks, not hardware validation. No committed ELF fixture and no radio sequencer."
+    functional: []
+    advanced_unit_only: []
+    advanced_dead: []
+    shim: []
+
+  - id: sixg301
+    arch: cortex-m33
+    headline: "L0 descriptor. Maps the Silicon Labs SiXG301 (Series 3) application processor memory map, sequencer RAM region, CMU, GPIO head and ports A-D, and SysTick; CMU and GPIO IPVERSION are the simg301 header reset values (8), not measured. TIMER0-3, EUSART0-2 and I2C0 are deliberately unmapped because their Series-3 register maps differ from the Series-2 models. Firmware that runs: the PR job core-ci.yml pr-silabs-firmware builds crates/firmware-sixg301-smoke and runs examples/sixg301/firmware-smoke.yaml on the shipped descriptor (GPIO dead until CMU_CLKEN0.GPIO, CMU LOCK dropping the CLKEN0 SET alias store, PD02 driven through MODEL and the DOUT SET/TGL/CLR aliases with DIN following, the DISABLED and WIREDANDPULLUP modes, and GPIO gated again by the CLKEN0 CLR alias), then requires five one-field descriptor mutations to fail (clock gate, pin count, GPIO register map, SET/CLR/TGL aliases). These are model checks, not hardware validation. No console (no EUSART model), no committed ELF fixture, and the CV32E40P sequencer and Series-3 radio/crypto blocks are not modelled."
+    functional: []
+    advanced_unit_only: []
+    advanced_dead: []
+    shim: []
+
   - id: imxrt1064
     arch: cortex-m7
     headline: "No tier-1 target (absent from TIER1_TARGETS and tier1-matrix.json). Firmware that runs: the committed Teensy 4.1 smoke ELF, PR-gated as firmware_survival::test_imxrt1064_teensy41_smoke_survival (case firmware_survival.rs:1922-1935) and rebuilt by the nightly coverage-matrix cell examples/teensy-41/uart-smoke.yaml (core-coverage-matrix-smoke.yml:118-124); it un-gates CCM CCGR0/CCGR3, configures GPIO2_IO03 and prints OK over LPUART6 from a soft-float image linked in DTCM because FlexSPI/XIP is not modelled — the chip yaml deliberately claims neither 4 MiB SiP flash nor FlexSPI (configs/chips/imxrt1064.yaml:7-9). board_config_gates.rs builds the same descriptor. Beyond the rubric there are two shim blocks and the two ADC converters, all below; the CCM is the clock class and is firmware-driven."

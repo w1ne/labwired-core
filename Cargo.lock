@@ -2497,6 +2497,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "firmware-sixg301-smoke"
+version = "0.1.0"
+dependencies = [
+ "cortex-m-rt",
+ "panic-halt",
+]
+
+[[package]]
 name = "firmware-starfive-jh7100-smoke"
 version = "0.1.0"
 dependencies = [

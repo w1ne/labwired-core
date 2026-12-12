@@ -1,0 +1,30 @@
+# Real-ELF smoke on the shipped SiXG301 descriptor. The firmware is the MIT
+# crate crates/firmware-sixg301-smoke (bare registers, addresses from the
+# SiMG301 CMSIS headers). It checks that GPIO is dead until CMU_CLKEN0.GPIO is
+# set, that a locked CMU drops the CMU_CLKEN0 SET alias store and an unlocked
+# one takes it, drives PD02 through MODEL and the DOUT SET/TGL/CLR aliases with
+# DIN following, checks the DISABLED and WIREDANDPULLUP modes, gates GPIO again
+# through the CMU_CLKEN0 CLR alias, publishes a pass mask at 0x20000004 and a
+# magic word at 0x20000000, and toggles PD02.
+# These are LabWired model checks, not hardware validation.
+# There is no console assertion: the SiXG301 EUSART is not modelled.
+# scripts/ci/descriptor_negative_controls.py (examples/sixg301/ci/
+# negative-controls.json) runs the same ELF on mutated copies of this
+# descriptor and requires each run to fail.
+schema_version: "1.0"
+inputs:
+  firmware: "../../target/thumbv8m.main-none-eabi/release/firmware-sixg301-smoke"
+  system: "./system.yaml"
+limits:
+  max_steps: 200000
+assertions:
+  - memory_value:
+      address: 0x20000004
+      expected_value: 0x7FF
+  - memory_value:
+      address: 0x20000000
+      expected_value: 0x51360301
+  - gpio_edges:
+      pin: "gpiod:2"
+      min_edges: 8
+  - expected_stop_reason: max_steps

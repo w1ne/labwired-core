@@ -1,0 +1,19 @@
+{
+  "id": "sixg301",
+  "in_boards": false,
+  "uart": {
+    "state": "none",
+    "gap": "EUSART0-2 are not mapped: the Series-3 EUSART register map (TXDATA +0x44, STATUS +0x48) differs from USART and LabWired has no EUSART model.",
+    "lane": "none"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI peripheral is mapped on configs/chips/sixg301.yaml (SPI on this part is an EUSART mode; EUSART is not modelled).",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "I2C0 is not mapped: Series-3 I2C (IPVERSION 1) adds SWRST at +0x08 and moves every later register, and the efr32s2 I2C profile has the Series-2 offsets.",
+    "lane": "none"
+  }
+}

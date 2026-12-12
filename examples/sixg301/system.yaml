@@ -1,0 +1,10 @@
+# LabWired - Firmware Simulation Platform
+# Copyright (C) 2026 Andrii Shylenko
+#
+# This software is released under the MIT License.
+# See the LICENSE file in the project root for full license information.
+#
+# Bare SiXG301 system on the shipped descriptor (configs/chips/sixg301.yaml).
+# No board devices: the smoke drives the CMU clock gate and GPIO port D only.
+name: "sixg301"
+chip: "../../configs/chips/sixg301.yaml"

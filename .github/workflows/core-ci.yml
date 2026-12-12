@@ -1068,13 +1068,78 @@ jobs:
           -p labwired-core --features event-scheduler,jit
           --test esp32c3_oled_firmware_route -- --ignored --exact real_firmware_obeys_oled_sda_route
 
+  # Silicon Labs shipped descriptors on real compiled firmware. Each smoke runs
+  # its MIT bare-register crate on the SHIPPED chip yaml (not an onboarding
+  # profile), then scripts/ci/descriptor_negative_controls.py reruns the same
+  # ELF on one-field mutations of that yaml and requires each to fail an
+  # assertion. A required PR job, so a descriptor regression cannot wait for
+  # a nightly run. Aggregated by `pr-core-feature-off`.
+  pr-silabs-firmware:
+    name: pr-silabs-firmware
+    if: >
+      !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          targets: thumbv8m.main-none-eabi
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: core-pr-gate
+          workspaces: |
+            . -> target
+          save-if: false
+
+      - name: Build the CLI and both firmware crates
+        run: |
+          set -euo pipefail
+          cargo build --locked -p labwired-cli --bin labwired
+          cargo build --locked --release --target thumbv8m.main-none-eabi \
+            -p firmware-efr32mg24-smoke -p firmware-sixg301-smoke
+
+      - name: EFR32MG24 shipped descriptor smoke
+        run: >
+          ./target/debug/labwired test --script examples/efr32mg24/firmware-smoke.yaml
+          --output-dir out/silabs/efr32mg24 --no-uart-stdout
+
+      - name: SiXG301 shipped descriptor smoke
+        run: >
+          ./target/debug/labwired test --script examples/sixg301/firmware-smoke.yaml
+          --output-dir out/silabs/sixg301 --no-uart-stdout
+
+      - name: Failing descriptor negative controls
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s scripts/ci -p test_descriptor_negative_controls.py
+          for chip in efr32mg24 sixg301; do
+            python3 scripts/ci/descriptor_negative_controls.py \
+              --cli ./target/debug/labwired \
+              --controls "examples/$chip/ci/negative-controls.json" \
+              --out "out/silabs/negative-controls/$chip"
+          done
+
+      - name: Upload Silicon Labs smoke output
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: silabs-firmware-${{ github.run_id }}
+          path: out/silabs
+          retention-days: 1
+
   # Preserve the protected context: always() makes failed, cancelled or
   # skipped prerequisites fail this required gate instead of skipping it.
   pr-core-feature-off:
     # Skipped on drafts (both test jobs it aggregates are skipped there); the
     # name differs so no draft run ever reports the required context.
     name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.draft) && 'pr-core-feature-off (draft-light)' || 'pr-core-feature-off' }}
-    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance, pr-oled-routing, pr-ieee802154-world]
+    needs: [pr-default-members-lib, pr-core-feature-off-tests, pr-ngspice-differential, pr-performance, pr-oled-routing, pr-ieee802154-world, pr-silabs-firmware]
     if: >
       always() &&
       !(github.event_name == 'pull_request' && github.event.pull_request.draft) &&
@@ -1082,7 +1147,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Required library, ngspice, performance, OLED and IEEE 802.15.4 jobs must pass
+      - name: Required library, ngspice, performance, OLED, IEEE 802.15.4 and Silicon Labs firmware jobs must pass
         env:
           DEFAULT_MEMBERS_RESULT: ${{ needs.pr-default-members-lib.result }}
           FEATURE_OFF_RESULT: ${{ needs.pr-core-feature-off-tests.result }}
@@ -1090,9 +1155,10 @@ jobs:
           PERF_RESULT: ${{ needs.pr-performance.result }}
           OLED_RESULT: ${{ needs.pr-oled-routing.result }}
           IEEE802154_RESULT: ${{ needs.pr-ieee802154-world.result }}
+          SILABS_RESULT: ${{ needs.pr-silabs-firmware.result }}
         run: |
-          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ] || [ "$OLED_RESULT" != success ] || [ "$IEEE802154_RESULT" != success ]; then
-            echo "::error::Required jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT oled=$OLED_RESULT ieee802154=$IEEE802154_RESULT"
+          if [ "$DEFAULT_MEMBERS_RESULT" != success ] || [ "$FEATURE_OFF_RESULT" != success ] || [ "$NGSPICE_RESULT" != success ] || [ "$PERF_RESULT" != success ] || [ "$OLED_RESULT" != success ] || [ "$IEEE802154_RESULT" != success ] || [ "$SILABS_RESULT" != success ]; then
+            echo "::error::Required jobs did not all pass: default-members=$DEFAULT_MEMBERS_RESULT feature-off=$FEATURE_OFF_RESULT ngspice=$NGSPICE_RESULT perf=$PERF_RESULT oled=$OLED_RESULT ieee802154=$IEEE802154_RESULT silabs=$SILABS_RESULT"
             exit 1
           fi
 

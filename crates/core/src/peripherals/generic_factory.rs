@@ -704,6 +704,21 @@ fn build_samd51_usb_device_banks(p_cfg: &PeripheralConfig) -> anyhow::Result<Box
     ))
 }
 
+// Silicon Labs blocks share one layout across parts but not one IPVERSION:
+// `_<BLOCK>_IPVERSION_RESETVALUE` is 7 for the MG26 CMU, 3 on MG24 and 8 on
+// SiMG301. The models default to the MG26 value; a descriptor states its own
+// part's header value with `config: { ipversion: N }`.
+fn efr32_ipversion(p_cfg: &PeripheralConfig) -> anyhow::Result<Option<u32>> {
+    let Some(v) = p_cfg.config.get("ipversion") else {
+        return Ok(None);
+    };
+    let v = v
+        .as_u64()
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| anyhow::anyhow!("{}: `ipversion` must be a u32, got {v:?}", p_cfg.id))?;
+    Ok(Some(v))
+}
+
 // SAM D21 USB device controller: the one instance, its NVIC line, and the
 // scripted host's options.
 #[cold]
@@ -1454,7 +1469,13 @@ pub fn try_build(
         // Its own model, NOT an `AdcRegisterLayout` variant: `adc.rs` is one
         // struct per STM32 family by design and shares no register with this.
         "efr32s2_iadc" => Box::new(crate::peripherals::efr32::iadc::Efr32s2Iadc::new()),
-        "efr32s2_msc" => Box::new(crate::peripherals::efr32::msc::Efr32s2Msc::new()),
+        "efr32s2_msc" => {
+            let mut msc = crate::peripherals::efr32::msc::Efr32s2Msc::new();
+            if let Some(v) = efr32_ipversion(p_cfg)? {
+                msc.set_ipversion(v);
+            }
+            Box::new(msc)
+        }
         "efr32s2_usartroute" => {
             Box::new(crate::peripherals::efr32::usart_route::Efr32s2UsartRoute::new())
         }
@@ -1493,7 +1514,22 @@ pub fn try_build(
         // Silicon Labs Series-2 CMU — its own model, NOT an `RccRegisterLayout`
         // variant. `rcc.rs` is one struct per STM32 family by design, and this
         // silicon shares no register with any of them.
-        "efr32s2_cmu" => Box::new(crate::peripherals::efr32::cmu::Efr32s2Cmu::new()),
+        "efr32s2_cmu" => {
+            let mut cmu = crate::peripherals::efr32::cmu::Efr32s2Cmu::new();
+            if let Some(v) = efr32_ipversion(p_cfg)? {
+                cmu.set_ipversion(v);
+            }
+            if let Some(v) = p_cfg.config.get("sysclkctrl_reset") {
+                let value = v
+                    .as_u64()
+                    .and_then(|n| u32::try_from(n).ok())
+                    .ok_or_else(|| {
+                        anyhow::anyhow!("{}: `sysclkctrl_reset` must be a u32, got {v:?}", p_cfg.id)
+                    })?;
+                cmu.set_sysclkctrl_reset(value);
+            }
+            Box::new(cmu)
+        }
         // The GPIO block HEAD — `GPIO_TypeDef`'s first twelve words, which sit
         // BELOW the four port structs at +0x30. Only one of them is a
         // register: `GPIO_IPVERSION` at +0x00, which reads 7.
@@ -1506,7 +1542,13 @@ pub fn try_build(
         // being counted as misses with no line saying why.
         // The Security Management Unit — the first peripheral a vendor-built
         // image touches, three instructions into `SystemInit`.
-        "efr32s2_smu" => Box::new(crate::peripherals::efr32::smu::Efr32s2Smu::new()),
+        "efr32s2_smu" => {
+            let mut smu = crate::peripherals::efr32::smu::Efr32s2Smu::new();
+            if let Some(v) = efr32_ipversion(p_cfg)? {
+                smu.set_ipversion(v);
+            }
+            Box::new(smu)
+        }
         // The GPIO block's TIMER pin-mux. A real model, not a stub: it is the
         // difference between a PWM duty that is correct in a register and a
         // waveform that reaches a pad.
@@ -1518,9 +1560,11 @@ pub fn try_build(
         // conversion; unmapped, that store bus-faulted and parked the sketch.
         "efr32s2_busalloc" => Box::new(crate::peripherals::efr32::busalloc::Efr32s2BusAlloc::new()),
         "efr32s2_gpio_head" => {
-            let mut s = crate::peripherals::stub::StubPeripheral::new(0x00);
-            s.values.insert(0x00, 0x0000_0007);
-            Box::new(s)
+            let mut head = crate::peripherals::efr32::gpio_head::Efr32s2GpioHead::new();
+            if let Some(v) = efr32_ipversion(p_cfg)? {
+                head.set_ipversion(v);
+            }
+            Box::new(head)
         }
         "rcc" => {
             let layout: RccRegisterLayout = SystemBus::parse_profile_or_default(p_cfg, "RCC")?;
