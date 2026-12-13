@@ -822,6 +822,10 @@ impl Peripheral for Esp32s3Twai {
         }
     }
 
+    fn has_zero_tick_cycle_cost(&self) -> bool {
+        true
+    }
+
     /// Walk-free: once the bus attaches a cycle clock under `event-scheduler`,
     /// level IRQs export via [`Self::matrix_irq_sources_into`] and the per-cycle
     /// walk is unnecessary (work settles on MMIO writes and bus updates).
@@ -1582,12 +1586,14 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "event-scheduler")]
     #[test]
     fn restored_pending_irq_rearms_the_scheduler_chain() {
         for rx_irq in [false, true] {
             let mut t = timed_twai(BT0_500K, BT1_500K);
             t.attach_cycle_clock(CycleClock::default());
+            if !t.uses_scheduler() {
+                return;
+            }
             write_word(&mut t, 0x10, INT_RX | INT_TX);
             if rx_irq {
                 t.timed_apply(&update(None, Some(std_frame(0x42, &[1]))));
