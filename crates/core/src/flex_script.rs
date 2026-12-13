@@ -1038,6 +1038,8 @@ fn evaluate(
             let tally = tally.filter(|_| details.to_ns.is_none_or(|to_ns| to_ns <= run.time_ns));
             let passed = tally.is_some_and(|tally| {
                 details.count.is_none_or(|count| tally.count == count)
+                    && details.min.is_none_or(|min| tally.count >= min)
+                    && details.max.is_none_or(|max| tally.count <= max)
                     && details.times_ns.as_ref().is_none_or(|expected| {
                         tally.count == expected.len() as u64 && &tally.times_ns == expected
                     })

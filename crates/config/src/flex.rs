@@ -1121,7 +1121,8 @@ pub struct FlexDigitalEdgesAssertion {
 }
 
 /// The edges of one logic-analyzer channel: their exact number, their exact
-/// times, or both. The channel is a Boolean port, or a traced model signal
+/// times, or both; or a number in the inclusive range `min..=max`, with at
+/// least one bound. The channel is a Boolean port, or a traced model signal
 /// that has no port. `from_ns` and `to_ns` limit the assertion to the edges
 /// with `from_ns <= time <= to_ns`; without them it covers the whole run.
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
@@ -1137,6 +1138,12 @@ pub struct FlexDigitalEdgesDetails {
     /// Every edge time in order, in nanoseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub times_ns: Option<Vec<u64>>,
+    /// Fewest edges, inclusive. Not with `count` or `times_ns`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<u64>,
+    /// Most edges, inclusive. Not with `count` or `times_ns`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<u64>,
     /// First nanosecond of the window. Default: the start of the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_ns: Option<u64>,
@@ -1520,10 +1527,19 @@ pub fn validate_flex_assertions(
                 let details = &assertion.digital_edges;
                 let path = format!("assertions[{index}].digital_edges");
                 one_name(&details.port, &details.signal, &path, "port or signal")?;
+                let exact = details.count.is_some() || details.times_ns.is_some();
+                let range = details.min.is_some() || details.max.is_some();
                 ensure!(
-                    details.count.is_some() || details.times_ns.is_some(),
-                    "{path} requires count or times_ns"
+                    exact || range,
+                    "{path} requires count, times_ns, or min/max"
                 );
+                ensure!(
+                    !(exact && range),
+                    "{path} takes count/times_ns or min/max, not both"
+                );
+                if let (Some(min), Some(max)) = (details.min, details.max) {
+                    ensure!(min <= max, "{path}.min must not exceed max");
+                }
                 window(details.from_ns, details.to_ns, &details.times_ns, &path)?;
             }
             FlexAssertion::AnalogSample(assertion) => {
@@ -1820,7 +1836,27 @@ assertions:
             (
                 "{ port: user_led_state, count: 2 }",
                 "{ port: user_led_state }",
-                "requires count or times_ns",
+                "requires count, times_ns, or min/max",
+            ),
+            (
+                "{ port: user_led_state, count: 2 }",
+                "{ port: user_led_state, count: 2, min: 1 }",
+                "takes count/times_ns or min/max, not both",
+            ),
+            (
+                "{ port: user_led_state, count: 2 }",
+                "{ port: user_led_state, times_ns: [1000], max: 3 }",
+                "takes count/times_ns or min/max, not both",
+            ),
+            (
+                "{ port: user_led_state, count: 2 }",
+                "{ port: user_led_state, min: 5, max: 4 }",
+                "digital_edges.min must not exceed max",
+            ),
+            (
+                "{ port: user_led_state, count: 2 }",
+                "{ port: user_led_state, min: -1 }",
+                "Failed to parse Flex Test Script",
             ),
             (
                 "{ port: user_led_state, count: 2 }",
