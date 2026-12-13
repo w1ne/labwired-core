@@ -318,6 +318,7 @@ peripherals:
     config:
       debug_schema: "../peripherals/stm32h563/lpuart.yaml"
       profile: "stm32v2"
+      stm32_lpuart: true
   - id: "wwdg"
     type: "wwdg"
     base_address: 0x40002C00
