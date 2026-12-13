@@ -40,6 +40,7 @@ mod tests {
 
     const MODE_RESET: u32 = 1 << 0;
     const CMD_TX_REQ: u32 = 1 << 0;
+    const CMD_RELEASE_RX_BUF: u32 = 1 << 2;
     const CMD_SELF_RX: u32 = 1 << 4;
     const STATUS_RX_BUF: u32 = 1 << 0;
     const STATUS_TX_BUF: u32 = 1 << 2;
@@ -114,6 +115,26 @@ mod tests {
         let status = read32(&t, REG_STATUS);
         assert_eq!(status & STATUS_RX_BUF, STATUS_RX_BUF);
         assert_eq!(t.take_interrupts() & (INT_TX | INT_RX), INT_TX | INT_RX);
+    }
+
+    #[test]
+    fn rx_interrupt_stays_asserted_until_the_last_frame_is_released() {
+        let mut t = new();
+        write32(&mut t, REG_MODE, 0);
+        write32(&mut t, REG_INT_ENA, INT_RX);
+        for _ in 0..2 {
+            write32(&mut t, REG_CMD, CMD_SELF_RX);
+        }
+        assert_eq!(t.take_interrupts(), INT_TX | INT_RX);
+        assert_eq!(read32(&t, 0x0C), INT_RX);
+        assert_eq!(t.take_interrupts(), INT_RX);
+        write32(&mut t, REG_CMD, CMD_RELEASE_RX_BUF);
+        assert_eq!(read32(&t, 0x0C), INT_RX);
+        assert_eq!(t.tick().explicit_irqs, Some(vec![ETS_CAN_INTR_SOURCE]));
+        write32(&mut t, REG_CMD, CMD_RELEASE_RX_BUF);
+        assert!(t.tick().explicit_irqs.is_none());
+        assert_eq!(read32(&t, 0x0C), 0);
+        assert_eq!(t.take_interrupts(), 0);
     }
 
     #[test]

@@ -31,7 +31,7 @@
 //! | 0x00   | MODE              | R/W    | bit0 reset_mode, bit1 listen_only, bit2 self_test, bit3 acceptance_filter (1 = single) |
 //! | 0x04   | CMD               | W      | bit0 tx_req, bit1 abort_tx, bit2 release_rx_buf, bit3 clear_data_overrun, bit4 self_rx_req |
 //! | 0x08   | STATUS            | RO     | bit0 rx_buf_st, bit1 data_overrun, bit2 tx_buf_st, bit3 tx_complete, bit4 rx_st, bit5 tx_st, bit6 err_st, bit7 bus_off, bit8 miss_st |
-//! | 0x0C   | INTERRUPT         | RO/RC  | bit0 rx_int, bit1 tx_int, bit2 err_int, bit3 data_overrun_int, bit5 err_passive, bit6 arb_lost, bit7 bus_err — READ CLEARS all latched bits |
+//! | 0x0C   | INTERRUPT         | RO/RC  | bit0 rx_int follows RX FIFO occupancy; bit1 tx_int, bit2 err_int, bit3 data_overrun_int, bit5 err_passive, bit6 arb_lost, bit7 bus_err are read-and-clear |
 //! | 0x10   | INTERRUPT_ENABLE  | R/W    | same bit positions as INTERRUPT; gates IRQ emission (classic bit 4 = BRP_DIV) |
 //! | 0x14   | (reserved)        | —      | |
 //! | 0x18   | BUS_TIMING_0      | R/W*   | brp (bits[5:0] classic, bits[13:0] S3/C3), bits[15:14] sjw |
@@ -59,15 +59,14 @@
 //! `MODE.reset_mode` to enter *operating mode*. The bit round-trips. On a
 //! timed bus the controller sets it again itself on bus-off.
 //!
-//! ## INTERRUPT (0x0C) is READ-AND-CLEAR
+//! ## INTERRUPT (0x0C): RX level and read-and-clear latches
 //!
-//! Reading the INTERRUPT register returns the currently latched interrupt
-//! bits and *clears them as a side effect* — exactly the SJA1000 IR
-//! behaviour. Because [`Peripheral::read`] takes `&self`, the latch is stored
-//! in a [`Cell<u32>`] so the read path can clear it through interior
-//! mutability. The byte read that contains bit 0 (the LSB, where all live
-//! interrupt bits live) is the one that performs the clear, so a single
-//! 8-bit or 32-bit access that touches offset 0x0C clears the whole latch.
+//! Per SJA1000 PeliCAN §6.4.6, RX interrupt stays asserted while the RX FIFO
+//! is non-empty, including after an INTERRUPT read. Releasing the last frame
+//! clears it. Reading INTERRUPT clears all other latched interrupt bits.
+//! Because [`Peripheral::read`] takes `&self`, those latches are stored in a
+//! [`Cell<u32>`]. Only the byte read containing the interrupt bits (the LSB)
+//! performs the clear; high-byte reads have no side effects.
 //!
 //! ## Frames: the PeliCAN 13-byte buffer
 //!
@@ -121,13 +120,13 @@
 //!
 //! ## Interrupt source
 //!
-//! Level-sensitive: while any latched bit is also enabled, the controller
+//! Level-sensitive: while any interrupt bit is also enabled, the controller
 //! drives its interrupt-matrix source (`ETS_TWAI_INTR_SOURCE` = 37 on the
 //! S3, 25 on the C3, `ETS_CAN_INTR_SOURCE` = 43 on the classic ESP32). Under
 //! the event scheduler the level is exported through
 //! [`Peripheral::matrix_irq_sources_into`], and a one-cycle event chain is
 //! held while it is asserted so the matrix re-derives it and drops it when
-//! firmware's read clears the latch.
+//! firmware clears the latches or releases the last received frame.
 
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -302,8 +301,8 @@ pub struct Esp32s3Twai {
     // ── STATUS (0x08) ──
     status: u32,
 
-    /// Latched interrupt bits (INTERRUPT, 0x0C). Read-and-clear via interior
-    /// mutability since `Peripheral::read` is `&self`.
+    /// Latched interrupt bits other than RX (INTERRUPT, 0x0C). Read-and-clear
+    /// via interior mutability since `Peripheral::read` is `&self`.
     int_latch: Cell<u32>,
 
     // ── Timed CAN bus (see the module docs) ──
@@ -315,6 +314,7 @@ pub struct Esp32s3Twai {
     /// Cycle from which bus-off recovery counts (firmware left reset mode).
     recovery_armed: Option<u64>,
     /// A one-cycle event chain holds the asserted IRQ level.
+    #[serde(skip)]
     chain_live: bool,
 
     /// Bus-published cycle clock (walk-free level export).
@@ -453,7 +453,6 @@ impl Esp32s3Twai {
         }
         self.rx_fifo.push_back(frame);
         self.status |= STATUS_RX_BUF;
-        self.latch_int(INT_RX);
     }
 
     fn read_word(&self, offset: u64) -> u32 {
@@ -462,10 +461,10 @@ impl Esp32s3Twai {
             // 0x04 CMD is write-only; reads as 0 on SJA1000.
             0x08 => self.status,
             0x0C => {
-                // INTERRUPT: read-and-clear. Return latched bits, then clear.
-                let latched = self.int_latch.get() & INT_MASK;
+                // RX follows FIFO occupancy; only the other bits read-clear.
+                let interrupts = self.interrupt_bits();
                 self.int_latch.set(0);
-                latched
+                interrupts
             }
             0x10 => self.int_enable,
             0x18 => self.bus_timing_0,
@@ -537,6 +536,13 @@ impl Esp32s3Twai {
     fn write_mode(&mut self, mode: u32) {
         let was_reset = self.in_reset_mode();
         self.mode = mode;
+        if self.in_reset_mode() {
+            self.pending_tx = None;
+            self.rx_fifo.clear();
+            self.status &= !(STATUS_RX_BUF | STATUS_DATA_OVERRUN);
+            self.status |= STATUS_TX_BUF;
+            // The live IRQ chain must still fire once to export the drop.
+        }
         // Bus-off recovery counts once firmware leaves reset mode, and
         // restarts if it re-enters it.
         if self.timed && self.bus_off {
@@ -596,8 +602,8 @@ impl Esp32s3Twai {
                 self.next_tag = self.next_tag.wrapping_add(1);
                 self.status &= !(STATUS_TX_BUF | STATUS_TX_COMPLETE);
             }
-        } else if cmd & CMD_ABORT_TX != 0 && self.pending_tx.take().is_some() {
-            self.status |= STATUS_TX_BUF | STATUS_TX_COMPLETE;
+        } else if cmd & CMD_ABORT_TX != 0 {
+            self.finish_timed_tx(false);
         }
     }
 
@@ -608,19 +614,25 @@ impl Esp32s3Twai {
         self.latch_int(INT_TX);
     }
 
-    /// Latch interrupt bit(s) into the read-and-clear INTERRUPT register.
+    /// Latch read-and-clear interrupt bits. RX is derived from the FIFO.
     fn latch_int(&self, bits: u32) {
-        self.int_latch.set(self.int_latch.get() | (bits & INT_MASK));
+        self.int_latch
+            .set(self.int_latch.get() | (bits & INT_MASK & !INT_RX));
+    }
+
+    fn interrupt_bits(&self) -> u32 {
+        (self.int_latch.get() & INT_MASK & !INT_RX)
+            | if self.rx_fifo.is_empty() { 0 } else { INT_RX }
     }
 
     fn irq_pending(&self) -> bool {
-        self.int_latch.get() & self.int_enable & INT_MASK != 0
+        self.interrupt_bits() & self.int_enable != 0
     }
 
-    /// Read the interrupt register and clear the latched flags (SJA1000
-    /// read-and-clear semantics), without a bus access.
+    /// Read the interrupt register without a bus access. Clears latched flags;
+    /// RX stays asserted until the FIFO is empty (SJA1000 PeliCAN §6.4.6).
     pub fn take_interrupts(&mut self) -> u32 {
-        self.int_latch.replace(0) & INT_MASK
+        self.read_word(0x0C)
     }
 
     /// Put this controller on a world's timed CAN bus.
@@ -679,11 +691,8 @@ impl Esp32s3Twai {
         }
         if off && !self.bus_off {
             // Bus-off: the controller enters reset mode and drops the frame.
-            self.mode |= MODE_RESET;
+            self.write_mode(self.mode | MODE_RESET);
             self.recovery_armed = None;
-            if self.pending_tx.take().is_some() {
-                self.status |= STATUS_TX_BUF;
-            }
         } else if !off {
             self.recovery_armed = None;
         }
@@ -728,6 +737,8 @@ impl Esp32s3Twai {
         self.status |= STATUS_TX_BUF;
         if ok {
             self.status |= STATUS_TX_COMPLETE;
+        } else {
+            self.status &= !STATUS_TX_COMPLETE;
         }
         self.latch_int(INT_TX);
         if ok && p.self_rx && self.accepts(&p.frame) {
@@ -759,7 +770,7 @@ impl Peripheral for Esp32s3Twai {
     fn read(&self, offset: u64) -> SimResult<u8> {
         let word_off = offset & !3;
         let byte_off = (offset & 3) * 8;
-        // INTERRUPT (0x0C) read-clears the whole latch; restrict the clearing
+        // INTERRUPT (0x0C) read-clears the non-RX latches; restrict the clearing
         // side effect to the byte access that carries the live bits (LSB).
         // For any other byte of 0x0C, return the (already-cleared) value
         // without re-triggering the clear.
@@ -799,10 +810,8 @@ impl Peripheral for Esp32s3Twai {
     }
 
     fn tick(&mut self) -> PeripheralTickResult {
-        // Level-sensitive IRQ delivery: while any latched bit is also enabled,
-        // emit the TWAI source. The latch is sticky until firmware reads
-        // INTERRUPT (read-clears), mirroring the level-triggered nature of
-        // the interrupt-matrix source.
+        // Level-sensitive IRQ delivery: enabled RX FIFO occupancy or latched
+        // non-RX interrupts drive the interrupt-matrix source.
         let explicit_irqs = self.irq_pending().then(|| vec![self.source_id]);
         PeripheralTickResult {
             explicit_irqs,
@@ -844,7 +853,8 @@ impl Peripheral for Esp32s3Twai {
     ) -> crate::sched::EventResult {
         // Each firing makes the bus re-derive the matrix level from
         // `matrix_irq_sources_into`; keep firing while it is asserted, so the
-        // line drops the cycle after firmware's INTERRUPT read clears it.
+        // line drops the cycle after firmware clears the last active interrupt
+        // by reading INTERRUPT, releasing the RX buffer, or entering reset.
         let active = self.scheduler_mode() && self.irq_pending();
         self.chain_live = active;
         crate::sched::EventResult {
@@ -880,11 +890,12 @@ impl Peripheral for Esp32s3Twai {
     }
 
     fn restore(&mut self, state: serde_json::Value) -> SimResult<()> {
-        if let Ok(s) = serde_json::from_value::<Esp32s3Twai>(state) {
-            let clock = self.clock.take();
-            *self = s;
-            self.clock = clock;
-        }
+        let restored: Self = serde_json::from_value(state).map_err(|error| {
+            crate::SimulationError::NotImplemented(format!("TWAI snapshot decode: {error}"))
+        })?;
+        let clock = self.clock.take();
+        *self = restored;
+        self.clock = clock;
         Ok(())
     }
 
@@ -893,11 +904,12 @@ impl Peripheral for Esp32s3Twai {
     }
 
     fn restore_runtime_snapshot(&mut self, bytes: &[u8]) -> SimResult<()> {
-        if let Ok(s) = bincode::deserialize::<Esp32s3Twai>(bytes) {
-            let clock = self.clock.take();
-            *self = s;
-            self.clock = clock;
-        }
+        let restored: Self = bincode::deserialize(bytes).map_err(|error| {
+            crate::SimulationError::NotImplemented(format!("TWAI runtime snapshot decode: {error}"))
+        })?;
+        let clock = self.clock.take();
+        *self = restored;
+        self.clock = clock;
         Ok(())
     }
 }
@@ -1060,18 +1072,19 @@ mod tests {
     }
 
     #[test]
-    fn self_rx_req_latches_rx_and_bumps_counter() {
+    fn self_rx_req_asserts_rx_and_bumps_counter() {
         let mut t = Esp32s3Twai::new(TWAI_SOURCE);
         write_word(&mut t, 0x04, CMD_SELF_RX_REQ);
         assert_eq!(read_word(&t, 0x08) & STATUS_RX_BUF, STATUS_RX_BUF);
         assert_eq!(read_word(&t, 0x74), 1, "rx message counter bumped");
-        // Both tx_int (loopback transmit) and rx_int latched.
-        assert_eq!(t.int_latch.get() & INT_RX, INT_RX);
-        assert_eq!(t.int_latch.get() & INT_TX, INT_TX);
+        // TX latches; RX follows FIFO occupancy and survives the read.
+        assert_eq!(read_word(&t, 0x0C), INT_TX | INT_RX);
+        assert_eq!(read_word(&t, 0x0C), INT_RX);
         // Release the RX buffer clears rx_buf_st and decrements the counter.
         write_word(&mut t, 0x04, CMD_RELEASE_RX_BUF);
         assert_eq!(read_word(&t, 0x08) & STATUS_RX_BUF, 0);
         assert_eq!(read_word(&t, 0x74), 0);
+        assert_eq!(read_word(&t, 0x0C), 0);
     }
 
     #[test]
@@ -1264,6 +1277,65 @@ mod tests {
     }
 
     #[test]
+    fn rx_interrupt_follows_fifo_occupancy() {
+        let mut t = timed_twai(BT0_500K, BT1_500K);
+        write_word(&mut t, 0x10, INT_RX);
+        for id in [0x100, 0x200] {
+            t.timed_apply(&update(None, Some(std_frame(id, &[1]))));
+        }
+        // All non-RX bits read-clear; RX survives byte, word and helper reads.
+        t.latch_int(INT_MASK);
+        assert_eq!(t.read(0x0F).unwrap(), 0);
+        assert_eq!(t.read(0x0C).unwrap(), INT_MASK as u8);
+        assert_eq!(read_word(&t, 0x0C), INT_RX);
+        assert_eq!(t.take_interrupts(), INT_RX);
+        assert_eq!(t.tick().explicit_irqs, Some(vec![TWAI_SOURCE]));
+
+        write_word(&mut t, 0x04, CMD_RELEASE_RX_BUF);
+        assert_eq!(read_word(&t, 0x74), 1);
+        assert_eq!(read_word(&t, 0x0C), INT_RX);
+        assert_eq!(t.take_interrupts(), INT_RX);
+        assert_eq!(t.tick().explicit_irqs, Some(vec![TWAI_SOURCE]));
+
+        // Releasing the last frame drops RX without an INTERRUPT read.
+        write_word(&mut t, 0x04, CMD_RELEASE_RX_BUF);
+        assert!(t.tick().explicit_irqs.is_none());
+        assert!(t.matrix_irq_sources().is_empty());
+        assert_eq!(read_word(&t, 0x0C), 0);
+        assert_eq!(t.take_interrupts(), 0);
+    }
+
+    #[cfg(feature = "event-scheduler")]
+    #[test]
+    fn rx_irq_chain_exports_release_and_reset_drops() {
+        for reset in [false, true] {
+            let mut t = timed_twai(BT0_500K, BT1_500K);
+            t.attach_cycle_clock(CycleClock::default());
+            write_word(&mut t, 0x10, INT_RX);
+            t.timed_apply(&update(None, Some(std_frame(0x100, &[1]))));
+            assert_eq!(t.take_scheduled_events(), vec![(0, 0)]);
+            assert!(t.take_scheduled_events().is_empty());
+            let mut sched = crate::sched::EventScheduler::new();
+            let mut bus = crate::bus::SystemBus::default();
+            assert_eq!(
+                t.on_event(0, &mut sched, &mut bus).reschedule_delay,
+                Some(1)
+            );
+            assert_eq!(read_word(&t, 0x0C), INT_RX);
+            if reset {
+                write_word(&mut t, 0x00, MODE_RESET);
+            } else {
+                write_word(&mut t, 0x04, CMD_RELEASE_RX_BUF);
+            }
+            assert!(t.chain_live, "queued wake must still export the IRQ drop");
+            assert!(t.matrix_irq_sources().is_empty());
+            assert_eq!(t.on_event(0, &mut sched, &mut bus).reschedule_delay, None);
+            assert!(!t.chain_live);
+            assert!(t.take_scheduled_events().is_empty());
+        }
+    }
+
+    #[test]
     fn rx_fifo_overruns_at_64_bytes() {
         let mut t = timed_twai(BT0_500K, BT1_500K);
         // Standard frames with 8 data bytes take 11 FIFO bytes: 5 fit.
@@ -1317,6 +1389,71 @@ mod tests {
         assert_eq!(sources, vec![TWAI_SOURCE]);
         assert_eq!(read_word(&t, 0x0C), INT_TX, "INTERRUPT read clears");
         assert!(t.tick().explicit_irqs.is_none());
+    }
+
+    #[test]
+    fn timed_abort_releases_tx_without_marking_it_complete() {
+        let mut t = timed_twai(BT0_500K, BT1_500K);
+        write_word(&mut t, 0x10, INT_TX);
+        load_tx(&mut t, &std_frame(0x123, &[1]));
+        write_word(&mut t, 0x04, CMD_SELF_RX_REQ);
+        let tag = t.timed_poll().tx.unwrap().tag;
+
+        write_word(&mut t, 0x04, CMD_ABORT_TX);
+        assert!(t.timed_poll().tx.is_none());
+        assert_eq!(
+            read_word(&t, 0x08) & (STATUS_TX_BUF | STATUS_TX_COMPLETE),
+            STATUS_TX_BUF
+        );
+        assert_eq!(t.tick().explicit_irqs, Some(vec![TWAI_SOURCE]));
+        assert_eq!(read_word(&t, 0x0C), INT_TX);
+        assert_eq!(read_word(&t, 0x0C), 0);
+        // An old bus completion cannot complete or self-receive the abort.
+        t.timed_apply(&update(Some((tag, CanTxOutcome::Ok)), None));
+        assert_eq!(read_word(&t, 0x08) & STATUS_TX_COMPLETE, 0);
+        assert_eq!(read_word(&t, 0x74), 0);
+        assert_eq!(read_word(&t, 0x0C), 0);
+    }
+
+    #[test]
+    fn entering_reset_cancels_tx_and_clears_the_rx_fifo() {
+        let mut t = timed_twai(BT0_500K, BT1_500K);
+        write_word(&mut t, 0x10, INT_RX);
+        // Fill the FIFO and overrun it before entering reset.
+        for id in 0..6 {
+            t.timed_apply(&update(None, Some(std_frame(id, &[0; 8]))));
+        }
+        assert_eq!(read_word(&t, 0x74), 5);
+        assert_ne!(read_word(&t, 0x08) & STATUS_DATA_OVERRUN, 0);
+        load_tx(&mut t, &std_frame(0x123, &[1]));
+        write_word(&mut t, 0x04, CMD_SELF_RX_REQ);
+        let tag = t.timed_poll().tx.unwrap().tag;
+        assert_eq!(t.tick().explicit_irqs, Some(vec![TWAI_SOURCE]));
+
+        write_word(&mut t, 0x00, MODE_RESET | MODE_ACCEPTANCE_FILTER);
+        assert!(t.timed_poll().tx.is_none());
+        assert!(!t.timed_poll().on_bus);
+        assert_eq!(read_word(&t, 0x74), 0);
+        assert_eq!(t.rx_fifo_bytes(), 0);
+        assert_eq!(
+            read_word(&t, 0x08)
+                & (STATUS_RX_BUF | STATUS_DATA_OVERRUN | STATUS_TX_BUF | STATUS_TX_COMPLETE),
+            STATUS_TX_BUF
+        );
+        assert!(t.tick().explicit_irqs.is_none());
+        assert_eq!(read_word(&t, 0x0C) & INT_RX, 0);
+        t.timed_apply(&update(Some((tag, CanTxOutcome::Ok)), None));
+        assert_eq!(read_word(&t, 0x08) & STATUS_TX_COMPLETE, 0);
+        assert_eq!(read_word(&t, 0x74), 0);
+
+        // Leaving reset restores the whole RX capacity, with no pending TX.
+        write_word(&mut t, 0x00, MODE_ACCEPTANCE_FILTER);
+        assert!(t.timed_poll().tx.is_none());
+        for id in 0..5 {
+            t.timed_apply(&update(None, Some(std_frame(id, &[0; 8]))));
+        }
+        assert_eq!(read_word(&t, 0x74), 5);
+        assert_eq!(read_word(&t, 0x08) & STATUS_DATA_OVERRUN, 0);
     }
 
     #[test]
@@ -1418,5 +1555,66 @@ mod tests {
         assert_eq!(read_rx_head(&r), std_frame(0x42, &[1, 2]));
         assert_eq!(r.timed_poll().tx.unwrap().frame, std_frame(0x43, &[]));
         assert!(r.attach_timed().is_err());
+    }
+
+    #[test]
+    fn corrupt_snapshots_return_errors_without_changing_state() {
+        let mut t = timed_twai(BT0_500K, BT1_500K);
+        t.timed_apply(&update(None, Some(std_frame(0x42, &[1, 2]))));
+        load_tx(&mut t, &std_frame(0x43, &[]));
+        write_word(&mut t, 0x04, CMD_TX_REQ);
+        let original = t.snapshot();
+        let mut incompatible = original.clone();
+        incompatible["variant"] = serde_json::json!("unknown");
+        for state in [serde_json::Value::Null, serde_json::json!({}), incompatible] {
+            let error = t.restore(state).unwrap_err();
+            assert!(error.to_string().contains("TWAI snapshot decode"));
+            assert_eq!(t.snapshot(), original);
+        }
+        let blob = t.runtime_snapshot();
+        for bytes in [&[][..], &b"corrupt snapshot"[..], &blob[..blob.len() - 1]] {
+            let error = t.restore_runtime_snapshot(bytes).unwrap_err();
+            assert!(error.to_string().contains("TWAI runtime snapshot decode"));
+            assert_eq!(t.snapshot(), original);
+        }
+    }
+
+    #[cfg(feature = "event-scheduler")]
+    #[test]
+    fn restored_pending_irq_rearms_the_scheduler_chain() {
+        for rx_irq in [false, true] {
+            let mut t = timed_twai(BT0_500K, BT1_500K);
+            t.attach_cycle_clock(CycleClock::default());
+            write_word(&mut t, 0x10, INT_RX | INT_TX);
+            if rx_irq {
+                t.timed_apply(&update(None, Some(std_frame(0x42, &[1]))));
+            } else {
+                load_tx(&mut t, &std_frame(0x43, &[]));
+                write_word(&mut t, 0x04, CMD_TX_REQ);
+                let tag = t.timed_poll().tx.unwrap().tag;
+                t.timed_apply(&update(Some((tag, CanTxOutcome::Ok)), None));
+            }
+            assert_eq!(t.take_scheduled_events(), vec![(0, 0)]);
+            assert!(t.chain_live);
+            assert!(t.snapshot().get("chain_live").is_none());
+            for binary in [false, true] {
+                let mut restored = Esp32s3Twai::new(TWAI_SOURCE);
+                let clock = CycleClock::default();
+                clock.publish(123);
+                restored.attach_cycle_clock(clock);
+                if binary {
+                    restored
+                        .restore_runtime_snapshot(&t.runtime_snapshot())
+                        .unwrap();
+                } else {
+                    restored.restore(t.snapshot()).unwrap();
+                }
+                assert_eq!(restored.now(), 123, "restore keeps the attached clock");
+                assert!(!restored.chain_live);
+                assert_eq!(restored.matrix_irq_sources(), vec![TWAI_SOURCE]);
+                assert_eq!(restored.take_scheduled_events(), vec![(0, 0)]);
+                assert!(restored.take_scheduled_events().is_empty());
+            }
+        }
     }
 }
