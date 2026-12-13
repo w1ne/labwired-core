@@ -56,6 +56,11 @@ const OFF_CLKDIV: u64 = 0x14;
 const OFF_STATUS: u64 = 0x1C;
 const OFF_CONF0: u64 = 0x20;
 const OFF_CONF1: u64 = 0x24;
+/// `UART_MEM_RX_STATUS_REG`: RX FIFO read pointer [12:2], write pointer
+/// [23:13]. ESP-IDF's classic `uart_ll_get_rxfifo_len` derives the RX length
+/// from these two (it calls `rxfifo_cnt` "not credible" for APB reads) and
+/// reads 128 bytes when they are equal while `rxfifo_cnt` is non-zero.
+const OFF_MEM_RX_STATUS: u64 = 0x60;
 
 // INT_RAW / INT_ENA / INT_ST bit positions (`uart_ll.h`, classic == S3 here).
 const INT_RXFIFO_FULL: u32 = 1 << 0;
@@ -123,6 +128,9 @@ struct UartCore {
     regs: crate::FastMap<u64, u32>,
     tx_fifo: VecDeque<u8>,
     rx_fifo: VecDeque<u8>,
+    /// RX FIFO read pointer, modulo the 128-byte FIFO; the write pointer is
+    /// derived as `rd + len`. See [`OFF_MEM_RX_STATUS`].
+    rx_rd_ptr: u32,
     int_raw_sticky: u32,
     drain_accum: u64,
     tx_active: bool,
@@ -187,6 +195,17 @@ pub struct Esp32Uart {
     /// RATE-based (baud), so `on_event` must replay the cycles that ELAPSED,
     /// not a tick count — `tick_elapsed(cycles)` already takes exactly that.
     last_cycle: u64,
+    /// Inter-chip peers bound through [`crate::peripherals::uart::UartStreamHost`]
+    /// (a world `uart_cross_link` endpoint). Each sees every byte that leaves
+    /// the shift register and feeds RX at most one byte per frame time.
+    ///
+    /// Without this the classic part was the one ESP UART a world could not
+    /// link: `attach_uart_stream_by_id` asks for the capability, and an ESP32
+    /// DevKit's `uart1` answered "is not a UART".
+    attached_streams: Vec<Box<dyn crate::peripherals::uart::UartStreamDevice>>,
+    /// Cycles credited toward the next peer RX byte. One byte per
+    /// `cycles_per_byte`, the rate a real wire at this baud could carry.
+    stream_rx_accum: u64,
 }
 
 /// AHB-bus FIFO alias (`UART_FIFO_AHB_REG(i)`). Write-only TX push into the
@@ -253,6 +272,47 @@ impl Esp32Uart {
         !core.tx_fifo.is_empty() || (core.int_raw() & core.reg(OFF_INT_ENA)) != 0
     }
 
+    /// Engine cycles in one 10-bit frame at the current divisor.
+    fn cycles_per_byte(&self) -> u64 {
+        self.core
+            .lock()
+            .map(|c| c.cycles_per_byte())
+            .unwrap_or(1)
+            .max(1)
+    }
+
+    /// Credit `cycles` of wire time to the attached peers and move what they
+    /// emit into the RX FIFO, one byte per peer per elapsed frame. The
+    /// counterpart to the `on_tx_byte` forward in `tick_elapsed`. No-op with
+    /// nothing attached, which is every ordinary instance.
+    fn poll_attached_streams(&mut self, cycles: u64) {
+        if self.attached_streams.is_empty() {
+            return;
+        }
+        let per_byte = self.cycles_per_byte();
+        // Bounded so an idle fast-forward cannot bank more frames than the
+        // FIFO holds; the peer's inbox keeps anything not yet delivered.
+        self.stream_rx_accum = (self.stream_rx_accum + cycles).min(per_byte * FIFO_LEN as u64);
+        let mut bytes = Vec::new();
+        while self.stream_rx_accum >= per_byte {
+            self.stream_rx_accum -= per_byte;
+            let before = bytes.len();
+            for stream in &mut self.attached_streams {
+                if let Some(byte) = stream.poll(0) {
+                    bytes.push(byte);
+                }
+            }
+            if bytes.len() == before {
+                // Line idle: do not bank frames for a burst later.
+                self.stream_rx_accum = 0;
+                break;
+            }
+        }
+        for byte in bytes {
+            self.push_rx(byte);
+        }
+    }
+
     /// A UART instance. `echo_stdout` true routes shifted-out TX to the host
     /// console (use for UART0, the typical `Serial`); false keeps it
     /// capture-only. `source_id` is the intr-matrix source (34/35/36).
@@ -269,6 +329,7 @@ impl Esp32Uart {
                 regs,
                 tx_fifo: VecDeque::new(),
                 rx_fifo: VecDeque::new(),
+                rx_rd_ptr: 0,
                 int_raw_sticky: 0,
                 drain_accum: 0,
                 tx_active: false,
@@ -283,6 +344,8 @@ impl Esp32Uart {
             scheduled: false,
             legacy_walk_forced: false,
             last_cycle: 0,
+            attached_streams: Vec::new(),
+            stream_rx_accum: 0,
         }
     }
 
@@ -472,12 +535,24 @@ impl UartCore {
             OFF_INT_RAW => self.int_raw(),
             OFF_INT_ST => self.int_raw() & self.reg(OFF_INT_ENA),
             OFF_STATUS => self.status_word(),
+            OFF_MEM_RX_STATUS => {
+                let fifo = FIFO_LEN as u32;
+                let rd = self.rx_rd_ptr % fifo;
+                let wr = (self.rx_rd_ptr + self.rx_fifo.len() as u32) % fifo;
+                (rd << 2) | (wr << 13)
+            }
             o => self.reg(o),
         }
     }
 
     fn pop_rx(&mut self) -> u8 {
-        self.rx_fifo.pop_front().unwrap_or(0)
+        match self.rx_fifo.pop_front() {
+            Some(byte) => {
+                self.rx_rd_ptr = (self.rx_rd_ptr + 1) % FIFO_LEN as u32;
+                byte
+            }
+            None => 0,
+        }
     }
 
     fn push_tx(&mut self, byte: u8) {
@@ -626,6 +701,7 @@ impl Peripheral for Esp32Uart {
     /// shared C3/S3 twin already documents — see
     /// [`crate::peripherals::esp_uart::EspUart::tick_elapsed`].
     fn tick_elapsed(&mut self, cycles: u64) -> PeripheralTickResult {
+        self.poll_attached_streams(cycles);
         // Read the axis before taking the core lock; a narration is placed on
         // absolute cycles, and there is nowhere to put one without a clock.
         let now = self.clock.as_ref().map(|c| c.now());
@@ -651,6 +727,10 @@ impl Peripheral for Esp32Uart {
                         if let Ok(mut g) = sink.lock() {
                             g.push(byte);
                         }
+                    }
+                    // Same choke point again: a peer hears each byte once.
+                    for stream in &mut self.attached_streams {
+                        stream.on_tx_byte(byte);
                     }
                     if self.echo_stdout {
                         let _ = io::stdout().write_all(&[byte]);
@@ -723,7 +803,7 @@ impl Peripheral for Esp32Uart {
     }
 
     fn take_scheduled_events(&mut self) -> Vec<(u64, u32)> {
-        if self.has_active_work() && !self.scheduled {
+        if (self.has_active_work() || !self.attached_streams.is_empty()) && !self.scheduled {
             self.scheduled = true;
             vec![(0, UART_WAKE_TOKEN)]
         } else {
@@ -777,20 +857,35 @@ impl Peripheral for Esp32Uart {
         // goes wants a test that pins TX byte cadence across an idle
         // fast-forward -- there is none today, and choosing without one is how
         // a timing fix becomes a timing bug.
-        let elapsed = now
-            .saturating_sub(self.last_cycle)
-            .clamp(1, u64::from(interval));
+        //
+        // A linked peer only needs polling once per frame, so a UART with no
+        // TX work and a peer attached wakes at the frame rate instead of the
+        // (much shorter) tick interval, and is credited that frame.
+        let busy = self.has_active_work();
+        let linked = !self.attached_streams.is_empty();
+        let cadence = if busy || !linked {
+            u64::from(interval)
+        } else {
+            u64::from(interval).max(self.cycles_per_byte())
+        };
+        let elapsed = now.saturating_sub(self.last_cycle).clamp(1, cadence);
         self.last_cycle = now;
 
         let res = self.tick_elapsed(elapsed);
-        let keep_going = self.has_active_work();
+        let busy = self.has_active_work();
+        let keep_going = busy || linked;
         self.scheduled = keep_going;
+        let cadence = if busy || !linked {
+            u64::from(interval)
+        } else {
+            u64::from(interval).max(self.cycles_per_byte())
+        };
 
         crate::sched::EventResult {
             // The matrix SOURCE id, routed by the DPORT arm — not an NVIC
             // exception number.
             explicit_irqs: res.explicit_irqs.unwrap_or_default(),
-            reschedule_delay: keep_going.then_some(u64::from(interval)),
+            reschedule_delay: keep_going.then_some(cadence),
             ..Default::default()
         }
     }
@@ -801,6 +896,30 @@ impl Peripheral for Esp32Uart {
 
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
+    }
+
+    fn as_uart_stream_host(&mut self) -> Option<&mut dyn crate::peripherals::uart::UartStreamHost> {
+        Some(self)
+    }
+}
+
+impl crate::peripherals::uart::UartStreamHost for Esp32Uart {
+    fn attach_stream_device(&mut self, dev: Box<dyn crate::peripherals::uart::UartStreamDevice>) {
+        self.attached_streams.push(dev);
+    }
+
+    /// A linked UART carries the peer protocol, not console text.
+    fn detach_console_sink(&mut self) {
+        if let Ok(mut core) = self.core.lock() {
+            core.sink = None;
+        }
+        self.echo_stdout = false;
+    }
+
+    fn hosts_protocol_peer(&self) -> bool {
+        self.attached_streams
+            .iter()
+            .any(|s| s.carries_protocol_octets())
     }
 }
 
@@ -1019,5 +1138,80 @@ mod tests {
         assert_eq!((status(&u) >> 16) & 0xFF, 2);
         drain_all(&mut u);
         assert_eq!(sink.lock().unwrap().as_slice(), b"LW");
+    }
+
+    /// A peer that records TX and replays a scripted RX queue.
+    struct Peer {
+        heard: Arc<Mutex<Vec<u8>>>,
+        say: VecDeque<u8>,
+    }
+    impl crate::peripherals::uart::UartStreamDevice for Peer {
+        fn poll(&mut self, _elapsed_us: u32) -> Option<u8> {
+            self.say.pop_front()
+        }
+        fn on_tx_byte(&mut self, byte: u8) {
+            self.heard.lock().unwrap().push(byte);
+        }
+        fn carries_protocol_octets(&self) -> bool {
+            true
+        }
+    }
+
+    /// A world `uart_cross_link` binds through `as_uart_stream_host`. The
+    /// classic UART used to return `None` there, so an ESP32 DevKit's `uart1`
+    /// was "not a UART" and could not be linked to any other chip.
+    #[test]
+    fn a_classic_uart_hosts_a_cross_link_peer_in_both_directions() {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let console = Arc::new(Mutex::new(Vec::new()));
+        let mut u = Esp32Uart::new(false, 35);
+        u.set_sink(Some(console.clone()));
+        let host = u
+            .as_uart_stream_host()
+            .expect("classic UART is a stream host");
+        host.try_attach_stream_device(Box::new(Peer {
+            heard: heard.clone(),
+            say: VecDeque::from(b"OK".to_vec()),
+        }))
+        .expect("attach peer");
+        host.detach_console_sink();
+        assert!(host.hosts_protocol_peer());
+
+        // TX: the peer hears the byte when it leaves the shift register.
+        u.core.lock().unwrap().push_tx(b'P');
+        drain_all(&mut u);
+        assert_eq!(heard.lock().unwrap().as_slice(), b"P");
+        assert!(
+            console.lock().unwrap().is_empty(),
+            "link bytes are not console text"
+        );
+
+        // RX is paced at the wire rate: nothing before a whole frame elapses.
+        let per = u.core.lock().unwrap().cycles_per_byte();
+        let mut u2 = Esp32Uart::new(false, 35);
+        u2.as_uart_stream_host()
+            .unwrap()
+            .attach_stream_device(Box::new(Peer {
+                heard: Arc::new(Mutex::new(Vec::new())),
+                say: VecDeque::from(b"OK".to_vec()),
+            }));
+        u2.tick_elapsed(per - 1);
+        assert_eq!(
+            status(&u2) & 0xFF,
+            0,
+            "negative control: no byte before one frame"
+        );
+        u2.tick_elapsed(1);
+        assert_eq!(status(&u2) & 0xFF, 1, "one byte after one frame");
+        u2.tick_elapsed(per);
+        // IDF reads the RX length off MEM_RX_STATUS (wr - rd), not
+        // rxfifo_cnt. Equal pointers with a non-empty FIFO read as 128 bytes.
+        let mem = u2.read_u32(OFF_MEM_RX_STATUS).unwrap();
+        let (rd, wr) = ((mem >> 2) & 0x7FF, (mem >> 13) & 0x7FF);
+        assert_eq!(wr.wrapping_sub(rd), 2, "two bytes pending: rd={rd} wr={wr}");
+        assert_eq!(u2.read(OFF_FIFO).unwrap(), b'O');
+        assert_eq!(u2.read(OFF_FIFO).unwrap(), b'K');
+        let mem = u2.read_u32(OFF_MEM_RX_STATUS).unwrap();
+        assert_eq!((mem >> 2) & 0x7FF, (mem >> 13) & 0x7FF, "drained: rd == wr");
     }
 }

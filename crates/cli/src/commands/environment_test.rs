@@ -180,11 +180,9 @@ pub(crate) fn run_environment_test(
     let mut uart_sinks = BTreeMap::new();
     for id in sorted_node_ids(&world) {
         let sink = Arc::new(Mutex::new(Vec::new()));
-        let attach = world
-            .machines
-            .get_mut(&id)
-            .expect("id was collected from world")
-            .attach_uart_tx_sink(sink.clone(), !args.no_uart_stdout);
+        // The board's declared console (`debug_uart:`), as a single-chip run
+        // taps it; every UART only when the node declares none.
+        let attach = world.attach_node_console(&id, sink.clone(), !args.no_uart_stdout);
         if let Err(error) = attach {
             return write_config_error(
                 args,

@@ -600,21 +600,7 @@ fn run_c3_rom_boot_no_elf(
     let rtt_tx = Arc::new(Mutex::new(Vec::new()));
     let itm_enabled = itm_capture_enabled(itm_flag, assertions);
     let itm_tx = Arc::new(Mutex::new(Vec::<u8>::new()));
-    match &console {
-        labwired_core::console::HostConsole::UsbSerialJtag => {}
-        labwired_core::console::HostConsole::Uart(name) => {
-            if !bus.attach_uart_tx_sink_named(name, uart_tx.clone(), !args.no_uart_stdout) {
-                warn!(
-                    "debug_uart '{}' did not resolve to a UART peripheral; falling back to all UARTs",
-                    name
-                );
-                bus.attach_uart_tx_sink(uart_tx.clone(), !args.no_uart_stdout);
-            }
-        }
-        labwired_core::console::HostConsole::Undeclared => {
-            bus.attach_uart_tx_sink(uart_tx.clone(), !args.no_uart_stdout);
-        }
-    }
+    // The console itself is attached once the rom-boot machine exists (below).
     bus.attach_iolink_master_log_sink(uart_tx.clone());
 
     // Resume from a captured app-entry snapshot when requested (the cache-hit
@@ -724,26 +710,16 @@ fn run_c3_rom_boot_no_elf(
     // one heard stream on purpose (undeclared = UART0 heard, CDC unheard).
     // An explicit UART `debug_uart` stays UART-only so a bridge-chip board
     // does not mix CDC into the assertion buffer.
-    let merged = matches!(console, labwired_core::console::HostConsole::Undeclared)
-        && machine.bus.attach_merged_esp_console(uart_tx.clone());
-    let tap_cdc = matches!(
-        console,
-        labwired_core::console::HostConsole::UsbSerialJtag
-            | labwired_core::console::HostConsole::Undeclared
-    );
-    if tap_cdc
-        && !merged
-        && !machine.bus.attach_usb_serial_jtag_sink(uart_tx.clone())
-        && matches!(console, labwired_core::console::HostConsole::UsbSerialJtag)
-    {
-        warn!(
-            "debug_uart '{}' was declared but this machine has no USB-Serial-JTAG block; \
-             falling back to all UARTs",
-            labwired_core::console::USB_SERIAL_JTAG
-        );
-        machine
-            .bus
-            .attach_uart_tx_sink(uart_tx.clone(), !args.no_uart_stdout);
+    //
+    // The rule is `SystemBus::attach_run_console`, shared with world nodes so a
+    // flash-image node captures what this run captures.
+    for note in machine.bus.attach_run_console(
+        &console,
+        labwired_core::console::ConsoleBootPath::RomBoot,
+        uart_tx.clone(),
+        !args.no_uart_stdout,
+    ) {
+        warn!("{note}");
     }
 
     let metrics = std::sync::Arc::new(labwired_core::metrics::PerformanceMetrics::new());
@@ -2295,38 +2271,23 @@ pub(crate) fn run_test(
     }
 
     let uart_tx = Arc::new(Mutex::new(Vec::new()));
-    let debug_uart = system_path
+    let console = system_path
         .as_ref()
         .and_then(|path| labwired_config::SystemManifest::from_file(path).ok())
-        .and_then(|manifest| manifest.debug_uart);
-    if let Some(debug_uart) = debug_uart.as_deref() {
-        if !bus.attach_uart_tx_sink_named(debug_uart, uart_tx.clone(), !args.no_uart_stdout) {
-            warn!(
-                "debug_uart '{}' did not resolve to a UART peripheral; falling back to all UARTs",
-                debug_uart
-            );
-            bus.attach_uart_tx_sink(uart_tx.clone(), !args.no_uart_stdout);
-        }
-    } else {
-        bus.attach_uart_tx_sink(uart_tx.clone(), !args.no_uart_stdout);
-    }
-    // ESP32-C3 / S3: Arduino USB-CDC `Serial` writes USB_SERIAL_JTAG, not UART0.
-    // Mirror those bytes into the same uart_tx buffer so uart_contains works for
-    // stock sketches (no dual Serial0 prints required). With UART0 tapped too,
-    // fold both through one `ConsoleMerge` so output the ROM mirrors onto both
-    // consoles appears once.
-    let merged = debug_uart.is_none() && bus.attach_merged_esp_console(uart_tx.clone());
-    if !merged {
-        use labwired_core::peripherals::esp32s3::usb_serial_jtag::UsbSerialJtag;
-        for p in bus.peripherals.iter_mut() {
-            if p.name == "usb_serial_jtag" {
-                if let Some(any) = p.dev.as_any_mut() {
-                    if let Some(jtag) = any.downcast_mut::<UsbSerialJtag>() {
-                        jtag.set_sink(Some(uart_tx.clone()), !args.no_uart_stdout);
-                    }
-                }
-            }
-        }
+        .map(|manifest| labwired_core::console::HostConsole::from_manifest(&manifest))
+        .unwrap_or(labwired_core::console::HostConsole::Undeclared);
+    // The declared UART (else every UART), plus ESP32-C3 / S3 Arduino USB-CDC
+    // `Serial` on USB_SERIAL_JTAG so uart_contains works for stock sketches;
+    // undeclared folds UART0 and USB-Serial-JTAG through one `ConsoleMerge` so
+    // output the ROM mirrors onto both appears once. The rule is
+    // `SystemBus::attach_run_console`, shared with world ELF nodes.
+    for note in bus.attach_run_console(
+        &console,
+        labwired_core::console::ConsoleBootPath::Elf,
+        uart_tx.clone(),
+        !args.no_uart_stdout,
+    ) {
+        warn!("{note}");
     }
     // Let any attached IO-Link master record what it received over IO-Link into
     // the same captured buffer, so `uart_contains` can assert on the MASTER

@@ -102,6 +102,20 @@ impl HostConsole {
     }
 }
 
+/// Which single-chip boot path a console capture follows. The two `labwired
+/// test` paths tap different sinks for the same declaration, and a world node
+/// must tap what the single-chip run of the same firmware taps, so the rule
+/// lives in one place: [`crate::bus::SystemBus::attach_run_console`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConsoleBootPath {
+    /// The firmware is an ELF (fast boot, or an ELF-bearing rom boot). Arduino
+    /// USB-CDC `Serial` (USB-Serial-JTAG) is mirrored in beside a named UART.
+    Elf,
+    /// ELF-less faithful rom boot from a flash image. A named UART stays
+    /// UART-only; USB-Serial-JTAG is tapped when declared or undeclared.
+    RomBoot,
+}
+
 /// Both consoles captured, one of them shown.
 ///
 /// `heard` is the console the board's cable is on — the bytes the Serial pane
