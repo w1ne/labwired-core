@@ -150,6 +150,9 @@ struct UartCore {
     /// Cycle the last narration ran to — the floor the next one may not reach
     /// back past, or two bursts splice into characters neither one sent.
     wave_cursor: u64,
+    /// Core CPU clock governing engine cycles per second (`bus.cpu_hz` via
+    /// [`crate::Peripheral::attach_cpu_hz`]; defaults to [`CPU_CLOCK_HZ`]).
+    cpu_hz: u64,
 }
 
 pub struct Esp32Uart {
@@ -206,8 +209,9 @@ pub struct Esp32Uart {
     /// Cycles credited toward the next peer RX byte. One byte per
     /// `cycles_per_byte`, the rate a real wire at this baud could carry.
     stream_rx_accum: u64,
-    /// Engine cycles not yet credited to peers as elapsed time.
-    stream_us_remainder: u64,
+    /// Scaled cycle remainder (`cycles * 1_000_000`) not yet credited to peers
+    /// as whole microseconds. Exact for any configured `cpu_hz`.
+    stream_us_remainder: u128,
 }
 
 /// AHB-bus FIFO alias (`UART_FIFO_AHB_REG(i)`). Write-only TX push into the
@@ -283,6 +287,13 @@ impl Esp32Uart {
             .max(1)
     }
 
+    fn cpu_hz(&self) -> u64 {
+        self.core
+            .lock()
+            .map(|c| c.resolved_cpu_hz())
+            .unwrap_or(CPU_CLOCK_HZ)
+    }
+
     /// Credit `cycles` of wire time to the attached peers and move what they
     /// emit into the RX FIFO, one byte per peer per elapsed frame. The
     /// counterpart to the `on_tx_byte` forward in `tick_elapsed`. No-op with
@@ -297,19 +308,21 @@ impl Esp32Uart {
         // microseconds on the FIRST poll of a frame slot, 0 on the rest — the
         // STM32 host's contract — so a peer can never emit faster than the
         // wire carries, and no elapsed time is lost between slots.
-        let cycles_per_us = (CPU_CLOCK_HZ / 1_000_000).max(1);
-        self.stream_us_remainder = self.stream_us_remainder.saturating_add(cycles);
+        let cpu_hz = u128::from(self.cpu_hz());
+        self.stream_us_remainder = self
+            .stream_us_remainder
+            .saturating_add(u128::from(cycles) * 1_000_000);
         // Bounded so an idle fast-forward cannot bank more frames than the
         // FIFO holds; the peer's inbox keeps anything not yet delivered.
         self.stream_rx_accum = (self.stream_rx_accum + cycles).min(per_byte * FIFO_LEN as u64);
         let mut bytes = Vec::new();
         while self.stream_rx_accum >= per_byte {
             self.stream_rx_accum -= per_byte;
-            let elapsed_us = (self.stream_us_remainder / cycles_per_us).min(u64::from(u32::MAX));
-            self.stream_us_remainder -= elapsed_us * cycles_per_us;
+            let elapsed_us = (self.stream_us_remainder / cpu_hz).min(u128::from(u32::MAX)) as u32;
+            self.stream_us_remainder -= u128::from(elapsed_us) * cpu_hz;
             let before = bytes.len();
             for stream in &mut self.attached_streams {
-                if let Some(byte) = stream.poll(elapsed_us as u32) {
+                if let Some(byte) = stream.poll(elapsed_us) {
                     bytes.push(byte);
                 }
             }
@@ -347,6 +360,7 @@ impl Esp32Uart {
                 lines: None,
                 wire_chars: Vec::new(),
                 wave_cursor: 0,
+                cpu_hz: CPU_CLOCK_HZ,
             })),
             echo_stdout,
             source_id,
@@ -435,6 +449,14 @@ impl UartCore {
         (self.reg(OFF_CONF1) & 0x7F) as usize
     }
 
+    fn resolved_cpu_hz(&self) -> u64 {
+        if self.cpu_hz > 0 {
+            self.cpu_hz
+        } else {
+            CPU_CLOCK_HZ
+        }
+    }
+
     fn cycles_per_byte(&self) -> u64 {
         let clkdiv = (self.reg(OFF_CLKDIV) & 0xF_FFFF) as u64;
         let clkdiv = if clkdiv == 0 {
@@ -442,7 +464,7 @@ impl UartCore {
         } else {
             clkdiv
         };
-        (10 * clkdiv * CPU_CLOCK_HZ / UART_SCLK_HZ).max(1)
+        (10 * clkdiv * self.resolved_cpu_hz() / UART_SCLK_HZ).max(1)
     }
 
     /// Engine cycles in one bit period.
@@ -784,6 +806,14 @@ impl Peripheral for Esp32Uart {
     fn attach_cycle_clock(&mut self, clock: CycleClock) {
         self.last_cycle = clock.now();
         self.clock = Some(clock);
+    }
+
+    fn attach_cpu_hz(&mut self, hz: u64) {
+        if hz > 0 {
+            if let Ok(mut core) = self.core.lock() {
+                core.cpu_hz = hz;
+            }
+        }
     }
 
     fn uses_scheduler(&self) -> bool {
@@ -1213,6 +1243,32 @@ mod tests {
             status(&u) & 0xFF,
             1,
             "the reply arrives once 1 ms has elapsed"
+        );
+        assert_eq!(u.read(OFF_FIFO).unwrap(), b'R');
+    }
+
+    #[test]
+    fn a_timed_peer_honors_configured_cpu_hz() {
+        let mut u = Esp32Uart::new(false, 35);
+        u.attach_cpu_hz(80_000_000);
+        u.as_uart_stream_host()
+            .unwrap()
+            .attach_stream_device(Box::new(Timed {
+                waited_us: 0,
+                delay_us: 1_000,
+                sent: false,
+            }));
+        let us = 80_000_000u64 / 1_000_000;
+        for _ in 0..999 {
+            u.tick_elapsed(us);
+        }
+        assert_eq!(status(&u) & 0xFF, 0, "no reply before 1 ms at 80 MHz");
+        let per = u.core.lock().unwrap().cycles_per_byte();
+        u.tick_elapsed(per);
+        assert_eq!(
+            status(&u) & 0xFF,
+            1,
+            "reply arrives once 1 ms has elapsed at 80 MHz"
         );
         assert_eq!(u.read(OFF_FIFO).unwrap(), b'R');
     }
