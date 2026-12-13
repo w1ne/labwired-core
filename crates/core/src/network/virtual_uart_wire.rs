@@ -39,6 +39,9 @@ struct Link {
     /// flipped before clean forwarding resumes — the wire-fault injection the
     /// IO-Link station tests use to prove a master recovers from line noise.
     corrupt: [u32; 2],
+    /// `receive_only[s]` is true when no wire runs from side `s`'s TX to the
+    /// peer: a simplex link. Bytes side `s` transmits are dropped.
+    receive_only: [bool; 2],
 }
 
 #[derive(Default)]
@@ -79,6 +82,14 @@ impl VirtualWireBus {
         }
     }
 
+    /// Make `side` of `link_id` receive-only: there is no wire from its TX, so
+    /// whatever its UART transmits never reaches the peer.
+    pub fn set_receive_only(&self, link_id: u32, side: u8) {
+        if let Ok(mut w) = self.inner.lock() {
+            w.links.entry(link_id).or_default().receive_only[(side & 1) as usize] = true;
+        }
+    }
+
     /// Flip the next `n` bytes transmitted by `side` on `link_id` (each XORed
     /// with `0xFF`), then forward cleanly again. Injecting the fault on the
     /// medium rather than on an endpoint keeps it available to any host, and
@@ -108,6 +119,9 @@ impl UartStreamDevice for VirtualWireEndpoint {
     fn on_tx_byte(&mut self, byte: u8) {
         if let Ok(mut w) = self.wire.lock() {
             let link = w.links.entry(self.link_id).or_default();
+            if link.receive_only[self.side] {
+                return;
+            }
             let byte = if link.corrupt[self.side] > 0 {
                 link.corrupt[self.side] -= 1;
                 byte ^ 0xFF
@@ -149,6 +163,24 @@ mod tests {
         // A different link id on the same bus is isolated.
         let mut other = bus.endpoint(99, 0);
         assert_eq!(other.poll(0), None);
+    }
+
+    #[test]
+    fn receive_only_side_never_delivers_its_bytes() {
+        let bus = VirtualWireBus::new();
+        let mut a = bus.endpoint(3, 0);
+        let mut b = bus.endpoint(3, 1);
+        bus.set_receive_only(3, 1);
+
+        a.on_tx_byte(0x41);
+        assert_eq!(b.poll(0), Some(0x41), "A→B still carried");
+
+        b.on_tx_byte(0x42);
+        assert_eq!(
+            a.poll(0),
+            None,
+            "B has no TX wire; its byte must not arrive"
+        );
     }
 
     /// Wire-fault injection, ported from the deleted mpsc medium so the
