@@ -974,8 +974,10 @@ pub(crate) fn validate_environment_interconnect_config(
                 index,
                 kind,
                 &interconnect.config,
-                &["node_a_uart", "node_b_uart"],
+                &["node_a_uart", "node_b_uart", "direction"],
             )?;
+            crate::UartLinkDirection::from_interconnect_config(&interconnect.config)
+                .with_context(|| format!("interconnects[{index}].config"))?;
             optional_nonempty_interconnect_string(
                 index,
                 kind,

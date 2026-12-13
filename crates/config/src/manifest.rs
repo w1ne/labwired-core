@@ -327,6 +327,39 @@ pub struct InterconnectConfig {
     pub config: HashMap<String, serde_yaml::Value>,
 }
 
+/// Which way a `uart_cross_link` carries bytes. A link drawn with one wire is
+/// simplex: the side with no TX wire has nothing to drive, so whatever its
+/// firmware transmits must never reach the peer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UartLinkDirection {
+    #[default]
+    Both,
+    AToB,
+    BToA,
+}
+
+impl UartLinkDirection {
+    /// The link's `direction` config key; absent means full duplex.
+    pub fn from_interconnect_config(config: &HashMap<String, serde_yaml::Value>) -> Result<Self> {
+        match config.get("direction").map(|v| v.as_str()) {
+            None => Ok(Self::Both),
+            Some(Some("both")) => Ok(Self::Both),
+            Some(Some("a_to_b")) => Ok(Self::AToB),
+            Some(Some("b_to_a")) => Ok(Self::BToA),
+            Some(_) => anyhow::bail!("direction must be one of both, a_to_b, b_to_a"),
+        }
+    }
+
+    /// Whether the endpoint on `side` (0 = node a, 1 = node b) drives the line.
+    pub fn transmits(self, side: u8) -> bool {
+        match self {
+            Self::Both => true,
+            Self::AToB => side == 0,
+            Self::BToA => side == 1,
+        }
+    }
+}
+
 impl EnvironmentManifest {
     /// Test/helper constructor with no RF block.
     pub fn bare(

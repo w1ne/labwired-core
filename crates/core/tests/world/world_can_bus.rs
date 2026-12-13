@@ -567,6 +567,48 @@ fn uart_cross_link_requires_exactly_two_unique_known_nodes() {
     );
 }
 
+/// A one-wire link carries bytes one way only. `uart_wires()` endpoints are the
+/// same medium the nodes' UARTs are attached to, so this checks the world as
+/// built from the manifest, not a hand-wired bus.
+#[test]
+fn uart_cross_link_direction_carries_only_the_wired_direction() {
+    let link = |direction: Option<&str>| {
+        let mut config = HashMap::from([
+            ("node_a_uart".to_string(), serde_yaml::Value::from("uart1")),
+            ("node_b_uart".to_string(), serde_yaml::Value::from("uart1")),
+        ]);
+        if let Some(direction) = direction {
+            config.insert("direction".to_string(), serde_yaml::Value::from(direction));
+        }
+        interconnect("uart_cross_link", &["tester", "ecu"], config)
+    };
+    use labwired_core::peripherals::uart::UartStreamDevice;
+    let exchange = |world: &World| {
+        let id = world.uart_links()[0].id;
+        let (mut a, mut b) = (
+            world.uart_wires().endpoint(id, 0),
+            world.uart_wires().endpoint(id, 1),
+        );
+        a.on_tx_byte(b'A');
+        b.on_tx_byte(b'B');
+        (b.poll(0), a.poll(0))
+    };
+
+    let both = World::from_manifest(quiet_can_environment(link(None)), &repo_root()).unwrap();
+    assert_eq!(exchange(&both), (Some(b'A'), Some(b'B')));
+
+    let a_to_b =
+        World::from_manifest(quiet_can_environment(link(Some("a_to_b"))), &repo_root()).unwrap();
+    assert_eq!(exchange(&a_to_b), (Some(b'A'), None), "b has no TX wire");
+
+    let b_to_a =
+        World::from_manifest(quiet_can_environment(link(Some("b_to_a"))), &repo_root()).unwrap();
+    assert_eq!(exchange(&b_to_a), (None, Some(b'B')), "a has no TX wire");
+
+    let bad = world_error(quiet_can_environment(link(Some("sideways"))));
+    assert!(bad.contains("direction must be one of"), "{bad}");
+}
+
 #[test]
 fn world_rejects_unknown_interconnect_config_before_topology_build() {
     let mut config = HashMap::new();

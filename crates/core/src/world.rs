@@ -2663,8 +2663,16 @@ impl World {
                     // world's one shared medium — the same `VirtualWireBus` the
                     // browser uses, so a link behaves identically on either host.
                     // It needs no tick, so it is not an `Interconnect`.
+                    let direction =
+                        labwired_config::UartLinkDirection::from_interconnect_config(&ic.config)
+                            .context("uart_cross_link")?;
                     let link_id = world.next_uart_link_id;
                     world.next_uart_link_id += 1;
+                    for side in 0..2 {
+                        if !direction.transmits(side) {
+                            world.uart_wires.set_receive_only(link_id, side);
+                        }
+                    }
                     let ea = world.uart_wires.endpoint(link_id, 0);
                     let eb = world.uart_wires.endpoint(link_id, 1);
                     world
