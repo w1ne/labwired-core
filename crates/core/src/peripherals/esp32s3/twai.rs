@@ -541,6 +541,7 @@ impl Esp32s3Twai {
             self.rx_fifo.clear();
             self.status &= !(STATUS_RX_BUF | STATUS_DATA_OVERRUN);
             self.status |= STATUS_TX_BUF;
+            self.int_latch.set(0);
             // The live IRQ chain must still fire once to export the drop.
         }
         // Bus-off recovery counts once firmware leaves reset mode, and
@@ -720,10 +721,12 @@ impl Esp32s3Twai {
                 }
             }
         }
-        if let Some(frame) = &update.rx {
-            let buf = encode_frame(frame);
-            if self.accepts(&buf) {
-                self.receive(buf);
+        if !self.in_reset_mode() && !self.bus_off {
+            if let Some(frame) = &update.rx {
+                let buf = encode_frame(frame);
+                if self.accepts(&buf) {
+                    self.receive(buf);
+                }
             }
         }
     }
@@ -1616,5 +1619,33 @@ mod tests {
                 assert!(restored.take_scheduled_events().is_empty());
             }
         }
+    }
+
+    #[test]
+    fn reset_drops_deferred_rx_and_clears_overrun_interrupt_latch() {
+        let mut t = timed_twai(BT0_500K, BT1_500K);
+        write_word(&mut t, 0x10, INT_RX | INT_DATA_OVERRUN);
+        // Fill past 64-byte FIFO to trigger overrun + DATA_OVERRUN interrupt.
+        for i in 0..10u8 {
+            t.timed_apply(&update(
+                None,
+                Some(std_frame(0x100 + u32::from(i), &[i; 8])),
+            ));
+        }
+        assert_ne!(t.status & STATUS_DATA_OVERRUN, 0);
+        assert_ne!(t.interrupt_bits() & INT_DATA_OVERRUN, 0);
+
+        // Entering RESET must clear RX FIFO, overrun status, AND latched IRQs.
+        write_word(&mut t, 0x00, MODE_RESET);
+        assert_eq!(read_word(&t, 0x74), 0, "FIFO cleared on reset");
+        assert_eq!(read_word(&t, 0x08) & STATUS_DATA_OVERRUN, 0);
+        assert_eq!(t.interrupt_bits(), 0, "reset clears interrupt latches");
+        assert!(t.matrix_irq_sources().is_empty());
+
+        // A deferred in-flight RX arriving while in RESET must be dropped.
+        t.timed_apply(&update(None, Some(std_frame(0x200, &[0xAA, 0xBB]))));
+        assert_eq!(read_word(&t, 0x74), 0, "deferred RX dropped in reset");
+        assert_eq!(t.interrupt_bits(), 0, "no RX_INT while in reset");
+        assert!(t.matrix_irq_sources().is_empty());
     }
 }
