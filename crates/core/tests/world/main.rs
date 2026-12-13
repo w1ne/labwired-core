@@ -19,6 +19,7 @@ mod multi_node_iot;
 mod world_can_bus;
 mod world_can_perf;
 mod world_can_timed;
+mod world_can_twai;
 mod world_determinism;
 mod world_gpio_net_buses;
 mod world_manifest_validation;
