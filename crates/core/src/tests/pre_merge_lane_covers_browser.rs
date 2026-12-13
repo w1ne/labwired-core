@@ -153,10 +153,11 @@ const PERFORMANCE_WORKER: (&str, &str) = ("pr-performance", "PERF_RESULT");
 const OLED_WORKER: (&str, &str) = ("pr-oled-routing", "OLED_RESULT");
 const IEEE802154_WORKER: (&str, &str) = ("pr-ieee802154-world", "IEEE802154_RESULT");
 const SILABS_WORKER: (&str, &str) = ("pr-silabs-firmware", "SILABS_RESULT");
+const NRF52_RNG_WORKER: (&str, &str) = ("pr-nrf52-rng-firmware", "NRF52_RNG_RESULT");
 
 /// Admit only the two library workers as crate coverage, after proving their
 /// required aggregate enforces both libraries, ngspice comparison, performance
-/// admission, OLED routing, the IEEE 802.15.4 world and Silicon Labs firmware.
+/// admission, OLED routing, the IEEE 802.15.4 world, Silicon Labs and nRF52 firmware.
 /// Naming a worker in `needs` alone is not proof: a skipped/advisory aggregate
 /// or a guard that checks the wrong result would otherwise hide a coverage gap.
 fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
@@ -181,6 +182,7 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
             .chain(std::iter::once(Some(OLED_WORKER.0)))
             .chain(std::iter::once(Some(IEEE802154_WORKER.0)))
             .chain(std::iter::once(Some(SILABS_WORKER.0)))
+            .chain(std::iter::once(Some(NRF52_RNG_WORKER.0)))
             .collect::<Vec<_>>()
     {
         return Err("library aggregate dependencies differ from the proven workers".into());
@@ -284,6 +286,15 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
                 .into(),
         );
     }
+    let nrf52_rng = &jobs[NRF52_RNG_WORKER.0];
+    if guard["env"][NRF52_RNG_WORKER.1].as_str()
+        != Some(format!("${{{{ needs.{}.result }}}}", NRF52_RNG_WORKER.0).as_str())
+        || advisory(nrf52_rng)
+        || normalize(nrf52_rng["if"].as_str().unwrap_or_default())
+            != "!(github.event_name=='pull_request'&&github.event.pull_request.draft)&&(github.event_name=='pull_request'||github.event_name=='workflow_dispatch')"
+    {
+        return Err("nRF52 RNG firmware must run without allowing failure and bind its actual result".into());
+    }
     if guard["env"][PERFORMANCE_WORKER.1].as_str()
         != Some(format!("${{{{ needs.{}.result }}}}", PERFORMANCE_WORKER.0).as_str())
     {
@@ -355,6 +366,7 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
                         .env(OLED_WORKER.1, "success")
                         .env(IEEE802154_WORKER.1, "success")
                         .env(SILABS_WORKER.1, "success")
+                        .env(NRF52_RNG_WORKER.1, "success")
                         .output()
                         .map_err(|e| format!("execute actual library result guard: {e}"))?;
                     if result.status.success()
@@ -390,6 +402,7 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
             .env(OLED_WORKER.1, oled)
             .env(IEEE802154_WORKER.1, "success")
             .env(SILABS_WORKER.1, "success")
+            .env(NRF52_RNG_WORKER.1, "success")
             .output()
             .map_err(|e| format!("execute actual library result guard: {e}"))?;
         if result.status.success() {
@@ -415,6 +428,7 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
             .env(OLED_WORKER.1, "success")
             .env(IEEE802154_WORKER.1, ieee802154)
             .env(SILABS_WORKER.1, "success")
+            .env(NRF52_RNG_WORKER.1, "success")
             .output()
             .map_err(|e| format!("execute actual library result guard: {e}"))?;
         if result.status.success() {
@@ -442,11 +456,40 @@ fn required_library_worker_bodies(ci: &str) -> Result<Vec<String>, String> {
             .env(OLED_WORKER.1, "success")
             .env(IEEE802154_WORKER.1, "success")
             .env(SILABS_WORKER.1, silabs)
+            .env(NRF52_RNG_WORKER.1, "success")
             .output()
             .map_err(|e| format!("execute actual library result guard: {e}"))?;
         if result.status.success() {
             return Err(format!(
                 "library guard admits Silicon Labs firmware result {silabs:?}"
+            ));
+        }
+    }
+    for rng in ["failure", "cancelled", "skipped", ""] {
+        let result = std::process::Command::new("bash")
+            .args([
+                "--noprofile",
+                "--norc",
+                "-e",
+                "-o",
+                "pipefail",
+                "-c",
+                script,
+            ])
+            .env_clear()
+            .env(LIBRARY_WORKERS[0].1, "success")
+            .env(LIBRARY_WORKERS[1].1, "success")
+            .env(NGSPICE_WORKER.1, "success")
+            .env(PERFORMANCE_WORKER.1, "success")
+            .env(OLED_WORKER.1, "success")
+            .env(IEEE802154_WORKER.1, "success")
+            .env(SILABS_WORKER.1, "success")
+            .env(NRF52_RNG_WORKER.1, rng)
+            .output()
+            .map_err(|e| format!("execute actual library result guard: {e}"))?;
+        if result.status.success() {
+            return Err(format!(
+                "library guard admits nRF52 RNG firmware result {rng:?}"
             ));
         }
     }
@@ -513,7 +556,7 @@ fn library_worker_coverage_rejects_broken_dependency_proofs() {
     assert!(bodies[0].contains("cargo test --lib"));
     assert!(bodies[1].contains("cargo test -p nrf-softdevice-hle --features capi"));
 
-    for mutation in 0..35 {
+    for mutation in 0..39 {
         let mut changed = original.clone();
         let aggregate = &mut changed["jobs"][LIBRARY_AGGREGATE];
         match mutation {
@@ -642,6 +685,19 @@ fn library_worker_coverage_rejects_broken_dependency_proofs() {
                     .as_str()
                     .unwrap()
                     .replace(" || [ \"$SILABS_RESULT\" != success ]", "")
+                    .into();
+            }
+            35 => {
+                aggregate["steps"][0]["env"][NRF52_RNG_WORKER.1] =
+                    "${{ needs.pr-gate.result }}".into()
+            }
+            36 => changed["jobs"][NRF52_RNG_WORKER.0]["continue-on-error"] = true.into(),
+            37 => changed["jobs"][NRF52_RNG_WORKER.0]["if"] = "false".into(),
+            38 => {
+                aggregate["steps"][0]["run"] = aggregate["steps"][0]["run"]
+                    .as_str()
+                    .unwrap()
+                    .replace(" || [ \"$NRF52_RNG_RESULT\" != success ]", "")
                     .into();
             }
             _ => unreachable!(),
