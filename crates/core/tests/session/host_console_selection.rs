@@ -356,3 +356,71 @@ fn the_run_console_rule_differs_by_boot_path_as_the_single_chip_run_does() {
     );
     assert_eq!(holders(ConsoleBootPath::RomBoot), 1, "rom boot: UART0 only");
 }
+
+/// The undeclared ESP console merges UART0 and USB-Serial-JTAG. A UART0 that
+/// hosts an inter-chip link must stay out of that merge: its protocol octets
+/// are not console text, and the merge's dedup could swallow matching USB
+/// console bytes. Same guard as the named-console path.
+#[test]
+fn the_esp_console_merge_skips_a_linked_uart0() {
+    use labwired_core::console::ConsoleBootPath;
+    use labwired_core::peripherals::esp32s3::usb_serial_jtag::UsbSerialJtag;
+    use labwired_core::peripherals::esp_uart::EspUart;
+    use labwired_core::peripherals::uart::UartStreamDevice;
+
+    struct Wire;
+    impl UartStreamDevice for Wire {
+        fn poll(&mut self, _elapsed_us: u32) -> Option<u8> {
+            None
+        }
+        fn carries_protocol_octets(&self) -> bool {
+            true
+        }
+    }
+
+    // A bus after an undeclared ELF-path console attach.
+    let holders = |linked: bool| {
+        let mut bus = SystemBus::new();
+        bus.add_peripheral(
+            "uart0",
+            0x6000_0000,
+            0x100,
+            None,
+            Box::new(EspUart::new(false, 21)),
+        );
+        bus.add_peripheral(
+            "usb_serial_jtag",
+            0x6004_3000,
+            0x100,
+            None,
+            Box::new(UsbSerialJtag::new_esp32c3()),
+        );
+        if linked {
+            bus.attach_uart_stream_by_id("uart0", Box::new(Wire))
+                .unwrap();
+        }
+        let s = sink();
+        bus.attach_run_console(
+            &HostConsole::Undeclared,
+            ConsoleBootPath::Elf,
+            s.clone(),
+            false,
+        );
+        (bus, s)
+    };
+
+    // Control: with no link, UART0 and USB-Serial-JTAG merge.
+    let (mut bus, _) = holders(false);
+    assert!(
+        bus.attach_merged_esp_console(sink()),
+        "unlinked UART0 merges"
+    );
+
+    // Linked: the merge is refused before either block is touched, so the
+    // run console falls back to USB-Serial-JTAG alone.
+    let (mut bus, _) = holders(true);
+    assert!(
+        !bus.attach_merged_esp_console(sink()),
+        "a linked UART0 must not merge"
+    );
+}

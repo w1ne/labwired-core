@@ -206,6 +206,8 @@ pub struct Esp32Uart {
     /// Cycles credited toward the next peer RX byte. One byte per
     /// `cycles_per_byte`, the rate a real wire at this baud could carry.
     stream_rx_accum: u64,
+    /// Engine cycles not yet credited to peers as elapsed time.
+    stream_us_remainder: u64,
 }
 
 /// AHB-bus FIFO alias (`UART_FIFO_AHB_REG(i)`). Write-only TX push into the
@@ -290,15 +292,24 @@ impl Esp32Uart {
             return;
         }
         let per_byte = self.cycles_per_byte();
+        // Real elapsed time for peers that run on it (a module that boots,
+        // then answers after a delay). Cycles are banked and credited as whole
+        // microseconds on the FIRST poll of a frame slot, 0 on the rest — the
+        // STM32 host's contract — so a peer can never emit faster than the
+        // wire carries, and no elapsed time is lost between slots.
+        let cycles_per_us = (CPU_CLOCK_HZ / 1_000_000).max(1);
+        self.stream_us_remainder = self.stream_us_remainder.saturating_add(cycles);
         // Bounded so an idle fast-forward cannot bank more frames than the
         // FIFO holds; the peer's inbox keeps anything not yet delivered.
         self.stream_rx_accum = (self.stream_rx_accum + cycles).min(per_byte * FIFO_LEN as u64);
         let mut bytes = Vec::new();
         while self.stream_rx_accum >= per_byte {
             self.stream_rx_accum -= per_byte;
+            let elapsed_us = (self.stream_us_remainder / cycles_per_us).min(u64::from(u32::MAX));
+            self.stream_us_remainder -= elapsed_us * cycles_per_us;
             let before = bytes.len();
             for stream in &mut self.attached_streams {
-                if let Some(byte) = stream.poll(0) {
+                if let Some(byte) = stream.poll(elapsed_us as u32) {
                     bytes.push(byte);
                 }
             }
@@ -346,6 +357,7 @@ impl Esp32Uart {
             last_cycle: 0,
             attached_streams: Vec::new(),
             stream_rx_accum: 0,
+            stream_us_remainder: 0,
         }
     }
 
@@ -1155,6 +1167,54 @@ mod tests {
         fn carries_protocol_octets(&self) -> bool {
             true
         }
+    }
+
+    /// A peer that answers only after `delay_us` of its own elapsed time,
+    /// as a module that boots before it replies (BT201-style) does.
+    struct Timed {
+        waited_us: u64,
+        delay_us: u64,
+        sent: bool,
+    }
+    impl crate::peripherals::uart::UartStreamDevice for Timed {
+        fn poll(&mut self, elapsed_us: u32) -> Option<u8> {
+            self.waited_us += u64::from(elapsed_us);
+            if !self.sent && self.waited_us >= self.delay_us {
+                self.sent = true;
+                return Some(b'R');
+            }
+            None
+        }
+    }
+
+    /// The classic host credits real elapsed time to its peers. It used to
+    /// poll with 0 µs, so a timed peer never reached its reply.
+    #[test]
+    fn a_timed_peer_advances_on_the_classic_uart() {
+        let mut u = Esp32Uart::new(false, 35);
+        u.as_uart_stream_host()
+            .unwrap()
+            .attach_stream_device(Box::new(Timed {
+                waited_us: 0,
+                delay_us: 1_000,
+                sent: false,
+            }));
+        let us = CPU_CLOCK_HZ / 1_000_000;
+        // Negative control: 999 µs of wire time, no reply yet.
+        for _ in 0..999 {
+            u.tick_elapsed(us);
+        }
+        assert_eq!(status(&u) & 0xFF, 0, "no reply before 1 ms");
+        // Time is credited at frame slots, so the reply lands within one frame
+        // after the 1 ms mark.
+        let per = u.core.lock().unwrap().cycles_per_byte();
+        u.tick_elapsed(per);
+        assert_eq!(
+            status(&u) & 0xFF,
+            1,
+            "the reply arrives once 1 ms has elapsed"
+        );
+        assert_eq!(u.read(OFF_FIFO).unwrap(), b'R');
     }
 
     /// A world `uart_cross_link` binds through `as_uart_stream_host`. The
