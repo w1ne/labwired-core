@@ -321,3 +321,38 @@ fn an_exact_uart_name_wins_over_the_alias() {
         b"D"
     );
 }
+
+/// One console rule for the single-chip run and for world nodes
+/// (`SystemBus::attach_run_console`). For the same `debug_uart: uart0` on a
+/// chip with a USB-Serial-JTAG block, the ELF path also mirrors Arduino
+/// USB-CDC `Serial`, and the ELF-less rom-boot path stays UART-only. Counted
+/// by who holds the sink: the test, plus each console that captures into it.
+#[test]
+fn the_run_console_rule_differs_by_boot_path_as_the_single_chip_run_does() {
+    use labwired_core::console::ConsoleBootPath;
+    use labwired_core::peripherals::esp32s3::usb_serial_jtag::UsbSerialJtag;
+    use labwired_core::peripherals::uart::Uart;
+
+    let holders = |path: ConsoleBootPath| {
+        let mut bus = SystemBus::new();
+        bus.add_peripheral("uart0", 0x6000_0000, 0x100, None, Box::new(Uart::new()));
+        bus.add_peripheral(
+            "usb_serial_jtag",
+            0x6004_3000,
+            0x100,
+            None,
+            Box::new(UsbSerialJtag::new_esp32c3()),
+        );
+        let s = sink();
+        let notes =
+            bus.attach_run_console(&HostConsole::Uart("uart0".into()), path, s.clone(), false);
+        assert!(notes.is_empty(), "{notes:?}");
+        Arc::strong_count(&s) - 1
+    };
+    assert_eq!(
+        holders(ConsoleBootPath::Elf),
+        2,
+        "ELF: UART0 + USB-CDC Serial"
+    );
+    assert_eq!(holders(ConsoleBootPath::RomBoot), 1, "rom boot: UART0 only");
+}

@@ -102,6 +102,72 @@ fn attach_uart_stream_by_id_rejects_unknown_and_non_uart() {
         .is_err());
 }
 
+/// A classic ESP32's `uart1` is linkable. The world binds a cross-link through
+/// the UART-stream capability, and the classic `Esp32Uart` did not offer it, so
+/// an ESP32 DevKit in a world failed with "peripheral 'uart1' is not a UART".
+#[test]
+fn a_classic_esp32_uart1_accepts_a_cross_link_endpoint() {
+    let mut bus = SystemBus::new();
+    let _cpu = labwired_core::system::xtensa::configure_xtensa_esp32(&mut bus);
+    bus.attach_uart_stream_by_id(
+        "uart1",
+        Box::new(Recorder(Arc::new(Mutex::new(Vec::new())))),
+    )
+    .expect("classic ESP32 uart1 hosts a link endpoint");
+    // Negative control: the capability check still refuses a non-UART.
+    let err = bus
+        .attach_uart_stream_by_id("spi2", Box::new(Recorder(Arc::new(Mutex::new(Vec::new())))))
+        .expect_err("spi2 is not a UART");
+    assert!(format!("{err}").contains("is not a UART"), "{err}");
+}
+
+/// A board may name its link UART as its console. The link still owns those
+/// bytes: the named-console path used to re-attach the sink through the
+/// concrete-model arm, so the protocol byte reached both the peer and the
+/// console.
+#[test]
+fn a_named_console_never_captures_a_uart_that_hosts_a_link() {
+    struct Wire(Arc<Mutex<Vec<u8>>>);
+    impl UartStreamDevice for Wire {
+        fn poll(&mut self, _elapsed_us: u32) -> Option<u8> {
+            None
+        }
+        fn on_tx_byte(&mut self, byte: u8) {
+            self.0.lock().unwrap().push(byte);
+        }
+        fn carries_protocol_octets(&self) -> bool {
+            true
+        }
+    }
+    use labwired_core::console::HostConsole;
+
+    let mut bus = l476_bus();
+    enable_l476_uart_clocks(&mut bus);
+    enable_l476_uart_transmitters(&mut bus);
+    let link = Arc::new(Mutex::new(Vec::new()));
+    bus.attach_uart_stream_by_id("uart2", Box::new(Wire(link.clone())))
+        .unwrap();
+    let console = Arc::new(Mutex::new(Vec::new()));
+    bus.attach_host_console(&HostConsole::Uart("uart2".into()), console.clone())
+        .expect("the name resolves");
+    bus.write_u32(0x4000_4428, 0x99).unwrap(); // uart2 TDR
+    assert_eq!(*link.lock().unwrap(), vec![0x99], "the peer hears the byte");
+    assert!(
+        console.lock().unwrap().is_empty(),
+        "protocol octets are not console text"
+    );
+
+    // Control: the same named-console call on a UART with no link captures.
+    let mut bus = l476_bus();
+    enable_l476_uart_clocks(&mut bus);
+    enable_l476_uart_transmitters(&mut bus);
+    let console = Arc::new(Mutex::new(Vec::new()));
+    bus.attach_host_console(&HostConsole::Uart("uart2".into()), console.clone())
+        .unwrap();
+    bus.write_u32(0x4000_4428, 0x41).unwrap();
+    assert_eq!(*console.lock().unwrap(), vec![0x41]);
+}
+
 // Folded in from the former tests/uart_binary_framing.rs so this suite adds no extra test
 // binary (each integration-test binary links the whole core, ~220 MB debug).
 mod binary_framing {

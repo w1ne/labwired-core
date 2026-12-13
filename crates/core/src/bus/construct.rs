@@ -1000,6 +1000,72 @@ impl SystemBus {
         }
     }
 
+    /// Attach the run's console capture by the rule the single-chip
+    /// `labwired test` run applies for `path`. The CLI and a world node both
+    /// call this, so a node captures exactly what the same firmware captures
+    /// alone. Returns the fallbacks taken, for the caller to log.
+    ///
+    /// * [`ConsoleBootPath::Elf`]: the declared UART (else every UART), plus
+    ///   Arduino USB-CDC `Serial` on USB-Serial-JTAG; undeclared folds UART0
+    ///   and USB-Serial-JTAG through one merge so ROM-mirrored text prints once.
+    /// * [`ConsoleBootPath::RomBoot`]: a declared UART stays UART-only (a
+    ///   bridge-chip board must not mix CDC in); USB-Serial-JTAG is tapped when
+    ///   declared, and merged with UART0 when undeclared.
+    ///
+    /// [`ConsoleBootPath::Elf`]: crate::console::ConsoleBootPath::Elf
+    /// [`ConsoleBootPath::RomBoot`]: crate::console::ConsoleBootPath::RomBoot
+    pub fn attach_run_console(
+        &mut self,
+        console: &crate::console::HostConsole,
+        path: crate::console::ConsoleBootPath,
+        sink: Arc<Mutex<Vec<u8>>>,
+        echo_stdout: bool,
+    ) -> Vec<String> {
+        use crate::console::{ConsoleBootPath, HostConsole, USB_SERIAL_JTAG};
+        let mut notes = Vec::new();
+        let named_or_all = |bus: &mut Self, name: &str, notes: &mut Vec<String>| {
+            if !bus.attach_uart_tx_sink_named(name, sink.clone(), echo_stdout) {
+                notes.push(format!(
+                    "debug_uart '{name}' did not resolve to a UART peripheral; falling back to all UARTs"
+                ));
+                bus.attach_uart_tx_sink(sink.clone(), echo_stdout);
+            }
+        };
+        let undeclared = matches!(console, HostConsole::Undeclared);
+        match path {
+            ConsoleBootPath::Elf => {
+                match console {
+                    HostConsole::Undeclared => self.attach_uart_tx_sink(sink.clone(), echo_stdout),
+                    named => named_or_all(self, named.label(), &mut notes),
+                }
+                let merged = undeclared && self.attach_merged_esp_console(sink.clone());
+                if !merged {
+                    self.attach_usb_serial_jtag_sink_echo(sink, echo_stdout);
+                }
+            }
+            ConsoleBootPath::RomBoot => {
+                match console {
+                    HostConsole::UsbSerialJtag => {}
+                    HostConsole::Uart(name) => named_or_all(self, name, &mut notes),
+                    HostConsole::Undeclared => self.attach_uart_tx_sink(sink.clone(), echo_stdout),
+                }
+                let merged = undeclared && self.attach_merged_esp_console(sink.clone());
+                let usj = matches!(console, HostConsole::UsbSerialJtag);
+                let tapped = (usj || undeclared)
+                    && !merged
+                    && self.attach_usb_serial_jtag_sink(sink.clone());
+                if usj && !tapped {
+                    notes.push(format!(
+                        "debug_uart '{USB_SERIAL_JTAG}' was declared but this machine has no \
+                         USB-Serial-JTAG block; falling back to all UARTs"
+                    ));
+                    self.attach_uart_tx_sink(sink, echo_stdout);
+                }
+            }
+        }
+        notes
+    }
+
     /// Fold UART0 and the USB-Serial-JTAG block into ONE console stream in
     /// `sink`, writing the bytes the ESP mask ROM mirrors onto both consoles
     /// once (see [`crate::console::ConsoleMerge`]). For run paths that show
@@ -1099,6 +1165,19 @@ impl SystemBus {
         // boot path refused `debug_uart: uart0` although the UART is there.
         let index = self.uart_index_by_name(name);
         if let Some(p) = index.map(|i| &mut self.peripherals[i]) {
+            // A UART hosting an inter-chip link carries protocol octets, not
+            // console text, even when the board names it as its console. The
+            // name resolved, so report it as found and capture nothing; the
+            // concrete-model arms below would otherwise re-attach the sink.
+            if p.dev
+                .as_uart_stream_host()
+                .is_some_and(|u| u.hosts_protocol_peer())
+            {
+                tracing::warn!(
+                    "debug_uart '{name}' hosts an inter-chip link; its bytes stay off the console"
+                );
+                return true;
+            }
             if p.dev.as_uart_stream_host().is_some_and(|u| {
                 !u.hosts_protocol_peer() && u.attach_console_sink(Some(sink.clone()), echo_stdout)
             }) {

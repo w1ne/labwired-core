@@ -280,7 +280,10 @@ const MAX_DOWNCAST_REF: usize = 200;
 // support shares the classic ESP32/S3 registration path without new downcasts.
 // 272 → 273: the OLED controller route control pins I2C to the legacy walk
 // before ticking it directly; this is test-only scheduler setup.
-const MAX_AS_ANY_MUT: usize = 273;
+// 273 → 272: the CLI ELF console path stopped downcasting UsbSerialJtag; it
+// calls the shared `SystemBus::attach_run_console`, which uses the existing
+// `attach_usb_serial_jtag_sink_echo` seam.
+const MAX_AS_ANY_MUT: usize = 272;
 // 341 → 342 (`downcast_mut` only): `attach_uart_tx_sink` hands the console
 // sink to the i.MX RT USB1 device controller, whose bulk IN endpoint carries
 // Teensy 4.x `Serial` (USB CDC) — the same one-time attach arm the RP2040 USB
@@ -291,7 +294,8 @@ const MAX_AS_ANY_MUT: usize = 273;
 // 341 → 339 (and `as_any_mut` 274 → 272): the per-chip C3 matrix-routing
 // test files folded into the shared harness.
 // The same test-only I2C walk setup as MAX_AS_ANY_MUT.
-const MAX_DOWNCAST_MUT: usize = 340;
+// 340 → 339: the same CLI UsbSerialJtag downcast as MAX_AS_ANY_MUT.
+const MAX_DOWNCAST_MUT: usize = 339;
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

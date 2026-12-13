@@ -114,6 +114,11 @@ pub struct World {
     /// CPU clock per node (Hz), from the node's system/chip descriptor. The
     /// BLE lockstep reads each node's time off its cycle count with it.
     node_hz: HashMap<String, u64>,
+    /// The console each node's board declares (`debug_uart:` in its system
+    /// manifest) and the boot path its firmware takes. [`World::attach_node_console`]
+    /// captures exactly what the single-chip `labwired test` run captures for
+    /// that pair; nodes absent here keep the all-UART capture.
+    node_consoles: HashMap<String, (crate::console::HostConsole, crate::console::ConsoleBootPath)>,
     /// The world's private BLE medium and scripted centrals, when a `ble_air`
     /// or `ble_central` interconnect asked for one. Its presence switches
     /// [`World::step_all`] to time lockstep.
@@ -553,6 +558,19 @@ pub trait MachineTrait: Send {
     ) -> anyhow::Result<()> {
         Ok(())
     }
+    /// Capture the board's declared console for this boot path (see
+    /// [`crate::bus::SystemBus::attach_run_console`]). The default ignores the
+    /// declaration and captures every UART, which keeps third-party mock
+    /// machines source-compatible.
+    fn attach_host_console(
+        &mut self,
+        _console: &crate::console::HostConsole,
+        _path: crate::console::ConsoleBootPath,
+        sink: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+        echo_stdout: bool,
+    ) -> anyhow::Result<()> {
+        self.attach_uart_tx_sink(sink, echo_stdout)
+    }
     /// Prefix this machine's UART console output, so a world's shared stdout
     /// stays readable per node. Default no-op keeps third-party mock machines
     /// source-compatible.
@@ -645,6 +663,22 @@ pub trait MachineTrait: Send {
     /// Run with the widest peripheral-tick batch the bus declares safe and
     /// idle fast-forward, as the single-chip front ends do. Default no-op.
     fn use_widest_safe_tick(&mut self) {}
+}
+
+impl<C: Cpu + 'static> Machine<C> {
+    /// AVR USART TX is modelled on the CPU, not a bus UART peripheral: route
+    /// it into `sink`. True when this machine is an AVR.
+    fn attach_avr_serial_sink(&mut self, sink: &std::sync::Arc<std::sync::Mutex<Vec<u8>>>) -> bool {
+        if let Some(avr) = self
+            .cpu
+            .as_any_mut()
+            .and_then(|a| a.downcast_mut::<crate::cpu::Avr>())
+        {
+            avr.set_serial_sink(sink.clone());
+            return true;
+        }
+        false
+    }
 }
 
 impl<C: Cpu + 'static> MachineTrait for Machine<C> {
@@ -752,15 +786,29 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
         sink: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
         echo_stdout: bool,
     ) -> anyhow::Result<()> {
-        // AVR USART TX is modelled on the CPU, not a bus UART peripheral.
-        if let Some(avr) = self
-            .cpu
-            .as_any_mut()
-            .and_then(|a| a.downcast_mut::<crate::cpu::Avr>())
-        {
-            avr.set_serial_sink(sink.clone());
-        }
+        self.attach_avr_serial_sink(&sink);
         self.bus.attach_uart_tx_sink(sink, echo_stdout);
+        Ok(())
+    }
+
+    fn attach_host_console(
+        &mut self,
+        console: &crate::console::HostConsole,
+        path: crate::console::ConsoleBootPath,
+        sink: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+        echo_stdout: bool,
+    ) -> anyhow::Result<()> {
+        // AVR USART TX lives on the CPU, not on a bus UART a name can select.
+        if self.attach_avr_serial_sink(&sink) {
+            self.bus.attach_uart_tx_sink(sink, echo_stdout);
+            return Ok(());
+        }
+        for note in self
+            .bus
+            .attach_run_console(console, path, sink, echo_stdout)
+        {
+            tracing::warn!("{note}");
+        }
         Ok(())
     }
 
@@ -1005,6 +1053,7 @@ impl World {
             next_uart_link_id: 0,
             rf_medium: None,
             node_hz: HashMap::new(),
+            node_consoles: HashMap::new(),
             ble: None,
             ieee802154: None,
             uart_net: None,
@@ -1359,6 +1408,29 @@ impl World {
 
     pub fn add_machine(&mut self, id: String, machine: Box<dyn MachineTrait>) {
         self.machines.insert(id, machine);
+    }
+
+    /// Capture node `id`'s console into `sink`, by the same rule the
+    /// single-chip `labwired test` run applies to the same board and boot path
+    /// ([`crate::bus::SystemBus::attach_run_console`], shared with the CLI).
+    ///
+    /// Capturing every UART instead made an ESP32-C3 node print its ROM banner
+    /// twice, spliced together: the mask ROM writes it to both UART0 and
+    /// USB-Serial-JTAG, and a board's cable is on only one of them.
+    pub fn attach_node_console(
+        &mut self,
+        id: &str,
+        sink: std::sync::Arc<std::sync::Mutex<Vec<u8>>>,
+        echo_stdout: bool,
+    ) -> anyhow::Result<()> {
+        let (console, path) = self.node_consoles.get(id).cloned().unwrap_or((
+            crate::console::HostConsole::Undeclared,
+            crate::console::ConsoleBootPath::Elf,
+        ));
+        self.machines
+            .get_mut(id)
+            .ok_or_else(|| anyhow::anyhow!("unknown node '{id}'"))?
+            .attach_host_console(&console, path, sink, echo_stdout)
     }
 
     pub fn add_interconnect(&mut self, interconnect: Box<dyn Interconnect>) {
@@ -2581,6 +2653,10 @@ impl World {
             );
         }
         for node in nodes {
+            let is_flash_image = matches!(
+                node.firmware,
+                crate::system::node::NodeFirmware::FlashImage(_)
+            );
             let mut machine = crate::system::node::build_node_with_options(
                 &node.id,
                 &node.chip,
@@ -2598,6 +2674,17 @@ impl World {
             // across all nodes).
             machine.set_stdout_prefix(&format!("[{}] ", node.id));
             world.set_node_hz(&node.id, node.system.cpu_hz.unwrap_or(node.chip.cpu_hz));
+            world.node_consoles.insert(
+                node.id.clone(),
+                (
+                    crate::console::HostConsole::from_manifest(&node.system),
+                    if is_flash_image {
+                        crate::console::ConsoleBootPath::RomBoot
+                    } else {
+                        crate::console::ConsoleBootPath::Elf
+                    },
+                ),
+            );
             world.add_machine(node.id, machine);
         }
 

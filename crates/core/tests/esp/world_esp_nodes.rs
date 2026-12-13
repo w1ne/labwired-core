@@ -272,3 +272,65 @@ fn two_arduino_profile_nodes_are_refused() {
     };
     assert!(err.contains("one such node"), "{err}");
 }
+
+/// A world node's console is the one its board declares, as on a single chip.
+///
+/// The C3 mask ROM prints its banner to BOTH UART0 and USB-Serial-JTAG. The
+/// CLI world runner used to capture every UART, so a SuperMini node
+/// (`debug_uart: usb_serial_jtag`) printed `ESP-ROM:` twice, spliced into one
+/// unreadable stream. `World::attach_node_console` taps only the declared one.
+#[test]
+fn a_c3_world_node_captures_only_its_declared_console() {
+    // Steps until the ROM has handed over to the 2nd-stage bootloader.
+    fn rom_banner(per_uart: bool) -> String {
+        let yaml = "schema_version: \"1.0\"\n\
+                    name: c3-console\n\
+                    nodes:\n\
+                    \x20 - id: c3\n\
+                    \x20   system: \"../../configs/systems/seeed-xiao-esp32c3-bme280.yaml\"\n\
+                    \x20   firmware: \"../../crates/core/tests/fixtures/esp32c3-usb-cdc-console-flash.bin\"\n";
+        let manifest: EnvironmentManifest = serde_yaml::from_str(yaml).unwrap();
+        let mut world = World::from_manifest(manifest, &example()).expect("world");
+        let sink = Arc::new(Mutex::new(Vec::new()));
+        if per_uart {
+            world
+                .machines
+                .get_mut("c3")
+                .unwrap()
+                .attach_uart_tx_sink(sink.clone(), false)
+                .unwrap();
+        } else {
+            world
+                .attach_node_console("c3", sink.clone(), false)
+                .unwrap();
+        }
+        for _ in 0..200 {
+            for (id, r) in world.step_rounds(20_000) {
+                r.unwrap_or_else(|e| panic!("node {id}: {e:?}"));
+            }
+            if String::from_utf8_lossy(&sink.lock().unwrap())
+                .matches("entry 0x")
+                .count()
+                >= 1
+            {
+                break;
+            }
+        }
+        let text = String::from_utf8_lossy(&sink.lock().unwrap()).into_owned();
+        text
+    }
+
+    let declared = rom_banner(false);
+    assert_eq!(declared.matches("ESP-ROM:esp32c3").count(), 1, "{declared}");
+    assert!(declared.contains("entry 0x"), "{declared}");
+
+    // Negative control: every UART at once hears the ROM banner twice.
+    let every = rom_banner(true);
+    // The second copy is spliced into the first (`ESPBuild:…-ROrst:0x1`), so
+    // count the reset line, which survives intact in both.
+    assert_eq!(declared.matches("rst:0x1").count(), 1, "{declared:?}");
+    assert!(
+        every.matches("rst:0x1").count() >= 2,
+        "capturing every UART should splice both ROM consoles: {every:?}"
+    );
+}
