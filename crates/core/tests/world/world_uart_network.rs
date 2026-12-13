@@ -755,3 +755,66 @@ fn the_example_environment_runs_from_its_manifest() {
         .collect();
     assert_eq!(lost, vec![7, 8]);
 }
+
+/// A `uart_cross_link` carries bytes only the wired way, through the nodes'
+/// real UARTs: the source transmits on USART2 and the relay counts what its
+/// USART1 receives (`RESULT[0]`). Listing the nodes relay-first proves each
+/// side's direction lands on the node it names.
+#[test]
+fn uart_cross_link_direction_through_the_node_uarts() {
+    let received = |nodes: &str, a_uart: &str, b_uart: &str, direction: &str| {
+        let chip = ChipDescriptor::from_file(root().join("configs/chips/stm32f401.yaml")).unwrap();
+        let system =
+            SystemManifest::from_file(root().join("configs/systems/nucleo-f401re.yaml")).unwrap();
+        let yaml = format!(
+            r#"schema_version: "1.0"
+name: link
+nodes:
+  - {{ id: src, system: s.yaml, firmware: f.elf }}
+  - {{ id: relay, system: s.yaml, firmware: f.elf }}
+interconnects:
+  - type: uart_cross_link
+    nodes: [{nodes}]
+    config: {{ node_a_uart: {a_uart}, node_b_uart: {b_uart}, direction: {direction} }}
+"#
+        );
+        let manifest: EnvironmentManifest = serde_yaml::from_str(&yaml).unwrap();
+        let resolved = [("src", SOURCE), ("relay", RELAY)]
+            .into_iter()
+            .map(|(id, fw)| ResolvedWorldNode {
+                id: id.to_string(),
+                system: system.clone(),
+                chip: chip.clone(),
+                firmware: NodeFirmware::from_bytes(elf(fw)),
+                blobs: Default::default(),
+            })
+            .collect();
+        let mut world = World::from_resolved(manifest, resolved).expect("world");
+        // 10 ms: the source sends one message per millisecond.
+        while world.machines["src"].total_cycles() < HZ / 100 {
+            for (id, r) in world.step_all() {
+                r.unwrap_or_else(|e| panic!("node {id}: {e:?}"));
+            }
+        }
+        result_words(&world, "relay")[0]
+    };
+
+    assert!(
+        received("src, relay", "uart2", "uart1", "a_to_b") > 0,
+        "wired direction carried nothing"
+    );
+    assert!(
+        received("relay, src", "uart1", "uart2", "b_to_a") > 0,
+        "wired direction carried nothing (relay listed first)"
+    );
+    assert_eq!(
+        received("src, relay", "uart2", "uart1", "b_to_a"),
+        0,
+        "the source has no TX wire"
+    );
+    assert_eq!(
+        received("relay, src", "uart1", "uart2", "a_to_b"),
+        0,
+        "the source has no TX wire (relay listed first)"
+    );
+}
