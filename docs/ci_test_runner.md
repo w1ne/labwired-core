@@ -179,6 +179,7 @@ assertions:
   - digital_edges: { port: user_led_state, count: 2 }     # exact captured edges
   - digital_edges: { port: user_led_state, times_ns: [4001000, 4002000] }
   - digital_edges: { port: user_led_state, count: 1, from_ns: 4001500, to_ns: 4002000 }
+  - digital_edges: { port: user_led_state, min: 2, to_ns: 4002000 }  # at least 2 edges
   - analog_sample: { port: sensor_v, at_ns: 350000, min: 2.033, max: 2.034 }
   - analog_window: { port: sensor_v, from_ns: 2000000, min: 2.395, max: 2.398 }
   - analog_crossings: { port: sensor_v, level: 2.001, direction: rising, times_ns: [350000] }
@@ -189,7 +190,7 @@ assertions:
 |---|---|---|
 | `entry_result` | The i32 result of a firmware call | It equals `equals`. |
 | `port_value` | A read port after the last step | It is `equals`, or inside `min`..`max`. |
-| `digital_edges` | One logic-analyzer channel: `port` (a Boolean port) or `signal` (a traced model signal with no port). `from_ns` and `to_ns` limit it to the edges with `from_ns <= time <= to_ns`; the default is the whole run. | The edge `count` matches, every edge time matches `times_ns` in order, or both. |
+| `digital_edges` | One logic-analyzer channel: `port` (a Boolean port) or `signal` (a traced model signal with no port). `from_ns` and `to_ns` limit it to the edges with `from_ns <= time <= to_ns`; the default is the whole run. | The edge `count` matches, every edge time matches `times_ns` in order, or both. Alternatively, the edge count is inside the inclusive range `min..=max` (at least one bound; not with `count` or `times_ns`). |
 | `analog_sample` | One oscilloscope channel: `port` (a numeric read port) or `channel` (a channel name with no port) | The last sample at or before `at_ns` is `equals`, or inside `min`..`max`, in the channel's unit. |
 | `analog_window` | Every value of one oscilloscope channel with `from_ns <= time <= to_ns`, and the value the channel holds at `from_ns`. The default is the whole run. | The lowest value is at or above `min` and the highest is at or below `max`. |
 | `analog_crossings` | The times one oscilloscope channel crosses `level` in one `direction`: `rising` (from below to at or above) or `falling` (from above to at or below). `from_ns` and `to_ns` limit it as for `digital_edges`. | The crossing `count` matches, every crossing time matches `times_ns` in order, or both. |

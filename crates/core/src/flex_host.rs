@@ -188,6 +188,36 @@ console: { name: serial0 }
     }
 
     #[test]
+    fn digital_edges_min_max_range_bounds_the_observed_count() {
+        let mut runtime = FlexRuntime::from_yaml(MANIFEST).unwrap();
+        let led = runtime.port_id("led").unwrap();
+        let run = checks(
+            &mut runtime,
+            "- digital_edges: { port: led, min: 2 }\n\
+             - digital_edges: { port: led, min: 1, max: 2 }\n\
+             - digital_edges: { port: led, max: 2 }\n\
+             - digital_edges: { port: led, min: 3 }\n\
+             - digital_edges: { port: led, max: 1 }\n\
+             - digital_edges: { port: led, min: 2, from_ns: 1000000 }\n",
+        )
+        .unwrap();
+        for value in [1.0, 0.0] {
+            runtime.write(led, value).unwrap();
+            runtime.advance_ns_in_pieces(1_000_000).unwrap();
+        }
+        let (result, _) = run.finish(runtime, None, 1);
+        let passed: Vec<bool> = result.assertions.iter().map(|a| a.passed).collect();
+        assert_eq!(passed, [true, true, true, false, false, false]);
+        // The observed value is the edge count, as for `count`.
+        assert!(result
+            .assertions
+            .iter()
+            .take(5)
+            .all(|a| a.observed == Some(2.0)));
+        assert_eq!(result.assertions[5].observed, Some(1.0));
+    }
+
+    #[test]
     fn a_program_that_raises_is_an_error_and_its_assertions_fail() {
         let mut runtime = FlexRuntime::from_yaml(MANIFEST).unwrap();
         let run = checks(&mut runtime, ASSERTIONS).unwrap();
