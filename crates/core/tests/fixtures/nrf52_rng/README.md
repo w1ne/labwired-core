@@ -8,24 +8,18 @@ The MIT-licensed [Renode platform](https://github.com/renode/renode/blob/master/
 
 The model uses a reproducible xorshift byte every 64 simulated cycles; it is not entropy or cryptographic randomness. Startup delay, variable sample time, bias correction's timing effect, and physical distribution are outside this slice. Firmware depending on a particular random byte sequence can change when bytes are missed. Coarse simulator time batching may delay firmware observation of a generation event.
 
-From the repository root, with GNU Arm Embedded and Rust installed, use the disk guard (25 GiB on `/`, 60 GiB on `/data`, checked before, during and after; all child builds run with two Cargo jobs, nice 19 and idle I/O priority):
+From the repository root, with GNU Arm Embedded and Rust installed:
 
 ```sh
-./.parity-build-guard.sh arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -Os -nostdlib -Wl,--build-id=none -T crates/core/tests/fixtures/nrf52_rng/link.ld crates/core/tests/fixtures/nrf52_rng/main.c -o target/nrf52-rng-positive.elf
-./.parity-build-guard.sh arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -Os -nostdlib -Wl,--build-id=none -DNEGATIVE_CONTROL -T crates/core/tests/fixtures/nrf52_rng/link.ld crates/core/tests/fixtures/nrf52_rng/main.c -o target/nrf52-rng-negative.elf
-./.parity-build-guard.sh env NRF52_RNG_ELF="$PWD/target/nrf52-rng-positive.elf" cargo test -p labwired-core --test nrf52_rng_firmware -- --include-ignored --nocapture
-./.parity-build-guard.sh env NRF52_RNG_ELF="$PWD/target/nrf52-rng-negative.elf" cargo test -p labwired-core --test nrf52_rng_firmware rng_firmware_overwrites_latched_value -- --ignored --nocapture
+mkdir -p target
+arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -Os -nostdlib -Wl,--build-id=none -T crates/core/tests/fixtures/nrf52_rng/link.ld crates/core/tests/fixtures/nrf52_rng/main.c -o target/nrf52-rng-positive.elf
+arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -Os -nostdlib -Wl,--build-id=none -DNEGATIVE_CONTROL -T crates/core/tests/fixtures/nrf52_rng/link.ld crates/core/tests/fixtures/nrf52_rng/main.c -o target/nrf52-rng-stop.elf
+export NRF52_RNG_POSITIVE_ELF="$PWD/target/nrf52-rng-positive.elf"
+export NRF52_RNG_STOP_ELF="$PWD/target/nrf52-rng-stop.elf"
+cargo test --locked -p labwired-core --test nrf52_rng_firmware -- --include-ignored --nocapture
+cargo test --locked -p labwired-core --features event-scheduler,jit-framework,flex-script --test nrf52_rng_firmware -- --include-ignored --nocapture
 ```
 
-The final command is intentionally expected to fail with firmware result `0xbad00003`. The ELF writes `0x600dcafe` for success at RAM address `0x2003ff00`; a timeout or any other result fails the harness. The non-firmware tests compare stepped and batched peripheral time and exercise the VALRDY-to-STOP shortcut.
+Both commands assert the positive result `0x600dcafe` and that the STOP control fails the overwrite criterion specifically with `0xbad00003`. A boot failure, timeout, or any other result fails the harness. The firmware writes its result at RAM address `0x2003ff00`. The other tests compare stepped and batched peripheral time and exercise the VALRDY-to-STOP shortcut. The PR CI job builds both ELFs and runs both configurations.
 
-To exercise the scheduler-enabled core and the pre-existing secure-boot compatibility path:
-
-```sh
-./.parity-build-guard.sh env NRF52_RNG_ELF="$PWD/target/nrf52-rng-positive.elf" cargo test -p labwired-core --features event-scheduler,jit-framework,flex-script --test nrf52_rng_firmware -- --include-ignored --nocapture
-./.parity-build-guard.sh env NRF52_RNG_ELF="$PWD/target/nrf52-rng-negative.elf" cargo test -p labwired-core --features event-scheduler,jit-framework,flex-script --test nrf52_rng_firmware rng_firmware_overwrites_latched_value -- --ignored --nocapture
-./.parity-build-guard.sh cargo build -p firmware-nrf52840-secure-boot --target thumbv7em-none-eabi --release
-./.parity-build-guard.sh cargo test -p labwired-wasm --lib playground_secure_boot_repro -- --nocapture --test-threads=1
-```
-
-In the original worktree, the positive firmware was first run before the fix with the same test and `--ignored --nocapture`; it failed with `0xbad00003`. After the fix the positive firmware returned `0x600dcafe` and all three fixture tests passed in both default and scheduler-enabled configurations. Both negative runs failed as intended with `0xbad00003` and Cargo exit 101. The two existing secure-boot playground tests passed. This measures one specified overwrite behavior (0/1 before, 1/1 after), not chip-wide parity; it does not compare timing, entropy, or run Renode or physical hardware.
+The original pre-fix model returned `0xbad00003` for the positive firmware. This measures one specified overwrite behavior, not chip-wide parity; it does not compare timing, entropy, or run Renode or physical hardware.
