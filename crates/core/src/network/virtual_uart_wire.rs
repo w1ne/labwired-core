@@ -28,7 +28,7 @@
 //! chip's UART through the existing `attach_uart_stream_by_id` seam.
 
 use crate::peripherals::uart::UartStreamDevice;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -39,14 +39,14 @@ struct Link {
     /// flipped before clean forwarding resumes — the wire-fault injection the
     /// IO-Link station tests use to prove a master recovers from line noise.
     corrupt: [u32; 2],
-    /// `receive_only[s]` is true when no wire runs from side `s`'s TX to the
-    /// peer: a simplex link. Bytes side `s` transmits are dropped.
-    receive_only: [bool; 2],
 }
 
 #[derive(Default)]
 struct VirtualWire {
     links: HashMap<u32, Link>,
+    /// `(link, side)` pairs with no wire from that side's TX to the peer: a
+    /// simplex link. Wiring, not buffered state, so `clear` keeps it.
+    receive_only: HashSet<(u32, usize)>,
 }
 
 /// A shared UART cross-link medium. Cloning a bus (or minting endpoints from it)
@@ -75,7 +75,8 @@ impl VirtualWireBus {
     }
 
     /// Drop every link's buffered bytes on this bus — call between lab loads so a
-    /// stale link doesn't leak bytes into a freshly loaded station.
+    /// stale link doesn't leak bytes into a freshly loaded station. A link's
+    /// direction is wiring, not a buffer, and survives.
     pub fn clear(&self) {
         if let Ok(mut w) = self.inner.lock() {
             w.links.clear();
@@ -86,7 +87,7 @@ impl VirtualWireBus {
     /// whatever its UART transmits never reaches the peer.
     pub fn set_receive_only(&self, link_id: u32, side: u8) {
         if let Ok(mut w) = self.inner.lock() {
-            w.links.entry(link_id).or_default().receive_only[(side & 1) as usize] = true;
+            w.receive_only.insert((link_id, (side & 1) as usize));
         }
     }
 
@@ -118,10 +119,10 @@ impl UartStreamDevice for VirtualWireEndpoint {
 
     fn on_tx_byte(&mut self, byte: u8) {
         if let Ok(mut w) = self.wire.lock() {
-            let link = w.links.entry(self.link_id).or_default();
-            if link.receive_only[self.side] {
+            if w.receive_only.contains(&(self.link_id, self.side)) {
                 return;
             }
+            let link = w.links.entry(self.link_id).or_default();
             let byte = if link.corrupt[self.side] > 0 {
                 link.corrupt[self.side] -= 1;
                 byte ^ 0xFF
@@ -181,6 +182,13 @@ mod tests {
             None,
             "B has no TX wire; its byte must not arrive"
         );
+
+        // Clearing buffers must not re-open the unwired direction.
+        bus.clear();
+        b.on_tx_byte(0x43);
+        assert_eq!(a.poll(0), None, "clear() restored B's blocked direction");
+        a.on_tx_byte(0x44);
+        assert_eq!(b.poll(0), Some(0x44), "A→B still carried after clear");
     }
 
     /// Wire-fault injection, ported from the deleted mpsc medium so the
