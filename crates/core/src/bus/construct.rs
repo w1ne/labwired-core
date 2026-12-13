@@ -1079,6 +1079,13 @@ impl SystemBus {
         ) else {
             return false;
         };
+        // A linked UART0 carries protocol octets: merging it would put them in
+        // the console and could suppress matching USB console bytes. Refuse
+        // before touching either block, so the caller taps USB-Serial-JTAG
+        // alone.
+        if self.hosts_link_peer(uart0) {
+            return false;
+        }
         let merge = ConsoleMerge::new(sink);
         // USB-Serial-JTAG first: if it cannot merge, UART0 is left untouched.
         self.peripherals[jtag]
@@ -1087,6 +1094,16 @@ impl SystemBus {
             && self.peripherals[uart0]
                 .dev
                 .set_console_merge(merge, MERGE_UART0)
+    }
+
+    /// True when peripheral `idx` is a UART hosting an inter-chip link (a
+    /// protocol peer). Every console-capture path asks here, so none of them
+    /// can put link octets into a console.
+    fn hosts_link_peer(&mut self, idx: usize) -> bool {
+        self.peripherals[idx]
+            .dev
+            .as_uart_stream_host()
+            .is_some_and(|u| u.hosts_protocol_peer())
     }
 
     /// Route the ESP32-C3/S3 USB-Serial-JTAG block's TX into `sink`.
@@ -1164,20 +1181,17 @@ impl SystemBus {
         // (and the chip yaml) call it `uart0`. Without the alias, the S3 flash
         // boot path refused `debug_uart: uart0` although the UART is there.
         let index = self.uart_index_by_name(name);
+        // A UART hosting an inter-chip link carries protocol octets, not
+        // console text, even when the board names it as its console. The name
+        // resolved, so report it as found and capture nothing; the
+        // concrete-model arms below would otherwise re-attach the sink.
+        if index.is_some_and(|i| self.hosts_link_peer(i)) {
+            tracing::warn!(
+                "debug_uart '{name}' hosts an inter-chip link; its bytes stay off the console"
+            );
+            return true;
+        }
         if let Some(p) = index.map(|i| &mut self.peripherals[i]) {
-            // A UART hosting an inter-chip link carries protocol octets, not
-            // console text, even when the board names it as its console. The
-            // name resolved, so report it as found and capture nothing; the
-            // concrete-model arms below would otherwise re-attach the sink.
-            if p.dev
-                .as_uart_stream_host()
-                .is_some_and(|u| u.hosts_protocol_peer())
-            {
-                tracing::warn!(
-                    "debug_uart '{name}' hosts an inter-chip link; its bytes stay off the console"
-                );
-                return true;
-            }
             if p.dev.as_uart_stream_host().is_some_and(|u| {
                 !u.hosts_protocol_peer() && u.attach_console_sink(Some(sink.clone()), echo_stdout)
             }) {
