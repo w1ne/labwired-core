@@ -127,6 +127,7 @@ pub(super) struct RunOutcome {
 /// The GPIO nets of a world and the drive changes not yet merged.
 pub(super) struct WorldGpio {
     pub(super) nets: Vec<GpioNet>,
+    pub(super) traces: Vec<Option<super::signals::WireTrace>>,
     /// Net nodes, sorted by id.
     nodes: Vec<NodeGpio>,
     /// Per net: the indices into `nodes` of its member nodes, each once.
@@ -357,7 +358,9 @@ impl WorldGpio {
                     .collect()
             })
             .collect();
+        let traces = super::signals::wire_traces(configs, &nets)?;
         Ok(Some(Self {
+            traces,
             pending_len: vec![0; nets.len()],
             nets,
             nodes,
@@ -568,6 +571,10 @@ impl WorldGpio {
             }
             self.pending_len[ni] -= changes.len();
             self.nets[ni].apply(t, &changes);
+            if let Some(trace) = &mut self.traces[ni] {
+                let net = &self.nets[ni];
+                trace.observe(t.saturating_add(net.latency_ps), net);
+            }
             merged = true;
         }
         if merged {

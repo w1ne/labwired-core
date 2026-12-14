@@ -8,11 +8,15 @@ use crate::network::Interconnect;
 use crate::{Bus, Cpu, Machine, SimResult};
 use std::collections::HashMap;
 
+mod analog_links;
 mod cosim;
 mod gpio_nets;
+mod signals;
+pub use analog_links::AnalogSample;
 pub use cosim::WorldCosimStatus;
 use gpio_nets::WorldGpio;
 pub use gpio_nets::{AppliedDelivery, GpioSchedulerStats};
+pub use signals::{I2cByte, PwmCycle, SpiByte, WorldSignalReport};
 
 /// Per-machine results of one [`World::step_all_into`] call, in machine id
 /// order. Reused across calls: the ids are copied only when the world's set
@@ -143,6 +147,7 @@ pub struct World {
     /// timed CAN buses.
     round: RoundClock,
     cosim: Option<cosim::WorldCosim>,
+    analog_links: Vec<analog_links::AnalogLink>,
     /// Marker pads per node, collected while interconnects are built and
     /// watched together with the net pads once they all are.
     marker_pins: std::collections::BTreeMap<String, Vec<(String, u8)>>,
@@ -307,6 +312,18 @@ pub struct ResolvedWorldNode {
 /// Type-erased trait for machines to allow heterogeneous machines in the world.
 pub trait MachineTrait: Send {
     fn name(&self) -> &str;
+    fn analog_probe(&self, _peripheral: &str, _channel: u8) -> Option<crate::AnalogProbe> {
+        None
+    }
+    fn pad_output(&self, _peripheral: &str, _pin: u8) -> Option<crate::pins::Out> {
+        None
+    }
+    fn can_drive_adc(&self, _peripheral: &str, _channel: u8) -> bool {
+        false
+    }
+    fn drive_adc(&mut self, _peripheral: &str, _channel: u8, _mv: u16) -> bool {
+        false
+    }
     fn reset_input_status(&self) -> Option<crate::reset_input::ResetInputStatus> {
         None
     }
@@ -682,6 +699,45 @@ impl<C: Cpu + 'static> Machine<C> {
 }
 
 impl<C: Cpu + 'static> MachineTrait for Machine<C> {
+    fn analog_probe(&self, peripheral: &str, channel: u8) -> Option<crate::AnalogProbe> {
+        let idx = self.bus.find_peripheral_index_by_name(peripheral)?;
+        self.bus.peripherals[idx].dev.analog_output_probe(channel)
+    }
+    fn pad_output(&self, peripheral: &str, pin: u8) -> Option<crate::pins::Out> {
+        let idx = self.bus.find_peripheral_index_by_name(peripheral)?;
+        let port = self.bus.peripherals[idx].dev.pins()?;
+        if pin >= port.pin_count() {
+            return None;
+        }
+        Some(port.driver(pin)?.out)
+    }
+    fn can_drive_adc(&self, peripheral: &str, channel: u8) -> bool {
+        let Some(idx) = self.bus.find_peripheral_index_by_name(peripheral) else {
+            return false;
+        };
+        let dev = &self.bus.peripherals[idx].dev;
+        dev.adc_channel_count().is_some_and(|n| channel < n)
+            && !dev
+                .analog_input_links()
+                .iter()
+                .any(|(ch, ..)| *ch == channel)
+            && !self
+                .bus
+                .analog_inputs
+                .iter()
+                .any(|s| s.connection == peripheral && s.channel == channel)
+            && !self
+                .bus
+                .analog_muxes
+                .iter()
+                .any(|s| s.connection == peripheral && s.channel == channel)
+    }
+    fn drive_adc(&mut self, peripheral: &str, channel: u8, mv: u16) -> bool {
+        self.bus
+            .find_peripheral_index_by_name(peripheral)
+            .is_some_and(|idx| self.bus.seed_adc_at(idx, channel, mv))
+    }
+
     fn reset_input_status(&self) -> Option<crate::reset_input::ResetInputStatus> {
         self.bus.reset_input.status()
     }
@@ -1062,6 +1118,7 @@ impl World {
             can_buses: Vec::new(),
             round: RoundClock::default(),
             cosim: None,
+            analog_links: Vec::new(),
             marker_pins: Default::default(),
             pending_nets: Vec::new(),
             gpio_lockstep: false,
@@ -1121,6 +1178,7 @@ impl World {
             || self.gpio.is_some()
             || self.can.is_some()
             || self.cosim.is_some()
+            || !self.analog_links.is_empty()
             || !self.interconnects.is_empty()
             || !self.pending_nets.is_empty()
         {
@@ -1446,7 +1504,7 @@ impl World {
         if self.ieee802154.is_some() {
             return self.step_all_ieee802154();
         }
-        if self.cosim.is_some() {
+        if self.cosim.is_some() || !self.analog_links.is_empty() {
             return self.step_all_rounds();
         }
         if self.ble.is_some() {
@@ -1550,6 +1608,7 @@ impl World {
             && self.uart_net.is_none()
             && self.can.is_none()
             && self.cosim.is_none()
+            && self.analog_links.is_empty()
             && !self.gpio_lockstep
     }
 
@@ -1706,12 +1765,21 @@ impl World {
                 return results;
             }
         }
+        if !self.analog_links.is_empty() && results.values().any(Result::is_err) {
+            return results;
+        }
         if all_there {
             self.round.now_ps = target;
             self.round.end_ps = None;
             if let Some(circuit) = self.cosim.as_mut() {
                 if let Err(error) = circuit.complete_interval(&mut self.machines, target) {
                     cosim::fail_nodes(&ids, &mut results, &error.to_string());
+                }
+            }
+            for link in &mut self.analog_links {
+                if let Err(error) = link.sample(&mut self.machines, target) {
+                    cosim::fail_nodes(&ids, &mut results, &error.to_string());
+                    return results;
                 }
             }
             // Every node has reached the round end: what their CAN
@@ -1802,6 +1870,7 @@ impl World {
             && self.gpio.is_none()
             && self.can.is_none()
             && self.cosim.is_none()
+            && self.analog_links.is_empty()
         {
             return None;
         }
@@ -1888,6 +1957,7 @@ impl World {
         if self.uart_net.is_some()
             || self.can.is_some()
             || self.cosim.is_some()
+            || !self.analog_links.is_empty()
             || self.gpio_lockstep
             || !self.interconnects.is_empty()
             || self.round.end_ps.is_some()
@@ -1962,6 +2032,9 @@ impl World {
             next_event = Some(next_event.map_or(circuit.next_boundary_ps(), |at| {
                 at.min(circuit.next_boundary_ps())
             }));
+        }
+        for link in &self.analog_links {
+            next_event = Some(next_event.map_or(link.next_ps, |at| at.min(link.next_ps)));
         }
         let mut target = t + lookahead.min(quantum).max(1_000);
         if let Some(at) = next_event {
@@ -2041,7 +2114,8 @@ impl World {
         (self.uart_net.is_some()
             || self.gpio.is_some()
             || self.can.is_some()
-            || self.cosim.is_some())
+            || self.cosim.is_some()
+            || !self.analog_links.is_empty())
         .then_some(self.round.now_ps)
     }
 
@@ -2088,7 +2162,21 @@ impl World {
     pub fn gpio_net_reports(&self) -> Vec<crate::network::gpio_net::GpioNetReport> {
         self.gpio
             .as_ref()
-            .map(|g| g.nets.iter().map(|n| n.report()).collect())
+            .map(|g| {
+                g.nets
+                    .iter()
+                    .zip(&g.traces)
+                    .map(|(net, trace)| {
+                        let mut report = net.report();
+                        if let Some(wire) = trace {
+                            report.protocol = Some(wire.role.protocol());
+                            report.role = Some(wire.role);
+                            report.bus = Some(wire.bus.clone());
+                        }
+                        report
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -2722,6 +2810,7 @@ impl World {
             }
         }
 
+        let mut analog = Vec::new();
         for ic in &manifest.interconnects {
             match ic.r#type.as_str() {
                 "uart_cross_link" => {
@@ -2802,8 +2891,17 @@ impl World {
                 "uart_network" => {
                     world.build_uart_network(ic).context("uart_network")?;
                 }
-                "gpio_net" => {
-                    let cfg = labwired_config::GpioNetConfig::from_interconnect_config(&ic.config)
+                "world_analog" => {
+                    for id in &ic.nodes {
+                        anyhow::ensure!(
+                            world.node_hz(id).is_some(),
+                            "world_analog: unknown or unclocked node '{id}'"
+                        );
+                    }
+                    analog.push(labwired_config::WorldAnalogConfig::from_interconnect(ic)?);
+                }
+                "gpio_net" | "world_spi" | "world_i2c" | "world_pwm" => {
+                    let cfg = labwired_config::GpioNetConfig::from_interconnect(ic)
                         .context("gpio_net")?;
                     for node in &ic.nodes {
                         if !world.machines.contains_key(node) {
@@ -2860,6 +2958,7 @@ impl World {
             world.cosim = Some(circuit);
         }
         world.finish_pad_watches().context("gpio_net")?;
+        world.bind_analog_links(analog).context("world_analog")?;
 
         Ok(world)
     }

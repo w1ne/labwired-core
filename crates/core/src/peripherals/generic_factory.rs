@@ -2270,7 +2270,15 @@ pub fn try_build(
             }
         }
         "wwdg" => Box::new(crate::peripherals::wwdg::Wwdg::new()),
-        "dac" => Box::new(crate::peripherals::dac::Dac::new()),
+        "dac" => {
+            let mut dac = crate::peripherals::dac::Dac::new();
+            if let Some(value) = p_cfg.config.get("vref_mv") {
+                let mv: u16 = serde_yaml::from_value(value.clone())?;
+                anyhow::ensure!(mv > 0, "dac: vref_mv must be positive");
+                dac = dac.with_vref(mv);
+            }
+            Box::new(dac)
+        }
         "lptim" => Box::new(crate::peripherals::lptim::Lptim::new()),
         "quadspi" => Box::new(crate::peripherals::quadspi::Quadspi::new()),
         "sai" => Box::new(crate::peripherals::sai::Sai::new()),

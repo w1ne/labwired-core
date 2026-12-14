@@ -21,19 +21,47 @@
 //! at once when the channel's trigger is off (`CR.TENx = 0`), or on a
 //! software trigger (`TSELx = 0b111` and `SWTRIGR.SWTRIGx`, which then
 //! clears). Hardware triggers (timer TRGO, EXTI 9) are not modelled: with
-//! one selected, DOR holds its value. No analog output, waves or DMA.
+//! one selected, DOR holds its value. An enabled output exposes ideal
+//! DOR / 4095 × VREF through the live analog probe. No settling, waves or DMA.
 //!
 //! Reset values: all zero.
 
+use crate::peripheral::SharedAdcChannelBank;
 use crate::SimResult;
+use std::sync::Arc;
 
-#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Dac {
     cr: u32,
     /// Channel data holders (12 bits each).
     dhr: [u32; 2],
     dor: [u32; 2],
     sr: u32,
+    #[serde(default = "default_vref")]
+    vref_mv: u16,
+    #[serde(skip, default = "outputs")]
+    live: Arc<SharedAdcChannelBank>,
+}
+
+fn default_vref() -> u16 {
+    3300
+}
+
+fn outputs() -> Arc<SharedAdcChannelBank> {
+    Arc::new(SharedAdcChannelBank::new(2))
+}
+
+impl Default for Dac {
+    fn default() -> Self {
+        Self {
+            cr: 0,
+            dhr: [0; 2],
+            dor: [0; 2],
+            sr: 0,
+            vref_mv: default_vref(),
+            live: outputs(),
+        }
+    }
 }
 
 /// `TSELx = 0b111`: the software trigger.
@@ -42,6 +70,22 @@ const TSEL_SOFTWARE: u32 = 0b111;
 impl Dac {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_vref(mut self, mv: u16) -> Self {
+        self.vref_mv = mv;
+        self
+    }
+
+    fn publish(&self) {
+        for ch in 0..2 {
+            if self.cr_field(ch) & 1 == 0 {
+                self.live.clear(ch as u8);
+            } else {
+                let mv = (self.dor[ch] * u32::from(self.vref_mv) + 2047) / 4095;
+                self.live.set_mv(ch as u8, mv as u16);
+            }
+        }
     }
 
     fn cr_field(&self, ch: usize) -> u32 {
@@ -123,10 +167,33 @@ impl Dac {
                 crate::census_reg!("dac:Dac", offset, "write");
             }
         }
+        self.publish();
     }
 }
 
 impl crate::Peripheral for Dac {
+    fn analog_output_probe(&self, channel: u8) -> Option<crate::AnalogProbe> {
+        let live = self.live.clone();
+        (channel < 2).then(|| Arc::new(move || live.get_mv(channel)) as crate::AnalogProbe)
+    }
+
+    fn on_node_reset(&mut self) {
+        self.cr = 0;
+        self.dhr = [0; 2];
+        self.dor = [0; 2];
+        self.sr = 0;
+        self.publish();
+    }
+
+    fn restore(&mut self, state: serde_json::Value) -> SimResult<()> {
+        let mut restored: Self = serde_json::from_value(state)
+            .map_err(|e| crate::SimulationError::Other(format!("DAC snapshot: {e}")))?;
+        restored.live = self.live.clone();
+        *self = restored;
+        self.publish();
+        Ok(())
+    }
+
     // Inert walk: register bank with no time-driven state; tick() is the trait-default no-op.
     fn needs_legacy_walk(&self) -> bool {
         false

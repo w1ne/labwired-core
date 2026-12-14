@@ -1,0 +1,83 @@
+# The controller bit-bangs both buses. The peripherals at the far ends
+# and the timer and ADC taking measurements are all running firmware.
+schema_version: "1.0"
+name: world-signals
+nodes:
+  - {id: ctl, system: system.yaml, firmware: firmware/signals.elf}
+  - {id: esp_spi, system: ../../configs/systems/esp32c3-devkit.yaml, firmware: firmware/esp32c3-spi-slave.elf}
+  - {id: esp_i2c, system: ../../configs/systems/esp32c3-devkit.yaml, firmware: firmware/esp32c3-i2c-target.elf}
+  - {id: other, system: system.yaml, firmware: firmware/i2c-target-43.elf}
+  - {id: meter, system: system-f401.yaml, firmware: ../../crates/core/tests/fixtures/timer-capture/freq-meter.elf}
+  - {id: esp_adc, system: ../../configs/systems/esp32c3-devkit.yaml, firmware: firmware/esp32c3-adc.elf}
+interconnects:
+  - type: gpio_net
+    nodes: [ctl, esp_spi]
+    config:
+      name: select
+      protocol: world_spi
+      bus: display
+      role: cs
+      members: [{node: ctl, peripheral: gpioa, pin: 1}, {node: esp_spi, peripheral: gpio, pin: 1}]
+  - type: world_spi
+    nodes: [ctl, esp_spi]
+    config:
+      name: clock
+      bus: display
+      role: sck
+      pull: down
+      members: [{node: ctl, peripheral: gpioa, pin: 5}, {node: esp_spi, peripheral: gpio, pin: 4}]
+  - type: world_spi
+    nodes: [ctl, esp_spi]
+    config:
+      name: out
+      bus: display
+      role: mosi
+      pull: down
+      members: [{node: ctl, peripheral: gpioa, pin: 7}, {node: esp_spi, peripheral: gpio, pin: 5}]
+  - type: world_spi
+    nodes: [ctl, esp_spi]
+    config:
+      name: in
+      bus: display
+      role: miso
+      pull: down
+      members: [{node: ctl, peripheral: gpioa, pin: 6}, {node: esp_spi, peripheral: gpio, pin: 3}]
+  - type: world_i2c
+    nodes: [ctl, esp_i2c, other]
+    config:
+      bus: sensors
+      role: scl
+      members:
+        - {node: ctl, peripheral: gpiob, pin: 6}
+        - {node: esp_i2c, peripheral: gpio, pin: 9}
+        - {node: other, peripheral: gpiob, pin: 6}
+  - type: world_i2c
+    nodes: [ctl, esp_i2c, other]
+    config:
+      bus: sensors
+      role: sda
+      members:
+        - {node: ctl, peripheral: gpiob, pin: 7}
+        - {node: esp_i2c, peripheral: gpio, pin: 8}
+        - {node: other, peripheral: gpiob, pin: 7}
+  - type: world_pwm
+    nodes: [ctl, meter]
+    config:
+      bus: pulses
+      role: pwm
+      pull: down
+      members: [{node: ctl, peripheral: gpioa, pin: 0}, {node: meter, peripheral: gpioa, pin: 0}]
+  - type: world_analog
+    nodes: [ctl, esp_adc]
+    config:
+      name: voltage
+      step_ns: 1000
+      source: {node: ctl, peripheral: dac1, channel: 0}
+      sinks: [{node: esp_adc, peripheral: apb_saradc, channel: 0}]
+  - type: world_analog
+    nodes: [ctl, esp_adc]
+    config:
+      name: pulse_level
+      step_ns: 500
+      source: {node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}
+      sinks: [{node: esp_adc, peripheral: apb_saradc, channel: 1}]

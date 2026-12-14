@@ -96,6 +96,10 @@ impl WorldCosim {
         Ok(circuit)
     }
 
+    pub(super) fn claims_adc(&self, sink: &labwired_config::WorldChannel) -> bool {
+        self.routers[&sink.node].claims_adc(&sink.peripheral, sink.channel)
+    }
+
     pub(super) fn check_gpio_ownership(
         &self,
         machines: &Machines,

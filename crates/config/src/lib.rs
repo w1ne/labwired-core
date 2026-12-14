@@ -36,6 +36,7 @@ mod reset_input;
 mod size;
 mod test_script;
 mod uart_network;
+mod world_analog;
 
 pub use chip::*;
 pub use cosim::*;
@@ -53,6 +54,7 @@ pub use reset_input::*;
 pub use size::*;
 pub use test_script::*;
 pub use uart_network::*;
+pub use world_analog::*;
 
 pub mod base64;
 pub mod expr;

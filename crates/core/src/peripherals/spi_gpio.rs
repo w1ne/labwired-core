@@ -91,7 +91,11 @@ impl SpiGpioMode {
         (byte >> pos) & 1 != 0
     }
 
-    fn set_bit(self, byte: &mut u8, idx: u8, level: bool) {
+    pub(crate) fn samples(self, sck: bool) -> bool {
+        (sck != self.cpol) != self.cpha
+    }
+
+    pub(crate) fn set_bit(self, byte: &mut u8, idx: u8, level: bool) {
         let pos = if self.lsb_first { idx } else { 7 - idx };
         if level {
             *byte |= 1 << pos;
@@ -293,8 +297,7 @@ impl SpiGpioDecoder {
     }
 
     fn on_sck_edge(&mut self, sck: bool, mosi_before: bool, pins: &mut dyn DevicePins) {
-        let leading = sck != self.mode.cpol;
-        if leading != self.mode.cpha {
+        if self.mode.samples(sck) {
             // Sampling edge.
             self.load_tx();
             self.mode.set_bit(&mut self.rx, self.bits, mosi_before);

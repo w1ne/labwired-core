@@ -70,6 +70,40 @@ pub struct GpioNetConfig {
     pub pull: GpioNetPull,
     #[serde(default = "default_latency_ns")]
     pub latency_ns: u64,
+    /// Optional passive observations on a group of real electrical nets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bus: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<WireRole>,
+    /// SPI sampling settings belong on the clock wire.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lsb_first: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireRole {
+    Sck,
+    Mosi,
+    Miso,
+    Cs,
+    Sda,
+    Scl,
+    Pwm,
+}
+
+impl WireRole {
+    pub fn protocol(self) -> &'static str {
+        match self {
+            Self::Sck | Self::Mosi | Self::Miso | Self::Cs => "world_spi",
+            Self::Sda | Self::Scl => "world_i2c",
+            Self::Pwm => "world_pwm",
+        }
+    }
 }
 
 fn default_latency_ns() -> u64 {
@@ -77,20 +111,59 @@ fn default_latency_ns() -> u64 {
 }
 
 impl GpioNetConfig {
+    pub fn from_interconnect(ic: &crate::InterconnectConfig) -> Result<Self> {
+        if ic.r#type == "gpio_net" {
+            return Self::from_interconnect_config(&ic.config);
+        }
+        let mut config = ic.config.clone();
+        config
+            .entry("protocol".into())
+            .or_insert_with(|| ic.r#type.clone().into());
+        let net = Self::from_interconnect_config(&config)?;
+        anyhow::ensure!(
+            net.protocol.as_ref() == Some(&ic.r#type),
+            "conflicting wire protocol"
+        );
+        Ok(net)
+    }
+
     /// Parse an interconnect's `config:` map.
     pub fn from_interconnect_config(config: &HashMap<String, serde_yaml::Value>) -> Result<Self> {
         let mut map = serde_yaml::Mapping::new();
         for (k, v) in config {
             map.insert(serde_yaml::Value::String(k.clone()), v.clone());
         }
-        let parsed: Self =
+        let mut parsed: Self =
             serde_yaml::from_value(serde_yaml::Value::Mapping(map)).context("gpio_net: config")?;
+        if !config.contains_key("pull")
+            && matches!(
+                parsed.role,
+                Some(WireRole::Scl | WireRole::Sda | WireRole::Cs)
+            )
+        {
+            parsed.pull = GpioNetPull::Up;
+        }
         parsed.validate()?;
         Ok(parsed)
     }
 
     /// Checks that need no node list.
     pub fn validate(&self) -> Result<()> {
+        match (self.protocol.as_deref(), self.bus.as_deref(), self.role) {
+            (None, None, None) => {}
+            (Some(p), Some(bus), Some(role)) if p == role.protocol() && !bus.trim().is_empty() => {}
+            _ => anyhow::bail!("gpio_net: expected matching protocol, nonempty bus and wire role"),
+        }
+        if self.mode.is_some_and(|m| m > 3)
+            || (self.role != Some(WireRole::Sck)
+                && (self.mode.is_some() || self.lsb_first.is_some()))
+        {
+            anyhow::bail!("gpio_net: mode (0..3) and lsb_first are only valid on sck");
+        }
+        anyhow::ensure!(
+            self.latency_ns <= u64::MAX / 1000,
+            "gpio_net: latency_ns overflow"
+        );
         if self.latency_ns == 0 {
             anyhow::bail!(
                 "gpio_net: latency_ns must be at least 1: a zero-delay net cannot be \
