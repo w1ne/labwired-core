@@ -318,17 +318,13 @@ pub struct RunArgs {
     #[arg(long)]
     pub firmware: PathBuf,
 
-    /// Board manifest (SystemManifest YAML). Two shapes:
+    /// Board manifest (SystemManifest YAML).
     ///
-    /// * With `--chip`: attach the manifest's `external_devices:` to the chip
-    ///   before the run — a display, a sensor, anything the board carries.
-    ///   ESP32-S3 only for now (the path `--rom-boot` uses); other families
-    ///   build their bus through `SystemBus::from_config` and take a manifest
-    ///   via the top-level `--system`.
-    /// * Without `--chip`: select the system-aware driver, which resolves the
-    ///   chip from the manifest, attaches its external devices, and (ARM only
-    ///   in this phase) applies `--stimulus` entries. An explicit `--max-steps`
-    ///   budget is required in this shape.
+    /// * With `--chip`, attach the manifest's external devices before boot.
+    ///   Supported by the ESP32, ESP32-S3 and ESP8266 chip drivers.
+    /// * Without `--chip`, resolve the chip from the manifest, attach its
+    ///   devices and apply `--stimulus` entries. This supports ARM and
+    ///   ESP8266 manifests and requires an explicit `--max-steps` budget.
     #[arg(long)]
     pub system: Option<PathBuf>,
 

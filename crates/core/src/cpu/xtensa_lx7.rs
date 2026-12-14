@@ -201,6 +201,11 @@ pub(crate) mod fp_assist;
 #[path = "xtensa_lx7/poll_loop.rs"]
 mod poll_loop;
 
+/// Per-core exception/interrupt configuration (ESP32 vs ESP8266 LX106).
+#[path = "xtensa_lx7/core_profile.rs"]
+pub mod core_profile;
+pub use core_profile::XtensaCoreProfile;
+
 /// Offset of _KernelExceptionVector relative to VECBASE on ESP32-S3 LX7.
 ///
 /// Verified against Zephyr soc/xtensa/esp32s3/linker.ld:
@@ -319,7 +324,13 @@ impl DecodeEntry {
 /// Per-TCB parked hybrid CALL preserve panes (shadow-window mode).
 type TaskPreserveMap = std::collections::HashMap<u32, Vec<Vec<(u8, [u32; 4])>>>;
 
+/// Per-machine entry intercepts for read-only images. Unlike patching a
+/// BREAK into the image these leave SPI reads and XIP data loads unchanged.
+pub(crate) type EntryHook =
+    Arc<dyn Fn(&mut XtensaLx7, &mut dyn Bus) -> SimResult<()> + Send + Sync>;
+
 pub struct XtensaLx7 {
+    pub(crate) entry_hooks: Vec<(u32, EntryHook)>,
     pub regs: ArFile,
     pub ps: Ps,
     pub sr: XtensaSrFile,
@@ -361,6 +372,12 @@ pub struct XtensaLx7 {
     /// wake-capable interrupt arrives — important for dual-core APP_CPU
     /// FreeRTOS idle (`vApplicationIdleHook` / idle task Waiti loop).
     waiti_parked: bool,
+    /// Vector offsets, interrupt levels and edge-type lines of this core
+    /// build. [`XtensaCoreProfile::ESP32`] unless built by [`Self::new_lx106`].
+    pub profile: XtensaCoreProfile,
+    /// Last sampled level of the bus lines in `profile.edge_irq_mask`, for
+    /// rising-edge detection. Always 0 on a profile without edge lines.
+    edge_irq_seen: u32,
     /// Faithful windowed-register mode. When true, the CPU uses the REAL
     /// Xtensa window machinery — per-access window-overflow checks that vector
     /// to the firmware's OF{4,8,12} handlers (which spill to the stack save
@@ -480,6 +497,9 @@ impl XtensaLx7 {
             branched: false,
             halted: false,
             waiti_parked: false,
+            entry_hooks: Vec::new(),
+            profile: XtensaCoreProfile::ESP32,
+            edge_irq_seen: 0,
             faithful_windows: false,
             app_cpu: false,
             call_preserve_stack: Vec::new(),
@@ -587,6 +607,25 @@ impl XtensaLx7 {
     #[inline]
     pub fn invalidate_for_data_write(&mut self, addr: u32) {
         self.maybe_invalidate_for_write(addr);
+    }
+
+    /// Construct an ESP8266EX LX106 core: [`XtensaCoreProfile::LX106`] vectors,
+    /// levels and edge lines, and no register windows.
+    ///
+    /// LX106 has no windowed-register option (`XCHAL_HAVE_WINDOWED = 0`), so
+    /// compiled code is CALL0-only, `PS.WOE` stays 0 and `PS.CALLINC` stays 0
+    /// (which is what makes [`RomThunkBank::return_with`] take its CALL0
+    /// path). `faithful_windows` turns off the shadow-window bookkeeping that
+    /// fast-booted ESP32 images need around interrupts; with no windowed calls
+    /// there is nothing for it to track.
+    ///
+    /// [`RomThunkBank::return_with`]: crate::peripherals::esp_xtensa_common::rom_thunks::RomThunkBank::return_with
+    pub fn new_lx106() -> Self {
+        let mut cpu = Self::new();
+        cpu.profile = XtensaCoreProfile::LX106;
+        cpu.sr.write(VECBASE, 0x4010_0000);
+        cpu.faithful_windows = true;
+        cpu
     }
 
     /// Construct an APP_CPU instance: PRID reads as 0xABAB (so
@@ -906,9 +945,15 @@ impl XtensaLx7 {
         match sr_id {
             x if x == PS_SR => {
                 self.ps = Ps::from_raw(val);
+                if self.profile == XtensaCoreProfile::LX106 {
+                    self.ps.set_woe(false);
+                    self.ps.set_callinc(0);
+                }
             }
             x if x == WINDOWBASE => {
-                self.regs.set_windowbase(val as u8);
+                if self.profile != XtensaCoreProfile::LX106 {
+                    self.regs.set_windowbase(val as u8);
+                }
             }
             x if x == WINDOWSTART => {
                 self.regs.set_windowstart(val as u16);
@@ -2274,7 +2319,41 @@ impl XtensaLx7 {
         // Per-core routing handled by the bus: PRO_CPU takes peripheral IRQs,
         // both cores take their own cross-core FROM_CPU IPIs.
         let bus_irqs = bus.pending_cpu_irqs(self.core_id());
-        self.irq_level_with(bus_irqs)
+        // An edge line that rose since the last sample is pending too: the
+        // next step latches it (see `latch_edge_irqs`).
+        let rising = bus_irqs & self.profile.edge_irq_mask & !self.edge_irq_seen;
+        self.irq_level_with((bus_irqs & !self.profile.edge_irq_mask) | rising)
+    }
+
+    /// Bus IRQ word for this core, through the in-batch memo (see
+    /// `bus_irq_memo`).
+    #[inline]
+    fn bus_irqs_memo(&mut self, bus: &dyn Bus) -> u32 {
+        match self.bus_irq_memo {
+            Some(v) => v,
+            None => {
+                let v = bus.pending_cpu_irqs(self.core_id());
+                if self.in_step_batch {
+                    self.bus_irq_memo = Some(v);
+                }
+                v
+            }
+        }
+    }
+
+    /// Latch rising edges of the profile's edge-type lines into `INTERRUPT`,
+    /// as an XEA2 core does for `XTHAL_INTTYPE_EXTERN_EDGE` inputs: the bit
+    /// then stays set until firmware writes `INTCLEAR`, whatever the line does
+    /// afterwards. Sampled every step, including with `PS.EXCM` set, so a
+    /// pulse that rises inside a handler is not lost.
+    #[inline(never)]
+    fn latch_edge_irqs(&mut self, bus: &dyn Bus) {
+        let lines = self.bus_irqs_memo(bus) & self.profile.edge_irq_mask;
+        let rising = lines & !self.edge_irq_seen;
+        self.edge_irq_seen = lines;
+        if rising != 0 {
+            self.sr.raise_interrupt_bits(rising);
+        }
     }
 
     /// [`Self::pending_irq_level`] for `step`: inside `step_batch` the bus's IRQ
@@ -2288,17 +2367,8 @@ impl XtensaLx7 {
         }
         // A hit needs no `in_step_batch` test: the memo is only ever FILLED
         // inside a batch, and the batch clears it on the way out.
-        let bus_irqs = match self.bus_irq_memo {
-            Some(v) => v,
-            None => {
-                let v = bus.pending_cpu_irqs(self.core_id());
-                if self.in_step_batch {
-                    self.bus_irq_memo = Some(v);
-                }
-                v
-            }
-        };
-        self.irq_level_with(bus_irqs)
+        let bus_irqs = self.bus_irqs_memo(bus);
+        self.irq_level_with(bus_irqs & !self.profile.edge_irq_mask)
     }
 
     /// The SR half of the IRQ check: the highest level among the bits set in
@@ -2308,21 +2378,21 @@ impl XtensaLx7 {
     /// almost always "nothing pending", so the zero test is inline and the
     /// level search is out of line: as one `#[inline]` function LLVM kept it
     /// out of line whole, and the call cost 6 Ir per instruction.
+    ///
+    /// Edge-type lines (`profile.edge_irq_mask`) count only once latched into
+    /// `INTERRUPT`; the raw bus level of such a line is not a request.
     #[inline(always)]
     fn irq_level_with(&self, bus_irqs: u32) -> Option<u8> {
         let pending = (self.sr.read(INTERRUPT) | bus_irqs) & self.sr.read(INTENABLE);
         if pending == 0 {
             return None;
         }
-        Self::highest_irq_level(pending)
+        self.highest_irq_level(pending)
     }
 
     #[inline(never)]
-    fn highest_irq_level(pending: u32) -> Option<u8> {
-        (0u8..32)
-            .filter(|&bit| (pending >> bit) & 1 == 1)
-            .map(|bit| IRQ_LEVELS[bit as usize])
-            .max()
+    fn highest_irq_level(&self, pending: u32) -> Option<u8> {
+        self.profile.highest_level(pending)
     }
 
     /// One instruction: [`Cpu::step`]'s body. `inline(always)` so
@@ -2388,6 +2458,10 @@ impl XtensaLx7 {
             }
         }
 
+        if self.profile.edge_irq_mask != 0 {
+            self.latch_edge_irqs(bus);
+        }
+
         if !self.ps.excm() {
             if let Some(irq_level) = self.pending_irq_level_memo(bus) {
                 if irq_level > self.ps.intlevel() {
@@ -2449,6 +2523,12 @@ impl XtensaLx7 {
         let (len, ins, free) = if let Some((l, i, f)) = dc_hit {
             (l, i, f)
         } else {
+            // Installed before the first fetch. Intercepts never populate a
+            // decode slot, so ordinary cache hits need no lookup.
+            if let Some((_, hook)) = self.entry_hooks.iter().find(|(addr, _)| *addr == pc) {
+                self.bus_irq_memo = None;
+                return hook.clone()(self, bus);
+            }
             let cache_hit = match self.fetch_cache {
                 Some((start, end, ptr_addr)) if pc_u64 >= start && pc_u64 + 4 <= end => {
                     Some((start, ptr_addr))
@@ -2637,7 +2717,7 @@ impl XtensaLx7 {
         }
         let entry_pc = self.pc;
         let vecbase = self.sr.read(VECBASE);
-        let vector_offset = IRQ_VECTOR_OFFSETS[level.min(7) as usize];
+        let vector_offset = self.profile.level_vector_offsets[level.min(7) as usize];
 
         if level == 1 {
             // Level-1 interrupt: vectors to the GENERAL EXCEPTION handler
@@ -2652,9 +2732,9 @@ impl XtensaLx7 {
             self.sr.write(EXCCAUSE, EXCCAUSE_LEVEL1_INTERRUPT as u32);
             self.ps.set_excm(true);
             let level1_offset = if (self.ps.as_raw() >> 5) & 1 == 1 {
-                0x340 // User
+                self.profile.user_vector_offset
             } else {
-                0x300 // Kernel
+                self.profile.kernel_vector_offset
             };
             self.pc = vecbase.wrapping_add(level1_offset);
         } else {
@@ -2684,8 +2764,14 @@ impl XtensaLx7 {
         // re-fire next tick. The firmware ISR is responsible for clearing
         // the underlying source-side pending bit (INT_CLR on the peripheral)
         // before the source re-asserts.
+        //
+        // Edge-type slots are skipped: their request already lives in the
+        // `INTERRUPT` latch, and dropping the raw line would read as a falling
+        // edge and re-latch a phantom request when the line is re-derived.
         for slot in 0..32u8 {
-            if IRQ_LEVELS[slot as usize] == level {
+            if self.profile.irq_levels[slot as usize] == level
+                && self.profile.edge_irq_mask & (1 << slot) == 0
+            {
                 bus.clear_cpu_irq_pending(self.core_id(), slot);
             }
         }
@@ -2720,7 +2806,7 @@ impl XtensaLx7 {
         self.sr.write(EXCCAUSE, cause as u32);
         self.ps.set_excm(true);
         let vecbase = self.sr.read(VECBASE);
-        self.pc = vecbase.wrapping_add(KERNEL_VECTOR_OFFSET);
+        self.pc = vecbase.wrapping_add(self.profile.kernel_vector_offset);
         Err(SimulationError::ExceptionRaised {
             cause,
             pc: faulting_pc,
@@ -2743,9 +2829,9 @@ impl XtensaLx7 {
         self.ps.set_excm(true);
         let vecbase = self.sr.read(VECBASE);
         let offset = if user_mode {
-            0x340
+            self.profile.user_vector_offset
         } else {
-            KERNEL_VECTOR_OFFSET
+            self.profile.kernel_vector_offset
         };
         self.pc = vecbase.wrapping_add(offset);
         Ok(())
@@ -2937,6 +3023,14 @@ impl Cpu for XtensaLx7 {
         // through the firmware entry point.
         self.halted = was_halted;
         self.waiti_parked = false;
+        self.edge_irq_seen = 0;
+        if self.profile == XtensaCoreProfile::LX106 {
+            self.sr.write(VECBASE, 0x4010_0000);
+            self.ur.fill(0);
+            self.poll = Default::default();
+            self.poll_plan = None;
+            self.bus_irq_memo = None;
+        }
         Ok(())
     }
 

@@ -135,6 +135,10 @@
       "how": "needs-build",
       "why": "ESP32-S2 stock Arduino-ESP32 profile (genuine mask ROM, external flash through the S2 MMU) is newer than the installed CLI this gate checks. Its nine Arduino matrix sketches pass from source (validation/arduino-matrix/boards/esp32s2.yaml); they are PlatformIO builds, not committed ELFs. Switch this row after a release carries the profile."
     },
+    "esp8266": {
+      "how": "needs-build",
+      "why": "ESP8266EX (Xtensa LX106 CALL0) descriptor, peripherals and Arduino-ESP8266 boot path are newer than the installed CLI this gate checks. The PlatformIO Arduino-ESP8266 smart-blinds sketch passes 10/10 assertions in examples/esp8266-blinds-arduino (with two failing negative controls) alongside 14 Rust integration tests in crates/core/tests/esp8266_lx106.rs; switch this row after a release carries ESP8266 support."
+    },
     "stm32h723zg": {
       "how": "needs-build",
       "why": "The STM32H723ZG NUCLEO-H723ZG slice is newer than the installed CLI this gate checks. Its LD1 + USART3 smoke passes from source in examples/nucleo-h723zg; switch this row after a release carries the H723ZG descriptor."

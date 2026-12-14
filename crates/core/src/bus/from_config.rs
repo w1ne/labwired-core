@@ -721,6 +721,7 @@ impl SystemBus {
                 // fix it asks for ("add a dedicated model") was to call the
                 // model that already existed.
                 .or_else(|| crate::peripherals::esp32::factory::try_build(&canonical_type, p_cfg))
+                .or_else(|| crate::peripherals::esp8266::try_build(&canonical_type, p_cfg))
                 .or_else(|| {
                     crate::peripherals::nrf52::factory::try_build(
                         &canonical_type,

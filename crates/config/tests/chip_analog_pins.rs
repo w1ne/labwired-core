@@ -50,6 +50,17 @@ fn every_analog_pin_names_a_real_adc_and_a_real_port() {
     );
 }
 
+#[test]
+fn esp8266_tout_and_arduino_a0_are_the_same_input() {
+    let desc = load("esp8266");
+    assert!(desc.is_esp8266());
+    assert_eq!(desc.analog_pins.len(), 2);
+    for name in ["A0", "TOUT"] {
+        assert_eq!(desc.analog_pins[name].peripheral, "sar_adc");
+        assert_eq!(desc.analog_pins[name].channel, 0);
+    }
+}
+
 const NRF51_AIN_PADS: [u8; 8] = [26, 27, 1, 2, 3, 4, 5, 6];
 const NRF52_AIN_PADS: [u8; 8] = [2, 3, 4, 5, 28, 29, 30, 31];
 /// nRF5340 application core (PS v1.5, aQFN94): AIN0..AIN3 on P0.04..P0.07,
@@ -130,6 +141,7 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                         | "samd51_adc"
                         | "apollo4_adc"
                         | "cc2538_soc_adc"
+                        | "esp8266_sar_adc"
                         | "esp32_sar_adc"
                         | "esp32c3_apb_saradc"
                         | "esp32s3_sens"
@@ -148,6 +160,19 @@ fn analog_pin_problems(chip: &str, desc: &ChipDescriptor) -> Vec<String> {
                 ))
             }
             Some(_) => {}
+        }
+        // TOUT is the single dedicated input. A0 is its Arduino alias.
+        if desc.is_esp8266() {
+            if !matches!(pad.as_str(), "A0" | "TOUT")
+                || *channel != 0
+                || !desc
+                    .peripherals
+                    .iter()
+                    .any(|p| &p.id == peripheral && p.r#type == "esp8266_sar_adc")
+            {
+                problems.push(format!("{chip}: {pad} must name SAR input 0 (A0/TOUT)"));
+            }
+            continue;
         }
         // Validate BOTH alphaport STM32 pads and Nordic P<port>.<bit>.
         // Numeric labels are only accepted for the actual Nordic ADC IP.

@@ -1429,6 +1429,16 @@ const CHIPS: &[ChipConf] = &[
         reset_oracle: None,
         behavior_gate: Some("esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0"),
     },
+    // ESP8266EX (Xtensa LX106 CALL0 profile, 4 MiB SPI flash + ROM thunks).
+    // SIM-DERIVED: no silicon capture. Proven by 14 integration tests in
+    // tests/esp8266_lx106.rs and real PlatformIO Arduino-ESP8266 blinds
+    // firmware in examples/esp8266-blinds-arduino with two negative controls.
+    ChipConf {
+        name: "esp8266",
+        yaml: "configs/chips/esp8266.yaml",
+        reset_oracle: None,
+        behavior_gate: Some("esp8266_lx106::both_apb_uarts_drain_and_share_line_five"),
+    },
     // Adafruit Feather RP2040 variant of the rp2040 die. Its BME280 I2C1 smoke
     // runs as a CLI script in core-onboarding-smoke, not as a Rust test.
     ChipConf {

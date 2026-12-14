@@ -16,6 +16,7 @@ pub mod esp32c6_rom;
 pub mod esp32s2;
 pub mod esp32s3;
 pub mod esp32s3_rom;
+pub mod esp8266_arduino;
 pub mod esp_partition_table;
 
 use thiserror::Error;

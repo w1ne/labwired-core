@@ -1,0 +1,23 @@
+{
+  "id": "esp8266",
+  "in_boards": false,
+  "uart": {
+    "state": "proven",
+    "file": "crates/core/tests/esp8266_lx106.rs",
+    "test": "both_apb_uarts_drain_and_share_line_five",
+    "signal": "ESP8266EX UART0/UART1 APB TX FIFO drain, shared CPU line 5 interrupt, and ROM console output proven in crates/core/tests/esp8266_lx106.rs and real PlatformIO Arduino-ESP8266 firmware in examples/esp8266-blinds-arduino.",
+    "lane": "pr-core-feature-off-tests (every pull request): cargo test -p labwired-core --test esp8266_lx106"
+  },
+  "spi": {
+    "state": "proven",
+    "file": "crates/core/tests/esp8266_lx106.rs",
+    "test": "hspi_transfers_to_an_attached_device",
+    "signal": "ESP8266 HSPI (SPI1) master transfer to an attached SPI device plus SPI0 flash erase/program/read (EEPROM persistence across ESP.restart()) proven in crates/core/tests/esp8266_lx106.rs.",
+    "lane": "pr-core-feature-off-tests (every pull request): cargo test -p labwired-core --test esp8266_lx106"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "ESP8266EX has no hardware I2C peripheral; Arduino Wire bit-bangs SDA/SCL over open-drain GPIO pads (verified by arduino_wire_uses_gpio_enables_for_sda_scl_and_repeated_start in crates/core/tests/esp8266_lx106.rs).",
+    "lane": "none"
+  }
+}
