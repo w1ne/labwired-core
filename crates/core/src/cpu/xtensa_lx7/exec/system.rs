@@ -165,7 +165,7 @@ impl XtensaLx7 {
             // get their own cross-core FROM_CPU IPIs. APP_CPU never
             // sees PRO_CPU's peripheral interrupts (which would unbalance
             // its critical nesting → vPortExitCritical "nesting > 0").
-            v |= bus.pending_cpu_irqs(self.core_id());
+            v |= bus.pending_cpu_irqs(self.core_id()) & !self.profile.edge_irq_mask;
         }
         if sr == CCOUNT {
             self.note_ccount_read(self.pc, v);

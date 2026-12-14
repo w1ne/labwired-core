@@ -433,3 +433,29 @@ fn elf_without_the_symbol_or_the_id_does_not_attach() {
     sim.step_batch(5_000).unwrap_or_else(|e| panic!("{e:?}"));
     assert!(sim.drain_rtt_output().unwrap().is_empty());
 }
+
+#[test]
+fn esp8266_constructor_runs_from_iram_and_drains_dram_rtt() {
+    let (entry, dram) = (0x4010_0000, 0x3ffe_8000);
+    let data = rtt_image(dram, XTENSA_BANNER.as_bytes());
+    let image = elf32(
+        94,
+        entry,
+        entry,
+        XTENSA_CODE,
+        dram,
+        &data,
+        &[("_SEGGER_RTT", dram)],
+    );
+    let mut sim = WasmSimulator::build_from_config(
+        include_str!("../../../configs/systems/esp8266-nodemcu-v2.yaml"),
+        include_str!("../../../configs/chips/esp8266.yaml"),
+        &image,
+        &Default::default(),
+        None,
+    )
+    .expect("ESP8266 ELF constructor");
+    assert_eq!(sim.get_pc().unwrap(), entry);
+    let token = XTENSA_BANNER.as_bytes();
+    assert_eq!(drain_until(&mut sim, token), token);
+}

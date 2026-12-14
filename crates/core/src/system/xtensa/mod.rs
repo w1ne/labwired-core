@@ -22,6 +22,8 @@ mod esp32s2;
 pub use esp32s2::*;
 mod esp32s3;
 pub use esp32s3::*;
+mod esp8266;
+pub use esp8266::*;
 
 /// Phase B compatibility shim. Delegates to `configure_xtensa_esp32s3`
 /// with default options and discards the wiring (icache/dcache backings)

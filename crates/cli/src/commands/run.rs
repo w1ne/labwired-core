@@ -959,6 +959,28 @@ pub(crate) fn run_firmware(
         return ExitCode::from(EXIT_CONFIG_ERROR);
     }
 
+    if let Ok(chip) = serde_yaml::from_str::<labwired_config::ChipDescriptor>(&chip_yaml) {
+        if chip.is_esp8266() {
+            let manifest = args
+                .system
+                .as_ref()
+                .map(labwired_config::SystemManifest::from_file)
+                .transpose()
+                .and_then(|m| {
+                    let mut m = m.unwrap_or_default();
+                    part_packs.add_to_system_manifest(&mut m)?;
+                    Ok(m)
+                });
+            return match manifest {
+                Ok(m) => super::run_system::run_esp8266(&args, &chip, &m, Vec::new(), json),
+                Err(e) => {
+                    eprintln!("error: ESP8266 system manifest: {e:#}");
+                    ExitCode::from(EXIT_CONFIG_ERROR)
+                }
+            };
+        }
+    }
+
     // Classic ESP32 (Xtensa LX6) fast-boot path. It now HAS a batched
     // orchestration — `run_firmware_esp32` hands off to
     // `run_firmware_xtensa_batched`, which drives `Machine::advance` at the

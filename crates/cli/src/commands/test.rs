@@ -1283,7 +1283,7 @@ pub(crate) fn run_test(
         .as_ref()
         .filter(|s| {
             s.chip_with_plugins(&crate::plugin_chip_yaml(plugins))
-                .map(|c| c.is_espressif_xtensa())
+                .map(|c| c.is_espressif_xtensa() || c.is_esp8266())
                 .unwrap_or(false)
         })
         .map(|s| s.manifest.clone());
@@ -1377,7 +1377,44 @@ pub(crate) fn run_test(
                 .as_ref()
                 .is_some_and(|c| c.is_esp32s3());
 
-            let mut machine = if is_esp32s2 {
+            let mut machine = if let Some(chip) =
+                resolved_xtensa_chip.as_ref().filter(|c| c.is_esp8266())
+            {
+                let build = || -> anyhow::Result<_> {
+                    anyhow::ensure!(!args.rom_boot, "ESP8266 supports ELF fast boot only");
+                    let (mut bus, cpu) = labwired_core::boot::esp8266_arduino::boot_elf(
+                        chip,
+                        manifest,
+                        &firmware_bytes,
+                    )?;
+                    bus.attach_host_console_echo(
+                        &labwired_core::console::HostConsole::from_manifest(manifest),
+                        uart_tx.clone(),
+                        !args.no_uart_stdout,
+                    )
+                    .map_err(anyhow::Error::msg)?;
+                    Ok(labwired_core::Machine::new(cpu, bus))
+                };
+                let mut machine = match build() {
+                    Ok(m) => m,
+                    Err(e) => {
+                        let msg = format!("ESP8266 boot: {e:#}");
+                        error!("{}", msg);
+                        write_config_error_outputs(
+                            &args,
+                            Some(&firmware_path),
+                            system_path.as_ref(),
+                            Some(&firmware_bytes),
+                            Some(&resolved_limits),
+                            msg,
+                        );
+                        return ExitCode::from(EXIT_CONFIG_ERROR);
+                    }
+                };
+                crate::log_ts::set_hz(machine.bus.cpu_hz);
+                apply_run_speed_opts(&mut machine);
+                machine
+            } else if is_esp32s2 {
                 // The S2 is a single-core LX7 with a descriptor-defined memory
                 // map. It must not fall through to the classic dual-core LX6
                 // peripheral bank below.
@@ -3118,7 +3155,9 @@ pub(crate) fn run_test(
                         .ok()
                 })
                 .is_some_and(|c| {
-                    c.arch == labwired_config::Arch::Xtensa && !c.is_espressif_xtensa()
+                    c.arch == labwired_config::Arch::Xtensa
+                        && !c.is_espressif_xtensa()
+                        && !c.is_esp8266()
                 });
             if generic_xtensa {
                 // A non-Espressif Xtensa core (the Renode sample controller):

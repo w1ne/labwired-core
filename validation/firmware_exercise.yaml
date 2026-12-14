@@ -130,6 +130,14 @@ chips:
     advanced_dead: []
     shim: []
 
+  - id: esp8266
+    arch: xtensa-lx106
+    headline: "No beyond-rubric content is claimed. ESP8266EX runs CALL0 Xtensa LX106 firmware on the shared Xtensa core with GPIO/GPIO16, UART0/1, FRC1/FRC2 timers, SPI/Wire, ROM thunks, and persistent 4 MiB SPI flash (EEPROM sector survives ESP.restart()). Verified locally via examples/esp8266-blinds-arduino (10/10 CLI assertions + 2 failing negative controls) and crates/core/tests/esp8266_lx106.rs (14 tests); ADC conversion, watchdog expiry, and Wi-Fi radio are unmodeled."
+    functional: []
+    advanced_unit_only: []
+    advanced_dead: []
+    shim: []
+
   - id: nrf52840
     arch: cortex-m4f
     headline: "TWIM/PWM are firmware-proven via the rubric fixture; the PR-gated OBD2 scanner e2e drives the RADIO TXEN/READY/START/END handshake (asserts ble_tx > 0), and the #[ignore]d proximity e2e adds an on-demand radio path. The Zephyr BME280 temperature read runs in an external west build."
