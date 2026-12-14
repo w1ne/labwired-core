@@ -1,14 +1,18 @@
 # Imported ATmega168 onboarding smoke
 
-This profile measures bounded AVR8 instruction execution and SRAM access
-against the imported 16 KiB flash / 1 KiB SRAM geometry. The fixture increments
-a volatile SRAM counter, and the smoke asserts the bounded `max_steps` stop
-after 100,000 instructions. It makes no peripheral or board-I/O claims. The ADC input side is tested separately: `crates/core/tests/analog/cosim_avr_atmega328p_analog.rs` routes solved NTC and diode voltages to ADC0 and ADC1 on this profile.
+The imported system and standalone ATmega168 share the
+[ATmega168 core and its validation tests](atmega644p-atmega168.validation.md).
+The [current smoke](../../examples/renode-onboarding/simavr-atmega168-smoke.yaml)
+uses the ATmega168 build of `megax8-io-smoke.c`. It checks polled USART0,
+PB5 transitions and the firmware's `0x7f` result at SRAM address `0x0122`.
+UBRR0 = 103 gives 16,640 CPU clocks per 8N1 frame. The 220,000-instruction
+budget includes the wait for the full `M168 IO bits=7F\r\n` message.
 
-The run assumes an ideal power rail; power-on and brown-out behavior are not
-measured. Build the fixture with
-[`scripts/build_atmega168_cpu_smoke.sh`](../../scripts/build_atmega168_cpu_smoke.sh).
-Result JSON, JUnit assertions, simulator logs, and the snapshot are under
-[`docs/coverage/renode-onboarding/metrics/simavr-atmega168/`](../coverage/renode-onboarding/metrics/simavr-atmega168/).
-This is local CLI smoke evidence against the imported manifest, not full
-ATmega168 coverage or hardware confirmation.
+The integration tests also exercise interrupt-driven I/O on this imported
+system. The analog tests route solved NTC and diode voltages to PC0 and
+PC1. All assume an ideal supply.
+
+The [earlier onboarding measurements](../coverage/renode-onboarding/metrics/simavr-atmega168/)
+document the previous CPU and SRAM smoke. The
+[original build script](../../scripts/build_atmega168_cpu_smoke.sh)
+reproduces that earlier firmware.

@@ -115,7 +115,7 @@ const TINY1634_ADC: AdcRegs = AdcRegs {
 /// Where a package family bonds its ADC inputs. The decks drive ADC0 and
 /// ADC1 on every family; only the pad names differ.
 struct Family {
-    /// The descriptor's whole `analog_pins:` map, in pad-name order.
+    /// The descriptor's complete ADC map, in pad-name order.
     pads: &'static [(&'static str, u8)],
     /// The pads of ADC0 (NTC divider) and ADC1 (diode load line).
     ntc_pad: &'static str,
@@ -364,9 +364,9 @@ fn expected_adc_count(voltage_v: f64, reference_mv: u32) -> u16 {
 }
 
 /// `LDI R16,<ADMUX> ; STS ADMUX,R16 ; LDI R17,0xC0 ; STS ADCSRA,R17 ;
-/// LDS R18,ADCL ; LDS R19,ADCH ; RJMP .` — the analogRead sequence, with the
+/// poll ADSC ; LDS R18,ADCL ; LDS R19,ADCH ; RJMP .` — the analogRead sequence, with the
 /// result already in the register pair firmware would use.
-fn convert_and_read_program(regs: &AdcRegs, admux: u8) -> [u16; 11] {
+fn convert_and_read_program(regs: &AdcRegs, admux: u8) -> [u16; 15] {
     [
         0xE000 | (u16::from(admux & 0xF0) << 4) | u16::from(admux & 0x0F), // LDI R16, ADMUX
         0x9300,                                                            // STS (R16), k
@@ -374,6 +374,10 @@ fn convert_and_read_program(regs: &AdcRegs, admux: u8) -> [u16; 11] {
         0xEC10, // LDI R17, 0xC0 (ADEN|ADSC)
         0x9310, // STS (R17), k
         regs.adcsra,
+        0x9140, // LDS R20, ADCSRA
+        regs.adcsra,
+        0xFD46, // SBRC R20, ADSC
+        0xCFFC, // RJMP back to LDS R20
         0x9120, // LDS R18, k
         regs.adcl,
         0x9130, // LDS R19, k
@@ -393,7 +397,7 @@ impl Bench {
     /// Load one board profile, overlay the generic decks and run the NTC and
     /// diode circuits once per temperature. `first_io` names the profile's
     /// own first `board_io` entry, so the overload cannot silently drop it.
-    fn new(system: &str, first_io: &str, family: &'static Family) -> Self {
+    fn new(system: &str, first_io: Option<&str>, family: &'static Family) -> Self {
         let system_path = root(system);
         let mut profile = SystemManifest::from_file(&system_path).expect("load AVR profile");
         assert!(
@@ -402,7 +406,7 @@ impl Bench {
         );
         assert_eq!(
             profile.board_io.first().map(|io| io.id.as_str()),
-            Some(first_io),
+            first_io,
             "{system} keeps its own board_io bindings"
         );
 
@@ -433,8 +437,9 @@ impl Bench {
 
         let chip_path = system_path.parent().unwrap().join(&profile.chip);
         let chip = ChipDescriptor::from_file(&chip_path).expect("load ATmega descriptor");
-        let pads: Vec<(&str, u8)> = chip
-            .analog_pins
+        assert!(chip.analog_pin_conflicts().is_empty());
+        let analog = chip.analog_pin_table();
+        let pads: Vec<(&str, u8)> = analog
             .iter()
             .map(|(pad, pin)| {
                 assert_eq!(pin.peripheral, "adc", "{system}: {pad} names the converter");
@@ -474,10 +479,16 @@ impl Bench {
             &convert_and_read_program(self.regs, self.refs_vcc | channel),
         );
         self.machine.cpu.pc = 0;
-        for _ in 0..6 {
+        // The timed ADC needs up to 26 ADC clocks at /2, including
+        // prescaler alignment. Require firmware to finish both reads.
+        for _ in 0..64 {
             self.machine.step().expect("execute one AVR instruction");
+            if self.machine.cpu.pc == 28 {
+                break;
+            }
         }
         let cpu = &self.machine.cpu;
+        assert_eq!(cpu.pc, 28, "ADC polling loop timed out");
         let code = u16::from(cpu.r[18]) | (u16::from(cpu.r[19]) << 8);
         (code, cpu.adcsra)
     }
@@ -518,7 +529,7 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         (SIMAVR_MEGA128RFA1, "status_led", &MEGA_RF),
         (SIMAVR_MEGA128RFR2, "status_led", &MEGA_RF),
     ] {
-        let mut bench = Bench::new(system, first_io, family);
+        let mut bench = Bench::new(system, Some(first_io), family);
         let supply_v = f64::from(family.supply_mv) / 1000.0;
         let expected_diode_v = diode_load_line_voltage(supply_v);
         let mut cycles = 0;
@@ -640,4 +651,35 @@ fn megaavr_ntc_and_diode_netlists_reach_adc0_adc1_end_to_end() {
         ],
         "every classic AVR profile on the shared converter runs the generic decks"
     );
+}
+
+#[test]
+fn standalone_644p_and_168_route_package_pads_to_the_clocked_adc() {
+    for (system, family) in [
+        ("configs/systems/atmega644p.yaml", &MEGA_X4),
+        ("configs/systems/atmega168.yaml", &MEGA_X8),
+    ] {
+        let mut bench = Bench::new(system, None, family);
+        bench
+            .session
+            .set_signal_number("ui.ntc.temperature_c", 85.0)
+            .unwrap();
+        let boundary = bench.session.cycles_until_boundary(0);
+        let (steps, errors) = bench
+            .session
+            .advance_to(boundary, &mut bench.machine.bus)
+            .unwrap();
+        assert_eq!(steps.len(), 2);
+        assert!(errors.is_empty(), "{system}: {errors:?}");
+        let divider = 5.0 * 10_000.0 / (ntc_resistance_ohms(85.0) + 10_000.0);
+        for (channel, volts) in [(0, divider), (1, diode_load_line_voltage(5.0)), (2, 2.5)] {
+            let (code, status) = bench.convert(channel);
+            assert_eq!(
+                code,
+                expected_adc_count(volts, 5000),
+                "{system} ADC{channel}"
+            );
+            assert_eq!(status & 0x50, 0x10, "ADIF set and ADSC clear");
+        }
+    }
 }

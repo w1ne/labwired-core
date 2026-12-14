@@ -1,0 +1,468 @@
+// SPDX-License-Identifier: MIT
+//! Data addresses and byte PCs from DS40002071A Tables 9-1, 20-3/4
+//! and DS40002074A Tables 12-4, 24-2/3. Exercise the CPU's MMIO decoder.
+
+use super::*;
+use crate::bus::SystemBus;
+use labwired_config::{ChipDescriptor, SystemManifest};
+
+fn setup(name: &str) -> (Avr, SystemBus) {
+    let chip = ChipDescriptor::resolve(name, std::path::Path::new(".")).unwrap();
+    let cpu = Avr::for_chip_name(&chip.name);
+    let bus = SystemBus::from_config(&chip, &SystemManifest::default()).unwrap();
+    (cpu, bus)
+}
+
+fn drive(bus: &mut SystemBus, port: &str, bit: u8, high: bool) {
+    let i = bus.find_peripheral_index_by_name(port).unwrap();
+    assert!(bus.peripherals[i].dev.set_gpio_input(bit, high));
+}
+
+fn enter(cpu: &mut Avr, bus: &mut SystemBus, expected: u32) {
+    let sp = cpu.sp;
+    cpu.set_flag_i(true);
+    assert!(cpu.wake_pending());
+    assert!(cpu.try_take_irq(bus).unwrap());
+    assert_eq!((cpu.pc, cpu.sp, cpu.flag_i()), (expected, sp - 2, false));
+    cpu.pop_pc(bus).unwrap();
+}
+
+#[test]
+fn part_names_and_vector_sets_do_not_leak_between_siblings() {
+    assert_eq!(
+        AvrModel::from_chip_name("simavr-atmega644"),
+        AvrModel::Atmega644
+    );
+    assert_eq!(AvrModel::from_chip_name("ATmega644P"), AvrModel::Atmega644p);
+    assert_ne!(
+        AvrModel::from_chip_name("ATmega644PA"),
+        AvrModel::Atmega644p
+    );
+    assert_ne!(AvrModel::from_chip_name("ATmega168PB"), AvrModel::Atmega168);
+    assert!(!AvrModel::Atmega644.has_usart1());
+    // Simultaneous requests in *hardware* priority order, including
+    // comparator/SPM slots even though neither has an event source.
+    let x4 = [
+        1, 2, 3, 58, 4, 5, 6, 28, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 22,
+        23, 25, 26, 37, 38, 39,
+    ];
+    let x8: Vec<_> = (1..=26).collect();
+    for (name, order) in [("atmega644p", x4.as_slice()), ("atmega168", x8.as_slice())] {
+        let (mut cpu, mut bus) = setup(name);
+        assert!(!cpu.has_timer3());
+        let mut pending = u64::MAX;
+        for (index, &bit) in order.iter().enumerate() {
+            // Reapply synthetic flags after each ISR synchronizes its unit.
+            cpu.pending_irq = pending;
+            assert_eq!(cpu.next_irq(), bit);
+            enter(&mut cpu, &mut bus, index as u32 * 4);
+            pending &= !(1 << bit);
+        }
+        cpu.pending_irq = pending;
+        cpu.set_flag_i(true);
+        assert!(!cpu.wake_pending(), "{name} woke on a nonexistent source");
+        assert!(!cpu.try_take_irq(&mut bus).unwrap());
+    }
+}
+
+#[test]
+fn no_phantom_gpio_timer3_or_extra_usart_registers() {
+    for name in ["atmega644p", "atmega168"] {
+        let (mut cpu, mut bus) = setup(name);
+        for addr in [
+            0x2c, 0x38, 0x5b, 0x5c, 0x71, 0x72, 0x83, 0x8c, 0x90, 0x91, 0x94, 0x98, 0xa0, 0xc3,
+            0xcb, 0xcf, 0xd0, 0xd8, 0xff,
+        ] {
+            cpu.data_write(addr, 0xff, &mut bus).unwrap();
+            assert_eq!(cpu.data_read(addr, &bus).unwrap(), 0, "{name} {addr:#x}");
+        }
+        assert_eq!(cpu.data_read(0xc0, &bus).unwrap(), 0x20);
+        assert_eq!(cpu.data_read(0xc2, &bus).unwrap(), 6);
+        for (reg, expected) in [(0x6f, 0x27), (0x80, 0xf3), (0x7b, 0x47)] {
+            cpu.data_write(reg, 0xff, &mut bus).unwrap();
+            assert_eq!(cpu.data_read(reg, &bus).unwrap(), expected);
+        }
+        assert!(cpu.data_write(cpu.ramend + 1, 1, &mut bus).is_err());
+        assert!(cpu.fetch_word(cpu.flash.len() as u32).is_err());
+    }
+    let (mut cpu, mut bus) = setup("atmega168");
+    for addr in (0x20..=0x22).chain(0xc8..=0xce).chain([0x73]) {
+        cpu.data_write(addr, 0xff, &mut bus).unwrap();
+        assert_eq!(cpu.data_read(addr, &bus).unwrap(), 0);
+    }
+    let portc = bus.find_peripheral_index_by_name("portc").unwrap();
+    assert!(!bus.peripherals[portc].dev.set_gpio_input(7, true));
+    for reg in [0x27, 0x28, 0x6c] {
+        cpu.data_write(reg, 0xff, &mut bus).unwrap();
+        assert_eq!(cpu.data_read(reg, &bus).unwrap(), 0x7f);
+    }
+    cpu.data_write(0x26, 0x81, &mut bus).unwrap();
+    assert_eq!(cpu.data_read(0x26, &bus).unwrap(), 0x7e);
+    assert_eq!(cpu.data_read(0x28, &bus).unwrap(), 0x7e);
+}
+
+#[test]
+fn power_down_distinguishes_asynchronous_int2_from_clocked_int0() {
+    let (mut cpu, mut bus) = setup("atmega644p");
+    for (addr, val) in [(0x69, 0xff), (0x3d, 0xff), (0x53, 5)] {
+        cpu.data_write(addr, val, &mut bus).unwrap();
+    }
+    assert_eq!((cpu.eicra, cpu.eimsk), (0x3f, 7));
+    cpu.set_flag_i(true);
+    cpu.exec_sleep();
+    drive(&mut bus, "portb", 2, true);
+    cpu.step(&mut bus, &[], &SimulationConfig::default())
+        .unwrap();
+    assert_eq!((cpu.sleeping, cpu.pc, cpu.eifr), (false, 0x0c, 0));
+
+    let (mut cpu, mut bus) = setup("atmega168");
+    for (addr, val) in [
+        (0x69, 0xff),
+        (0x3d, 0xff),
+        (0x68, 0xff),
+        (0x6d, 4),
+        (0x53, 5),
+    ] {
+        cpu.data_write(addr, val, &mut bus).unwrap();
+    }
+    assert_eq!((cpu.eicra, cpu.eimsk, cpu.pcicr), (15, 3, 7));
+    cpu.set_flag_i(true);
+    cpu.exec_sleep();
+    drive(&mut bus, "portd", 2, true);
+    cpu.step(&mut bus, &[], &SimulationConfig::default())
+        .unwrap();
+    assert_eq!((cpu.sleeping, cpu.pc, cpu.eifr), (false, 0x14, 0));
+}
+
+#[test]
+fn pin_change_masks_watch_each_port_in_device_order_and_latch_while_masked() {
+    for (name, ports, first) in [
+        (
+            "atmega644p",
+            &["porta", "portb", "portc", "portd"][..],
+            0x10,
+        ),
+        ("atmega168", &["portb", "portc", "portd"][..], 0x0c),
+    ] {
+        let (mut cpu, mut bus) = setup(name);
+        for (group, port) in ports.iter().enumerate() {
+            let addr = [0x6b, 0x6c, 0x6d, 0x73][group];
+            cpu.data_write(addr, 2, &mut bus).unwrap();
+            drive(&mut bus, port, 0, true);
+            cpu.sample_ext_pins(&bus);
+            assert_eq!(cpu.pcifr, (1 << group) - 1);
+            drive(&mut bus, port, 1, true);
+            cpu.sample_ext_pins(&bus);
+            assert_eq!(cpu.pcifr, (2 << group) - 1);
+        }
+        assert_eq!(cpu.pending_irq, 0);
+        cpu.data_write(0x68, 0xff, &mut bus).unwrap();
+        cpu.data_write(0x3b, 2, &mut bus).unwrap(); // W1C just PCIF1
+        for group in (0..ports.len()).filter(|&n| n != 1) {
+            enter(&mut cpu, &mut bus, first + group as u32 * 4);
+        }
+        assert_eq!((cpu.pcifr, cpu.pending_irq), (0, 0));
+    }
+}
+
+#[test]
+fn timer1_captures_only_the_bonded_pad_and_compares_one_clock_after_equality() {
+    let pd6 = ("portd", 6);
+    let pb0 = ("portb", 0);
+    for (name, icp, wrong, pc) in [
+        ("atmega644p", pd6, pb0, 0x30),
+        ("atmega168", pb0, pd6, 0x28),
+    ] {
+        let (mut cpu, mut bus) = setup(name);
+        for (addr, value) in [(0x88, 3), (0x8a, 1), (0x6f, 0x26), (0x81, 0x4a)] {
+            cpu.data_write(addr, value, &mut bus).unwrap();
+        }
+        cpu.set_flag_i(true);
+        assert_eq!(cpu.timer1_wake_cycles(), Some(16));
+        cpu.tick_io_timers(15);
+        drive(&mut bus, wrong.0, wrong.1, true);
+        cpu.sample_ext_pins(&bus);
+        assert_eq!(cpu.data_read(0x36, &bus).unwrap(), 0);
+        drive(&mut bus, icp.0, icp.1, true);
+        cpu.sample_ext_pins(&bus);
+        assert_eq!(cpu.data_read(0x86, &bus).unwrap(), 1);
+        cpu.tick_io_timers(1);
+        assert_eq!(cpu.data_read(0x36, &bus).unwrap(), 0x24);
+        enter(&mut cpu, &mut bus, pc);
+        enter(&mut cpu, &mut bus, pc + 8);
+        cpu.data_write(0x84, 1, &mut bus).unwrap();
+        cpu.tick_io_timers(23);
+        assert_eq!(cpu.data_read(0x36, &bus).unwrap(), 0);
+        cpu.tick_io_timers(1);
+        assert_eq!(cpu.data_read(0x84, &bus).unwrap(), 0);
+        enter(&mut cpu, &mut bus, pc + 4);
+        assert_eq!(cpu.pending_irq, 0);
+    }
+}
+
+#[test]
+fn fast_pwm_drives_only_the_six_compare_pads_and_preserves_latches() {
+    for (name, masks) in [
+        (
+            "atmega644p",
+            [(8, 0), (16, 0), (0, 32), (0, 16), (0, 128), (0, 64)],
+        ),
+        (
+            "atmega168",
+            [(0, 64), (0, 32), (2, 0), (4, 0), (8, 0), (0, 8)],
+        ),
+    ] {
+        let (mut cpu, mut bus) = setup(name);
+        for ddr in [0x24, 0x2a] {
+            cpu.data_write(ddr, 0xff, &mut bus).unwrap();
+        }
+        cpu.data_write(0x81, 8, &mut bus).unwrap();
+        for (n, expected) in masks.into_iter().enumerate() {
+            let (reg, mode) = [(0x44, 3), (0x80, 1), (0xb0, 3)][n / 2];
+            cpu.data_write(reg, mode | [0x80, 0x20][n % 2], &mut bus)
+                .unwrap();
+            cpu.sync_oc_pins(&mut bus);
+            let read = |addr| cpu.data_read(addr, &bus).unwrap();
+            assert_eq!((read(0x23), read(0x29)), expected, "{name} unit {n}");
+            assert_eq!((read(0x25), read(0x2b)), (0, 0));
+            cpu.data_write(reg, 0, &mut bus).unwrap();
+            cpu.sync_oc_pins(&mut bus);
+        }
+    }
+}
+
+#[test]
+fn adc_timing_mux_reference_and_result_lock_are_independent() {
+    for (name, code, pc, bandgap) in [
+        ("atmega644p", 400, 0x60, 0x5e),
+        ("atmega168", 930, 0x54, 0x4e),
+    ] {
+        let (mut cpu, mut bus) = setup(name);
+        let adc = bus.find_peripheral_index_by_name("adc").unwrap();
+        assert!(bus.peripherals[adc].dev.set_adc_channel_input(7, 1000));
+        cpu.data_write(0x7c, 0xc7, &mut bus).unwrap(); // REFS=11: 2.56 V or 1.1 V
+        cpu.data_write(0x7a, 0xcf, &mut bus).unwrap(); // single, interrupt, /128
+        cpu.cycles = 26 * 128 - 1;
+        cpu.mega_adc_poll(&bus).unwrap();
+        assert_eq!((cpu.adcsra & 0x50, cpu.pending_irq), (0x40, 0));
+        cpu.cycles += 1;
+        cpu.mega_adc_poll(&bus).unwrap();
+        assert_eq!(cpu.adcsra & 0x50, 0x10);
+        enter(&mut cpu, &mut bus, pc);
+        assert_eq!(cpu.adcsra & 0x10, 0);
+        let lo = cpu.data_read(0x78, &bus).unwrap();
+        cpu.data_write(0x7c, bandgap, &mut bus).unwrap();
+        cpu.data_write(0x7a, 0xcf, &mut bus).unwrap();
+        cpu.cycles += 14 * 128;
+        cpu.mega_adc_poll(&bus).unwrap();
+        let hi = cpu.data_read(0x79, &bus).unwrap();
+        assert_eq!(
+            u16::from_le_bytes([lo, hi]),
+            code,
+            "ADCL locked the old result"
+        );
+        assert_ne!(cpu.pending_irq, 0);
+        cpu.data_write(0x7a, 0xdf, &mut bus).unwrap(); // W1C and restart
+        assert_eq!(cpu.pending_irq, 0);
+        cpu.cycles += 14 * 128;
+        cpu.mega_adc_poll(&bus).unwrap();
+        assert_eq!((cpu.adcl, cpu.adch), (225, 0), "bandgap at 5 V");
+        cpu.data_write(0x7c, 0x48, &mut bus).unwrap();
+        cpu.data_write(0x7a, 0xdf, &mut bus).unwrap();
+        cpu.cycles += 14 * 128;
+        cpu.mega_adc_poll(&bus).unwrap();
+        assert_eq!((cpu.adcl, cpu.adch), (0, 0), "no 328P temperature sensor");
+    }
+}
+
+#[test]
+fn spi_master_ss_mode_fault_and_transfer_time_use_the_right_pad_and_slot() {
+    for (name, ss, pc) in [("atmega644p", 4, 0x4c), ("atmega168", 2, 0x44)] {
+        let (mut cpu, mut bus) = setup(name);
+        drive(&mut bus, "portb", ss, true); // all other inputs low
+        cpu.data_write(0x4c, 0xd0, &mut bus).unwrap();
+        cpu.data_write(0x4e, 0xa5, &mut bus).unwrap();
+        cpu.cycles = 31;
+        cpu.mega_spi_poll(&bus);
+        assert_eq!(cpu.data_read(0x4d, &bus).unwrap(), 0);
+        cpu.cycles += 1;
+        cpu.mega_spi_poll(&bus);
+        assert_eq!(cpu.data_read(0x4d, &bus).unwrap(), 0x80);
+        enter(&mut cpu, &mut bus, pc);
+        assert_eq!(cpu.data_read(0x4d, &bus).unwrap(), 0);
+        drive(&mut bus, "portb", ss, false);
+        cpu.mega_spi_poll(&bus);
+        assert_eq!(cpu.data_read(0x4c, &bus).unwrap(), 0xc0);
+        enter(&mut cpu, &mut bus, pc);
+    }
+}
+
+#[test]
+fn last_eeprom_byte_survives_reset_and_ready_follows_the_write() {
+    for (name, high, pc) in [("atmega644p", 7, 0x64), ("atmega168", 1, 0x58)] {
+        let (mut cpu, mut bus) = setup(name);
+        for (addr, value) in [
+            (0x42, 0xff),
+            (0x41, 0xff),
+            (0x40, 0x3c),
+            (0x3f, 4),
+            (0x3f, 10),
+        ] {
+            cpu.data_write(addr, value, &mut bus).unwrap();
+        }
+        assert_eq!(cpu.data_read(0x42, &bus).unwrap(), high);
+        cpu.cycles = 54_399; // 3.4 ms at 16 MHz, less one clock
+        cpu.sync_eeprom_irq();
+        assert_eq!(cpu.pending_irq, 0);
+        cpu.cycles += 1;
+        cpu.sync_eeprom_irq();
+        enter(&mut cpu, &mut bus, pc);
+        cpu.reset(&mut bus).unwrap();
+        for (addr, value) in [(0x42, high), (0x41, 0xff), (0x3f, 1)] {
+            cpu.data_write(addr, value, &mut bus).unwrap();
+        }
+        assert_eq!(cpu.data_read(0x40, &bus).unwrap(), 0x3c);
+    }
+}
+
+#[test]
+fn watchdog_and_twi_start_use_different_slots_on_each_part() {
+    for (name, wdt, twi) in [("atmega644p", 0x20, 0x68), ("atmega168", 0x18, 0x60)] {
+        let (mut cpu, mut bus) = setup(name);
+        assert_eq!(cpu.data_read(0xba, &bus).unwrap(), 0xfe);
+        cpu.data_write(0xbd, 0xff, &mut bus).unwrap();
+        assert_eq!(cpu.data_read(0xbd, &bus).unwrap(), 0xfe);
+        cpu.data_write(0xbc, 0xa4, &mut bus).unwrap(); // START, TWIE clear
+        assert_eq!(cpu.data_read(0xb9, &bus).unwrap(), 8);
+        assert_eq!(cpu.pending_irq, 0);
+        cpu.data_write(0xbc, 5, &mut bus).unwrap(); // unmask without clearing TWINT
+        cpu.data_write(0x60, 0x40, &mut bus).unwrap();
+        cpu.cycles = 256_000;
+        assert!(!cpu.wdt_poll(&mut bus).unwrap());
+        enter(&mut cpu, &mut bus, wdt);
+        assert_eq!(cpu.data_read(0x60, &bus).unwrap() & 0x80, 0);
+        enter(&mut cpu, &mut bus, twi);
+        assert_eq!(cpu.data_read(0xbc, &bus).unwrap(), 0x85);
+        enter(&mut cpu, &mut bus, twi); // TWINT is still asserted
+        cpu.data_write(0xbc, 0x95, &mut bus).unwrap(); // STOP
+        assert_eq!(cpu.pending_irq, 0);
+    }
+}
+
+#[test]
+fn timer0_and_timer2_compare_deadlines_include_the_prescaler_and_blocked_tick() {
+    for (name, t0_pc, t2_pc) in [("atmega644p", 0x40, 0x24), ("atmega168", 0x38, 0x1c)] {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.set_flag_i(true);
+        for (reg, mask) in [(0x44, 0x6e), (0xb0, 0x70)] {
+            cpu.data_write(reg + 3, 5, &mut bus).unwrap();
+            cpu.data_write(reg + 4, 2, &mut bus).unwrap();
+            cpu.data_write(reg, 2, &mut bus).unwrap(); // CTC
+            cpu.data_write(reg + 1, 2, &mut bus).unwrap(); // /8
+            cpu.data_write(mask, 7, &mut bus).unwrap();
+        }
+        // Compare B after leaving 2, A after leaving 5, no overflow.
+        for (t2, t0, count) in [(t2_pc + 4, t0_pc + 4, 3), (t2_pc, t0_pc, 0)] {
+            cpu.set_flag_i(true);
+            assert_eq!(cpu.timer0_wake_cycles(), Some(24));
+            assert_eq!(cpu.timer2_wake_cycles(), Some(24));
+            cpu.tick_io_timers(23);
+            assert_eq!((cpu.tifr0, cpu.tifr2), (0, 0));
+            assert_eq!(cpu.timer0_wake_cycles(), Some(1));
+            assert_eq!(cpu.timer2_wake_cycles(), Some(1));
+            cpu.tick_io_timers(1);
+            assert_eq!((cpu.tcnt0, cpu.tcnt2), (count, count));
+            enter(&mut cpu, &mut bus, t2);
+            enter(&mut cpu, &mut bus, t0);
+        }
+        for reg in [0x46, 0xb2] {
+            cpu.data_write(reg, 2, &mut bus).unwrap();
+        }
+        cpu.set_flag_i(true);
+        assert_eq!(cpu.timer0_wake_cycles(), Some(32));
+        assert_eq!(cpu.timer2_wake_cycles(), Some(32));
+        cpu.tick_io_timers(32);
+        assert_eq!((cpu.tifr0, cpu.tifr2), (2, 2));
+    }
+}
+
+#[test]
+fn dual_slope_timer0_and_timer2_hit_on_both_slopes_and_wrap_at_bottom() {
+    for name in ["atmega644p", "atmega168"] {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.set_flag_i(true);
+        for (reg, mask) in [(0x44, 0x6e), (0xb0, 0x70)] {
+            cpu.data_write(reg + 3, 10, &mut bus).unwrap();
+            cpu.data_write(reg + 4, 4, &mut bus).unwrap();
+            cpu.data_write(reg, 1, &mut bus).unwrap();
+            cpu.data_write(reg + 1, 9, &mut bus).unwrap(); // WGM 5, /1
+            cpu.data_write(mask, 7, &mut bus).unwrap();
+        }
+        for (delay, count, flag) in [(5, 5, 4), (6, 9, 2), (6, 3, 4), (3, 0, 1)] {
+            assert_eq!(cpu.timer0_wake_cycles(), Some(delay));
+            assert_eq!(cpu.timer2_wake_cycles(), Some(delay));
+            for _ in 1..delay {
+                cpu.tick_io_timers(1);
+                assert_eq!((cpu.tifr0, cpu.tifr2), (0, 0));
+            }
+            cpu.tick_io_timers(1);
+            assert_eq!((cpu.tcnt0, cpu.tcnt2), (count, count));
+            assert_eq!((cpu.tifr0, cpu.tifr2), (flag, flag));
+            cpu.data_write(0x35, flag, &mut bus).unwrap();
+            cpu.data_write(0x37, flag, &mut bus).unwrap();
+        }
+        cpu.tick_io_timers(20_003);
+        assert_eq!((cpu.tcnt0, cpu.tcnt2), (3, 3));
+        assert_eq!((cpu.tifr0, cpu.tifr2), (7, 7));
+    }
+}
+
+#[test]
+fn writing_top_blocks_the_clear_but_not_later_matches_or_max_overflow() {
+    for name in ["atmega644p", "atmega168"] {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.set_flag_i(true);
+        // CTC, TOP = 5, compare B above TOP. Write the counter to TOP
+        // while stopped. One pass through MAX must precede normal CTC.
+        for (reg, val) in [
+            (0x47, 5),
+            (0x48, 7),
+            (0x46, 5),
+            (0x44, 2),
+            (0x45, 1),
+            (0xb3, 5),
+            (0xb4, 7),
+            (0xb2, 5),
+            (0xb0, 2),
+            (0xb1, 1),
+            (0x88, 5),
+            (0x8a, 7),
+            (0x84, 5),
+            (0x81, 9),
+            (0x6e, 7),
+            (0x6f, 7),
+            (0x70, 7),
+        ] {
+            cpu.data_write(reg, val, &mut bus).unwrap();
+        }
+        cpu.tick_io_timers(1);
+        assert_eq!((cpu.tcnt0, cpu.t1.tcnt, cpu.tcnt2), (6, 6, 6));
+        assert_eq!(cpu.timer0_wake_cycles(), Some(2));
+        assert_eq!(cpu.timer1_wake_cycles(), Some(2));
+        assert_eq!(cpu.timer2_wake_cycles(), Some(2));
+        cpu.tick_io_timers(2);
+        assert_eq!((cpu.tifr0, cpu.t1.tifr, cpu.tifr2), (4, 4, 4));
+        cpu.tick_io_timers(247);
+        assert_eq!((cpu.tcnt0, cpu.t1.tcnt, cpu.tcnt2), (255, 255, 255));
+        assert_eq!((cpu.tifr0, cpu.t1.tifr, cpu.tifr2), (4, 4, 4));
+        cpu.tick_io_timers(1);
+        assert_eq!((cpu.tifr0, cpu.t1.tifr, cpu.tifr2), (5, 4, 5));
+        cpu.tick_io_timers(65535 - 256);
+        assert_eq!((cpu.t1.tcnt, cpu.t1.tifr), (65535, 4));
+        cpu.tick_io_timers(1);
+        assert_eq!((cpu.t1.tcnt, cpu.t1.tifr), (0, 5));
+        cpu.data_write(0x36, 7, &mut bus).unwrap();
+        cpu.tick_io_timers(6);
+        assert_eq!((cpu.t1.tcnt, cpu.t1.tifr), (0, 2));
+    }
+}

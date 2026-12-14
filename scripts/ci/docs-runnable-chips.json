@@ -489,6 +489,14 @@
       "how": "needs-build",
       "why": "The dual-USART test needs the source core and its named RX injection harness. Run cargo test -p labwired-core --test avr avr_atmega1284p:: with the committed AVR-GCC images."
     },
+    "atmega644p": {
+      "how": "needs-build",
+      "why": "The atmega644p ELF needs external input edges and UART injection from the source harness. Run cargo test -p labwired-core --test avr avr_mega_timer1::."
+    },
+    "atmega168": {
+      "how": "needs-build",
+      "why": "The atmega168 ELF needs external input edges and UART injection from the source harness. Run cargo test -p labwired-core --test avr avr_mega_timer1::."
+    },
     "atmega1281": {
       "how": "example",
       "script": "examples/atmega1281-io/io-smoke.yaml",

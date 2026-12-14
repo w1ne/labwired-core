@@ -21,7 +21,7 @@ pub const FLASH_SIZE: usize = 32 * 1024;
 pub const RAMEND: u16 = 0x08FF;
 pub const SRAM_START: u16 = 0x0100;
 
-/// The AVR parts this interpreter runs. ATmega16 and ATmega168 select their
+/// The AVR parts this interpreter runs. ATmega16 selects its
 /// exact flash / SRAM geometry while retaining the shared classic AVR8 path;
 /// its imported profile claims no peripherals. The imported ATmega1280 profile is
 /// routed through ATmega1281 geometry for CPU-only execution: both descriptors
@@ -57,11 +57,13 @@ pub enum AvrModel {
     Atmega328pb,
     /// ATmega16 geometry for CPU/SRAM-only imported-profile execution.
     Atmega16,
-    /// ATmega168 geometry for CPU/SRAM-only imported-profile execution.
+    /// ATmega168: ports B, C (seven bits), D, one USART and Timer0..2.
     Atmega168,
     /// ATmega128 geometry, with 128 KiB flash and 4 KiB SRAM. Its imported
     /// onboarding profile is CPU/SRAM-only and does not claim peripherals.
     Atmega128,
+    /// ATmega644P: ports A..D, two USARTs and Timer0..2. Distinct from the 644.
+    Atmega644p,
     /// ATmega1284P: ports A..D, two USARTs, Timer0..3 and its own vector table.
     Atmega1284p,
     // Classic megaAVR parts imported from simavr for CPU/SRAM-only execution.
@@ -136,6 +138,13 @@ fn classic_mega_model(lower_name: &str) -> Option<AvrModel> {
     lower_name
         .split(|character: char| !character.is_ascii_alphanumeric())
         .find_map(|token| {
+            // These devices have their own peripheral decoders. Match
+            // before stripping suffixes so siblings keep their old geometry.
+            match token {
+                "atmega644p" => return Some(AvrModel::Atmega644p),
+                "atmega168" => return Some(AvrModel::Atmega168),
+                _ => {}
+            }
             let base = ["pa", "p", "a", "l", ""]
                 .iter()
                 .find_map(|suffix| token.strip_suffix(suffix))?;
@@ -233,8 +242,6 @@ impl AvrModel {
             model
         } else if n.contains("1284") {
             AvrModel::Atmega1284p
-        } else if n.contains("atmega168") {
-            AvrModel::Atmega168
         } else if n
             .split(|character: char| !character.is_ascii_alphanumeric())
             .any(|part| part == "atmega16")
@@ -272,7 +279,7 @@ impl AvrModel {
             AvrModel::Atmega8 | AvrModel::Atmega88 => 8 * 1024,
             AvrModel::Atmega164 => 16 * 1024,
             AvrModel::Atmega32 | AvrModel::Atmega324 => 32 * 1024,
-            AvrModel::Atmega644 => 64 * 1024,
+            AvrModel::Atmega644 | AvrModel::Atmega644p => 64 * 1024,
             AvrModel::Atmega169 | AvrModel::Atmega16m1 | AvrModel::At90usb162 => 16 * 1024,
             AvrModel::Atmega64m1 => 64 * 1024,
             AvrModel::Atmega128rfa1 | AvrModel::Atmega128rfr2 => 128 * 1024,
@@ -309,6 +316,7 @@ impl AvrModel {
             | AvrModel::Atmega164
             | AvrModel::Atmega324
             | AvrModel::Atmega644
+            | AvrModel::Atmega644p
             | AvrModel::Atmega169
             | AvrModel::Atmega16m1
             | AvrModel::Atmega64m1
@@ -358,7 +366,7 @@ impl AvrModel {
             AvrModel::Atmega48 => 0x02FF, // 0x0100 + 512B
             AvrModel::Atmega88 | AvrModel::Atmega164 => 0x04FF, // 0x0100 + 1KB
             AvrModel::Atmega324 => 0x08FF, // 0x0100 + 2KB
-            AvrModel::Atmega644 => 0x10FF, // 0x0100 + 4KB
+            AvrModel::Atmega644 | AvrModel::Atmega644p => 0x10FF, // 0x0100 + 4KB
             AvrModel::At90usb162 => 0x02FF, // 0x0100 + 512B
             AvrModel::Atmega169 | AvrModel::Atmega16m1 => 0x04FF, // 0x0100 + 1KB
             AvrModel::Atmega64m1 => 0x10FF, // 0x0100 + 4KB
@@ -406,6 +414,7 @@ impl AvrModel {
             | AvrModel::Atmega164
             | AvrModel::Atmega324
             | AvrModel::Atmega644
+            | AvrModel::Atmega644p
             | AvrModel::Atmega16m1
             | AvrModel::Atmega64m1
             | AvrModel::At90usb162 => AVR_ADC_INPUT_BASE,
@@ -547,13 +556,75 @@ impl AvrModel {
         )
     }
 
-    /// USART1 at 0xC8..0xCE. The 1284P and 2560 decode their timed USART
+    /// Four A..D pin-change groups and three asynchronous INT inputs.
+    const fn has_x4_interrupts(self) -> bool {
+        matches!(self, Self::Atmega644p | Self::Atmega1284p)
+    }
+
+    /// Parts whose TWI0 address mask is decoded by the controller.
+    const fn has_twamr(self) -> bool {
+        matches!(self, Self::Atmega644p | Self::Atmega1284p | Self::Atmega168)
+    }
+
+    /// Data-space holes and partial registers in DS40002071A §29 and
+    /// DS40002074A §31. Reserved addresses must never reach the I/O shadow.
+    /// Peripheral-specific masks (e.g. TIMSK1) live in their own blocks.
+    fn io_mask(self, addr: u16) -> u8 {
+        if !matches!(self, Self::Atmega644p | Self::Atmega168) {
+            return 0xff;
+        }
+        let m168 = self == Self::Atmega168;
+        match addr {
+            0x20..=0x22 | 0x51 | 0x73 | 0xC8..=0xCA | 0xCC..=0xCE if m168 => 0,
+            0x2C..=0x34
+            | 0x38..=0x3A
+            | 0x49
+            | 0x4F
+            | 0x52
+            | 0x56
+            | 0x58..=0x5C
+            | 0x62..=0x63
+            | 0x65
+            | 0x67
+            | 0x6A
+            | 0x71..=0x72
+            | 0x74..=0x77
+            | 0x7D
+            | 0x83
+            | 0x8C..=0xAF
+            | 0xB5
+            | 0xB7
+            | 0xBE..=0xBF
+            | 0xC3
+            | 0xC7
+            | 0xCB
+            | 0xCF..=0xFF => 0,
+            0x26..=0x28 | 0x6C if m168 => 0x7f, // PC6..0, PCINT14..8
+            0x43 => 0x83,
+            0x44 => 0xf3,
+            0x45 => 0x0f,
+            0x55 if m168 => 0x13,
+            0x55 => 0xf3,
+            0x57 if m168 => 0xdf,
+            0x5E if m168 => 0x07,
+            0x5E => 0x1f,
+            0x61 => 0x8f,
+            0x64 | 0x7C if m168 => 0xef, // no PRUSART1 or MUX4
+            0x7B => 0x47,                // ACME and ADTS, no MUX5
+            0x7E if m168 => 0x3f,
+            0x7F => 3,
+            _ => 0xff,
+        }
+    }
+
+    /// USART1 at 0xC8..0xCE. The 644P, 1284P and 2560 decode their timed USART
     /// registers before the polling path used by the 328PB and 32U4.
     pub const fn has_usart1(self) -> bool {
         matches!(
             self,
             AvrModel::Atmega328pb
                 | AvrModel::Atmega32u4
+                | AvrModel::Atmega644p
                 | AvrModel::Atmega1284p
                 | AvrModel::Atmega2560
         )
@@ -565,6 +636,8 @@ impl AvrModel {
             self,
             AvrModel::Atmega328p
                 | AvrModel::Atmega328pb
+                | AvrModel::Atmega168
+                | AvrModel::Atmega644p
                 | AvrModel::Atmega1284p
                 | AvrModel::Atmega1281
                 | AvrModel::Atmega2560
@@ -698,9 +771,9 @@ impl AvrGeometry {
     }
 }
 
-/// ATmega1284P, Atmel 8059D Table 10-1. Translate the shared peripherals'
+/// ATmega644P, DS40002071A Table 9-1. Translate the shared peripherals'
 /// pending bits to one-based vector slots. Zero means no such source.
-pub fn atmega1284p_vector(bit: u32) -> u32 {
+pub fn atmega644p_vector(bit: u32) -> u32 {
     match bit {
         1..=3 => bit, // RESET, INT0, INT1
         ext_int::VEC_INT2 => 4,
@@ -711,8 +784,15 @@ pub fn atmega1284p_vector(bit: u32) -> u32 {
         22..=23 => bit + 3, // ADC, EE_READY
         25..=26 => bit + 2, // TWI, SPM_READY
         37..=39 => bit - 8, // USART1 RX, UDRE, TX
-        32..=35 => bit,     // Timer3 CAPT, COMPA, COMPB, OVF
         _ => 0,
+    }
+}
+
+/// ATmega1284P, 8059D Table 10-1. Timer3 follows the same first 31 slots.
+pub fn atmega1284p_vector(bit: u32) -> u32 {
+    match bit {
+        32..=35 => bit, // Timer3 CAPT, COMPA, COMPB, OVF
+        _ => atmega644p_vector(bit),
     }
 }
 
@@ -820,6 +900,7 @@ pub struct Avr {
     /// A CPU write to TCNT0 blocks any compare match in the next timer clock
     /// (DS40002061 §15.6.2); set by the write, consumed by that clock.
     pub t0_match_blocked: bool,
+    t0_down: bool,
     /// Timer2, the counter Arduino `tone()` runs in CTC mode.
     ///
     /// Normal, CTC and phase-correct (WGM 1, TOP = 0xFF, up and down) count
@@ -839,6 +920,7 @@ pub struct Avr {
     pub t2_prescale_acc: u32,
     /// Timer2 is counting down (phase-correct mode only).
     pub t2_down: bool,
+    t2_match_blocked: bool,
     /// Timer1, the 16-bit counter (`avr/timer1.rs`).
     t1: timer1::Timer1,
     /// Timer3/4/5 and the ICPn pad watch of the mega parts
@@ -919,7 +1001,7 @@ pub struct Avr {
     /// Data EEPROM and `EECR`/`EEDR`/`EEAR` (`avr/eeprom.rs`). Empty on the
     /// parts whose EEPROM is not modelled.
     eeprom: eeprom::Eeprom,
-    /// Timed USARTs on the ATmega2560 and ATmega1284P (`avr/usart.rs`). Behind a lock because a
+    /// Timed USARTs (`avr/usart.rs`). Behind a lock because a
     /// `UDRn` read pops the receive FIFO from the `&self` read path.
     musart: std::sync::Mutex<usart::MegaUsarts>,
     /// ATmega2560 family: INT0..7 / PCINT0..23 (`avr/mega_ext_int.rs`), the
@@ -1226,6 +1308,7 @@ impl Avr {
             ocr0b: 0,
             t0_prescale_acc: 0,
             t0_match_blocked: false,
+            t0_down: false,
             tcnt2: 0,
             tccr2a: 0,
             tccr2b: 0,
@@ -1236,6 +1319,7 @@ impl Avr {
             assr: 0,
             t2_prescale_acc: 0,
             t2_down: false,
+            t2_match_blocked: false,
             t1: timer1::Timer1::for_model(model),
             t16: timer345::MegaTimers::for_model(model),
             oc: oc_pins::OcState::default(),
@@ -1308,7 +1392,12 @@ impl Avr {
         matches!(self.model, AvrModel::Atmega1281 | AvrModel::Atmega2560)
     }
 
-    /// Parts with Timer3 use the upper half of the pending bitmap.
+    /// Parts using the clocked converter, including ADCL/ADCH locking.
+    #[inline]
+    fn has_timed_adc(&self) -> bool {
+        self.is_mega() || matches!(self.model, AvrModel::Atmega644p | AvrModel::Atmega168)
+    }
+
     #[inline]
     fn has_timer3(&self) -> bool {
         self.is_mega() || matches!(self.model, AvrModel::Atmega328pb | AvrModel::Atmega1284p)
@@ -1347,7 +1436,11 @@ impl Avr {
     fn is_mega_x4(&self) -> bool {
         matches!(
             self.model,
-            AvrModel::Atmega164 | AvrModel::Atmega324 | AvrModel::Atmega644 | AvrModel::Atmega1284p
+            AvrModel::Atmega164
+                | AvrModel::Atmega324
+                | AvrModel::Atmega644
+                | AvrModel::Atmega644p
+                | AvrModel::Atmega1284p
         )
     }
 
@@ -1469,6 +1562,7 @@ impl Avr {
             AvrModel::Atmega164
             | AvrModel::Atmega324
             | AvrModel::Atmega644
+            | AvrModel::Atmega644p
             | AvrModel::Atmega1284p => {
                 matches!(addr, AVR_PINA | AVR_PINB | AVR_PINC | AVR_PIND)
             }
@@ -1559,6 +1653,7 @@ impl Avr {
             AvrModel::Atmega164
             | AvrModel::Atmega324
             | AvrModel::Atmega644
+            | AvrModel::Atmega644p
             | AvrModel::Atmega1284p => (AVR_PINA..=AVR_PIND + 2).contains(&addr),
             AvrModel::Atmega16 | AvrModel::Atmega32 => (0x0030..=0x003B).contains(&addr),
             AvrModel::Atmega8 => (0x0030..=0x0038).contains(&addr),
@@ -1817,7 +1912,7 @@ impl Avr {
                 // and a swallowed error would answer with a fabricated low — a
                 // released button reading as pressed forever, green.
                 let external = bus.read_u8(AVR_IO_MIRROR_BASE + u64::from(addr))?;
-                Ok((port & ddr) | (external & !ddr))
+                Ok(((port & ddr) | (external & !ddr)) & self.model.io_mask(addr))
             }
             TINY1634_ADCL if self.is_tiny1634() => Ok(self.adcl),
             TINY1634_ADCH if self.is_tiny1634() => Ok(self.adch),
@@ -1907,14 +2002,16 @@ impl Avr {
                 }
             }
             a if self.mega_spi_at(a).is_some() => Ok(self.mega_spi_read(a)),
-            a if self.is_mega() && mega_adc::handles(a) => Ok(self.mega_adc_read(a)),
+            a if self.has_timed_adc() && mega_adc::handles(a) => Ok(self.mega_adc_read(a)),
             a if self.is_mega() && mega_ext_int::handles(a) => Ok(self.mega_ext_read(a)),
             // SPI: SPCR/SPSR/SPDR (ATmega328P data space)
             0x004C => Ok(self.spcr),
             0x004D => Ok(self.spsr),
             0x004E => Ok(self.spdr),
-            // TWI: TWBR/TWSR/TWAR/TWDR/TWCR
-            0x00B8..=0x00BC => Ok(self.twi0.read(addr - 0x00B8)),
+            // TWI: TWBR/TWSR/TWAR/TWDR/TWCR, plus TWAMR where decoded.
+            0xB8..=0xBD if addr != 0xBD || self.model.has_twamr() => {
+                Ok(self.twi0.read(addr - 0xB8))
+            }
             a if self.has_twi1(a) => Ok(self.twi1.read(a - twi::TWI1_BASE)),
             // ADC: ADCL/ADCH/ADCSRA/ADMUX (data space)
             0x0078 => Ok(self.adcl),
@@ -1942,7 +2039,7 @@ impl Avr {
             {
                 Ok(0)
             }
-            0x0020..=0x00FF => Ok(self.io[(addr - 0x20) as usize]),
+            0x0020..=0x00FF => Ok(self.io[(addr - 0x20) as usize] & self.model.io_mask(addr)),
             // ATmega2560 extended I/O (ports H..L, Timer3/4/5): stored
             // registers.
             0x0100..=0x01FF if self.is_mega() => Ok(self.io[(addr - 0x20) as usize]),
@@ -1968,6 +2065,11 @@ impl Avr {
             Ok(a) => a,
             Err(()) => return self.classic_data_write(addr, value, bus),
         };
+        let mask = self.model.io_mask(addr);
+        if mask == 0 {
+            return Ok(());
+        }
+        let value = value & mask;
         match addr {
             0x0000..=0x001F => {
                 self.r[addr as usize] = value;
@@ -2083,6 +2185,7 @@ impl Avr {
             }
             0x00B2 => {
                 self.tcnt2 = value;
+                self.t2_match_blocked = self.model.uses_shared_timer8();
                 Ok(())
             }
             0x00B3 => {
@@ -2218,7 +2321,7 @@ impl Avr {
                 Ok(())
             }
             a if self.mega_spi_at(a).is_some() => self.mega_spi_write(a, value, bus),
-            a if self.is_mega() && mega_adc::handles(a) => self.mega_adc_write(a, value, bus),
+            a if self.has_timed_adc() && mega_adc::handles(a) => self.mega_adc_write(a, value, bus),
             a if self.is_mega() && mega_ext_int::handles(a) => {
                 self.mega_ext_write(a, value, bus);
                 Ok(())
@@ -2238,13 +2341,19 @@ impl Avr {
                 self.spsr |= 1 << 7; // SPIF
                 Ok(())
             }
-            0x00B8..=0x00BC => {
+            0xB8..=0xBD if addr != 0xBD || self.model.has_twamr() => {
+                if addr == 0xBC {
+                    self.pending_irq &= !(1u64 << twi::VEC_TWI0);
+                }
                 if self.twi0.write(addr - 0x00B8, value, &mut self.i2c_slaves) {
                     self.pending_irq |= 1u64 << twi::VEC_TWI0;
                 }
                 Ok(())
             }
             a if self.has_twi1(a) => {
+                if a == twi::TWI1_BASE + 4 {
+                    self.pending_irq &= !(1u64 << twi::VEC_TWI1);
+                }
                 if self
                     .twi1
                     .write(a - twi::TWI1_BASE, value, &mut self.i2c1_slaves)
@@ -2666,7 +2775,7 @@ impl Avr {
         } else {
             match self.admux & 0x0F {
                 m @ 0..=7 => Some(m),
-                0x08 => Some(AVR_ADC_TEMP_SENSOR),
+                0x08 if self.model != AvrModel::Atmega168 => Some(AVR_ADC_TEMP_SENSOR),
                 0x0E => None,
                 _ => Some(0xFF),
             }
@@ -2734,12 +2843,9 @@ impl Avr {
         }
     }
 
-    /// Advance Timer0 by CPU clocks. The counter runs BOTTOM..0xFF (normal
-    /// and fast PWM with TOP = 0xFF; the TOP = OCR0A and phase-correct modes
-    /// are not modelled and count the same way). TOV0 is set as the count
-    /// wraps to BOTTOM; OCF0x on the timer clock after TCNT0 equalled OCR0x,
-    /// i.e. as the count leaves the compare value (DS40002061 §15.6, Figures
-    /// 15-9/15-10), unless a TCNT0 write blocked that clock.
+    /// Advance Timer0 using the shared 8-bit counter. On earlier models
+    /// Timer0 always counts up through MAX. Compare flags follow equality
+    /// by one timer clock unless a TCNT0 write blocked that clock.
     pub fn tick_timer0(&mut self, cpu_cycles: u32) {
         let div = self.t0_prescaler();
         if div == 0 || cpu_cycles == 0 {
@@ -2748,33 +2854,11 @@ impl Avr {
         // Closed form of "one TCNT0 increment per `div` clocks": an idle
         // fast-forward hands this millions of cycles at once.
         let acc = u64::from(self.t0_prescale_acc) + u64::from(cpu_cycles);
-        let mut ticks = acc / u64::from(div);
+        let ticks = acc / u64::from(div);
         self.t0_prescale_acc = (acc % u64::from(div)) as u32;
-        if ticks == 0 {
-            return;
+        if ticks != 0 {
+            self.timer0_advance(ticks);
         }
-        if std::mem::take(&mut self.t0_match_blocked) {
-            // The first clock after a TCNT0 write: no compare match.
-            let wrapped = self.tcnt0 == 0xFF;
-            self.tcnt0 = self.tcnt0.wrapping_add(1);
-            if wrapped {
-                self.tifr0 |= TIFR_TOV0;
-            }
-            ticks -= 1;
-        }
-        let phase = u64::from(self.tcnt0);
-        let leaves = |ocr: u8| t2_hits(phase, ticks, 256, (u64::from(ocr) + 1) & 0xFF);
-        if leaves(self.ocr0a) {
-            self.tifr0 |= TIFR_OCF0A;
-        }
-        if leaves(self.ocr0b) {
-            self.tifr0 |= TIFR_OCF0B;
-        }
-        if t2_hits(phase, ticks, 256, 0) {
-            self.tifr0 |= TIFR_TOV0;
-        }
-        self.tcnt0 = ((phase + ticks) & 0xFF) as u8;
-        self.sync_timer0_irq();
     }
 
     /// Timer0 requests stay pending while a flag and its enable are both set,
@@ -2901,7 +2985,13 @@ impl Avr {
         let acc = u64::from(self.t2_prescale_acc) + u64::from(cpu_cycles);
         let ticks = acc / u64::from(div);
         self.t2_prescale_acc = (acc % u64::from(div)) as u32;
-        self.t2_apply_ticks(ticks);
+        if self.model.uses_shared_timer8() {
+            if ticks != 0 {
+                self.timer2_advance(ticks);
+            }
+        } else {
+            self.t2_apply_ticks(ticks);
+        }
     }
 
     fn tick_io_timers(&mut self, cpu_cycles: u32) {
@@ -2935,6 +3025,11 @@ impl Avr {
         let mask = self.timsk2 & (TIMSK2_OCIE2A | TIMSK2_OCIE2B | TIMSK2_TOIE2);
         if mask == 0 {
             return None;
+        }
+        if self.model.uses_shared_timer8() {
+            return self
+                .timer2_cycle()
+                .wake_cycles(mask, div, self.t2_prescale_acc);
         }
         if self.t2_is_phase_correct() {
             let phase = dual_phase(u64::from(self.tcnt2), self.t2_down, 0xFF);
@@ -2972,32 +3067,29 @@ impl Avr {
         if !self.io_clock_running() || div == 0 || !self.flag_i() {
             return None;
         }
-        let tcnt = u64::from(self.tcnt0);
-        // Timer clocks until the count lands on `target` (a full period if
-        // it is there now). A blocked first clock can only make it later.
-        let dist = |target: u64| match (target + 256 - tcnt) % 256 {
-            0 => 256,
-            d => d,
-        };
-        let ticks = [
-            (TIMSK_TOIE0, 0),
-            (TIMSK_OCIE0A, (u64::from(self.ocr0a) + 1) & 0xFF),
-            (TIMSK_OCIE0B, (u64::from(self.ocr0b) + 1) & 0xFF),
-        ]
-        .into_iter()
-        .filter(|(bit, _)| self.timsk0 & bit != 0)
-        .map(|(_, target)| dist(target))
-        .min()?;
-        let cycles = ticks * div - u64::from(self.t0_prescale_acc).min(div - 1);
-        Some(cycles.max(1))
+        self.timer0_cycle()
+            .wake_cycles(self.timsk0, div, self.t0_prescale_acc)
     }
 
-    /// An interrupt the core would take now: global enable set and a vector
-    /// pending. This is also what wakes a sleeping core.
+    /// Select only implemented slots, both for wake and for interrupt entry.
+    /// INT2 and USART1 use high pending bits even on the Timer3-less 644P.
+    fn next_irq(&self) -> u32 {
+        match self.model {
+            AvrModel::Atmega644p => highest_priority(self.pending_irq, atmega644p_vector),
+            AvrModel::Atmega1284p => highest_priority(self.pending_irq, atmega1284p_vector),
+            // DS40002074A Table 12-4 matches the internal numbering exactly.
+            AvrModel::Atmega168 => (self.pending_irq & 0x07ff_fffe).trailing_zeros(),
+            _ if self.is_mega() => highest_priority(self.pending_irq, mega2560_vector),
+            _ => {
+                let mask = if self.has_timer3() { !1 } else { 0xffff_fffe };
+                (self.pending_irq & mask).trailing_zeros()
+            }
+        }
+    }
+
     #[inline]
     fn wake_pending(&self) -> bool {
-        let vectors = if self.has_timer3() { !1 } else { 0xFFFF_FFFE };
-        self.flag_i() && self.pending_irq & vectors != 0
+        self.flag_i() && self.pending_irq != 0 && (1..64).contains(&self.next_irq())
     }
 
     pub fn portb(&self) -> u8 {
@@ -3187,19 +3279,16 @@ impl Avr {
                 return Ok(true);
             }
         }
-        let vec = if self.is_mega() {
-            // Timer3/4/5 and COMPC sit outside the 328P numbering, and the
-            // internal bit order is not the 2560's priority order.
-            highest_priority(self.pending_irq, mega2560_vector)
-        } else if self.model == AvrModel::Atmega1284p {
-            highest_priority(self.pending_irq, atmega1284p_vector)
-        } else {
-            self.pending_irq.trailing_zeros()
-        };
-        if vec == 0 || vec > 63 || (vec > 31 && !self.has_timer3()) {
+        let vec = self.next_irq();
+        if !(1..64).contains(&vec) {
             return Ok(false);
         }
         self.pending_irq &= !(1u64 << vec);
+        if (vec == twi::VEC_TWI0 && self.twi0.requesting())
+            || (vec == twi::VEC_TWI1 && self.twi1.requesting())
+        {
+            self.pending_irq |= 1u64 << vec;
+        }
         self.set_flag_i(false);
         // Hardware clears the matching timer flag on vector entry.
         if vec == VEC_TIMER0_OVF {
@@ -3231,13 +3320,16 @@ impl Avr {
         // ... and the INTn / PCIFn flag of an external or pin-change vector.
         self.ext_vector_entered(vec);
         self.mega_usart_vector_entered(vec);
-        if vec == mega_adc::VEC_ADC && (self.is_mega() || self.model == AvrModel::Atmega1284p) {
+        if vec == mega_adc::VEC_ADC && (self.has_timed_adc() || self.model == AvrModel::Atmega1284p)
+        {
             self.mega_adc_vector_entered();
         }
         self.mega_spi_vector_entered(vec);
         self.push_pc(bus)?;
         let slot = if self.is_mega() {
             mega2560_vector(vec)
+        } else if self.model == AvrModel::Atmega644p {
+            atmega644p_vector(vec)
         } else if self.model == AvrModel::Atmega1284p {
             atmega1284p_vector(vec)
         } else if self.is_32u4() {
@@ -3593,7 +3685,9 @@ impl Cpu for Avr {
         self.ocr0b = 0;
         self.t0_prescale_acc = 0;
         self.t0_match_blocked = false;
+        self.t0_down = false;
         self.tcnt2 = 0;
+        self.t2_match_blocked = false;
         self.tccr2a = 0;
         self.tccr2b = 0;
         self.ocr2a = 0;
@@ -3618,7 +3712,7 @@ impl Cpu for Avr {
         self.twi1 = twi::Twi::default();
         self.ext_reset();
         self.mx = mega_ext_int::MegaExt::default();
-        if self.is_mega() {
+        if self.has_timed_adc() {
             self.mega_adc_reset();
         }
         self.mega_spi_reset();
@@ -3721,9 +3815,8 @@ impl Cpu for Avr {
         if self.t16.icp_watch != 0 {
             self.sample_mega_icp(bus);
         }
-        // ATmega2560 family: ADC conversions and triggers due at this
-        // boundary; timed SPI units (2560 SPI, 328PB SPI1) likewise.
-        if self.is_mega() && self.madc.active(self.adcsra) {
+        // Conversions, triggers and timed SPI transfers due at this boundary.
+        if self.has_timed_adc() && self.madc.active(self.adcsra) {
             self.mega_adc_poll(bus)?;
         }
         if self.mega_spi_active() {
@@ -3822,7 +3915,7 @@ impl Cpu for Avr {
             || self.usb.active();
         // So do an ATmega2560 ADC conversion or a timed SPI transfer in flight.
         let irq_takeable = irq_takeable
-            || (self.is_mega() && self.madc.active(self.adcsra))
+            || (self.has_timed_adc() && self.madc.active(self.adcsra))
             || self.mega_spi_active();
         // The INC/RJMP spin touches no bus, so it can never push a pad edge:
         // it stays available under push capture, as long as the tap clock is
@@ -3956,12 +4049,17 @@ mod mega_adc;
 mod mega_ext_int;
 #[path = "avr/mega_spi.rs"]
 mod mega_spi;
+#[cfg(test)]
+#[path = "avr/mega_x4_x8_tests.rs"]
+mod mega_x4_x8_tests;
 #[path = "avr/oc_pins.rs"]
 mod oc_pins;
 #[path = "avr/timer1.rs"]
 mod timer1;
 #[path = "avr/timer345.rs"]
 mod timer345;
+#[path = "avr/timer8.rs"]
+mod timer8;
 #[path = "avr/twi.rs"]
 mod twi;
 #[path = "avr/usart.rs"]

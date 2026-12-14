@@ -6,8 +6,9 @@
 
 //! The four USARTs of the ATmega2560, in asynchronous mode: Arduino
 //! `Serial`..`Serial3`. (The ATmega1281 shares the chapter but keeps the
-//! 328P USART0 model for now.) The ATmega1284P uses channels 0 and 1
-//! at the same addresses, with slots 21..23 and 29..31 (8059D Table 10-1).
+//! 328P USART0 model for now.) The 644P/1284P use channels 0 and 1 at
+//! slots 21..23 and 29..31 (DS40002071A Table 9-1, 8059D Table 10-1).
+//! The 168 has channel 0 at slots 19..21 (DS40002074A Table 12-4).
 //!
 //! Microchip DS2549, chapter 22 (USART) and the register summary:
 //!
@@ -451,7 +452,8 @@ impl MegaUsarts {
 fn usart_count(model: AvrModel) -> usize {
     match model {
         AvrModel::Atmega2560 => 4,
-        AvrModel::Atmega1284p => 2,
+        AvrModel::Atmega644p | AvrModel::Atmega1284p => 2,
+        AvrModel::Atmega168 => 1,
         _ => 0,
     }
 }

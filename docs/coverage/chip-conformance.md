@@ -123,6 +123,8 @@ This page covers the public models. For every chip we model — public and priva
 | atmega32u4 | **L0** | ✓ | 8 | — | — | — |
 | mimxrt1062-teensy41 | **L0** | ✓ | 49 | — | — | — |
 | atmega1284p | **L1** | ✓ | 9 | — | — | avr_atmega1284p::atmega1284p_firmware_echoes_usart1_after_three_timer3_compares |
+| atmega644p | **L1** | ✓ | 9 | — | — | avr_mega_timer1::atmega644p_usart1_echo_after_int2_pcint3_and_timer1 |
+| atmega168 | **L1** | ✓ | 7 | — | — | avr_mega_timer1::atmega168_usart_echo_after_int0_pcint1_and_timer1 |
 | atmega1281 | **L1** | ✓ | 11 | — | — | avr_atmega1281_firmware::atmega1281_compiled_firmware_prints_and_drives_pb5 |
 | atsamd21 | **L1** | ✓ | 8 | — | — | firmware_survival::test_atsamd21_nano33_smoke_survival |
 | atsamd51 | **L1** | ✓ | 27 | — | — | firmware_survival::test_atsamd51_metro_m4_smoke_survival |

@@ -1,0 +1,50 @@
+# Microchip ATmega168, DS40002074A §§1, 12–17, 24 and 31.
+# 32-lead pinout. ADC6/7 have no corresponding GPIO bits.
+name: atmega168
+arch: avr
+core: avr8
+registers_count: 32
+# Standalone simulation at 16 MHz, 5 V. Ordinary GPIO thresholds from §29.2.
+cpu_hz: 16_000_000
+io_voltage_v: 5.0
+gpio_input_thresholds: { vil: 0.3, vih: 0.6 }
+flash: { base: 0, size: 16KB }
+ram: { base: 0x100, size: 1KB }
+
+analog_pins:
+  ADC6: { peripheral: adc, channel: 6 }
+  ADC7: { peripheral: adc, channel: 7 }
+pins:
+  PB0: { gpio: portb, bit: 0 } # ICP1
+  PB1: { gpio: portb, bit: 1 } # OC1A
+  PB2: { gpio: portb, bit: 2, functions: [{ type: spi, peripheral: spi, role: nss }] } # OC1B
+  PB3: { gpio: portb, bit: 3, functions: [{ type: spi, peripheral: spi, role: mosi }] } # OC2A
+  PB4: { gpio: portb, bit: 4, functions: [{ type: spi, peripheral: spi, role: miso }] }
+  PB5: { gpio: portb, bit: 5, functions: [{ type: spi, peripheral: spi, role: sck }] }
+  PB6: { gpio: portb, bit: 6 } # XTAL1
+  PB7: { gpio: portb, bit: 7 } # XTAL2
+  PC0: { gpio: portc, bit: 0, functions: [{ type: adc, peripheral: adc, channel: 0 }] }
+  PC1: { gpio: portc, bit: 1, functions: [{ type: adc, peripheral: adc, channel: 1 }] }
+  PC2: { gpio: portc, bit: 2, functions: [{ type: adc, peripheral: adc, channel: 2 }] }
+  PC3: { gpio: portc, bit: 3, functions: [{ type: adc, peripheral: adc, channel: 3 }] }
+  PC4: { gpio: portc, bit: 4, functions: [{ type: adc, peripheral: adc, channel: 4 }, { type: i2c, peripheral: i2c, role: sda }] }
+  PC5: { gpio: portc, bit: 5, functions: [{ type: adc, peripheral: adc, channel: 5 }, { type: i2c, peripheral: i2c, role: scl }] }
+  PC6: { gpio: portc, bit: 6 } # RESET unless RSTDISBL programmed
+  PD0: { gpio: portd, bit: 0, functions: [{ type: uart, peripheral: usart0, role: rx }] }
+  PD1: { gpio: portd, bit: 1, functions: [{ type: uart, peripheral: usart0, role: tx }] }
+  PD2: { gpio: portd, bit: 2 } # INT0
+  PD3: { gpio: portd, bit: 3 } # INT1, OC2B
+  PD4: { gpio: portd, bit: 4 }
+  PD5: { gpio: portd, bit: 5 } # OC0B
+  PD6: { gpio: portd, bit: 6 } # OC0A
+  PD7: { gpio: portd, bit: 7 }
+
+peripherals:
+  # CPU-owned controllers. Only their bus attachments are mirrored here.
+  - { id: spi, type: spi, base_address: 0x10000, size: 16 }
+  - { id: i2c, type: i2c, base_address: 0x10010, size: 16 }
+  - { id: portb, type: avr_gpio, base_address: 0x10023, size: 3 }
+  - { id: portc, type: avr_gpio, base_address: 0x10026, size: 3, config: { pin_count: 7 } }
+  - { id: portd, type: avr_gpio, base_address: 0x10029, size: 3 }
+  - { id: adc, type: avr_adc, base_address: 0x10030, size: 16 }
+  - { id: usart0, type: uart, base_address: 0x100C0, size: 8, config: { profile: avr } }

@@ -566,7 +566,9 @@ fn every_shipped_descriptor_is_ratcheted() {
     // Chip descriptors that exist in configs/chips but are NOT in the canonical
     // shipped catalog (bundled-configs.ts). They are intentionally not ratcheted.
     const NOT_SHIPPED: &[&str] = &[
-        // Standalone ATmega1284P core profile, no bundled catalog board.
+        // Standalone AVR core profiles without bundled catalog boards.
+        "atmega644p",
+        "atmega168",
         "atmega1284p",
         // ATmega328PB has a CPU-level USART1/PB5 smoke but no catalog board,
         // package-pad map, or executing-fidelity differential yet.

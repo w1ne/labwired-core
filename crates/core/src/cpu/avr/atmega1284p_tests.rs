@@ -301,5 +301,11 @@ fn shared_peripherals_enter_the_1284p_slots_and_clear_the_correct_flags() {
     enter(&mut cpu, &mut bus, 0x64); // EE_READY
     cpu.data_write(0x3F, 0, &mut bus).unwrap();
     enter(&mut cpu, &mut bus, 0x68); // TWI
+                                     // 8059D §19.9.2: unlike the preceding flags, TWINT survives entry.
+                                     // The request persists until software acknowledges it or masks TWIE.
+    assert_eq!(cpu.data_read(0xBC, &bus).unwrap(), 0x85);
+    assert_eq!(cpu.pending_irq, 1 << VEC_TWI);
+    cpu.data_write(0xBC, 0x95, &mut bus).unwrap(); // clear TWINT and send STOP
+    assert_eq!(cpu.data_read(0xB9, &bus).unwrap(), 0xf8);
     assert_eq!(cpu.pending_irq, 0);
 }

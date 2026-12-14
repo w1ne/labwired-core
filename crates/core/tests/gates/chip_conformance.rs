@@ -1097,6 +1097,18 @@ const CHIPS: &[ChipConf] = &[
             "avr_atmega1284p::atmega1284p_firmware_echoes_usart1_after_three_timer3_compares",
         ),
     },
+    ChipConf {
+        name: "atmega644p",
+        yaml: "configs/chips/atmega644p.yaml",
+        reset_oracle: None,
+        behavior_gate: Some("avr_mega_timer1::atmega644p_usart1_echo_after_int2_pcint3_and_timer1"),
+    },
+    ChipConf {
+        name: "atmega168",
+        yaml: "configs/chips/atmega168.yaml",
+        reset_oracle: None,
+        behavior_gate: Some("avr_mega_timer1::atmega168_usart_echo_after_int0_pcint1_and_timer1"),
+    },
     // 64-pin ATmega1281. The committed AVR-GCC image exercises the exact
     // two-byte-PC profile, USART0 output and PB5 package pin. No silicon
     // capture exists, so the behavior gate supports L1 only.

@@ -11,7 +11,7 @@
 //! (byte 0x6C, this core's pending bit 28). avr-libc numbers the same vector
 //! from 0 as `PCINT3_vect` 27.
 //!
-//! ATmega1284P (8059D §§10–12): the four PCINT groups are A, B, C, D.
+//! ATmega644P (DS40002071A §§9–11) and 1284P (8059D §§10–12): the four PCINT groups are A, B, C, D.
 //! INT0/1 use PD2/3 and INT2 uses PB2. All three detect asynchronous
 //! edges, including during power-down. ICP1 moves to PD6.
 //!
@@ -71,7 +71,7 @@ pub const VEC_PCINT1: u32 = 5;
 /// `PCINT2_vect` (`__vector_5`, byte 0x014): port D.
 pub const VEC_PCINT2: u32 = 6;
 /// `PCINT3_vect` (`__vector_27` in avr-libc numbering, byte 0x06C):
-/// port E on the 328PB. Remapped to slot 8 (port D) on the 1284P.
+/// port E on the 328PB. Remapped to slot 8 (port D) on the 644P/1284P.
 pub const VEC_PCINT3: u32 = 28;
 
 pub(super) const ADDR_PCIFR: u16 = 0x3B;
@@ -82,14 +82,14 @@ pub(super) const ADDR_PCICR: u16 = 0x68;
 pub(super) const ADDR_EICRA: u16 = 0x69;
 pub(super) const ADDR_PCMSK0: u16 = 0x6B;
 pub(super) const ADDR_PCMSK2: u16 = 0x6D;
-/// `PCMSK3`: port E on the 328PB, port D on the 1284P.
+/// `PCMSK3`: port E on the 328PB, port D on the 644P/1284P.
 pub(super) const ADDR_PCMSK3: u16 = 0x73;
 
 /// PCINT group order, plus the (group, mask, pending bit) of each INTn.
 const GROUPS_328: [u16; 4] = [AVR_PINB, AVR_PINC, AVR_PIND, AVR_PINE];
-const GROUPS_1284P: [u16; 4] = [AVR_PINA, AVR_PINB, AVR_PINC, AVR_PIND];
+const GROUPS_X4: [u16; 4] = [AVR_PINA, AVR_PINB, AVR_PINC, AVR_PIND];
 const INT_328: [(usize, u8, u32); 2] = [(2, 1 << 2, VEC_INT0), (2, 1 << 3, VEC_INT1)];
-const INT_1284P: [(usize, u8, u32); 3] = [
+const INT_X4: [(usize, u8, u32); 3] = [
     (3, 1 << 2, VEC_INT0),
     (3, 1 << 3, VEC_INT1),
     (1, 1 << 2, VEC_INT2),
@@ -103,19 +103,19 @@ const SMCR_SE: u8 = 1 << 0;
 impl Avr {
     #[inline]
     pub(super) fn has_pcint3(&self) -> bool {
-        matches!(self.model, AvrModel::Atmega328pb | AvrModel::Atmega1284p)
+        self.model == AvrModel::Atmega328pb || self.model.has_x4_interrupts()
     }
 
     fn int_pads(&self) -> &'static [(usize, u8, u32)] {
-        if self.model == AvrModel::Atmega1284p {
-            &INT_1284P
+        if self.model.has_x4_interrupts() {
+            &INT_X4
         } else {
             &INT_328
         }
     }
 
     fn icp1_pad(&self) -> (usize, u8) {
-        if self.model == AvrModel::Atmega1284p {
+        if self.model.has_x4_interrupts() {
             (3, 1 << 6)
         } else {
             (0, 1)
@@ -127,7 +127,9 @@ impl Avr {
     #[inline]
     fn ext_pending_mask(&self) -> u64 {
         match self.model {
-            AvrModel::Atmega1284p => EXT_PENDING_BASE | (1 << VEC_PCINT3) | (1 << VEC_INT2),
+            AvrModel::Atmega644p | AvrModel::Atmega1284p => {
+                EXT_PENDING_BASE | (1 << VEC_PCINT3) | (1 << VEC_INT2)
+            }
             AvrModel::Atmega328pb => EXT_PENDING_BASE | (1 << VEC_PCINT3),
             _ => EXT_PENDING_BASE,
         }
@@ -144,8 +146,8 @@ impl Avr {
 
     /// The pads of a PCINT group as `PINx` reads them.
     pub(super) fn pad_levels(&self, group: usize, bus: &dyn Bus) -> u8 {
-        let pin = if self.model == AvrModel::Atmega1284p {
-            GROUPS_1284P[group]
+        let pin = if self.model.has_x4_interrupts() {
+            GROUPS_X4[group]
         } else {
             GROUPS_328[group]
         };
@@ -156,7 +158,7 @@ impl Avr {
         let external = bus
             .read_u8(AVR_IO_MIRROR_BASE + u64::from(pin))
             .unwrap_or(0);
-        (port & ddr) | (external & !ddr)
+        ((port & ddr) | (external & !ddr)) & self.model.io_mask(pin)
     }
 
     /// INTn sense control: 0 low level, 1 any change, 2 falling, 3 rising.
@@ -171,12 +173,15 @@ impl Avr {
         (self.smcr >> 1) & 7
     }
 
-    /// Does clk_I/O run in the current state? Always when awake; asleep only in
-    /// idle (0) and ADC noise reduction (1). Timer0 and INT0/INT1 edge
-    /// detection stop with it.
+    /// On the 644P and 168 only Idle leaves clk_I/O running during sleep
+    /// (DS40002071A §7 and DS40002074A §10). Other models retain their
+    /// existing ADC noise reduction approximation.
     #[inline]
     pub(super) fn io_clock_running(&self) -> bool {
-        !self.sleeping || self.sleep_mode() <= 1
+        !self.sleeping
+            || self.sleep_mode() == 0
+            || (self.sleep_mode() == 1
+                && !matches!(self.model, AvrModel::Atmega644p | AvrModel::Atmega168))
     }
 
     /// Sample masked-in PCINT pads, INTn configured for edges (flags
@@ -245,7 +250,7 @@ impl Avr {
             if group == icp_group && changed & icp_mask != 0 && self.io_clock_running() {
                 self.timer1_icp_edge(now & icp_mask != 0);
             }
-            if self.model == AvrModel::Atmega1284p || self.io_clock_running() {
+            if self.model.has_x4_interrupts() || self.io_clock_running() {
                 for (n, &(port, bit, _)) in self.int_pads().iter().enumerate() {
                     if group != port || changed & bit == 0 {
                         continue;
@@ -310,7 +315,7 @@ impl Avr {
     pub(super) fn ext_vector_entered(&mut self, vec: u32) {
         match vec {
             VEC_INT0 | VEC_INT1 => self.eifr &= !(1 << (vec - VEC_INT0)),
-            VEC_INT2 if self.model == AvrModel::Atmega1284p => self.eifr &= !(1 << 2),
+            VEC_INT2 if self.model.has_x4_interrupts() => self.eifr &= !(1 << 2),
             VEC_PCINT0..=VEC_PCINT2 => self.pcifr &= !(1 << (vec - VEC_PCINT0)),
             VEC_PCINT3 if self.has_pcint3() => self.pcifr &= !(1 << GROUP3),
             _ => {}

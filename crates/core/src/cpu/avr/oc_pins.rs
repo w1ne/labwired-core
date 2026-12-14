@@ -20,7 +20,8 @@
 //! - phase-correct PWM: cleared on the match going up, set on the match
 //!   going down, so high while `TCNT < OCR`, and at `TCNT == OCR` on the
 //!   down slope (duty `OCR / TOP`, period `2 * TOP`). Timer1 and Timer2 (in
-//!   WGM 1) count down as on silicon. Timer0 still counts up and wraps in
+//!   WGM 1) count down as on silicon. Timer0 does too on the 644P and
+//!   168. On other parts Timer0 still counts up and wraps in
 //!   phase-correct mode, so its period there is half the silicon's (Arduino
 //!   runs Timer0 in fast PWM).
 //!
@@ -64,13 +65,14 @@ pub(super) fn oc_level(
     Some(if com & 0x03 == 3 { !high } else { high })
 }
 
-/// Timer0/Timer2 waveform. Only the TOP = 0xFF modes count the way the
-/// counters here do; the TOP = OCRnA modes (5, 7) are left to `PORTx`.
-fn wave_8bit(tccra: u8, tccrb: u8) -> Waveform {
-    match (tccra & 0x03) | ((tccrb & 0x08) >> 1) {
-        1 => Waveform::PhaseCorrect,
-        3 => Waveform::Fast,
-        _ => Waveform::NonPwm,
+/// WGM 5 and 7 use OCRnA as TOP on parts with the shared 8-bit counter.
+fn wave_8bit(model: AvrModel, a: u8, b: u8, ocra: u8) -> (Waveform, u16) {
+    match super::timer8::wgm(a, b) {
+        1 => (Waveform::PhaseCorrect, 255),
+        3 => (Waveform::Fast, 255),
+        5 if model.uses_shared_timer8() => (Waveform::PhaseCorrect, u16::from(ocra)),
+        7 if model.uses_shared_timer8() => (Waveform::Fast, u16::from(ocra)),
+        _ => (Waveform::NonPwm, 255),
     }
 }
 
@@ -108,7 +110,7 @@ const OC1C: usize = 4;
 const OC3B: usize = 8;
 const OC4B: usize = 11;
 
-/// ATmega328P (and 328PB) pins: OC0A = PD6, OC0B = PD5, OC1A = PB1,
+/// ATmega168 (DS40002074A §1) and 328P pins: OC0A = PD6, OC0B = PD5, OC1A = PB1,
 /// OC1B = PB2, OC2A = PB3, OC2B = PD3 (DS40002061B, section 5.1).
 const MAP_328P: OcMap = OcMap {
     ports: [PORTB, PORTD, 0, 0, 0],
@@ -162,9 +164,9 @@ const MAP_328PB: OcMap = OcMap {
     modulator_gates_single: true,
 };
 
-/// ATmega1284P (8059D §12): OC0A/B on PB3/4, OC1A/B on PD5/4,
-/// OC2A/B on PD7/6 and OC3A/B on PB6/7.
-const MAP_1284P: OcMap = OcMap {
+/// ATmega644P (DS40002071A §11): OC0A/B on PB3/4, OC1A/B on PD5/4,
+/// OC2A/B on PD7/6. Only the 1284P adds OC3A/B on PB6/7 (8059D §12).
+const MAP_644P: OcMap = OcMap {
     ports: [PORTB, PORTD, 0, 0, 0],
     pins: [
         Some((0, 3)),
@@ -174,8 +176,8 @@ const MAP_1284P: OcMap = OcMap {
         None,
         Some((1, 7)),
         Some((1, 6)),
-        Some((0, 6)),
-        Some((0, 7)),
+        None,
+        None,
         None,
         None,
         None,
@@ -186,6 +188,13 @@ const MAP_1284P: OcMap = OcMap {
     ],
     modulator: None,
     modulator_gates_single: false,
+};
+
+const MAP_1284P: OcMap = {
+    let mut map = MAP_644P;
+    map.pins[7] = Some((0, 6));
+    map.pins[8] = Some((0, 7));
+    map
 };
 
 /// ATmega2560 pins (DS2549, section 13.3 "Alternate Port Functions"):
@@ -299,6 +308,7 @@ impl Avr {
         match self.model {
             AvrModel::Atmega2560 => &MAP_MEGA2560,
             AvrModel::Atmega1281 => &MAP_MEGA1281,
+            AvrModel::Atmega644p => &MAP_644P,
             AvrModel::Atmega1284p => &MAP_1284P,
             AvrModel::Atmega32u4 => &MAP_M32U4,
             AvrModel::Atmega328pb => &MAP_328PB,
@@ -315,15 +325,29 @@ impl Avr {
 
     /// What the output-compare units own and drive right now.
     fn oc_override(&self) -> OcState {
-        let w0 = wave_8bit(self.tccr0a, self.tccr0b);
+        let (w0, top0) = wave_8bit(self.model, self.tccr0a, self.tccr0b, self.ocr0a);
         let t0 = u16::from(self.tcnt0);
-        let w2 = wave_8bit(self.tccr2a, self.tccr2b);
+        let (w2, top2) = wave_8bit(self.model, self.tccr2a, self.tccr2b, self.ocr2a);
         let t2 = u16::from(self.tcnt2);
         let [oc1a, oc1b, oc1c] = oc16_levels(&self.t1);
         let mut levels = [None; UNITS];
         levels[..7].copy_from_slice(&[
-            oc_level(w0, self.tccr0a >> 6, t0, false, u16::from(self.ocr0a), 0xFF),
-            oc_level(w0, self.tccr0a >> 4, t0, false, u16::from(self.ocr0b), 0xFF),
+            oc_level(
+                w0,
+                self.tccr0a >> 6,
+                t0,
+                self.t0_down,
+                u16::from(self.ocr0a),
+                top0,
+            ),
+            oc_level(
+                w0,
+                self.tccr0a >> 4,
+                t0,
+                self.t0_down,
+                u16::from(self.ocr0b),
+                top0,
+            ),
             oc1a,
             oc1b,
             oc1c,
@@ -333,7 +357,7 @@ impl Avr {
                 t2,
                 self.t2_down,
                 u16::from(self.ocr2a),
-                0xFF,
+                top2,
             ),
             oc_level(
                 w2,
@@ -341,7 +365,7 @@ impl Avr {
                 t2,
                 self.t2_down,
                 u16::from(self.ocr2b),
-                0xFF,
+                top2,
             ),
         ]);
         if self.has_timer3() {
