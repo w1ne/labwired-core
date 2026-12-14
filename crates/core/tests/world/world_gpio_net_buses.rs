@@ -2726,3 +2726,5 @@ mod esp32c3_dma {
         assert_order_and_round_independent("env-spi-esp32c3-dma.yaml", c6, ["esp", "b"], 1500, 16);
     }
 }
+
+mod world_signals;

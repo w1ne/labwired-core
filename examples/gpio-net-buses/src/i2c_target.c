@@ -9,10 +9,13 @@
  * the stretch.
  *
  * RESULT[0] transfers ended by STOP, RESULT[1..2] regs[0x10..0x11],
- * RESULT[3] bytes received, RESULT[4] bytes sent.
+ * RESULT[3] bytes received, RESULT[4] TXDR writes including prefetch.
  */
 #include "g0.h"
 
+#ifndef TARGET_ADDR
+#define TARGET_ADDR 0x42u
+#endif
 #ifndef SLOW
 #define SLOW 0
 #endif
@@ -78,7 +81,7 @@ int main(void) {
         set_mode(&GPIOB_MODER, pin, 2);
     }
     I2C1_TIMINGR = (4u << 20) | (2u << 16) | (15u << 8) | 15u;
-    I2C1_OAR1 = (1u << 15) | (0x42u << 1);
+    I2C1_OAR1 = (1u << 15) | (TARGET_ADDR << 1);
     /* PE, TXIE, RXIE, ADDRIE, STOPIE */
     I2C1_CR1 = 1u | (1u << 1) | (1u << 2) | (1u << 3) | (1u << 5);
     NVIC_ISER = 1u << 23;

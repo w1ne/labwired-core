@@ -109,6 +109,12 @@ pub struct NetMember {
 #[derive(Debug, Clone, Serialize)]
 pub struct GpioNetReport {
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bus: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub role: Option<labwired_config::WireRole>,
     pub pull: &'static str,
     pub latency_ns: f64,
     /// Level the wire carries now.
@@ -194,6 +200,23 @@ impl GpioNet {
     /// The level the wire carries now (after the changes applied so far).
     pub fn level(&self) -> bool {
         self.level
+    }
+
+    /// SPI data needs an active driver. Open-drain buses also convey ones
+    /// through a pull-up. A short or floating wire has no trustworthy bit.
+    pub(crate) fn observed_level(&self, require_driver: bool) -> Option<bool> {
+        if self.contention
+            || self.floating
+            || self.pull_conflict
+            || (require_driver
+                && !self
+                    .members
+                    .iter()
+                    .any(|m| matches!(m.own, Own::Low | Own::High)))
+        {
+            return None;
+        }
+        Some(self.level)
     }
 
     /// The resolution rule, on its own (see the module docs).
@@ -341,7 +364,7 @@ impl GpioNet {
             self.level = r.level;
             self.edges += 1;
             self.deliveries.push(Delivery {
-                t_ps: t_ps + self.latency_ps,
+                t_ps: t_ps.saturating_add(self.latency_ps),
                 level: r.level,
             });
         }
@@ -384,6 +407,9 @@ impl GpioNet {
     pub fn report(&self) -> GpioNetReport {
         GpioNetReport {
             name: self.name.clone(),
+            protocol: None,
+            bus: None,
+            role: None,
             pull: match self.pull {
                 GpioNetPull::None => "none",
                 GpioNetPull::Up => "up",

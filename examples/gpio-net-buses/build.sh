@@ -7,6 +7,15 @@ CC=${CC:-clang}
 COMMON=(-mthumb -Os -ffreestanding -fno-builtin -nostdlib -Wall -Wextra -fuse-ld=lld
         -Xlinker --build-id=none -Xlinker -z -Xlinker max-page-size=4096)
 G0=(--target=thumbv6m-none-eabi -mcpu=cortex-m0plus "${COMMON[@]}" -T src/g0.ld)
+ESP_FLAGS=(--target=riscv32-unknown-elf -mabi=ilp32 -Os -ffreestanding -fno-builtin -nostdlib
+           -Wall -Wextra -fuse-ld=lld -Xlinker --build-id=none -Xlinker --no-relax -T src/esp32c3.ld)
+# Rebuild just the four additions for env-signals.yaml without Xtensa tools.
+"$CC" "${G0[@]}" src/signals.c -o firmware/signals.elf
+"$CC" "${G0[@]}" -DFIRST_ADDR=0x44 src/signals.c -o firmware/signals-wrong-address.elf
+"$CC" "${G0[@]}" -DTARGET_ADDR=0x43 src/i2c_target.c -o firmware/i2c-target-43.elf
+"$CC" "${ESP_FLAGS[@]}" -march=rv32imc src/esp32c_adc.c -o firmware/esp32c3-adc.elf
+if [ "${1:-}" = --signals ]; then exit 0; fi
+
 for fw in spi_master spi_slave spi_dma_master spi_dma_slave i2c_controller i2c_target \
           i2c_bulk_controller i2c_bulk_target; do
     "$CC" "${G0[@]}" "src/$fw.c" -o "firmware/${fw//_/-}.elf"
@@ -76,8 +85,7 @@ L4=(--target=thumbv7em-none-eabi -mcpu=cortex-m4 "${COMMON[@]}" -T src/g0.ld)
 # (README there); their ELFs are committed beside these.
 for chip in c3 c6; do
     if [ "$chip" = c6 ]; then arch=rv32imac; defs=(-DCHIP_C6); else arch=rv32imc; defs=(); fi
-    ESP=(--target=riscv32-unknown-elf "-march=$arch" -mabi=ilp32 -Os -ffreestanding -fno-builtin -nostdlib
-         -Wall -Wextra -fuse-ld=lld -Xlinker --build-id=none -Xlinker --no-relax -T src/esp32c3.ld)
+    ESP=("${ESP_FLAGS[@]}" "-march=$arch")
     for fw in spi_master spi_slave spi_dma_master spi_dma_slave i2c_controller i2c_target; do
         "$CC" "${ESP[@]}" "${defs[@]}" "src/esp32c_$fw.c" -o "firmware/esp32${chip}-${fw//_/-}.elf"
     done

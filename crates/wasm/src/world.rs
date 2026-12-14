@@ -633,6 +633,14 @@ impl WasmWorld {
             .map_err(|error| JsValue::from_str(&format!("GPIO net report: {error}")))
     }
 
+    /// Observations on tagged wires, plus the latest sampled analog links.
+    pub fn world_signal_report(&self) -> Result<JsValue, JsValue> {
+        self.world
+            .world_signal_report()
+            .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+            .map_err(|error| JsValue::from_str(&format!("world signal report: {error}")))
+    }
+
     /// Every `can_bus`, manifest order, as
     /// `{ buses: [{ id, bitrate, timed, now_ps, nodes, frames, frames_dropped,
     /// totals }] }`: per node its derived bit rate, TEC/REC and
@@ -1010,6 +1018,41 @@ interconnects:
             assert!(report.events.iter().any(|e| e.kind == kind), "no {kind:?}");
         }
         assert!(world.world_time_ns() >= 4_000_000);
+    }
+
+    #[test]
+    fn world_signals_use_resolved_inputs_and_batched_rounds() {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/gpio-net-buses");
+        let env = EnvironmentManifest::from_file(root.join("env-signals.yaml")).unwrap();
+        let inputs = env
+            .nodes
+            .iter()
+            .map(|n| {
+                let system = root.join(&n.system);
+                let system_yaml = std::fs::read_to_string(&system).unwrap();
+                let manifest: SystemManifest = serde_yaml::from_str(&system_yaml).unwrap();
+                ResolvedNodeInput {
+                    id: n.id.clone(),
+                    system_yaml,
+                    chip_yaml: std::fs::read_to_string(
+                        system.parent().unwrap().join(manifest.chip),
+                    )
+                    .unwrap(),
+                    firmware: std::fs::read(root.join(&n.firmware)).unwrap(),
+                    blobs: HashMap::new(),
+                }
+            })
+            .collect();
+        let mut wrapper = WasmWorld::from_node_inputs(env, inputs).unwrap();
+        wrapper.step_batch(30_000).unwrap();
+        let report = wrapper.world.world_signal_report();
+        assert_eq!(report.spi.len(), 4);
+        assert_eq!(report.spi[3].miso, Some(0x84));
+        assert_eq!(report.i2c.len(), 19);
+        assert!(!report.i2c[18].ack);
+        assert_eq!(report.pwm.len(), 1);
+        assert_eq!(report.analog[0].mv, Some(2476));
     }
 
     /// The browser's world path runs the same GPIO nets as the native one: an

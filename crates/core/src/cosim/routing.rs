@@ -1265,6 +1265,12 @@ impl SignalRouter {
         self.reads.iter().map(|(path, _)| path.as_str())
     }
 
+    pub(crate) fn claims_adc(&self, peripheral: &str, channel: u8) -> bool {
+        self.writes
+            .iter()
+            .any(|(_, w)| w.adc_endpoint() == Some((peripheral, channel)))
+    }
+
     /// Compare the resolved endpoints, not their spelling. For example,
     /// `board.analog.pa0_volts` and `adc.adc1.0_volts` can name one ADC input.
     pub(crate) fn validate_unique_writers(&self) -> Result<(), String> {

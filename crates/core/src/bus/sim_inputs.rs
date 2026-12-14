@@ -118,7 +118,7 @@ impl SystemBus {
         found && accepted
     }
 
-    fn seed_adc_at(&mut self, idx: usize, channel: u8, millivolts: u16) -> bool {
+    pub(crate) fn seed_adc_at(&mut self, idx: usize, channel: u8, millivolts: u16) -> bool {
         // Ask through the trait first. `Peripheral::set_adc_channel_input` is
         // where an ADC model says "this is my channel and I took it"; the
         // downcast chain below is the five models that predate the hook, and

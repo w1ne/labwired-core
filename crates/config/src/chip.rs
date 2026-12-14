@@ -998,8 +998,12 @@ pub(crate) fn validate_environment_interconnect_config(
             crate::UartNetworkConfig::from_interconnect_config(&interconnect.config)
                 .with_context(|| format!("interconnects[{index}]"))?;
         }
-        "gpio_net" => {
-            let cfg = crate::GpioNetConfig::from_interconnect_config(&interconnect.config)
+        "world_analog" => {
+            crate::WorldAnalogConfig::from_interconnect(interconnect)
+                .with_context(|| format!("interconnects[{index}]"))?;
+        }
+        "gpio_net" | "world_spi" | "world_i2c" | "world_pwm" => {
+            let cfg = crate::GpioNetConfig::from_interconnect(interconnect)
                 .with_context(|| format!("interconnects[{index}]"))?;
             let mut members: Vec<&str> = cfg.members.iter().map(|m| m.node.as_str()).collect();
             members.sort_unstable();
