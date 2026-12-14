@@ -1008,7 +1008,7 @@ pub(crate) const ESP32_PERIPHERALS: &[(&str, &str, u64, u64, Option<u32>)] = &[
     ("efuse",    "esp32_efuse",    0x3FF5_A000, 0x1000, None),
     ("syscon",   "esp32_syscon",   0x3FF6_6000, 0x0100, None),
     ("ledc",     "esp32_ledc",     0x3FF5_9000, 0x1000, None),
-    ("twai",     "esp32_twai",     0x3FF6_B000, 0x1000, Some(43)),
+    ("twai",     "esp32_twai",     0x3FF6_B000, 0x1000, Some(45)),
     ("mcpwm0",   "esp32_mcpwm",    0x3FF5_E000, 0x1000, None),
     // PCNT (TRM §17, `DR_REG_PCNT_BASE`): 8 pulse-counter units, inputs from
     // the GPIO input matrix (signals 39..58, 71..82) through

@@ -21,7 +21,7 @@
 //!   doubles the prescaler (ESP-IDF v4.4 `twai_ll_set_bus_timing` sets it for
 //!   a BRP above 128). It is not an interrupt enable.
 //!
-//! Base addresses: classic `0x3FF6_B000` (source 43), S3 `0x6002_B000`
+//! Base addresses: classic `0x3FF6_B000` (source 45), S3 `0x6002_B000`
 //! (source 37), C3 `0x6002_B000` (source 25), C6 `0x6000_B000` (source 46).
 //!
 //! ## Register map (offsets, derived from `twai_dev_t` field order)
@@ -122,7 +122,7 @@
 //!
 //! Level-sensitive: while any interrupt bit is also enabled, the controller
 //! drives its interrupt-matrix source (`ETS_TWAI_INTR_SOURCE` = 37 on the
-//! S3, 25 on the C3, `ETS_CAN_INTR_SOURCE` = 43 on the classic ESP32). Under
+//! S3, 25 on the C3, `ETS_CAN_INTR_SOURCE` = 45 on the classic ESP32). Under
 //! the event scheduler the level is exported through
 //! [`Peripheral::matrix_irq_sources_into`], and a one-cycle event chain is
 //! held while it is asserted so the matrix re-derives it and drops it when
@@ -331,7 +331,7 @@ impl Esp32s3Twai {
         Self::with_variant(TwaiVariant::Esp32s3, source_id)
     }
 
-    /// Create a classic-ESP32 TWAI controller (ETS_CAN_INTR_SOURCE = 43).
+    /// Create a classic-ESP32 TWAI controller (ETS_CAN_INTR_SOURCE = 45).
     pub fn new_esp32(source_id: u32) -> Self {
         Self::with_variant(TwaiVariant::Esp32, source_id)
     }
