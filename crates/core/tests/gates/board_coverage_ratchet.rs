@@ -1016,6 +1016,11 @@ fn every_shipped_descriptor_is_ratcheted() {
         "esp32c61",
         "esp32p4",
         "esp32s2",
+        // ESP8266EX (Xtensa LX106 CALL0 profile, 4 MiB SPI flash + ROM thunks).
+        // Modeled with GPIO/GPIO16, UART0/1, FRC1/FRC2, HSPI, persistent flash
+        // EEPROM and Arduino-ESP8266 boot (examples/esp8266-blinds-arduino +
+        // tests/esp8266_lx106.rs). No physical-silicon differential yet.
+        "esp8266",
         // nRF54L05 / nRF54L10 application-core subsets (#1865). Each reuses
         // UARTE20, GPIO P0/P1/P2, SysTick and TIMER10 from the nRF54L15 model
         // and has a committed-fixture smoke (examples/nrf54l05-l10) that
