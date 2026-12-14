@@ -1167,6 +1167,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#observing-buses-and-sampled-voltages-across-boards" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Observing buses and sampled voltages across boards
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -5173,6 +5184,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#observing-buses-and-sampled-voltages-across-boards" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Observing buses and sampled voltages across boards
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -6058,6 +6080,70 @@ GP-SPI's segmented DMA transfers, and DMA for the other Espressif peripherals
 <code>labwired test</code>, and <code>WasmWorld.gpio_net_report()</code> in the browser) lists each
 net: level, edge count, contention and floating counters, each member's drive,
 and the diagnostics with times in picoseconds.</p>
+<h2 id="observing-buses-and-sampled-voltages-across-boards">Observing buses and sampled voltages across boards</h2>
+<p><a href="../../examples/gpio-net-buses/env-signals.yaml">The six-node example</a> runs a
+GPIO controller, SPI peripheral, two independently addressed I²C targets,
+timer capture and ADC firmware. Rebuild the four additional images with
+<code>examples/gpio-net-buses/build.sh --signals</code> (Clang and LLD). Run the tests
+with <code>cargo test -p labwired-core --test world world_signals</code>.</p>
+<p>Keep one <code>gpio_net</code> per physical wire. Add <code>protocol</code>, a nonempty <code>bus</code> group
+and a wire <code>role</code> to its config. Using the protocol as the interconnect
+<code>type</code> also works and lets you omit <code>config.protocol</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Protocol</th>
+<th>Roles</th>
+<th>Observation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>world_spi</code></td>
+<td><code>sck</code>, <code>mosi</code>, <code>miso</code>, <code>cs</code></td>
+<td>One byte in each direction per eight sample edges while CS is low</td>
+</tr>
+<tr>
+<td><code>world_i2c</code></td>
+<td><code>scl</code>, <code>sda</code></td>
+<td>7-bit address, direction, raw byte and ACK on the ninth rising clock</td>
+</tr>
+<tr>
+<td><code>world_pwm</code></td>
+<td><code>pwm</code></td>
+<td>Last completed rising-to-rising period and high time</td>
+</tr>
+</tbody>
+</table>
+<p>Use a distinct net name per CS and put all devices sharing a wire in its
+members. CS, SCL and SDA default to pull-up. Firmware must actually drive or
+release each pad, configure open drain, select targets and respond. The tags
+only label observations. Omit a disconnected wire. Each SPI clock net can
+set <code>mode</code> (0–3, default 0) and <code>lsb_first</code> (default false). A CS change drops
+a partial byte. A missing or undriven data line yields a null byte. No CS
+means no selected-byte observations. A repeated START begins a new I²C header.</p>
+<p>For a sampled voltage, use a separate interconnect with ADC channel indices.</p>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">world_analog</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span><span class="nt">nodes</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="nv">ctl</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="nv">meter</span><span class="p p-Indicator">]</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="w">  </span><span class="nt">config</span><span class="p">:</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="w">    </span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">voltage</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">    </span><span class="nt">step_ns</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1000</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">node</span><span class="p">:</span><span class="w"> </span><span class="nv">ctl</span><span class="p p-Indicator">,</span><span class="nt"> peripheral</span><span class="p">:</span><span class="w"> </span><span class="nv">dac1</span><span class="p p-Indicator">,</span><span class="nt"> channel</span><span class="p">:</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">}</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="nt">sinks</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[{</span><span class="nt">node</span><span class="p">:</span><span class="w"> </span><span class="nv">meter</span><span class="p p-Indicator">,</span><span class="nt"> peripheral</span><span class="p">:</span><span class="w"> </span><span class="nv">adc1</span><span class="p p-Indicator">,</span><span class="nt"> channel</span><span class="p">:</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">}]</span>
+</span></code></pre></div>
+<p>The source must expose a live DAC probe. The dual STM32 DAC uses zero-based
+channels, enabled DOR codes and a nominal 3300 mV reference configurable with
+<code>vref_mv</code> on the peripheral. For GPIO/PWM use a source such as
+<code>{node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}</code>. Each link samples
+the output stage at time zero and then every <code>step_ns</code> (default 1000) at
+world instruction boundaries. A released source reports null and leaves the
+ADC input held. Short pulses can be missed. For loading or filtering use
+<a href="../../world-analog/">a shared analog circuit</a>.</p>
+<p><code>World::world_signal_report()</code> and <code>WasmWorld.world_signal_report()</code> expose
+<code>spi</code>, <code>i2c</code>, <code>pwm</code> and <code>analog</code> arrays. Digital timestamps (<code>t_ps</code>) include wire
+delay. Each tagged wire retains 16,384 states, with <code>truncated</code> set on overflow.
+Analog rows give the latest sample in <code>mv</code> and count sampling boundaries.
+Check firmware results and the GPIO diagnostics alongside these observations.</p>
 
 
 
