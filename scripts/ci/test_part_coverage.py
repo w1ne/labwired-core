@@ -132,8 +132,8 @@ def test_a_lab_scripts_external_system_counts(tmp_path):
     (tmp_path / "configs/systems/kw41z.yaml").write_text(
         'chip: "kw41z"\nexternal_devices:\n  - { id: a, type: "fxos8700", connection: i2c0 }\n'
     )
-    (tmp_path / "examples/cow").mkdir()
-    (tmp_path / "examples/cow/smoke.yaml").write_text(
+    (tmp_path / "examples/iot").mkdir()
+    (tmp_path / "examples/iot/smoke.yaml").write_text(
         'inputs:\n  firmware: "fw.elf"\n  system: "../../configs/systems/kw41z.yaml"\n'
     )
     code, out = run_gate(tmp_path)

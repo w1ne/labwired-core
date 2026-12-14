@@ -1,7 +1,7 @@
 # LabWired - FRDM-KW41Z + Nokia-5110 activity-display System
 #
-# The KW41Z "cattle activity tag" demo: the on-board FXOS8700 accelerometer on
-# I2C1 (slave 0x1f) feeds a live 3-axis activity bar-graph rendered onto a Nokia
+# The KW41Z IoT activity monitor uses the on-board FXOS8700 accelerometer on
+# I2C1 (slave 0x1f) to drive a live activity display on a Nokia
 # 5110 (PCD8544) LCD on SPI0 (Kinetis DSPI). The display's D/C line is a GPIOC
 # output (PTC0); the SPI bus latches that pin's level into the display model to
 # tell command bytes from framebuffer data. Firmware: crates/firmware-kw41z-lcd.

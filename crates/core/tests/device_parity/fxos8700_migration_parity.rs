@@ -22,7 +22,7 @@
 //!   * CTRL_REG2.RST being gone by the time firmware reads it back.
 //!
 //! Deliberately DIFFERENT (each with its own test below):
-//!   * the "grazing cow" animation is gone — the part reports what it is driven
+//!   * the automatic animation is gone — the part reports what it is driven
 //!     and nothing else;
 //!   * the hybrid jump is unconditional, where the model gated it on
 //!     `M_CTRL_REG2.hyb_autoinc_mode`;
@@ -78,7 +78,7 @@ mod legacy {
             s
         }
 
-        /// The invented "grazing cow" walk this migration removes.
+        /// The synthetic motion pattern this migration removes.
         fn refresh_pose(&mut self) {
             let p = (self.activity_phase % 8) as i32;
             let tri = |k: i32| -> i16 {

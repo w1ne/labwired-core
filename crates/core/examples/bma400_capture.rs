@@ -1,5 +1,5 @@
 // Copyright (C) 2026 LabWired. MIT.
-// CowManager BMA400 browser example: a capture from the SAME generic SPI
+// IoT browser example for the BMA400. Capture from the same generic SPI
 // register model used by LabWired, with clearly labelled ideal byte-timed
 // SPI lines. No synthetic chip ID or fabricated register responses.
 use std::io::{self, Read};
@@ -131,10 +131,10 @@ fn capture(scenario: Scenario) -> Result<Value> {
     }
 
     // Real in-core analog MNA solver, same Solver as LabWired's oscilloscope.
-    // Generic RC supply fixture (not a CowManager PCB model). The CSV values
+    // Generic RC supply fixture for an IoT sensor. The CSV values
     // drive separate VDD and VDDIO voltage sources; these are measured at the
     // decoupled nodes below. 4.7 ohm + 22uF is a deliberately visible fixture
-    // time constant, not a claim about the customer's hardware.
+    // time constant. It has no board-specific calibration.
     let netlist = r#"
 VVDDSRC vdd_source 0 DC 3.3
 RVDDS vdd_source vdd 4.7
@@ -273,8 +273,8 @@ RVIOBLEED vddio 0 150k
     Ok(json!({
         "model": "Bosch BMA400 (LabWired declarative SPI engine)",
         "trace_kind": "simulated register transfers; SPI edges reconstructed at ideal clock rate",
-        "analog_kind": "CSV acceleration stimulus plus real LabWired MNA RC supply transient solution; NOT MEMS analog circuit, customer PCB or measurement",
-        "analog_fixture": "VDD/VDDIO: separate 4.7-ohm + 22-uF decoupling, 150-kohm bleed; ideal programmable sources; NOT CowManager hardware",
+        "analog_kind": "CSV acceleration stimulus plus real LabWired MNA RC supply transient solution; NOT a MEMS analog circuit, physical PCB model or measurement",
+        "analog_fixture": "VDD/VDDIO: separate 4.7-ohm + 22-uF decoupling, 150-kohm bleed; ideal programmable sources; generic IoT fixture, NOT calibrated hardware",
 
         "device_id": format!("0x{:02X}", id[2]),
         "test": { "initial_spi_blocked": first_invalid, "chip_id_0x90": id_ok,

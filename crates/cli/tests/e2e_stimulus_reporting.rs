@@ -17,7 +17,7 @@
 // arrived and the firmware ignored it" — completely different bugs.
 //
 // These tests pin all three outcomes end-to-end through the real `labwired
-// test` CLI, on the committed KW41Z cow demo (FRDM-KW41Z + FXOS8700):
+// test` CLI, on the committed KW41Z IoT demo (FRDM-KW41Z + FXOS8700):
 //
 //   • applied     — the stimulus reached the device.
 //   • rejected    — the engine refused it; the run is INVALID (status "error",
@@ -100,10 +100,10 @@ fn run_script(script_body: &str) -> Run {
     }
 }
 
-/// The cow demo with `stimuli:` spliced in. `max_steps` is small: these tests
+/// The IoT demo with `stimuli:` spliced in. `max_steps` is small: these tests
 /// are about the stimulus bookkeeping, not the firmware's behaviour, and the
 /// `MOOD=CALM` assertion passes early.
-fn cow_script(stimuli: &str) -> String {
+fn activity_script(stimuli: &str) -> String {
     let root = repo_root();
     format!(
         r#"schema_version: "1.2"
@@ -126,7 +126,7 @@ limits:
 /// satisfy the other tests while destroying the feature.
 #[test]
 fn an_applied_stimulus_is_reported_as_applied_and_the_run_still_passes() {
-    let run = run_script(&cow_script(
+    let run = run_script(&activity_script(
         "stimuli:\n  - target: { component: fxos8700, channel: x }\n    trigger: !after_cycles { cycles: 50000 }\n    value: 2.0\n",
     ));
 
@@ -165,7 +165,7 @@ fn an_applied_stimulus_is_reported_as_applied_and_the_run_still_passes() {
 /// so before this gate existed it reported `status: "pass"` and exit 0.
 #[test]
 fn an_unknown_channel_is_reported_and_fails_the_run() {
-    let run = run_script(&cow_script(
+    let run = run_script(&activity_script(
         "stimuli:\n  - target: { channel: definitely_not_a_channel }\n    trigger: at_start\n    value: 1.0\n",
     ));
 
@@ -216,7 +216,7 @@ fn an_unknown_channel_is_reported_and_fails_the_run() {
 /// dropped.
 #[test]
 fn an_unknown_component_is_reported_and_fails_the_run() {
-    let run = run_script(&cow_script(
+    let run = run_script(&activity_script(
         "stimuli:\n  - target: { component: btn1, channel: pressed }\n    trigger: at_start\n    value: 1.0\n",
     ));
 
@@ -261,7 +261,7 @@ fn an_unknown_component_is_reported_and_fails_the_run() {
 /// run (a run may legitimately stop early with a later rung unfired).
 #[test]
 fn a_stimulus_that_never_fires_is_reported_but_is_not_fatal() {
-    let run = run_script(&cow_script(
+    let run = run_script(&activity_script(
         "stimuli:\n  - target: { component: fxos8700, channel: x }\n    trigger: !after_cycles { cycles: 999000000 }\n    value: 2.0\n",
     ));
 
@@ -296,7 +296,7 @@ fn a_stimulus_that_never_fires_is_reported_but_is_not_fatal() {
 /// runner contract's golden reference and `tests/determinism.rs` depend on it).
 #[test]
 fn a_script_without_stimuli_emits_no_stimuli_block() {
-    let run = run_script(&cow_script(""));
+    let run = run_script(&activity_script(""));
     assert_eq!(run.exit_code, Some(0), "stderr:\n{}", run.stderr);
     assert_eq!(run.status(), "pass");
     assert!(

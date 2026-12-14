@@ -6,8 +6,8 @@
 //
 // End-to-end coverage for `labwired run --system --stimulus`: guard rails,
 // fail-fast validation with a machine-readable channel inventory, and the
-// KW41Z cow-activity happy path (the command-line twin of the
-// examples/kw41z-cow-activity/stimulus-shake.yaml test-script run).
+// KW41Z IoT activity happy path (the command-line twin of the
+// examples/kw41z-iot-activity/stimulus-shake.yaml test-script run).
 
 use std::path::PathBuf;
 use std::process::{Command, Output};
@@ -157,7 +157,7 @@ fn out_of_range_value_fails_fast() {
 }
 
 #[test]
-fn kw41z_cow_reacts_to_a_command_line_stimulus() {
+fn kw41z_monitor_reacts_to_a_command_line_stimulus() {
     let started = std::time::Instant::now();
     let out = run_cli(&[
         "run",

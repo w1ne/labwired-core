@@ -6,7 +6,7 @@ Reproducer for the two **unmodified upstream Zephyr v3.7** fixture ELFs that the
 | fixture (`tests/fixtures/`)       | Zephyr sample              | what it proves |
 |-----------------------------------|---------------------------|----------------|
 | `kw41z-zephyr-hello.elf`          | `samples/hello_world`     | stock Zephyr boots through the Kinetis MCG FEE clock bring-up and prints over LPUART0 |
-| `kw41z-zephyr-fxos8700.elf`       | `samples/sensor/fxos8700` | the stock Zephyr `fxos8700` sensor driver probes + streams the on-board accelerometer/magnetometer over I2C1 — a CowManager-style livestock **activity** node |
+| `kw41z-zephyr-fxos8700.elf`       | `samples/sensor/fxos8700` | the stock Zephyr `fxos8700` sensor driver probes + streams the on-board accelerometer/magnetometer over I2C1 — an IoT **activity** monitor |
 
 Neither ELF is patched. The point is that LabWired runs the firmware an NXP
 customer would actually flash:

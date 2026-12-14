@@ -210,7 +210,7 @@ fn fidelity_warnings_reject_the_run() {
     assert!(evicted.fidelity_failure().is_some());
 }
 /// Illustrative two-cell geometry for mechanism checks. It is not a
-/// measurement of any CowManager deployment or board.
+/// measurement of any IoT deployment or board.
 fn two_cell_rf(inter_cell: Option<i16>, channels: [u32; 2], csma: Option<CsmaCa>) -> RfConfig {
     let radio = RadioPhy {
         tx_power_dbm: 0,

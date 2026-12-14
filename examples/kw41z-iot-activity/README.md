@@ -1,23 +1,24 @@
-# KW41Z CowManager — scriptable input stimulus
+# KW41Z IoT activity monitor — scriptable input stimulus
 
-The FRDM-KW41Z + FXOS8700 accelerometer + Nokia-5110 LCD "cow" demo, driven by
-a **declarative input stimulus** instead of a one-shot seeded pose.
+This example drives the FRDM-KW41Z board’s FXOS8700 accelerometer with a
+**declarative input stimulus**. The firmware shows activity on a Nokia-5110
+LCD and reports each state over UART.
 
 `labwired test` schema **1.2** adds a `stimuli:` track: drive a component's
 input channel to a value when a trigger fires, then keep running. It's the
 declarative, CI-reproducible sibling of the browser's live input sliders and
 of the generic `Machine::set_input` an agent calls over MCP — all three reach
 the sensor through the one `SimInput` path in `crates/core/src/sim_input.rs`,
-so there is no cow- or FXOS-specific code in the runner.
+so there is no demo- or FXOS-specific code in the runner.
 
 ## Run
 
 ```sh
-# Grazing baseline — no input driven, stays CALM.
-labwired test --script examples/kw41z-cow-activity/calm.yaml
+# Idle baseline — no input driven, stays CALM.
+labwired test --script examples/kw41z-iot-activity/calm.yaml
 
 # Shake it mid-run — CALM until 3 M cycles, then X=+2 g flips it to ACTIVE.
-labwired test --script examples/kw41z-cow-activity/stimulus-shake.yaml
+labwired test --script examples/kw41z-iot-activity/stimulus-shake.yaml
 ```
 
 ## The `stimuli` block
@@ -46,4 +47,4 @@ stimuli:
 The same script is three things at once: a demo an author can read, a
 regression the merge gate runs, and the payload an agent (e.g. ChatGPT via the
 LabWired MCP server) hands over to steer a run — "boot, run to steady state,
-shake the sensor, confirm the cow went ACTIVE."
+shake the sensor, confirm the monitor reports ACTIVE."

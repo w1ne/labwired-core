@@ -2883,7 +2883,7 @@ mod tests {
         );
     }
 
-    /// Illustrative fixture values, not measured CowManager or CC2538 RF.
+    /// Illustrative RF values only. No CC2538 board or site measurements were used.
     fn set_test_radio_phy(air: &Ieee802154AirBus, ids: &[usize]) {
         for &id in ids {
             air.set_radio_phy(

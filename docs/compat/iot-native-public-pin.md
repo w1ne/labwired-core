@@ -1,6 +1,6 @@
-# CowManager native public Core pin
+# Public Core pin for native IoT applications
 
-The native CowManager application can select public Core
+The native IoT application can select public Core
 `a14fcfb0faa866591baec40c007c723d558dde18` (tree
 `d0d038d829bbe45ef32af551671f72d2912c1adf`). It starts from the shipped A1
 observer pin `941a6c5caf0c53b66aa5af9290e5ecba5972ec72` and retains all 123
@@ -57,7 +57,7 @@ unrelated expansion.
 
 ## Independent public and private builds
 
-The public app/WASM/config exporter uses the pin above. The private K32 runner
+The public app/WASM/config exporter uses the pin above. The private runner
 continues to use Core `ddc48b41198643c937d70c2050fee9a9cb395913` with private
 model revision `f92e3b6f006061f97a4470eee480237fcfc00a0c`. Public and private
 Core revisions are intentionally independent in the builder recipe. Their
@@ -106,8 +106,7 @@ for `a14fcfb0faa866591baec40c007c723d558dde18` and this recognition PR's
 normal protected checks must pass before the app selects the reachable pin. Hardware capture dates
 were not advanced, and no hardware validation is claimed by these source tests.
 
-[App PR #3500](https://github.com/w1ne/labwired/pull/3500) tracks regeneration
-of the app data and WASM, unchanged browser-coverage gates, private-runner
-acceptance, deployment and the saved native-project browser workflow.
-[Issue #3497](https://github.com/w1ne/labwired/issues/3497) retains the product
-acceptance boundary. This Core record alone is not production-demo evidence.
+Application acceptance separately covers regenerating app data and WASM,
+checking the unchanged browser-coverage gates, testing the private runner,
+deploying the app and reopening a saved native project in the browser.
+This Core record alone does not establish production readiness.

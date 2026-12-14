@@ -777,7 +777,7 @@ const SURVIVAL_CASES: &[SurvivalCase] = &[
     SurvivalCase {
         // NXP KW41Z running REAL, unmodified upstream Zephyr v3.7 — the stock
         // samples/sensor/fxos8700 built for frdm_kw41z (hybrid accel+mag, polled).
-        // This is a CowManager-style livestock activity node: the genuine Zephyr
+        // In this IoT activity monitor, the upstream Zephyr
         // `fxos8700` sensor driver probes WHOAMI, runs the standby→config→active
         // bring-up and burst-reads OUT_X/Y/Z over I2C1, then prints accel/mag/temp.
         // Booting it end to end exercises the interrupt-driven Kinetis I2C master
@@ -796,9 +796,9 @@ const SURVIVAL_CASES: &[SurvivalCase] = &[
         expected_uart_output: b"AX=",
     },
     SurvivalCase {
-        // KW41Z "cattle activity tag": bare-metal firmware (firmware-kw41z-lcd)
-        // reads the FXOS8700 over the Kinetis I2C and renders a 3-axis activity
-        // bar-graph onto a Nokia-5110 (PCD8544) LCD over the Kinetis DSPI, D/C
+        // The KW41Z IoT monitor (firmware-kw41z-lcd) reads the FXOS8700
+        // over Kinetis I2C and renders an activity indicator on a
+        // Nokia-5110 (PCD8544) LCD over the Kinetis DSPI, D/C
         // driven from GPIOC. Exercises KinetisI2c + KinetisDspi + KinetisGpio +
         // the PCD8544 model end to end. The framebuffer render is asserted
         // separately in test_kw41z_lcd_renders_screen.
@@ -2829,12 +2829,12 @@ fn test_kw41z_lcd_renders_screen() {
     let lit = fb.iter().filter(|&&b| b != 0).count();
     assert!(
         lit > 0,
-        "PCD8544 framebuffer is blank — no cow was rendered"
+        "PCD8544 framebuffer is blank — no activity indicator was rendered"
     );
 
     // ASCII snapshot of the 84x48 Nokia-5110 screen (bank-major, 8 px/byte).
     // Printed BEFORE the feature assertions below so a failure still leaves
-    // the rendered cow visible in the test output.
+    // the rendered icon visible in the test output.
     eprintln!("┌{}┐", "─".repeat(84));
     for bank in 0..6 {
         for sub in 0..8 {
@@ -2847,27 +2847,23 @@ fn test_kw41z_lcd_renders_screen() {
         }
     }
     eprintln!("└{}┘", "─".repeat(84));
-    eprintln!("PCD8544 rendered: {lit} non-blank framebuffer bytes, display ON — cute cow face");
+    eprintln!("PCD8544 rendered: {lit} non-blank framebuffer bytes, display ON");
 
     // Pixel-level helper matching the firmware's own bank-major addressing
-    // (fb[(y/8)*84 + x], bit y%8), so we can assert on specific cow features
+    // (fb[(y/8)*84 + x], bit y%8), so we can assert on specific icon features
     // rather than just "something is lit".
     let px = |x: usize, y: usize| -> bool { (fb[(y / 8) * 84 + x] >> (y % 8)) & 1 != 0 };
 
-    // Head outline: the ellipse's left/right extremes at its vertical center
-    // (cx=42, calm/grazing cy=22, rx=25) must be lit. The sensor's idle sway
-    // peaks below the ACTIVE threshold, so the boot pose is always the calm
-    // grazing one.
-    assert!(px(17, 22) || px(18, 22), "cow head left edge missing");
-    assert!(px(66, 22) || px(67, 22), "cow head right edge missing");
-    // Muzzle nostrils (mx=42, my=31, offsets ±5,-1): two solid dots.
-    assert!(px(37, 30), "left nostril missing");
-    assert!(px(47, 30), "right nostril missing");
-    // The whole cow reads as more than a couple of bars: expect a healthy
-    // number of lit framebuffer bytes across the face + banner + meter.
+    // At rest the icon is centered at (42, 22) with horizontal radius 25.
+    // Check both edges of the outline and the two dots in the lower oval.
+    assert!(px(17, 22) || px(18, 22), "icon left edge missing");
+    assert!(px(66, 22) || px(67, 22), "icon right edge missing");
+    assert!(px(37, 30), "left dot missing");
+    assert!(px(47, 30), "right dot missing");
+    // Count lit framebuffer bytes across the icon, banner and meter.
     assert!(
         lit > 150,
-        "framebuffer has too few non-blank bytes ({lit}) for a full cow face"
+        "framebuffer has too few non-blank bytes ({lit}) for the full activity display"
     );
 
     // The bottom-edge activity meter track (row 46) must span the full width.
@@ -2876,13 +2872,11 @@ fn test_kw41z_lcd_renders_screen() {
     }
 }
 
-/// The demo's whole point, locked in end to end: driving the (interactive)
-/// FXOS8700 must change the rendered cow MACROSCOPICALLY. This guards against
-/// the "demo looks dead" regression class — the calm→active flip moves the
-/// head, swaps the banner for an inverted MOO! band, adds motion lines and a
-/// chunky meter, so a hard tilt must change hundreds of pixels, not a few.
+/// A hard tilt on the FXOS8700 must change hundreds of pixels. The active
+/// state moves the icon, inverts the banner, adds motion lines and thickens
+/// the meter.
 #[test]
-fn test_kw41z_lcd_cow_reacts_to_tilt() {
+fn test_kw41z_lcd_reacts_to_tilt() {
     use labwired_core::peripherals::components::GenericDisplay;
     use labwired_core::peripherals::i2c::I2c;
     use labwired_core::peripherals::spi::Spi;
@@ -2908,7 +2902,7 @@ fn test_kw41z_lcd_cow_reacts_to_tilt() {
             .to_vec()
     };
 
-    // Boot to the calm grazing pose (idle sensor sway stays below threshold).
+    // Boot at rest, below the activity threshold.
     for _ in 0..SURVIVAL_CYCLES {
         if machine.step().is_err() {
             break;
@@ -2969,15 +2963,14 @@ fn test_kw41z_lcd_cow_reacts_to_tilt() {
         .sum();
     assert!(
         diff >= 300,
-        "cow reaction too subtle: only {diff} pixels changed between calm and hard-tilt \
-         — the demo would look dead in the playground"
+        "only {diff} pixels changed between the calm and hard-tilt states"
     );
 }
 
-/// Regression (browser "cow" blank via the wasm `new_from_config` path):
+/// Regression for the blank LCD in the browser via wasm `new_from_config`.
 ///
 /// The FRDM-KW41Z LCD blanked in the deployed browser while the native test
-/// rendered the cow. Root cause was NOT the display model but the GPIO factory:
+/// rendered the icon. The problem was in the GPIO factory:
 /// a `type: gpio` port with no `config.profile` silently defaulted to STM32F1
 /// (ODR @0x0C), so the PCD8544 D/C line — which the bus latches from the
 /// driving GPIO's output register — resolved to an address the Kinetis firmware
