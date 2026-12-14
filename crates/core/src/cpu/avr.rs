@@ -62,8 +62,7 @@ pub enum AvrModel {
     /// ATmega128 geometry, with 128 KiB flash and 4 KiB SRAM. Its imported
     /// onboarding profile is CPU/SRAM-only and does not claim peripherals.
     Atmega128,
-    /// ATmega1284P flash and SRAM geometry. Peripheral behavior remains
-    /// outside this profile until its register map is modeled and exercised.
+    /// ATmega1284P: ports A..D, two USARTs, Timer0..3 and its own vector table.
     Atmega1284p,
     // Classic megaAVR parts imported from simavr for CPU/SRAM-only execution.
     // Without these arms each resolved to Atmega328p geometry. No peripheral,
@@ -548,12 +547,16 @@ impl AvrModel {
         )
     }
 
-    /// The ATmega328PB has a second polling USART at data-space 0xC8..0xCE.
-    /// Its USART interrupts are not yet modelled.
-    ///
-    /// The ATmega32U4's only USART is USART1, at the same addresses.
+    /// USART1 at 0xC8..0xCE. The 1284P and 2560 decode their timed USART
+    /// registers before the polling path used by the 328PB and 32U4.
     pub const fn has_usart1(self) -> bool {
-        matches!(self, AvrModel::Atmega328pb | AvrModel::Atmega32u4)
+        matches!(
+            self,
+            AvrModel::Atmega328pb
+                | AvrModel::Atmega32u4
+                | AvrModel::Atmega1284p
+                | AvrModel::Atmega2560
+        )
     }
 
     /// The watchdog's `WDTCSR` is at data space 0x60 (`avr/wdt.rs`).
@@ -562,6 +565,7 @@ impl AvrModel {
             self,
             AvrModel::Atmega328p
                 | AvrModel::Atmega328pb
+                | AvrModel::Atmega1284p
                 | AvrModel::Atmega1281
                 | AvrModel::Atmega2560
         )
@@ -692,6 +696,39 @@ impl AvrGeometry {
                 ramend,
             })
     }
+}
+
+/// ATmega1284P, Atmel 8059D Table 10-1. Translate the shared peripherals'
+/// pending bits to one-based vector slots. Zero means no such source.
+pub fn atmega1284p_vector(bit: u32) -> u32 {
+    match bit {
+        1..=3 => bit, // RESET, INT0, INT1
+        ext_int::VEC_INT2 => 4,
+        4..=6 => bit + 1, // PCINT0..2
+        ext_int::VEC_PCINT3 => 8,
+        7..=21 => bit + 2,  // WDT, Timer2/1/0, SPI, USART0
+        24 => 24,           // ANALOG_COMP precedes ADC here
+        22..=23 => bit + 3, // ADC, EE_READY
+        25..=26 => bit + 2, // TWI, SPM_READY
+        37..=39 => bit - 8, // USART1 RX, UDRE, TX
+        32..=35 => bit,     // Timer3 CAPT, COMPA, COMPB, OVF
+        _ => 0,
+    }
+}
+
+/// Arbitrate in hardware slot order. Keep the pending bit for flag clearing.
+fn highest_priority(pending: u64, vector: impl Fn(u32) -> u32) -> u32 {
+    let mut bits = pending & !1;
+    let mut best = (u32::MAX, 0);
+    while bits != 0 {
+        let bit = bits.trailing_zeros();
+        bits &= bits - 1;
+        let slot = vector(bit);
+        if slot != 0 && slot < best.0 {
+            best = (slot, bit);
+        }
+    }
+    best.1
 }
 
 /// ATmega2560 data-space addresses of PINx for ports A..L (DDRx = +1, PORTx = +2).
@@ -856,7 +893,7 @@ pub struct Avr {
     pub eicra: u8,
     pub eimsk: u8,
     pub eifr: u8,
-    /// Pin-change interrupts: `PCICR`, `PCIFR`, `PCMSK0..3` (3 = 328PB).
+    /// Pin-change interrupts: `PCICR`, `PCIFR`, `PCMSK0..3` (3 = 328PB or 1284P).
     pub pcicr: u8,
     pub pcifr: u8,
     pub pcmsk: [u8; 4],
@@ -864,13 +901,13 @@ pub struct Avr {
     pub smcr: u8,
     /// Stopped by `SLEEP` until an enabled interrupt wakes it.
     pub sleeping: bool,
-    /// Pad levels of ports B, C, D (and E on the 328PB) at the last sample
+    /// Last pad levels in PCINT group order (A..D on the 1284P)
     /// (see `avr/ext_int.rs`). Only the watched ports are kept current.
     ext_last: [u8; 4],
     /// Set by `SEI` and `RETI`: the next instruction runs before any pending
     /// interrupt is taken. This is what makes `sei(); sleep_cpu();` atomic.
     irq_shadow: bool,
-    /// Ports sampled at every boundary (bit 0 = B, 1 = C, 2 = D); zero while
+    /// Ports sampled at every boundary (one bit per group). Zero while
     /// no INT/PCINT is configured, which keeps the step cost unchanged.
     ext_watch: u8,
     /// AVRxt CCP window and CPUINT (`avr/avrxt.rs`).
@@ -882,7 +919,7 @@ pub struct Avr {
     /// Data EEPROM and `EECR`/`EEDR`/`EEAR` (`avr/eeprom.rs`). Empty on the
     /// parts whose EEPROM is not modelled.
     eeprom: eeprom::Eeprom,
-    /// ATmega2560/1281 USART0..3 (`avr/usart.rs`). Behind a lock because a
+    /// Timed USARTs on the ATmega2560 and ATmega1284P (`avr/usart.rs`). Behind a lock because a
     /// `UDRn` read pops the receive FIFO from the `&self` read path.
     musart: std::sync::Mutex<usart::MegaUsarts>,
     /// ATmega2560 family: INT0..7 / PCINT0..23 (`avr/mega_ext_int.rs`), the
@@ -1242,7 +1279,7 @@ impl Avr {
             musart: std::sync::Mutex::new(usart::MegaUsarts::new(model)),
             mx: mega_ext_int::MegaExt::default(),
             madc: mega_adc::MegaAdc::default(),
-            mspi: mega_spi::MegaSpi::new(mega_spi::SPI_MEGA),
+            mspi: mega_spi::MegaSpi::primary(model),
             spi1: mega_spi::MegaSpi::new(mega_spi::SPI1_328PB),
         }
     }
@@ -1271,11 +1308,10 @@ impl Avr {
         matches!(self.model, AvrModel::Atmega1281 | AvrModel::Atmega2560)
     }
 
-    /// Timer3/Timer4 in `avr/timer345.rs`, with vectors above 31: the mega
-    /// family and the ATmega328PB.
+    /// Parts with Timer3 use the upper half of the pending bitmap.
     #[inline]
-    fn has_timer34(&self) -> bool {
-        self.is_mega() || self.model == AvrModel::Atmega328pb
+    fn has_timer3(&self) -> bool {
+        self.is_mega() || matches!(self.model, AvrModel::Atmega328pb | AvrModel::Atmega1284p)
     }
 
     #[inline]
@@ -1315,10 +1351,10 @@ impl Avr {
         )
     }
 
-    /// INT0/INT1 and PCINT0..2 on the 328P pins (`avr/ext_int.rs`). The mega
-    /// and 32U4 bond them elsewhere; there only SMCR is live.
+    /// External interrupt registers served by `avr/ext_int.rs`. The mega
+    /// family has a separate block and the 32U4 only uses SMCR here.
     #[inline]
-    fn ext_int_328_pins(&self) -> bool {
+    fn uses_ext_int(&self) -> bool {
         !self.is_mega() && !self.is_32u4()
     }
 
@@ -1820,12 +1856,7 @@ impl Avr {
             {
                 Ok(self.timer16_read(addr))
             }
-            // ATmega328PB Timer3/Timer4 (`avr/timer345.rs`): no OCRnC.
-            0x0038 | 0x0039 | 0x0071 | 0x0072 | 0x0090..=0x009B | 0x00A0..=0x00AB
-                if self.model == AvrModel::Atmega328pb =>
-            {
-                Ok(self.timer16_read(addr))
-            }
+            a if self.small_timer16_reg(a) => Ok(self.timer16_read(addr)),
             timer1::ADDR_TIFR1
             | timer1::ADDR_TIMSK1
             | timer1::ADDR_TCCR1A..=0x0082
@@ -1890,7 +1921,7 @@ impl Avr {
             0x0079 => Ok(self.adch),
             0x007A => Ok(self.adcsra),
             0x007C => Ok(self.admux),
-            ext_int::ADDR_PCMSK3 if self.model == AvrModel::Atmega328pb => {
+            ext_int::ADDR_PCMSK3 if self.has_pcint3() => {
                 Ok(self.ext_read(addr).unwrap_or_default())
             }
             ext_int::ADDR_PCIFR..=ext_int::ADDR_EIMSK
@@ -1898,12 +1929,19 @@ impl Avr {
             | ext_int::ADDR_PCICR
             | ext_int::ADDR_EICRA
             | ext_int::ADDR_PCMSK0..=ext_int::ADDR_PCMSK2
-                if self.ext_int_328_pins() || addr == ext_int::ADDR_SMCR =>
+                if self.uses_ext_int() || addr == ext_int::ADDR_SMCR =>
             {
                 Ok(self.ext_read(addr).unwrap_or_default())
             }
             a if self.wdt.handles(a) => Ok(self.wdt.read(self.cycles)),
             a if self.eeprom.handles(a) => Ok(self.eeprom.read(a, self.cycles)),
+            // Unbonded port ranges and reserved USART offsets must not
+            // become writable registers through the generic I/O shadow.
+            0x2C..=0x34 | 0xC3 | 0xC7 | 0xCB | 0xCF..=0xFF
+                if self.model == AvrModel::Atmega1284p =>
+            {
+                Ok(0)
+            }
             0x0020..=0x00FF => Ok(self.io[(addr - 0x20) as usize]),
             // ATmega2560 extended I/O (ports H..L, Timer3/4/5): stored
             // registers.
@@ -2072,9 +2110,7 @@ impl Avr {
                 self.timer16_write(addr, value, bus);
                 Ok(())
             }
-            0x0038 | 0x0039 | 0x0071 | 0x0072 | 0x0090..=0x009B | 0x00A0..=0x00AB
-                if self.model == AvrModel::Atmega328pb =>
-            {
+            a if self.small_timer16_reg(a) => {
                 self.timer16_write(addr, value, bus);
                 Ok(())
             }
@@ -2230,7 +2266,7 @@ impl Avr {
                 self.admux = value;
                 Ok(())
             }
-            ext_int::ADDR_PCMSK3 if self.model == AvrModel::Atmega328pb => {
+            ext_int::ADDR_PCMSK3 if self.has_pcint3() => {
                 self.ext_write(addr, value, bus);
                 Ok(())
             }
@@ -2239,7 +2275,7 @@ impl Avr {
             | ext_int::ADDR_PCICR
             | ext_int::ADDR_EICRA
             | ext_int::ADDR_PCMSK0..=ext_int::ADDR_PCMSK2
-                if self.ext_int_328_pins() || addr == ext_int::ADDR_SMCR =>
+                if self.uses_ext_int() || addr == ext_int::ADDR_SMCR =>
             {
                 self.ext_write(addr, value, bus);
                 Ok(())
@@ -2283,6 +2319,11 @@ impl Avr {
             }
             a if self.is_pin_reg(a) => {
                 self.write_pin_toggle(a, value, bus);
+                Ok(())
+            }
+            0x2C..=0x34 | 0xC3 | 0xC7 | 0xCB | 0xCF..=0xFF
+                if self.model == AvrModel::Atmega1284p =>
+            {
                 Ok(())
             }
             0x0020..=0x00FF => {
@@ -2466,7 +2507,13 @@ impl Avr {
         const ADSC: u8 = 1 << 6;
         const ADIF: u8 = 1 << 4;
         const ADEN: u8 = 1 << 7;
-        self.adcsra = value;
+        // Preserve the x4 converter's immediate result. On the 1284P the
+        // completion flag also drives the ADC vector and is write-one-clear.
+        self.adcsra = if self.model == AvrModel::Atmega1284p {
+            (value & !ADIF) | (self.adcsra & ADIF & !value)
+        } else {
+            value
+        };
         if value & ADEN != 0 && value & ADSC != 0 {
             let code = self.adc_convert(bus)?;
             // ATtiny24/44/84 move ADLAR to ADCSRB bit 4 (DS8006 16.13.4)
@@ -2487,6 +2534,9 @@ impl Avr {
                 self.adch = (code >> 8) as u8;
             }
             self.adcsra = (value & !ADSC) | ADIF;
+        }
+        if self.model == AvrModel::Atmega1284p {
+            self.mega_adc_sync_irq();
         }
         Ok(())
     }
@@ -2946,7 +2996,7 @@ impl Avr {
     /// pending. This is also what wakes a sleeping core.
     #[inline]
     fn wake_pending(&self) -> bool {
-        let vectors = if self.has_timer34() { !1 } else { 0xFFFF_FFFE };
+        let vectors = if self.has_timer3() { !1 } else { 0xFFFF_FFFE };
         self.flag_i() && self.pending_irq & vectors != 0
     }
 
@@ -3140,11 +3190,13 @@ impl Avr {
         let vec = if self.is_mega() {
             // Timer3/4/5 and COMPC sit outside the 328P numbering, and the
             // internal bit order is not the 2560's priority order.
-            timer345::mega_highest_priority(self.pending_irq)
+            highest_priority(self.pending_irq, mega2560_vector)
+        } else if self.model == AvrModel::Atmega1284p {
+            highest_priority(self.pending_irq, atmega1284p_vector)
         } else {
             self.pending_irq.trailing_zeros()
         };
-        if vec == 0 || vec > 63 || (vec > 31 && !self.has_timer34()) {
+        if vec == 0 || vec > 63 || (vec > 31 && !self.has_timer3()) {
             return Ok(false);
         }
         self.pending_irq &= !(1u64 << vec);
@@ -3170,7 +3222,7 @@ impl Avr {
             self.sync_timer2_irq();
         }
         self.timer1_vector_entered(vec);
-        if self.has_timer34() {
+        if self.has_timer3() {
             self.timer345_vector_entered(vec);
         }
         if vec == wdt::VEC_WDT && self.wdt.handles(wdt::ADDR_WDTCSR) {
@@ -3179,13 +3231,15 @@ impl Avr {
         // ... and the INTn / PCIFn flag of an external or pin-change vector.
         self.ext_vector_entered(vec);
         self.mega_usart_vector_entered(vec);
-        if self.is_mega() && vec == mega_adc::VEC_ADC {
+        if vec == mega_adc::VEC_ADC && (self.is_mega() || self.model == AvrModel::Atmega1284p) {
             self.mega_adc_vector_entered();
         }
         self.mega_spi_vector_entered(vec);
         self.push_pc(bus)?;
         let slot = if self.is_mega() {
             mega2560_vector(vec)
+        } else if self.model == AvrModel::Atmega1284p {
+            atmega1284p_vector(vec)
         } else if self.is_32u4() {
             m32u4_vector(vec)
         } else {
@@ -3644,6 +3698,7 @@ impl Cpu for Avr {
         // 0x00 from an empty UDR0, so check again at the moment of entry.
         if !self.is_avrxt()
             && self.pending_irq & (1u64 << VEC_USART_RX) != 0
+            && !self.is_mega_usart_reg(0xC0)
             && self.flag_i()
             && bus.read_u8(AVR_IO_MIRROR_BASE + 0xC0)? & UCSRA_RXC == 0
         {
@@ -3655,7 +3710,7 @@ impl Cpu for Avr {
             self.sync_eeprom_irq();
         }
 
-        // ATmega2560/1281 USARTs: frames that end by now, host input, levels.
+        // Timed USARTs: frames that end by now, host input, levels.
         self.mega_usart_service(bus)?;
 
         // INT0/INT1 and PCINT: sample the pads at this boundary.
@@ -3779,6 +3834,7 @@ impl Cpu for Avr {
             && timer_stopped
             && wdt_stopped
             && !irq_takeable
+            && !self.mega_usart_keeps_awake()
         {
             let cycles_before = self.cycles;
             let retired = self.try_run_inc_rjmp_spin(max_count);
@@ -3883,6 +3939,9 @@ impl Cpu for Avr {
     }
 }
 
+#[cfg(test)]
+#[path = "avr/atmega1284p_tests.rs"]
+mod atmega1284p_tests;
 #[path = "avr/avrxt.rs"]
 mod avrxt;
 #[path = "avr/eeprom.rs"]

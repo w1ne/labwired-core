@@ -162,6 +162,32 @@ const MAP_328PB: OcMap = OcMap {
     modulator_gates_single: true,
 };
 
+/// ATmega1284P (8059D §12): OC0A/B on PB3/4, OC1A/B on PD5/4,
+/// OC2A/B on PD7/6 and OC3A/B on PB6/7.
+const MAP_1284P: OcMap = OcMap {
+    ports: [PORTB, PORTD, 0, 0, 0],
+    pins: [
+        Some((0, 3)),
+        Some((0, 4)),
+        Some((1, 5)),
+        Some((1, 4)),
+        None,
+        Some((1, 7)),
+        Some((1, 6)),
+        Some((0, 6)),
+        Some((0, 7)),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    ],
+    modulator: None,
+    modulator_gates_single: false,
+};
+
 /// ATmega2560 pins (DS2549, section 13.3 "Alternate Port Functions"):
 /// OC0A = PB7, OC0B = PG5, OC1A/B/C = PB5/PB6/PB7, OC2A = PB4, OC2B = PH6,
 /// OC3A/B/C = PE3/PE4/PE5, OC4A/B/C = PH3/PH4/PH5, OC5A/B/C = PL3/PL4/PL5.
@@ -273,6 +299,7 @@ impl Avr {
         match self.model {
             AvrModel::Atmega2560 => &MAP_MEGA2560,
             AvrModel::Atmega1281 => &MAP_MEGA1281,
+            AvrModel::Atmega1284p => &MAP_1284P,
             AvrModel::Atmega32u4 => &MAP_M32U4,
             AvrModel::Atmega328pb => &MAP_328PB,
             _ => &MAP_328P,
@@ -317,7 +344,7 @@ impl Avr {
                 0xFF,
             ),
         ]);
-        if self.has_timer34() {
+        if self.has_timer3() {
             for (k, t) in self.t16.t.iter().enumerate() {
                 levels[7 + 3 * k..10 + 3 * k].copy_from_slice(&oc16_levels(t));
             }

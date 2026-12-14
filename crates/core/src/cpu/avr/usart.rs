@@ -6,7 +6,8 @@
 
 //! The four USARTs of the ATmega2560, in asynchronous mode: Arduino
 //! `Serial`..`Serial3`. (The ATmega1281 shares the chapter but keeps the
-//! 328P USART0 model for now.)
+//! 328P USART0 model for now.) The ATmega1284P uses channels 0 and 1
+//! at the same addresses, with slots 21..23 and 29..31 (8059D Table 10-1).
 //!
 //! Microchip DS2549, chapter 22 (USART) and the register summary:
 //!
@@ -450,6 +451,7 @@ impl MegaUsarts {
 fn usart_count(model: AvrModel) -> usize {
     match model {
         AvrModel::Atmega2560 => 4,
+        AvrModel::Atmega1284p => 2,
         _ => 0,
     }
 }
@@ -559,7 +561,13 @@ impl Avr {
         let now = self.cycles;
         let sleeping = self.sleeping;
         let u = self.musart.get_mut().expect("USART state");
-        if u.count == 0 || !u.any_live() {
+        if u.count == 0 {
+            return Ok(());
+        }
+        if !u.any_live() {
+            // Disabling the last interrupt enable must withdraw any request
+            // latched while global interrupts were masked.
+            self.pending_irq &= !u.vector_mask();
             return Ok(());
         }
         u.poll = u.poll.wrapping_add(1);

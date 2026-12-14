@@ -6,10 +6,9 @@
 
 name: simavr-atmega1284p
 description: >-
-  ATmega1284P (Atmel AVR). Imported profile measured for bounded AVR8 execution,
-  GPIOA and polled USART0 output. Other peripheral ranges are omitted from this
-  profile. Memory geometry: flash 128KB @ 0x0, ram 16KB @ 0x100. Aliases:
-  atmega1284p, atmega1284.
+  ATmega1284P (Atmel AVR). AVR8 with 128 KiB flash and 16 KiB SRAM at
+  0x100. Ports A-D, ADC0-7, USART0/1 and CPU timers 0-3. The original
+  onboarding smoke exercises PA0 and polled USART0.
 family: Atmel AVR
 code_example: "/* LabWired Hardware Initialization */\nint main(void) {\n    // Initialize hardware...\n\
   \    while(1) {\n        // Idle loop\n    }\n    return 0;\n}"

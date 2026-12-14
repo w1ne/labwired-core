@@ -122,6 +122,7 @@ This page covers the public models. For every chip we model — public and priva
 | atmega4809 | **L1** | ✓ | 21 | — | — | avr_nano_every_bme280::nano_every_wire_reads_compensated_bme280_values |
 | atmega32u4 | **L0** | ✓ | 8 | — | — | — |
 | mimxrt1062-teensy41 | **L0** | ✓ | 49 | — | — | — |
+| atmega1284p | **L1** | ✓ | 9 | — | — | avr_atmega1284p::atmega1284p_firmware_echoes_usart1_after_three_timer3_compares |
 | atmega1281 | **L1** | ✓ | 11 | — | — | avr_atmega1281_firmware::atmega1281_compiled_firmware_prints_and_drives_pb5 |
 | atsamd21 | **L1** | ✓ | 8 | — | — | firmware_survival::test_atsamd21_nano33_smoke_survival |
 | atsamd51 | **L1** | ✓ | 27 | — | — | firmware_survival::test_atsamd51_metro_m4_smoke_survival |

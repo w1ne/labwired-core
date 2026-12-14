@@ -166,7 +166,7 @@ impl Avr {
         }
     }
 
-    fn mega_adc_sync_irq(&mut self) {
+    pub(super) fn mega_adc_sync_irq(&mut self) {
         let bit = 1u64 << VEC_ADC;
         if self.adcsra & (ADIE | ADIF) == ADIE | ADIF {
             self.pending_irq |= bit;

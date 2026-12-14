@@ -11,7 +11,11 @@
 //! (byte 0x6C, this core's pending bit 28). avr-libc numbers the same vector
 //! from 0 as `PCINT3_vect` 27.
 //!
-//! Registers (data-space addresses, datasheet section 13):
+//! ATmega1284P (8059D §§10–12): the four PCINT groups are A, B, C, D.
+//! INT0/1 use PD2/3 and INT2 uses PB2. All three detect asynchronous
+//! edges, including during power-down. ICP1 moves to PD6.
+//!
+//! ATmega328P/PB registers (data-space addresses, datasheet section 13):
 //!
 //! | Register | Addr | Bits |
 //! |----------|------|------|
@@ -46,7 +50,7 @@
 //! `timer1.rs` asks for it; the edge goes to `timer1_icp_edge`. Its edge
 //! detector runs on clk_I/O, so it sees nothing in the deeper sleep modes.
 
-use super::{Avr, AvrModel, AVR_IO_MIRROR_BASE, AVR_PINB, AVR_PINC, AVR_PIND, AVR_PINE};
+use super::{Avr, AvrModel, AVR_IO_MIRROR_BASE, AVR_PINA, AVR_PINB, AVR_PINC, AVR_PIND, AVR_PINE};
 use crate::Bus;
 
 // Pending-bit numbers follow this core's convention (`VEC_TIMER0_OVF`,
@@ -58,6 +62,8 @@ use crate::Bus;
 pub const VEC_INT0: u32 = 2;
 /// `INT1_vect` (`__vector_2`, byte 0x008).
 pub const VEC_INT1: u32 = 3;
+/// Same internal pending bit as the mega's INT2, separate from PCINT0.
+pub(super) const VEC_INT2: u32 = super::mega_ext_int::NATIVE_BASE + 4;
 /// `PCINT0_vect` (`__vector_3`, byte 0x00C): port B.
 pub const VEC_PCINT0: u32 = 4;
 /// `PCINT1_vect` (`__vector_4`, byte 0x010): port C.
@@ -65,7 +71,7 @@ pub const VEC_PCINT1: u32 = 5;
 /// `PCINT2_vect` (`__vector_5`, byte 0x014): port D.
 pub const VEC_PCINT2: u32 = 6;
 /// `PCINT3_vect` (`__vector_27` in avr-libc numbering, byte 0x06C):
-/// port E, ATmega328PB only.
+/// port E on the 328PB. Remapped to slot 8 (port D) on the 1284P.
 pub const VEC_PCINT3: u32 = 28;
 
 pub(super) const ADDR_PCIFR: u16 = 0x3B;
@@ -76,46 +82,57 @@ pub(super) const ADDR_PCICR: u16 = 0x68;
 pub(super) const ADDR_EICRA: u16 = 0x69;
 pub(super) const ADDR_PCMSK0: u16 = 0x6B;
 pub(super) const ADDR_PCMSK2: u16 = 0x6D;
-/// `PCMSK3` (ATmega328PB, DS40001906C register summary): port E.
+/// `PCMSK3`: port E on the 328PB, port D on the 1284P.
 pub(super) const ADDR_PCMSK3: u16 = 0x73;
 
-/// `PINx` of port B, C, D, and (328PB) E: the index is the PCINT group.
-const PORT_PIN: [u16; 4] = [AVR_PINB, AVR_PINC, AVR_PIND, AVR_PINE];
-/// ICP1 is PB0.
-const PORT_B: usize = 0;
-const ICP1_PAD: u8 = 1 << 0;
-/// INT0 is PD2, INT1 is PD3.
-const PORT_D: usize = 2;
-/// PCINT3 is the port E group.
-const PORT_E: usize = 3;
-/// PE0..PE3 are the only bonded pins on the 328PB's port E.
-const PCMSK3_PINS: u8 = 0x0F;
-const INT_PAD_SHIFT: u32 = 2;
+/// PCINT group order, plus the (group, mask, pending bit) of each INTn.
+const GROUPS_328: [u16; 4] = [AVR_PINB, AVR_PINC, AVR_PIND, AVR_PINE];
+const GROUPS_1284P: [u16; 4] = [AVR_PINA, AVR_PINB, AVR_PINC, AVR_PIND];
+const INT_328: [(usize, u8, u32); 2] = [(2, 1 << 2, VEC_INT0), (2, 1 << 3, VEC_INT1)];
+const INT_1284P: [(usize, u8, u32); 3] = [
+    (3, 1 << 2, VEC_INT0),
+    (3, 1 << 3, VEC_INT1),
+    (1, 1 << 2, VEC_INT2),
+];
+const GROUP3: usize = 3;
 /// `pending_irq` bits this module owns on every part: `VEC_INT0..=VEC_PCINT2`.
 const EXT_PENDING_BASE: u64 = 0b111_1100;
 /// `SMCR.SE`.
 const SMCR_SE: u8 = 1 << 0;
 
 impl Avr {
-    /// PCINT3 and its port E group exist only on the ATmega328PB.
     #[inline]
-    fn has_pcint3(&self) -> bool {
-        self.model == AvrModel::Atmega328pb
+    pub(super) fn has_pcint3(&self) -> bool {
+        matches!(self.model, AvrModel::Atmega328pb | AvrModel::Atmega1284p)
     }
 
-    /// `pending_irq` bits this module owns. `VEC_PCINT3` is bit 28 only on the
-    /// 328PB: the same bit is `usb::VEC_USB_COM` on the ATmega32U4, so it must
-    /// not be cleared by an ext sync there.
-    #[inline]
-    fn ext_pending_mask(&self) -> u64 {
-        if self.has_pcint3() {
-            EXT_PENDING_BASE | (1u64 << VEC_PCINT3)
+    fn int_pads(&self) -> &'static [(usize, u8, u32)] {
+        if self.model == AvrModel::Atmega1284p {
+            &INT_1284P
         } else {
-            EXT_PENDING_BASE
+            &INT_328
         }
     }
 
-    /// Pin-change groups this part bonds: B, C, D, and E on the 328PB.
+    fn icp1_pad(&self) -> (usize, u8) {
+        if self.model == AvrModel::Atmega1284p {
+            (3, 1 << 6)
+        } else {
+            (0, 1)
+        }
+    }
+
+    /// Bit 28 also serves USB_COM on the 32U4. Only claim it on parts
+    /// that implement PCINT3.
+    #[inline]
+    fn ext_pending_mask(&self) -> u64 {
+        match self.model {
+            AvrModel::Atmega1284p => EXT_PENDING_BASE | (1 << VEC_PCINT3) | (1 << VEC_INT2),
+            AvrModel::Atmega328pb => EXT_PENDING_BASE | (1 << VEC_PCINT3),
+            _ => EXT_PENDING_BASE,
+        }
+    }
+
     #[inline]
     fn ext_group_count(&self) -> usize {
         if self.has_pcint3() {
@@ -125,10 +142,13 @@ impl Avr {
         }
     }
 
-    /// The pads of port `group` (0 = B, 1 = C, 2 = D, 3 = E on the 328PB) as
-    /// `PINx` reads them.
+    /// The pads of a PCINT group as `PINx` reads them.
     pub(super) fn pad_levels(&self, group: usize, bus: &dyn Bus) -> u8 {
-        let pin = PORT_PIN[group];
+        let pin = if self.model == AvrModel::Atmega1284p {
+            GROUPS_1284P[group]
+        } else {
+            GROUPS_328[group]
+        };
         let ddr = self.io[(pin + 1 - 0x20) as usize];
         let port = self.port_pad_value(pin + 2, self.io[(pin + 2 - 0x20) as usize]);
         // No port window on the bus: no outside world to sense, the inputs
@@ -159,10 +179,8 @@ impl Avr {
         !self.sleeping || self.sleep_mode() <= 1
     }
 
-    /// Which ports must be sampled at every boundary: a group with any PCMSK
-    /// bit set, port D while INT0/INT1 sense an edge (flags are kept even
-    /// when masked) or are enabled (a low level must be tracked), and port B
-    /// while Timer1's input capture wants ICP1.
+    /// Sample masked-in PCINT pads, INTn configured for edges (flags
+    /// latch even when masked) or enabled for low level, and active ICP1.
     fn compute_ext_watch(&self) -> u8 {
         let mut watch = 0u8;
         for (group, mask) in self.pcmsk.iter().take(self.ext_group_count()).enumerate() {
@@ -170,11 +188,13 @@ impl Avr {
                 watch |= 1 << group;
             }
         }
-        if self.eicra & 0x0F != 0 || self.eimsk & 0x03 != 0 {
-            watch |= 1 << PORT_D;
+        for (n, &(group, _, _)) in self.int_pads().iter().enumerate() {
+            if self.isc(n) != 0 || self.eimsk & (1 << n) != 0 {
+                watch |= 1 << group;
+            }
         }
         if !self.is_mega() && self.t1.capture_watched() {
-            watch |= 1 << PORT_B;
+            watch |= 1 << self.icp1_pad().0;
         }
         watch
     }
@@ -192,7 +212,7 @@ impl Avr {
             }
         }
         self.ext_watch = watch;
-        for n in 0..2 {
+        for n in 0..self.int_pads().len() {
             if self.isc(n) == 0 {
                 // "INTFn is always cleared when INTn is configured as a level
                 // interrupt."
@@ -221,13 +241,13 @@ impl Avr {
             if changed & self.pcmsk[group] != 0 {
                 self.pcifr |= 1 << group;
             }
-            if group == PORT_B && changed & ICP1_PAD != 0 && self.io_clock_running() {
-                self.timer1_icp_edge(now & ICP1_PAD != 0);
+            let (icp_group, icp_mask) = self.icp1_pad();
+            if group == icp_group && changed & icp_mask != 0 && self.io_clock_running() {
+                self.timer1_icp_edge(now & icp_mask != 0);
             }
-            if group == PORT_D && self.io_clock_running() {
-                for n in 0..2 {
-                    let bit = 1u8 << (INT_PAD_SHIFT as usize + n);
-                    if changed & bit == 0 {
+            if self.model == AvrModel::Atmega1284p || self.io_clock_running() {
+                for (n, &(port, bit, _)) in self.int_pads().iter().enumerate() {
+                    if group != port || changed & bit == 0 {
                         continue;
                     }
                     let rose = now & bit != 0;
@@ -258,22 +278,20 @@ impl Avr {
         })
     }
 
-    /// Recompute the pending bits of `VEC_INT0..=VEC_PCINT2` (and `VEC_PCINT3`
-    /// on the 328PB) from flags, enables and (for a low-level INTn) the pad
-    /// level.
+    /// Recompute pending bits from flags, enables and low-level INTn pads.
     pub(super) fn sync_ext_pending(&mut self) {
         let mut want = 0u64;
-        for n in 0..2 {
+        for (n, &(group, bit, vec)) in self.int_pads().iter().enumerate() {
             if self.eimsk & (1 << n) == 0 {
                 continue;
             }
             let active = if self.isc(n) == 0 {
-                self.ext_last[PORT_D] & (1 << (INT_PAD_SHIFT as usize + n)) == 0
+                self.ext_last[group] & bit == 0
             } else {
                 self.eifr & (1 << n) != 0
             };
             if active {
-                want |= 1u64 << (VEC_INT0 + n as u32);
+                want |= 1u64 << vec;
             }
         }
         for group in 0..3u32 {
@@ -281,7 +299,7 @@ impl Avr {
                 want |= 1u64 << (VEC_PCINT0 + group);
             }
         }
-        if self.has_pcint3() && self.pcicr & self.pcifr & (1 << PORT_E) != 0 {
+        if self.has_pcint3() && self.pcicr & self.pcifr & (1 << GROUP3) != 0 {
             want |= 1u64 << VEC_PCINT3;
         }
         self.pending_irq = (self.pending_irq & !self.ext_pending_mask()) | want;
@@ -292,8 +310,9 @@ impl Avr {
     pub(super) fn ext_vector_entered(&mut self, vec: u32) {
         match vec {
             VEC_INT0 | VEC_INT1 => self.eifr &= !(1 << (vec - VEC_INT0)),
+            VEC_INT2 if self.model == AvrModel::Atmega1284p => self.eifr &= !(1 << 2),
             VEC_PCINT0..=VEC_PCINT2 => self.pcifr &= !(1 << (vec - VEC_PCINT0)),
-            VEC_PCINT3 if self.has_pcint3() => self.pcifr &= !(1 << PORT_E),
+            VEC_PCINT3 if self.has_pcint3() => self.pcifr &= !(1 << GROUP3),
             _ => {}
         }
     }
@@ -308,7 +327,7 @@ impl Avr {
             ADDR_PCICR => self.pcicr,
             ADDR_EICRA => self.eicra,
             ADDR_PCMSK0..=ADDR_PCMSK2 => self.pcmsk[(addr - ADDR_PCMSK0) as usize],
-            ADDR_PCMSK3 if self.has_pcint3() => self.pcmsk[PORT_E],
+            ADDR_PCMSK3 if self.has_pcint3() => self.pcmsk[GROUP3],
             _ => return None,
         })
     }
@@ -322,11 +341,11 @@ impl Avr {
                 self.sync_ext_pending();
             }
             ADDR_EIFR => {
-                self.eifr &= !(value & 0x03);
+                self.eifr &= !value;
                 self.sync_ext_pending();
             }
             ADDR_EIMSK => {
-                self.eimsk = value & 0x03;
+                self.eimsk = value & ((1 << self.int_pads().len()) - 1);
                 self.ext_config_changed(bus);
             }
             ADDR_SMCR => self.smcr = value & 0x0F,
@@ -336,7 +355,7 @@ impl Avr {
                 self.ext_config_changed(bus);
             }
             ADDR_EICRA => {
-                self.eicra = value & 0x0F;
+                self.eicra = value & ((1 << (2 * self.int_pads().len())) - 1);
                 self.ext_config_changed(bus);
             }
             ADDR_PCMSK0..=ADDR_PCMSK2 => {
@@ -345,7 +364,11 @@ impl Avr {
             }
             ADDR_PCMSK3 if self.has_pcint3() => {
                 // PE0..PE3 are the only bonded pins; PCMSK3 bits 7:4 read 0.
-                self.pcmsk[PORT_E] = value & PCMSK3_PINS;
+                self.pcmsk[GROUP3] = if self.model == AvrModel::Atmega328pb {
+                    value & 0x0F
+                } else {
+                    value
+                };
                 self.ext_config_changed(bus);
             }
             _ => return false,
@@ -937,7 +960,7 @@ mod tests {
     fn the_328p_never_routes_pcint3() {
         let (mut cpu, mut bus) = rig();
         assert_eq!(cpu.model, AvrModel::Atmega328p);
-        cpu.pcmsk[PORT_E] = 1 << 3;
+        cpu.pcmsk[GROUP3] = 1 << 3;
         write(&mut cpu, &mut bus, ADDR_PCICR, 0x08);
         assert_eq!(cpu.pcicr, 0, "PCIE3 does not exist on the 328P");
         hold(&mut bus, PE, 0);

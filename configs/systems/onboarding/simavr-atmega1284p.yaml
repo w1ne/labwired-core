@@ -6,6 +6,7 @@
 
 name: simavr-atmega1284p
 chip: ../../chips/onboarding/simavr-atmega1284p.yaml
+debug_uart: usart0
 board_io:
   - id: status_led
     kind: led

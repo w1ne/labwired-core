@@ -21,6 +21,7 @@ mod common;
 mod atmega1281_walk_differential;
 mod avr_atmega1281;
 mod avr_atmega1281_firmware;
+mod avr_atmega1284p;
 mod avr_atmega2561;
 mod avr_atmega328pb_usart1;
 mod avr_attiny10;

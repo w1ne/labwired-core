@@ -485,6 +485,10 @@
       "firmware": "tests/fixtures/nucleo-u545re-blinky.elf",
       "expect": "OK"
     },
+    "atmega1284p": {
+      "how": "needs-build",
+      "why": "The dual-USART test needs the source core and its named RX injection harness. Run cargo test -p labwired-core --test avr avr_atmega1284p:: with the committed AVR-GCC images."
+    },
     "atmega1281": {
       "how": "example",
       "script": "examples/atmega1281-io/io-smoke.yaml",

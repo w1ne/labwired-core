@@ -80,6 +80,7 @@ impl Avr {
                         AvrModel::Atmega1281 | AvrModel::Atmega2560 => {
                             (0x38..=0x3A).contains(&data_addr)
                         }
+                        AvrModel::Atmega1284p => data_addr == 0x38,
                         AvrModel::Atmega32u4 => matches!(data_addr, 0x38 | 0x39),
                         _ => false,
                     }))

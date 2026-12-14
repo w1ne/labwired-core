@@ -44,6 +44,9 @@
 //! there; this file owns Timer3/4 only. `oc_pins.rs` drives the 328PB
 //! OC3A/OC3B/OC4A/OC4B pads (PD0/PD2/PD1/PD2) and the PD2 modulator.
 //!
+//! ATmega1284P (8059D §§10, 12, 14): only Timer3 is added, with two
+//! compare units, ICP3 on PB5 and OC3A/B on PB6/7. Timer1 uses ICP1 on PD6.
+//!
 //! Not modelled: external clock sources (`CSn2:0` = 6, 7), the noise
 //! canceler delay, the analog-comparator capture source, `FOCnx`,
 //! `COMnx` = 1 (toggle) on the pads, the non-PWM compare-output modes and
@@ -127,6 +130,18 @@ const UNITS_328PB: [Unit; 4] = [
     UNITS[3],
 ];
 
+/// Only index 1 is active. The 1284P has neither Timer4 nor Timer5.
+const UNITS_1284P: [Unit; 4] = [
+    UNITS[0],
+    Unit {
+        vecs: [32, 33, 34, 0, 35],
+        icp: (super::AVR_PINB, 5),
+        ..UNITS[1]
+    },
+    UNITS[2],
+    UNITS[3],
+];
+
 /// The `TIFRn` bit behind each entry of [`Unit::vecs`].
 const VEC_FLAGS: [u8; 5] = [ICF1, OCF1A, OCF1B, OCF1C, TOV1];
 
@@ -149,8 +164,7 @@ pub struct MegaTimers {
 }
 
 impl MegaTimers {
-    /// The extra 16-bit timers of `model`. Parts other than the mega family
-    /// and the 328PB own none: every register decode misses.
+    /// The extra 16-bit timers of `model` and their capture pads.
     pub(super) fn for_model(model: AvrModel) -> Self {
         let (units, active, t) = match model {
             AvrModel::Atmega1281 | AvrModel::Atmega2560 => (
@@ -159,6 +173,7 @@ impl MegaTimers {
                 std::array::from_fn(|_| Timer1::with_unit_c()),
             ),
             AvrModel::Atmega328pb => (&UNITS_328PB, 0b0110, Default::default()),
+            AvrModel::Atmega1284p => (&UNITS_1284P, 0b0010, Default::default()),
             _ => (&UNITS, 0, Default::default()),
         };
         let irq_mask = (1..4)
@@ -184,23 +199,19 @@ impl MegaTimers {
     }
 }
 
-/// The pending bit with the highest priority on the ATmega2560: the lowest
-/// DS2549 vector number after `mega2560_vector`, not the lowest internal bit.
-pub(super) fn mega_highest_priority(pending: u64) -> u32 {
-    let mut bits = pending & !1;
-    let mut best = (u32::MAX, 0);
-    while bits != 0 {
-        let v = bits.trailing_zeros();
-        bits &= bits - 1;
-        let slot = super::mega2560_vector(v);
-        if slot < best.0 {
-            best = (slot, v);
+impl Avr {
+    /// The 328PB and 1284P have two-channel timers. On the 1284P the
+    /// vacant OCR3C and Timer4 addresses are reserved (read zero).
+    pub(super) fn small_timer16_reg(&self, addr: u16) -> bool {
+        match self.model {
+            AvrModel::Atmega328pb => {
+                matches!(addr, 0x38 | 0x39 | 0x71 | 0x72 | 0x90..=0x9B | 0xA0..=0xAB)
+            }
+            AvrModel::Atmega1284p => matches!(addr, 0x38..=0x3A | 0x71 | 0x72 | 0x90..=0xAF),
+            _ => false,
         }
     }
-    best.1
-}
 
-impl Avr {
     fn timer16(&self, u: usize) -> &Timer1 {
         if u == 0 {
             &self.t1

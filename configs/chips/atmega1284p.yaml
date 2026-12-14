@@ -1,0 +1,60 @@
+# Microchip ATmega1284P, Atmel-42719C, pin configurations and register summary.
+# The shared AVR interpreter owns the timer registers and interrupt controller.
+name: atmega1284p
+arch: avr
+core: avr8
+registers_count: 32
+# Standalone simulation at 16 MHz, 5 V. Table 29-2 at VCC = 2.4..5.5 V.
+cpu_hz: 16_000_000
+io_voltage_v: 5.0
+gpio_input_thresholds: { vil: 0.3, vih: 0.6 }
+flash: { base: 0, size: 128KB }
+ram: { base: 0x100, size: 16KB }
+
+pins:
+  PA0: { gpio: porta, bit: 0, functions: [{ type: adc, peripheral: adc, channel: 0 }] }
+  PA1: { gpio: porta, bit: 1, functions: [{ type: adc, peripheral: adc, channel: 1 }] }
+  PA2: { gpio: porta, bit: 2, functions: [{ type: adc, peripheral: adc, channel: 2 }] }
+  PA3: { gpio: porta, bit: 3, functions: [{ type: adc, peripheral: adc, channel: 3 }] }
+  PA4: { gpio: porta, bit: 4, functions: [{ type: adc, peripheral: adc, channel: 4 }] }
+  PA5: { gpio: porta, bit: 5, functions: [{ type: adc, peripheral: adc, channel: 5 }] }
+  PA6: { gpio: porta, bit: 6, functions: [{ type: adc, peripheral: adc, channel: 6 }] }
+  PA7: { gpio: porta, bit: 7, functions: [{ type: adc, peripheral: adc, channel: 7 }] }
+  PB0: { gpio: portb, bit: 0 }
+  PB1: { gpio: portb, bit: 1 }
+  PB2: { gpio: portb, bit: 2 } # INT2
+  PB3: { gpio: portb, bit: 3 } # OC0A
+  PB4: { gpio: portb, bit: 4, functions: [{ type: spi, peripheral: spi, role: nss }] } # OC0B
+  PB5: { gpio: portb, bit: 5, functions: [{ type: spi, peripheral: spi, role: mosi }] } # ICP3
+  PB6: { gpio: portb, bit: 6, functions: [{ type: spi, peripheral: spi, role: miso }] } # OC3A
+  PB7: { gpio: portb, bit: 7, functions: [{ type: spi, peripheral: spi, role: sck }] } # OC3B
+  PC0: { gpio: portc, bit: 0, functions: [{ type: i2c, peripheral: i2c, role: scl }] }
+  PC1: { gpio: portc, bit: 1, functions: [{ type: i2c, peripheral: i2c, role: sda }] }
+  PC2: { gpio: portc, bit: 2 }
+  PC3: { gpio: portc, bit: 3 }
+  PC4: { gpio: portc, bit: 4 }
+  PC5: { gpio: portc, bit: 5 }
+  PC6: { gpio: portc, bit: 6 }
+  PC7: { gpio: portc, bit: 7 }
+  PD0: { gpio: portd, bit: 0, functions: [{ type: uart, peripheral: usart0, role: rx }] }
+  PD1: { gpio: portd, bit: 1, functions: [{ type: uart, peripheral: usart0, role: tx }] }
+  PD2: { gpio: portd, bit: 2, functions: [{ type: uart, peripheral: usart1, role: rx }] } # INT0
+  PD3: { gpio: portd, bit: 3, functions: [{ type: uart, peripheral: usart1, role: tx }] } # INT1
+  PD4: { gpio: portd, bit: 4 } # OC1B
+  PD5: { gpio: portd, bit: 5 } # OC1A
+  PD6: { gpio: portd, bit: 6 } # ICP1, OC2B
+  PD7: { gpio: portd, bit: 7 } # OC2A
+
+peripherals:
+  # Attachment points for the CPU's SPI and TWI controllers.
+  - { id: spi, type: spi, base_address: 0x10000, size: 16 }
+  - { id: i2c, type: i2c, base_address: 0x10010, size: 16 }
+  # PINx, DDRx, PORTx mirrored above the 16-bit data space.
+  - { id: porta, type: avr_gpio, base_address: 0x10020, size: 3 }
+  - { id: portb, type: avr_gpio, base_address: 0x10023, size: 3 }
+  - { id: portc, type: avr_gpio, base_address: 0x10026, size: 3 }
+  - { id: portd, type: avr_gpio, base_address: 0x10029, size: 3 }
+  - { id: adc, type: avr_adc, base_address: 0x10030, size: 16 }
+  # Separate host queues. The CPU console follows USART0.
+  - { id: usart0, type: uart, base_address: 0x100C0, size: 8, config: { profile: avr } }
+  - { id: usart1, type: uart, base_address: 0x100C8, size: 8, config: { profile: avr, cpu_console: false } }

@@ -96,6 +96,19 @@ pub(super) struct MegaSpi {
 }
 
 impl MegaSpi {
+    pub(super) fn primary(model: AvrModel) -> Self {
+        // ATmega1284P (8059D §12): SS is PB4. SPCR/SPSR/SPDR and the
+        // internal SPI_STC request bit are shared with the 2560.
+        Self::new(if model == AvrModel::Atmega1284p {
+            SpiCfg {
+                ss: 1 << 4,
+                ..SPI_MEGA
+            }
+        } else {
+            SPI_MEGA
+        })
+    }
+
     pub(super) fn new(cfg: SpiCfg) -> Self {
         Self {
             cfg,
@@ -215,7 +228,7 @@ impl Avr {
     /// Indices of the timed units this model has (0 = `mspi`, 1 = `spi1`).
     #[inline]
     fn spi_units(&self) -> &'static [usize] {
-        if self.is_mega() {
+        if self.is_mega() || self.model == AvrModel::Atmega1284p {
             &[0]
         } else if self.model == AvrModel::Atmega328pb {
             &[1]
@@ -391,7 +404,7 @@ impl Avr {
     }
 
     pub(super) fn mega_spi_reset(&mut self) {
-        self.mspi = MegaSpi::new(SPI_MEGA);
+        self.mspi = MegaSpi::primary(self.model);
         self.spi1 = MegaSpi::new(SPI1_328PB);
     }
 }

@@ -1,0 +1,21 @@
+{
+  "id": "atmega1284p",
+  "in_boards": false,
+  "uart": {
+    "state": "proven",
+    "file": "crates/core/tests/avr/avr_atmega1284p.rs",
+    "test": "atmega1284p_firmware_echoes_usart1_after_three_timer3_compares",
+    "signal": "The ATmega1284P AVR-GCC ELF receives 0xA5 on USART1 and echoes it to its named TX sink. USART0 reports RK. Separate controls change the GPIO or the receiving USART and verify the missing echo and explicit rejection.",
+    "lane": "cargo test -p labwired-core --test avr avr_atmega1284p::"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI peripheral exchange verified by ATmega1284P firmware.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "No TWI peripheral exchange verified by ATmega1284P firmware.",
+    "lane": "none"
+  }
+}
