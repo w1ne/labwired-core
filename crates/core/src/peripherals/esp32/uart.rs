@@ -407,6 +407,11 @@ impl Esp32Uart {
         self.core.lock().unwrap().sink = sink;
     }
 
+    /// Follow the host console selection, including capture-only runs.
+    pub(crate) fn set_console_echo(&mut self, echo: bool) {
+        self.echo_stdout = echo;
+    }
+
     /// Inject a byte into the RX FIFO (latches OVF if full, else TOUT).
     pub fn push_rx(&mut self, byte: u8) {
         let mut core = self.core.lock().unwrap();

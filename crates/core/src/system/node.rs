@@ -273,7 +273,7 @@ fn check_profile(
 ) -> anyhow::Result<()> {
     match profile {
         NodeProfile::ArduinoEsp32 => {
-            if family != MachineFamily::Xtensa || is_esp32s3(chip) {
+            if family != MachineFamily::Xtensa || is_esp32s3(chip) || chip.is_esp8266() {
                 anyhow::bail!(
                     "node '{id}': profile '{}' is the classic-ESP32 (Xtensa LX6) Arduino fast \
                      boot, and chip '{}' is not a classic ESP32",
@@ -644,6 +644,10 @@ fn build_xtensa_node(
             chip.name
         );
     };
+    if chip.is_esp8266() {
+        let (bus, cpu) = crate::boot::esp8266_arduino::boot_elf(chip, system, &bytes)?;
+        return Ok(Box::new(Machine::new(cpu, bus)));
+    }
     let image =
         parse_elf_image(&bytes).with_context(|| format!("node '{id}': parse firmware ELF"))?;
 

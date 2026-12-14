@@ -1,0 +1,6 @@
+# ESP-01 8-pin module. GPIO0, GPIO2, TX (GPIO1), RX (GPIO3), EN, RST, 3V3, GND.
+name: "esp8266-esp01"
+chip: "../chips/esp8266.yaml"
+debug_uart: "uart0"
+external_devices: []
+board_io: []

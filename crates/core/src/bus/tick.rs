@@ -1755,8 +1755,9 @@ impl SystemBus {
             self.refresh_esp32s3_sched_sources();
             self.recompute_esp32s3_irq_lines();
             true
-        } else if self.dport_idx.is_some() {
-            // Classic ESP32 DPORT. Claiming delivery here is what stops a
+        } else if self.dport_idx.is_some() || self.irq_fabric.esp32_classic.direct_lines {
+            // Classic ESP32 DPORT (or the ESP8266's fixed lines, which share
+            // the same walk/scheduler union with an identity route). Claiming delivery here is what stops a
             // matrix SOURCE id (UART0 = 34) reaching `pend_irq_for_event`,
             // which routes CPU exception numbers and would mis-route it.
             //
@@ -1831,6 +1832,13 @@ impl SystemBus {
             return;
         }
         let Some(idx) = self.dport_idx else {
+            if self.irq_fabric.esp32_classic.direct_lines {
+                // ESP8266: source ID == CPU interrupt bit (no matrix). Single
+                // core, so core 1 never sees a line.
+                let f = &self.irq_fabric.esp32_classic;
+                let lines = (f.walk_sources[0] | f.sched_sources[0]) as u32;
+                self.pending_cpu_irqs = [lines, 0];
+            }
             return;
         };
         let f = &self.irq_fabric.esp32_classic;

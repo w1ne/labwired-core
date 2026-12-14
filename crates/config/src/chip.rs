@@ -14,7 +14,7 @@ pub enum Arch {
     Arm,
     #[serde(alias = "riscv32", alias = "rv32i", alias = "rv32imac")]
     RiscV,
-    #[serde(alias = "xtensa-lx7", alias = "xtensa-lx6")]
+    #[serde(alias = "xtensa-lx7", alias = "xtensa-lx6", alias = "xtensa-lx106")]
     Xtensa,
     /// AVR8 (ATmega328P / classic Arduino Nano).
     #[serde(alias = "avr8", alias = "atmega328p")]
@@ -1476,6 +1476,16 @@ impl ChipDescriptor {
         self.arch == Arch::Xtensa && self.name.starts_with("esp32")
     }
 
+    /// Is this an ESP8266EX (single-core Xtensa LX106, CALL0 ABI) part?
+    ///
+    /// Not an [`Self::is_espressif_xtensa`] part: the ESP8266 has neither the
+    /// ESP32 memory map nor a second core, so every dispatch site asks this
+    /// first and builds the code-wired ESP8266 bank instead
+    /// (`system::xtensa::configure_xtensa_esp8266`).
+    pub fn is_esp8266(&self) -> bool {
+        self.arch == Arch::Xtensa && self.name.starts_with("esp8266")
+    }
+
     pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
         let path = path.as_ref();
         let content = std::fs::read_to_string(path)?;
@@ -1577,7 +1587,7 @@ impl From<labwired_ir::IrDevice> for ChipDescriptor {
         let arch = match ir_arch.as_str() {
             "CM3" | "CM4" | "CM7" | "ARM" => Arch::Arm,
             "RISCV" | "RV32" => Arch::RiscV,
-            "XTENSA" | "LX7" | "LX6" => Arch::Xtensa,
+            "XTENSA" | "LX7" | "LX6" | "LX106" => Arch::Xtensa,
             _ => Arch::Arm, // Default to Arm for CMSIS-SVD
         };
         // CMSIS-SVD carries the exact core ("CM3", "CM4", "CM33", ...);

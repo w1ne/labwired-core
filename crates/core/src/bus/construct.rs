@@ -590,8 +590,10 @@ impl SystemBus {
     fn try_set_esp32_uart_sink(
         any: &mut dyn std::any::Any,
         sink: Option<Arc<Mutex<Vec<u8>>>>,
+        echo_stdout: bool,
     ) -> bool {
         if let Some(uart) = any.downcast_mut::<crate::peripherals::esp32::uart::Esp32Uart>() {
+            uart.set_console_echo(echo_stdout);
             uart.set_sink(sink);
             return true;
         }
@@ -646,8 +648,8 @@ impl SystemBus {
                 uart.set_sink(Some(sink.clone()), echo_stdout);
                 continue;
             }
-            // Real ESP32-classic UART (echo is fixed at construction time).
-            if Self::try_set_esp32_uart_sink(any, Some(sink.clone())) {
+            // Classic ESP32 and ESP8266 UART.
+            if Self::try_set_esp32_uart_sink(any, Some(sink.clone()), echo_stdout) {
                 continue;
             }
             // nRF52 UARTE console (EasyDMA): captured/echoed the same way.
@@ -1165,7 +1167,7 @@ impl SystemBus {
                 any.downcast_mut::<crate::peripherals::imxrt::lpuart::ImxrtLpuart>()
             {
                 uart.set_sink(None, false);
-            } else if Self::try_set_esp32_uart_sink(any, None) {
+            } else if Self::try_set_esp32_uart_sink(any, None, false) {
                 // YAML `type: esp32_uart` installs this model (classic ESP32).
             } else if let Some(uart) = any.downcast_mut::<crate::peripherals::esp_uart::EspUart>() {
                 uart.set_sink(None);
@@ -1218,7 +1220,7 @@ impl SystemBus {
             // whose YAML overlay replaced programmatic UART0 with Esp32Uart
             // was reported as "no such UART". Shared helper so this arm does
             // not add a second `downcast_mut` token.
-            if Self::try_set_esp32_uart_sink(any, Some(sink.clone())) {
+            if Self::try_set_esp32_uart_sink(any, Some(sink.clone()), echo_stdout) {
                 return true;
             }
             if let Some(uart) = any.downcast_mut::<crate::peripherals::esp_uart::EspUart>() {
