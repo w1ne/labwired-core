@@ -161,6 +161,7 @@ This page covers the public models. For every chip we model — public and priva
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2 | **L0** | ✓ | 4 | — | — | — |
 | esp32s2-arduino | **L1** | ✓ | 32 | — | — | esp32s2_arduino_boot::stock_arduino_l0_prints_over_uart0 |
+| esp8266 | **L1** | ✓ | 17 | — | — | esp8266_lx106::both_apb_uarts_drain_and_share_line_five |
 | rp2040-feather | **L0** | ✓ | 27 | — | — | — |
 | rp2350-feather | **L0** | ✓ | 29 | — | — | — |
 | stm32h723zg | **L0** | ✓ | 43 | — | — | — |
