@@ -17,12 +17,13 @@
 //! (`soc/esp32/include/soc/twai_struct.h`, SVD TWAI0): ERR_WARNING_LIMIT
 //! 0x34, RX_ERR_CNT 0x38, TX_ERR_CNT 0x3C, RX_MESSAGE_CNT 0x74,
 //! CLOCK_DIVIDER 0x7C. Base address 0x3FF6_B000, interrupt source
-//! ETS_CAN_INTR_SOURCE = 43.
+//! ETS_CAN_INTR_SOURCE = 45 (DPORT PRO_CAN_INT_MAP at 0x1B8).
 
 pub use crate::peripherals::esp32s3::twai::Esp32s3Twai as Esp32Twai;
 
-/// `ETS_CAN_INTR_SOURCE` (soc/esp32/include/soc/soc.h).
-pub const ETS_CAN_INTR_SOURCE: u32 = 43;
+/// `ETS_CAN_INTR_SOURCE` (`soc/esp32/include/soc/soc.h`; `PRO_CAN_INT_MAP` at
+/// `DPORT_PRO_MAC_INTR_MAP_REG` `0x104` + `45 * 4` = `0x1B8`).
+pub const ETS_CAN_INTR_SOURCE: u32 = 45;
 
 #[cfg(test)]
 mod tests {
@@ -202,5 +203,32 @@ mod tests {
         assert_eq!(read32(&t2, REG_BUS_TIMING_0) & 0xFF, 0x14);
         write32(&mut t2, REG_MODE, MODE_RESET);
         assert_eq!(read32(&t2, 0x40), 0x0D);
+    }
+
+    #[test]
+    fn dport_routes_twai_via_pro_can_int_map_not_ledc() {
+        use crate::peripherals::esp32::dport::Dport;
+
+        // SVD / ESP-IDF dport_reg.h: PRO_LEDC_INT_MAP = 0x1B0 (source 43),
+        // PRO_CAN_INT_MAP = 0x1B8 (source 45).
+        const PRO_LEDC_INT_MAP: u64 = 0x1B0;
+        const PRO_CAN_INT_MAP: u64 = 0x1B8;
+
+        let mut t = new();
+        write32(&mut t, REG_INT_ENA, INT_TX);
+        write32(&mut t, REG_MODE, 0x00);
+        write32(&mut t, REG_CMD, CMD_TX_REQ);
+        let irqs = t.tick().explicit_irqs.expect("twai asserts its source");
+        assert_eq!(irqs, vec![45]);
+
+        // Negative control: routing only PRO_LEDC_INT_MAP (source 43) must not
+        // deliver TWAI interrupts.
+        let mut dport = Dport::new();
+        dport.write_u32(PRO_LEDC_INT_MAP, 9).unwrap();
+        assert_eq!(dport.route_sources(&irqs)[0] & (1 << 9), 0);
+
+        // Positive: routing PRO_CAN_INT_MAP (0x1B8, source 45) delivers slot 9.
+        dport.write_u32(PRO_CAN_INT_MAP, 9).unwrap();
+        assert_ne!(dport.route_sources(&irqs)[0] & (1 << 9), 0);
     }
 }

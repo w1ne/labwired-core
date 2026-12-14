@@ -239,7 +239,7 @@ peripherals:
     type: "esp32_twai"
     base_address: 0x3FF6B000
     size: "4KB"
-    irq: 43 # ETS_CAN_INTR_SOURCE
+    irq: 45 # ETS_CAN_INTR_SOURCE (PRO_CAN_INT_MAP @ DPORT+0x1B8)
     config:
       debug_schema: "../peripherals/esp32/twai0.yaml"
   - id: "mcpwm0"

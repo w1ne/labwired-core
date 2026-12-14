@@ -74,7 +74,7 @@ pub fn try_build(canonical_type: &str, p_cfg: &PeripheralConfig) -> Option<Box<d
         "esp32_efuse" => Box::new(efuse::Efuse::new()),
         "esp32_syscon" => Box::new(syscon::Syscon::new()),
         "esp32_ledc" => Box::new(ledc::Ledc::new(base)),
-        // ETS_CAN_INTR_SOURCE = 43; the shared SJA1000 model, classic variant.
+        // ETS_CAN_INTR_SOURCE = 45; the shared SJA1000 model, classic variant.
         "esp32_twai" => Box::new(twai::Esp32Twai::new_esp32(
             p_cfg.irq.unwrap_or(twai::ETS_CAN_INTR_SOURCE),
         )),
