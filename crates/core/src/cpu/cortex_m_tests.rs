@@ -2380,7 +2380,7 @@ fn test_exec_ldrh_reg_offset() {
 fn test_exec_ldmia_base_in_list_no_writeback() {
     // LDMIA R2, {R0, R1, R2} = 0xCA07 (base R2 is IN the list → no `!` →
     // no writeback; the LOADED value wins). Regression for the KW41Z-LCD
-    // "blank cow" bug: the compiler's struct-copy / stacked-arg reload
+    // blank display bug: the compiler's struct-copy / stacked-arg reload
     // idiom `ldmia rN, {..., rN}` had its final register clobbered by an
     // unconditional base writeback, silently dropping a loaded argument.
     let mut cpu = CortexM::new();

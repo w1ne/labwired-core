@@ -113,7 +113,7 @@
     },
     {
       "package": "labwired-cli",
-      "target": "e2e_kw41z_cow_stimulus",
+      "target": "e2e_kw41z_iot_stimulus",
       "kind": "test",
       "tests": 2,
       "ignored": 0,

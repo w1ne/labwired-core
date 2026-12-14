@@ -1,6 +1,6 @@
 # Mixed native/behavioral radio witness
 
-Original CC2538 bare-metal guest (no customer firmware), built with arm-none-eabi-gcc using build.sh. The guest boots from its CCA, configures its actual modeled RF peripheral, receives a ping from a behavioral endpoint, checks payload and FCS status, leaves the model's automatic ACK interval clear, transmits pong, and writes an SRAM mailbox. The host checks both memory and the actual air trace. Run `cargo test -p labwired-core --features event-scheduler --test ieee802154_mixed_world`.
+Original CC2538 bare-metal guest (no production firmware), built with arm-none-eabi-gcc using build.sh. The guest boots from its CCA, configures its actual modeled RF peripheral, receives a ping from a behavioral endpoint, checks payload and FCS status, leaves the model's automatic ACK interval clear, transmits pong, and writes an SRAM mailbox. The host checks both memory and the actual air trace. Run `cargo test -p labwired-core --features event-scheduler --test ieee802154_mixed_world`.
 
 Negative cases: wrong channel/address produce no native reception, corrupt FCS reaches the receive FIFO with CRC_OK clear but firmware refuses to answer. No physical RF or collision fidelity is implied.
 
@@ -10,7 +10,7 @@ For live native reference execution through the same generic World:
 cargo run -p labwired-core --features event-scheduler --example ieee802154_mixed_reference -- "$PWD" "$PWD/tests/fixtures/ieee802154-mixed/cc2538-mixed.elf"
 ```
 
-The example emits JSON lines with the actual SRAM mailbox, native cycles, endpoint identities and captured MPDUs. It executes five cases: valid exchange, wrong channel, wrong address, bad CRC and controlled blackout recovery. The private network-page adapter independently checks exact packet bytes, timing and native memory. It does not replay a saved trace.
+The example emits JSON lines with the actual SRAM mailbox, native cycles, endpoint identities and captured MPDUs. It executes five cases: valid exchange, wrong channel, wrong address, bad CRC and controlled blackout recovery. The network UI adapter independently checks exact packet bytes, timing and native memory. It does not replay a saved trace.
 
 ## Connectivity fault / recovery witness
 
@@ -33,8 +33,8 @@ independent synthetic cells (100 sensors, 25 routers, 300 s sample period). Five
 cells experience a one-hour blackout. The no-retry policy loses 240 of 12,000
 samples; a single fixed 3,601 s retry recovers those samples with 240 additional
 attempts. It checks actual MPDU bytes, ACK sequence, deterministic replay and
-zero simulator buffer evictions. This is a behavioral test driver, not the
-CowManager protocol or a 60,000-node packet-level benchmark. The native test
+zero simulator buffer evictions. This behavioral IoT driver exercises neither a
+production protocol nor a 60,000-node packet-level benchmark. The native test
 independently checks the CC2538 fixture mailbox before and after the blackout.
 
 ## Fleet comparison
@@ -45,5 +45,5 @@ It uses the same production medium and scheduler with explicit sleeping sensor
 listeners, independent cells and a fixed transmission schedule. Its sender retries
 only after a matching ACK is absent; the router deduplicates application samples.
 The fleet is behavioral. This native ELF remains the separate target-execution
-witness. These fixtures do not qualify customer firmware, overlapping native
+witness. These fixtures do not qualify production firmware, overlapping native
 TX/RX timing, path loss, cross-cell interference or dynamic collisions.

@@ -25,7 +25,7 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Build the FRDM-KW41Z-LCD bus (the cow demo board): a KinetisI2c with the
+/// Build the FRDM-KW41Z-LCD bus (the IoT demo board): a KinetisI2c with the
 /// FXOS8700 accelerometer attached at 0x1f.
 fn kw41z_lcd_bus() -> SystemBus {
     let chip = ChipDescriptor::from_file(workspace_root().join("configs/chips/mkw41z4.yaml"))

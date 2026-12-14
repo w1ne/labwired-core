@@ -11,7 +11,7 @@
 //!
 //! ```ignore
 //! let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-//! let out_dir = std::env::temp_dir().join(format!("labwired-cow-{nonce}"));
+//! let out_dir = std::env::temp_dir().join(format!("labwired-iot-{nonce}"));
 //! ```
 //!
 //! `as_nanos()` returns nanoseconds but the clock does not *tick* in
@@ -22,7 +22,7 @@
 //! `cargo test` runs a binary's tests in parallel by default, so two tests that
 //! start in the same microsecond get the same "nonce", the same directory, and
 //! then race over one set of files. The observed symptom was
-//! `e2e_kw41z_cow_stimulus` failing with
+//! `e2e_kw41z_iot_stimulus` failing with
 //! `parse result.json: expected ',' or '}' at line 616` — line 616 of a
 //! 14 492-line file, i.e. a TRUNCATED read, because the sibling test's
 //! `remove_dir_all` ran while this one was still reading. It is intermittent and
@@ -56,7 +56,7 @@ static SEQ: AtomicUsize = AtomicUsize::new(0);
 /// `create_dir_all`, and remains responsible for cleanup.
 ///
 /// ```ignore
-/// let out_dir = labwired_cli::test_support::unique_temp_dir("labwired-cow");
+/// let out_dir = labwired_cli::test_support::unique_temp_dir("labwired-iot");
 /// std::fs::create_dir_all(&out_dir).expect("create out dir");
 /// ```
 pub fn unique_temp_dir(prefix: &str) -> PathBuf {

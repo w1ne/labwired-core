@@ -1,8 +1,6 @@
-//! Headline CowManager demo acceptance at the engine layer:
-//! one World loads a filesystem YAML chip and a ChipPlugin CPU together.
-//!
-//! Joost's product path (UI paste + hosted closed K32) sits on top of this.
-//! This test locks the core contract so those layers can land as lean PRs.
+//! An IoT simulation can load a chip from a YAML file and a CPU from a
+//! ChipPlugin in the same World. This tests the engine contract independently
+//! of the UI and hosted runner.
 
 use labwired_config::{EnvironmentManifest, NodeConfig, PeripheralConfig};
 use labwired_core::plugin::{ChipPlugin, PeripheralBuildCtx, PLUGIN_API_VERSION};

@@ -5,7 +5,7 @@ fn script(schema: &str, block: &str) -> String {
         r#"
 schema_version: "{schema}"
 inputs:
-  firmware: "cow.elf"
+  firmware: "iot.elf"
   system: "sys.yaml"
 limits:
   max_steps: 1000

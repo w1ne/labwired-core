@@ -412,7 +412,7 @@ impl SystemBus {
     /// wrong GPIO layout moves the output-data-register offset, and anything
     /// that latches a pin level from that register (e.g. a SPI display's D/C
     /// line via [`Self::resolve_pin_odr`]) then samples the wrong address and
-    /// silently misbehaves. The FRDM-KW41Z "cow" LCD blanked exactly this way:
+    /// silently misbehaves. The FRDM-KW41Z LCD blanked exactly this way:
     /// a `type: gpio` port with no `profile` fell back to Stm32F1 (ODR @0x0C),
     /// so the D/C line resolved to an address the Kinetis firmware (PDOR @0x00)
     /// never drives, D/C stayed low, and every pixel byte decoded as a command.
@@ -483,7 +483,7 @@ impl SystemBus {
             //     dangerous case (real product chips: KW41Z / STM32 / nRF /
             //     ESP32) — the author meant a *specific* silicon layout and
             //     omitting it silently picked STM32F1, corrupting D/C
-            //     resolution (the FRDM-KW41Z "cow" blank). REFUSE to guess.
+            //     resolution (the blank FRDM-KW41Z LCD). REFUSE to guess.
             anyhow::bail!(
                 "GPIO peripheral '{}' is declared with the vendor-neutral `type: gpio` but no \
                  `config.profile`; it will NOT be silently mapped onto STM32F1 (a wrong layout \

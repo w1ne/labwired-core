@@ -62,7 +62,7 @@ fn spec_channel(s: &StimulusSpec) -> &str {
 }
 
 /// Apply one stimulus through the generic `Machine::set_input` path. The log
-/// strings are asserted by `e2e_kw41z_cow_stimulus.rs`; do not reword them.
+/// strings are asserted by `e2e_kw41z_iot_stimulus.rs`; do not reword them.
 pub fn apply_spec<C: Cpu>(machine: &mut Machine<C>, s: &StimulusSpec) {
     match &s.action {
         StimulusAction::Input { target, value } => {

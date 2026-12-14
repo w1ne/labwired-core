@@ -4297,7 +4297,7 @@ pub static MMA8451Q_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
 
 /// NXP FXOS8700CQ 6-axis sensor (declarative `fxos8700.yaml`) — the
 /// `auto_increment_map` hybrid jump (0x06 → 0x33). Migrated from a hand-written
-/// model that invented a "grazing cow" pose no stimulus had driven; see
+/// model that generated motion without an input stimulus. See
 /// `tests/fxos8700_migration_parity.rs`.
 pub static FXOS8700_KIT: LazyLock<DeclarativeI2cKit> = LazyLock::new(|| {
     DeclarativeI2cKit::from_yaml(

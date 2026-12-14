@@ -1034,7 +1034,7 @@ mod tests {
         assert_ne!(a.read_u32(RFIRQF1).unwrap() & RFIRQF1_TXDONE, 0);
     }
 
-    /// Illustrative fixture values, not measured CowManager or CC2538 board RF.
+    /// Illustrative RF values only. No CC2538 board or site measurements were used.
     fn set_fixture_phy(air: &Ieee802154AirBus, ids: std::ops::Range<usize>) {
         use crate::peripherals::ieee802154_air::RadioPhy;
         for id in ids {

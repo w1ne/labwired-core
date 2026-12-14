@@ -76,7 +76,7 @@ The model is deliberately explicit:
   the unique-delivery count stays at one.
 
 The medium is ideal outside the declared blackout. Transmission slots exclude
-collisions by construction. The scenario does not run CowManager firmware,
+collisions by construction. The scenario does not run production IoT firmware,
 router routing protocols, congestion at upstream services, realistic path loss,
 clock drift, battery models, or dynamic capture/collision physics. It is not a
 claim that 60,000 native CPU instances or a real deployment have been validated.
@@ -179,9 +179,10 @@ history evictions) is rejected; RF reports show the last two as
 TI CC2538 typicals (SWRS096D sensitivity -97 dBm; CCA threshold -81 dBm from
 the `CCACTRL0.CCA_THR` reset value and the SWRU319C 73 dB RSSI offset). Its
 5x5 grid path losses, its 6 dB capture margin and the single shared channel 11
-are placeholders. No CowManager, K32W041 or site RF measurement was supplied.
-Results from it show the mechanism and the cost at 60,000 sensors. They do not
-predict a deployment.
+are placeholders. No board or site RF measurements were supplied. Results
+show the mechanism and the cost at 60,000 sensors. They do not predict a
+deployment. Replace the illustrative values with bench or site measurements
+before drawing deployment conclusions.
 
 ### RF results with the illustrative grid, Work-1, 2026-12-07
 

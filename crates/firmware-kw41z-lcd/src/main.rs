@@ -4,11 +4,11 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 //
-// KW41Z "cattle activity tag" display firmware. Reads the on-board FXOS8700
-// accelerometer over the Kinetis I2C (I2C1) and renders a cute activity-
-// reactive cow face onto a Nokia-5110 (PCD8544) LCD over the Kinetis DSPI
-// (SPI0), with the display's D/C line driven from a GPIOC output. Also
-// echoes the readings over LPUART0 so the boot is observable as text.
+// KW41Z IoT activity monitor. The firmware reads the on-board FXOS8700
+// accelerometer over Kinetis I2C1 and draws an animated status icon on a
+// Nokia-5110 (PCD8544) LCD over Kinetis DSPI (SPI0). A GPIOC output drives
+// the display's D/C line. The firmware also echoes the readings over
+// LPUART0 so the boot and activity transitions are observable as text.
 //
 // Boots on the LabWired KW41Z model unchanged: the behavioural Kinetis I2C /
 // DSPI / GPIO peripherals route exactly the register pokes below, and the
@@ -92,7 +92,7 @@ fn main() -> ! {
             let activity = axis_len(ax) + axis_len(ay);
             let active = activity > ACTIVE_THRESHOLD;
 
-            render_cow(activity, active, frame);
+            render_lcd(activity, active, frame);
             frame = frame.wrapping_add(1);
 
             print(b"X=");
@@ -149,17 +149,17 @@ unsafe fn pcd8544_init() {
     pcd_cmd(0x0C); // display control: normal mode
 }
 
-// ── Cow face rendering ───────────────────────────────────────────────────────
+// ── LCD activity indicator ───────────────────────────────────────────────────
 //
 // The whole 84x48 panel is composed as an in-RAM framebuffer (6 banks x 84
 // columns, matching the PCD8544's own vertical-byte addressing) and then
 // streamed out in one pass, exactly the way the original bar-graph blitted
 // its bytes. Every shape below is drawn with pure-integer primitives (line /
 // midpoint-ellipse outline / ellipse fill) — deterministic, no floating
-// point, no RNG. The mood flips the whole composition, not just details: the
-// calm cow grazes (head low, grass, heart banner) while the active cow pops
-// its head up, wobbles ±2 px per frame and gets an inverted "MOO!" band, so
-// the reaction is obvious even on a thumbnail-sized render.
+// point, no RNG. At rest the status icon sits low on the screen above
+// a heart banner. When activity crosses the threshold the icon moves up,
+// wobbles ±2 px per frame and gets an inverted banner. The change is
+// visible even on a thumbnail-sized render.
 //
 // At rest the FXOS8700 reports ~0 on X/Y (gravity loads onto Z), so summing
 // the raw X/Y magnitudes IS the deviation from the resting pose — no extra
@@ -167,20 +167,20 @@ unsafe fn pcd8544_init() {
 // "calm" and "active" moods.
 const ACTIVE_THRESHOLD: i32 = 32;
 
-/// Render the cow reacting to the activity level, then blit the whole
-/// framebuffer out over DSPI (same Y=0/X=0 + streamed-bytes protocol the
-/// bar-graph used).
+/// Render the activity indicator and stream the framebuffer over DSPI.
+/// Each update starts at Y=0, X=0 and writes all six banks in order.
 ///
-/// The two moods are deliberately macro-different so the change reads even on
-/// a thumbnail-sized render of the 84x48 panel:
-///   calm   → head drawn LOW (grazing), grass tufts, heart + "MOO :)" banner
-///   active → head drawn HIGH, wide eyes, motion lines, INVERTED "MOO!" band,
-///            and the whole sprite bounces ±2 px per rendered frame.
-unsafe fn render_cow(activity: i32, active: bool, frame: u32) {
+/// The two states differ across the whole 84x48 panel so even a small
+/// preview shows when the sensor detects motion.
+///
+/// In the calm state the icon sits low above a heart and a text banner.
+/// In the active state the icon moves up, opens its eyes and oscillates
+/// horizontally. Motion lines and an inverted banner highlight the change.
+unsafe fn render_lcd(activity: i32, active: bool, frame: u32) {
     let mut fb: FrameBuffer = [0u8; LCD_BANKS * LCD_W];
 
-    // Grazing = head low; alert = head up. Active frames also wobble
-    // horizontally so a shaken cow visibly animates.
+    // The active state alternates between two horizontal offsets.
+    // The calm state stays centered.
     let dx = if active {
         if frame & 1 == 0 {
             2
@@ -192,15 +192,15 @@ unsafe fn render_cow(activity: i32, active: bool, frame: u32) {
     };
     let cy_head = if active { 16 } else { 22 };
 
-    let (cx, cy) = draw_static_cow(&mut fb, dx, cy_head);
+    let (cx, cy) = draw_icon_frame(&mut fb, dx, cy_head);
     draw_eyes(&mut fb, cx, cy, active);
     if active {
         draw_motion_marks(&mut fb, cy);
-        // Inverted banner: a solid band with "MOO!" knocked out of it.
+        // Invert the text by clearing its pixels in a solid band.
         fill_rect(&mut fb, 0, 37, LCD_W as i32 - 1, 44);
         draw_text_inverted(&mut fb, b"MOO!", 38);
     } else {
-        draw_grass(&mut fb);
+        draw_peaks(&mut fb);
         draw_glyph(&mut fb, &GLYPH_HEART, 20, 38);
         draw_text(&mut fb, b"MOO :)", 38);
     }
@@ -225,7 +225,7 @@ fn axis_len(v: i16) -> i32 {
 }
 
 // NOTE: several of these primitives are `#[inline(always)]`. This started as
-// a workaround for a real divergence found while bringing up the cow: with a
+// a workaround for a divergence during display bring-up. With a
 // plain (non-inlined) 5-argument `fn draw_ellipse_outline(fb, cx, cy, rx, ry)`
 // — where the 5th arg (ry) is stack-passed per AAPCS — the *simulator*
 // rendered a blank outline (0 pixels) while the identical logic, built
@@ -455,21 +455,21 @@ fn draw_text_inverted(fb: &mut FrameBuffer, s: &[u8], y0: i32) {
     }
 }
 
-/// A few 'Λ' grass tufts in the bottom corners, shown only while grazing.
-fn draw_grass(fb: &mut FrameBuffer) {
+/// Small peaks at the bottom corners mark the calm state.
+fn draw_peaks(fb: &mut FrameBuffer) {
     for &x in &[2i32, 10, 66, 74] {
         draw_line(fb, x, 44, x + 2, 40);
         draw_line(fb, x + 4, 44, x + 2, 40);
     }
 }
 
-/// The fixed part of the sprite: rounded head, two ears, horn/tuft ticks, a
-/// muzzle oval with nostrils, and two spots. The caller positions the head
-/// (`dx` wobble, `cy` height — low while grazing, high when alert). Returns
-/// the head center so eyes can be positioned relative to it. Eyes are drawn
-/// separately since they are the one part of the "face" that changes with
-/// mood.
-fn draw_static_cow(fb: &mut FrameBuffer, dx: i32, cy: i32) -> (i32, i32) {
+/// Draw the fixed outline and details of the status icon, then return
+/// its center so the caller can position the eyes independently.
+///
+/// The caller controls the horizontal offset (`dx`) and height (`cy`).
+/// Both states share this geometry. Only the position, eyes and
+/// surrounding indicators change with activity.
+fn draw_icon_frame(fb: &mut FrameBuffer, dx: i32, cy: i32) -> (i32, i32) {
     let cx = 42 + dx;
 
     // Head outline.
@@ -479,15 +479,15 @@ fn draw_static_cow(fb: &mut FrameBuffer, dx: i32, cy: i32) -> (i32, i32) {
     draw_ellipse_outline(fb, cx - 33, cy - 6, 8, 6);
     draw_ellipse_outline(fb, cx + 33, cy - 6, 8, 6);
 
-    // Horn / tuft ticks above the head's top curve (clip harmlessly at the
-    // panel edge on the highest active head position).
+    // The upper accent marks can clip at the panel edge when the
+    // icon moves to its highest position.
     let top = cy - 19;
     draw_line(fb, cx - 7, top, cx - 4, top + 4);
     draw_line(fb, cx - 3, top, cx - 4, top + 4);
     draw_line(fb, cx + 7, top, cx + 4, top + 4);
     draw_line(fb, cx + 3, top, cx + 4, top + 4);
 
-    // Muzzle: outline oval nested inside the head, with two nostril dots.
+    // Lower oval with two solid dots.
     let (mx, my) = (cx, cy + 9);
     draw_ellipse_outline(fb, mx, my, 11, 6);
     draw_ellipse_fill(fb, mx - 5, my - 1, 2, 2);

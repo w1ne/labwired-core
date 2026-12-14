@@ -443,8 +443,8 @@ their chip yaml declares `type: "nvic"` are visible as exactly that.
 | `examples/esp32c3-leo-airquality/test.yaml` | pass | 28,000,000 | 0 |
 | `examples/feather-f405/io-smoke.yaml` | pass | 64 | 1 |
 | `examples/feather-f405/uart-smoke.yaml` | pass | 64 | 1 |
-| `examples/kw41z-cow-activity/calm.yaml` | pass | 6,000,000 | 0 |
-| `examples/kw41z-cow-activity/stimulus-shake.yaml` | pass | 6,000,000 | 0 |
+| `examples/kw41z-iot-activity/calm.yaml` | pass | 6,000,000 | 0 |
+| `examples/kw41z-iot-activity/stimulus-shake.yaml` | pass | 6,000,000 | 0 |
 | `examples/nrf52840-proximity-lab/proximity-smoke.yaml` | fail | 6,000,000 | 0 |
 | `examples/nrf52840-secure-boot-lab/secure-boot-smoke.yaml` | pass | 30,000,000 | 0 |
 | `examples/nucleo-f401re/io-smoke.yaml` | pass | 64 | 1 |

@@ -7,7 +7,7 @@
 # one through the same I²C script and asserts the bytes, plus the behaviours
 # that deliberately change.
 #
-# This is the sensor on the FRDM-KW41Z board (I²C1, address 0x1F) that the cow
+# This is the sensor on the FRDM-KW41Z board (I²C1, address 0x1F) that the IoT
 # activity demo reads.
 #
 # ── Wire protocol (FXOS8700CQ datasheet rev 8) ───────────────────────────
@@ -62,7 +62,7 @@
 # Carried over, named, and left for a follow-up that can rebuild the demo
 # firmware alongside it — not silently corrected under a shipped binary.
 #
-# ── ⚠️ DELIBERATE CHANGE: the "grazing cow" animation is gone ────────────
+# ── ⚠️ DELIBERATE CHANGE: automatic motion is gone ────────────
 #
 # The hand model advanced an internal phase on every burst read of OUT_X and
 # recomputed a fixed triangle walk from it, so the part INVENTED motion that no
@@ -73,7 +73,7 @@
 #
 # The walk itself is also the thing the MLX90614 model's own note calls out as
 # the anti-pattern — a self-running scene rather than a twin — so the descriptor
-# reports what it is driven and nothing else. `x`/`y`/`z` default to a tag lying
+# reports what it is driven and nothing else. `x`/`y`/`z` default to a sensor lying
 # flat (Z = +1 g). The engine's existing `updates:` + `read_complete` trigger
 # DOES already fire on burst-read completion, so the "advance on every burst
 # read" half needed no new primitive; what it cannot do is pick between an
@@ -164,7 +164,7 @@ metadata:
       ty: int
       doc: "7-bit slave address. Defaults to 0x1F."
   inputs:
-    # A tag lying flat / an animal standing: +1 g on Z, nothing on X and Y.
+    # Sensor at rest on a flat surface (+1 g on Z, zero on X and Y).
     - { key: x, label: "X", unit: "g", min: -8.0, max: 8.0, default: 0.0 }
     - { key: y, label: "Y", unit: "g", min: -8.0, max: 8.0, default: 0.0 }
     - { key: z, label: "Z", unit: "g", min: -8.0, max: 8.0, default: 1.0 }

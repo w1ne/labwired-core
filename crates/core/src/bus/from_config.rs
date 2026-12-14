@@ -1176,7 +1176,7 @@ impl SystemBus {
                     // Deterministic, type-driven layout resolution. The bare
                     // vendor-neutral `gpio` type MUST name a profile; it is never
                     // silently defaulted onto STM32F1 (which would move the ODR
-                    // offset and blank a display's D/C line — the KW41Z "cow" bug).
+                    // offset and blank a display's D/C line — the KW41Z LCD bug).
                     let layout: GpioRegisterLayout = Self::gpio_layout_for(p_cfg)?;
                     // Optional `reg_offset`: the window's offset inside the
                     // family register map (the SVD `addressBlock.offset`).

@@ -4,21 +4,10 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 //
-// End-to-end coverage for declarative input stimuli (test-script schema 1.2)
-// via the examples/kw41z-cow-activity demo.
-//
-// The FRDM-KW41Z + FXOS8700 + Nokia-5110 "cow" firmware reads the accelerometer
-// live and prints `MOOD=CALM|ACTIVE`. These tests run the committed ELF through
-// the committed scenario scripts with `labwired test`, exercising the exact
-// path an author (or an agent over MCP) runs:
-//
-//   • calm.yaml           — no stimulus; the cow grazes (CALM) the whole run.
-//   • stimulus-shake.yaml — an `after_cycles` stimulus drives X to +2 g partway
-//                           through, flipping the cow to ACTIVE.
-//
-// This is what keeps the scriptable-input path honest: a regression in the
-// generic `Machine::set_input` dispatch, the FXOS8700 `SimInput` impl, the
-// cow firmware, or the schema-1.2 runner wiring fails the merge gate here.
+// End-to-end coverage for schema 1.2 stimuli in examples/kw41z-iot-activity.
+// Run the same FRDM-KW41Z firmware and scripts as the CLI example. With the
+// FXOS8700 at rest, UART should report only MOOD=CALM. Driving X to +2 g
+// mid-run should produce MOOD=ACTIVE after the initial CALM reading.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -30,18 +19,18 @@ fn repo_root() -> PathBuf {
         .expect("canonicalize repo root")
 }
 
-struct CowRun {
+struct ActivityRun {
     exit_code: Option<i32>,
     stderr: String,
     uart: String,
     status: String,
 }
 
-/// Run one cow scenario script (relative to the repo root) through the
+/// Run one IoT activity scenario script (relative to the repo root) through the
 /// `labwired test` CLI and collect its result + UART log.
-fn run_cow(script_rel: &str) -> CowRun {
+fn run_activity(script_rel: &str) -> ActivityRun {
     let root = repo_root();
-    let out_dir = labwired_cli::test_support::unique_temp_dir("labwired-cow");
+    let out_dir = labwired_cli::test_support::unique_temp_dir("labwired-iot");
     std::fs::create_dir_all(&out_dir).expect("create out dir");
 
     let output = Command::new(env!("CARGO_BIN_EXE_labwired"))
@@ -64,7 +53,7 @@ fn run_cow(script_rel: &str) -> CowRun {
     let status = result["status"].as_str().unwrap_or("").to_string();
 
     let _ = std::fs::remove_dir_all(&out_dir);
-    CowRun {
+    ActivityRun {
         exit_code: output.status.code(),
         stderr: String::from_utf8_lossy(&output.stderr).to_string(),
         uart,
@@ -73,8 +62,8 @@ fn run_cow(script_rel: &str) -> CowRun {
 }
 
 #[test]
-fn cow_grazes_calm_without_a_stimulus() {
-    let run = run_cow("examples/kw41z-cow-activity/calm.yaml");
+fn monitor_stays_calm_without_a_stimulus() {
+    let run = run_activity("examples/kw41z-iot-activity/calm.yaml");
     assert_eq!(
         run.exit_code,
         Some(0),
@@ -88,8 +77,6 @@ fn cow_grazes_calm_without_a_stimulus() {
         "baseline should report CALM\n--- uart ---\n{}",
         run.uart
     );
-    // The control case: with nothing driving the accelerometer the cow never
-    // pops its head up. If this starts printing ACTIVE, the idle pose drifted.
     assert!(
         !run.uart.contains("MOOD=ACTIVE"),
         "baseline (no stimulus) must never go ACTIVE\n--- uart ---\n{}",
@@ -98,8 +85,8 @@ fn cow_grazes_calm_without_a_stimulus() {
 }
 
 #[test]
-fn stimulus_flips_the_cow_active_mid_run() {
-    let run = run_cow("examples/kw41z-cow-activity/stimulus-shake.yaml");
+fn stimulus_activates_the_monitor_mid_run() {
+    let run = run_activity("examples/kw41z-iot-activity/stimulus-shake.yaml");
     assert_eq!(
         run.exit_code,
         Some(0),
@@ -116,7 +103,6 @@ fn stimulus_flips_the_cow_active_mid_run() {
         run.stderr
     );
 
-    // The headline: grazing before the shake, head up after it.
     assert!(
         run.uart.contains("MOOD=CALM"),
         "expected CALM before the stimulus\n--- uart ---\n{}",
@@ -128,8 +114,7 @@ fn stimulus_flips_the_cow_active_mid_run() {
         run.uart
     );
 
-    // Ordering: the first CALM precedes the first ACTIVE — the cow started calm
-    // and the stimulus is what drove it active, not the reverse.
+    // The first transition must be from CALM to ACTIVE.
     let first_calm = run.uart.find("MOOD=CALM").unwrap();
     let first_active = run.uart.find("MOOD=ACTIVE").unwrap();
     assert!(
