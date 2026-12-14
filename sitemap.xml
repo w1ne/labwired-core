@@ -203,7 +203,7 @@
          <lastmod>2026-11-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/FIRMWARE_EXERCISE_MATRIX/</loc>
-         <lastmod>2026-12-12</lastmod></url>
+         <lastmod>2026-12-14</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/VALIDATION_STATUS/</loc>
          <lastmod>2026-11-14</lastmod></url>
@@ -1216,8 +1216,8 @@
          <loc>https://docs.labwired.com/compat/a1-stepdir-stable-pin/</loc>
          <lastmod>2026-11-16</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/compat/cowmanager-native-public-pin/</loc>
-         <lastmod>2026-11-19</lastmod></url>
+         <loc>https://docs.labwired.com/compat/iot-native-public-pin/</loc>
+         <lastmod>2026-12-14</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/arduino-scoreboard/</loc>
          <lastmod>2026-11-08</lastmod></url>
@@ -1238,7 +1238,7 @@
          <lastmod>2026-12-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/silent-path-census/</loc>
-         <lastmod>2026-10-25</lastmod></url>
+         <lastmod>2026-12-14</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/tier1-scoreboard/</loc>
          <lastmod>2026-12-05</lastmod></url>
@@ -2330,7 +2330,7 @@
          <lastmod>2026-09-20</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/qa/2026-10-16-core-test-trim-triage/</loc>
-         <lastmod>2026-11-14</lastmod></url>
+         <lastmod>2026-12-14</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/receipts/2026-10-07-st7735-pxt-direct/</loc>
          </url>

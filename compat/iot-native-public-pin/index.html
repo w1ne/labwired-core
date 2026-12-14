@@ -10,7 +10,7 @@
       
       
       
-        <link rel="canonical" href="https://docs.labwired.com/compat/cowmanager-native-public-pin/">
+        <link rel="canonical" href="https://docs.labwired.com/compat/iot-native-public-pin/">
       
       
       
@@ -23,7 +23,7 @@
     
     
       
-        <title>CowManager native public Core pin - LabWired docs</title>
+        <title>Public Core pin for native IoT applications - LabWired docs</title>
       
     
     
@@ -58,14 +58,14 @@
     
     <meta property="og:type" content="website">
   <meta property="og:site_name" content="LabWired docs">
-  <meta property="og:title" content="CowManager native public Core pin - LabWired docs">
+  <meta property="og:title" content="Public Core pin for native IoT applications - LabWired docs">
   <meta property="og:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
-  <meta property="og:url" content="https://docs.labwired.com/compat/cowmanager-native-public-pin/">
+  <meta property="og:url" content="https://docs.labwired.com/compat/iot-native-public-pin/">
   <meta property="og:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="CowManager native public Core pin - LabWired docs">
+  <meta name="twitter:title" content="Public Core pin for native IoT applications - LabWired docs">
   <meta name="twitter:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
   <meta name="twitter:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
 
@@ -88,7 +88,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#cowmanager-native-public-core-pin" class="md-skip">
+        <a href="#public-core-pin-for-native-iot-applications" class="md-skip">
           Skip to content
         </a>
       
@@ -124,7 +124,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              CowManager native public Core pin
+              Public Core pin for native IoT applications
             
           </span>
         </div>
@@ -4919,8 +4919,8 @@
   
 
 
-<h1 id="cowmanager-native-public-core-pin">CowManager native public Core pin</h1>
-<p>The native CowManager application can select public Core
+<h1 id="public-core-pin-for-native-iot-applications">Public Core pin for native IoT applications</h1>
+<p>The native IoT application can select public Core
 <code>a14fcfb0faa866591baec40c007c723d558dde18</code> (tree
 <code>d0d038d829bbe45ef32af551671f72d2912c1adf</code>). It starts from the shipped A1
 observer pin <code>941a6c5caf0c53b66aa5af9290e5ecba5972ec72</code> and retains all 123
@@ -4973,7 +4973,7 @@ limit also remains unchanged. The previous app candidate,
 descriptors without exact browser paths; this public pin does not import that
 unrelated expansion.</p>
 <h2 id="independent-public-and-private-builds">Independent public and private builds</h2>
-<p>The public app/WASM/config exporter uses the pin above. The private K32 runner
+<p>The public app/WASM/config exporter uses the pin above. The private runner
 continues to use Core <code>ddc48b41198643c937d70c2050fee9a9cb395913</code> with private
 model revision <code>f92e3b6f006061f97a4470eee480237fcfc00a0c</code>. Public and private
 Core revisions are intentionally independent in the builder recipe. Their
@@ -5015,11 +5015,10 @@ Exact-head <a href="https://github.com/w1ne/labwired-core/actions/workflows/core
 for <code>a14fcfb0faa866591baec40c007c723d558dde18</code> and this recognition PR's
 normal protected checks must pass before the app selects the reachable pin. Hardware capture dates
 were not advanced, and no hardware validation is claimed by these source tests.</p>
-<p><a href="https://github.com/w1ne/labwired/pull/3500">App PR #3500</a> tracks regeneration
-of the app data and WASM, unchanged browser-coverage gates, private-runner
-acceptance, deployment and the saved native-project browser workflow.
-<a href="https://github.com/w1ne/labwired/issues/3497">Issue #3497</a> retains the product
-acceptance boundary. This Core record alone is not production-demo evidence.</p>
+<p>Application acceptance separately covers regenerating app data and WASM,
+checking the unchanged browser-coverage gates, testing the private runner,
+deploying the app and reopening a saved native project in the browser.
+This Core record alone does not establish production readiness.</p>
 
 
 
