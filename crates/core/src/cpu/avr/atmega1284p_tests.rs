@@ -158,6 +158,54 @@ fn timer3_capture_compare_overflow_and_usart1_compete_without_aliasing() {
 }
 
 #[test]
+fn ctc_compare_flags_follow_equality_by_one_timer_clock() {
+    let (mut cpu, mut bus) = setup();
+    cpu.set_flag_i(true);
+    for (base, mask) in [(0x80, 0x6f), (0x90, 0x71)] {
+        cpu.data_write(base + 8, 3, &mut bus).unwrap(); // TOP
+        cpu.data_write(base + 10, 1, &mut bus).unwrap();
+        cpu.data_write(mask, 6, &mut bus).unwrap();
+        cpu.data_write(base + 1, 0x0a, &mut bus).unwrap(); // CTC /8
+    }
+    assert_eq!(cpu.timer345_wake_cycles(), Some(16));
+    for (clocks, count, flags) in [(15, 1, 0), (1, 2, 4), (15, 3, 4), (1, 0, 6)] {
+        cpu.tick_io_timers(clocks);
+        for (addr, tifr) in [(0x84, 0x36), (0x94, 0x38)] {
+            assert_eq!(cpu.data_read(addr, &bus).unwrap(), count);
+            assert_eq!(cpu.data_read(tifr, &bus).unwrap(), flags);
+        }
+    }
+    cpu.data_write(0x38, 6, &mut bus).unwrap();
+    // Writing TCNT3 equal to OCR3B suppresses just the upcoming comparison.
+    cpu.data_write(0x94, 1, &mut bus).unwrap();
+    cpu.tick_io_timers(8);
+    assert_eq!(cpu.data_read(0x38, &bus).unwrap(), 0);
+    assert_eq!(cpu.timer345_wake_cycles(), Some(16));
+    cpu.tick_io_timers(16);
+    assert_eq!(cpu.data_read(0x38, &bus).unwrap(), 2);
+}
+
+#[test]
+fn timer3_dual_slope_compares_on_both_departures_from_ocr() {
+    let (mut cpu, mut bus) = setup();
+    cpu.set_flag_i(true);
+    cpu.data_write(0x98, 10, &mut bus).unwrap();
+    cpu.data_write(0x71, 2, &mut bus).unwrap();
+    cpu.data_write(0x90, 1, &mut bus).unwrap(); // phase correct, TOP = 255
+    cpu.data_write(0x91, 1, &mut bus).unwrap();
+    for (delay, next) in [(11, 11), (490, 9)] {
+        assert_eq!(cpu.timer345_wake_cycles(), Some(delay));
+        cpu.tick_io_timers(delay as u32 - 1);
+        assert_eq!(cpu.data_read(0x94, &bus).unwrap(), 10);
+        assert_eq!(cpu.data_read(0x38, &bus).unwrap() & 2, 0);
+        cpu.tick_io_timers(1);
+        assert_eq!(cpu.data_read(0x94, &bus).unwrap(), next);
+        assert_eq!(cpu.data_read(0x38, &bus).unwrap() & 2, 2);
+        cpu.data_write(0x38, 2, &mut bus).unwrap();
+    }
+}
+
+#[test]
 fn pwm_outputs_land_only_on_the_eight_bonded_compare_pins() {
     let (mut cpu, mut bus) = setup();
     for ddr in [0x24, 0x2a] {

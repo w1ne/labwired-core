@@ -173,7 +173,15 @@ impl MegaTimers {
                 std::array::from_fn(|_| Timer1::with_unit_c()),
             ),
             AvrModel::Atmega328pb => (&UNITS_328PB, 0b0110, Default::default()),
-            AvrModel::Atmega1284p => (&UNITS_1284P, 0b0010, Default::default()),
+            AvrModel::Atmega1284p => (
+                &UNITS_1284P,
+                0b0010,
+                [
+                    Timer1::for_model(model),
+                    Timer1::default(),
+                    Timer1::default(),
+                ],
+            ),
             _ => (&UNITS, 0, Default::default()),
         };
         let irq_mask = (1..4)

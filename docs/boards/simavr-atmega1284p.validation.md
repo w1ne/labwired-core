@@ -27,6 +27,11 @@ toggles PB1 from three Timer3 compare A interrupts spaced 3,200 CPU clocks
 apart. The host injects `0xA5` after the ready byte. The tests check the
 exact interrupt entry sequence, the GPIO outputs and both serial streams.
 
+The register tests check the clock immediately before and after each
+Timer1 and Timer3 CTC compare flag, Timer3 matches on both PWM slopes,
+and compare inhibition for the first timer clock after writing TCNT3.
+See [8059D, section 14.7.2 and TIFR1/TIFR3](https://www.microchip.com/content/dam/mchp/documents/OTH/ProductDocuments/DataSheets/doc8059.pdf#page=138).
+
 | Pin toggled | Input | Pin-change handler | USART0 | USART1 output | PA0 |
 |---|---|---|---|---|---|
 | PD7 | USART1 | PCINT3 | `RK` | `0xA5` | high |
@@ -44,8 +49,7 @@ These are local core checks. They do not establish silicon equivalence,
 production MCP behavior or board import support. USART testing observes
 frames through host queues. Timer3 inherits the shared timer's limits on
 external clocking, noise cancellation, forced compare, non-PWM pad modes
-and buffered compare writes. Compare tests check cadence, without certifying
-the single-clock phase of the first flag. The analog comparator and SPM
+and buffered compare writes. The analog comparator and SPM
 slots are mapped without event sources. No SPI or TWI device exchange is
 claimed.
 
