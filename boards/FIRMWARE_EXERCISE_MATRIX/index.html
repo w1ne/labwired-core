@@ -4967,6 +4967,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#esp8266" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        esp8266
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#nrf52840" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7128,6 +7139,8 @@
 <p><em>Narrow ESP32-DevKitC-32E onboarding profile (GPIO23, UART0, I2C0). docs/receipts/2026-11-09-esp32-deep-sleep records stock Arduino-ESP32 timer-wake deep sleep printing LW_DS_OK (bootCount 1→2→3 across DEEPSLEEP_RESET, RTC slow memory kept) and light sleep printing LW_LS_OK. Firmware is PlatformIO-built, not a committed ELF; those receipts are not a required CI lane. The committed system attaches no external I2C device. No beyond-rubric block is listed for this slice.</em></p>
 <h3 id="esp32-devkitc-32e-uart1"><code>esp32-devkitc-32e-uart1</code></h3>
 <p><em>Narrow ESP32-DevKitC-32E onboarding profile that routes UART1 TX to J3 pin 12 / GPIO16. Committed evidence at examples/esp32-devkitc-32e-uart1/evidence/run shows examples/esp32-devkitc-32e-uart1/uart1-smoke.yaml passed 3/3: UART0 printed ESP32_DEVKITC32E_UART1_TX_OK, GPIO16 (UART1 TX) saw at least 32 edges from Serial1 printing UUUUUUUU, and the run stopped at max_steps. Firmware is PlatformIO-built via scripts/build-esp32-devkitc-32e-uart1-smoke.sh, not a committed ELF; no required CI lane runs this script. No beyond-rubric block is listed for this slice.</em></p>
+<h3 id="esp8266"><code>esp8266</code></h3>
+<p><em>No beyond-rubric content is claimed. ESP8266EX runs CALL0 Xtensa LX106 firmware on the shared Xtensa core with GPIO/GPIO16, UART0/1, FRC1/FRC2 timers, SPI/Wire, ROM thunks, and persistent 4 MiB SPI flash (EEPROM sector survives ESP.restart()). Verified locally via examples/esp8266-blinds-arduino (10/10 CLI assertions + 2 failing negative controls) and crates/core/tests/esp8266_lx106.rs (14 tests); ADC conversion, watchdog expiry, and Wi-Fi radio are unmodeled.</em></p>
 <h3 id="nrf52840"><code>nrf52840</code></h3>
 <p><em>TWIM/PWM are firmware-proven via the rubric fixture; the PR-gated OBD2 scanner e2e drives the RADIO TXEN/READY/START/END handshake (asserts ble_tx &gt; 0), and the #[ignore]d proximity e2e adds an on-demand radio path. The Zephyr BME280 temperature read runs in an external west build.</em></p>
 <p><strong>Functional device/protocol reads</strong> (real driver, decoded value):
