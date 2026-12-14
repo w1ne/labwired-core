@@ -416,6 +416,12 @@ WAIVED: dict[str, str] = {
         "the Arduino matrix row. Same LX7 map as esp32s2, for which no Xtensa "
         "perf-spin build exists, so no throughput claim is made for this part."
     ),
+    "esp8266": (
+        "ESP8266EX Xtensa LX106 CALL0 profile (flash 0x40200000, RAM 0x3FFE8000): "
+        "exercised by examples/esp8266-blinds-arduino and crates/core/tests/esp8266_lx106.rs. "
+        "The Xtensa perf-spin fixtures target windowed LX6/LX7 maps and no LX106 "
+        "perf-spin fixture is built, so no throughput claim is made for this part yet."
+    ),
     "mspm0g3507": (
         "LP-MSPM0G3507 is a narrow UART0 smoke profile, not a representative "
         "throughput workload. CI has no perf-spin fixture linked for its "

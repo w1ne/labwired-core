@@ -4,7 +4,7 @@
 
 //! ESP8266 mask ROM (`0x4000_0000`, 64 KiB) as a [`RomThunkBank`].
 //!
-//! CHEAT(THUNK-ROM, module): the ESP8266 boot ROM is not shipped, so each ROM
+//! CHEAT(THUNK-ROM, module): the ESP8266 boot ROM is not shipped; real: silicon executes the proprietary 64 KiB Espressif mask ROM at 0x4000_0000 for ets_*/SPI*/UART ROM calls. Each ROM
 //! entry an unmodified Arduino-ESP8266 / NONOS-SDK image calls is a Rust
 //! routine at the address `eagle.rom.addr.v6.ld` gives it (see FIDELITY.md
 //! §A). Every routine keeps its state where the real ROM keeps it — in the

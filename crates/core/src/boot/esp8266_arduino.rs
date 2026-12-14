@@ -131,7 +131,7 @@ pub fn boot_elf(
         }
     }
 
-    // CHEAT(SKIP): replace only the SDK handoff and radio shutdown. Keep
+    // CHEAT(SKIP): replace only the SDK handoff and radio shutdown; real: Espressif NONOS-SDK calls Wi-Fi PHY/RF init in call_user_start_local before user_init and shuts down radio in wifi_set_opmode_current. Keep
     // app_entry, user_init, ets_timer_init and the SDK timer ISR in guest code.
     if let Some(start) = symbol("call_user_start_local") {
         let timer = symbol("ets_timer_init").context("missing ets_timer_init")?;

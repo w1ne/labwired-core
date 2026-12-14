@@ -35,7 +35,7 @@ pub(crate) fn configure_esp8266_flash(
         ("dram", 0x3ffe_8000, 0x18000),
         ("iram", 0x4010_0000, 0x10000),
         ("rtc_mem", 0x6000_1000, 1024),
-        // CHEAT(STUB): register storage only, no watchdog expiry or ADC conversion.
+        // CHEAT(STUB): register storage only, no watchdog expiry or ADC conversion; real: silicon WDT resets the chip on timeout and SAR ADC samples TOUT/VDD33 into 0x6000_0d00.
         ("wdt", 0x6000_0900, 256),
         ("sar_adc", 0x6000_0d00, 256),
     ] {
