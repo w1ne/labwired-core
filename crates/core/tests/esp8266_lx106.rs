@@ -10,10 +10,12 @@ use labwired_core::boot::esp8266_arduino::boot_elf;
 use labwired_core::bus::SystemBus;
 use labwired_core::cpu::{xtensa_regs::Ps, xtensa_sr::*, XtensaLx7};
 use labwired_core::peripherals::device::GpioObserver;
-use labwired_core::peripherals::esp8266::{rom, FLASH_XIP_BASE};
+use labwired_core::peripherals::esp8266::rom;
 use labwired_core::peripherals::spi::SpiDevice;
 use labwired_core::pins::External;
-use labwired_core::system::xtensa::configure_xtensa_esp8266;
+use labwired_core::system::xtensa::{
+    configure_xtensa_esp8266, ESP8266_FLASH_XIP_BASE as FLASH_XIP_BASE,
+};
 use labwired_core::{AdvanceRequest, Bus, Cpu, Machine};
 use std::sync::{Arc, Mutex};
 

@@ -12,10 +12,11 @@
 
 use crate::bus::SystemBus;
 use crate::cpu::{xtensa_regs::Ps, XtensaLx7};
-use crate::peripherals::esp8266::{flash, rom, FLASH_XIP_BASE};
+use crate::peripherals::esp8266::{flash, rom};
 use crate::system::node::parse_elf_image;
 use crate::system::xtensa::{
     attach_esp32_external_devices, configure_esp8266_flash, ESP8266_FLASH_SIZE,
+    ESP8266_FLASH_XIP_BASE,
 };
 use crate::{Bus, Cpu, SimResult, SimulationError};
 use anyhow::{ensure, Context};
@@ -114,8 +115,8 @@ pub fn boot_elf(
         let mut flash = backing.lock().unwrap_or_else(|e| e.into_inner());
         for segment in image.segments {
             let addr = segment.start_addr;
-            let (base, region) = if addr >= FLASH_XIP_BASE {
-                (FLASH_XIP_BASE, &mut *flash)
+            let (base, region) = if addr >= ESP8266_FLASH_XIP_BASE {
+                (ESP8266_FLASH_XIP_BASE, &mut *flash)
             } else if addr >= IRAM {
                 (IRAM, &mut reset.iram)
             } else {

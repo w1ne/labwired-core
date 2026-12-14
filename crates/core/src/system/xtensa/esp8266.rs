@@ -9,10 +9,16 @@ use super::RamPeripheral;
 use crate::bus::SystemBus;
 use crate::cpu::XtensaLx7;
 use crate::peripherals::esp32::uart::Esp32Uart;
-use crate::peripherals::esp8266::{flash, gpio, rom, spi, sys, timer, FLASH_XIP_BASE, UART_INUM};
+use crate::peripherals::esp8266::{flash, gpio, rom, spi, sys, timer, UART_INUM};
 
 pub const ESP8266_FLASH_SIZE: usize = 4 * 1024 * 1024;
 pub const ESP8266_CPU_HZ: u64 = 80_000_000;
+/// Mask ROM base (`0x4000_0000`, 64 KiB).
+pub const ESP8266_ROM_BASE: u32 = 0x4000_0000;
+/// Flash XIP window (IROM0). Maps the whole backing flat, as Arduino's 4 MiB layouts read it.
+pub const ESP8266_FLASH_XIP_BASE: u64 = 0x4020_0000;
+const ESP8266_SPI0_BASE: u64 = 0x6000_0200;
+const ESP8266_GPIO_BASE: u64 = 0x6000_0300;
 
 pub fn configure_xtensa_esp8266(bus: &mut SystemBus) -> XtensaLx7 {
     let cpu = configure_esp8266_flash(bus, flash::new_flash_backing(ESP8266_FLASH_SIZE));
@@ -49,14 +55,14 @@ pub(crate) fn configure_esp8266_flash(
     }
     bus.add_peripheral(
         "rom",
-        rom::ROM_BASE.into(),
+        ESP8266_ROM_BASE.into(),
         rom::ROM_SIZE.into(),
         None,
-        Box::new(rom::build_rom_bank()),
+        Box::new(rom::build_rom_bank(ESP8266_ROM_BASE)),
     );
     bus.add_peripheral(
         "flash",
-        FLASH_XIP_BASE,
+        ESP8266_FLASH_XIP_BASE,
         ESP8266_FLASH_SIZE as u64,
         None,
         Box::new(flash::FlashXipWindow::new(backing.clone())),
@@ -95,12 +101,12 @@ pub(crate) fn configure_esp8266_flash(
     );
     bus.add_peripheral(
         "spi0",
-        0x6000_0200,
+        ESP8266_SPI0_BASE,
         256,
         None,
         Box::new(flash::SpiFlashController::new(backing)),
     );
-    bus.add_peripheral("gpio", 0x6000_0300, 256, None, Box::new(gpio));
+    bus.add_peripheral("gpio", ESP8266_GPIO_BASE, 256, None, Box::new(gpio));
     bus.add_peripheral(
         "timer",
         0x6000_0600,
@@ -111,5 +117,7 @@ pub(crate) fn configure_esp8266_flash(
     bus.add_peripheral("rtc", 0x6000_0700, 256, None, Box::new(rtc));
     bus.add_peripheral("io_mux", 0x6000_0800, 256, None, Box::new(mux));
     bus.refresh_peripheral_index();
+    rom::seed_peripheral_bases(bus, ESP8266_GPIO_BASE as u32, ESP8266_SPI0_BASE as u32)
+        .expect("ESP8266 ROM peripheral base cells fit internal DRAM");
     XtensaLx7::new_lx106()
 }

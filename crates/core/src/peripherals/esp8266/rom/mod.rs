@@ -31,8 +31,7 @@ use crate::cpu::xtensa_lx7::XtensaLx7;
 use crate::peripherals::esp_xtensa_common::rom_thunks::{self as rt, RomThunkBank, RomThunkFn};
 use crate::{Bus, SimResult};
 
-/// Mask ROM base and size.
-pub const ROM_BASE: u32 = 0x4000_0000;
+/// Mask ROM size (64 KiB; base comes from system/chip wiring).
 pub const ROM_SIZE: u32 = 0x1_0000;
 
 // ── ROM DRAM layout (`0x3FFF_C000..`) ───────────────────────────────────────
@@ -65,6 +64,9 @@ pub const ROM_RAM_END: u32 = 0x3FFF_C640;
 /// `flashchip`: pointer to the ROM's `SpiFlashChip`, which follows it.
 pub const FLASHCHIP_PTR: u32 = 0x3FFF_C714;
 pub const FLASHCHIP: u32 = 0x3FFF_C718;
+/// System-wired peripheral bases (above `ROM_RAM_END`, survive software reset).
+const GPIO_BASE_CELL: u32 = 0x3FFF_C730;
+const SPI0_BASE_CELL: u32 = 0x3FFF_C734;
 
 // ── ROM entry points that are not ROM exports ───────────────────────────────
 // Continuations: a ROM routine that calls into firmware returns here. They sit
@@ -147,9 +149,20 @@ pub(crate) fn seed_data(bus: &mut dyn Bus, mhz: u32, size: usize) -> SimResult<(
     Ok(())
 }
 
+/// Store the system-wired GPIO and SPI0 bases so ROM thunks address the same
+/// MMIO windows as the chip/system wiring without duplicating base addresses.
+pub(crate) fn seed_peripheral_bases(
+    bus: &mut dyn Bus,
+    gpio_base: u32,
+    spi0_base: u32,
+) -> SimResult<()> {
+    wr(bus, GPIO_BASE_CELL, gpio_base)?;
+    wr(bus, SPI0_BASE_CELL, spi0_base)
+}
+
 /// Build the ROM bank with every routine registered.
-pub fn build_rom_bank() -> RomThunkBank {
-    let mut bank = RomThunkBank::new(ROM_BASE, ROM_SIZE);
+pub fn build_rom_bank(rom_base: u32) -> RomThunkBank {
+    let mut bank = RomThunkBank::new(rom_base, ROM_SIZE);
     for &(addr, thunk) in ROM_EXPORTS.iter().chain(ets::ETS_EXPORTS) {
         bank.register(addr, thunk);
     }
@@ -238,8 +251,6 @@ const ROM_EXPORTS: &[(u32, RomThunkFn)] = &[
     (0x4000_25E0, rtc_get_reset_reason),
 ];
 
-const GPIO_BASE: u32 = 0x6000_0300;
-const SPI0_BASE: u32 = 0x6000_0200;
 const SPI0_CMD_READ: u32 = 1 << 31;
 const SPI0_CMD_WREN: u32 = 1 << 30;
 const SPI0_CMD_PP: u32 = 1 << 25;
@@ -251,9 +262,18 @@ fn flash_size(bus: &mut dyn Bus) -> SimResult<u32> {
     rd(bus, FLASHCHIP_SIZE)
 }
 
+fn spi0_base(bus: &mut dyn Bus) -> SimResult<u32> {
+    rd(bus, SPI0_BASE_CELL)
+}
+
+fn gpio_base(bus: &mut dyn Bus) -> SimResult<u32> {
+    rd(bus, GPIO_BASE_CELL)
+}
+
 fn spi0_command(bus: &mut dyn Bus, addr: u32, len: u32, cmd: u32) -> SimResult<()> {
-    wr(bus, SPI0_BASE + 0x04, (addr & 0x00FF_FFFF) | (len << 24))?;
-    wr(bus, SPI0_BASE, cmd)
+    let base = spi0_base(bus)?;
+    wr(bus, base + 0x04, (addr & 0x00FF_FFFF) | (len << 24))?;
+    wr(bus, base, cmd)
 }
 
 /// `SPIRead(src_addr, dst, len) -> SpiFlashOpResult`: READ commands of up to
@@ -264,12 +284,13 @@ fn spi_read(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
         ret(cpu, 1);
         return Ok(());
     }
+    let spi0 = spi0_base(bus)?;
     let mut done = 0;
     while done < len {
         let n = (len - done).min(64);
         spi0_command(bus, src + done, n, SPI0_CMD_READ)?;
         for i in 0..n {
-            let word = rd(bus, SPI0_BASE + 0x40 + (i / 4) * 4)?;
+            let word = rd(bus, spi0 + 0x40 + (i / 4) * 4)?;
             bus.write_u8(
                 u64::from(dst.wrapping_add(done + i)),
                 (word >> ((i % 4) * 8)) as u8,
@@ -289,6 +310,7 @@ fn spi_write(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
         ret(cpu, 1);
         return Ok(());
     }
+    let spi0 = spi0_base(bus)?;
     let mut done = 0;
     while done < len {
         let addr = dst + done;
@@ -302,9 +324,9 @@ fn spi_write(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
                     *b = bus.read_u8(u64::from(src.wrapping_add(done + i)))?;
                 }
             }
-            wr(bus, SPI0_BASE + 0x40 + w * 4, u32::from_le_bytes(word))?;
+            wr(bus, spi0 + 0x40 + w * 4, u32::from_le_bytes(word))?;
         }
-        wr(bus, SPI0_BASE, SPI0_CMD_WREN)?;
+        wr(bus, spi0, SPI0_CMD_WREN)?;
         spi0_command(bus, addr, n, SPI0_CMD_PP)?;
         done += n;
     }
@@ -319,7 +341,8 @@ fn spi_erase_sector(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
         ret(cpu, 1);
         return Ok(());
     }
-    wr(bus, SPI0_BASE, SPI0_CMD_WREN)?;
+    let spi0 = spi0_base(bus)?;
+    wr(bus, spi0, SPI0_CMD_WREN)?;
     spi0_command(
         bus,
         sector * super::FLASH_SECTOR_SIZE as u32,
@@ -332,17 +355,19 @@ fn spi_erase_sector(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
 
 /// `gpio_output_set(set, clear, enable, disable)` over GPOS/GPOC/GPES/GPEC.
 fn gpio_output_set(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
-    wr(bus, GPIO_BASE + 0x04, arg(cpu, 2))?;
-    wr(bus, GPIO_BASE + 0x08, arg(cpu, 3))?;
-    wr(bus, GPIO_BASE + 0x10, arg(cpu, 4))?;
-    wr(bus, GPIO_BASE + 0x14, arg(cpu, 5))?;
+    let gpio = gpio_base(bus)?;
+    wr(bus, gpio + 0x04, arg(cpu, 2))?;
+    wr(bus, gpio + 0x08, arg(cpu, 3))?;
+    wr(bus, gpio + 0x10, arg(cpu, 4))?;
+    wr(bus, gpio + 0x14, arg(cpu, 5))?;
     ret(cpu, 0);
     Ok(())
 }
 
 /// `gpio_input_get()` reads GPI.
 fn gpio_input_get(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimResult<()> {
-    let v = rd(bus, GPIO_BASE + 0x18)?;
+    let gpio = gpio_base(bus)?;
+    let v = rd(bus, gpio + 0x18)?;
     ret(cpu, v);
     Ok(())
 }

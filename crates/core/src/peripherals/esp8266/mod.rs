@@ -39,10 +39,5 @@ pub const FRC1_INUM: u32 = 9;
 /// The SDK's `ets_timer_init` attaches its FRC2 alarm handler here.
 pub const FRC2_INUM: u32 = 10;
 
-/// Base of the 0x6000_0000 peripheral block (`ESP8266_REG(0)`).
-pub const PERIPH_BASE: u64 = 0x6000_0000;
-/// Flash XIP window (IROM0). Maps the first 1 MiB per segment; the model maps
-/// the whole backing flat, as Arduino's 4 MiB layouts read it.
-pub const FLASH_XIP_BASE: u64 = 0x4020_0000;
 /// Erase granule of the SPI NOR flash (`SPI_FLASH_SEC_SIZE`).
 pub const FLASH_SECTOR_SIZE: usize = 4096;
