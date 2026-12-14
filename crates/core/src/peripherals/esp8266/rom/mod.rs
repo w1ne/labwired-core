@@ -64,9 +64,9 @@ pub const ROM_RAM_END: u32 = 0x3FFF_C640;
 /// `flashchip`: pointer to the ROM's `SpiFlashChip`, which follows it.
 pub const FLASHCHIP_PTR: u32 = 0x3FFF_C714;
 pub const FLASHCHIP: u32 = 0x3FFF_C718;
-/// System-wired peripheral bases (above `ROM_RAM_END`, survive software reset).
-const GPIO_BASE_CELL: u32 = 0x3FFF_C730;
-const SPI0_BASE_CELL: u32 = 0x3FFF_C734;
+/// System-wired peripheral addresses (above `ROM_RAM_END`, survive software reset).
+const ROM_GPIO_CELL: u32 = FLASHCHIP + 24;
+const ROM_SPI0_CELL: u32 = FLASHCHIP + 28;
 
 // ── ROM entry points that are not ROM exports ───────────────────────────────
 // Continuations: a ROM routine that calls into firmware returns here. They sit
@@ -156,8 +156,8 @@ pub(crate) fn seed_peripheral_bases(
     gpio_base: u32,
     spi0_base: u32,
 ) -> SimResult<()> {
-    wr(bus, GPIO_BASE_CELL, gpio_base)?;
-    wr(bus, SPI0_BASE_CELL, spi0_base)
+    wr(bus, ROM_GPIO_CELL, gpio_base)?;
+    wr(bus, ROM_SPI0_CELL, spi0_base)
 }
 
 /// Build the ROM bank with every routine registered.
@@ -263,11 +263,11 @@ fn flash_size(bus: &mut dyn Bus) -> SimResult<u32> {
 }
 
 fn spi0_base(bus: &mut dyn Bus) -> SimResult<u32> {
-    rd(bus, SPI0_BASE_CELL)
+    rd(bus, ROM_SPI0_CELL)
 }
 
 fn gpio_base(bus: &mut dyn Bus) -> SimResult<u32> {
-    rd(bus, GPIO_BASE_CELL)
+    rd(bus, ROM_GPIO_CELL)
 }
 
 fn spi0_command(bus: &mut dyn Bus, addr: u32, len: u32, cmd: u32) -> SimResult<()> {
