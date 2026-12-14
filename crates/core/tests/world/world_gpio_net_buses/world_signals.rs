@@ -1,13 +1,51 @@
 // SPDX-License-Identifier: MIT
 use super::*;
+use labwired_config::{ChipDescriptor, NodeConfig, SystemManifest};
+use labwired_core::system::node::{build_node, NodeFirmware};
+use labwired_core::world::{MachineTrait, ResolvedWorldNode, WorldSignalReport};
+use std::path::Path;
+
+fn resolve(root: &Path, node: &NodeConfig) -> ResolvedWorldNode {
+    let path = root.join(&node.system);
+    let system = SystemManifest::from_file(&path).unwrap();
+    let chip = ChipDescriptor::from_file(path.parent().unwrap().join(&system.chip)).unwrap();
+    ResolvedWorldNode {
+        id: node.id.clone(),
+        system,
+        chip,
+        firmware: NodeFirmware::from_file(&root.join(&node.firmware)).unwrap(),
+        blobs: Default::default(),
+    }
+}
+
+fn prebuild(node: ResolvedWorldNode) -> (String, u64, Box<dyn MachineTrait>) {
+    let hz = node.system.cpu_hz.unwrap_or(node.chip.cpu_hz);
+    let machine = build_node(&node.id, &node.chip, &node.system, node.firmware).unwrap();
+    (node.id, hz, machine)
+}
+
+fn mixed_world(env: EnvironmentManifest, root: &Path, prebuilt: &[&str]) -> World {
+    let (machines, nodes): (Vec<_>, _) = env
+        .nodes
+        .iter()
+        .map(|n| resolve(root, n))
+        .partition(|n| prebuilt.contains(&n.id.as_str()));
+    assert_eq!(machines.len(), prebuilt.len());
+    World::from_resolved_with_machines(env, nodes, machines.into_iter().map(prebuild).collect())
+        .unwrap()
+}
+
+fn run_until(world: &mut World, ps: u64) {
+    for (id, r) in world.run_until_ps(ps).unwrap() {
+        r.unwrap_or_else(|e| panic!("node {id}: {e:?}"));
+    }
+}
 
 fn signals(edit: impl FnOnce(&mut EnvironmentManifest)) -> World {
     let mut env = EnvironmentManifest::from_file(example().join("env-signals.yaml")).unwrap();
     edit(&mut env);
     let mut world = World::from_manifest(env, &example()).unwrap();
-    for (id, r) in world.run_until_ps(3_000_000_000).unwrap() {
-        r.unwrap_or_else(|e| panic!("node {id}: {e:?}"));
-    }
+    run_until(&mut world, 3_000_000_000);
     world
 }
 
@@ -21,11 +59,6 @@ fn mixed_arch_bitbang_shared_buses_capture_and_adc() {
     no_contention(&reports);
     assert_eq!(&ctl[..5], &[0x81, 0x82, 0x83, 0x84, 0]);
     assert_eq!(&result(&world, "esp_spi", 5), &[0xa5, 0x3c, 0x5a, 0xc3, 32]);
-    assert_eq!(&ctl[5..12], &[0, 0, 1, 0xde, 0xad, 0xdf, 0xac]);
-    assert_eq!(&result(&world, "esp_i2c", 5), &[2, 0xde, 0xad, 4, 2]);
-    // TXIS preloads one more byte when byte two enters the shift register.
-    // The final NACK leaves that third byte queued, never on the wire.
-    assert_eq!(&result(&world, "other", 5), &[2, 0xdf, 0xac, 4, 3]);
     assert_eq!(net(&reports, "clock").edges, 80); // includes deselected clocks
     assert_eq!(net(&reports, "select").protocol, Some("world_spi"));
     assert!(!signals.truncated);
@@ -35,6 +68,16 @@ fn mixed_arch_bitbang_shared_buses_capture_and_adc() {
         assert_eq!(b.miso, Some(0x81 + i as u8));
         assert_eq!(b.mosi, Some([0xa5, 0x3c, 0x5a, 0xc3][i]));
     }
+    assert!(signals.spi.windows(2).all(|p| p[0].t_ps < p[1].t_ps));
+    check_i2c_capture_and_adc(&world, &ctl, &signals);
+}
+
+fn check_i2c_capture_and_adc(world: &World, ctl: &[u32], signals: &WorldSignalReport) {
+    assert_eq!(&ctl[5..12], &[0, 0, 1, 0xde, 0xad, 0xdf, 0xac]);
+    assert_eq!(&result(world, "esp_i2c", 5), &[2, 0xde, 0xad, 4, 2]);
+    // TXIS preloads one more byte when byte two enters the shift register.
+    // The final NACK leaves that third byte queued, never on the wire.
+    assert_eq!(&result(world, "other", 5), &[2, 0xdf, 0xac, 4, 3]);
     assert_eq!(signals.i2c.len(), 19);
     for i in 0..2 {
         let frames = &signals.i2c[9 * i..9 * i + 9];
@@ -50,15 +93,14 @@ fn mixed_arch_bitbang_shared_buses_capture_and_adc() {
     }
     let last = &signals.i2c[18];
     assert_eq!((last.address, last.ack), (0x50, false));
-    assert!(signals.spi.windows(2).all(|p| p[0].t_ps < p[1].t_ps));
     assert!(signals.i2c.windows(2).all(|p| p[0].t_ps < p[1].t_ps));
-    let meter = result(&world, "meter", 6);
+    let meter = result(world, "meter", 6);
     assert!(meter[0] >= 8 && meter[5] == 0, "{meter:?}");
     let cycle = &signals.pwm[0];
     for (ps, ticks) in [(cycle.period_ps, meter[1]), (cycle.high_ps, meter[2])] {
         assert!((ps * 84 / 1_000_000).abs_diff(u64::from(ticks)) <= 8);
     }
-    assert_eq!(&result(&world, "esp_adc", 4), &[1023, 3072, 0, 4095]);
+    assert_eq!(&result(world, "esp_adc", 4), &[1023, 3072, 0, 4095]);
     assert_eq!(signals.analog[0].mv, Some(2476));
     assert_eq!(signals.analog[1].mv, Some(0));
     assert_eq!(signals.analog[1].samples, 6001);
@@ -66,10 +108,17 @@ fn mixed_arch_bitbang_shared_buses_capture_and_adc() {
 
 #[test]
 fn disconnected_miso_breaks_the_reply_but_not_mosi() {
-    let world = signals(|env| {
-        env.interconnects
-            .retain(|ic| ic.config.get("role").and_then(|v| v.as_str()) != Some("miso"));
-    });
+    let mut env = EnvironmentManifest::from_file(example().join("env-signals.yaml")).unwrap();
+    env.interconnects
+        .retain(|ic| ic.config.get("role").and_then(|v| v.as_str()) != Some("miso"));
+    // The injected STM32 drives both buses, the timer input and the DAC.
+    let mut world = mixed_world(env, &example(), &["ctl"]);
+    assert_eq!(world.node_hz("ctl"), Some(64_000_000));
+    run_until(&mut world, 2_000_000_000);
+    assert_eq!(result(&world, "esp_spi", 5)[4], 32);
+    let conversions = result(&world, "esp_adc", 5)[4];
+    run_until(&mut world, 3_000_000_000);
+    assert!(result(&world, "esp_adc", 5)[4] > conversions);
     let ctl = result(&world, "ctl", 13);
     assert_eq!(ctl[12], 1);
     assert_eq!(&ctl[..4], &[0; 4]);
@@ -77,6 +126,113 @@ fn disconnected_miso_breaks_the_reply_but_not_mosi() {
     let report = world.world_signal_report();
     assert_eq!(report.spi.len(), 4);
     assert!(report.spi.iter().all(|b| b.miso.is_none()));
+    check_i2c_capture_and_adc(&world, &ctl, &report);
+    assert!(report.i2c[0].t_ps > report.spi[3].t_ps);
+}
+
+#[test]
+fn resolved_and_prebuilt_nodes_must_cover_the_manifest_once() {
+    let root = example();
+    let mut env = EnvironmentManifest::from_file(root.join("env-signals.yaml")).unwrap();
+    env.nodes.truncate(1);
+    env.interconnects.clear();
+    let ctl = env.nodes[0].clone();
+    let node = || resolve(&root, &ctl);
+    let machine = || prebuild(node());
+    let mut world =
+        World::from_resolved_with_machines(env.clone(), vec![], vec![machine()]).unwrap();
+    assert!(world.step_all()["ctl"].is_ok());
+
+    let reject = |env, nodes, machines, reason: &str| {
+        let Err(err) = World::from_resolved_with_machines(env, nodes, machines) else {
+            panic!("accepted invalid inputs, expected {reason}");
+        };
+        assert!(err.to_string().contains(reason), "{err:#}");
+    };
+    reject(env.clone(), vec![], vec![], "match");
+    reject(env.clone(), vec![node()], vec![machine()], "duplicate");
+    reject(env.clone(), vec![], vec![machine(), machine()], "duplicate");
+    let (_, hz, m) = machine();
+    reject(
+        env.clone(),
+        vec![],
+        vec![("other".into(), hz, m)],
+        "unknown",
+    );
+    let (id, _, m) = machine();
+    reject(env.clone(), vec![], vec![(id, 0, m)], "clock");
+    let mut mixed = env.clone();
+    let mut second = ctl.clone();
+    second.id = "second".into();
+    let mut unclocked = resolve(&root, &second);
+    unclocked.system.cpu_hz = Some(0);
+    mixed.nodes.push(second);
+    reject(mixed, vec![unclocked], vec![machine()], "clock");
+
+    env.nodes[0].profile = Some(labwired_config::NODE_PROFILE_ARDUINO_ESP32.into());
+    reject(env, vec![], vec![machine()], "profile");
+}
+
+#[test]
+fn timed_uart_can_and_gpio_advance_together() {
+    use labwired_core::network::timed_uart::NetEventKind;
+    let root = example().join("../..");
+    let mut env =
+        EnvironmentManifest::from_file(root.join("examples/f103-can-dashboard/world-fixed.yaml"))
+            .unwrap();
+    // The source toggles PA5 for each 1 ms message. Watch it both as a
+    // UART marker and as the driver of a wire to the relay.
+    let serial: EnvironmentManifest = serde_yaml::from_str(
+        r#"
+name: relay
+nodes:
+  - id: source
+    system: configs/systems/nucleo-f401re.yaml
+    firmware: crates/core/tests/fixtures/uart-chain/uart-chain-source.elf
+  - id: relay
+    system: configs/systems/nucleo-f401re.yaml
+    firmware: crates/core/tests/fixtures/uart-chain/uart-chain-relay.elf
+interconnects:
+  - type: uart_network
+    nodes: [source, relay]
+    config:
+      topology: chain
+      markers: [{node: source, peripheral: gpioa, pin: 5, name: app}]
+  - type: world_pwm
+    nodes: [source, relay]
+    config:
+      bus: app
+      role: pwm
+      pull: down
+      latency_ns: 1000
+      members: [{node: source, peripheral: gpioa, pin: 5}, {node: relay, peripheral: gpioa, pin: 0}]
+"#,
+    )
+    .unwrap();
+    env.nodes.extend(serial.nodes);
+    env.interconnects.extend(serial.interconnects);
+    let mut world = mixed_world(env, &root, &["source", "engine"]);
+    // Ten messages have reached the relay and the first 10 ms RPM frame
+    // has finished before the source queues its eleventh message.
+    run_until(&mut world, 10_900_000_000);
+    assert_eq!(&result(&world, "relay", 6), &[10, 9, 0, 0, 0, 0]);
+    let uart = world.uart_network_report(0).unwrap();
+    assert!(uart
+        .events
+        .iter()
+        .any(|e| e.kind == NetEventKind::Marker && e.node == "source"));
+    let can = &world.can_bus_reports()[0];
+    assert_eq!(can.totals.ok, 1, "{can:?}");
+    assert_eq!(can.frames[0].id, 0x100);
+    let cycle = &world.world_signal_report().pwm[0];
+    assert!(
+        cycle.period_ps.abs_diff(2_000_000_000) < 1_000_000,
+        "{cycle:?}"
+    );
+    assert!(
+        cycle.high_ps.abs_diff(1_000_000_000) < 1_000_000,
+        "{cycle:?}"
+    );
 }
 
 #[test]

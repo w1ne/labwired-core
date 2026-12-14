@@ -2656,7 +2656,7 @@ impl World {
                 blobs: Default::default(),
             });
         }
-        Self::from_resolved_with_plugins(manifest, resolved, plugins)
+        Self::from_resolved_with_plugins(manifest, resolved, Vec::new(), plugins)
     }
 
     /// Build a world from artifacts already resolved by the caller. This is
@@ -2667,12 +2667,27 @@ impl World {
         manifest: labwired_config::EnvironmentManifest,
         nodes: Vec<ResolvedWorldNode>,
     ) -> anyhow::Result<Self> {
-        Self::from_resolved_with_plugins(manifest, nodes, &[])
+        Self::from_resolved_with_machines(manifest, nodes, Vec::new())
+    }
+
+    /// Build a world from resolved Core nodes and prebuilt machines. Each
+    /// manifest node must occur exactly once across the two inputs. Prebuilt
+    /// machines must be ready to step and supply their node id and CPU clock
+    /// in Hz. Worlds with prebuilt machines need a positive clock for every
+    /// node. Boot profiles can only be applied to resolved nodes.
+    /// All machines participate in the same interconnects and scheduling.
+    pub fn from_resolved_with_machines(
+        manifest: labwired_config::EnvironmentManifest,
+        nodes: Vec<ResolvedWorldNode>,
+        machines: Vec<(String, u64, Box<dyn MachineTrait>)>,
+    ) -> anyhow::Result<Self> {
+        Self::from_resolved_with_plugins(manifest, nodes, machines, &[])
     }
 
     fn from_resolved_with_plugins(
         manifest: labwired_config::EnvironmentManifest,
         nodes: Vec<ResolvedWorldNode>,
+        machines: Vec<(String, u64, Box<dyn MachineTrait>)>,
         plugins: &[&dyn crate::plugin::ChipPlugin],
     ) -> anyhow::Result<Self> {
         use anyhow::Context;
@@ -2680,11 +2695,27 @@ impl World {
         manifest
             .validate()
             .context("invalid environment manifest")?;
-        let expected: std::collections::HashSet<_> =
+        let mut world = World::new(manifest.name.clone());
+        let mut remaining: std::collections::HashSet<_> =
             manifest.nodes.iter().map(|node| node.id.as_str()).collect();
-        let actual: std::collections::HashSet<_> =
-            nodes.iter().map(|node| node.id.as_str()).collect();
-        if expected != actual || nodes.len() != manifest.nodes.len() {
+        for (id, hz) in nodes
+            .iter()
+            .map(|n| (&n.id, n.system.cpu_hz.unwrap_or(n.chip.cpu_hz)))
+            .chain(machines.iter().map(|(id, hz, _)| (id, *hz)))
+        {
+            anyhow::ensure!(
+                remaining.remove(id.as_str()),
+                "resolved node ids must match environment manifest nodes exactly: duplicate or unknown node '{id}'"
+            );
+            // Legacy Core-only worlds may omit a chip's clock when its
+            // interconnects don't require one. A mixed world must be able
+            // to advance every participant on the shared timeline.
+            if !machines.is_empty() {
+                anyhow::ensure!(hz > 0, "node '{id}' requires a positive CPU clock in Hz");
+            }
+            world.set_node_hz(id, hz);
+        }
+        if !remaining.is_empty() {
             anyhow::bail!("resolved node ids must match environment manifest nodes exactly");
         }
         // Shared analog belongs to the environment. Per-node `cosim_models`
@@ -2703,7 +2734,6 @@ impl World {
             );
         }
 
-        let mut world = World::new(manifest.name.clone());
         world.rf_medium = build_world_rf_medium(manifest.rf.as_ref());
         // One fab per world: its dice are numbered in manifest order, so the
         // same world built twice gets the same device addresses (and the first
@@ -2720,6 +2750,12 @@ impl World {
                     .with_context(|| format!("node '{}'", node.id))?;
                 profiles.insert(node.id.clone(), profile);
             }
+        }
+        for (id, _, _) in &machines {
+            anyhow::ensure!(
+                !profiles.contains_key(id),
+                "cannot apply a boot profile to prebuilt machine '{id}'"
+            );
         }
         // The Arduino-ESP32 profile's thunks keep state per thread (the
         // `pxCurrentTCB` address, the monotonic tick), and every node of a
@@ -2745,7 +2781,7 @@ impl World {
                 node.firmware,
                 crate::system::node::NodeFirmware::FlashImage(_)
             );
-            let mut machine = crate::system::node::build_node_with_options(
+            let machine = crate::system::node::build_node_with_options(
                 &node.id,
                 &node.chip,
                 &node.system,
@@ -2757,11 +2793,6 @@ impl World {
                     profile: profiles.get(&node.id).copied(),
                 },
             )?;
-            // Label each node's UART console with its id so the shared stdout
-            // stays readable (line-buffered per node instead of byte-interleaved
-            // across all nodes).
-            machine.set_stdout_prefix(&format!("[{}] ", node.id));
-            world.set_node_hz(&node.id, node.system.cpu_hz.unwrap_or(node.chip.cpu_hz));
             world.node_consoles.insert(
                 node.id.clone(),
                 (
@@ -2774,6 +2805,13 @@ impl World {
                 ),
             );
             world.add_machine(node.id, machine);
+        }
+        for (id, _, machine) in machines {
+            world.add_machine(id, machine);
+        }
+        // Line-buffer each node's UART console under its id on shared stdout.
+        for (id, machine) in &mut world.machines {
+            machine.set_stdout_prefix(&format!("[{id}] "));
         }
 
         // One shared lab air for all nodes that carry cellular (and rebind nRF/BLE
