@@ -7,8 +7,14 @@ CC=${CC:-clang}
 COMMON=(-mthumb -Os -ffreestanding -fno-builtin -nostdlib -Wall -Wextra -fuse-ld=lld
         -Xlinker --build-id=none -Xlinker -z -Xlinker max-page-size=4096)
 G0=(--target=thumbv6m-none-eabi -mcpu=cortex-m0plus "${COMMON[@]}" -T src/g0.ld)
+NRF=(--target=thumbv7em-none-eabi -mcpu=cortex-m4 "${COMMON[@]}" -T src/nrf52.ld)
 ESP_FLAGS=(--target=riscv32-unknown-elf -mabi=ilp32 -Os -ffreestanding -fno-builtin -nostdlib
            -Wall -Wextra -fuse-ld=lld -Xlinker --build-id=none -Xlinker --no-relax -T src/esp32c3.ld)
+if [ "${1:-}" != --signals ]; then
+    "$CC" "${G0[@]}" src/dac_steps.c -o firmware/dac-steps.elf
+    "$CC" "${NRF[@]}" src/nrf_saadc.c -o firmware/nrf-saadc.elf
+    if [ "${1:-}" = --dac ]; then exit 0; fi
+fi
 # Rebuild just the four additions for env-signals.yaml without Xtensa tools.
 "$CC" "${G0[@]}" src/signals.c -o firmware/signals.elf
 "$CC" "${G0[@]}" -DFIRST_ADDR=0x44 src/signals.c -o firmware/signals-wrong-address.elf
@@ -63,7 +69,6 @@ done
 "$CC" "${RP[@]}" -DSLOW=1 src/rp2040_i2c_target.c -o firmware/rp2040-i2c-target-slow.elf
 # nRF52840 (Cortex-M4, serial instance 0: SPIM0 / SPIS0 / TWIM0 / TWIS0),
 # against the G071.
-NRF=(--target=thumbv7em-none-eabi -mcpu=cortex-m4 "${COMMON[@]}" -T src/nrf52.ld)
 for fw in nrf_spim_master nrf_spis_slave nrf_twim_controller nrf_twis_target; do
     "$CC" "${NRF[@]}" "src/$fw.c" -o "firmware/${fw//_/-}.elf"
 done

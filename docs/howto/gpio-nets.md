@@ -806,14 +806,28 @@ For a sampled voltage, use a separate interconnect with ADC channel indices.
     sinks: [{node: meter, peripheral: adc1, channel: 2}]
 ```
 
-The source must expose a live DAC probe. The dual STM32 DAC uses zero-based
-channels, enabled DOR codes and a nominal 3300 mV reference configurable with
-`vref_mv` on the peripheral. For GPIO/PWM use a source such as
-`{node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}`. Each link samples
-the output stage at time zero and then every `step_ns` (default 1000) at
-world instruction boundaries. A released source reports null and leaves the
-ADC input held. Short pulses can be missed. For loading or filtering use
-[a shared analog circuit](../world-analog.md).
+The `channel` source requires a live analog output probe on that exact
+peripheral and channel. Each link samples at time zero and every `step_ns`
+(default 1000) at world instruction boundaries. The DAC supplies millivolts
+and each receiving ADC performs its own conversion. The dual STM32 DAC uses
+zero-based channels, enabled DOR codes and a nominal 3300 mV reference
+configurable with `vref_mv` on the peripheral.
+
+A disabled DAC reports `mv: null` and supplies no voltage until enabled.
+An enabled zero code drives 0 mV. If firmware disables a previously driving
+DAC, the link releases the ADC input to its model's default. An ADC that
+cannot release its input stops the world at that boundary.
+
+The [two-node DAC example](../../examples/gpio-net-buses/env-dac.yaml)
+drives 0, 825 and 2476 mV, then disables the output. The nRF52840 firmware
+records the resulting SAADC codes in SRAM. Rebuild both images with
+`examples/gpio-net-buses/build.sh --dac`. Run the wired and broken cases with
+`cargo test -p labwired-core --test world world_gpio_net_buses::world_signals::dac_`.
+
+A separate GPIO source such as `{node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}`
+samples the instantaneous logic level. A released pad leaves its ADC input
+held. There is no duty-cycle averaging. Short pulses can be missed. For
+loading or filtering use [a shared analog circuit](../world-analog.md).
 
 `World::world_signal_report()` and `WasmWorld.world_signal_report()` expose
 `spi`, `i2c`, `pwm` and `analog` arrays. Digital timestamps (`t_ps`) include wire

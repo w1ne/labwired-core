@@ -416,6 +416,69 @@ fn unselected_spi_target_ignores_all_clocks() {
     assert!(world.world_signal_report().spi.is_empty());
 }
 
+fn dac_steps(env: EnvironmentManifest) -> (Vec<Option<u16>>, Vec<u32>) {
+    let mut world = World::from_manifest(env, &example()).unwrap();
+    let mut levels = Vec::new();
+    for us in (0..=1000).step_by(10) {
+        run_until(&mut world, us * 1_000_000);
+        levels.push(world.world_signal_report().analog[0].mv);
+    }
+    levels.dedup();
+    assert_eq!(result(&world, "ctl", 1), [1]);
+    assert_eq!(world.world_signal_report().analog[0].samples, 1001);
+    let meter = result(&world, "meter", 6);
+    assert!(meter[0] > 4, "receiver must still be converting");
+    (levels, meter)
+}
+
+#[test]
+fn dac_steps_reach_firmware_and_release_the_adc() {
+    let env = EnvironmentManifest::from_file(example().join("env-dac.yaml")).unwrap();
+    let (levels, meter) = dac_steps(env);
+    assert_eq!(levels, [None, Some(0), Some(825), Some(2476), None]);
+    // DAC codes 1024 and 3072 at 3300 mV round to 825 and 2476 mV.
+    // The SAADC truncates mV * 4096 / (6 * 600). Its open input reads
+    // zero, so the final conversion must drop even though DOR2 stays high.
+    assert_eq!(&meter[1..], &[4, 0, 938, 2817, 0]);
+}
+
+#[test]
+fn dac_wire_on_the_disabled_channel_never_drives_the_adc() {
+    let mut env = EnvironmentManifest::from_file(example().join("env-dac.yaml")).unwrap();
+    env.interconnects[0].config.get_mut("source").unwrap()["channel"] = 0.into();
+    let (levels, meter) = dac_steps(env);
+    assert_eq!(levels, [None]);
+    assert_eq!(&meter[1..3], &[1, 0]);
+}
+
+#[test]
+fn dac_release_stops_at_an_adc_without_clear_support() {
+    let mut env = EnvironmentManifest::from_file(example().join("env-signals.yaml")).unwrap();
+    env.nodes.retain(|n| n.id == "ctl" || n.id == "esp_adc");
+    env.interconnects
+        .retain(|ic| ic.r#type == "world_analog" && ic.config["name"] == "voltage");
+    env.nodes[0].firmware = "firmware/dac-steps.elf".into();
+    env.interconnects[0].config.get_mut("source").unwrap()["channel"] = 1.into();
+    let mut world = World::from_manifest(env, &example()).unwrap();
+
+    // The C3 accepts held inputs but cannot withdraw one. Both nodes must
+    // stop before another conversion can report the stale high voltage.
+    let failed = world.run_until_ps(1_000_000_000).unwrap();
+    assert_eq!(failed.len(), 2);
+    for r in failed.into_values() {
+        let err = r.unwrap_err().to_string();
+        assert!(
+            err.contains("cannot release ADC input") && err.contains("esp_adc"),
+            "{err}"
+        );
+    }
+    assert_eq!(result(&world, "esp_adc", 2), [0, 3072]);
+    let stopped = world.round_now_ps();
+    assert_eq!(world.world_signal_report().analog[0].mv, None);
+    assert!(world.step_all().values().all(Result::is_err));
+    assert_eq!(world.round_now_ps(), stopped);
+}
+
 #[test]
 fn analog_only_steps_and_rejects_bad_routes() {
     let mut env = EnvironmentManifest::from_file(example().join("env-signals.yaml")).unwrap();
@@ -429,6 +492,13 @@ fn analog_only_steps_and_rejects_bad_routes() {
         (sample.t_ps, sample.mv, sample.samples),
         (100_000_000, Some(825), 101)
     );
+    // A channel selector cannot fall back to a GPIO level or duty cycle.
+    let mut bad = env.clone();
+    bad.interconnects[0].config.get_mut("source").unwrap()["peripheral"] = "gpioa".into();
+    let Err(err) = World::from_manifest(bad, &example()) else {
+        panic!("accepted a GPIO as a DAC channel");
+    };
+    assert!(format!("{err:#}").contains("no analog output"));
     for (key, channel) in [("source", 2), ("sinks", 5), ("sinks", 1)] {
         let mut bad = env.clone();
         let route = bad.interconnects[0].config.get_mut(key).unwrap();
