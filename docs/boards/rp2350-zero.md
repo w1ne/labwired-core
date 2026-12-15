@@ -168,7 +168,7 @@ dual-core. USB CDC `Serial` is modelled (see chip page / core gate test).
 ### CLI
 
 ```bash
-RUSTFLAGS="-C link-arg=-Tlink.x" cargo build -p firmware-rp2350-demo \
+cargo build -p firmware-rp2350-demo \
   --release --target thumbv8m.main-none-eabi
 cargo run -q -p labwired-cli -- test \
   --script examples/rp2350-zero/uart-smoke.yaml \
