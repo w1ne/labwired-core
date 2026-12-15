@@ -1,0 +1,115 @@
+name: Core v0.27.0 verification
+on:
+  push:
+    branches: ['ci/v027-check-4']
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Install ARM and RISC-V fixture targets
+        # build_tier1_fixtures.sh chains every per-family build script — the
+        # STM32/nRF/RP2040 fixtures need the thumb targets, the C3 needs riscv.
+        run: rustup target add thumbv6m-none-eabi thumbv7m-none-eabi thumbv7em-none-eabi riscv32imc-unknown-none-elf
+
+      - name: Install espup and espflash
+        run: |
+          cargo install espup --locked --version 0.19.0
+          cargo install espflash --locked --version 4.7.0
+
+      - name: Install Xtensa toolchain via espup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: espup install --targets esp32,esp32s3 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
+
+      - name: Rebuild tier1 fixture blobs
+        run: |
+          # Snapshot the COMMITTED manifest first — build_tier1_fixtures.sh
+          # overwrites MANIFEST.json with hashes of the fresh build, and
+          # comparing the rebuild against itself would always pass.
+          git show HEAD:tests/fixtures/tier1/MANIFEST.json > /tmp/committed-manifest.json
+          # shellcheck disable=SC1090  # export-esp.sh is generated at runtime
+          # by `espup install`; there is no file to follow at lint time.
+          source ~/export-esp.sh
+          ./scripts/build_tier1_fixtures.sh
+
+
+      - name: Collect regenerated firmware
+        run: |
+          mkdir -p "$RUNNER_TEMP/firmware"
+          git diff --stat -- tests/fixtures/tier1/
+          git diff --name-only -- tests/fixtures/tier1/ | while read -r f; do cp -p "$f" "$RUNNER_TEMP/firmware/"; done
+          (cd "$RUNNER_TEMP/firmware" && sha256sum *.elf)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rebuilt-firmware
+          path: ${{ runner.temp }}/firmware/
+          retention-days: 1
+  example-smokes:
+    name: Example Smokes (real-output autochecks)
+    if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
+    runs-on: ubuntu-24.04
+    # Include native ARM backends only in this Linux source build. Avoid
+    # cross-crate LTO here so the firmware and e2e checks fit a cold runner.
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_NATIVE_SYSTEM_LTO: "off"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: core-nightly
+          workspaces: |
+            . -> target
+
+      # clang + rust-lld build the bare-metal C examples (e.g. the H563 UDS
+      # responder); arm-none-eabi-objcopy strips them for the sim.
+      - name: Install C cross toolchain
+        timeout-minutes: 10
+        uses: ./.github/actions/apt-install-cached
+        with:
+          packages: gcc-arm-none-eabi libnewlib-arm-none-eabi
+      - name: Install native build dependencies
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y clang cmake ninja-build libclang-dev pkg-config
+
+      # Rebuild the H563 UDS responder from source against the pinned UDSLib so a
+      # firmware/library regression is caught here, not on the live blog demo.
+      - name: Rebuild H563 UDS responder firmware from source
+        run: |
+          RUST_LLD="$(rustc --print sysroot)/lib/rustlib/$(rustc -vV | sed -n 's/host: //p')/bin/rust-lld"
+          make -C examples/h563-uds-ecu/firmware fetch-udslib
+          make -C examples/h563-uds-ecu/firmware RUST_LLD="$RUST_LLD"
+          arm-none-eabi-objcopy --strip-debug \
+            examples/h563-uds-ecu/firmware/build/h563_uds_ecu.elf \
+            examples/h563-uds-ecu/firmware/h563_uds_ecu.elf
+
+      # Cortex-A7, R52 and ARM7 fixtures need optional native execution.
+      # Keep the distributed archives and WASM free of these backends.
+      - name: Build the example CLI with both native ARM backends
+        run: cargo build --locked --profile native-system -p labwired-cli --bin labwired --features qemu-arm,qemu-arm-system
+
+      - name: Run example smokes
+        shell: bash
+        run: |
+          set -eo pipefail
+          LABWIRED_BIN="$PWD/target/native-system/labwired" ./scripts/example_smokes.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The decoded-output e2e checks: assert the FDCAN UDS trace (what the web
+      # logic analyzer shows) and the Leo air-quality verdicts are real.
+      - name: Run example e2e assertions
+        run: cargo test --locked --profile native-system -p labwired-cli --features qemu-arm,qemu-arm-system --test e2e_h563_uds --test e2e_h563_uds_evidence --test e2e_leo_airquality
+

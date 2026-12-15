@@ -83,13 +83,16 @@ const RTC0_COUNTER: u32 = RTC0_BASE + 0x504;
 const RTC0_PRESCALER: u32 = RTC0_BASE + 0x508;
 
 // ── TWI1 / I2C (nrf52840_i2c → TWIM, base 0x40004000) ─────────────────────
-// EasyDMA master. With no device attached at ADDRESS, the modeled engine
-// runs the transfer, reports an address-NACK (ERRORSRC.ANACK), and still
-// fires EVENTS_LASTTX — a genuine modeled round-trip, not a stub.
+// An unanswered address causes a NACK before any data byte starts.
+// ERROR signals the NACK. Firmware must issue STOP to release the bus.
 const TWI1_BASE: u32 = 0x4000_4000;
 const TWI1_TASKS_STARTTX: u32 = TWI1_BASE + 0x008;
+const TWI1_TASKS_STOP: u32 = TWI1_BASE + 0x014;
+const TWI1_EVENTS_STOPPED: u32 = TWI1_BASE + 0x104;
 const TWI1_EVENTS_ERROR: u32 = TWI1_BASE + 0x124;
 const TWI1_EVENTS_LASTTX: u32 = TWI1_BASE + 0x160;
+const TWI1_SHORTS: u32 = TWI1_BASE + 0x200;
+const TWI1_SHORT_LASTTX_STOP: u32 = 1 << 9;
 const TWI1_ERRORSRC: u32 = TWI1_BASE + 0x4C4;
 const TWI1_ENABLE: u32 = TWI1_BASE + 0x500;
 const TWI1_TXD_PTR: u32 = TWI1_BASE + 0x544;
@@ -331,25 +334,38 @@ fn check_i2c() -> Result<(), &'static str> {
     reg_write(TWI1_ADDRESS, 0x48);
     reg_write(TWI1_EVENTS_LASTTX, 0);
     reg_write(TWI1_EVENTS_ERROR, 0);
+    reg_write(TWI1_EVENTS_STOPPED, 0);
+    reg_write(TWI1_SHORTS, TWI1_SHORT_LASTTX_STOP);
 
     let buf = core::ptr::addr_of!(I2C_TX_BUF) as u32;
     reg_write(TWI1_TXD_PTR, buf);
     reg_write(TWI1_TXD_MAXCNT, 4);
     reg_write(TWI1_TASKS_STARTTX, 1);
 
-    // EasyDMA completes on the next bus tick; LASTTX fires either way.
-    if !poll_event(TWI1_EVENTS_LASTTX) {
-        return Err("i2c-no-lasttx");
-    }
-    // No device at ADDRESS → engine reports an address NACK and AMOUNT 0.
-    if reg_read(TWI1_ERRORSRC) & ERRORSRC_ANACK == 0 {
-        return Err("i2c-no-anack");
-    }
-    if reg_read(TWI1_EVENTS_ERROR) == 0 {
+    if !poll_event(TWI1_EVENTS_ERROR) {
         return Err("i2c-no-error-event");
+    }
+    if reg_read(TWI1_ERRORSRC) != ERRORSRC_ANACK {
+        return Err("i2c-not-anack");
+    }
+    // Address NACK must leave LASTTX clear and its STOP shortcut idle.
+    if reg_read(TWI1_EVENTS_LASTTX) != 0 {
+        return Err("i2c-unexpected-lasttx");
     }
     if reg_read(TWI1_TXD_AMOUNT) != 0 {
         return Err("i2c-amount");
+    }
+    if reg_read(TWI1_EVENTS_STOPPED) != 0 {
+        return Err("i2c-auto-stop");
+    }
+    reg_write(TWI1_SHORTS, 0);
+    reg_write(TWI1_TASKS_STOP, 1);
+    if !poll_event(TWI1_EVENTS_STOPPED) {
+        return Err("i2c-no-stop");
+    }
+    reg_write(TWI1_ERRORSRC, ERRORSRC_ANACK); // W1C
+    if reg_read(TWI1_ERRORSRC) != 0 {
+        return Err("i2c-error-not-cleared");
     }
     Ok(())
 }
