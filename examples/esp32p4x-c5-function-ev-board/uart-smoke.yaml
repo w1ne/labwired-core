@@ -4,7 +4,8 @@ inputs:
   firmware: "../../target/riscv32imc-unknown-none-elf/release/firmware-esp32p4-demo"
   system: "../../configs/systems/esp32p4x-c5-function-ev-board.yaml"
 limits:
-  max_steps: 1000000
+  # The BME280 conversion and its UART line precede the board marker.
+  max_steps: 5000000
 assertions:
   - uart_contains: "P4X_C5_FUNCTION_EV_OK"
   - expected_stop_reason: max_steps
