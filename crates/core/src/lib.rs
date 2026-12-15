@@ -2706,7 +2706,19 @@ impl<C: Cpu> Machine<C> {
             &mut self.pending_schedule_scratch,
         );
         for (idx, deadline, token) in self.pending_schedule_scratch.drain(..) {
-            self.sched.schedule(deadline.max(now), idx as u32, token);
+            let deadline = deadline.max(now);
+            // Buffered synthetic events have no bus slot. Keep them in the
+            // regular queue so they still participate in idle preflight.
+            if self
+                .bus
+                .peripherals
+                .get(idx)
+                .is_some_and(|entry| entry.dev.replaces_scheduled_wake())
+            {
+                self.sched.schedule_singleton(deadline, idx as u32, token);
+            } else {
+                self.sched.schedule(deadline, idx as u32, token);
+            }
         }
         // Nothing queued (steady state between peripheral events):
         // skip the heap drain entirely — no allocation.

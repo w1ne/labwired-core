@@ -25,6 +25,7 @@ declare -A TARGETS=(
   # G071 is Cortex-M0+ (ARMv6-M); thumbv6m is the only ISA guardrail since
   # the engine does not enforce the sub-profile.
   [stm32g071]=thumbv6m-none-eabi
+  [stm32g431rb]=thumbv7em-none-eabi
   [stm32g474re]=thumbv7em-none-eabi
   [stm32h563]=thumbv7m-none-eabi
   [stm32h735]=thumbv7em-none-eabi
@@ -39,12 +40,12 @@ build_chip() {
   local target="${TARGETS[$chip]}"
   local src="$ROOT/examples/tier1-fixture/$chip"
   echo "==> $chip ($target)"
-  (cd "$src" && cargo build --release --target "$target")
+  (cd "$src" && cargo build --locked --release --target "$target")
   cp "$src/target/$target/release/tier1-fixture-$chip" "$OUT/$chip.elf"
 }
 
 for chip in stm32f103 stm32f401 stm32f405 stm32f407 stm32f411 stm32f767 \
-            stm32g071 stm32g474re stm32h563 stm32h735 stm32l073 stm32l476 \
+            stm32g071 stm32g431rb stm32g474re stm32h563 stm32h735 stm32l073 stm32l476 \
             stm32wb55 stm32wba52; do
   build_chip "$chip"
 done

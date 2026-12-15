@@ -50,6 +50,10 @@ fn datasheet_transcriptions() {
     for (chip, volts, vil, vih) in [
         // DS40002061B Table 30-1, VCC 2.4-5.5 V.
         ("atmega328p", 5.0, 0.3, 0.6),
+        // DS40002173C, I/O pin characteristics.
+        ("atmega4809", 5.0, 0.3, 0.7),
+        // RP2040 Table 646 at IOVDD = 3.3 V (0.8 V low, 2.0 V high).
+        ("rp2040", 3.3, 0.24242424242424246, 0.6060606060606061),
         // Espressif ESP32 Series Datasheet v5.3, Tables 5-2 and 5-3.
         ("esp32", 3.3, 0.25, 0.75),
         // Espressif ESP32-C3 Series Datasheet v2.5, Table 5-4.
@@ -92,7 +96,7 @@ fn datasheet_transcriptions() {
 /// voltage route to its pads a build error instead of a guess.
 #[test]
 fn an_untranscribed_chip_declares_nothing() {
-    for chip in ["rp2040", "rv1103"] {
+    for chip in ["xck26-rpu", "rv1103"] {
         let desc = load(chip);
         assert_eq!(desc.io_voltage_v, None, "{chip}");
         assert_eq!(desc.gpio_input_thresholds, None, "{chip}");

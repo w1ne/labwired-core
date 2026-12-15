@@ -53,10 +53,10 @@
 //! laxer gate would stop on. A run that prints five values and then asserts has
 //! not passed.
 //!
-//! The firmware is NOT committed
-//! =============================
+//! Pinned firmware
+//! ===============
 //! Same pinned image as `e2e_esp32c3_ble_two_node.rs`
-//! (`scripts/ci/c3-ble-node-flash.sha256`, fetched by
+//! (`scripts/ci/c3-ble-node-flash.sha256`, built by
 //! `scripts/ci/fetch-c3-ble-flash.sh <dest> <manifest>`), re-verified here
 //! before booting.
 //!
@@ -104,7 +104,7 @@ const TICKS_REQUIRED: u32 = 5;
 
 /// Step budget — a CEILING, not a target.
 ///
-/// MEASURED on this tree: the sketch enters `loop()` at ~42 M steps and its
+/// Measured on the original hosted fixture: the sketch enters `loop()` at ~42 M steps and its
 /// `delay(700)` is 700 ms = **112 M steps** of device time (the twin runs
 /// 160 M steps per simulated second — 5 M steps was measured at 31 FreeRTOS
 /// ticks, and the scanner's 2.8125 ms event cadence lands on the same number
@@ -205,11 +205,12 @@ fn an_application_republishes_advertising_data_and_the_peer_reads_every_value() 
     // completed `loop()` iterations on the advertiser AND five different values
     // already read by the peer — with one poll rather than two.
     //
-    // Measured on this tree (deterministic, both nodes in lockstep):
+    // Measured on the original hosted fixture in lockstep:
     // TICK 1 @ 42.4 M, TICK 2 @ 154.6 M, TICK 3 @ 266.8 M, TICK 4 @ 379.7 M,
     // TICK 5 @ 491.9 M, `val=5` read @ 492.9 M. The 112 M step spacing is the
     // sketch's own `delay(700)`.
-    let stop_on = format!("val={TICKS_REQUIRED}");
+    // Wait for the entire UART line, including the last counter digit.
+    let stop_on = format!("val={TICKS_REQUIRED}\n");
 
     let started = std::time::Instant::now();
     let output = Command::new(env!("CARGO_BIN_EXE_labwired"))
@@ -319,15 +320,10 @@ fn an_application_republishes_advertising_data_and_the_peer_reads_every_value() 
         ("[B]", "PEER tag=4", "from=02:00:00:00:00:04"),
     ] {
         for v in 0..VALUES_REQUIRED {
-            // Trailing space on purpose: the line is
-            // `PEER tag=<t> val=<v> from=<addr>`, so `val=1 ` cannot also match
-            // `val=10`.
-            let val = format!("val={v} ");
+            let val = format!("val={v}");
+            let expected = format!("{node} {peer_tag} {peer_addr} {val}");
             assert!(
-                stdout.lines().any(|l| l.starts_with(node)
-                    && l.contains(peer_tag)
-                    && l.contains(&val)
-                    && l.contains(peer_addr)),
+                stdout.lines().any(|line| line == expected),
                 "node {node}'s application never read {val} from its peer \
                  ({peer_tag} {peer_addr}). It needs {VALUES_REQUIRED} DIFFERENT \
                  successive values, which is what separates a data stream from \

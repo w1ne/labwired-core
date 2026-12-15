@@ -22,8 +22,9 @@ void _start(void) {
   const uint32_t result = REG32(SENS_SAR_MEAS1_CTRL2);
   const uint16_t raw = (uint16_t)(result & 0x0FFFu);
 
-  if ((result & SAR_MEAS1_DONE) && raw == 2047u) {
-    uart_str("ESP32_S3_DEVKITC1_ADC1_CH3_2047_OK\n");
+  /* At default ATTEN3 (12 dB), the V1 calibration curve maps 1878 to 1650 mV. */
+  if ((result & SAR_MEAS1_DONE) && raw == 1878u) {
+    uart_str("ESP32_S3_DEVKITC1_ADC1_CH3_1878_OK\n");
   } else {
     uart_str("ESP32_S3_DEVKITC1_ADC1_CH3_FAIL\n");
   }

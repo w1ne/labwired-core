@@ -12,12 +12,6 @@
       "file": "crates/core/src/peripherals/components/declarative_display.rs",
       "symbol": "<module>"
     },
-    "12f3b5cc1eeed725": {
-      "category": "STUB",
-      "clause": "register storage only, no watchdog expiry or ADC conversion; real: silicon WDT resets the chip on timeout and SAR ADC samples TOUT/VDD33 into 0x6000_0d00",
-      "file": "crates/core/src/system/xtensa/esp8266.rs",
-      "symbol": "<module>"
-    },
     "134b9017d1526231": {
       "category": "THUNK-LIB",
       "clause": "echoes the static buffer back as the queue handle instead of running xQueueCreateMutexStatic \u2014 real: FreeRTOS initializes the queue structure. See FIDELITY.md \u00a7A",
@@ -130,6 +124,12 @@
       "category": "STUB",
       "clause": "SYSTEM/RTC_CNTL/EFUSE are register stubs \u2014 read-as-zero / write-accept with a few round-tripped or canned fields, no real behavior Real: model the register semantics (clock tree, RTC, eFuse). FIDELITY.md \u00a7D",
       "file": "crates/core/src/peripherals/esp_xtensa_common/system_stub.rs",
+      "symbol": "<module>"
+    },
+    "ba562e2aeb61e3a6": {
+      "category": "STUB",
+      "clause": "register storage only, no watchdog expiry - real: silicon WDT resets the chip on timeout",
+      "file": "crates/core/src/system/xtensa/esp8266.rs",
       "symbol": "<module>"
     },
     "bb2d84e5020a064a": {

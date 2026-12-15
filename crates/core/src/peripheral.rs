@@ -1861,6 +1861,13 @@ pub trait Peripheral: std::fmt::Debug + Send {
         Vec::new()
     }
 
+    /// Whether a fresh write-path arm supersedes every queued wake for this
+    /// slot. Only peripherals with a single chain may opt in. Independent
+    /// channels and edge events must keep the default.
+    fn replaces_scheduled_wake(&self) -> bool {
+        false
+    }
+
     /// The peripheral whose scheduler wake this one's writes must arm, by bus
     /// index, when that is NOT itself.
     ///

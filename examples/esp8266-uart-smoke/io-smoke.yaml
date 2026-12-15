@@ -1,0 +1,9 @@
+schema_version: "1.2"
+inputs:
+  system: "../../configs/systems/esp8266-nodemcu-v2.yaml"
+  firmware: "../../tests/fixtures/esp8266-uart-smoke.elf"
+limits:
+  max_steps: 50000
+  max_cycles: 50000
+assertions:
+  - uart_contains: "OK\n"

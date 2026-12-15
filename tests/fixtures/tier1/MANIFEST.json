@@ -1,171 +1,91 @@
 {
-  "esp32.elf": {
-    "sha256": "341e6e3f34e47e3714085f0cf4d27c74d806a4066cbb666f6cad3bb27974f7a6",
-    "source_rev": "2a7e14fb217da6d7849dea0de03f60cf4d6b175b"
-  },
-  "esp32c3.elf": {
-    "sha256": "2529150975aa3021ddf6fd5f9a250fe810c39ff7183a495d4359245165533bcf",
-    "source_rev": "f866a78d7594e4d939b9bd67c8b712b14bafe06a"
-  },
-  "esp32c6.elf": {
-    "sha256": "257e0dd9f07f9a6fd7a2ba473c0bc5b5e894aeb385426c71b30a673a43f44ffb",
-    "source_rev": "e41fbc58d358179a1c3fc0cea70775f164997f77"
-  },
-  "esp32s3-arduino-flash.bin": {
-    "sha256": "2664b7ba3bc27303cd5e48f028ea1b176a68c749230b42e0780a94710948e7c5",
-    "source": "hosted LabWired compile of an Arduino ESP32-S3 sketch (ARDUINO_USB_CDC_ON_BOOT=1) that prints SMOKE_OK; stored trimmed to its used extent and padded to 4 MiB by the test"
-  },
-  "esp32s3-flash.bin": {
-    "sha256": "9c0bb604abbc8d18da77bf6c0f2ff6cb11fcda8db18b34ce08081cbf12d64209",
-    "source_rev": "2a7e14fb217da6d7849dea0de03f60cf4d6b175b"
-  },
-  "esp32s3.elf": {
-    "sha256": "27a61f851c798edbf2dabc38526cf4ca9211ab51a89387baba9faa1936060a5f",
-    "source_rev": "2a7e14fb217da6d7849dea0de03f60cf4d6b175b"
-  },
-  "nrf52832.elf": {
-    "sha256": "d6ab4ddfd6803f5dcfbb27ba7a22b45294e6db37d8994bf3150ecc2ff9790284",
-    "source_rev": "aa18dc39b59c397ce822560d92448399c1640c7f"
-  },
-  "nrf52833.elf": {
-    "sha256": "9ec3e9893948c80c97bd7eac13912c467c6884be0c1cc3415a9a1db0cf271606",
-    "source_rev": "39e3518a9aa912f2dfe324fa1acd96be6b409e1d"
-  },
-  "nrf52840.elf": {
-    "sha256": "3ad78c82c230875efd48fcf2a0aff0778087c1a5fc5bcbb2ec6b2952043d6191",
-    "source_rev": "39e3518a9aa912f2dfe324fa1acd96be6b409e1d"
-  },
-  "rp2040.elf": {
-    "sha256": "a30a7c5a9341cbd9082d443a4c461301db7bce5bb4c35a44cead853c0aa40168",
-    "source_rev": "2a7e14fb217da6d7849dea0de03f60cf4d6b175b"
-  },
-  "stm32f103.elf": {
-    "sha256": "a18c737d735bae3964320c8eee85ac65baeb050e468adacf48e3e2de20b6b31f",
-    "source_rev": "aa18dc39b59c397ce822560d92448399c1640c7f"
-  },
-  "stm32f401.elf": {
-    "sha256": "d5d62206e129fe69e330a5ff409f373103315d6c48b66bd81c386b3161594359",
-    "source_rev": "2a7e14fb217da6d7849dea0de03f60cf4d6b175b"
-  },
-  "stm32f405.elf": {
-    "sha256": "e45d2cb26ed742572aaafbf72493b1d850b84665103c1e8faa380cddabe775ff",
-    "source_rev": "96ed4c6a01647736bd33ac8a5445b2fd0a2d4b35"
-  },
-  "stm32f407.elf": {
-    "sha256": "cf141d08ae423820709a93f1e86e2383a752febe94320c026dd13120c32b350a",
-    "source_rev": "2a7e14fb217da6d7849dea0de03f60cf4d6b175b"
-  },
-  "stm32f411.elf": {
-    "sha256": "f95fa2a2eaa65b4453831c79f717c51ca2f3598608e768e670be4d3c42b348e6",
-    "source_rev": "2a7e14fb217da6d7849dea0de03f60cf4d6b175b"
-  },
-  "stm32f767.elf": {
-    "sha256": "b8704bb0a7ddc4d6f74970fdee72e5a993a3b2101b737c33b0f60f4378d713bd",
-    "source_rev": "45e1e4c2d3c5726de0d8ce07b0a7911868cf0cb1"
-  },
-  "stm32g071.elf": {
-    "sha256": "c1782aad10f88e45e91f30ce458e8bb5391153a9c801aed42cca038b7679b321",
-    "source_rev": "432ca3a2b55a67b6477d9319b813bbe2a0c8838a"
-  },
-  "stm32g431rb.elf": {
-    "sha256": "3622625d096b8a539d92001c265dde44e32a288ea46de1cb403f9806e7bebf5c",
-    "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
-  },
-  "stm32g474re.elf": {
-    "sha256": "3deb2b53bd1e9f488f3cc18d5faf6321502349ddfb269ac18bdbd156e512a180",
-    "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
-  },
-  "stm32h563.elf": {
-    "sha256": "38ec40a552934cac91ea09bcd5613e3f1bd0c73e927af7b542ddcacbbf0e25f0",
-    "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
-  },
-  "stm32h735.elf": {
-    "sha256": "8aab0a96d94bcb539f30d2fe9d6949c269ebe49e675dba54dd259f70fb2427df",
-    "source_rev": "5fd5fc595bc0009465f7a7acf3ab2da821d77444"
-  },
-  "stm32l073.elf": {
-    "sha256": "f220b4f1526bc7bfe4776b5c5c2077c7ed439564ee17aa4b2df9f9045b35de5a",
-    "source_rev": "068831e055ec5d710cd4d0a4f0ef5c4d207df72d"
-  },
-  "stm32l476.elf": {
-    "sha256": "4488ecf243876606b6cf9b5e71aca929f904cab31ced339209a9bdef31340844",
-    "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
-  },
-  "stm32wb55.elf": {
-    "sha256": "478972d9ff100c4706c81d063e1595c8b40a0ac9d20b9441600920828487ee1d",
-    "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
-  },
-  "stm32wba52.elf": {
-    "sha256": "7563c1422fce8452e2468d5072fe8e88458ff2a3a1f20d8e94ac527619f9ee6e",
-    "source_rev": "9e3d7928996f6ae1940e4ac5b9baefc75a715ac9"
-  },
-  "esp32s3-devkitc1-rgb.elf": {
-    "sha256": "0654d3abbacd268559b6d72a5f9e0bf68e3ad4390bf24b07e5f2dfde009ef245",
-    "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
-  },
-  "esp32s3-devkitc1-rgb-flash.bin": {
-    "sha256": "08f67326ce9f54aaf0264481aeda12b0496a85ca21e1283a19b931616966106c",
-    "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
-  },
-  "arduino-nano-esp32-gpio.elf": {
-    "sha256": "79802dcdfe3c16811a38e8d7c94173bb0ced3d88a9926c68cf7e40b78c28bb54",
-    "source_rev": "43b62fef67018fb5b03dd81fa59e0829ff30d9b4"
+  "adafruit-feather-esp32-v2-bme280.elf": {
+    "sha256": "439037257d2a58d7378ed02690d3021dc53a5a36fa010a854217c08494179239",
+    "source_rev": "b284a170f89b0cafcec118447470b80bd07b387f"
   },
   "adafruit-feather-esp32-v2-gpio.elf": {
     "sha256": "484593d35d394901918966faa5ca04b214e7448a7a2bd1cba81e81b9faff0e43",
     "source_rev": "b1be150adade5986ee3cc66335cdae6df8d30c79"
   },
-  "adafruit-feather-esp32-v2-bme280.elf": {
-    "sha256": "439037257d2a58d7378ed02690d3021dc53a5a36fa010a854217c08494179239",
-    "source_rev": "b284a170f89b0cafcec118447470b80bd07b387f"
-  },
-  "pico-bme280.elf": {
-    "sha256": "182d3d685846e3368d9d2ed2c3224ebd4cc4cc8cb89bfdf505066cf2b3876919",
-    "source_rev": "c65d24890e75fdee8df5c2a4ec578878e09a279c"
-  },
-  "esp32c6-devkitc-bme280.elf": {
-    "sha256": "2cfc7c80699af37789b724bd2137fd88cc4966911a4660474647519acf9084cf",
-    "source_rev": "c22c8886643f64d96703c68f5e62aae91807df70"
-  },
-  "feather-rp2040-bme280.elf": {
-    "sha256": "2ab12340ccb2875c64f03686d58afdfbd83e2743921c9dba43cbb95fd6d239d6",
-    "source_rev": "f396371cc8c647086a636e31d30d441b2a9d8a18"
-  },
-  "esp32s3-devkitc1-n16r8-bme280.elf": {
-    "sha256": "5389cffcd3c2d8decf009d4b5db57380c54199a9b8454a6500a528f16ec6a135",
-    "source_rev": "e2511bc989a099feb6a8dd46b824adc674eeff63"
-  },
-  "seeed-xiao-esp32c3-bme280.elf": {
-    "sha256": "7d877c363ea6395666ba06b63773ea5e2801527c4e342b046ba31cc77b71bba1",
-    "source_rev": "2b8bed09df23d29a0f81dddb29c89011d2c5a522"
-  },
-  "seeed-xiao-esp32c3-bme280.partitions.bin": {
-    "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1",
-    "source_rev": "2b8bed09df23d29a0f81dddb29c89011d2c5a522"
-  },
-  "esp32-devkitm-1-bme280.elf": {
-    "sha256": "e558d962e50833d0de8de2ca91d0f905b2d01852f226e383a94816c4695e57f3",
-    "source_rev": "23b2cf49c5c1407e2c8fa2d5318962b96c7be0fd"
-  },
-  "arduino-nano-esp32-bme280.elf": {
-    "sha256": "2950d0a83a1e751b4cc58d6696b4606088d917aa43918d427013cfc25d6712ae",
-    "source_rev": "a371ab90c421efbbaace184e022d634bcbfa98f1"
-  },
-  "arduino-uno-r4-minima-bme280.elf": {
-    "sha256": "04bd8c84c636cba2f772ed7fc02f5b6909c0c110f364075f3b1bcb1500b92ee5",
-    "source_rev": "0fe44b1a8b0a47ed611ada3de72d618655e9d441"
-  },
-  "esp32s3-lcd-ev-ft5x06.elf": {
-    "sha256": "7ba63d2245aae0513b22f77fcb8a23650e847ca933ee3009fe19a94952038e32",
-    "source_rev": "3c304d84b3f4847bb6fa8dc0c87bd74978438c27"
+  "adafruit-feather-esp32s3-reverse-tft.elf": {
+    "sha256": "5c7035877b20d01c78f8223df3230d2e8b4f3c8269f21810b4ca0da1ec9d2238",
+    "source_rev": "58fed73913659a86e796b13b68026710f91c19e4"
   },
   "adafruit-feather-esp32s3-rgb.elf": {
     "sha256": "3e0529dc4d4eb84fb01561cc268c945e8b63419827393c32f37931fc8719265d",
     "source_rev": "9ce8eec63d4270879170eb9bf69eadc2935e4e3a"
   },
-  "adafruit-feather-esp32s3-reverse-tft.elf": {
-    "sha256": "5c7035877b20d01c78f8223df3230d2e8b4f3c8269f21810b4ca0da1ec9d2238",
-    "source_rev": "58fed73913659a86e796b13b68026710f91c19e4"
+  "adafruit-qtpy-esp32s3.elf": {
+    "sha256": "1fbc6111aa8feeec0299dcb5d7c7ad8b482dd96509ef51514b019fc94aae43d2",
+    "source_rev": "9d736f540470706a014f8b8b16dbf647be11dcc1"
+  },
+  "arduino-nano-esp32-bme280.elf": {
+    "sha256": "83d3c2b71a1ff623403d35cbd3747cd5401259658a02c8391dc5aacffae316b4",
+    "source_rev": "a6180a145092b7d233ba1d705dce0a89cfd05bd8"
+  },
+  "arduino-nano-esp32-gpio.elf": {
+    "sha256": "79802dcdfe3c16811a38e8d7c94173bb0ced3d88a9926c68cf7e40b78c28bb54",
+    "source_rev": "43b62fef67018fb5b03dd81fa59e0829ff30d9b4"
+  },
+  "arduino-uno-r4-minima-bme280.elf": {
+    "sha256": "04bd8c84c636cba2f772ed7fc02f5b6909c0c110f364075f3b1bcb1500b92ee5",
+    "source_rev": "0fe44b1a8b0a47ed611ada3de72d618655e9d441"
+  },
+  "esp32-devkitm-1-bme280.elf": {
+    "sha256": "e558d962e50833d0de8de2ca91d0f905b2d01852f226e383a94816c4695e57f3",
+    "source_rev": "23b2cf49c5c1407e2c8fa2d5318962b96c7be0fd"
+  },
+  "esp32.elf": {
+    "sha256": "048205ac625d8675af050bbed4d599019525d593ecc8925cfd5fd3d5cd1ccc69",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "esp32c3.elf": {
+    "sha256": "559639a3057727f865bee4865a4c3cc837949ae5cf50cb881778fa031313801f",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "esp32c6-devkitc-bme280.elf": {
+    "sha256": "2cfc7c80699af37789b724bd2137fd88cc4966911a4660474647519acf9084cf",
+    "source_rev": "c22c8886643f64d96703c68f5e62aae91807df70"
+  },
+  "esp32c6.elf": {
+    "sha256": "38560476607f568fc211adcb8c677671a00aec5c8d89977bbc974de0f3414a3f",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "esp32s3-arduino-flash.bin": {
+    "sha256": "2664b7ba3bc27303cd5e48f028ea1b176a68c749230b42e0780a94710948e7c5",
+    "source": "hosted LabWired compile of an Arduino ESP32-S3 sketch (ARDUINO_USB_CDC_ON_BOOT=1) that prints SMOKE_OK; stored trimmed to its used extent and padded to 4 MiB by the test"
+  },
+  "esp32s3-devkitc1-n16r8-adc.elf": {
+    "sha256": "da36ac95e8345fb48354699ff2310f227ca995d6d14eca6d5f9143018d096c01",
+    "source": "examples/esp32-s3-devkitc-1-n16r8/ci/build-adc-firmware.sh with platformio/toolchain-xtensa-esp-elf@14.2.0+20260121"
+  },
+  "esp32s3-devkitc1-n16r8-bme280.elf": {
+    "sha256": "5389cffcd3c2d8decf009d4b5db57380c54199a9b8454a6500a528f16ec6a135",
+    "source_rev": "e2511bc989a099feb6a8dd46b824adc674eeff63"
+  },
+  "esp32s3-devkitc1-rgb-flash.bin": {
+    "sha256": "08f67326ce9f54aaf0264481aeda12b0496a85ca21e1283a19b931616966106c",
+    "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
+  },
+  "esp32s3-devkitc1-rgb.elf": {
+    "sha256": "0654d3abbacd268559b6d72a5f9e0bf68e3ad4390bf24b07e5f2dfde009ef245",
+    "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
+  },
+  "esp32s3-flash.bin": {
+    "sha256": "d14aacd156354accb6a2faf65e78abb51c24ffe903cc1d28d18c4abcf0dc70e4",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "esp32s3-lcd-ev-ft5x06.elf": {
+    "sha256": "7ba63d2245aae0513b22f77fcb8a23650e847ca933ee3009fe19a94952038e32",
+    "source_rev": "3c304d84b3f4847bb6fa8dc0c87bd74978438c27"
+  },
+  "esp32s3.elf": {
+    "sha256": "a3b24532d65cb774c7800cb66a98a02e821f402763512c0708621ed4f2874c66",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "feather-rp2040-bme280.elf": {
+    "sha256": "2ab12340ccb2875c64f03686d58afdfbd83e2743921c9dba43cbb95fd6d239d6",
+    "source_rev": "f396371cc8c647086a636e31d30d441b2a9d8a18"
   },
   "lilygo-t-display-esp32.elf": {
     "sha256": "2870ca0231553cd493008a181d0c6e755f54f872bf1528f95ad07763d41c22fa",
@@ -179,8 +99,92 @@
     "sha256": "3bcc9bbeaf24c84074484ae7c4bfeaed30c7a41e330e79b313b44ef58b1444ae",
     "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
   },
-  "adafruit-qtpy-esp32s3.elf": {
-    "sha256": "1fbc6111aa8feeec0299dcb5d7c7ad8b482dd96509ef51514b019fc94aae43d2",
-    "source_rev": "9d736f540470706a014f8b8b16dbf647be11dcc1"
+  "nrf52832.elf": {
+    "sha256": "8751c02b7418ac9b0553b8ee40058fea838c662aeb8615c3389c6c236465bf54",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "nrf52833.elf": {
+    "sha256": "af0cebe02c78e8a6c533b70a9638d8e9cda9078d3a8d0e6ce335aa0d99038615",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "nrf52840.elf": {
+    "sha256": "756359d3f71f3240b04f87715a1f25a366749ff1d5ed2c89362271a398a9a24f",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "pico-bme280.elf": {
+    "sha256": "182d3d685846e3368d9d2ed2c3224ebd4cc4cc8cb89bfdf505066cf2b3876919",
+    "source_rev": "c65d24890e75fdee8df5c2a4ec578878e09a279c"
+  },
+  "rp2040.elf": {
+    "sha256": "49d78cdb462dd0d64013cd4648af142eb960e5f19b0b421c5ae6cf82c8b70b28",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "seeed-xiao-esp32c3-bme280.elf": {
+    "sha256": "7d877c363ea6395666ba06b63773ea5e2801527c4e342b046ba31cc77b71bba1",
+    "source_rev": "2b8bed09df23d29a0f81dddb29c89011d2c5a522"
+  },
+  "seeed-xiao-esp32c3-bme280.partitions.bin": {
+    "sha256": "148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1",
+    "source_rev": "2b8bed09df23d29a0f81dddb29c89011d2c5a522"
+  },
+  "stm32f103.elf": {
+    "sha256": "62ab3f9f2e45d38268e28b1cc1f15bcc027465f97c1051b938b082ea465befa1",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32f401.elf": {
+    "sha256": "da403c252244346ed4b5de18b98fca6ebffb7d6b5a126b34dca0f2d31d419562",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32f405.elf": {
+    "sha256": "5bdc805bd1ccd50f6df97a80c13e5a04319fc6232a23f1e794922fc653e04cb9",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32f407.elf": {
+    "sha256": "4fea046e3ced3ac53b7dfab0452c09ff7e3ddbdc7f6c0c938ce487d56c338d51",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32f411.elf": {
+    "sha256": "dbf813242c04f7a91d71e94cabc19d43a633d0186f3e05b0b45377fce5648688",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32f767.elf": {
+    "sha256": "59ac0e4176fb478fa2e45883b1429c84f00fa7e6f142bda72472daa5bfa6e988",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32g071.elf": {
+    "sha256": "54e6798673da8e02058721ed9a95753e7556a707fea749adfc076601d2da8dea",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32g431rb.elf": {
+    "sha256": "18c61e4ec365c9c81ab837cc2f52abb19d15b67c31ba0bd03d62a19b882517aa",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32g474re.elf": {
+    "sha256": "f8576eb1a3a6449801f3baf39c90f73b9634dd0ae7934d0d61203a8a6f48a3eb",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32h563.elf": {
+    "sha256": "8b57902a8513119ba6a4d02cd144fa9f450ebbd3701d4785aef1d76becc07f16",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32h735.elf": {
+    "sha256": "adb173284cb44cfd86b978ab75e070d6b957aa6c2f6f5a9c6eb3aab0f903c321",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32l073.elf": {
+    "sha256": "cf9ae9f6c707c679f7348584de9c78fc82cae61f9bf71e7f0228846010e18618",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32l476.elf": {
+    "sha256": "e1e3e22411809919f308e931185fbc987381ec3f193c289a4b409f4c67d9a243",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32wb55.elf": {
+    "sha256": "ca498028dc8dd2296c4b9b09406cd61d28dd7756377e51f80c7d844030799bd6",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+  },
+  "stm32wba52.elf": {
+    "sha256": "7ffc50d99f5d42d599a0f9d80bdd776de96075a938732a8b5139a5a8aa8b9f8e",
+    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
   }
 }

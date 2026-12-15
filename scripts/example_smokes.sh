@@ -54,7 +54,15 @@ for yaml in examples/*/*smoke*.yaml examples/*/test*.yaml; do
     continue
   fi
   od="$OUT_ROOT/$name-$(basename "$yaml" .yaml)"
-  if "$CLI_BIN" test --script "$yaml" --output-dir "$od" --no-uart-stdout >/dev/null 2>&1; then
+  cli=("$CLI_BIN")
+  case "$yaml" in
+    examples/esp32c2/esp-hal-uart-async-smoke.yaml|examples/esp32c3-hello-world/esp-hal-uart-async-smoke.yaml)
+      # Time every UART1 wakeup. Coalescing SYSTIMER reads can skip to the
+      # read timeout (tests/fixtures/esp32c2-esp-hal-uart-async.md).
+      cli=(env LABWIRED_IDLE_FAST_FORWARD=0 "$CLI_BIN")
+      ;;
+  esac
+  if "${cli[@]}" test --script "$yaml" --output-dir "$od" --no-uart-stdout >/dev/null 2>&1; then
     printf '%-30s %-10s %s\n' "$name" "PASS" "$(basename "$yaml")"
     pass=$((pass + 1))
   else

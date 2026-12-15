@@ -12,4 +12,6 @@ assertions:
   - uart_ordered:
       - "*** Booting Zephyr OS build v4.1.0 ***"
       - "Hello World! mpfs_icicle/polarfire/u54"
-  - expected_stop_reason: max_steps
+  # After printing, Zephyr idles. Fast-forward reaches the 60M-cycle
+  # limit before the 2M-instruction fallback.
+  - expected_stop_reason: max_cycles

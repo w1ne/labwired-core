@@ -8,8 +8,7 @@
 use super::RamPeripheral;
 use crate::bus::SystemBus;
 use crate::cpu::XtensaLx7;
-use crate::peripherals::esp32::uart::Esp32Uart;
-use crate::peripherals::esp8266::{flash, gpio, rom, spi, sys, timer, UART_INUM};
+use crate::peripherals::esp8266::{flash, gpio, rom, sar_adc, spi, sys, timer};
 
 pub const ESP8266_FLASH_SIZE: usize = 4 * 1024 * 1024;
 pub const ESP8266_CPU_HZ: u64 = 80_000_000;
@@ -17,8 +16,8 @@ pub const ESP8266_CPU_HZ: u64 = 80_000_000;
 pub const ESP8266_ROM_BASE: u32 = 0x4000_0000;
 /// Flash XIP window (IROM0). Maps the whole backing flat, as Arduino's 4 MiB layouts read it.
 pub const ESP8266_FLASH_XIP_BASE: u64 = 0x4020_0000;
-const ESP8266_SPI0_BASE: u64 = 0x6000_0200;
-const ESP8266_GPIO_BASE: u64 = 0x6000_0300;
+pub(crate) const ESP8266_SPI0_BASE: u64 = 0x6000_0200;
+pub(crate) const ESP8266_GPIO_BASE: u64 = 0x6000_0300;
 
 pub fn configure_xtensa_esp8266(bus: &mut SystemBus) -> XtensaLx7 {
     let cpu = configure_esp8266_flash(bus, flash::new_flash_backing(ESP8266_FLASH_SIZE));
@@ -41,9 +40,8 @@ pub(crate) fn configure_esp8266_flash(
         ("dram", 0x3ffe_8000, 0x18000),
         ("iram", 0x4010_0000, 0x10000),
         ("rtc_mem", 0x6000_1000, 1024),
-        // CHEAT(STUB): register storage only, no watchdog expiry or ADC conversion; real: silicon WDT resets the chip on timeout and SAR ADC samples TOUT/VDD33 into 0x6000_0d00.
+        // CHEAT(STUB): register storage only, no watchdog expiry - real: silicon WDT resets the chip on timeout.
         ("wdt", 0x6000_0900, 256),
-        ("sar_adc", 0x6000_0d00, 256),
     ] {
         bus.add_peripheral(
             name,
@@ -53,6 +51,13 @@ pub(crate) fn configure_esp8266_flash(
             Box::new(RamPeripheral::new(size as usize)),
         );
     }
+    bus.add_peripheral(
+        "sar_adc",
+        0x6000_0d00,
+        256,
+        None,
+        Box::new(sar_adc::Esp8266SarAdc::new()),
+    );
     bus.add_peripheral(
         "rom",
         ESP8266_ROM_BASE.into(),
@@ -89,7 +94,7 @@ pub(crate) fn configure_esp8266_flash(
             addr,
             256,
             None,
-            Box::new(Esp32Uart::new(false, UART_INUM)),
+            Box::new(crate::peripherals::esp8266::new_uart()),
         );
     }
     bus.add_peripheral(

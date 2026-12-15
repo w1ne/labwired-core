@@ -23,9 +23,9 @@
 //!
 //! Stock examples from framework-arduinoespressif32 (ESP-IDF v4.4.7
 //! 38eeba213a, arduino-lib-builder), unmodified: `BLE/examples/BLE_notify`
-//! and `BLE/examples/BLE_client`, built for an ESP32-C3 with the hosted
-//! PlatformIO toolchain (`labwired_compile`). The composed 4 MiB flash images
-//! are NOT committed; their parts are content-addressed and pinned in
+//! and `BLE/examples/BLE_client`, built for an ESP32-C3 from the framework
+//! pinned in `scripts/ci/c3-ble/platformio.ini`. Each flash part and the
+//! composed 4 MiB image have SHA-256 pins in
 //! `scripts/ci/c3-ble-gatt-{notify,client}-flash.sha256`:
 //!
 //!     scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble scripts/ci/c3-ble-gatt-notify-flash.sha256

@@ -76,23 +76,27 @@ fn observable(mut r: serde_json::Value) -> serde_json::Value {
 
 #[test]
 fn the_cortex_m_fast_path_reports_the_same_run() {
-    // `wide`: the bus allows wide windows (its per-cycle tick has no work of
-    // its own). nRF52 has the per-cycle Nordic GPIO/GPIOTE service, so it keeps
-    // one-cycle windows and only gains the counter-sourced metrics.
-    for (fixture, system, wide) in [
-        ("stm32f401.elf", "nucleo-f401re.yaml", true),
-        ("stm32l476.elf", "nucleo-l476rg.yaml", true),
-        ("stm32g071.elf", "nucleo-g071rb.yaml", true),
-        ("nrf52840.elf", "nrf52840-dk.yaml", false),
-        ("rp2040.elf", "rp2040-pico.yaml", true),
+    // Nordic GPIO/GPIOTE observes edges at writes and external drives,
+    // so all five fixtures can use exact wide windows with the scheduler.
+    for (fixture, system) in [
+        ("stm32f401.elf", "nucleo-f401re.yaml"),
+        ("stm32l476.elf", "nucleo-l476rg.yaml"),
+        ("stm32g071.elf", "nucleo-g071rb.yaml"),
+        ("nrf52840.elf", "nrf52840-dk.yaml"),
+        ("rp2040.elf", "rp2040-pico.yaml"),
     ] {
         let name = fixture.trim_end_matches(".elf");
         let (fast, fast_err, fast_uart) = run(name, fixture, system, 4_000_000, true);
-        let (slow, _, slow_uart) = run(&format!("{name}-ref"), fixture, system, 4_000_000, false);
+        let (slow, slow_err, slow_uart) =
+            run(&format!("{name}-ref"), fixture, system, 4_000_000, false);
         assert_eq!(
             fast_err.contains("hosted fast path"),
-            wide,
+            labwired_core::cycle_clock::event_scheduler_enabled(),
             "{name}: wide windows engaged where they should not, or not where they should:\n{fast_err}"
+        );
+        assert!(
+            !slow_err.contains("hosted fast path"),
+            "{name}: reference run unexpectedly used wide windows"
         );
         assert!(
             !slow_uart.is_empty(),

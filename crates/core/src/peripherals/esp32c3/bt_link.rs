@@ -639,20 +639,11 @@ impl Esp32c3Bt {
         }
         let ci_at = adv_end + T_IFS_NS;
         let ci_len = 2 + 34;
-        // WinOffset: software wrote the offset valid at the event start in
-        // `CS+0x1E`; the core counts it down one 1.25 ms frame per frame
-        // elapsed since, wrapping by the interval, and reports what it used
-        // in `CS+0x44` ("left blank, filled by HW based on CS-WINOFFSET,
-        // interval" — `lld_init_start`).
-        let w0 = u64::from(self.em_read_u16(bus, ctx.cs + CS_WINOFFSET).unwrap_or(0));
-        let intv = u64::from(self.em_read_u16(bus, ctx.cs + CS_CONNINTERVAL).unwrap_or(0)).max(1);
+        let ci_end = ci_at + airtime_ns(ci_len);
+        let w0 = self.em_read_u16(bus, ctx.cs + CS_WINOFFSET).unwrap_or(0);
+        let intv = self.em_read_u16(bus, ctx.cs + CS_CONNINTERVAL).unwrap_or(0);
         let start_ns = self.air_ns_at(ctx.event_end.saturating_sub(self.radio_duration));
-        let frames_elapsed = (ci_at.saturating_sub(start_ns)) / 1_250_000;
-        let mut w = w0 as i64 - frames_elapsed as i64;
-        while w < 0 {
-            w += intv as i64;
-        }
-        let w = w as u16;
+        let w = connect_window_offset(w0, intv, ci_end.saturating_sub(start_ns));
         lldata[8] = w as u8;
         lldata[9] = (w >> 8) as u8;
         let _ = self.em_write_u16(bus, ctx.cs + CS_TXWINOFFSET, w);
@@ -675,7 +666,7 @@ impl Esp32c3Bt {
             eprintln!("[bt{nid}] init: CONNECT_IND sent to {adva:02x?}, winoffset {w}");
         }
         self.set_link_step(LinkStep::EndAt);
-        Some(self.elapsed_for_ns(ci_at + airtime_ns(ci_len)))
+        Some(self.elapsed_for_ns(ci_end))
     }
 
     // ── Connection events ───────────────────────────────────────────────────
@@ -1002,6 +993,20 @@ impl Esp32c3Bt {
     }
 }
 
+/// The ROM computes WINOFFSET at the initiator event start, rounding the
+/// planned anchor down to 1.25 ms units. The peer measures WinOffset from
+/// the END of CONNECT_IND (plus the fixed transmit window delay). Round the
+/// elapsed part up so its fractional unit cannot move the window past the
+/// anchor. Together the two rounding errors fit the ROM's two-unit WinSize.
+fn connect_window_offset(initial: u16, interval: u16, elapsed_ns: u64) -> u16 {
+    let remaining = i64::from(initial) - elapsed_ns.div_ceil(1_250_000) as i64;
+    if remaining < 0 {
+        remaining.rem_euclid(i64::from(interval.max(1))) as u16
+    } else {
+        remaining as u16
+    }
+}
+
 /// CSA #1's unmapped channel for the event a control structure describes.
 ///
 /// With `FH_EN` set, `CH_IDX` holds the PREVIOUS event's unmapped channel and
@@ -1064,6 +1069,28 @@ pub fn csa2_channel(counter: u16, chan_id: u16, map: &[bool; 37]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connect_ind_window_contains_the_planned_anchor() {
+        // The initiator's event starts at half-slot 1025 and the first
+        // master anchor is at 1120. CONNECT_IND ends just into slot 1041.
+        // Counting only whole units to its start advertises 19 and the
+        // receiver wakes up after the anchor.
+        let unit = 1_250_000;
+        let anchor = (1120 - 1025) * 312_500;
+        let initial = (anchor / unit - 1) as u16;
+        let end = (1041 - 1025) * 312_500 + 64_000;
+        let offset = connect_window_offset(initial, 20, end);
+        let window = end + (1 + u64::from(offset)) * unit;
+        assert!((window..window + 2 * unit).contains(&anchor));
+    }
+
+    #[test]
+    fn connect_ind_offset_counts_exact_units_and_wraps_by_interval() {
+        assert_eq!(connect_window_offset(3, 20, 3_750_000), 0);
+        assert_eq!(connect_window_offset(3, 20, 3_750_001), 19);
+        assert_eq!(connect_window_offset(3, 20, 28_750_001), 19);
+    }
 
     /// The spec's own CSA #2 sample data (Core spec Vol 6 Part C 3.1): access
     /// address 0x8E89BED6, all 37 channels used, counters 0..3 give 25, 20, 6,

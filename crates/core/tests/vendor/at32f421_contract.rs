@@ -495,16 +495,36 @@ fn adc_sequence_mode_moves_every_conversion_through_dma_channel1() {
         0,
         "ch1 FDTF"
     );
-    assert_ne!(
-        m.bus.read_u32(0x40012400).unwrap() & (1 << 1),
+    // RM_AT32F421 §18.5.1: reading ODT clears OCCE. DMA has already
+    // read all three results, including the one at group end.
+    let occe = 1 << 1;
+    assert_eq!(
+        m.bus.read_u32(0x40012400).unwrap() & occe,
         0,
-        "OCCE at group end"
+        "the final DMA read acknowledges OCCE"
     );
     // A second trigger converts the sequence again from OSN1.
     assert!(m.bus.set_analog_pad_mv("PA1", 3300));
     w(&mut m, 0x40012408, ctrl2 | (1 << 22));
     m.advance(AdvanceRequest::run(Some(500))).unwrap();
     assert_eq!(m.bus.read_u16(0x2000_1000).unwrap(), 4095);
+
+    // Without DMA the final conversion keeps OCCE set until the CPU reads ODT.
+    let no_dma = ctrl2 & !(1 << 8);
+    w(&mut m, 0x40012408, no_dma);
+    w(&mut m, 0x40012408, no_dma | (1 << 22));
+    m.advance(AdvanceRequest::run(Some(500))).unwrap();
+    assert_ne!(
+        m.bus.read_u32(0x40012400).unwrap() & occe,
+        0,
+        "OCCE at group end"
+    );
+    assert_eq!(m.bus.read_u32(0x4001244c).unwrap(), 744, "last rank IN5");
+    assert_eq!(
+        m.bus.read_u32(0x40012400).unwrap() & occe,
+        0,
+        "CPU read acknowledges OCCE"
+    );
 }
 
 /// CRM_APB1RST.TMR3RST / APB2RST.TMR1RST put the timer back to its register

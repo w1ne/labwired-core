@@ -24,6 +24,7 @@ offline_tests:
 models:
   - crates/core/src/cpu/cortex_m.rs
   - crates/core/src/decoder/arm.rs
+  - crates/core/src/peripherals/sam/afec.rs
   - crates/core/src/peripherals/sam4s.rs
   - crates/core/src/peripherals/cortex_m7_cache.rs
   - crates/core/src/peripherals/scb.rs

@@ -20,10 +20,11 @@
 //!
 //! # Cancellation contract
 //!
-//! There is NO scheduler-side cancel API. An event, once queued, is always
-//! delivered to its peripheral at its deadline. Superseding a schedule is a
-//! PERIPHERAL-side concern, and the platform relies on three cooperating
-//! layers. A peripheral author must implement layer 2 or 3; layer 1 is free.
+//! There is no general cancel API. A peripheral with a single wake chain
+//! can opt into `Peripheral::replaces_scheduled_wake`: a new write-path arm
+//! replaces its prior heap entry. This bounds residency even when rapid DMA
+//! requests or timer reprogramming repeatedly preempt a slow wake. Otherwise
+//! every queued wake is delivered, with the following deduplication rules.
 //!
 //! 1. **Identical-wake dedup (scheduler, structural).** [`Self::schedule`]
 //!    drops a wake byte-identical to one already queued (see the `queued`
@@ -46,7 +47,8 @@
 //! | `esp32c3::ledc` | arming token (`arm_seq`) |
 //! | `esp32c3::i2c` | singleton (`scheduled`) + delta re-sync |
 //! | `i2c` (Kinetis) | singleton (`chain_live`) |
-//! | `uart` | singleton (`scheduled`) |
+//! | `uart` | singleton (`scheduled`), replacing a superseded slow wake outside timed/SCI_B mode |
+//! | `nrf52::rtc` | singleton, replacing a later wake when a nearer compare is armed |
 //! | `spi` | singleton (`scheduled`) + early-wakeup re-anchor |
 //! | `scb` | singleton (`drain_chain_armed`) |
 //! | `dma` | singleton per channel (`chain_live`); token is a channel index |
@@ -54,7 +56,8 @@
 //!
 //! # Residual risk
 //!
-//! The dedup key includes the deadline. Identical re-arms at the SAME
+//! For ordinary, non-replacing arms the dedup key includes the deadline.
+//! Identical re-arms at the SAME
 //! deadline collapse — that is the SYSTIMER polling case and why layer 1
 //! works. A peripheral that re-arms at a DIFFERENT (e.g. nearer) deadline
 //! each time leaves the older entries resident until they fire; they are
@@ -536,12 +539,35 @@ impl EventScheduler {
         event_id
     }
 
+    /// Replace the one wake of an opted-in peripheral, including its index
+    /// entry and live count. Only a reconfiguration with a wake still in
+    /// flight needs a heap scan. Normal event dispatch uses `schedule`.
+    /// Use this only when the slot owns a single chain. Peripherals with
+    /// independent channels must use [`Self::schedule`] for each wake.
+    pub fn schedule_singleton(&mut self, deadline: SimCycle, peripheral_idx: u32, token: u32) {
+        if let Some(live) = self.live_per_peripheral.get_mut(peripheral_idx as usize) {
+            if *live != 0 {
+                self.heap.retain(|Reverse(ev)| {
+                    if ev.peripheral_idx != peripheral_idx {
+                        return true;
+                    }
+                    self.queued
+                        .remove(&(peripheral_idx, ev.event_token, ev.deadline));
+                    *live -= 1;
+                    false
+                });
+                debug_assert_eq!(*live, 0);
+            }
+        }
+        self.schedule(deadline, peripheral_idx, token);
+    }
+
     /// Earliest deadline currently scheduled, or `None` if nothing is queued.
     /// Does not mutate the heap.
     ///
     /// Hot path: `BinaryHeap<Reverse<_>>` peeks the minimum deadline in O(1).
-    /// Every queued event is live (there is no scheduler-side cancel — see the
-    /// cancellation contract in this module's docs), so the peek is the answer.
+    /// Singleton replacement removes stale entries eagerly, so the peek
+    /// remains the earliest live event.
     pub fn next_event_deadline(&self) -> Option<SimCycle> {
         let Reverse(top) = self.heap.peek()?;
         Some(top.deadline)
@@ -597,6 +623,28 @@ impl EventScheduler {
 #[cfg(test)]
 mod dedup_tests {
     use super::*;
+
+    #[test]
+    fn replacing_one_wake_preserves_other_slots_and_releases_the_old_key() {
+        let mut s = EventScheduler::new();
+        s.schedule(10, 2, 0);
+        s.schedule(10, 2, 1);
+        s.schedule_singleton(20, 1, 0);
+        for token in 1..=32 {
+            s.schedule_singleton(50 - u64::from(token), 1, token);
+        }
+        s.schedule_singleton(20, 1, 0);
+        assert_eq!(s.stats().max_live_per_peripheral[1], 1);
+        assert_eq!(s.stats().max_queued_events, 3);
+        s.advance_to(50);
+        let events: Vec<_> = s
+            .drain_due()
+            .into_iter()
+            .map(|e| (e.deadline, e.peripheral_idx, e.event_token))
+            .collect();
+        assert_eq!(events, [(10, 2, 0), (10, 2, 1), (20, 1, 0)]);
+        assert_eq!(s.queued.len(), 0);
+    }
 
     #[test]
     fn identical_wakes_are_deduped_but_the_heap_still_fires_once() {
