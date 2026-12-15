@@ -820,3 +820,23 @@ ADC input held. Short pulses can be missed. For loading or filtering use
 delay. Each tagged wire retains 16,384 states, with `truncated` set on overflow.
 Analog rows give the latest sample in `mv` and count sampling boundaries.
 Check firmware results and the GPIO diagnostics alongside these observations.
+
+### Per-node outputs and motors
+
+Read `World::node_report(id)`, `WasmWorld.node_snapshot(id)` or
+`world_signal_report().nodes[id]`. In a CLI environment run, find the row
+with that `id` in `snapshot.json` under `nodes`. No net or `--world-gpio`
+selection is required, including for pins connected only to local devices.
+
+* `gpio_transitions` contains records such as
+  `{"port":"gpioa","pin":0,"time_ns":128125,"high":true}`. Each is a level
+  change while the node drives the pin. The port is the peripheral id.
+  Time is the captured node cycle converted to whole nanoseconds using that
+  node's clock, before wire delay. Initial levels, received signals and
+  pull-ups on released pins do not count as driven transitions.
+* Check `gpio_truncated` before using the history. A node retains up to
+  65,536 transitions. Overflow, unavailable capture or missing timing makes
+  the history incomplete. An incomplete trace cannot establish inactivity.
+* `motors` contains the attached models' existing motor snapshots, including
+  shaft position, speed, current and faults where available. A node without
+  a motor reports `[]`. Check the run status before using any observations.

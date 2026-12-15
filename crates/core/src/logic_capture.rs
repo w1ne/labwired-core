@@ -973,9 +973,20 @@ pub fn build_logic_edges_result(
     }
 }
 
+/// A world's private driver channels follow the interactive and net channels.
+/// Keep their history across analyzer re-arms, outside both acknowledged rings.
+/// Indices in `edges` are relative to `pins`, independent of the watch prefix.
+#[derive(Default)]
+pub(crate) struct OutputTrace {
+    pub pins: Vec<(usize, u8)>,
+    pub edges: Vec<LogicEdge>,
+    pub truncated: bool,
+}
+
 /// In-engine logic-analyzer capture buffer. Owned by [`Machine`](crate::Machine).
 #[derive(Default)]
 pub struct LogicCapture {
+    pub(crate) outputs: Option<Box<OutputTrace>>,
     channels: Vec<LogicChannel>,
     ring: VecDeque<LogicEdge>,
     /// Total edges ever pushed since the watch set was installed. Also the
@@ -1062,7 +1073,8 @@ impl LogicCapture {
         self.states.clear();
         self.state_next_seq = 0;
         self.state_dropped = 0;
-        self.counts = vec![0; self.channels.len()];
+        let private = self.outputs.as_ref().map_or(0, |trace| trace.pins.len());
+        self.counts = vec![0; self.channels.len() - private];
     }
 
     /// Edges currently retained (not yet acknowledged) in the ring.
@@ -1151,7 +1163,6 @@ impl LogicCapture {
         read: impl Fn(LogicSource) -> Option<bool>,
         read_drive: impl Fn(LogicSource) -> Option<PadDrive>,
     ) {
-        self.sample(now, &read);
         for i in 0..self.channels.len() {
             if self.channels[i].push {
                 continue;
@@ -1159,10 +1170,7 @@ impl LogicCapture {
             let Some(source) = self.channels[i].resolved else {
                 continue;
             };
-            if let Some(drive) = read_drive(source) {
-                self.channels[i].drive = Some(drive);
-            }
-            self.refresh_state(i, now);
+            self.observe(i, now, read(source), read_drive(source));
         }
     }
 
@@ -1202,26 +1210,43 @@ impl LogicCapture {
     /// is ever missed. Re-sampling the same cycle is harmless: capture is
     /// transitions-only, so an unchanged pad records nothing.
     pub fn sample(&mut self, now: u64, read: impl Fn(LogicSource) -> Option<bool>) {
-        for i in 0..self.channels.len() {
-            if self.channels[i].push {
-                continue; // event-driven channel: its peripheral pushes edges
+        self.sample_with_drive(now, read, |_| None);
+    }
+
+    /// Both push and poll reach this point with a settled boundary stamp.
+    /// Only a level change while this chip drives the pad is an output edge.
+    fn observe(&mut self, ch: usize, cycle: u64, level: Option<bool>, drive: Option<PadDrive>) {
+        let channel = &mut self.channels[ch];
+        let changed = level.is_some() && channel.last != level;
+        channel.last = level.or(channel.last);
+        channel.drive = drive.or(channel.drive);
+        if ch >= self.counts.len() {
+            // These channels never advance the net scheduler's state cursor
+            // or consume space in a marker or instrument ring.
+            if changed {
+                let trace = self.outputs.as_mut().expect("private GPIO channel");
+                match channel.drive {
+                    Some(PadDrive::Driven) if trace.edges.len() < LOGIC_RING_CAPACITY => {
+                        trace.edges.push(LogicEdge {
+                            ch: (ch - self.counts.len()) as u32,
+                            cycle,
+                            value: level.unwrap(),
+                        });
+                    }
+                    None | Some(PadDrive::Driven | PadDrive::Contention) => trace.truncated = true,
+                    Some(PadDrive::HighZ | PadDrive::PullUp | PadDrive::PullDown) => {}
+                }
             }
-            let Some(source) = self.channels[i].resolved else {
-                continue;
-            };
-            let Some(level) = read(source) else {
-                continue;
-            };
-            if self.channels[i].last != Some(level) {
-                self.channels[i].last = Some(level);
-                self.push_edge(LogicEdge {
-                    ch: i as u32,
-                    cycle: now,
-                    value: level,
-                });
-                self.refresh_state(i, now);
-            }
+            return;
         }
+        if changed {
+            self.push_edge(LogicEdge {
+                ch: ch as u32,
+                cycle,
+                value: level.unwrap(),
+            });
+        }
+        self.refresh_state(ch, cycle);
     }
 
     /// Ingest a drained batch of push events, recording transitions with
@@ -1263,19 +1288,8 @@ impl LogicCapture {
                         }
                     }
                 }
-                if let Some(level) = level {
-                    if self.channels[ch].last != Some(level) {
-                        self.channels[ch].last = Some(level);
-                        self.push_edge(LogicEdge {
-                            ch: ch as u32,
-                            cycle: stamp,
-                            value: level,
-                        });
-                    }
-                    if drive.is_some() {
-                        self.channels[ch].drive = drive;
-                    }
-                    self.refresh_state(ch, stamp);
+                if level.is_some() {
+                    self.observe(ch, stamp, level, drive);
                 }
             }
             i = j;

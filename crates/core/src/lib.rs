@@ -796,6 +796,26 @@ impl<C: Cpu> Machine<C> {
     ) -> Vec<Option<bool>> {
         use logic_capture::LogicSource;
 
+        // A world records all output drivers, including device-only pads.
+        // Append them on every re-arm without renumbering the caller's refs.
+        let visible = resolved.len();
+        let combined;
+        let resolved = if let Some(trace) = &mut self.logic_capture.outputs {
+            combined = resolved
+                .iter()
+                .copied()
+                .chain(
+                    trace
+                        .pins
+                        .iter()
+                        .map(|&(idx, pin)| Some(LogicSource::driver(idx, pin))),
+                )
+                .collect::<Vec<_>>();
+            combined.as_slice()
+        } else {
+            resolved
+        };
+
         // Group the PAD half of the watch set (probe and own-drive channels)
         // per owning peripheral. Wire channels are handled below, and are
         // deliberately not offered to the pad watch: that hook is about pads,
@@ -923,7 +943,7 @@ impl<C: Cpu> Machine<C> {
             .collect();
 
         let bus = &self.bus;
-        let initial: Vec<Option<bool>> = resolved
+        let mut initial: Vec<Option<bool>> = resolved
             .iter()
             .map(|r| r.and_then(|source| Self::read_logic_source(bus, source)))
             .collect();
@@ -933,6 +953,8 @@ impl<C: Cpu> Machine<C> {
             .map(|r| r.and_then(|source| Self::read_logic_drive(bus, source)))
             .collect();
         self.logic_initial_states = self.logic_capture.install_drives(&drives);
+        self.logic_initial_states.truncate(visible);
+        initial.truncate(visible);
 
         // Arm the tap clock at "the next observation boundary" so pushes that
         // happen before any stepping (e.g. a paused-machine input change)

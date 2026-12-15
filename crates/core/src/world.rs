@@ -16,7 +16,7 @@ pub use analog_links::AnalogSample;
 pub use cosim::WorldCosimStatus;
 use gpio_nets::WorldGpio;
 pub use gpio_nets::{AppliedDelivery, GpioSchedulerStats};
-pub use signals::{I2cByte, PwmCycle, SpiByte, WorldSignalReport};
+pub use signals::{GpioTransition, I2cByte, PwmCycle, SpiByte, WorldNodeReport, WorldSignalReport};
 
 /// Per-machine results of one [`World::step_all_into`] call, in machine id
 /// order. Reused across calls: the ids are copied only when the world's set
@@ -598,6 +598,13 @@ pub trait MachineTrait: Send {
     fn snapshot(&self) -> Option<crate::snapshot::MachineSnapshot> {
         None
     }
+    /// Begin a node-local output history before the first world step.
+    fn watch_gpio_outputs(&mut self) {}
+    /// Driven GPIO transitions and whether the history is incomplete.
+    /// An unsupported machine must never certify a quiet pin.
+    fn gpio_transitions(&self, _hz: u64) -> (Vec<GpioTransition>, bool) {
+        (Vec::new(), true)
+    }
     /// Physical motor observations owned by this node. Mocks default empty.
     fn motor_snapshots(&self) -> Vec<crate::bus::MotorSnapshot> {
         Vec::new()
@@ -883,6 +890,43 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
     fn snapshot(&self) -> Option<crate::snapshot::MachineSnapshot> {
         Some(Machine::snapshot(self))
     }
+    fn watch_gpio_outputs(&mut self) {
+        let mut trace = crate::logic_capture::OutputTrace::default();
+        for (index, peripheral) in self.bus.peripherals.iter().enumerate() {
+            if let Some(port) = peripheral.dev.pins() {
+                trace
+                    .pins
+                    .extend((0..port.pin_count()).map(|pin| (index, pin)));
+            }
+        }
+        if !trace.pins.is_empty() {
+            self.logic_capture.outputs = Some(Box::new(trace));
+            self.logic_watch(&[]);
+        }
+    }
+    fn gpio_transitions(&self, hz: u64) -> (Vec<GpioTransition>, bool) {
+        let Some(trace) = &self.logic_capture.outputs else {
+            return (Vec::new(), true);
+        };
+        let mut edges = Vec::with_capacity(trace.edges.len());
+        let mut truncated = trace.truncated;
+        for edge in &trace.edges {
+            let Some(time_ns) = cycles_to_ns(edge.cycle, hz) else {
+                truncated = true;
+                break;
+            };
+            let (index, pin) = trace.pins[edge.ch as usize];
+            edges.push(GpioTransition {
+                port: self.bus.peripherals[index].name.clone(),
+                pin,
+                time_ns,
+                high: edge.value,
+            });
+        }
+        // A peripheral can report earlier edges on completing a transaction.
+        edges.sort_by_key(|e| e.time_ns);
+        (edges, truncated)
+    }
     fn motor_snapshots(&self) -> Vec<crate::bus::MotorSnapshot> {
         self.bus.motor_snapshots()
     }
@@ -1142,7 +1186,7 @@ impl World {
     pub fn node_time_ns(&self, id: &str) -> Option<u64> {
         let hz = *self.node_hz.get(id)?;
         let cycles = self.machines.get(id)?.total_cycles();
-        Some((u128::from(cycles) * 1_000_000_000 / u128::from(hz)) as u64)
+        cycles_to_ns(cycles, hz)
     }
 
     /// Snapshot each distinct nRF air visible to this world exactly once.
@@ -1464,7 +1508,8 @@ impl World {
         &self.uart_wires
     }
 
-    pub fn add_machine(&mut self, id: String, machine: Box<dyn MachineTrait>) {
+    pub fn add_machine(&mut self, id: String, mut machine: Box<dyn MachineTrait>) {
+        machine.watch_gpio_outputs();
         self.machines.insert(id, machine);
     }
 
@@ -3000,6 +3045,11 @@ impl World {
 
         Ok(world)
     }
+}
+
+fn cycles_to_ns(cycles: u64, hz: u64) -> Option<u64> {
+    let ns = (u128::from(cycles) * 1_000_000_000).checked_div(u128::from(hz))?;
+    u64::try_from(ns).ok()
 }
 
 /// Microseconds (manifest unit) to picoseconds.
