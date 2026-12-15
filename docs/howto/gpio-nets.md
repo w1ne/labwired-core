@@ -822,7 +822,7 @@ The [two-node DAC example](../../examples/gpio-net-buses/env-dac.yaml)
 drives 0, 825 and 2476 mV, then disables the output. The nRF52840 firmware
 records the resulting SAADC codes in SRAM. Rebuild both images with
 `examples/gpio-net-buses/build.sh --dac`. Run the wired and broken cases with
-`cargo test -p labwired-core --test world world_signals::dac_`.
+`cargo test -p labwired-core --test world world_gpio_net_buses::world_signals::dac_`.
 
 A separate GPIO source such as `{node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}`
 samples the instantaneous logic level. A released pad leaves its ADC input
