@@ -1176,6 +1176,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Observing buses and sampled voltages across boards">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#per-node-outputs-and-motors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-node outputs and motors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -5193,6 +5210,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Observing buses and sampled voltages across boards">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#per-node-outputs-and-motors" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Per-node outputs and motors
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -6144,6 +6178,25 @@ ADC input held. Short pulses can be missed. For loading or filtering use
 delay. Each tagged wire retains 16,384 states, with <code>truncated</code> set on overflow.
 Analog rows give the latest sample in <code>mv</code> and count sampling boundaries.
 Check firmware results and the GPIO diagnostics alongside these observations.</p>
+<h3 id="per-node-outputs-and-motors">Per-node outputs and motors</h3>
+<p>Read <code>World::node_report(id)</code>, <code>WasmWorld.node_snapshot(id)</code> or
+<code>world_signal_report().nodes[id]</code>. In a CLI environment run, find the row
+with that <code>id</code> in <code>snapshot.json</code> under <code>nodes</code>. No net or <code>--world-gpio</code>
+selection is required, including for pins connected only to local devices.</p>
+<ul>
+<li><code>gpio_transitions</code> contains records such as
+  <code>{"port":"gpioa","pin":0,"time_ns":128125,"high":true}</code>. Each is a level
+  change while the node drives the pin. The port is the peripheral id.
+  Time is the captured node cycle converted to whole nanoseconds using that
+  node's clock, before wire delay. Initial levels, received signals and
+  pull-ups on released pins do not count as driven transitions.</li>
+<li>Check <code>gpio_truncated</code> before using the history. A node retains up to
+  65,536 transitions. Overflow, unavailable capture or missing timing makes
+  the history incomplete. An incomplete trace cannot establish inactivity.</li>
+<li><code>motors</code> contains the attached models' existing motor snapshots, including
+  shaft position, speed, current and faults where available. A node without
+  a motor reports <code>[]</code>. Check the run status before using any observations.</li>
+</ul>
 
 
 
