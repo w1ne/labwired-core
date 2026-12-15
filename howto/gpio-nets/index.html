@@ -6165,14 +6165,25 @@ means no selected-byte observations. A repeated START begins a new I²C header.<
 </span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">    </span><span class="nt">source</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">{</span><span class="nt">node</span><span class="p">:</span><span class="w"> </span><span class="nv">ctl</span><span class="p p-Indicator">,</span><span class="nt"> peripheral</span><span class="p">:</span><span class="w"> </span><span class="nv">dac1</span><span class="p p-Indicator">,</span><span class="nt"> channel</span><span class="p">:</span><span class="w"> </span><span class="nv">0</span><span class="p p-Indicator">}</span>
 </span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="w">    </span><span class="nt">sinks</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[{</span><span class="nt">node</span><span class="p">:</span><span class="w"> </span><span class="nv">meter</span><span class="p p-Indicator">,</span><span class="nt"> peripheral</span><span class="p">:</span><span class="w"> </span><span class="nv">adc1</span><span class="p p-Indicator">,</span><span class="nt"> channel</span><span class="p">:</span><span class="w"> </span><span class="nv">2</span><span class="p p-Indicator">}]</span>
 </span></code></pre></div>
-<p>The source must expose a live DAC probe. The dual STM32 DAC uses zero-based
-channels, enabled DOR codes and a nominal 3300 mV reference configurable with
-<code>vref_mv</code> on the peripheral. For GPIO/PWM use a source such as
-<code>{node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}</code>. Each link samples
-the output stage at time zero and then every <code>step_ns</code> (default 1000) at
-world instruction boundaries. A released source reports null and leaves the
-ADC input held. Short pulses can be missed. For loading or filtering use
-<a href="../../world-analog/">a shared analog circuit</a>.</p>
+<p>The <code>channel</code> source requires a live analog output probe on that exact
+peripheral and channel. Each link samples at time zero and every <code>step_ns</code>
+(default 1000) at world instruction boundaries. The DAC supplies millivolts
+and each receiving ADC performs its own conversion. The dual STM32 DAC uses
+zero-based channels, enabled DOR codes and a nominal 3300 mV reference
+configurable with <code>vref_mv</code> on the peripheral.</p>
+<p>A disabled DAC reports <code>mv: null</code> and supplies no voltage until enabled.
+An enabled zero code drives 0 mV. If firmware disables a previously driving
+DAC, the link releases the ADC input to its model's default. An ADC that
+cannot release its input stops the world at that boundary.</p>
+<p>The <a href="../../examples/gpio-net-buses/env-dac.yaml">two-node DAC example</a>
+drives 0, 825 and 2476 mV, then disables the output. The nRF52840 firmware
+records the resulting SAADC codes in SRAM. Rebuild both images with
+<code>examples/gpio-net-buses/build.sh --dac</code>. Run the wired and broken cases with
+<code>cargo test -p labwired-core --test world world_gpio_net_buses::world_signals::dac_</code>.</p>
+<p>A separate GPIO source such as <code>{node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}</code>
+samples the instantaneous logic level. A released pad leaves its ADC input
+held. There is no duty-cycle averaging. Short pulses can be missed. For
+loading or filtering use <a href="../../world-analog/">a shared analog circuit</a>.</p>
 <p><code>World::world_signal_report()</code> and <code>WasmWorld.world_signal_report()</code> expose
 <code>spi</code>, <code>i2c</code>, <code>pwm</code> and <code>analog</code> arrays. Digital timestamps (<code>t_ps</code>) include wire
 delay. Each tagged wire retains 16,384 states, with <code>truncated</code> set on overflow.
