@@ -32,21 +32,21 @@ mkdir -p "$OUT"
 
 echo "==> Building nRF52832 fixture (thumbv7em-none-eabi)..."
 (cd "$ROOT/examples/tier1-fixture/nrf52832" \
-  && cargo build --release --target thumbv7em-none-eabi)
+  && cargo build --locked --release --target thumbv7em-none-eabi)
 cp "$ROOT/target/thumbv7em-none-eabi/release/tier1-fixture-nrf52832" \
    "$OUT/nrf52832.elf"
 echo "    nrf52832.elf -> $OUT/nrf52832.elf"
 
 echo "==> Building nRF52833 fixture (thumbv7em-none-eabi, standalone crate)..."
 (cd "$ROOT/examples/tier1-fixture/nrf52833" \
-  && cargo build --release --target thumbv7em-none-eabi)
+  && cargo build --locked --release --target thumbv7em-none-eabi)
 cp "$ROOT/examples/tier1-fixture/nrf52833/target/thumbv7em-none-eabi/release/tier1-fixture-nrf52833" \
    "$OUT/nrf52833.elf"
 echo "    nrf52833.elf -> $OUT/nrf52833.elf"
 
 echo "==> Building nRF52840 fixture (thumbv7em-none-eabi)..."
 (cd "$ROOT/examples/tier1-fixture/nrf52840" \
-  && cargo build --release --target thumbv7em-none-eabi)
+  && cargo build --locked --release --target thumbv7em-none-eabi)
 cp "$ROOT/target/thumbv7em-none-eabi/release/tier1-fixture-nrf52840" \
    "$OUT/nrf52840.elf"
 echo "    nrf52840.elf -> $OUT/nrf52840.elf"
@@ -54,7 +54,7 @@ echo "    nrf52840.elf -> $OUT/nrf52840.elf"
 if [ "$NORDIC_ONLY" -eq 0 ]; then
 echo "==> Building RP2040 fixture (thumbv6m-none-eabi)..."
 (cd "$ROOT/examples/tier1-fixture/rp2040" \
-  && cargo build --release --target thumbv6m-none-eabi)
+  && cargo build --locked --release --target thumbv6m-none-eabi)
 cp "$ROOT/target/thumbv6m-none-eabi/release/tier1-fixture-rp2040" \
    "$OUT/rp2040.elf"
 echo "    rp2040.elf -> $OUT/rp2040.elf"

@@ -92,8 +92,12 @@ jobs:
   example-smokes:
     name: Example Smokes (real-output autochecks)
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    # Include native ARM backends only in this Linux source build. Avoid
+    # cross-crate LTO here so the firmware and e2e checks fit a cold runner.
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_NATIVE_SYSTEM_LTO: "off"
     steps:
       - uses: actions/checkout@v4
 
@@ -114,11 +118,11 @@ jobs:
         uses: ./.github/actions/apt-install-cached
         with:
           packages: gcc-arm-none-eabi libnewlib-arm-none-eabi
-      - name: Install clang
+      - name: Install native build dependencies
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y clang
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y clang cmake ninja-build libclang-dev pkg-config
 
       # Rebuild the H563 UDS responder from source against the pinned UDSLib so a
       # firmware/library regression is caught here, not on the live blog demo.
@@ -131,20 +135,29 @@ jobs:
             examples/h563-uds-ecu/firmware/build/h563_uds_ecu.elf \
             examples/h563-uds-ecu/firmware/h563_uds_ecu.elf
 
-      # Run every example whose firmware ELF is available; report uncovered ones.
+      # Cortex-A7, R52 and ARM7 fixtures need optional native execution.
+      # Keep the distributed archives and WASM free of these backends.
+      - name: Build the example CLI with both native ARM backends
+        run: cargo build --locked --profile native-system -p labwired-cli --bin labwired --features qemu-arm,qemu-arm-system
+
       - name: Run example smokes
-        run: ./scripts/example_smokes.sh | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          set -eo pipefail
+          LABWIRED_BIN="$PWD/target/native-system/labwired" ./scripts/example_smokes.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The decoded-output e2e checks: assert the FDCAN UDS trace (what the web
       # logic analyzer shows) and the Leo air-quality verdicts are real.
       - name: Run example e2e assertions
-        run: cargo test --release -p labwired-cli --test e2e_h563_uds --test e2e_h563_uds_evidence --test e2e_leo_airquality
+        run: cargo test --locked --profile native-system -p labwired-cli --features qemu-arm,qemu-arm-system --test e2e_h563_uds --test e2e_h563_uds_evidence --test e2e_leo_airquality
 
   esp32s3-fixtures-e2e:
     name: ESP32-S3 Fixtures E2E (espup)
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -165,6 +178,8 @@ jobs:
         run: cargo install espup --locked --version 0.19.0
 
       - name: Install Xtensa toolchain via espup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: espup install --targets esp32s3 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
 
       # espup emits ~/export-esp.sh; source it so the +esp toolchain and
@@ -440,6 +455,8 @@ jobs:
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       # Gate to Sundays only for scheduled runs; workflow_dispatch always proceeds.
       - name: Set drift-skip flag on non-Sunday scheduled runs
@@ -468,7 +485,7 @@ jobs:
 
       # Install the Espressif Xtensa toolchain via espup.
       # NOTE: Xtensa release builds may not be bit-reproducible across toolchain versions.
-      # If espup installs a newer toolchain and the hashes differ from MANIFEST.json,
+      # If a toolchain update changes the hashes recorded in MANIFEST.json,
       # this job fails and a human decides whether to refresh the committed blobs.
       # That failure is the feature — it prevents silent blob drift.
       - name: Install ARM and RISC-V fixture targets
@@ -479,11 +496,15 @@ jobs:
 
       - name: Install espup and espflash
         if: env.SKIP_DRIFT != '1'
-        run: cargo install espup espflash --locked
+        run: |
+          cargo install espup --locked --version 0.19.0
+          cargo install espflash --locked --version 4.7.0
 
       - name: Install Xtensa toolchain via espup
         if: env.SKIP_DRIFT != '1'
-        run: espup install
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: espup install --targets esp32,esp32s3 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
 
       - name: Rebuild tier1 fixture blobs
         if: env.SKIP_DRIFT != '1'

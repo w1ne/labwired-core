@@ -542,13 +542,9 @@ impl EventScheduler {
     /// Replace the one wake of an opted-in peripheral, including its index
     /// entry and live count. Only a reconfiguration with a wake still in
     /// flight needs a heap scan. Normal event dispatch uses `schedule`.
-    #[cfg(any(feature = "event-scheduler", test))]
-    pub(crate) fn schedule_singleton(
-        &mut self,
-        deadline: SimCycle,
-        peripheral_idx: u32,
-        token: u32,
-    ) {
+    /// Use this only when the slot owns a single chain. Peripherals with
+    /// independent channels must use [`Self::schedule`] for each wake.
+    pub fn schedule_singleton(&mut self, deadline: SimCycle, peripheral_idx: u32, token: u32) {
         if let Some(live) = self.live_per_peripheral.get_mut(peripheral_idx as usize) {
             if *live != 0 {
                 self.heap.retain(|Reverse(ev)| {

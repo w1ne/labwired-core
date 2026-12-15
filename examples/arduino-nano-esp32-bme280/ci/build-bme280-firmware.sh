@@ -12,7 +12,7 @@ mkdir -p "$(dirname "${fixture}")"
 cp "${build_dir}/firmware.elf" "${fixture}"
 entry_addr="$(pio pkg exec -p toolchain-xtensa-esp-elf -- \
   xtensa-esp32s3-elf-nm -n --defined-only "${fixture}" \
-  | awk '$3 == "labwired_entry" {print $1; exit}')"
+  | awk '$3 == "labwired_entry" {print $1}')"
 if [[ -z "${entry_addr}" ]]; then
   echo "labwired_entry symbol missing from ${fixture}" >&2
   exit 1

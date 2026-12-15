@@ -91,7 +91,7 @@ fn the_cortex_m_fast_path_reports_the_same_run() {
             run(&format!("{name}-ref"), fixture, system, 4_000_000, false);
         assert_eq!(
             fast_err.contains("hosted fast path"),
-            cfg!(feature = "event-scheduler"),
+            labwired_core::cycle_clock::event_scheduler_enabled(),
             "{name}: wide windows engaged where they should not, or not where they should:\n{fast_err}"
         );
         assert!(

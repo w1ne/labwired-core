@@ -1,6 +1,9 @@
 # The examples/esp32c2/esp-hal-uart-async crate built for the ESP32-C3, on the
 # bare-ELF fast boot. Fixture and build:
 # tests/fixtures/esp32c3-esp-hal-interrupts.md.
+# Run with per-cycle timing from the repository root.
+# LABWIRED_IDLE_FAST_FORWARD=0 labwired test --script examples/esp32c3-hello-world/esp-hal-uart-async-smoke.yaml
+# See tests/fixtures/esp32c2-esp-hal-uart-async.md for the timing issue.
 schema_version: "1.0"
 inputs:
   firmware: ../../tests/fixtures/esp32c3-esp-hal-uart-async.elf
@@ -10,3 +13,14 @@ limits:
 assertions:
   - uart_contains: "LW-C3 uart-async boot"
   - uart_contains: "LW-C3 uart-async PASS"
+  # UART1 loopback bytes precede each UART0 result. The firmware checks
+  # the physical lower bound. Each read must finish before 10,000 us.
+  - uart_regex: |-
+      ^LW-C3 uart-async boot
+      adgjmpsvybehknqtLW-C3 frame 0 wait_us \d{4} match true
+      filoruxadgjmpsvyLW-C3 frame 1 wait_us \d{4} match true
+      knqtwzcfiloruxadLW-C3 frame 2 wait_us \d{4} match true
+      LW-C3 frames 3 min_wait_us \d{4}
+      LW-C3 idle read timed out true
+      LW-C3 uart-async PASS
+      $

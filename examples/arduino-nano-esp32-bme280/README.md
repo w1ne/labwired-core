@@ -64,9 +64,11 @@ RUSTC_WRAPPER= scripts/onboarding_smoke.sh \
 ```
 
 The committed local fixture uses the S3 I2C0 command-list model on GPIO11/12.
-It asserts BME280 ID `0x60` and the deterministic raw temperature sample
-`0x082DC0`. Its fast-boot entry bypasses Arduino startup; it tests the sensor
-transaction and the board's configured pin route. It does not claim live
+It verifies BME280 ID `0x60`, writes `CTRL_MEAS = 0x21` to request one
+temperature sample at 1× oversampling, and checks the raw value `0x082DC0`
+at 25 °C. Skipping the write leaves the sensor at its reset value `0x080000`.
+The fast-boot entry bypasses Arduino startup and tests the sensor transaction
+and the board's configured pin route. It does not claim live
 environmental measurements or physical-board behavior.
 
 The copy-paste Arduino sketch was also hosted-verified against an explicit

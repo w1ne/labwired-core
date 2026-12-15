@@ -2707,7 +2707,14 @@ impl<C: Cpu> Machine<C> {
         );
         for (idx, deadline, token) in self.pending_schedule_scratch.drain(..) {
             let deadline = deadline.max(now);
-            if self.bus.peripherals[idx].dev.replaces_scheduled_wake() {
+            // Buffered synthetic events have no bus slot. Keep them in the
+            // regular queue so they still participate in idle preflight.
+            if self
+                .bus
+                .peripherals
+                .get(idx)
+                .is_some_and(|entry| entry.dev.replaces_scheduled_wake())
+            {
                 self.sched.schedule_singleton(deadline, idx as u32, token);
             } else {
                 self.sched.schedule(deadline, idx as u32, token);
