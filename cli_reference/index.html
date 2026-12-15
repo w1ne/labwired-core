@@ -1804,6 +1804,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#flex-host" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        flex-host
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#coverage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5435,6 +5446,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#flex-host" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        flex-host
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#coverage" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6119,6 +6141,18 @@
 <td style="text-align: left;">Explicitly do not send <code>LABWIRED_API_KEY</code>, even when it is set.</td>
 </tr>
 <tr>
+<td style="text-align: left;"><code>--bus-trace-out &lt;PATH&gt;</code></td>
+<td style="text-align: left;"><strong>v0.27.0+</strong> Capture I2C and SPI bytes in the same run. Use <code>.json</code> for cycle-stamped events or another extension for VCD.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--world-gpio &lt;NODE:PERIPHERAL:PIN&gt;</code></td>
+<td style="text-align: left;"><strong>v0.27.0+</strong> Record a GPIO pad trace and the final output latch in a multi-node test.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--graph-revision &lt;SHA256&gt;</code></td>
+<td style="text-align: left;"><strong>v0.27.0+</strong> Bind the environment result to this Device Graph V3 revision.</td>
+</tr>
+<tr>
 <td style="text-align: left;"><code>--watch-gpio &lt;PERIPHERAL:PIN&gt;</code></td>
 <td style="text-align: left;">Logic-analyzer edge capture for a pad, e.g. <code>gpio8:8</code>. Repeatable; channels land in <code>result.json</code>'s <code>logic_edges</code> block.</td>
 </tr>
@@ -6137,6 +6171,35 @@
 </tbody>
 </table>
 <p>Plus the <a href="#global-options">global flags</a>, including <code>-t/--trace</code> (saved to <code>trace.json</code>) and <code>--vcd</code>.</p>
+<h3 id="flex-host"><code>flex-host</code></h3>
+<p>Requires v0.27.0 or later. Use this command when a host program drives a Flex model through standard input.
+Send one JSON request per line. The CLI records the host program name and hash.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Option</th>
+<th style="text-align: left;">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>--flex &lt;PATH&gt;</code></td>
+<td style="text-align: left;">Select the Flex manifest. Required.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--program &lt;PATH&gt;</code></td>
+<td style="text-align: left;">Identify the host program for the result. Required.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--output-dir &lt;PATH&gt;</code></td>
+<td style="text-align: left;">Write <code>result.json</code>, <code>console.log</code> and <code>flex-trace.json</code> here. Required.</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--assertions &lt;PATH&gt;</code></td>
+<td style="text-align: left;">Check a YAML list of Flex assertions.</td>
+</tr>
+</tbody>
+</table>
 <h3 id="coverage"><code>coverage</code></h3>
 <p>Report ESP32-S3 register-level peripheral coverage against the SVD: every register is probed behaviourally (read/write sentinel) and classified Modelled / Indeterminate / Unmodelled. Prints a human-readable table.</p>
 <table>

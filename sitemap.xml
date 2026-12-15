@@ -44,7 +44,7 @@
          <lastmod>2026-12-02</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/cli_reference/</loc>
-         <lastmod>2026-11-20</lastmod></url>
+         <lastmod>2026-12-15</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/community-hardware-coverage-draft/</loc>
          <lastmod>2026-12-07</lastmod></url>
@@ -203,7 +203,7 @@
          <lastmod>2026-11-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/FIRMWARE_EXERCISE_MATRIX/</loc>
-         <lastmod>2026-12-14</lastmod></url>
+         <lastmod>2026-12-15</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/VALIDATION_STATUS/</loc>
          <lastmod>2026-11-14</lastmod></url>
@@ -1223,7 +1223,7 @@
          <lastmod>2026-11-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/bus-visibility/</loc>
-         <lastmod>2026-12-08</lastmod></url>
+         <lastmod>2026-12-15</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/chip-conformance/</loc>
          <lastmod>2026-12-14</lastmod></url>
@@ -2401,6 +2401,9 @@
          <loc>https://docs.labwired.com/releases/v0.26.0/</loc>
          <lastmod>2026-11-15</lastmod></url>
     <url>
+         <loc>https://docs.labwired.com/releases/v0.27.0/</loc>
+         <lastmod>2026-12-15</lastmod></url>
+    <url>
          <loc>https://docs.labwired.com/superpowers/plans/2026-09-18-model-resolution-lifetimes/</loc>
          <lastmod>2026-11-14</lastmod></url>
     <url>
@@ -2432,7 +2435,7 @@
          <lastmod>2026-11-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/testing/IGNORED_TESTS/</loc>
-         <lastmod>2026-12-13</lastmod></url>
+         <lastmod>2026-12-15</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/testing/RUST_SUITE_BASELINE/</loc>
          <lastmod>2026-09-14</lastmod></url>

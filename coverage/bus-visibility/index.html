@@ -4971,6 +4971,8 @@
 <li>UART: no UART bring-up for the WCH V30x family in this harness yet; USART1 bytes are proven by ch32v307_fpu_firmware</li>
 <li><strong>ch32x035c8t6</strong></li>
 <li>UART: no UART bring-up for the WCH X035 family in this harness yet; USART1 bytes are proven by ch32_compiled_firmware</li>
+<li><strong>efr32mg24</strong></li>
+<li>UART: the Efr32s2 layout models the console TX/RX byte path but captures no baud divisor (CLKDIV), so bit_time_cycles() is None and no wire waveform is narrated — there are no edges to decode</li>
 <li><strong>efr32mg26</strong></li>
 <li>UART: the Efr32s2 layout models the console TX/RX byte path but captures no baud divisor (CLKDIV), so bit_time_cycles() is None and no wire waveform is narrated — there are no edges to decode</li>
 <li><strong>esp32</strong></li>
@@ -5311,6 +5313,12 @@
 <td>—</td>
 </tr>
 <tr>
+<td>efr32mg24</td>
+<td>✓</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
 <td>efr32mg26</td>
 <td>✓</td>
 <td>✓</td>
@@ -5415,6 +5423,12 @@
 <tr>
 <td>esp32s3-zero</td>
 <td>✓</td>
+<td>—</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>esp8266</td>
+<td>—</td>
 <td>—</td>
 <td>✓</td>
 </tr>
@@ -5648,6 +5662,12 @@
 </tr>
 <tr>
 <td>same70q21b</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>sixg301</td>
 <td>—</td>
 <td>—</td>
 <td>—</td>
