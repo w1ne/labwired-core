@@ -406,3 +406,63 @@ fn test_intclear_clears_interrupt_bit() {
     // Unused variable suppression
     let _ = &mut bus;
 }
+
+/// A second image or a live patch may reuse the same PC. Check the last
+/// byte too, after the original block has already populated the JIT cache.
+#[cfg(feature = "jit")]
+#[test]
+fn jit_dispatch_rechecks_the_whole_block_in_iram_and_flash() {
+    use labwired_core::cpu::xtensa_jit::{
+        FILL_SCREEN_BLOCK_END, FILL_SCREEN_BLOCK_PC, HOT_BB_END, HOT_BB_PC, LOOPV_CALL8_PC,
+        LOOPV_CALL8_TARGET,
+    };
+    use labwired_core::system::xtensa::configure_xtensa_esp32;
+
+    let cases: &[(u32, &[u8], u32, u32)] = &[
+        (
+            HOT_BB_PC,
+            &[
+                0x50, 0xa5, 0x20, 0xc0, 0x20, 0x00, 0x62, 0x03, 0x00, 0xc0, 0x20, 0x00, 0x22, 0x03,
+                0x01, 0x20, 0x20, 0x74, 0x60, 0x22, 0x10, 0x81, 0xd4, 0xf6,
+            ],
+            HOT_BB_END,
+            HOT_BB_PC + 3, // or a10, a5, a5
+        ),
+        (
+            FILL_SCREEN_BLOCK_PC,
+            &[
+                0x92, 0x42, 0x00, 0xaa, 0xb2, 0x82, 0x4b, 0x00, 0x1b, 0x22, 0x0b, 0x33, 0x56, 0x03,
+                0xff,
+            ],
+            FILL_SCREEN_BLOCK_END,
+            FILL_SCREEN_BLOCK_PC + 3, // s8i a9, a2, 0
+        ),
+        (
+            LOOPV_CALL8_PC,
+            &[0xe5, 0xd4, 0x1d],
+            LOOPV_CALL8_TARGET,
+            LOOPV_CALL8_TARGET - 0x1000, // patched CALL8 displacement
+        ),
+    ];
+    for &(pc, code, target, patched_target) in cases {
+        let mut bus = SystemBus::new();
+        let mut cpu = configure_xtensa_esp32(&mut bus);
+        for (i, &byte) in code.iter().enumerate() {
+            bus.write_u8(u64::from(pc) + i as u64, byte).unwrap();
+        }
+        cpu.set_pc(pc);
+        cpu.set_register(2, 0x3ffb_0000);
+        cpu.set_register(3, if pc == HOT_BB_PC { 0x3ffb_0000 } else { 1 });
+        cpu.step(&mut bus, &[], &Default::default()).unwrap();
+        assert_eq!(cpu.jit_hit_count(), 1, "matching code at {pc:#x}");
+        assert_eq!(cpu.get_pc(), target);
+
+        let last = code.len() - 1;
+        bus.write_u8(u64::from(pc) + last as u64, code[last] ^ 1)
+            .unwrap();
+        cpu.set_pc(pc);
+        cpu.step(&mut bus, &[], &Default::default()).unwrap();
+        assert_eq!(cpu.jit_hit_count(), 1, "stale JIT hit at {pc:#x}");
+        assert_eq!(cpu.get_pc(), patched_target);
+    }
+}
