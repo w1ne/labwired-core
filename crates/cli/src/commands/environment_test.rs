@@ -707,6 +707,7 @@ fn run_world(
         can_buses: Some(can_buses)
             .filter(|buses| !buses.is_empty())
             .and_then(|buses| serde_json::to_value(buses).ok()),
+        world_signals: Some(world.world_signal_report()),
         world_gpio: gpio_capture.finish(world),
         graph_revision: args.graph_revision.clone(),
     };
@@ -1046,6 +1047,7 @@ fn write_config_error(
         uart_network: None,
         gpio_nets: None,
         can_buses: None,
+        world_signals: None,
         world_gpio: None,
         graph_revision: None,
         cosim: None,
