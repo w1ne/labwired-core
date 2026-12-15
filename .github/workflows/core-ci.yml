@@ -48,7 +48,7 @@ jobs:
       # has never existed on that subcommand.
       - name: Install the released CLI
         env:
-          LABWIRED_VERSION: v0.26.0
+          LABWIRED_VERSION: v0.27.0
           LABWIRED_NO_MODIFY_PATH: "1"
         run: |
           curl -fsSL https://labwired.com/install.sh | sh

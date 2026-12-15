@@ -235,6 +235,10 @@ Plus the [global flags](#global-options), including `-t/--trace` (saved to `trac
 Requires v0.27.0 or later. Use this command when a host program drives a Flex model through standard input.
 Send one JSON request per line. The CLI records the host program name and hash.
 
+```bash
+labwired flex-host --flex system.yaml --program host.py --output-dir out < requests.jsonl
+```
+
 | Option | Description |
 | :--- | :--- |
 | `--flex <PATH>` | Select the Flex manifest. Required. |
