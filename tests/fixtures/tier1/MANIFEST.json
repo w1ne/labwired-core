@@ -100,16 +100,16 @@
     "source_rev": "ccb960b29cff6f0fbe8698885018b81286ec06ad"
   },
   "nrf52832.elf": {
-    "sha256": "8751c02b7418ac9b0553b8ee40058fea838c662aeb8615c3389c6c236465bf54",
-    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+    "sha256": "4deb27b9ddc0d5a5ea1cd7fd103d010a0a2f05ecd569173e2e3d1ea9af548dbf",
+    "source_rev": "95d23bd5d5ad97193b27ef1e15bc0cc1628dc7f0"
   },
   "nrf52833.elf": {
-    "sha256": "af0cebe02c78e8a6c533b70a9638d8e9cda9078d3a8d0e6ce335aa0d99038615",
-    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+    "sha256": "f64846a786a301d9b53da8358655122fa83518f59c85e0ff423f1fd3f4b1cc41",
+    "source_rev": "95d23bd5d5ad97193b27ef1e15bc0cc1628dc7f0"
   },
   "nrf52840.elf": {
-    "sha256": "756359d3f71f3240b04f87715a1f25a366749ff1d5ed2c89362271a398a9a24f",
-    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+    "sha256": "7b5e4eada7cfa4d4552de6c4a5ca0afd044cd1d6f14b6ec2c0c5897b4d8bd2ab",
+    "source_rev": "95d23bd5d5ad97193b27ef1e15bc0cc1628dc7f0"
   },
   "pico-bme280.elf": {
     "sha256": "182d3d685846e3368d9d2ed2c3224ebd4cc4cc8cb89bfdf505066cf2b3876919",
@@ -128,8 +128,8 @@
     "source_rev": "2b8bed09df23d29a0f81dddb29c89011d2c5a522"
   },
   "stm32f103.elf": {
-    "sha256": "62ab3f9f2e45d38268e28b1cc1f15bcc027465f97c1051b938b082ea465befa1",
-    "source_rev": "baebff833d0a4312fcf49434dc4b532ff7f00e52"
+    "sha256": "d0418d4c9abb4faa9a0569c297282e4dcdcd3dba17ba6bd28f7db63ef9f85379",
+    "source_rev": "95d23bd5d5ad97193b27ef1e15bc0cc1628dc7f0"
   },
   "stm32f401.elf": {
     "sha256": "da403c252244346ed4b5de18b98fca6ebffb7d6b5a126b34dca0f2d31d419562",
