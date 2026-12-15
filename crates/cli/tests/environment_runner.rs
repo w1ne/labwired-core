@@ -717,6 +717,42 @@ assertions:
 }
 
 #[test]
+fn environment_exports_world_signals_from_firmware() {
+    let dir = unique_dir("world-signals");
+    let env = workspace_root().join("examples/gpio-net-buses/env-signals.yaml");
+    let script = format!(
+        "schema_version: \"1.0\"\ninputs: {{env: \"{}\"}}\nlimits: {{max_steps: 30000}}\nassertions: []\n",
+        env.display()
+    );
+    let output = run_environment_script(&dir, &script, &[]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let bytes = std::fs::read(dir.join("artifacts/result.json")).unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let signals = result.get("world_signals").expect("missing world_signals");
+    assert_eq!(signals["truncated"], false);
+    assert_eq!(signals["nodes"]["ctl"]["gpio_truncated"], false);
+    assert_eq!(signals["spi"].as_array().unwrap().len(), 4);
+    assert_eq!(signals["spi"][0]["bus"], "display");
+    assert_eq!(signals["spi"][0]["mosi"], 0xa5);
+    assert_eq!(signals["spi"][0]["miso"], 0x81);
+    assert_eq!(signals["i2c"].as_array().unwrap().len(), 19);
+    assert_eq!(signals["i2c"][0]["address"], 0x42);
+    assert_eq!(signals["i2c"][18]["ack"], false);
+    assert_eq!(signals["pwm"].as_array().unwrap().len(), 1);
+    assert_eq!(signals["pwm"][0]["bus"], "pulses");
+    assert!(signals["pwm"][0]["high_ps"].as_u64().unwrap() > 0);
+    // Each analog link reports its latest sample, even after thousands of updates.
+    assert_eq!(signals["analog"].as_array().unwrap().len(), 2);
+    assert_eq!(signals["analog"][0]["mv"], 2476);
+    assert!(signals["analog"][1]["samples"].as_u64().unwrap() > 1000);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn environment_observations_keep_revision_and_unknown_gpio() {
     let dir = unique_dir("world-evidence");
     write_two_node_environment(&dir);
@@ -1581,6 +1617,7 @@ assertions:
         &std::fs::read_to_string(output_dir.join("result.json")).expect("read result.json"),
     )
     .expect("parse result.json");
+    assert!(result.get("world_signals").is_none());
     assert_eq!(result["status"], "error");
     assert_eq!(result["stop_reason"], "config_error");
     assert!(result["message"]
