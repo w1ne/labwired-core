@@ -290,6 +290,10 @@ impl ClassicFlashWindow {
 }
 
 impl Peripheral for ClassicFlashWindow {
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+
     fn has_zero_tick_cycle_cost(&self) -> bool {
         true
     }

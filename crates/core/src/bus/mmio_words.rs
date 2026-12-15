@@ -67,13 +67,10 @@ impl SystemBus {
         // this fetch side-effect free — no MMIO is ever touched.
         if let Some(idx) = self.find_peripheral_index(addr) {
             let p = &self.peripherals[idx];
-            if p.dev
-                .as_any()
-                .and_then(|a| {
-                    a.downcast_ref::<crate::peripherals::esp32s3::flash_xip::FlashXipPeripheral>()
-                })
-                .is_some()
-            {
+            if p.dev.as_any().is_some_and(|dev| {
+                dev.is::<crate::peripherals::esp32s3::flash_xip::FlashXipPeripheral>()
+                    || dev.is::<crate::peripherals::esp32::flash_mmu::ClassicFlashWindow>()
+            }) {
                 return p.dev.read(addr - p.base).ok();
             }
         }
@@ -111,7 +108,7 @@ impl SystemBus {
         max_bytes: usize,
     ) -> Option<(Vec<u8>, bool, bool)> {
         if self.find_peripheral_index(pc).is_some() {
-            // Reuses `read_code_slice` which permits only FlashXipPeripheral
+            // Reuses `read_code_slice` which permits only flash XIP windows
             // and never touches side-effectful MMIO peripherals.
             let slice = self.read_code_slice(pc, max_bytes);
             return (!slice.is_empty()).then_some((slice, false, false));
