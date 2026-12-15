@@ -293,6 +293,13 @@ pub struct UartLink {
     pub id: u32,
     pub node_a: String,
     pub node_b: String,
+    /// Peripheral IDs used for the successful stream attachments.
+    pub uart_a: String,
+    pub uart_b: String,
+    /// Whether the wire carries bytes from side 0 to side 1.
+    pub a_to_b: bool,
+    /// Whether the wire carries bytes from side 1 to side 0.
+    pub b_to_a: bool,
 }
 
 /// One environment node whose browser/host caller has already resolved every
@@ -1497,7 +1504,8 @@ impl World {
         Ok(())
     }
 
-    /// This world's serial links, in manifest order.
+    /// Attached `uart_cross_link` endpoints in manifest order. The flags describe
+    /// wiring, not observed traffic. Timed links use [`Self::uart_network_report`].
     pub fn uart_links(&self) -> &[UartLink] {
         &self.uart_links
     }
@@ -2948,6 +2956,10 @@ impl World {
                         id: link_id,
                         node_a: a.clone(),
                         node_b: b.clone(),
+                        uart_a: a_uart.to_owned(),
+                        uart_b: b_uart.to_owned(),
+                        a_to_b: direction.transmits(0),
+                        b_to_a: direction.transmits(1),
                     });
                 }
                 "can_bus" => {
@@ -3026,6 +3038,18 @@ impl World {
                     world.add_ble_central(id, cfg)?;
                 }
                 other => anyhow::bail!("unsupported interconnect type '{other}'"),
+            }
+        }
+        // Timed USARTs bypass stream I/O. Check both attachment orders before
+        // returning a world that would advertise an unusable cross-link.
+        if let Some(net) = world.uart_network() {
+            for link in &world.uart_links {
+                for (node, uart) in [(&link.node_a, &link.uart_a), (&link.node_b, &link.uart_b)] {
+                    anyhow::ensure!(
+                        !net.has_port(node, uart),
+                        "uart_cross_link: {node}.{uart} is already on uart_network"
+                    );
+                }
             }
         }
         if !manifest.cosim_models.is_empty() {
