@@ -449,10 +449,9 @@ pub struct Machine<C: Cpu> {
     /// drain run on each cycle where interval 1 would see a change, and the
     /// cycles in between, where it would see none, run as one batch.
     ///
-    /// Pair it with `bus.config.peripheral_tick_interval = 1`: models such as
-    /// the UART pace their own events by the bus interval and quantise to it.
-    /// Off by default (the browser runs wide and quantised); `labwired test`
-    /// sets it for Cortex-M, where hosted runs must be cycle-exact.
+    /// Keep the machine and bus intervals in sync. While a peripheral
+    /// requires ticks, `sync_exact_window_with_walk` narrows both to
+    /// one cycle. Off by default.
     pub exact_batch_boundaries: bool,
     /// The wide interval set aside while the per-cycle walk is live. See
     /// [`Machine::sync_exact_window_with_walk`].
@@ -1545,18 +1544,17 @@ impl<C: Cpu> Machine<C> {
         }
     }
 
-    /// Exact windows hold only on a walk-free bus: a boundary tick hands the
-    /// walk the whole interval as elapsed time, whatever the window's real
-    /// length. A model that wakes the walk (`legacy_tick_dynamic`, e.g. a
-    /// timer firmware just started) would then count a full interval per
-    /// device access. Run at interval 1 while the walk is live and return to
-    /// the wide interval once it is deleted again.
+    /// An MMIO access can wake the legacy walk or arm a bus-assisted
+    /// transfer while the walk stays disabled. Both passes can charge the
+    /// configured interval on each tick, even if another MMIO access ends
+    /// the next window early. Narrow both grids before the first such tick
+    /// and restore the saved interval when both passes are idle.
     #[inline]
     pub(crate) fn sync_exact_window_with_walk(&mut self) {
         if !self.exact_batch_boundaries {
             return;
         }
-        if self.bus.legacy_walk_disabled {
+        if self.bus.peripheral_ticks_idle() {
             if let Some(wide) = self.exact_wide_interval.take() {
                 self.set_peripheral_tick_interval(wide);
             }
