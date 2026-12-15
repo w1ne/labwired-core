@@ -818,10 +818,16 @@ An enabled zero code drives 0 mV. If firmware disables a previously driving
 DAC, the link releases the ADC input to its model's default. An ADC that
 cannot release its input stops the world at that boundary.
 
+The [two-node DAC example](../../examples/gpio-net-buses/env-dac.yaml)
+drives 0, 825 and 2476 mV, then disables the output. The nRF52840 firmware
+records the resulting SAADC codes in SRAM. Rebuild both images with
+`examples/gpio-net-buses/build.sh --dac`. Run the wired and broken cases with
+`cargo test -p labwired-core --test world world_signals::dac_`.
+
 A separate GPIO source such as `{node: ctl, peripheral: gpioa, pin: 0, high_mv: 3300}`
 samples the instantaneous logic level. A released pad leaves its ADC input
-held. There is no duty-cycle averaging. Short pulses can be missed. For loading or filtering use
-[a shared analog circuit](../world-analog.md).
+held. There is no duty-cycle averaging. Short pulses can be missed. For
+loading or filtering use [a shared analog circuit](../world-analog.md).
 
 `World::world_signal_report()` and `WasmWorld.world_signal_report()` expose
 `spi`, `i2c`, `pwm` and `analog` arrays. Digital timestamps (`t_ps`) include wire
