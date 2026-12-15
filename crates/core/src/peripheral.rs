@@ -399,6 +399,12 @@ pub trait Peripheral: std::fmt::Debug + Send {
     fn peek(&self, _offset: u64) -> Option<u8> {
         None
     }
+    /// Return the CPU-visible instruction byte in an execute-in-place
+    /// window. Only opt in for code memory with side-effect-free reads.
+    /// A debugger peek alone does not make an MMIO register executable.
+    fn read_xip_code_byte(&self, _offset: u64) -> Option<u8> {
+        None
+    }
     /// Latched CPU-reset request raised by this peripheral, e.g. a watchdog
     /// time-out with reset enabled. Returns `true` once per event and clears
     /// the latch. The machine drains it at a clean instruction boundary and

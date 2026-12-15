@@ -67,12 +67,7 @@ impl SystemBus {
         // this fetch side-effect free — no MMIO is ever touched.
         if let Some(idx) = self.find_peripheral_index(addr) {
             let p = &self.peripherals[idx];
-            if p.dev.as_any().is_some_and(|dev| {
-                dev.is::<crate::peripherals::esp32s3::flash_xip::FlashXipPeripheral>()
-                    || dev.is::<crate::peripherals::esp32::flash_mmu::ClassicFlashWindow>()
-            }) {
-                return p.dev.read(addr - p.base).ok();
-            }
+            return p.dev.read_xip_code_byte(addr - p.base);
         }
         None
     }

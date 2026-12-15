@@ -290,8 +290,8 @@ impl ClassicFlashWindow {
 }
 
 impl Peripheral for ClassicFlashWindow {
-    fn as_any(&self) -> Option<&dyn std::any::Any> {
-        Some(self)
+    fn read_xip_code_byte(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
     }
 
     fn has_zero_tick_cycle_cost(&self) -> bool {
