@@ -5812,7 +5812,7 @@ dual-core. USB CDC <code>Serial</code> is modelled (see chip page / core gate te
 <hr />
 <h2 id="how-to-run">How to run</h2>
 <h3 id="cli">CLI</h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nv">RUSTFLAGS</span><span class="o">=</span><span class="s2">"-C link-arg=-Tlink.x"</span><span class="w"> </span>cargo<span class="w"> </span>build<span class="w"> </span>-p<span class="w"> </span>firmware-rp2350-demo<span class="w"> </span><span class="se">\</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>cargo<span class="w"> </span>build<span class="w"> </span>-p<span class="w"> </span>firmware-rp2350-demo<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--release<span class="w"> </span>--target<span class="w"> </span>thumbv8m.main-none-eabi
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>cargo<span class="w"> </span>run<span class="w"> </span>-q<span class="w"> </span>-p<span class="w"> </span>labwired-cli<span class="w"> </span>--<span class="w"> </span><span class="nb">test</span><span class="w"> </span><span class="se">\</span>
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="w">  </span>--script<span class="w"> </span>examples/rp2350-zero/uart-smoke.yaml<span class="w"> </span><span class="se">\</span>
