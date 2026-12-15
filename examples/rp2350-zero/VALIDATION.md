@@ -22,14 +22,13 @@ capture exists.
 Factory firmware on the desk CDC (`GPIO connet to GND`, ADC GP28/29) only
 proves the USB port is alive. It is **not** a twin oracle.
 
-**Build note:** cortex-m-rt firmware must be linked with `-Tlink.x`
-(`RUSTFLAGS="-C link-arg=-Tlink.x"` or the crate's `.cargo/config.toml`).
+The firmware build script passes `-Tlink.x` to the linker. Build from the workspace root without extra linker flags.
 
 ## 1) Build smoke firmware
 
 ```bash
 rustup target add thumbv8m.main-none-eabi   # once
-RUSTFLAGS="-C link-arg=-Tlink.x" cargo build -p firmware-rp2350-demo \
+cargo build -p firmware-rp2350-demo \
   --release --target thumbv8m.main-none-eabi
 ```
 
