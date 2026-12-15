@@ -417,7 +417,7 @@ if [[ -f "$dockerignore" ]]; then
   done
 fi
 
-require_literal "$action" 'default: "v0.26.0"' 'core action defaults to the supported public release'
+require_literal "$action" 'default: "v0.27.0"' 'core action defaults to the supported public release'
 action_inputs=$(awk '
   /^inputs:$/ { inside = 1; next }
   inside && /^[^[:space:]]/ { exit }
@@ -658,8 +658,8 @@ fi
 if ! python3 -B scripts/ci/check-release-workspace-version.py "$documented_cli_version"; then
   fail 'workspace version is current or a newer candidate with tracked release notes'
 fi
-require_literal CHANGELOG.md '## [0.26.0] - 2026-11-15' 'changelog records the current release version'
-require_literal README.md 'LABWIRED_VERSION=v0.26.0' 'public README pins the current release version'
+require_literal CHANGELOG.md '## [0.27.0] - 2026-12-15' 'changelog records the current release version'
+require_literal README.md 'LABWIRED_VERSION=v0.27.0' 'public README pins the current release version'
 require_absent_literal README.md 'LABWIRED_VERSION=v0.20.0' 'public README does not retain the superseded release version'
 
 if (( failures > 0 )); then

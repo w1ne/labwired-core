@@ -120,7 +120,7 @@ Clone the repository, install the CLI, and run a committed bare-metal ELF — no
 
 ```sh
 git clone https://github.com/w1ne/labwired-core && cd labwired-core
-curl -fsSL https://labwired.com/install.sh | LABWIRED_VERSION=v0.26.0 sh
+curl -fsSL https://labwired.com/install.sh | LABWIRED_VERSION=v0.27.0 sh
 labwired test --script examples/nrf54l15-dk/io-smoke.yaml
 ```
 
@@ -177,7 +177,7 @@ Auto-detects unmodified Wokwi `diagram.json` projects, KiCad `.kicad_pcb`/`.kica
 The install script covers Linux, macOS, and Windows via WSL2.
 
 ```sh
-curl -fsSL https://labwired.com/install.sh | LABWIRED_VERSION=v0.26.0 sh
+curl -fsSL https://labwired.com/install.sh | LABWIRED_VERSION=v0.27.0 sh
 ```
 
 | Variable | Effect |
@@ -204,7 +204,7 @@ for supported Windows versions.
 Download and extract the archive in PowerShell with `tar` available:
 
 ```powershell
-$v = "v0.26.0"
+$v = "v0.27.0"
 Invoke-WebRequest "https://github.com/w1ne/labwired-core/releases/download/$v/labwired-$v-windows-x86_64.tar.gz" -OutFile labwired.tar.gz
 mkdir $env:LOCALAPPDATA\LabWired -Force
 tar -xzf labwired.tar.gz -C $env:LOCALAPPDATA\LabWired
@@ -244,7 +244,7 @@ See the [CLI reference](docs/cli_reference.md) and the
 Install the SDK from PyPI with Python 3.9 or later:
 
 ```sh
-python -m pip install 'labwired[test]==0.26.0'
+python -m pip install 'labwired[test]==0.27.0'
 ```
 
 Use `labwired.Sim` to run an ELF, wait for UART output, and write pytest checks:
