@@ -41,6 +41,155 @@ fn run_until(world: &mut World, ps: u64) {
     }
 }
 
+#[test]
+fn gpio_reports_distinguish_drivers_from_receivers_and_survive_rearming() {
+    use labwired_core::machine::world_hooks::ObserverRef;
+
+    let root = example().join("../gpio-net-two-boards");
+    let env = EnvironmentManifest::from_file(root.join("env.yaml")).unwrap();
+    let mut world = mixed_world(env, &root, &["avr"]);
+    let watch = [ObserverRef {
+        kind: "gpio".into(),
+        peripheral: "gpiob".into(),
+        pin: 0,
+        line: None,
+    }];
+    world
+        .machines
+        .get_mut("stm")
+        .unwrap()
+        .observer_watch(&watch);
+    run_until(&mut world, 1_200_000_000);
+    let before = world.node_report("avr").unwrap();
+    // Changing the analyzer during the ten pulses must preserve both the
+    // world's output history and the net's scheduled deliveries.
+    world.machines.get_mut("avr").unwrap().observer_watch(&[]);
+    run_until(&mut world, 4_000_000_000);
+    let measured = world.machines.get_mut("stm").unwrap().observer_edges(0);
+    assert_eq!(measured.edges.len(), 20);
+    let report = world.world_signal_report();
+    let source = &report.nodes["avr"];
+    let receiver = &report.nodes["stm"];
+    assert!(!source.gpio_truncated && !receiver.gpio_truncated);
+    assert!(receiver.motors.is_empty());
+    let edges = &source.gpio_transitions;
+    let prefix = &before.gpio_transitions;
+    assert!(!prefix.is_empty() && prefix.len() < 20);
+    assert!(edges.starts_with(prefix));
+    let irq: Vec<_> = edges
+        .iter()
+        .filter(|e| e.port == "portd" && e.pin == 2)
+        .collect();
+    assert_eq!(irq.len(), 20);
+    for (i, edge) in irq.iter().enumerate() {
+        assert_eq!(edge.high, i % 2 == 0);
+        let t = edge.time_ns;
+        let delivered = measured.edges[i].cycle * 1_000_000_000 / world.node_hz("stm").unwrap();
+        assert!(t < delivered && delivered - t < 1000, "{t} -> {delivered}");
+    }
+    let stm = &receiver.gpio_transitions;
+    assert!(!stm.iter().any(|e| e.port == "gpiob" && e.pin == 0));
+    assert_eq!(
+        stm.iter()
+            .filter(|e| e.port == "gpiob" && e.pin == 1)
+            .count(),
+        14
+    );
+    assert_eq!(report, world.world_signal_report());
+    assert!(world.node_report("absent").is_none());
+}
+
+#[test]
+fn prebuilt_controller_drives_a_local_stepper_alongside_world_spi() {
+    let root = example();
+    let mut env = EnvironmentManifest::from_file(root.join("env-signals.yaml")).unwrap();
+    // Keep only the SPI link, leaving the controller's PA0 off all world nets.
+    env.nodes
+        .retain(|n| matches!(n.id.as_str(), "ctl" | "esp_spi"));
+    env.interconnects
+        .retain(|ic| ic.nodes.iter().any(|id| id == "esp_spi"));
+    let mut controller = resolve(&root, &env.nodes[0]);
+    controller.system.external_devices = serde_yaml::from_str(
+        r#"
+- id: shaft
+  type: stepper
+  connection: gpio
+  config: {step_pin: PA0, dir_pin: PA1}
+"#,
+    )
+    .unwrap();
+    let peer = resolve(&root, &env.nodes[1]);
+    let mut world =
+        World::from_resolved_with_machines(env, vec![peer], vec![prebuild(controller)]).unwrap();
+    run_until(&mut world, 1_000_000_000);
+    let report = world.world_signal_report();
+    assert_eq!(report.spi.len(), 4);
+    assert!(report.nodes["esp_spi"].motors.is_empty());
+    let ctl = &report.nodes["ctl"];
+    assert!(!ctl.gpio_truncated);
+    let steps = ctl
+        .gpio_transitions
+        .iter()
+        .filter(|e| e.port == "gpioa" && e.pin == 0);
+    assert_eq!(steps.count(), 20);
+    assert_eq!(ctl.motors, world.machines["ctl"].motor_snapshots());
+    assert_eq!(ctl.motors[0].id, "shaft");
+    assert!((ctl.motors[0].position_rad.abs() - std::f64::consts::PI / 10.0).abs() < 1e-8);
+}
+
+#[test]
+fn unclocked_outputs_cannot_claim_a_complete_trace() {
+    let mut env = EnvironmentManifest::from_file(example().join("env-signals.yaml")).unwrap();
+    env.nodes.truncate(1);
+    env.interconnects.clear();
+    let mut node = resolve(&example(), &env.nodes[0]);
+    node.system.cpu_hz = Some(0);
+    let mut world = World::from_resolved(env, vec![node]).unwrap();
+    assert_eq!(world.node_hz("ctl"), None);
+    assert!(world.step_rounds(30_000).values().all(Result::is_ok));
+    let report = world.node_report("ctl").unwrap();
+    assert!(report.gpio_truncated);
+    assert!(report.gpio_transitions.is_empty());
+}
+
+#[test]
+fn continuously_toggling_firmware_overflows_only_its_own_trace() {
+    let root = example().join("../..");
+    let env: EnvironmentManifest = serde_yaml::from_str(
+        r#"
+name: overflow
+nodes:
+  - id: fast
+    system: examples/dspic33fj32mc204/system.yaml
+    firmware: examples/dspic33fj32mc204/firmware/dspic33fj32mc204-xc16-uart-smoke.elf
+  - id: quiet
+    system: examples/gpio-net-buses/system.yaml
+    firmware: examples/gpio-net-buses/firmware/signals.elf
+"#,
+    )
+    .unwrap();
+    let mut world = World::from_manifest(env, &root).unwrap();
+    assert!(world.step_rounds(1000).values().all(Result::is_ok));
+    let early = world.node_report("fast").unwrap();
+    assert!(!early.gpio_truncated && !early.gpio_transitions.is_empty());
+    assert!(world.step_rounds(300_000).values().all(Result::is_ok));
+    let report = world.world_signal_report();
+    let fast = &report.nodes["fast"];
+    assert!(fast.gpio_truncated);
+    assert!(!report.nodes["quiet"].gpio_truncated);
+    let edges = &fast.gpio_transitions;
+    assert!(edges.starts_with(&early.gpio_transitions));
+    assert_eq!(
+        edges.len(),
+        labwired_core::logic_capture::LOGIC_RING_CAPACITY
+    );
+    assert!(edges.iter().all(|e| e.port == "gpiob" && e.pin == 0));
+    // The XC16 LATB toggle loop takes four cycles at 40 MHz.
+    assert!(edges
+        .windows(2)
+        .all(|p| p[0].high != p[1].high && p[1].time_ns == p[0].time_ns + 100));
+}
+
 fn signals(edit: impl FnOnce(&mut EnvironmentManifest)) -> World {
     let mut env = EnvironmentManifest::from_file(example().join("env-signals.yaml")).unwrap();
     edit(&mut env);

@@ -8,10 +8,37 @@ use crate::network::gpio_net::GpioNet;
 use crate::peripherals::spi_gpio::SpiGpioMode;
 use labwired_config::{GpioNetConfig, WireRole};
 use serde::Serialize;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 
-#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct GpioTransition {
+    pub port: String,
+    pub pin: u8,
+    pub time_ns: u64,
+    pub high: bool,
+}
+
+/// Passive observations of one machine, including pads outside world nets.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct WorldNodeReport {
+    pub gpio_transitions: Vec<GpioTransition>,
+    pub gpio_truncated: bool,
+    pub motors: Vec<crate::bus::MotorSnapshot>,
+}
+
+impl Default for WorldNodeReport {
+    fn default() -> Self {
+        Self {
+            gpio_transitions: Vec::new(),
+            gpio_truncated: true,
+            motors: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Serialize)]
 pub struct WorldSignalReport {
+    pub nodes: BTreeMap<String, WorldNodeReport>,
     pub spi: Vec<SpiByte>,
     pub i2c: Vec<I2cByte>,
     pub pwm: Vec<PwmCycle>,
@@ -241,9 +268,30 @@ impl WireTrace {
 }
 
 impl World {
+    /// Read a node's complete retained history without consuming analyzer or
+    /// net events. Without a clock, output times cannot be established.
+    pub fn node_report(&self, id: &str) -> Option<WorldNodeReport> {
+        let machine = self.machines.get(id)?;
+        let (gpio_transitions, gpio_truncated) = self
+            .node_hz(id)
+            .map_or_else(|| (Vec::new(), true), |hz| machine.gpio_transitions(hz));
+        Some(WorldNodeReport {
+            gpio_transitions,
+            gpio_truncated,
+            motors: machine.motor_snapshots(),
+        })
+    }
+
     /// Decode recent observations up to the last completed world boundary.
     pub fn world_signal_report(&self) -> WorldSignalReport {
-        let mut report = WorldSignalReport::default();
+        let mut report = WorldSignalReport {
+            nodes: self
+                .machines
+                .keys()
+                .map(|id| (id.clone(), self.node_report(id).expect("world node")))
+                .collect(),
+            ..Default::default()
+        };
         report
             .analog
             .extend(self.analog_links.iter().map(|link| link.last.clone()));

@@ -434,8 +434,19 @@ impl WasmWorld {
         for metadata in snapshot.peripherals.values_mut() {
             *metadata = js_safe_meta(metadata);
         }
-        serde_wasm_bindgen::to_value(&snapshot)
-            .map_err(|error| JsValue::from_str(&format!("node '{node_id}' snapshot: {error}")))
+        // Keep the existing CPU object and sorted peripheral Maps, while
+        // exposing node observations with the signal report's JSON shape.
+        let state = serde_wasm_bindgen::to_value(&snapshot)
+            .map_err(|error| JsValue::from_str(&format!("node '{node_id}' snapshot: {error}")))?;
+        let report = self
+            .world
+            .node_report(node_id)
+            .expect("validated node")
+            .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+            .map_err(|error| JsValue::from_str(&format!("node '{node_id}' report: {error}")))?;
+        let target: &js_sys::Object = state.unchecked_ref();
+        let source: &js_sys::Object = report.unchecked_ref();
+        Ok(js_sys::Object::assign(target, source).into())
     }
 
     pub fn get_ssd1306_framebuffer(
@@ -633,7 +644,8 @@ impl WasmWorld {
             .map_err(|error| JsValue::from_str(&format!("GPIO net report: {error}")))
     }
 
-    /// Observations on tagged wires, plus the latest sampled analog links.
+    /// Observations on tagged wires, the latest analog samples and a `nodes`
+    /// object keyed by id with gpio_transitions, gpio_truncated and motors.
     pub fn world_signal_report(&self) -> Result<JsValue, JsValue> {
         self.world
             .world_signal_report()

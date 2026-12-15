@@ -791,6 +791,165 @@ fn world_gpio_rejects_duplicate_and_excess_channels() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+fn gpio_bridge_system(root: &Path) -> String {
+    format!(
+        r#"name: bridge
+chip: "{}"
+external_devices:
+  - id: wheel
+    type: dc-motor
+    connection: gpio
+    config:
+      resistance_ohm: 1.2
+      inductance_h: 0.002
+      torque_constant_nm_per_a: 0.08
+      back_emf_constant_v_per_rad_s: 0.08
+      rotor_inertia_kg_m2: 0.00004
+      viscous_friction_nm_per_rad_s: 0.00001
+      supply_voltage_v: 12.0
+      load_torque_nm: 0.0
+      encoder_cpr: 1024
+      simulation_clock_hz: 64000000
+      in1_pin: PA1
+      in2_pin: PA2
+      pwm_pin: PA0
+"#,
+        root.join("configs/chips/stm32g071.yaml").display()
+    )
+}
+
+#[test]
+fn bad_motor_attachment_cannot_be_reported_as_an_idle_world() {
+    let dir = unique_dir("invalid-world-motor");
+    let root = workspace_root();
+    let system = gpio_bridge_system(&root).replace("in1_pin: PA1", "in1_pin: UNKNOWN_PAD");
+    std::fs::write(dir.join("invalid.yaml"), system).unwrap();
+    std::fs::write(
+        dir.join("world.yaml"),
+        format!(
+            "name: invalid-motor\nnodes:\n  - {{id: bridge, system: invalid.yaml, firmware: \"{}\"}}\n",
+            root.join("examples/gpio-net-buses/firmware/signals.elf").display()
+        ),
+    )
+    .unwrap();
+    let output = run_environment_script(
+        &dir,
+        "schema_version: \"1.0\"\ninputs: {env: world.yaml}\nlimits: {max_steps: 30000}\nassertions: []\n",
+        &[],
+    );
+    assert!(!output.status.success());
+    let snapshot: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts/snapshot.json")).unwrap())
+            .unwrap();
+    assert_eq!(snapshot["status"], "error");
+    assert!(snapshot["message"]
+        .as_str()
+        .unwrap()
+        .contains("UNKNOWN_PAD"));
+    let node = &snapshot["nodes"][0];
+    assert_eq!(node["gpio_truncated"], true);
+    assert_eq!(node["gpio_transitions"], serde_json::json!([]));
+    assert_eq!(node["motors"], serde_json::json!([]));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn node_snapshots_include_device_only_outputs_and_attached_motors() {
+    let dir = unique_dir("world-outputs");
+    let root = workspace_root();
+    let pulses = root.join("examples/gpio-net-buses/firmware/signals.elf");
+    let chip = root.join("configs/chips/stm32g071.yaml");
+    std::fs::write(dir.join("bridge.yaml"), gpio_bridge_system(&root)).unwrap();
+    // signals.c produces ten pulses on PA0, ending low. Only a local STEP/DIR
+    // device sees them. Its unpowered twin runs the identical firmware.
+    for (id, powered) in [("axis", true), ("off", false)] {
+        std::fs::write(
+            dir.join(format!("{id}.yaml")),
+            format!(
+                r#"name: {id}
+chip: "{}"
+external_devices:
+  - id: shaft
+    type: stepper
+    connection: gpio
+    config: {{step_pin: PA0, dir_pin: PA1, powered: {powered}}}
+"#,
+                chip.display()
+            ),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        dir.join("world.yaml"),
+        format!(
+            r#"name: device-outputs
+nodes:
+  - {{id: off, system: off.yaml, firmware: "{0}"}}
+  - {{id: bridge, system: bridge.yaml, firmware: "{0}"}}
+  - {{id: axis, system: axis.yaml, firmware: "{0}"}}
+"#,
+            pulses.display()
+        ),
+    )
+    .unwrap();
+    let output = run_environment_script(
+        &dir,
+        "schema_version: \"1.0\"\ninputs: {env: world.yaml}\nlimits: {max_steps: 30000}\nassertions: []\n",
+        &["--world-gpio", "axis:gpioa:0"],
+    );
+    let read = |file: &str| -> serde_json::Value {
+        serde_json::from_slice(&std::fs::read(dir.join("artifacts").join(file)).unwrap()).unwrap()
+    };
+    let result = read("result.json");
+    assert!(output.status.success(), "{result}");
+    let snapshot = read("snapshot.json");
+    let nodes = snapshot["nodes"].as_array().unwrap();
+    assert_eq!(nodes.len(), 3);
+    let probe = &result["world_gpio"][0];
+    assert_eq!(probe["level"], false);
+    let measured = probe["transitions"].as_array().unwrap();
+    assert_eq!(measured.len(), 20);
+    assert!(
+        result["node_motors"]["bridge"][0]["speed_rpm"]
+            .as_f64()
+            .unwrap()
+            > 0.0
+    );
+    assert_eq!(result["node_motors"]["off"][0]["faults"][0], "unpowered");
+    for node in nodes {
+        let id = node["id"].as_str().unwrap();
+        assert_eq!(node["motors"], result["node_motors"][id], "{id}");
+        assert_eq!(node["gpio_truncated"], false, "{id}");
+        let edges = node["gpio_transitions"].as_array().unwrap();
+        assert!(edges
+            .windows(2)
+            .all(|p| p[0]["time_ns"].as_u64().unwrap() <= p[1]["time_ns"].as_u64().unwrap()));
+        if id == "bridge" {
+            assert!(edges
+                .iter()
+                .any(|e| e["port"] == "gpioa" && e["pin"] == 0 && e["high"] == true));
+            continue;
+        }
+        let position = node["motors"][0]["position_rad"].as_f64().unwrap();
+        let expected = if id == "axis" {
+            std::f64::consts::PI / 10.0
+        } else {
+            0.0
+        };
+        assert!((position.abs() - expected).abs() < 1e-8, "{id} {position}");
+        let pulses: Vec<_> = edges
+            .iter()
+            .filter(|e| e["port"] == "gpioa" && e["pin"] == 0)
+            .collect();
+        assert_eq!(pulses.len(), measured.len());
+        for (edge, sample) in pulses.iter().zip(measured) {
+            assert_eq!(edge["high"], sample["value"]);
+            assert_eq!(edge["time_ns"], sample["t_ps"].as_u64().unwrap() / 1000);
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 #[test]
 fn environment_exports_node_gpio_trace_and_timed_can_report() {
     let dir = unique_dir("world-gpio-can");
@@ -1218,6 +1377,13 @@ assertions:
     let snapshot_nodes = snapshot["nodes"].as_array().expect("environment nodes");
     assert_eq!(snapshot_nodes[0]["id"], "alpha");
     assert_eq!(snapshot_nodes[1]["id"], "beta");
+    // Both CPUs have clocks but their system exposes only a UART. An empty
+    // GPIO history on such a machine cannot certify inactivity.
+    for node in snapshot_nodes {
+        assert_eq!(node["gpio_truncated"], true);
+        assert_eq!(node["gpio_transitions"], serde_json::json!([]));
+        assert_eq!(node["motors"], serde_json::json!([]));
+    }
     assert!(snapshot_nodes[0]["state"]["cpu"].is_object());
     assert_eq!(snapshot_nodes[0]["cycles"], result["cycles"]);
     assert_eq!(snapshot_nodes[1]["cycles"], result["cycles"]);

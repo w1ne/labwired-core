@@ -575,6 +575,8 @@ pub(crate) struct EnvironmentTestResult {
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct EnvironmentNodeSnapshot {
     pub(crate) id: String,
+    #[serde(flatten, skip_deserializing)]
+    pub(crate) report: labwired_core::world::WorldNodeReport,
     /// The node-local final cycle count. The environment-level snapshot cycle
     /// count remains the world maximum for limit/reporting compatibility.
     pub(crate) cycles: u64,
