@@ -39,7 +39,8 @@ pub mod system;
 pub use super::esp_systimer as systimer;
 pub mod timer_group;
 pub mod tmp102;
-pub mod twai;
+// Keep the original module path for downstream users of the shared IP.
+pub use super::esp_twai as twai;
 pub mod uart;
 pub mod usb_otg;
 pub mod usb_serial_jtag;

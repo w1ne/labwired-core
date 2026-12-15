@@ -415,6 +415,23 @@ fn rtc0_compare_walk1_vs_sched512_cycle_identity() {
     assert_cycle_identity(at_a, at_b, "RTC0 COMPARE[0]");
 }
 
+/// FreeRTOS tickless idle can move CC earlier many times before the
+/// original compare. Only the nearest wake should survive each rewrite.
+#[test]
+fn rtc0_reprogramming_keeps_one_wake_and_fires_the_new_compare() {
+    let mut m = machine_at_interval(1);
+    arm_rtc0_compare(&mut m, 64);
+    for cc in (2..64).rev() {
+        m.bus.write_u32(RTC_CC0, cc).unwrap();
+        m.advance(AdvanceRequest::run(Some(1))).unwrap();
+        assert!(!rtc_compare_done(&m));
+    }
+    let slot = m.bus.find_peripheral_index_by_name("rtc0").unwrap();
+    assert_eq!(m.sched.stats().max_live_per_peripheral[slot], 1);
+    let at = advance_until(&mut m, 5_000, rtc_compare_done).expect("updated compare must fire");
+    assert_eq!(at, 3_907, "two LFCLK ticks at 64 MHz");
+}
+
 // ── RTC0 COUNTER poll-only (no INTEN/EVTEN) ──────────────────────────────────
 
 const RTC_COUNTER: u64 = RTC0 + 0x504;

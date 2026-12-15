@@ -67,6 +67,11 @@ fn main() -> ! {
             wait_forever();
         }
 
+        if !start_bme280_temperature() {
+            uart_str(b"P4_BME280_FAIL CONFIG\n");
+            wait_forever();
+        }
+
         let mut temperature = [0u8; 3];
         if !read_bme280_registers(0xFA, &mut temperature) {
             uart_str(b"P4_BME280_FAIL TEMP_READ\n");
@@ -116,6 +121,44 @@ unsafe fn setup_i2c0() {
     write_volatile(I2C_SCL_STOP_SETUP, 10);
 }
 
+unsafe fn run_i2c_transaction() -> bool {
+    write_volatile(I2C_CTR, CTR_TRANS_START);
+    for _ in 0..SPIN_LIMIT {
+        let status = read_volatile(I2C_INT_RAW);
+        if status & (INT_TRANS_COMPLETE | INT_NACK) != 0 {
+            write_volatile(I2C_INT_CLR, status);
+            return status & INT_NACK == 0;
+        }
+    }
+    false
+}
+
+unsafe fn start_bme280_temperature() -> bool {
+    // After reset osrs_t is zero, so the sensor reports the skip code 0x80000.
+    // Set temperature oversampling to x1 and request a forced measurement.
+    write_volatile(I2C_FIFO_CONF, FIFO_RX_RST | FIFO_TX_RST);
+    write_volatile(I2C_INT_CLR, u32::MAX);
+    write_volatile(I2C_CMD0, CMD_RSTART << 11);
+    write_volatile(I2C_CMD0.add(1), (CMD_WRITE << 11) | 3);
+    write_volatile(I2C_CMD0.add(2), CMD_STOP << 11);
+    write_volatile(I2C_DATA, u32::from(I2C_ADDRESS << 1));
+    write_volatile(I2C_DATA, 0xF4); // ctrl_meas
+    write_volatile(I2C_DATA, 0x21); // osrs_t = 1, mode = forced
+    if !run_i2c_transaction() {
+        return false;
+    }
+    for _ in 0..1000 {
+        let mut status = [0u8; 1];
+        if !read_bme280_registers(0xF3, &mut status) {
+            return false;
+        }
+        if status[0] & 0x08 == 0 {
+            return true;
+        }
+    }
+    false
+}
+
 unsafe fn read_bme280_registers(register: u8, destination: &mut [u8]) -> bool {
     if destination.is_empty() || destination.len() > 3 {
         return false;
@@ -137,22 +180,7 @@ unsafe fn read_bme280_registers(register: u8, destination: &mut [u8]) -> bool {
     write_volatile(I2C_DATA, u32::from(I2C_ADDRESS << 1));
     write_volatile(I2C_DATA, u32::from(register));
     write_volatile(I2C_DATA, u32::from((I2C_ADDRESS << 1) | 1));
-    write_volatile(I2C_CTR, CTR_TRANS_START);
-
-    let mut complete = false;
-    for _ in 0..SPIN_LIMIT {
-        if read_volatile(I2C_INT_RAW) & INT_TRANS_COMPLETE != 0 {
-            complete = true;
-            break;
-        }
-    }
-    if !complete {
-        return false;
-    }
-
-    let status = read_volatile(I2C_INT_RAW);
-    write_volatile(I2C_INT_CLR, status);
-    if status & INT_NACK != 0 {
+    if !run_i2c_transaction() {
         return false;
     }
     for byte in destination {

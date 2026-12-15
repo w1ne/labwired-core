@@ -182,5 +182,9 @@
   "adafruit-qtpy-esp32s3.elf": {
     "sha256": "1fbc6111aa8feeec0299dcb5d7c7ad8b482dd96509ef51514b019fc94aae43d2",
     "source_rev": "9d736f540470706a014f8b8b16dbf647be11dcc1"
+  },
+  "esp32s3-devkitc1-n16r8-adc.elf": {
+    "sha256": "da36ac95e8345fb48354699ff2310f227ca995d6d14eca6d5f9143018d096c01",
+    "source": "examples/esp32-s3-devkitc-1-n16r8/ci/build-adc-firmware.sh with platformio/toolchain-xtensa-esp-elf@14.2.0+20260121"
   }
 }

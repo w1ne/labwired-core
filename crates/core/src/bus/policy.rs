@@ -203,11 +203,11 @@ impl SystemBus {
             && self.can_bridges.is_empty()
             && self.no_gpio_device_needs_service()
             // A Tier-2 part with an `outputs:` pin needs the per-tick pass that
-            // drains its queue onto the pad. Without this line the walk-free
+            // drains its queue onto pads and device inputs. Without it the walk-free
             // fast path would silently un-wire every declarative INT line —
             // exactly the shape of bug `no_gpio_device_needs_service` exists
             // for, arriving through the other door.
-            && self.device_pin_pads.is_empty()
+            && !self.has_device_pin_destinations()
     }
 
     /// Whether NO attached bus-resident device needs the per-cycle service pass

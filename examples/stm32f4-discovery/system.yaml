@@ -1,10 +1,20 @@
 # LabWired - STM32F4-Discovery example system (MB997, STM32F407VGT6)
 #
-# Same board manifest as configs/systems/stm32f4-discovery.yaml, kept beside the
-# example so the package is self-contained.
+# The shared smoke firmware also reads a thermocouple converter and a
+# potentiometer. These are test fixtures attached to the board headers.
 name: "stm32f4-discovery"
 chip: "../../configs/chips/stm32f407vg.yaml"
-external_devices: []
+external_devices:
+  - id: "pot_adc1_in1"
+    type: "potentiometer"
+    connection: "adc1"
+    config:
+      channel: 1
+  - id: "tc_spi1"
+    type: "max31855"
+    connection: "spi1"
+    config:
+      cs_pin: PA4
 board_io:
   - id: "led_ld4"
     kind: "led"

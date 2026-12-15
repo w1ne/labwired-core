@@ -70,6 +70,10 @@ impl SystemBus {
         let pins = self.peripherals[spi].dev.gpio_chip_select_pins();
         let mut ports: Vec<usize> = pins
             .iter()
+            // AVR parks SPI devices on a generic controller. Its CPU handles
+            // CS after mirroring PORTx and needs to see the release itself to
+            // discard any partial software-SPI byte, even across ports.
+            .filter(|pin| Self::resolve_avr_port_pin(self, pin).is_none())
             .filter_map(|pin| Self::resolve_pin_odr(self, pin))
             .filter_map(|(addr, _)| self.find_peripheral_index(addr))
             .collect();

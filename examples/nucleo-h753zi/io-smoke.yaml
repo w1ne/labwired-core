@@ -1,0 +1,12 @@
+# Rebuild with bash examples/board-gpio-smoke/build.sh
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/board-smoke/stm32h753zi.elf"
+  system: "../../configs/systems/nucleo-h753zi.yaml"
+limits:
+  max_steps: 1000
+assertions:
+  - gpio_edges:
+      pin: "gpiob:0"
+      min_edges: 2
+  - expected_stop_reason: max_steps

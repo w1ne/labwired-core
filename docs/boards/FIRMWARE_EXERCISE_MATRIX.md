@@ -109,7 +109,7 @@ _Narrow ESP32-DevKitC-32E onboarding profile that routes UART1 TX to J3 pin 12 /
 
 ### `esp8266`
 
-_No beyond-rubric content is claimed. ESP8266EX runs CALL0 Xtensa LX106 firmware on the shared Xtensa core with GPIO/GPIO16, UART0/1, FRC1/FRC2 timers, SPI/Wire, ROM thunks, and persistent 4 MiB SPI flash (EEPROM sector survives ESP.restart()). Verified locally via examples/esp8266-blinds-arduino (10/10 CLI assertions + 2 failing negative controls) and crates/core/tests/esp8266_lx106.rs (14 tests); ADC conversion, watchdog expiry, and Wi-Fi radio are unmodeled._
+_No beyond-rubric content is claimed. ESP8266EX runs CALL0 Xtensa LX106 firmware on the shared Xtensa core with GPIO/GPIO16, UART0/1, FRC1/FRC2 timers, SPI/Wire, ROM thunks, and persistent 4 MiB SPI flash (EEPROM sector survives ESP.restart()). Verified locally via examples/esp8266-blinds-arduino (10/10 CLI assertions + 2 failing negative controls) and crates/core/tests/esp8266_lx106.rs (14 tests). TOUT/A0 has an ideal 10-bit, 0–1 V register model tested on the bus. ADC timing, VDD33 measurement, watchdog expiry and Wi-Fi radio are unmodeled._
 
 ### `nrf52840`
 

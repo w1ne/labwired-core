@@ -1,5 +1,7 @@
+# Arduino BLE_client from the pinned framework in c3-ble/platformio.ini.
+# Build locally with fetch-c3-ble-flash.sh to avoid expiring hosted artifacts.
 30d47ab1f344cfa69f6b2f718ffa72fc7baea6db047eaabefea162db29e6821c  0x0      bootloader
 148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1  0x8000   partition-table
 f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0  0xe000   otadata
-c3360a4a543bcdf9cdda9ad4c4d69513e2d4fdcbd5d91420f44f5e9f506644b6  0x10000  app
-ad7fc5cc0d5dfd0201d61bf7610f37d51fe1fe9576560cb7c86e49d359a84399  image    c3-ble-gatt-client-flash.bin
+c3e9a690f987925a37837260758c9858ece044a4139456463c6e6a8696b649da  0x10000  app
+25fd10a1bb9e33c2efcab6f89523284f6e8c2631ae020bb038f5b0c858cd9694  image    c3-ble-gatt-client-flash.bin

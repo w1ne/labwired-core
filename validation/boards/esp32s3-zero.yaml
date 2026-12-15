@@ -23,6 +23,7 @@ models:
   - crates/core/src/system/xtensa/esp32s3.rs
   - crates/core/src/peripherals/esp_uart.rs
   - crates/core/src/peripherals/esp_systimer.rs
+  - crates/core/src/peripherals/esp_twai.rs
   - crates/core/src/peripherals/esp_rtc_io.rs
   - crates/core/src/cpu/xtensa_jit
   - configs/chips/esp32s3-zero.yaml

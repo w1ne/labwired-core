@@ -158,11 +158,14 @@ jobs:
           workspaces: |
             . -> target
 
+      # Keep the toolchain from the last successful fixture build. With
+      # Xtensa Rust 1.100.0.0, esp-hal's __pre_init fails to link because
+      # the L32R literal pool follows the instructions that reference it.
       - name: Install espup
-        run: cargo install espup --locked
+        run: cargo install espup --locked --version 0.19.0
 
       - name: Install Xtensa toolchain via espup
-        run: espup install
+        run: espup install --targets esp32s3 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
 
       # espup emits ~/export-esp.sh; source it so the +esp toolchain and
       # xtensa-esp32s3-none-elf target are available for cargo build.
@@ -262,12 +265,10 @@ jobs:
           workspaces: |
             . -> target
 
-      # The composed image is 4 MiB and deliberately NOT committed: it would be
-      # a stale-able binary in git. The four content-addressed flash parts are
-      # fetched and recomposed here, with every digest pinned in
-      # scripts/ci/c3-ble-flash.sha256 — a mismatch fails loudly rather than
-      # letting the gate measure a binary nobody reviewed.
-      - name: Fetch + compose the pinned BLE probe flash image
+      # Build real firmware with the pinned Arduino framework. The hosted
+      # compiler cache expires after 90 days. Verify every part and the
+      # composed image before any simulator test can run.
+      - name: Build and verify the BLE probe flash image
         run: scripts/ci/fetch-c3-ble-flash.sh
 
       # LABWIRED_REQUIRE_C3_BLE=1 turns a missing image into a HARD failure.
@@ -281,10 +282,10 @@ jobs:
           --test e2e_esp32c3_ble_arduino -- --ignored --nocapture
 
       # The RECEIVE path needs its own image (advertise AND scan, one binary
-      # booted as both nodes), so it gets its own pinned manifest. Same fetch
+      # booted as both nodes), so it gets its own pinned manifest. Same build
       # script — the manifest is an argument precisely so there is one
       # fetch/compose/verify mechanism rather than a copy per image.
-      - name: Fetch + compose the pinned BLE two-node flash image
+      - name: Build and verify the BLE two-node flash image
         run: >
           scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble
           scripts/ci/c3-ble-node-flash.sha256
@@ -327,8 +328,8 @@ jobs:
       # BLE CONNECTIONS + GATT (docs/ble_connections_design.md): the stock
       # Arduino `BLE_notify` server with the stock `BLE_client` on a second
       # C3, and with a scripted `ble_central` phone — each run twice, the
-      # transcripts must match. Two more pinned images, same fetch script.
-      - name: Fetch + compose the pinned BLE GATT flash images
+      # transcripts must match. Two more pinned images, same build script.
+      - name: Build and verify the BLE GATT flash images
         run: |
           scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble scripts/ci/c3-ble-gatt-notify-flash.sha256
           scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble scripts/ci/c3-ble-gatt-client-flash.sha256
@@ -1784,6 +1785,8 @@ jobs:
           rustup target add thumbv8m.main-none-eabi
           rustup target add riscv32imc-unknown-none-elf
           rustup target add riscv32im-unknown-none-elf
+          # ESP8684, ESP32-C5 and ESP32-C2 smoke firmware.
+          rustup target add riscv32imac-unknown-none-elf
 
       # `pr-workspace-tests` installs this and this job did not, so the same
       # OBD2 end-to-end passed on every PR and failed here — the ECU half is C,
@@ -1846,6 +1849,7 @@ jobs:
           # without this line those tests fail here instead of skipping.
           cargo build -p firmware-ci-fixture --target thumbv7m-none-eabi
           cargo build -p firmware-ci-fixture --release --target thumbv6m-none-eabi
+          cargo build -p firmware-uart-echo-fixture --release --target thumbv6m-none-eabi
           cargo build -p rc-oscilloscope-lab --release --target thumbv7em-none-eabi
 
       - name: Run Workspace Tests

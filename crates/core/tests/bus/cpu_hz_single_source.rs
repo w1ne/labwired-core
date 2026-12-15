@@ -590,7 +590,10 @@ fn esp32s3_timer_groups_follow_manifest_cpu_hz() {
             .expect("write TIMG0 T0CONFIG");
         bus.write_u32(TIMG1_BASE, t0_config)
             .expect("write TIMG1 T0CONFIG");
-        for _ in 0..60 {
+        // Mirror the machine clock for lazy scheduler-driven timers as
+        // well as ticking the legacy peripherals on each cycle.
+        for cycle in 1..=60 {
+            bus.set_current_cycle(cycle);
             bus.tick_peripherals();
         }
         bus.write_u32(TIMG0_BASE + 0x0C, 1)

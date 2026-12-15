@@ -159,6 +159,12 @@
   },
   {
     "buses": [
+      "I2C"
+    ],
+    "name": "efr32mg24"
+  },
+  {
+    "buses": [
       "I2C",
       "SPI"
     ],
@@ -266,6 +272,12 @@
       "UART"
     ],
     "name": "esp32s3-zero"
+  },
+  {
+    "buses": [
+      "UART"
+    ],
+    "name": "esp8266"
   },
   {
     "buses": [],
@@ -442,6 +454,10 @@
   {
     "buses": [],
     "name": "same70q21b"
+  },
+  {
+    "buses": [],
+    "name": "sixg301"
   },
   {
     "buses": [

@@ -2706,7 +2706,12 @@ impl<C: Cpu> Machine<C> {
             &mut self.pending_schedule_scratch,
         );
         for (idx, deadline, token) in self.pending_schedule_scratch.drain(..) {
-            self.sched.schedule(deadline.max(now), idx as u32, token);
+            let deadline = deadline.max(now);
+            if self.bus.peripherals[idx].dev.replaces_scheduled_wake() {
+                self.sched.schedule_singleton(deadline, idx as u32, token);
+            } else {
+                self.sched.schedule(deadline, idx as u32, token);
+            }
         }
         // Nothing queued (steady state between peripheral events):
         // skip the heap drain entirely — no allocation.

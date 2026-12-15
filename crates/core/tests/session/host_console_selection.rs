@@ -296,11 +296,14 @@ fn s3_descriptor_bus_accepts_native_uart_names_for_rx() {
 /// must never send a declared input to the other entry.
 #[test]
 fn an_exact_uart_name_wins_over_the_alias() {
-    use labwired_core::peripherals::uart::Uart;
+    use labwired_core::peripherals::uart::{Uart, UartRegisterLayout};
 
     let mut bus = SystemBus::new();
     for (name, base) in [("uart0_s3", 0x4000_0000), ("uart0", 0x4000_1000)] {
-        bus.add_peripheral(name, base, 0x100, None, Box::new(Uart::new()));
+        // Test the name lookup with a direct RX queue. The default STM32F1
+        // layout keeps bytes on the wire until firmware enables UE and RE.
+        let uart = Uart::new_with_layout(UartRegisterLayout::Ns16550);
+        bus.add_peripheral(name, base, 0x100, None, Box::new(uart));
     }
     let declared = bus.attach_uart_rx_source_named("uart0").unwrap();
     let native = bus.attach_uart_rx_source_named("uart0_s3").unwrap();
