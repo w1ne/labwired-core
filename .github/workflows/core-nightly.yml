@@ -1128,6 +1128,10 @@ jobs:
           -p labwired-core --features event-scheduler
           --test esp32c3_bt_event_residency_gate
           --test esp32s3_irq_cache_differential
+          --test esp32s3_walk_differential
+          --test kw41z_walk_free_differential
+          --test stm32_dma_walk_differential
+          --test stm32_timer_walk_differential
           --test esp32s3_smp_yield_latency
           --test efr32mg26_walk_differential
           --test nrf52_timer_walk_differential
@@ -1549,33 +1553,6 @@ jobs:
           -p labwired-core --features event-scheduler --release
           --test esp32c3_oled_firmware_route -- --ignored --exact real_firmware_obeys_oled_sda_route
 
-      # `esp32_classic_walk_differential` is BOTH arms here, and both arms are
-      # covered pre-merge as well — do not read this step as their only lane.
-      # `pr-gate` runs the structural arm under default features, and
-      # `pr-scheduler-observable` runs the observable arm under
-      # `event-scheduler` on every PR. This step keeps the push-to-main copy
-      # (with `jit` on, which no PR lane exercises).
-      #
-      # The original note here said the test was "NOT in pr-gate" because the
-      # defect is only reachable in an `event-scheduler` build and the CLI
-      # deliberately compiles that feature OFF. The premise is still true; the
-      # conclusion no longer is. A classic-ESP32 lab was 12/12 green on the CLI
-      # while livelocked in the browser because no lane ran classic ESP32 under
-      # the browser's own feature set BEFORE THE MERGE — a push-to-main lane
-      # reports that after the fact. See the comment on
-      # `pr-scheduler-observable`.
-      # The nRF52 / nRF54 / RP2040 / SysTick / F103 entries below are the same
-      # set `pr-scheduler-observable` runs pre-merge, kept here as the
-      # push-to-main backstop for anything that reaches main outside the PR
-      # flow. Both lanes are held honest by the `scheduler_lane_coverage`
-      # ratchet; see the comment on that PR step for what shipped through the
-      # hole they close.
-      - name: Feature gate — scheduler IRQ delivery (jit + event-scheduler)
-        if: ${{ !cancelled() }}
-        run: >
-          cargo test -p labwired-core --features jit,event-scheduler --lib --test esp32s3_walk_differential --test esp32c3_walk_differential --test stm32_timer_walk_differential --test stm32_dma_walk_differential --test kw41z_walk_free_differential --test efr32mg26_walk_differential --test nrf52_timer_walk_differential --test nrf52_easydma_tick512_fidelity --test nrf52840_timer_machine_gate --test nrf54l15_grtc_walk_differential --test rp2040_timer_machine_gate --test rp2040_i2c_irq_delivery --test stm32f103_dma_walk_differential --test systick_walk_differential --test board_batch_width --test cortex_m_jit_nrf_differential &&
-          cargo test -p labwired-core --features jit,event-scheduler --test esp -- intmatrix_alarm:: esp32_classic_walk_differential::
-
       # HARDWARE ORACLE UNDER THE SCHEDULER FEATURE — the configuration that
       # single-crate commands cannot reproduce.
       #
@@ -1947,6 +1924,15 @@ jobs:
       - name: Feature tests — jit + event-scheduler
         if: matrix.suite == 'features'
         run: cargo test -p labwired-core --features jit,event-scheduler
+
+      # Reuse the JIT build above. A second JIT build in core-integrity
+      # exhausted its 90-minute budget in run 49648455934. Run the focused
+      # IRQ checks even if another test in this configuration failed.
+      - name: Feature gate — scheduler IRQ delivery (jit + event-scheduler)
+        if: ${{ !cancelled() && matrix.suite == 'features' }}
+        run: >
+          cargo test -p labwired-core --features jit,event-scheduler --lib --test esp32s3_walk_differential --test esp32c3_walk_differential --test stm32_timer_walk_differential --test stm32_dma_walk_differential --test kw41z_walk_free_differential --test efr32mg26_walk_differential --test nrf52_timer_walk_differential --test nrf52_easydma_tick512_fidelity --test nrf52840_timer_machine_gate --test nrf54l15_grtc_walk_differential --test rp2040_timer_machine_gate --test rp2040_i2c_irq_delivery --test stm32f103_dma_walk_differential --test systick_walk_differential --test board_batch_width --test cortex_m_jit_nrf_differential &&
+          cargo test -p labwired-core --features jit,event-scheduler --test esp -- intmatrix_alarm:: esp32_classic_walk_differential::
 
       - name: Tier-1 matrix + ratchet (release)
         if: matrix.suite == 'release'
