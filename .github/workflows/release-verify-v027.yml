@@ -1,0 +1,53 @@
+name: Core v0.27.0 verification
+on:
+  push:
+    branches: ['ci/v027-check-1']
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.95.0
+      - name: Install ARM and RISC-V fixture targets
+        # build_tier1_fixtures.sh chains every per-family build script — the
+        # STM32/nRF/RP2040 fixtures need the thumb targets, the C3 needs riscv.
+        run: rustup target add thumbv6m-none-eabi thumbv7m-none-eabi thumbv7em-none-eabi riscv32imc-unknown-none-elf
+
+      - name: Install espup and espflash
+        run: |
+          cargo install espup --locked --version 0.19.0
+          cargo install espflash --locked --version 4.7.0
+
+      - name: Install Xtensa toolchain via espup
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: espup install --targets esp32,esp32s3 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
+
+      - name: Rebuild tier1 fixture blobs
+        run: |
+          # Snapshot the COMMITTED manifest first — build_tier1_fixtures.sh
+          # overwrites MANIFEST.json with hashes of the fresh build, and
+          # comparing the rebuild against itself would always pass.
+          git show HEAD:tests/fixtures/tier1/MANIFEST.json > /tmp/committed-manifest.json
+          # shellcheck disable=SC1090  # export-esp.sh is generated at runtime
+          # by `espup install`; there is no file to follow at lint time.
+          source ~/export-esp.sh
+          ./scripts/build_tier1_fixtures.sh
+
+
+      - name: Collect regenerated firmware
+        run: |
+          mkdir -p "$RUNNER_TEMP/firmware"
+          git diff --stat -- tests/fixtures/tier1/
+          git diff --name-only -- tests/fixtures/tier1/ | while read -r f; do cp -p "$f" "$RUNNER_TEMP/firmware/"; done
+          (cd "$RUNNER_TEMP/firmware" && sha256sum *.elf *.bin)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rebuilt-firmware
+          path: ${{ runner.temp }}/firmware/
+          retention-days: 1
