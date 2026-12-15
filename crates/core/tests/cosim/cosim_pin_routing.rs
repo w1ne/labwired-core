@@ -585,12 +585,12 @@ fn volts_on_a_pin_path_read_through_the_datasheet_thresholds() {
     );
 }
 
-/// Regression for issue #4288: these shipped chip descriptors must provide
-/// both the GPIO rail and threshold ratios so a voltage output can bind to the
-/// exact featured-lab GPIO input paths without failing at simulation startup.
+/// Regression for issue #4288 and the NUCLEO-H563ZI external LED. Voltage
+/// feedback needs both the GPIO rail and threshold ratios at startup.
 #[test]
-fn h735_and_nrf52840_voltage_driven_gpio_routes_bind() {
+fn voltage_driven_gpio_routes_bind_on_shipped_chips() {
     for (chip, path) in [
+        ("stm32h563", "board.gpio_in.pa5"),
         ("stm32h735", "board.gpio_in.pa5"),
         ("nrf52840", "board.gpio_in.p0.06"),
     ] {
