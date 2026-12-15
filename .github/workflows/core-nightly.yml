@@ -1741,18 +1741,16 @@ jobs:
 
   # ── Full suite (nightly schedule + manual + [full-ci] on main) ─────────────
   full:
-    name: core-full
+    name: core-full (${{ matrix.suite }})
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
     runs-on: ubuntu-latest
-    # 45 was the budget for a job that never finished: `Run Workspace Tests`
-    # was cancelled at exactly 45:00 on every run, including the nightly, so
-    # the two steps after it never ran at all. With `opt-level = 1` the job
-    # completes in 44m32s — which cleared the old limit by 28 SECONDS while
-    # now doing strictly more work, since those two steps execute. That is a
-    # coin flip, not a margin. 75 leaves room for runner variance and a cold
-    # cache without hiding a real regression: if this job starts approaching
-    # 75 minutes, something has genuinely got slower and should be measured,
-    # not accommodated again.
+    # On a cold v0.27.0 runner the workspace alone took over 45 minutes.
+    # Each configuration needs its own build. Run them independently, with
+    # the same guest firmware and toolchains, and collect all three verdicts.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [workspace, features, release]
     timeout-minutes: 75
     steps:
       # fetch-depth: 0 — the Tier-1 baseline ratchet resolves its baseline from
@@ -1874,6 +1872,7 @@ jobs:
           cargo build -p rc-oscilloscope-lab --release --target thumbv7em-none-eabi
 
       - name: Run Workspace Tests
+        if: matrix.suite == 'workspace'
         # This job builds the firmware above, so for those artifacts a missing
         # ELF is a failure, not a skip. Tests that can't find their firmware
         # otherwise `return` early and report `ok` — passing without testing
@@ -1917,7 +1916,7 @@ jobs:
       # Annotates in BOTH directions: a known-red test that starts passing is
       # news too, and says to delete its entry.
       - name: Run the known-red tests anyway, and say where they stand
-        if: always()
+        if: always() && matrix.suite == 'workspace'
         run: |
           set -uo pipefail
           python3 scripts/ci/known_red.py --rows > /tmp/known-red.txt
@@ -1931,15 +1930,10 @@ jobs:
             fi
           done < /tmp/known-red.txt
 
-      # A runner that fills its disk dies while writing its own trace, so the
-      # run uploads nothing and the only surviving evidence is a one-line
-      # annotation. The 2026-09-22 v0.25.0 run died in the next step with
-      # "No space left on device" and 68 MB free. Deleting the debug tree is
-      # what makes room; refusing afterwards turns a mute death into a failed
-      # step that states the number. 20G is enough to start a build that
-      # needs tens of gigabytes, checked after the deletion so a large debug
-      # tree cannot false-fail a runner the cleanup would have saved.
-      - name: Refuse rather than die mutely if the disk is nearly gone
+      # Firmware is under target/<triple>. Reclaim cached host debug
+      # artifacts before starting the feature and release builds.
+      - name: Check free disk before the feature and release builds
+        if: matrix.suite != 'workspace'
         run: |
           rm -rf target/debug
           df -h / | tail -1
@@ -1951,20 +1945,11 @@ jobs:
           fi
 
       - name: Feature tests — jit + event-scheduler
-        # The workspace test above is a cold build when the release version
-        # changes (the cache key includes it). That build fills the runner:
-        # the 2026-09-22 v0.25.0 run died here with "No space left on device"
-        # and ld signal 7, 68 MB free. This feature set recompiles
-        # labwired-core and does not need the host debug artifacts already
-        # produced. Cross firmware stays under target/<triple>/, which is
-        # what the tests that load a built ELF still open.
-        run: |
-          df -h / | tail -1
-          rm -rf target/debug
-          df -h / | tail -1
-          cargo test -p labwired-core --features jit,event-scheduler
+        if: matrix.suite == 'features'
+        run: cargo test -p labwired-core --features jit,event-scheduler
 
       - name: Tier-1 matrix + ratchet (release)
+        if: matrix.suite == 'release'
         run: cargo test --release -p labwired-cli --test tier1_matrix --test tier1_matrix_ratchet -- --nocapture
 
       # These functional tests boot the C3 ROM and are ignored in the debug
@@ -1973,7 +1958,9 @@ jobs:
       # This is host execution of the browser API; browser-layer separately
       # builds wasm32 and runs the Node regressions.
       - name: C3 browser API firmware regressions (release)
-        timeout-minutes: 15
+        if: matrix.suite == 'release'
+        # Includes the locked PlatformIO source build and ROM boots.
+        timeout-minutes: 30
         env:
           LABWIRED_REQUIRE_C3_BLE: "1"
         run: |
