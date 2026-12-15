@@ -10,13 +10,8 @@
 # A descriptor that regressed to the RP2040 address map would still pass
 # rp2350_clkrst_profile.rs and would print nothing here.
 #
-# The firmware MUST be built from crates/firmware-rp2350-demo, not from the
-# workspace root: the linker script comes from that crate's own
-# .cargo/config.toml (`-C link-arg=-Tlink.x`), and cargo reads config from the
-# working directory's ancestors, not from the package being built. Built at the
-# root the ELF links with entry 0x0, boots nowhere, and prints nothing — so the
-# UART assertion below catches it, and the matrix cell checks the entry point
-# straight after the build so that failure says which mistake it was.
+# The firmware build script selects link.x even from the workspace root.
+# A missing linker script would produce an empty ELF with entry point zero.
 schema_version: "1.0"
 inputs:
   firmware: "../../target/thumbv8m.main-none-eabi/release/firmware-rp2350-demo"

@@ -12,7 +12,8 @@
 schema_version: "1.0"
 inputs:
   firmware: "../../tests/fixtures/tier1/stm32f767.elf"
-  system: "./system.yaml"
+  # The Tier-1 image writes USART2. The stock Arduino smoke uses USART3.
+  system: "../../configs/systems/nucleo-f767zi.yaml"
 limits:
   max_steps: 6000000
 assertions:

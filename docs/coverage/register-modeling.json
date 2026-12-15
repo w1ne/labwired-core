@@ -1,6 +1,6 @@
 {
   "esp32": {
-    "modeled": 2694,
+    "modeled": 2693,
     "total": 2997
   },
   "esp32c3": {
@@ -12,7 +12,7 @@
     "total": 3944
   },
   "esp32s3": {
-    "modeled": 3333,
+    "modeled": 3311,
     "total": 4283
   },
   "nrf52832": {
@@ -20,7 +20,7 @@
     "total": 1690
   },
   "nrf52840": {
-    "modeled": 974,
+    "modeled": 965,
     "total": 2142
   },
   "rp2040": {

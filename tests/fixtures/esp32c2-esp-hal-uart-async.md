@@ -55,16 +55,28 @@ Model changes this fixture needed (all in the shared `EspUart` /
   Before it a UART1 frame took 726 us of SYSTIMER time instead of 1389 us.
 * Fast boot sets UART0 `CLKDIV` to the ROM's 115200 baud (347 + 3/16).
 
-Known divergence: `labwired test` with idle fast-forward on (the default)
-prints waits of 10015, 10016 and 10015 us, which is the 10 ms
-`with_timeout` deadline. The UART1 handler runs about 190 cycles after the
-16th byte in both modes. The timer-poll coalesce
-(`take_timer_poll_coalesce_eligible`) then counts SYSTIMER snapshot reads in
-the task wake path as a busy-poll and moves time to the next scheduler
-event, which here is the timeout alarm. With the coalesce disabled (a local
-debug build) or `LABWIRED_IDLE_FAST_FORWARD=0`, the CLI prints the values
-above. The CLI smoke checks only the verdict; the vendor test checks the
-per-frame timing.
+## Async UART timing on the ESP32-C2 and ESP32-C3
+
+Idle fast-forward can treat SYSTIMER snapshot reads during task wakeup
+as a busy-poll loop. The timer-poll optimization
+(`take_timer_poll_coalesce_eligible`) can then advance to the 10 ms read
+deadline before the receiver processes UART1. This can cause missed
+frames and a failed idle-read timeout.
+
+`scripts/example_smokes.sh` selects per-cycle execution for these two
+loopback tests. Run them directly with the same setting.
+
+```sh
+LABWIRED_IDLE_FAST_FORWARD=0 labwired test --script examples/esp32c2/esp-hal-uart-async-smoke.yaml
+LABWIRED_IDLE_FAST_FORWARD=0 labwired test --script examples/esp32c3-hello-world/esp-hal-uart-async-smoke.yaml
+```
+
+The smoke tests require all three loopback frames in order, waits below
+10 ms, a successful idle-read timeout and the final PASS line. The firmware
+also checks the minimum UART transmission time. The release CLI measured
+2428–2430 µs on the C2 and 2419 µs on the C3 with this setting.
+
+## Build
 
 Built with the pinned stable toolchain for `riscv32imc-unknown-none-elf`:
 

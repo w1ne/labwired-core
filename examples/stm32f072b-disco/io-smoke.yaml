@@ -2,25 +2,43 @@
 #
 # Build: cargo build -p firmware-stm32f072b-disco-smoke --release --target thumbv6m-none-eabi
 #
-# The firmware enables the F0's clock gates (AHBENR GPIOA/GPIOC, APB2ENR
-# USART1), configures PA9/PA10 as AF1, walks the four user LEDs and prints the
-# GPIOC ODR readback (`led=ld3 odr=00000040` … `led=ld6 odr=000003c0`), then
-# reads the pulled-up user button (PA0 = 1 released) and heartbeats.
-schema_version: "1.0"
+# The firmware walks LD3 through LD6 and blinks LD3 twice. After the walk,
+# LD3 follows the active-low button. Check the UART and the GPIO edges.
+schema_version: "1.2"
 inputs:
   firmware: "../../target/thumbv6m-none-eabi/release/firmware-stm32f072b-disco-smoke"
   system: "./system.yaml"
 limits:
   max_steps: 4000000
+stimuli:
+  - target: { component: "button_b1", channel: "pressed" }
+    trigger: !after_cycles { cycles: 400000 }
+    value: 1.0
+  - target: { component: "button_b1", channel: "pressed" }
+    trigger: !after_cycles { cycles: 600000 }
+    value: 0.0
+  - target: { component: "button_b1", channel: "pressed" }
+    trigger: !after_cycles { cycles: 1000000 }
+    value: 1.0
+  - target: { component: "button_b1", channel: "pressed" }
+    trigger: !after_cycles { cycles: 1200000 }
+    value: 0.0
 assertions:
   - uart_contains: "STM32F072B-DISCO SMOKE"
   - uart_ordered:
       - "cpu=cortex-m0 uart=usart1"
-      - "led=ld3 odr=00000040"
-      - "led=ld4 odr=00000140"
-      - "led=ld5 odr=00000340"
-      - "led=ld6 odr=000003c0"
-      - "btn=1"
-      - "hb=0 odr=000003c0 btn=1"
-      - "hb=1 odr=000003c0 btn=1"
+      - "led=ld3 odr=0x00000040"
+      - "led=ld4 odr=0x00000140"
+      - "led=ld5 odr=0x00000340"
+      - "led=ld6 odr=0x000003C0"
+      - "leds walk=1 blink=1 off=1 ok"
+      - "hb=0x00000000 odr=0x00000000 btn=1"
+      - "hb=0x00000001 odr=0x00000000 btn=1"
+      - "odr=0x00000040 btn=0"
+      - "odr=0x00000000 btn=1"
+      - "odr=0x00000040 btn=0"
+      - "odr=0x00000000 btn=1"
+  - gpio_edges:
+      pin: "gpioc:6"
+      min_edges: 9
   - expected_stop_reason: max_steps

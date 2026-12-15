@@ -6,7 +6,7 @@
 //!
 //! What it proves
 //! ==============
-//! A REAL Arduino-ESP32 BLE sketch, compiled by the hosted builder against
+//! A REAL Arduino-ESP32 BLE sketch, built locally with PlatformIO against
 //! framework-arduinoespressif32 / esp-idf v4.4.7, boots through the genuine C3
 //! mask ROM from a flash image and gets `BLEDevice::init()` AND
 //! `startAdvertising()` to RETURN inside the twin. The sketch narrates itself:
@@ -35,14 +35,11 @@
 //! in `bt.rs` assert what the model does with a write; this asserts that the
 //! firmware gets through, which is the only claim anyone cares about.
 //!
-//! The firmware is NOT committed
-//! =============================
-//! The composed flash image is 4 MiB. It is fetched from the content-addressed
-//! blob store and digest-pinned by `scripts/ci/fetch-c3-ble-flash.sh` +
-//! `scripts/ci/c3-ble-flash.sha256`. This test re-verifies the digest itself
-//! before booting, so a hand-placed or half-written file cannot masquerade as
-//! the pinned firmware and turn this gate into a measurement of something
-//! nobody reviewed.
+//! Pinned firmware
+//! ===============
+//! `scripts/ci/fetch-c3-ble-flash.sh` builds `scripts/ci/c3-ble/probe.cpp`,
+//! verifies each flash part and composes a 4 MiB image. This test checks the
+//! image digest against `scripts/ci/c3-ble-flash.sha256` again before boot.
 //!
 //! Skip vs require
 //! ===============
@@ -54,7 +51,7 @@
 //!
 //! Running it
 //! ==========
-//! `#[ignore]`d because it is a ~360M-step faithful ROM boot. Debug is far too
+//! `#[ignore]`d because it is a faithful ROM boot. Debug is far too
 //! slow to be useful; run it in release:
 //!
 //!     scripts/ci/fetch-c3-ble-flash.sh
@@ -80,23 +77,14 @@ const DEFAULT_FLASH: &str = "fixtures/esp32c3-ble/esp32c3-ble-arduino-flash.bin"
 
 /// Step budget.
 ///
-/// MEASURED on this tree against the pinned image: `ADV_ON` leaves the UART TX
-/// shift register at 362_274_218 steps / 960_531_682 cycles. Most of that is
-/// not the BLE stack — it is the genuine mask ROM, the 2nd-stage bootloader,
-/// ESP-IDF `cpu_start`, and the console shifting bytes out of UART0 at the
-/// modelled 115200-baud rate (see `no_elf_c3_rom_boot.rs` for that arithmetic).
-///
-/// 420M is that number plus ~16 % headroom. It is a CEILING, not a target: the
-/// script sets `stop_when_assertions_pass`, so a healthy run halts the moment
-/// both markers have been seen (plus the 100k-step settle window that catches
-/// print-then-crash) rather than grinding the budget. The ceiling only bounds
-/// how long a BROKEN model is allowed to flail before the gate calls it.
+/// Keep the ceiling for the original hosted probe. The source-built
+/// probe stops as soon as both UART markers and the settle window pass.
 const BLE_ADV_MAX_STEPS: u64 = 420_000_000;
 
 /// Parse the `image` row of the committed digest manifest.
 ///
 /// ONE source of truth: the fetch script and this test both read the same file,
-/// so the pin cannot drift between "what CI downloads" and "what the gate
+/// so the pin cannot drift between "what CI builds" and "what the gate
 /// agrees to boot".
 fn pinned_image_sha(root: &Path) -> String {
     let manifest = root.join("scripts/ci/c3-ble-flash.sha256");
@@ -187,7 +175,7 @@ fn write_script(dir: &Path, system: &Path) -> PathBuf {
 }
 
 #[test]
-#[ignore = "faithful C3 ROM boot of a real Arduino BLE binary (~360M steps); run with --release --ignored"]
+#[ignore = "faithful C3 ROM boot of a real Arduino BLE binary; run with --release --ignored"]
 fn esp32c3_ble_arduino_reaches_ble_init_and_advertising() {
     let root = repo_root();
     let Some(flash) = resolve_flash(&root) else {

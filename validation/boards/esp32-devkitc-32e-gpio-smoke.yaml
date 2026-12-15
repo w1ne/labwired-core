@@ -26,6 +26,7 @@ models:
   - crates/core/src/peripherals/esp32/syscon.rs
   - crates/core/src/peripherals/esp32/timg.rs
   - crates/core/src/peripherals/esp32/twai.rs
+  - crates/core/src/peripherals/esp_twai.rs
   - crates/core/src/peripherals/esp32/uart.rs
   - crates/core/src/peripherals/esp_rtc_io.rs
   - crates/core/src/peripherals/stub.rs

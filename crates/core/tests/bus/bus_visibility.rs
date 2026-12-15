@@ -1202,6 +1202,7 @@ enum Family {
     /// no S3 GP-SPI drive arm exists yet.
     Esp32s3,
     Esp32,
+    Esp8266,
     /// Silicon Labs EFR32 Series 2. ⚠️ "SPI" here is a USART with `CTRL.SYNC` —
     /// the part has no separate SPI peripheral — so both kinds land in the same
     /// arm and drive different register blocks of the same shape.
@@ -1224,6 +1225,8 @@ fn family_of(chip: &str) -> Family {
         Family::Rp2040
     } else if chip.starts_with("nrf52") {
         Family::Nrf52
+    } else if chip == "esp8266" {
+        Family::Esp8266
     } else if chip == "esp32c3" {
         Family::Esp32c3
     } else if chip == "esp32c6" || chip == "esp32c6fh4" {
@@ -1413,6 +1416,11 @@ fn drive_uart(
             // reset divisor's 115200 baud.
             let _ = machine.bus.write_u32(inst.base + 0x14, 694);
             2082u64
+        }
+        Family::Esp8266 => {
+            // LX106 and APB run at 80 MHz. UART CLKDIV uses the APB clock.
+            let _ = machine.bus.write_u32(inst.base + 0x14, 694);
+            694u64
         }
         Family::Esp32 => {
             // Classic Esp32Uart: CLKDIV @ 0x14. Core 240 MHz / APB 80 MHz.
@@ -1613,6 +1621,9 @@ fn transmit_uart(family: Family, machine: &mut Machine<CortexM>, inst: &BusInsta
             let _ = machine.bus.write_u32(inst.base + 0x008, 1); // TASKS_STARTTX
             true
         }
+        Family::Esp8266 => PAYLOAD
+            .iter()
+            .all(|&b| machine.bus.write_u32(inst.base, u32::from(b)).is_ok()),
         Family::Esp32c3 | Family::Esp32c6 | Family::Esp32s3 | Family::Esp32 => {
             // FIFO @ 0x00 on EspUart / Esp32Uart. Also poke TDR for a generic
             // V2 UART that may share the same name on a stub yaml.
@@ -1804,7 +1815,7 @@ fn drive_spi(
             let _ = machine.bus.write_u32(inst.base + 0x14, (1 << 4) | (1 << 2));
             // CMD
         }
-        Family::EspC3I2cOnly | Family::Esp32s3 | Family::Unknown => {
+        Family::EspC3I2cOnly | Family::Esp32s3 | Family::Esp8266 | Family::Unknown => {
             return KindResult::Unsupported {
                 instance: inst.name.clone(),
                 reason: format!("no SPI bring-up for family of chip '{chip}'"),
@@ -1952,7 +1963,7 @@ fn transmit_spi(family: Family, machine: &mut Machine<CortexM>, inst: &BusInstan
             run(machine, PAYLOAD.len() as u64 * 10 * 160 + 256);
             true
         }
-        Family::EspC3I2cOnly | Family::Esp32s3 | Family::Unknown => false,
+        Family::EspC3I2cOnly | Family::Esp32s3 | Family::Esp8266 | Family::Unknown => false,
     }
 }
 
@@ -2082,7 +2093,7 @@ fn drive_i2c(
             // written, which is the difference between this and a pad probe.
             let _ = machine.bus.write_u32(inst.base + 0x04, 1); // EN
         }
-        Family::Unknown => {
+        Family::Esp8266 | Family::Unknown => {
             return KindResult::Unsupported {
                 instance: inst.name.clone(),
                 reason: format!("no I2C bring-up for family of chip '{chip}'"),
@@ -2255,7 +2266,7 @@ fn transmit_i2c(family: Family, machine: &mut Machine<CortexM>, inst: &BusInstan
             let _ = machine.bus.write_u32(reg_ctr, 1 << 5); // TRANS_START
             true
         }
-        Family::Unknown => false,
+        Family::Esp8266 | Family::Unknown => false,
     }
 }
 

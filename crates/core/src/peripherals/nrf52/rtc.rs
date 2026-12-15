@@ -130,11 +130,10 @@ pub struct Nrf52Rtc {
     /// CPU cycle of the last advance (`Cell` so `&self` read-sync is idempotent).
     anchor: Cell<u64>,
     arm_seq: u32,
-    /// Cycles at which queued wakes arrive. Every wake re-evaluates the
-    /// counter and re-arms for what is due next, so a re-arm is queued only
-    /// when no wake already arrives by its deadline: repeated CC/INTEN
-    /// writes then leave a few live events, not one each.
-    live_wakes: Vec<u64>,
+    /// The next wake re-evaluates every channel. A nearer compare replaces
+    /// it, so a tickless kernel can reprogram CC without accumulating wakes
+    /// a full 24-bit wrap into the future.
+    wake_at: Option<u64>,
     /// IRQ latched by a lazy advance that has not yet been claimed by `on_event`.
     pending_irq: Cell<bool>,
     /// Event bitmap (INTEN/EVTEN bit positions) for PPI `fired_events` not yet
@@ -162,7 +161,7 @@ impl Default for Nrf52Rtc {
             clock: None,
             anchor: Cell::new(0),
             arm_seq: 0,
-            live_wakes: Vec::new(),
+            wake_at: None,
             pending_irq: Cell::new(false),
             pending_fired: Cell::new(0),
         }
@@ -230,13 +229,6 @@ impl Nrf52Rtc {
     }
 
     crate::cycle_clock::scheduler_mode!();
-
-    /// A queued wake arrives in `[now, deadline]`.
-    fn wake_arrives_by(&self, now: u64, deadline: u64) -> bool {
-        self.live_wakes
-            .iter()
-            .any(|&at| at >= now && at <= deadline)
-    }
 
     /// INTEN/EVTEN compare-bit mask: bits 16..16+num_cc.
     fn compare_mask(&self) -> u32 {
@@ -646,6 +638,10 @@ impl Peripheral for Nrf52Rtc {
         self.advance_to(now_cycle);
     }
 
+    fn replaces_scheduled_wake(&self) -> bool {
+        true
+    }
+
     fn take_scheduled_events(&mut self) -> Vec<(u64, u32)> {
         if !self.scheduler_mode() || !self.running {
             return Vec::new();
@@ -661,10 +657,13 @@ impl Peripheral for Nrf52Rtc {
             }
         };
         if let Some(now) = self.clock.as_ref().map(|c| c.now()) {
-            if self.wake_arrives_by(now, now + delay) {
+            // MMIO schedules at now + 1 + delay. An earlier wake will
+            // re-evaluate this compare, even if already due this batch.
+            let deadline = now + 1 + delay;
+            if self.wake_at.is_some_and(|at| at <= deadline) {
                 return Vec::new();
             }
-            self.live_wakes.push(now + delay);
+            self.wake_at = Some(deadline);
         }
         self.arm_seq = self.arm_seq.wrapping_add(1);
         vec![(delay, self.arm_seq)]
@@ -680,20 +679,15 @@ impl Peripheral for Nrf52Rtc {
             return crate::sched::EventResult::default();
         }
         let now = sched.now();
-        self.live_wakes.retain(|&at| at > now);
         // Bring lazy free-running state up to the drain cycle; this
         // materialises events this wake was scheduled for (and is a no-op
         // if a prior COUNTER/EVENTS poll already advanced to `now`).
         self.advance_to(now);
         let irq = self.pending_irq.replace(false);
         let fired_mask = self.pending_fired.replace(0);
-        let next = self
-            .cycles_until_next_event()
-            .map(|d| d.saturating_sub(1))
-            .filter(|&d| !self.wake_arrives_by(now, now + d));
-        if let Some(d) = next {
-            self.live_wakes.push(now + d);
-        }
+        // Unlike the MMIO path, a self-reschedule is relative to now.
+        let next = self.cycles_until_next_event();
+        self.wake_at = next.map(|d| now + d);
         crate::sched::EventResult {
             raise_own_irq: irq,
             fired_events: self.fired_mask_to_events(fired_mask),

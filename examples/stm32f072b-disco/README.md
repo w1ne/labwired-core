@@ -22,23 +22,29 @@ cargo run -q -p labwired-cli -- \
   --max-steps 400000
 ```
 
-Expected console output (prefix):
+The UART log starts with these lines.
 
-```
+```text
 STM32F072B-DISCO SMOKE
 cpu=cortex-m0 uart=usart1
-led=ld3 odr=00000040
-led=ld4 odr=00000140
-led=ld5 odr=00000340
-led=ld6 odr=000003c0
-btn=1
-hb=0 odr=000003c0 btn=1
-...
+rcc reset=1 gate=1 ok
+aircr prigroup=0 reserved=writes_ignored=1 ok
+usart irq u2=1 u3=1 u4=1 ok
+led=ld3 odr=0x00000040
+led=ld4 odr=0x00000140
+led=ld5 odr=0x00000340
+led=ld6 odr=0x000003C0
+leds walk=1 blink=1 off=1 ok
+hb=0x00000000 odr=0x00000000 btn=1
+hb=0x00000001 odr=0x00000000 btn=1
 ```
 
 The `odr=` field is the GPIOC output register read from the model (LD3 = PC6 =
 bit 6, LD4 = PC8 = bit 8, LD5 = PC9 = bit 9, LD6 = PC7 = bit 7); `btn=1` is the
-released button on pulled-up PA0.
+released button on pulled-up PA0. The test script presses B1 twice.
+Each press sets PC6 and produces `odr=0x00000040 btn=0`. The imported
+board profile uses a separate `onboarding-rx-gate` build for its additional
+peripheral tests.
 
 ## Smoke test
 

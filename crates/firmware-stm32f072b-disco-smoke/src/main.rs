@@ -8,8 +8,11 @@
 //! 0x08000000 and 16 KiB of SRAM at 0x20000000. The simulator console is
 //! USART1 (PA9/PA10, AF1); the on-board ST-LINK/V2 is SWD-only. The four user
 //! LEDs are PC6 (LD3 red), PC8 (LD4 orange), PC9 (LD5 green) and PC7 (LD6
-//! blue), all active high; the user button B1 drives PA0 high when pressed
-//! (UM1690 §6.4/§6.5).
+//! blue), all active high. The default example uses its active-low PA0
+//! button binding and reports the GPIO readbacks in a heartbeat.
+//!
+//! The imported board profile uses the `onboarding-rx-gate` feature, its
+//! own active-high B1 binding and the additional peripheral checks below.
 //!
 //! The chip surface is the stm32f072 profile (Renode builds the board on
 //! `stm32f072.repl`), so besides the board IO this checks that the board row
@@ -2744,6 +2747,27 @@ fn check_leds() -> bool {
     ok
 }
 
+/// The shipped board profile has a pulled-up PA0 input and no TIM6/TIM7.
+/// Mirror the sampled button on LD3 and report both registers over USART1.
+fn board_heartbeat() -> ! {
+    wr(GPIOA + G_PUPDR, (rd(GPIOA + G_PUPDR) & !0b11) | 0b01);
+    wr(GPIOA + G_MODER, rd(GPIOA + G_MODER) & !0b11);
+    let mut beat = 0u32;
+    loop {
+        let released = rd(GPIOA + G_IDR) & 1 != 0;
+        wr(GPIOC + if released { G_BRR } else { G_BSRR }, LED_LD3);
+        puts("hb=");
+        hex(beat);
+        puts(" odr=");
+        hex(rd(GPIOC + G_ODR));
+        puts(if released { " btn=1\r\n" } else { " btn=0\r\n" });
+        beat = beat.wrapping_add(1);
+        for _ in 0..16_000 {
+            unsafe { asm!("nop", options(nomem, nostack, preserves_flags)) };
+        }
+    }
+}
+
 fn wait_level(port: u32, pin: u32, high: bool) -> bool {
     for _ in 0..2_000_000 {
         if (rd(port + G_IDR) >> pin) & 1 == u32::from(high) {
@@ -2996,6 +3020,9 @@ fn main() -> ! {
     #[cfg(feature = "onboarding-rx-gate")]
     mark(16, check_usart2_rx_enable_gates());
     mark(2, check_leds());
+    if !cfg!(feature = "onboarding-rx-gate") {
+        board_heartbeat();
+    }
     mark(3, check_button());
     for (i, &(name, base, irq, width)) in TIMERS.iter().enumerate() {
         mark(4 + i as u32, check_timer(name, base, irq, width));

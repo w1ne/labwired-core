@@ -22,9 +22,10 @@ use common::root;
 use labwired_config::{ChipDescriptor, SystemManifest};
 use labwired_core::bus::SystemBus;
 use labwired_core::cosim::{CosimSession, RoutingError};
+use labwired_core::cpu::Rx;
 use labwired_core::session::{OpenOptions, Session};
 use labwired_core::system::builder::*;
-use labwired_core::Bus;
+use labwired_core::{Bus, Cpu, Machine};
 use std::path::Path;
 use std::time::Duration;
 
@@ -51,7 +52,7 @@ fn code(volts: f64) -> u32 {
 
 /// The EK-RX261 with the example's netlists, their outputs re-pointed to
 /// `ntc_path` and `diode_path`.
-fn board(ntc_path: &str, diode_path: &str) -> (SystemBus, CosimSession) {
+fn board(ntc_path: &str, diode_path: &str) -> (Machine<Rx>, CosimSession) {
     let system_path = root("configs/systems/ek-rx261.yaml");
     let mut profile = SystemManifest::from_file(&system_path).expect("load EK-RX261 profile");
     assert_eq!(profile.name, "ek-rx261");
@@ -69,11 +70,19 @@ fn board(ntc_path: &str, diode_path: &str) -> (SystemBus, CosimSession) {
     let chip_path = system_path.parent().unwrap().join(&profile.chip);
     profile.chip = chip_path.to_string_lossy().into_owned();
     let chip = ChipDescriptor::from_file(&chip_path).expect("load RX261 descriptor");
-    let bus = SystemBus::from_config(&chip, &profile).expect("build EK-RX261 system bus");
+    let mut bus = SystemBus::from_config(&chip, &profile).expect("build EK-RX261 system bus");
     let session = CosimSession::new(&profile.cosim_models, Path::new("."), &bus)
         .expect("build analog co-simulation")
         .expect("fixture carries both analog devices");
-    (bus, session)
+    // Only Machine drains scheduled scans. Park the RX core in SRAM so
+    // both the scheduler and the legacy walk see real cycle boundaries.
+    bus.write_u16(0x100, 0x002e).expect("BRA.B .");
+    let mut cpu = Rx::new();
+    cpu.set_pc(0x100);
+    let mut machine = Machine::new(cpu, bus);
+    machine.config.peripheral_tick_interval = 1;
+    machine.bus.config.peripheral_tick_interval = 1;
+    (machine, session)
 }
 
 /// Move the NTC and solve both netlists to the next boundary.
@@ -91,20 +100,26 @@ fn settle(session: &mut CosimSession, bus: &mut SystemBus, cycles: &mut u64, tem
 
 /// One software-started single scan of the `ADANSA1:ADANSA0` channel set:
 /// `ADST` stays set while it runs and clears at scan end.
-fn single_scan(bus: &mut SystemBus, channels: &[u8]) -> Vec<u32> {
+fn single_scan(machine: &mut Machine<Rx>, channels: &[u8]) -> Vec<u32> {
+    let bus = &mut machine.bus;
     let mask = channels.iter().fold(0u32, |m, &ch| m | (1 << ch));
     bus.write_u16(ADANSA0, mask as u16).expect("ADANSA0");
     bus.write_u16(ADANSA1, (mask >> 16) as u16)
         .expect("ADANSA1");
     bus.write_u16(ADCSR, ADST)
         .expect("ADCSR.ADST, ADCS = single scan");
-    let start = bus.current_cycle;
-    bus.set_current_cycle(start + 1);
-    bus.tick_peripherals_fully();
-    assert_ne!(bus.read_u16(ADCSR).unwrap() & ADST, 0, "scan running");
+    let start = machine.total_cycles;
+    machine.advance_to_cycle(start + 1).unwrap();
+    assert_ne!(
+        machine.bus.read_u16(ADCSR).unwrap() & ADST,
+        0,
+        "scan running"
+    );
     // A nominal 1 us per channel at the 64 MHz ICLK.
-    bus.set_current_cycle(start + 64 * channels.len() as u64 + 1);
-    bus.tick_peripherals_fully();
+    machine
+        .advance_to_cycle(start + 64 * channels.len() as u64 + 1)
+        .unwrap();
+    let bus = &machine.bus;
     assert_eq!(
         bus.read_u16(ADCSR).unwrap() & ADST,
         0,
@@ -118,7 +133,7 @@ fn single_scan(bus: &mut SystemBus, channels: &[u8]) -> Vec<u32> {
 
 #[test]
 fn ek_rx261_s12ad_converts_the_ntc_on_p40_and_the_diode_on_p41() {
-    let (mut bus, mut session) = board("board.analog.P40_volts", "board.analog.P41_volts");
+    let (mut machine, mut session) = board("board.analog.P40_volts", "board.analog.P41_volts");
     assert_eq!(
         session.binding_errors(),
         &[] as &[RoutingError],
@@ -128,7 +143,7 @@ fn ek_rx261_s12ad_converts_the_ntc_on_p40_and_the_diode_on_p41() {
     let mut cycles = 0;
     let mut ntc_codes = Vec::new();
     for temperature_c in [-10.0_f64, 25.0, 50.0, 80.0] {
-        settle(&mut session, &mut bus, &mut cycles, temperature_c);
+        settle(&mut session, &mut machine.bus, &mut cycles, temperature_c);
         let ntc_v = signal_voltage(&session, "board.analog.P40_volts");
         assert!(
             (ntc_v - ntc_volts(temperature_c)).abs() < 1e-9,
@@ -140,7 +155,7 @@ fn ek_rx261_s12ad_converts_the_ntc_on_p40_and_the_diode_on_p41() {
             (solved_diode_v - diode_v).abs() < 2e-5,
             "the Shockley load line is {diode_v} V, solved {solved_diode_v} V"
         );
-        let codes = single_scan(&mut bus, &[0, 1, 2]);
+        let codes = single_scan(&mut machine, &[0, 1, 2]);
         assert_eq!(
             codes,
             vec![code(ntc_v), code(solved_diode_v), 0],
@@ -162,11 +177,11 @@ fn ek_rx261_s12ad_converts_the_ntc_on_p40_and_the_diode_on_p41() {
 
 #[test]
 fn ek_rx261_an016_on_pe0_converts_in_addr16_and_pd5_is_refused() {
-    let (mut bus, mut session) = board("board.analog.PE0_volts", "board.analog.P41_volts");
+    let (mut machine, mut session) = board("board.analog.PE0_volts", "board.analog.P41_volts");
     assert_eq!(session.binding_errors(), &[] as &[RoutingError]);
     let mut cycles = 0;
-    settle(&mut session, &mut bus, &mut cycles, 50.0);
-    let codes = single_scan(&mut bus, &[0, 16]);
+    settle(&mut session, &mut machine.bus, &mut cycles, 50.0);
+    let codes = single_scan(&mut machine, &[0, 16]);
     assert_eq!(codes, vec![0, code(ntc_volts(50.0))], "AN000 is idle now");
 
     // AN029 on PD5 exists on silicon, but `ra_adc12` holds ADDR0-ADDR28, so

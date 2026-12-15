@@ -17,7 +17,7 @@ OUT="$ROOT/tests/fixtures/tier1"
 mkdir -p "$OUT"
 
 echo "[tier1/esp32] Building fixture from $SRC ..."
-(cd "$SRC" && cargo build --release)
+(cd "$SRC" && cargo build --locked --release)
 
 ELF="$SRC/target/xtensa-esp32-none-elf/release/tier1-fixture-esp32"
 if [ ! -f "$ELF" ]; then

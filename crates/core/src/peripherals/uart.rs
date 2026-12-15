@@ -3750,6 +3750,13 @@ impl crate::Peripheral for Uart {
         self.trace_name = name.to_string();
     }
 
+    fn replaces_scheduled_wake(&self) -> bool {
+        // A DMA request can preempt the slower narration flush on every
+        // byte. Retire that stale generation immediately. SCI_B has an
+        // independent edge timer, and timed transfers own their scheduling.
+        self.sci_b_irq.is_none() && self.timed.is_none()
+    }
+
     /// Hand the bus a single self-perpetuating WAKE event when the UART has
     /// active work and none is already in flight. Called after an MMIO write
     /// (TXEIE/TCIE arm, DMA trigger) and once at scheduler bootstrap (so an

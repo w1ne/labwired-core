@@ -82,15 +82,13 @@ fn validate_chip(path: &PathBuf) -> anyhow::Result<()> {
             validate_registers(&mut machine, &chip)?;
         }
         Arch::Xtensa => {
-            // Two Xtensa families exist today: the classic ESP32 (LX6,
-            // memory map starts at 0x4000_0000 ROM + 0x4008_0000 IRAM)
-            // and the ESP32-S3 (LX7, memory map starts at 0x4037_0000
-            // IRAM).  `configure_xtensa` defaults to S3 wiring, which
-            // leaves the ESP32 addresses unmapped and trips
-            // MemoryViolation in the smoke validator.  Dispatch on the
-            // canonical family selector so the DevKitC profiles use the
-            // classic map and S3 variants use the S3 map, just like the CLI.
-            if chip.is_esp32s3() {
+            // Use the same SoC-specific MMIO map as the CLI. In particular,
+            // the LX106 WDEV and RTC windows are absent on the classic ESP32.
+            if chip.is_esp8266() {
+                let cpu = system::xtensa::configure_xtensa_esp8266(&mut bus);
+                let mut machine = Machine::new(cpu, bus);
+                validate_registers(&mut machine, &chip)?;
+            } else if chip.is_esp32s3() {
                 let cpu = system::xtensa::configure_xtensa(&mut bus);
                 let mut machine = Machine::new(cpu, bus);
                 validate_registers(&mut machine, &chip)?;

@@ -14,8 +14,7 @@ UART0 sinks bytes, and SIO drives the onboard LED pad. What it cannot prove:
 PIO v2, dual-core/SIO FIFO, TrustZone, real bootrom/IMAGE_DEF, USB, HSTX,
 or silicon register parity — this chip is NOT_SHIPPED in the ratchet.
 
-**Build note:** cortex-m-rt firmware must be linked with `-Tlink.x`
-(`RUSTFLAGS="-C link-arg=-Tlink.x"` or the crate's `.cargo/config.toml`).
+The firmware build script passes `-Tlink.x` to the linker. Build from the workspace root without extra linker flags.
 Without it the ELF has no `.text` / vector table and the loader rejects
 the image.
 
@@ -23,7 +22,7 @@ the image.
 
 ```bash
 rustup target add thumbv8m.main-none-eabi   # once
-RUSTFLAGS="-C link-arg=-Tlink.x" cargo build -p firmware-rp2350-demo \
+cargo build -p firmware-rp2350-demo \
   --release --target thumbv8m.main-none-eabi
 ```
 

@@ -78,7 +78,7 @@ use wasmtime::{Engine, Func, Instance, Module, Store, TypedFunc};
 // (`HOT_BB_PC` short-circuits first in `xtensa_lx7::try_jit_step`).
 // All of this is `jit`-gated because it pulls in wasmtime directly.
 
-/// PC of the target basic block (see disassembly in `bb_multi`).
+/// PC of the fillScreen store loop.
 #[cfg(feature = "jit")]
 pub const FILL_SCREEN_BLOCK_PC: u32 = 0x400d14b8;
 /// First PC after the block — fall-through destination.
@@ -87,6 +87,38 @@ pub const FILL_SCREEN_BLOCK_END: u32 = 0x400d14c7;
 /// Number of Xtensa instructions in the block (used to advance CCOUNT).
 #[cfg(feature = "jit")]
 pub const FILL_SCREEN_BLOCK_INSTR_COUNT: u32 = 6;
+
+/// The hand-written blocks specialize one firmware image. Other images can
+/// use the same addresses for unrelated instructions. Check all the bytes
+/// the block replaces, even on cache hits, before touching guest data.
+#[cfg(feature = "jit")]
+pub(super) fn matches_live_code(bus: &dyn crate::Bus, pc: u32) -> bool {
+    let expected: &[u8] = match pc {
+        HOT_BB_PC => &bb_multi::HOT_BB_BYTES[..(HOT_BB_END - HOT_BB_PC) as usize],
+        LOOPV_CALL8_PC => &[0xe5, 0xd4, 0x1d], // call8 0x400f27e8
+        FILL_SCREEN_BLOCK_PC => &[
+            0x92, 0x42, 0x00, // s8i a9, a2, 0
+            0xaa, 0xb2, // add.n a11, a2, a10
+            0x82, 0x4b, 0x00, // s8i a8, a11, 0
+            0x1b, 0x22, // addi.n a2, a2, 1
+            0x0b, 0x33, // addi.n a3, a3, -1
+            0x56, 0x03, 0xff, // bnez a3, 0x400d14b8
+        ],
+        _ => return false,
+    };
+    let pc = u64::from(pc);
+    if let Some((base, end, code)) = bus.fetch_slice(pc) {
+        return base <= pc
+            && pc + expected.len() as u64 <= end
+            && code
+                .get((pc - base) as usize..)
+                .is_some_and(|tail| tail.starts_with(expected));
+    }
+    // XIP is translated through the live flash MMU. Never speculate with
+    // ordinary bus reads, which could touch a side-effecting peripheral.
+    bus.read_block_cache_code(pc, expected.len())
+        .is_some_and(|(bytes, _, _)| bytes == expected)
+}
 
 /// DRAM bounds inlined into the compiled wasm (must mirror the
 /// `configure_xtensa_esp32` peripheral map: dram = [0x3FFAE000, 0x3FFE0000),

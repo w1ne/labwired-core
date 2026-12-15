@@ -153,6 +153,13 @@ impl SystemBus {
             .map_or(requested, |cap| requested.min(cap.get()))
     }
 
+    /// Both peripheral passes must be idle to skip ticks. Bus-assisted work
+    /// (e.g. nRF52 TWIM) runs even when the legacy walk is disabled.
+    #[inline]
+    pub(crate) fn peripheral_ticks_idle(&self) -> bool {
+        self.legacy_walk_disabled && self.bus_tick_indices.is_empty()
+    }
+
     /// True when the per-cycle tick (`tick_peripherals_fully`) has no orchestration
     /// work beyond the NVIC scan: the legacy peripheral walk is deleted, no
     /// bus-aware peripheral needs a pre-tick pass, no Nordic GPIO/GPIOTE service
@@ -191,9 +198,8 @@ impl SystemBus {
     #[inline]
     pub fn per_cycle_tick_is_trivial(&self) -> bool {
         // Without the scheduler every model is on the per-cycle walk.
-        cfg!(feature = "event-scheduler")
-            && self.legacy_walk_disabled
-            && self.bus_tick_indices.is_empty()
+        crate::cycle_clock::event_scheduler_enabled()
+            && self.peripheral_ticks_idle()
             && self
                 .irq_fabric
                 .per_cycle_aggregation_free(self.legacy_walk_disabled)
@@ -203,11 +209,11 @@ impl SystemBus {
             && self.can_bridges.is_empty()
             && self.no_gpio_device_needs_service()
             // A Tier-2 part with an `outputs:` pin needs the per-tick pass that
-            // drains its queue onto the pad. Without this line the walk-free
+            // drains its queue onto pads and device inputs. Without it the walk-free
             // fast path would silently un-wire every declarative INT line —
             // exactly the shape of bug `no_gpio_device_needs_service` exists
             // for, arriving through the other door.
-            && self.device_pin_pads.is_empty()
+            && !self.has_device_pin_destinations()
     }
 
     /// Whether NO attached bus-resident device needs the per-cycle service pass

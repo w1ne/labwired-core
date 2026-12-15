@@ -12,7 +12,6 @@ use std::path::PathBuf;
 const SMOKE_LESS_ALLOWLIST: &[&str] = &[
     "am6234", // SK-AM62: proven by stock Zephyr hello/sync/kernel-common (examples/sk-am62/ci/test.sh); no GPIO model for an io-smoke yet
     "stm32g474re", // STM32G4 peripheral models in progress
-    "esp32",  // Classic ESP32 Xtensa; separate e2e lane
     // The five below are proven by full-OS boots, not by an io-smoke, the way
     // am6234 is. They were never reported because the example-gap error
     // above returned first.
@@ -108,25 +107,24 @@ fn test_strict_board_onboarding() -> anyhow::Result<()> {
             println!("---------------------------------------------------");
             println!("Verifying Strict Onboarding for: {}", file_stem);
 
-            // 1. Check for io-smoke test existence
-            // Convention: examples/nucleo-<arch>/io-smoke.yaml
-            // This is tricky because "nucleo-h563zi" != "stm32h563".
-            // We need a way to map chip -> board/example.
-            // For now, we search for *any* example directory that uses this chip?
-            // Or simpler: strictly require a test config at `examples/<board>/io-smoke.yaml`
-            // where strict mapping isn't easy without metadata.
+            // Some boards ship a more specific smoke or share an example directory.
+            // Follow the actual smoke's system manifest, never a sibling board.
+            let smoke_test = match named_smoke(file_stem) {
+                Some(path) => {
+                    let path = project_root.join("examples").join(path);
+                    anyhow::ensure!(
+                        smoke_uses_chip(&path, file_stem),
+                        "{} must boot configs/chips/{file_stem}.yaml",
+                        path.display()
+                    );
+                    Some(path)
+                }
+                None => find_example_for_chip(project_root, file_stem)
+                    .map(|dir| dir.join("io-smoke.yaml")),
+            };
 
-            // Heuristic: Search for a `system.yaml` or `io-smoke.yaml` that references this chip.
-            // But that's slow.
-            // Alternative: The plan implies checking if *supported* boards are broken.
-            // Let's look for known example paths.
-
-            let example_dir = find_example_for_chip(project_root, file_stem);
-
-            if let Some(dir) = example_dir {
-                println!("  Found example directory: {:?}", dir);
-                let smoke_test = dir.join("io-smoke.yaml");
-
+            if let Some(smoke_test) = smoke_test {
+                println!("  Selected smoke: {}", smoke_test.display());
                 if !smoke_test.exists() {
                     if SMOKE_LESS_ALLOWLIST.contains(&file_stem) {
                         // Known gap — tracked in the allowlist. Record it so the
@@ -236,10 +234,41 @@ fn test_strict_board_onboarding() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The board examples predate the io-smoke.yaml naming convention or have
+/// multiple probes. The manifest check above prevents borrowing a related chip.
+fn named_smoke(chip: &str) -> Option<&'static str> {
+    Some(match chip {
+        "efr32mg24" => "efr32mg24/firmware-smoke.yaml",
+        "sixg301" => "sixg301/firmware-smoke.yaml",
+        "ch32v307vct6" => "ch32v307vct6/fpu-math-smoke.yaml",
+        "nrf54l05" => "nrf54l05-l10/nrf54l05-smoke.yaml",
+        "nrf54l10" => "nrf54l05-l10/nrf54l10-smoke.yaml",
+        "esp32s3-feather-4m" => "adafruit-feather-esp32s3/rgb-smoke.yaml",
+        "esp32s3-devkitc-1-n16r8-adc" => "esp32-s3-devkitc-1-n16r8/adc-smoke.yaml",
+        "esp32c6fh4" => "esp32c6-zero-m-bme280/bme280-smoke.yaml",
+        "esp32c61" => "esp32c61-devkitc-1-n8r2/uart-smoke.yaml",
+        // Stock Arduino/Adafruit fixture with UART, GPIO and TWI assertions.
+        "atmega4809" => "arduino-nano-every-bme280/bme280-smoke.yaml",
+        _ => return None,
+    })
+}
+
 fn ensure_smoke_firmware_exists(project_root: &Path, smoke_test: &Path) -> anyhow::Result<bool> {
     let Some(firmware_path) = firmware_path_from_smoke(smoke_test)? else {
         return Ok(true);
     };
+
+    // These examples stage a Cargo-built ELF at build/firmware.elf. Run
+    // their checked-in build scripts even if an earlier run left a stale ELF.
+    if firmware_path.ends_with("build/firmware.elf") {
+        let script = smoke_test.parent().unwrap().join("ci/build.sh");
+        let status = labwired_core::test_support::fixture_command("bash")
+            .current_dir(project_root)
+            .env("CARGO_TARGET_DIR", project_root.join("target"))
+            .arg(script)
+            .status()?;
+        return Ok(status.success() && firmware_path.is_file());
+    }
 
     let Ok(relative_path) = firmware_path.strip_prefix(project_root) else {
         return Ok(firmware_path.exists());
@@ -279,7 +308,14 @@ fn ensure_smoke_firmware_exists(project_root: &Path, smoke_test: &Path) -> anyho
     // default layout this is where cargo was going to put it anyway, so
     // nothing changes; under a bucketed run it is what makes the declared
     // path true.
-    let declared_target_dir = project_root.join("target");
+    // A standalone example workspace owns the target/ beside its manifest.
+    let declared_target_dir = firmware_path.ancestors().nth(3).unwrap();
+    anyhow::ensure!(
+        declared_target_dir.ends_with("target"),
+        "invalid firmware path: {}",
+        firmware_path.display()
+    );
+    let workspace = declared_target_dir.parent().unwrap();
 
     let mut args = vec![
         "build".to_string(),
@@ -290,6 +326,11 @@ fn ensure_smoke_firmware_exists(project_root: &Path, smoke_test: &Path) -> anyho
         "--target-dir".to_string(),
         declared_target_dir.to_string_lossy().into_owned(),
     ];
+    // Do not build sibling binaries which may require a different ABI
+    // (the Black Pill Renode example uses hardware FP).
+    if package == "firmware-f401cdu6-blackpill-demo" {
+        args.extend(["--bin".to_string(), package.clone()]);
+    }
     if profile == "release" {
         args.push("--release".to_string());
     }
@@ -297,7 +338,9 @@ fn ensure_smoke_firmware_exists(project_root: &Path, smoke_test: &Path) -> anyho
     let package_dir_crates = project_root.join("crates").join(&package);
     let package_dir_examples = project_root.join("examples").join(&package);
 
-    let build_dir = if package_dir_crates.exists() {
+    let build_dir = if workspace.join("Cargo.toml").is_file() && workspace != project_root {
+        workspace.to_path_buf()
+    } else if package_dir_crates.exists() {
         package_dir_crates.clone()
     } else if package_dir_examples.exists() {
         package_dir_examples.clone()
@@ -379,40 +422,46 @@ fn firmware_path_from_smoke(smoke_test: &Path) -> anyhow::Result<Option<PathBuf>
 /// a matcher, and a copy drifts; following the reference the smoke already
 /// declares does not.
 fn example_uses_chip(dir: &std::path::Path, chip_name: &str) -> bool {
-    // Exact descriptor file only. A bare `chips/<name>` prefix match let a
-    // chip borrow a longer-named sibling's example: `stm32f401cd` was
-    // "covered" by `stm32f401cdu6`'s, and the generic `atsamd21` by any
-    // `atsamd21<variant>` example, so neither descriptor was ever booted.
-    let names_chip =
-        |content: &str| -> bool { content.contains(&format!("chips/{}.yaml", chip_name)) };
-
-    let system_yaml = dir.join("system.yaml");
-    if system_yaml.exists() && names_chip(&fs::read_to_string(&system_yaml).unwrap_or_default()) {
-        return true;
-    }
-
-    // Follow the smoke's own `inputs.system:` to whatever manifest it names.
     let smoke = dir.join("io-smoke.yaml");
-    if !smoke.exists() {
-        return false;
+    if smoke.exists() {
+        return smoke_uses_chip(&smoke, chip_name);
     }
-    let smoke_text = fs::read_to_string(&smoke).unwrap_or_default();
-    let Some(referenced) = smoke_text
-        .lines()
-        .map(str::trim)
-        .find_map(|line| line.strip_prefix("system:"))
-        .map(|value| {
-            value
-                .trim()
-                .trim_matches(['"', '\''].as_slice())
-                .to_string()
-        })
-    else {
+    manifest_uses_chip(&dir.join("system.yaml"), chip_name)
+}
+
+fn manifest_uses_chip(manifest: &Path, chip_name: &str) -> bool {
+    fs::read_to_string(manifest).is_ok_and(|text| {
+        text.lines()
+            .filter_map(|line| line.trim().strip_prefix("chip:"))
+            .any(|value| {
+                let path = value
+                    .split('#')
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .trim_matches(['"', '\'']);
+                Path::new(path).ends_with(format!("chips/{chip_name}.yaml"))
+            })
+    })
+}
+
+fn smoke_uses_chip(smoke: &Path, chip_name: &str) -> bool {
+    let Some(base) = smoke.parent() else {
         return false;
     };
-    // Relative to the example directory, the way the runner resolves it.
-    let manifest = dir.join(&referenced);
-    names_chip(&fs::read_to_string(&manifest).unwrap_or_default())
+    fs::read_to_string(smoke).is_ok_and(|text| {
+        text.lines()
+            .filter_map(|line| line.trim().strip_prefix("system:"))
+            .any(|value| {
+                let path = value
+                    .split('#')
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .trim_matches(['"', '\'']);
+                manifest_uses_chip(&base.join(path), chip_name)
+            })
+    })
 }
 
 fn find_example_for_chip(root: &std::path::Path, chip_name: &str) -> Option<PathBuf> {

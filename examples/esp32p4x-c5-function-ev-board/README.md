@@ -24,14 +24,21 @@ to `0x77` if it defaults to `0x76`.
 
 [`firmware/src/main.rs`](firmware/src/main.rs) is a complete bare-metal Rust
 example for configuring the GPIO matrix, initializing HP I2C0, and reading the
-BME280 chip ID and raw temperature registers. This excerpt goes in `main`
-after the GPIO/I2C setup calls in the full source file:
+BME280 chip ID and raw temperature registers. The firmware sets `ctrl_meas`
+to `0x21` for one temperature sample and waits for `status.measuring` to
+clear. At reset, the temperature channel returns the skip code `0x80000`.
+Use this excerpt in `main` after the GPIO and I2C setup calls.
 
 ```rust
 unsafe {
     let mut chip_id = [0u8; 1];
     if !read_bme280_registers(0xD0, &mut chip_id) || chip_id[0] != 0x60 {
         uart_str(b"P4_BME280_FAIL CHIP_ID\n");
+        wait_forever();
+    }
+
+    if !start_bme280_temperature() {
+        uart_str(b"P4_BME280_FAIL CONFIG\n");
         wait_forever();
     }
 

@@ -725,6 +725,10 @@ impl FlashXipPeripheral {
 }
 
 impl Peripheral for FlashXipPeripheral {
+    fn read_xip_code_byte(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+
     // Inert walk: read-only XIP window translating through the shared MMU table on access; tick() is the trait-default no-op.
     fn needs_legacy_walk(&self) -> bool {
         false

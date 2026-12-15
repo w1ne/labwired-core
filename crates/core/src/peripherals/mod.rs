@@ -54,6 +54,7 @@ pub(crate) mod esp_i2c_net;
 pub mod esp_ledc_wave;
 pub mod esp_rtc_io;
 pub mod esp_systimer;
+pub mod esp_twai;
 pub mod esp_uart;
 pub mod esp_xtensa_common;
 pub mod exti;

@@ -639,6 +639,7 @@ models:
   # UART register map lived outside its own watch list from that date.
   - crates/core/src/peripherals/esp_uart.rs
   - crates/core/src/peripherals/esp_systimer.rs
+  - crates/core/src/peripherals/esp_twai.rs
   # The RTC IO MUX / RTC GPIO model (`rtc_io` at 0x6000_8400), shared with
   # the classic part. Added 2026-10-16 with the model.
   - crates/core/src/peripherals/esp_rtc_io.rs

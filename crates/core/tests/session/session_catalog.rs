@@ -74,6 +74,7 @@ fn every_catalog_chip_builds_or_is_listed_in_needs() {
     // Committed Tier-1 Xtensa fixtures (same ones session_builder_xtensa.rs
     // uses): esp32.elf for the classic dual-core part, esp32s3.elf for both
     // S3 SKUs (esp32s3 and esp32s3-zero share the same silicon).
+    let esp8266_fw = common::committed("tests/fixtures/esp8266-uart-smoke.elf");
     let esp32_fw = common::committed("tests/fixtures/tier1/esp32.elf");
     let esp32s3_fw = common::committed("tests/fixtures/tier1/esp32s3.elf");
 
@@ -108,6 +109,7 @@ fn every_catalog_chip_builds_or_is_listed_in_needs() {
             labwired_config::Arch::Rx => &rx_fw,
             labwired_config::Arch::Mips => &mips_fw,
             labwired_config::Arch::Msp430 => &msp430_fw,
+            labwired_config::Arch::Xtensa if chip.is_esp8266() => &esp8266_fw,
             labwired_config::Arch::Xtensa => {
                 if name == "esp32" {
                     &esp32_fw

@@ -422,26 +422,29 @@ impl Esp32c3Gpio {
         (1u32 << self.pin_count) - 1
     }
 
-    fn normalize_register_offset(&self, offset: u64) -> u64 {
+    fn normalize_register_offset(&self, offset: u64) -> Option<u64> {
         if !self.c5_register_map && !self.c61_register_map {
-            return offset;
+            return Some(offset);
         }
         let word = offset & !3;
         let byte = offset & 3;
         if (0x2D4..0x2D4 + (INPUT_SIGNAL_COUNT as u64) * 4).contains(&word) {
-            return FUNC_IN_SEL + (word - 0x2D4) + byte;
+            return Some(FUNC_IN_SEL + (word - 0x2D4) + byte);
         }
         if (0xAD4..0xAD4 + (self.pin_count as u64) * 4).contains(&word) {
-            return FUNC_OUT_SEL + (word - 0xAD4) + byte;
+            return Some(FUNC_OUT_SEL + (word - 0xAD4) + byte);
         }
         let canonical = match word {
+            OUT | OUT_W1TS | OUT_W1TC => word,
             0x34 => ENABLE,
             0x38 => ENABLE_W1TS,
             0x3C => ENABLE_W1TC,
             0x64 => IN,
-            _ => return offset,
+            // Do not expose a second copy of the C3 register file under
+            // unmodelled C5/C61 addresses (e.g. 0x24 is not ENABLE_W1TS).
+            _ => return None,
         };
-        canonical | byte
+        Some(canonical | byte)
     }
 
     /// Wire the shared I²C0 line-level cell (the same `Arc` the C3 I²C bit
@@ -1208,7 +1211,9 @@ impl Peripheral for Esp32c3Gpio {
     /// every status/interrupt register stays [`SideEffecting`](MmioAccessClass::SideEffecting)
     /// so a display bit-bang or an INT_ST poll still disqualifies the skip.
     fn mmio_access_class(&self, offset: u64) -> MmioAccessClass {
-        let offset = self.normalize_register_offset(offset);
+        let Some(offset) = self.normalize_register_offset(offset) else {
+            return MmioAccessClass::SideEffecting;
+        };
         match offset & !3 {
             IN | STRAP => MmioAccessClass::SideEffectFree,
             _ => MmioAccessClass::SideEffecting,
@@ -1220,7 +1225,9 @@ impl Peripheral for Esp32c3Gpio {
     }
 
     fn read(&self, offset: u64) -> SimResult<u8> {
-        let offset = self.normalize_register_offset(offset);
+        let Some(offset) = self.normalize_register_offset(offset) else {
+            return Ok(0);
+        };
         let word_off = offset & !3;
         let byte_off = (offset & 3) * 8;
         let word = self.read_word(word_off);
@@ -1228,14 +1235,18 @@ impl Peripheral for Esp32c3Gpio {
     }
 
     fn peek(&self, offset: u64) -> Option<u8> {
-        let offset = self.normalize_register_offset(offset);
+        let Some(offset) = self.normalize_register_offset(offset) else {
+            return Some(0);
+        };
         let word_off = offset & !3;
         let byte_off = (offset & 3) * 8;
         Some(((self.read_word(word_off) >> byte_off) & 0xFF) as u8)
     }
 
     fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
-        let offset = self.normalize_register_offset(offset);
+        let Some(offset) = self.normalize_register_offset(offset) else {
+            return Ok(());
+        };
         let word_off = offset & !3;
         let byte_off = offset & 3;
         self.mutate_pads(|g| {
@@ -1257,9 +1268,11 @@ impl Peripheral for Esp32c3Gpio {
     }
 
     fn write_u16(&mut self, offset: u64, value: u16) -> SimResult<()> {
-        let offset = self.normalize_register_offset(offset);
+        let Some(mapped) = self.normalize_register_offset(offset) else {
+            return Ok(());
+        };
         if offset & 1 == 0 {
-            let word_off = offset & !3;
+            let word_off = mapped & !3;
             let shift = (offset & 3) * 8;
             if matches!(
                 word_off,
@@ -1278,9 +1291,11 @@ impl Peripheral for Esp32c3Gpio {
     }
 
     fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
-        let offset = self.normalize_register_offset(offset);
+        let Some(mapped) = self.normalize_register_offset(offset) else {
+            return Ok(());
+        };
         if offset & 3 == 0 {
-            self.mutate_pads(|g| g.with_own_drive_edges(offset, |g| g.write_word(offset, value)));
+            self.mutate_pads(|g| g.with_own_drive_edges(mapped, |g| g.write_word(mapped, value)));
             Ok(())
         } else {
             for i in 0..4 {
@@ -1531,7 +1546,7 @@ mod tests {
         const C5_GPIO27_OUT_SEL: u64 = 0xAD4 + 27 * 4;
 
         assert_eq!(gpio.pin_count(), 29);
-        gpio.write_u32(ENABLE_W1TS, GPIO27).unwrap();
+        gpio.write_u32(0x38, GPIO27).unwrap(); // C5 ENABLE_W1TS
         gpio.write_u32(C5_GPIO27_OUT_SEL, SIG_GPIO_OUT_C5 | (1 << 10))
             .unwrap();
         gpio.write_u32(OUT_W1TS, GPIO27).unwrap();

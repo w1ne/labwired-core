@@ -26,6 +26,7 @@
 pub mod flash;
 pub mod gpio;
 pub mod rom;
+pub(crate) mod sar_adc;
 pub mod spi;
 pub mod sys;
 pub mod timer;
@@ -42,6 +43,14 @@ pub const FRC2_INUM: u32 = 10;
 /// Erase granule of the SPI NOR flash (`SPI_FLASH_SEC_SIZE`).
 pub const FLASH_SECTOR_SIZE: usize = 4096;
 
+/// Expose the serial wire to the logic analyzer on both construction paths.
+/// LX106 has no ESP32 GPIO matrix to create the UART wire at bind time.
+pub(crate) fn new_uart() -> crate::peripherals::esp32::uart::Esp32Uart {
+    let mut uart = crate::peripherals::esp32::uart::Esp32Uart::new(false, UART_INUM);
+    uart.pad_lines_arc();
+    uart
+}
+
 /// Construct an ESP8266EX peripheral from a chip YAML entry for `SystemBus::from_config`.
 pub fn try_build(
     _canonical_type: &str,
@@ -52,9 +61,7 @@ pub fn try_build(
             sys::EdgeIntEnable::default(),
         ))),
         "esp8266_wdev" => Some(Box::new(sys::Esp8266Wdev::new())),
-        "esp8266_uart" => Some(Box::new(crate::peripherals::esp32::uart::Esp32Uart::new(
-            false, UART_INUM,
-        ))),
+        "esp8266_uart" => Some(Box::new(new_uart())),
         "esp8266_spi" => Some(Box::new(spi::Esp8266Spi::new())),
         "esp8266_spi_flash" => Some(Box::new(flash::SpiFlashController::new(
             flash::new_flash_backing(4 * 1024 * 1024),
@@ -65,9 +72,7 @@ pub fn try_build(
         "esp8266_frc_timer" => Some(Box::new(timer::Esp8266FrcTimer::new(
             sys::EdgeIntEnable::default(),
         ))),
-        "esp8266_sar_adc" => Some(Box::new(crate::peripherals::stub::StubPeripheral::new(
-            0x00,
-        ))),
+        "esp8266_sar_adc" => Some(Box::new(sar_adc::Esp8266SarAdc::new())),
         _ => None,
     }
 }

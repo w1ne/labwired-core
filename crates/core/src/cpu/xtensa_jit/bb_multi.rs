@@ -83,6 +83,21 @@ pub use crate::cpu::xtensa_jit_bytes::{
 // `xtensa_jit::{walk_bb, DecodedOp}`).
 pub use super::emit_core::{walk_bb, DecodedOp};
 
+/// Little-endian bytes shared by the emitter and the live dispatch check.
+/// The walker needs the final CALLX8 to identify the end of the block.
+/// The interpreter executes that instruction.
+pub(super) const HOT_BB_BYTES: &[u8] = &[
+    0x50, 0xa5, 0x20, // or    a10, a5, a5    (word 0x20a550)
+    0xc0, 0x20, 0x00, // memw                  (word 0x0020c0)
+    0x62, 0x03, 0x00, // l8ui  a6,  a3, 0      (word 0x000362)
+    0xc0, 0x20, 0x00, // memw                  (word 0x0020c0)
+    0x22, 0x03, 0x01, // l8ui  a2,  a3, 1      (word 0x010322)
+    0x20, 0x20, 0x74, // extui a2,  a2, 0, 8   (word 0x742020)
+    0x60, 0x22, 0x10, // and   a2,  a2, a6     (word 0x102260)
+    0x81, 0xd4, 0xf6, // l32r  a8,  0x40080534 (word 0xf6d481)
+    0xe0, 0x08, 0x00, // callx8 a8 — terminator (word 0x0008e0)
+];
+
 // ── Wasm function signature ───────────────────────────────────────────
 
 /// Inputs: (a3, a5, l32r_value)
@@ -141,27 +156,6 @@ impl MultiOpBlock {
     /// `bb_multi` invariants and re-uses the build-time-baked wasm
     /// bytes byte-for-byte.
     pub fn build_hot_bb(engine: &Engine) -> wasmtime::Result<Self> {
-        // Canonical disassembly bytes for the 8-instruction hot block.
-        // Encoded little-endian byte-stream: each 3-byte group is the
-        // reverse of the wide-instruction word value objdump prints.
-        // E.g. `20a550 or a10, a5, a5` decodes to word=0x00_20_a5_50 and
-        // sits in memory as bytes 0x50, 0xa5, 0x20. Pinning the canonical
-        // byte stream here lets the emit-core path validate end-to-end
-        // without round-tripping through the Bus trait at JIT-cache
-        // build time. The `xtensa_lx7::try_jit_multi_op` path uses the
-        // real bus and is covered by the lockstep harness.
-        const HOT_BB_BYTES: &[u8] = &[
-            0x50, 0xa5, 0x20, // or    a10, a5, a5    (word 0x20a550)
-            0xc0, 0x20, 0x00, // memw                  (word 0x0020c0)
-            0x62, 0x03, 0x00, // l8ui  a6,  a3, 0      (word 0x000362)
-            0xc0, 0x20, 0x00, // memw                  (word 0x0020c0)
-            0x22, 0x03, 0x01, // l8ui  a2,  a3, 1      (word 0x010322)
-            0x20, 0x20, 0x74, // extui a2,  a2, 0, 8   (word 0x742020)
-            0x60, 0x22, 0x10, // and   a2,  a2, a6     (word 0x102260)
-            0x81, 0xd4, 0xf6, // l32r  a8,  0x40080534 (word 0xf6d481)
-            0xe0, 0x08, 0x00, // callx8 a8 — terminator (word 0x0008e0)
-        ];
-
         let emitted = emit_core::walk_and_emit(
             HOT_BB_BYTES,
             HOT_BB_PC,

@@ -690,18 +690,16 @@ impl XtensaLx7 {
             HOT_BB_PC, LOOPV_CALL8_PC,
         };
         let pc = self.pc;
-        // Hot guard: cheap exact-PC check for any of the JIT'd PCs before
-        // we even touch the cache. Avoids paying the Option<Box> deref +
-        // HashMap lookup on every single interpreter step.
+        if !crate::cpu::xtensa_jit::matches_live_code(bus, pc) {
+            return Ok(None);
+        }
         if pc == LOOPV_CALL8_PC {
             return self.try_jit_windowed_call(bus);
         }
         if pc == HOT_BB_PC {
             return self.try_jit_multi_op(bus);
         }
-        if pc != FILL_SCREEN_BLOCK_PC {
-            return Ok(None);
-        }
+        debug_assert_eq!(pc, FILL_SCREEN_BLOCK_PC);
         // Lazy-init the cache the first time we see a JIT-able PC.
         if self.jit.is_none() {
             self.jit = Some(Box::new(JitCache::new()));
