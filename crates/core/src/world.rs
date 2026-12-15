@@ -148,6 +148,9 @@ pub struct World {
     round: RoundClock,
     cosim: Option<cosim::WorldCosim>,
     analog_links: Vec<analog_links::AnalogLink>,
+    /// A rejected sample may have reached only some sinks. Never advance
+    /// firmware past that boundary with stale or inconsistent inputs.
+    analog_failure: Option<String>,
     /// Marker pads per node, collected while interconnects are built and
     /// watched together with the net pads once they all are.
     marker_pins: std::collections::BTreeMap<String, Vec<(String, u8)>>,
@@ -322,6 +325,10 @@ pub trait MachineTrait: Send {
         false
     }
     fn drive_adc(&mut self, _peripheral: &str, _channel: u8, _mv: u16) -> bool {
+        false
+    }
+    /// Remove a voltage previously applied by `drive_adc` when its DAC floats.
+    fn release_adc(&mut self, _peripheral: &str, _channel: u8) -> bool {
         false
     }
     fn reset_input_status(&self) -> Option<crate::reset_input::ResetInputStatus> {
@@ -744,6 +751,15 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
             .find_peripheral_index_by_name(peripheral)
             .is_some_and(|idx| self.bus.seed_adc_at(idx, channel, mv))
     }
+    fn release_adc(&mut self, peripheral: &str, channel: u8) -> bool {
+        self.bus
+            .find_peripheral_index_by_name(peripheral)
+            .is_some_and(|idx| {
+                self.bus.peripherals[idx]
+                    .dev
+                    .clear_adc_channel_input(channel)
+            })
+    }
 
     fn reset_input_status(&self) -> Option<crate::reset_input::ResetInputStatus> {
         self.bus.reset_input.status()
@@ -1163,6 +1179,7 @@ impl World {
             round: RoundClock::default(),
             cosim: None,
             analog_links: Vec::new(),
+            analog_failure: None,
             marker_pins: Default::default(),
             pending_nets: Vec::new(),
             gpio_lockstep: false,
@@ -1748,7 +1765,11 @@ impl World {
         let mut ids: Vec<_> = self.machines.keys().cloned().collect();
         ids.sort();
         let mut results = HashMap::new();
-        if let Some(failure) = self.cosim.as_ref().and_then(|c| c.failure()) {
+        if let Some(failure) = self
+            .analog_failure
+            .as_deref()
+            .or_else(|| self.cosim.as_ref().and_then(|c| c.failure()))
+        {
             cosim::fail_nodes(&ids, &mut results, failure);
             return results;
         }
@@ -1823,7 +1844,9 @@ impl World {
             }
             for link in &mut self.analog_links {
                 if let Err(error) = link.sample(&mut self.machines, target) {
-                    cosim::fail_nodes(&ids, &mut results, &error.to_string());
+                    let message = error.to_string();
+                    cosim::fail_nodes(&ids, &mut results, &message);
+                    self.analog_failure = Some(message);
                     return results;
                 }
             }
