@@ -706,6 +706,13 @@ impl TimedUartNet {
         self.lock().instant = on;
     }
 
+    pub(crate) fn has_port(&self, node: &str, uart: &str) -> bool {
+        self.lock()
+            .ports
+            .iter()
+            .any(|p| p.node == node && p.uart == uart)
+    }
+
     pub fn link_count(&self) -> usize {
         self.lock().links.len()
     }
