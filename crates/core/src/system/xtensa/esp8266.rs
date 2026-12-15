@@ -40,7 +40,7 @@ pub(crate) fn configure_esp8266_flash(
         ("dram", 0x3ffe_8000, 0x18000),
         ("iram", 0x4010_0000, 0x10000),
         ("rtc_mem", 0x6000_1000, 1024),
-        // CHEAT(STUB): register storage only, no watchdog expiry. The silicon WDT resets the chip on timeout.
+        // CHEAT(STUB): register storage only, no watchdog expiry - real: silicon WDT resets the chip on timeout.
         ("wdt", 0x6000_0900, 256),
     ] {
         bus.add_peripheral(
