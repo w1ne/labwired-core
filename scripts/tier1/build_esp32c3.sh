@@ -29,7 +29,7 @@ fi
 echo "Building tier1-fixture-esp32c3..."
 (
     cd "${FIXTURE_DIR}"
-    cargo build --release
+    cargo build --locked --release
 )
 
 echo "Built: ${FIXTURE_ELF}"

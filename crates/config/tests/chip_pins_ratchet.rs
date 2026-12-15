@@ -61,20 +61,14 @@ const PARSE_FALLBACK_CHIPS: &[&str] = &[
     // (PB2 = port B, bit 2) straight through the datasheet and UG594, so the
     // label-letter parse is the datasheet truth here, not a guess. There is no
     // alternate package-label scheme to transcribe a `pins:` override from.
+    "efr32mg24",
     "efr32mg26",
+    "sixg301",
     "esp32",
     "esp32c3",
-    // C5, C61, P4 and S2 use the same GPIO<n> label form as their ESP peers; no
-    // alternate package-label scheme exists to transcribe a `pins:` override from.
-    "esp32c5",
     "esp32c6",
-    "esp32c61",
-    "nrf54l05",
-    "nrf54l10",
-    // C6FH4 is a package variant of the same GPIO<n>-labelled C6 die.
-    "esp32c6fh4",
-    "esp32p4",
-    "esp32s2",
+    // The 4 MB Feather shares the S3 GPIO<n> labels.
+    "esp32s3-feather-4m",
     "esp32s3",
     "esp32s3-zero",
     // The LiteX VexRiscv SoC models a UART and a timer and no GPIO bank, so
@@ -115,17 +109,15 @@ const PARSE_FALLBACK_CHIPS: &[&str] = &[
     "stm32f405",
     "stm32f407",
     "stm32f411ceu6",
-    // NUCLEO-F411RE: same die as stm32f411ceu6, LQFP64. PA0/PC13-style labels
-    // parse directly onto gpio<port>/bit, the same reasoning as the CEU6.
-    "stm32f411re",
     "stm32f767",
     // Pin labels are PA2/PA3/PA5-style, the same STM32 form the parse maps
     // directly onto gpio<port>/bit; no alternate package-label scheme exists
     // to transcribe a `pins:` override from (same reasoning as the peers above).
     "stm32g071",
-    // The C031C6 uses the same PA5/PB6 STM32 labels (DS13867); the parse maps
-    // them onto gpio<port>/bit exactly, as for the G0 it shares IP blocks with.
-    "stm32c031c6",
+    "stm32g474re",
+    "stm32l031k6",
+    // The LaunchPad exposes the MSPM0 GPIOA and GPIOB banks as PA<n>/PB<n>.
+    "mspm0g3507",
     "stm32h563",
     "stm32h735",
     "stm32l073",

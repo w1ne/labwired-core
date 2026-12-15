@@ -1,5 +1,7 @@
+# Arduino BLE_notify from the pinned framework in c3-ble/platformio.ini.
+# Build locally with fetch-c3-ble-flash.sh to avoid expiring hosted artifacts.
 30d47ab1f344cfa69f6b2f718ffa72fc7baea6db047eaabefea162db29e6821c  0x0      bootloader
 148b959cbff1c38aa8e1d5c0ba9d612c54997b945e56a63f41223eef650653a1  0x8000   partition-table
 f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0  0xe000   otadata
-f912c1f8e6667b9450975abf344f686569e0dd3a7f42811c7a659c826924c03d  0x10000  app
-1af2d0d487cd11f93025f40b75cf2dc674f6de6dc5f9a7473c19c024bea2d51f  image    c3-ble-gatt-notify-flash.bin
+ec07df100ca8ebf1eec9cc28a584b6c42933d2316d177860addf2c9904837fb8  0x10000  app
+dfd420729eca16c7fe1004e9031c4708c3c0ad8da56af597b9687eb3ce11ec28  image    c3-ble-gatt-notify-flash.bin

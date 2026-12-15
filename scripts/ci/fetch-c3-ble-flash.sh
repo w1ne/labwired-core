@@ -1,35 +1,10 @@
 #!/usr/bin/env bash
-# Fetch + compose the ESP32-C3 Arduino-BLE probe flash image that the
-# `esp32c3_ble_arduino_reaches_ble_init_and_advertising` gate boots.
+# Build and compose the ESP32-C3 Arduino BLE fixtures. The hosted compiler
+# cache expired two app blobs after 90 days. Rebuild the four real sketches
+# instead, and verify both the parts and the final flash against the pins.
 #
-# WHY THIS EXISTS
-# ---------------
-# The gate needs a REAL Arduino-ESP32 BLE binary — the whole point is that the
-# twin runs the compiled Bluedroid stack, not a stand-in. That binary is a 4 MiB
-# composed flash image. Committing it would put a stale-able 4 MiB blob in git;
-# building it here would mean installing PlatformIO + the ESP32 Arduino core
-# into a Rust job to reproduce firmware that already exists. So: fetch the four
-# content-addressed flash parts, verify every digest, and compose them locally.
-#
-# Digests are pinned in scripts/ci/c3-ble-flash.sha256. A mismatch is LOUD and
-# fatal — silently accepting a different binary would mean the gate stops being
-# evidence about this engine, which is the failure mode it exists to prevent.
-#
-# ⚠ THE DEFAULT SOURCE IS NOT PERMANENT HOSTING
-# ------------------------------------------------
-# `api.labwired.com/v1/blobs` is the hosted COMPILE-ARTIFACT CACHE, and it
-# expires: `BLOB_TTL_SECONDS = 60*60*24*90` in packages/api/src/blobs.ts, with
-# `expires_at` enforced on read for the D1 tier and as a KV `expirationTtl` for
-# the KV tier. Ninety days after these four parts were last written they stop
-# resolving, and this script starts failing (loudly — which is the correct
-# failure, but it is still rot on a timer).
-#
-# The fix is to move these parts onto real hosting and repoint the base URL:
-# the deployed playground already serves permanent firmware from
-# `https://app.labwired.com/wasm/` (see the superproject's
-# scripts/ci/fetch-shipped-lab-flash.sh, same pattern), or any R2 bucket with
-# no TTL. Name each object after its sha256 and the URL shape below is
-# unchanged — only C3_BLE_BLOB_BASE_URL moves.
+# A caller with a persistent, content-addressed mirror can still set
+# C3_BLE_BLOB_BASE_URL to fetch its parts without installing PlatformIO.
 #
 # Usage: scripts/ci/fetch-c3-ble-flash.sh [dest-dir] [manifest]
 #        default dest:     fixtures/esp32c3-ble/  (.gitignore covers it)
@@ -43,7 +18,7 @@
 #   scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble \
 #       scripts/ci/c3-ble-node-flash.sha256
 #
-# Env:   C3_BLE_BLOB_BASE_URL  override the blob store (default: production)
+# Env:   C3_BLE_BLOB_BASE_URL  optional mirror with files named by SHA-256
 set -euo pipefail
 
 dest="${1:-fixtures/esp32c3-ble}"
@@ -71,6 +46,52 @@ mkdir -p "$dest"
 parts_dir="$dest/parts/$(basename "$sums" .sha256)"
 mkdir -p "$parts_dir"
 
+# Build one sketch at a time in the ignored destination so PlatformIO can
+# reuse the Arduino core across all four. Stock GATT examples come directly
+# from the pinned framework. Keep its packages outside the project tree.
+build_parts() {
+  local project="$dest/project" sketch="$1"
+  if ! command -v pio >/dev/null 2>&1; then
+    python3 -m venv "$dest/venv"
+    "$dest/venv/bin/python" -m pip install --quiet platformio==6.2.0
+    export PATH="$(cd "$dest/venv/bin" && pwd):$PATH"
+  fi
+  export PLATFORMIO_CORE_DIR="${PLATFORMIO_CORE_DIR:-$(cd "$dest" && pwd)/platformio}"
+  export SOURCE_DATE_EPOCH=1700000000
+  mkdir -p "$project/src"
+  cp "$here/c3-ble/platformio.ini" "$project/"
+  local framework="$PLATFORMIO_CORE_DIR/packages/framework-arduinoespressif32"
+  case "$sketch" in
+    probe|node) cp "$here/c3-ble/$sketch.cpp" "$project/src/main.cpp" ;;
+    client|notify)
+      pio pkg install -d "$project"
+      {
+        echo '#include <Arduino.h>'
+        cat "$framework/libraries/BLE/examples/BLE_$sketch/BLE_$sketch.ino"
+      } > "$project/src/main.cpp"
+      ;;
+  esac
+  pio run -j 3 -d "$project"
+  local built="$project/.pio/build/esp32c3"
+  cp "$built/bootloader.bin" "$parts_dir/bootloader.bin"
+  cp "$built/partitions.bin" "$parts_dir/partition-table.bin"
+  cp "$framework/tools/partitions/boot_app0.bin" "$parts_dir/otadata.bin"
+  cp "$built/firmware.bin" "$parts_dir/app.bin"
+}
+
+sketch=""
+if [[ -z "${C3_BLE_BLOB_BASE_URL:-}" ]]; then
+  case "$(basename "$sums")" in
+    c3-ble-flash.sha256) sketch=probe ;;
+    c3-ble-node-flash.sha256) sketch=node ;;
+    c3-ble-gatt-notify-flash.sha256) sketch=notify ;;
+    c3-ble-gatt-client-flash.sha256) sketch=client ;;
+  esac
+fi
+if [[ -n "$sketch" ]]; then
+  build_parts "$sketch" >&2
+fi
+
 image_sha=""
 image_name=""
 offsets=()
@@ -85,7 +106,14 @@ while read -r want off name; do
   fi
 
   out="$parts_dir/$name.bin"
-  if [ -f "$out" ] && [ "$(_sha256 "$out")" = "$want" ]; then
+  if [[ -n "$sketch" ]]; then
+    got="$(_sha256 "$out")"
+    if [[ "$got" != "$want" ]]; then
+      echo "BUILD DIGEST MISMATCH  $name: expected $want, got $got" >&2
+      exit 1
+    fi
+    echo "ok (built)    $name"
+  elif [ -f "$out" ] && [ "$(_sha256 "$out")" = "$want" ]; then
     echo "ok (cached)   $name"
   else
     if ! curl -fsSL --retry 3 --retry-connrefused -o "$out.tmp" "$base/$want"; then

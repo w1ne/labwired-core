@@ -59,6 +59,27 @@ fn c5_devkitc_gpio11_tx_uses_enable_0x34_not_the_c3_map() {
 }
 
 #[test]
+fn c5_and_c61_reject_c3_aliases_after_gpio_is_enabled() {
+    const BASE: u64 = 0x6009_1000;
+    for board in [
+        "configs/systems/esp32c5-devkitc-1-n8r8.yaml",
+        "configs/systems/esp32c61-devkitc-1-n8r2.yaml",
+    ] {
+        let mut bus = bus(board);
+        let mask = 1 << 11;
+        // Two byte lanes of the C5/C61 ENABLE register. Mapping an offset
+        // twice here would discard the store as a C3 access.
+        bus.write_u16(BASE + 0x34, mask as u16).unwrap();
+        assert_eq!(bus.read_u32(BASE + 0x34).unwrap(), mask);
+        assert_eq!(bus.read_u32(BASE + 0x20).unwrap(), 0);
+        bus.write_u32(BASE + 0x28, mask).unwrap(); // C3 ENABLE_W1TC
+        assert_eq!(bus.read_u32(BASE + 0x34).unwrap(), mask);
+        bus.write_u32(BASE + 0x3C, mask).unwrap(); // C5/C61 ENABLE_W1TC
+        assert_eq!(bus.read_u32(BASE + 0x34).unwrap(), 0);
+    }
+}
+
+#[test]
 fn c61_devkitc_gpio10_rx_uses_the_c5_family_offsets() {
     let mut bus = bus("configs/systems/esp32c61-devkitc-1-n8r2.yaml");
     poke_output(&mut bus, 0x6009_1000, 0x04, 0x08, 0x38, 0x64, 1 << 10);

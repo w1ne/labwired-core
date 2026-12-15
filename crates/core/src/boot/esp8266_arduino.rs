@@ -16,7 +16,7 @@ use crate::peripherals::esp8266::{flash, rom};
 use crate::system::node::parse_elf_image;
 use crate::system::xtensa::{
     attach_esp32_external_devices, configure_esp8266_flash, ESP8266_FLASH_SIZE,
-    ESP8266_FLASH_XIP_BASE,
+    ESP8266_FLASH_XIP_BASE, ESP8266_GPIO_BASE, ESP8266_SPI0_BASE,
 };
 use crate::{Bus, Cpu, SimResult, SimulationError};
 use anyhow::{ensure, Context};
@@ -68,6 +68,9 @@ impl ResetImage {
                 rom::wr(bus, addr, 4)?; // REASON_SOFT_RESTART
             }
         }
+        // Restoring all of DRAM also replaces the ROM's MMIO base cells.
+        // Reinstall them for both cold starts and software restarts.
+        rom::seed_peripheral_bases(bus, ESP8266_GPIO_BASE as u32, ESP8266_SPI0_BASE as u32)?;
         rom::seed_data(bus, self.mhz, ESP8266_FLASH_SIZE)?;
         cpu.ps = Ps::from_raw(0x20); // UM, CALL0, interrupts unmasked
         cpu.set_sp(0x3fff_fff0);

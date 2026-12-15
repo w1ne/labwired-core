@@ -40,6 +40,19 @@ registers_count: 220
 # scale their datasheet microseconds by it; a slower board overrides it.
 # STM32H563ZI maximum core clock, 250 MHz.
 cpu_hz: 250_000_000
+
+# Nominal NUCLEO-H563ZI supply with JP4 fitted on 1–2 (ST UM3115 Rev 3
+# §11.3 and MB1404-H563ZI-C01 schematic, sheet 5).
+# https://www.st.com/resource/en/schematic_pack/mb1404-h563zi-c01-schematic.pdf#page=5
+io_voltage_v: 3.3
+# ST DS14258 Rev 6 §5.3.15, Table 58 (pp. 163–164), note 2. For I/Os
+# except BOOT0, including PA5, the CMOS limits are VIL max = 0.3 × VDDIOx
+# and VIH min = 0.7 × VDDIOx (0.99 V and 2.31 V at 3.3 V).
+# https://www.st.com/resource/en/datasheet/stm32h563zi.pdf#page=163
+gpio_input_thresholds:
+  vil: 0.3
+  vih: 0.7
+
 # GPIO pad output resistance, ohms: a driven pad is VDD (or 0 V) behind it.
 # DS14258 Rev 6 (STM32H562/H563), section 5.3.15, Table 59 "Output voltage
 # characteristics", CMOS port, 2.7 V <= VDD <= 3.6 V: VOH min VDD - 0.4 V and

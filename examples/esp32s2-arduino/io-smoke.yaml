@@ -1,0 +1,10 @@
+# Boot the Arduino fixture with its sibling partition table.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/esp32s2-arduino-l0.elf"
+  system: "../../validation/arduino-matrix/systems/esp32s2.yaml"
+limits:
+  max_steps: 12000000
+  stop_when_assertions_pass: true
+assertions:
+  - uart_contains: "LW_L0_OK"

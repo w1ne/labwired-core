@@ -20,6 +20,10 @@ assertions:
       - "rgb=red out=00012040"
       - "rgb=green out=01002040"
       - "rgb=blue out=01012000"
-      - "hb=0 out=01012000"
-      - "hb=1 out=01012000"
+      - "rgb off out=01012040 ok"
+      - "NANO33BLE PASS"
+  # D13 keeps blinking after the UART summary.
+  - gpio_edges:
+      pin: "gpio0:13"
+      min_edges: 4
   - expected_stop_reason: max_steps

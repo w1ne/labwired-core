@@ -39,6 +39,7 @@ models:
   # STG=2/3 reset actions are not performed. No silicon capture.
   - crates/core/src/peripherals/esp32/timg.rs
   - crates/core/src/peripherals/esp32/twai.rs
+  - crates/core/src/peripherals/esp_twai.rs
   - crates/core/src/peripherals/esp32/uart.rs
   # 2026-10-16: the RTC IO MUX / RTC GPIO model (`rtcio`, was a round-trip
   # stub), shared with the S3. No silicon capture on this board.

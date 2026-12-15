@@ -1,0 +1,11 @@
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/avr/atmega32u4-gpio-smoke.elf"
+  system: "../../configs/systems/arduino-leonardo.yaml"
+limits:
+  max_steps: 1000000
+assertions:
+  - gpio_edges:
+      pin: "portc:7"
+      min_edges: 2
+  - expected_stop_reason: max_steps
