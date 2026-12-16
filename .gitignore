@@ -71,3 +71,11 @@ __pycache__/
 # coverage artefacts from local `cargo llvm-cov` runs
 *.profraw
 *.profdata
+# Local planning and verification artifacts
+/docs/superpowers/
+/docs/plans/
+/docs/audit/
+/docs/proofs/
+/docs/graveyard/
+/docs/measured-evidence/
+/docs/qa/
