@@ -4097,6 +4097,9 @@ mod mega_adc;
 mod mega_ext_int;
 #[path = "avr/mega_spi.rs"]
 mod mega_spi;
+#[cfg(test)]
+#[path = "avr/mega_x4_x8_tests.rs"]
+mod mega_x4_x8_tests;
 #[path = "avr/oc_pins.rs"]
 mod oc_pins;
 #[path = "avr/timer1.rs"]
