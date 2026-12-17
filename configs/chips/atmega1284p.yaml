@@ -47,14 +47,46 @@ pins:
 
 peripherals:
   # Attachment points for the CPU's SPI and TWI controllers.
-  - { id: spi, type: spi, base_address: 0x10000, size: 16 }
-  - { id: i2c, type: i2c, base_address: 0x10010, size: 16 }
+  - id: spi
+    type: spi
+    base_address: 0x10000
+    size: 16
+  - id: i2c
+    type: i2c
+    base_address: 0x10010
+    size: 16
   # PINx, DDRx, PORTx mirrored above the 16-bit data space.
-  - { id: porta, type: avr_gpio, base_address: 0x10020, size: 3 }
-  - { id: portb, type: avr_gpio, base_address: 0x10023, size: 3 }
-  - { id: portc, type: avr_gpio, base_address: 0x10026, size: 3 }
-  - { id: portd, type: avr_gpio, base_address: 0x10029, size: 3 }
-  - { id: adc, type: avr_adc, base_address: 0x10030, size: 16 }
+  - id: porta
+    type: avr_gpio
+    base_address: 0x10020
+    size: 3
+  - id: portb
+    type: avr_gpio
+    base_address: 0x10023
+    size: 3
+  - id: portc
+    type: avr_gpio
+    base_address: 0x10026
+    size: 3
+  - id: portd
+    type: avr_gpio
+    base_address: 0x10029
+    size: 3
+  - id: adc
+    type: avr_adc
+    base_address: 0x10030
+    size: 16
   # Separate host queues. The CPU console follows USART0.
-  - { id: usart0, type: uart, base_address: 0x100C0, size: 8, config: { profile: avr } }
-  - { id: usart1, type: uart, base_address: 0x100C8, size: 8, config: { profile: avr, cpu_console: false } }
+  - id: usart0
+    type: uart
+    base_address: 0x100C0
+    size: 8
+    config:
+      profile: avr
+  - id: usart1
+    type: uart
+    base_address: 0x100C8
+    size: 8
+    config:
+      profile: avr
+      cpu_console: false
