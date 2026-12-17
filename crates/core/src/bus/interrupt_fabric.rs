@@ -234,6 +234,12 @@ pub struct Esp32ClassicFabric {
     pub direct_lines: bool,
 }
 
+/// 64-bit words in the S3-family source bitmap: 192 bits, enough for the
+/// ESP32-S31's 169 sources (`ETS_MAX_INTR_SOURCE`).
+pub const ESP32S3_SOURCE_WORDS: usize = 3;
+/// 32-bit `INTR_STATUS` words mirrored into the S3-family intmatrix.
+pub const ESP32S3_STATUS_WORDS: usize = 2 * ESP32S3_SOURCE_WORDS;
+
 /// ESP32-S3 interrupt-fabric state: the dual-core Xtensa interrupt matrix.
 ///
 /// The same 128 source IDs the C3 uses, but each source is bound per CORE to a
@@ -249,14 +255,14 @@ pub struct Esp32s3Fabric {
     /// Peripheral index of the S3 intmatrix, cached alongside
     /// [`Self::routing`]. `None` on every other bus.
     pub(crate) intmatrix_idx: Option<usize>,
-    /// Bitmap (128 sources) of the intmatrix source IDs asserted by the most
+    /// Bitmap (192 sources: S3 99, S31 169) of the intmatrix source IDs asserted by the most
     /// recent peripheral WALK tick — the mirror of
     /// [`Esp32c3Fabric::walk_sources`], with the same level semantics.
-    pub(crate) walk_sources: [u64; 2],
+    pub(crate) walk_sources: [u64; ESP32S3_SOURCE_WORDS],
     /// Intmatrix sources asserted by SCHEDULER-driven peripherals — the mirror
     /// of [`Esp32c3Fabric::sched_sources`], UNIONED with
     /// [`Self::walk_sources`] in `recompute_esp32s3_irq_lines`.
-    pub(crate) sched_sources: [u64; 2],
+    pub(crate) sched_sources: [u64; ESP32S3_SOURCE_WORDS],
 }
 
 /// Decoded `INTERRUPT_CORE0` register state (see [`Esp32c3Fabric::intc`]).
@@ -407,7 +413,7 @@ pub struct Esp32s3IrqAudit {
     /// Union over the run of every scheduler-driven matrix source seen
     /// asserting — a bitmap of source IDs, so a failure names the peripherals
     /// that were actually live.
-    pub sched_source_union: [u64; 2],
+    pub sched_source_union: [u64; ESP32S3_SOURCE_WORDS],
     /// Every boundary at which the cached and polled answers disagreed, capped
     /// at [`Self::MAX_RECORDED`] so a systematically broken build reports the
     /// first failures instead of exhausting memory.
@@ -432,12 +438,12 @@ pub struct Esp32s3IrqDivergence {
     /// The same bitmap re-derived by polling every scheduler-driven peripheral.
     pub polled_routed: [u32; 2],
     /// `INTR_STATUS` mirror the walk-free path had left behind.
-    pub cached_intr_status: [u32; 4],
+    pub cached_intr_status: [u32; ESP32S3_STATUS_WORDS],
     /// The same mirror re-derived by polling.
-    pub polled_intr_status: [u32; 4],
+    pub polled_intr_status: [u32; ESP32S3_STATUS_WORDS],
     /// Scheduler-driven matrix source bitmap the walk-free path had cached.
-    pub cached_sched_sources: [u64; 2],
+    pub cached_sched_sources: [u64; ESP32S3_SOURCE_WORDS],
     /// The same bitmap re-derived by polling — the ROOT input, so a divergence
     /// here names a peripheral whose level moved with no write and no event.
-    pub polled_sched_sources: [u64; 2],
+    pub polled_sched_sources: [u64; ESP32S3_SOURCE_WORDS],
 }

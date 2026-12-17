@@ -52,6 +52,7 @@
 //! core's CLIC and a value below 16 is not a line (the source stays
 //! disconnected).
 
+use crate::bus::interrupt_fabric::ESP32S3_STATUS_WORDS;
 use crate::{Peripheral, SimResult};
 
 /// Capacity of the per-core MAP tables: the largest source count of the
@@ -82,7 +83,7 @@ pub struct Esp32s3IntMatrix {
     /// bus from peripheral `explicit_irqs`. The CORE1 status mirror reads
     /// the same raw source-assertion bitmap (assertion is core-independent;
     /// only routing differs).
-    intr_status: [u32; 6],
+    intr_status: [u32; ESP32S3_STATUS_WORDS],
     /// Offset of `PRO_INTR_STATUS_REG_0` (S3: 0x18C; S2: 0x17C), which is
     /// also where the per-source map registers end.
     status_base: u64,
@@ -104,7 +105,7 @@ impl Esp32s3IntMatrix {
         Self {
             cpu0_route: [None; MAX_SOURCES],
             cpu1_route: [None; MAX_SOURCES],
-            intr_status: [0u32; 6],
+            intr_status: [0u32; ESP32S3_STATUS_WORDS],
             status_base: INTR_STATUS_BASE,
             num_sources: NUM_SOURCES,
             status_words: (INTR_STATUS_END - INTR_STATUS_BASE) / 4,
@@ -165,10 +166,12 @@ impl Esp32s3IntMatrix {
     }
 
     /// Replace the per-tick set of asserting source IDs. Called from the
-    /// bus aggregator after each peripheral tick. `sources` is a 4-word
-    /// bitmap (word 0: bits 0..31, word 1: 32..63, …).
-    pub fn set_pending_sources(&mut self, sources: [u32; 4]) {
-        self.intr_status[..4].copy_from_slice(&sources);
+    /// bus aggregator after each peripheral tick. `sources` is a bitmap
+    /// (word 0: bits 0..31, word 1: 32..63, …); words past this layout's
+    /// `INTR_STATUS` count stay zero.
+    pub fn set_pending_sources(&mut self, sources: [u32; ESP32S3_STATUS_WORDS]) {
+        self.intr_status = sources;
+        self.intr_status[self.status_words as usize..].fill(0);
     }
 
     /// The `PRO_INTR_STATUS_REG_0..3` mirror as the bus last routed it — the
@@ -179,13 +182,8 @@ impl Esp32s3IntMatrix {
     /// not just the per-core slot bitmap: a cache that got the slots right and
     /// the status mirror wrong would dispatch the ISR and then hand it the
     /// wrong source.
-    pub fn pending_sources(&self) -> [u32; 4] {
-        [
-            self.intr_status[0],
-            self.intr_status[1],
-            self.intr_status[2],
-            self.intr_status[3],
-        ]
+    pub fn pending_sources(&self) -> [u32; ESP32S3_STATUS_WORDS] {
+        self.intr_status
     }
 }
 
@@ -292,7 +290,7 @@ mod tests {
         assert_eq!(m.route(28), Some(9));
         m.write(95 * 4, 3).unwrap(); // 0x17C: STATUS_0, not a source
         assert_eq!(m.route(95), None);
-        m.set_pending_sources([1 << 28, 0, 0, 0]);
+        m.set_pending_sources([1 << 28, 0, 0, 0, 0, 0]);
         assert_eq!(m.read(0x17C + 3).unwrap(), 0x10);
     }
 
@@ -316,9 +314,9 @@ mod tests {
         assert_eq!(m.route_for_core(9, 0), None);
         m.write_u32(168 * 4, 47).unwrap(); // last source
         assert_eq!(m.route_for_core(168, 0), Some(31));
-        m.set_pending_sources([0, 0, 1 << 2, 0]); // source 66
+        m.set_pending_sources([0, 0, 1 << 2, 0, 0, 1 << 8]); // sources 66, 168
         assert_eq!(m.read_u32(0x2A8 + 8).unwrap(), 1 << 2);
-        assert_eq!(m.read_u32(0x2A8 + 20).unwrap(), 0, "INT_STATUS_REG_5");
+        assert_eq!(m.read_u32(0x2A8 + 20).unwrap(), 1 << 8, "INT_STATUS_REG_5");
     }
 
     #[test]
@@ -398,7 +396,7 @@ mod tests {
     fn intr_status_word_read_returns_pending_sources() {
         // SYSTIMER_TARGET0 = source 57 → bit 25 of word 1 (57 / 32 = 1, 57 % 32 = 25).
         let mut m = Esp32s3IntMatrix::new();
-        m.set_pending_sources([0u32, 0x0200_0000, 0u32, 0u32]);
+        m.set_pending_sources([0u32, 0x0200_0000, 0u32, 0u32, 0, 0]);
         // Read u32 at offset 0x190 (INTR_STATUS_REG_1) byte by byte and reassemble.
         let mut val = 0u32;
         for i in 0u64..4 {

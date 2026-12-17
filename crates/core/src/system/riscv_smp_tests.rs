@@ -40,6 +40,18 @@ fn sc_w(rd: u32, rs1: u32, rs2: u32) -> u32 {
 fn amoswap_w(rd: u32, rs1: u32, rs2: u32) -> u32 {
     r(0x2F, 2, rd, rs1, rs2, 0b00001 << 2)
 }
+fn lw(rd: u32, rs1: u32, imm: u32) -> u32 {
+    r(0x03, 2, rd, rs1, 0, 0) | imm << 20
+}
+fn lui(rd: u32, addr: u32) -> u32 {
+    r(0x37, 0, rd, 0, 0, 0) | (addr & !0xFFF)
+}
+/// `jal x0, off`.
+fn j(off: i32) -> u32 {
+    let o = off as u32;
+    (o & 0x10_0000) << 11 | (o & 0x7FE) << 20 | (o & 0x800) << 9 | (o & 0xF_F000) | 0x6F
+}
+const WFI: u32 = 0x1050_0073;
 
 /// The S31 two-hart machine with `hart0` at 0 and `hart1` at `HART1_PC`.
 fn machine(hart0: &[u32], hart1: &[u32]) -> Machine<RiscV> {
@@ -153,6 +165,166 @@ const TOOK_ID20: u32 = 0x8000_0000 | 20;
 #[test]
 fn ipi_from_hart0_reaches_hart1_handler() {
     assert_eq!(ring_from_cpu_1(1), (0, TOOK_ID20), "only hart 1 takes it");
+}
+
+/// Hart 1 idles in a `wfi` loop; hart 0's `FROM_CPU_INTR1` doorbell wakes it
+/// and its handler runs (stores a marker), not before.
+#[test]
+fn ipi_wakes_hart1_from_wfi_and_runs_its_handler() {
+    let doorbell = S31.from_cpu_base as u32 + 4;
+    let mut hart0 = vec![NOP; 8];
+    hart0.extend([lui(5, doorbell), addi(6, 0, 1), sw(6, 5, doorbell & 0xFFF)]);
+    let mut m = machine(&hart0, &[WFI, j(-4)]);
+    // Hart 1's handler: store 0x77 to RAM, then spin.
+    let handler = [addi(6, 0, 0x77), sw(6, 10, 0), j(0)];
+    for (i, w) in handler.iter().enumerate() {
+        let at = HANDLER as usize + i * 4;
+        m.bus.flash.data[at..at + 4].copy_from_slice(&w.to_le_bytes());
+    }
+    m.bus
+        .write_u32(S31.intmatrix_base + 0x800 + 66 * 4, 20)
+        .unwrap();
+    let h1 = hart1(&mut m);
+    h1.halted = false;
+    h1.x[10] = RAM;
+    arm_clic(h1, 20);
+
+    run(&mut m, 8);
+    let h1 = hart1(&mut m);
+    assert!(
+        [HART1_PC, HART1_PC + 4].contains(&h1.pc) && h1.mcause == 0,
+        "no doorbell: hart 1 stays in its wfi loop (pc={:#x})",
+        h1.pc
+    );
+    assert_eq!(m.bus.read_u32(u64::from(RAM)).unwrap(), 0);
+
+    run(&mut m, 6);
+    assert_eq!(hart1(&mut m).mcause, TOOK_ID20, "the doorbell woke hart 1");
+    assert_eq!(
+        m.bus.read_u32(u64::from(RAM)).unwrap(),
+        0x77,
+        "hart 1's handler ran"
+    );
+    assert_eq!(m.cpu.mcause, 0, "hart 0 is not interrupted");
+}
+
+/// A peripheral that holds one interrupt-matrix source asserted.
+#[derive(Debug)]
+struct LevelSource(u32);
+
+impl crate::Peripheral for LevelSource {
+    fn read(&self, _offset: u64) -> crate::SimResult<u8> {
+        Ok(0)
+    }
+    fn write(&mut self, _offset: u64, _value: u8) -> crate::SimResult<()> {
+        Ok(())
+    }
+    fn tick(&mut self) -> crate::PeripheralTickResult {
+        crate::PeripheralTickResult {
+            explicit_irqs: Some(vec![self.0]),
+            ..Default::default()
+        }
+    }
+}
+
+/// The S31 matrix has 169 sources: one above 127 must reach the hart it is
+/// routed to through the bus aggregation and show in `INT_STATUS_REG_4`.
+#[test]
+fn source_above_127_reaches_hart1_and_int_status_4() {
+    const SOURCE: u32 = 150;
+    let mut m = machine(&[NOP; 4], &[NOP; 4]);
+    m.bus.add_peripheral(
+        "level_source",
+        0x2060_0000,
+        0x10,
+        None,
+        Box::new(LevelSource(SOURCE)),
+    );
+    m.bus
+        .write_u32(S31.intmatrix_base + 0x800 + u64::from(SOURCE) * 4, 20)
+        .unwrap();
+    let h1 = hart1(&mut m);
+    h1.halted = false;
+    arm_clic(h1, 20);
+    run(&mut m, 4);
+    assert_eq!(
+        hart1(&mut m).mcause,
+        TOOK_ID20,
+        "source 150 routed to hart 1"
+    );
+    assert_eq!(m.cpu.mcause, 0, "not routed on core 0");
+    assert_eq!(
+        m.bus.read_u32(S31.intmatrix_base + 0x2A8 + 16).unwrap(),
+        1 << (SOURCE - 128),
+        "INT_STATUS_REG_4 shows the source"
+    );
+}
+
+/// Hart 0 releases hart 1 through `HPCORE1_CTRL0`, then writes 1 and 2 to a
+/// shared word; hart 1 copies the word it sees first. The release takes
+/// effect after the releasing store whether the machine is stepped or run
+/// in batches, so both see the same word.
+#[test]
+fn hart1_release_is_the_same_stepped_and_batched() {
+    let gate = S31.core1_gate_base as u32;
+    let outcome = |batched: bool| {
+        let mut m = machine(
+            &[
+                lui(5, gate),
+                addi(6, 0, 0b110), // CPU_CLK_EN | GLOBAL_RST_EN
+                sw(6, 5, gate & 0xFFF),
+                addi(6, 0, 0b010), // reset released
+                sw(6, 5, gate & 0xFFF),
+                addi(7, 0, 1),
+                sw(7, 10, 0),
+                addi(7, 0, 2),
+                sw(7, 10, 0),
+            ],
+            &[lw(8, 10, 0), sw(8, 10, 4)],
+        );
+        m.cpu.x[10] = RAM;
+        hart1(&mut m).x[10] = RAM;
+        if batched {
+            m.advance(crate::AdvanceRequest::run(Some(20))).unwrap();
+        } else {
+            run(&mut m, 20);
+        }
+        let seen = m.bus.read_u32(u64::from(RAM) + 4).unwrap();
+        (seen, m.cpu.pc, hart1(&mut m).pc)
+    };
+    let stepped = outcome(false);
+    assert_eq!(stepped.0, 0, "hart 1 reads before hart 0's next store");
+    assert_eq!(outcome(true), stepped, "batched run matches stepped");
+}
+
+/// Each hart reaches the other's CLIC at `DUALCORE_CLIC_CTRL_OFF`:
+/// `INTERRUPT_OTHER_CORE_INT_THRESH_REG` and the peer's `CLIC_INT_CTRL_REG`.
+#[test]
+fn peer_clic_window_reaches_the_other_hart() {
+    let peer = S31.clic.base + S31.clic.peer_offset;
+    let ctrl20 = S31.clic.ctrl_offset + 4 * 20;
+    let ie20 = peer + ctrl20 + 1;
+    let sb = |rs2: u32, rs1: u32, imm: u32| r(0x23, 0, imm & 0x1F, rs1, rs2, imm >> 5);
+    let mut m = machine(
+        &[
+            lui(5, peer),
+            addi(6, 0, 0x7F),
+            sb(6, 5, 0x8 + 3), // peer CLIC_INT_THRESH_REG[31:24] <- 0x7F
+            lui(9, ie20),
+            addi(6, 0, 1),
+            sb(6, 9, ie20 & 0xFFF), // peer BYTE_CLIC_INT_IE_REG(20) <- 1
+            lw(7, 5, 0x8),          // read back the peer THRESH word
+        ],
+        &[NOP; 8],
+    );
+    run(&mut m, 7);
+    assert_eq!(m.cpu.x[7], 0x7F << 24, "peer THRESH reads back");
+    let own = m.cpu.clic.as_ref().unwrap();
+    assert_eq!(own.read(ctrl20 + 1, 1), 0, "hart 0's own IE(20) untouched");
+    assert_eq!(own.mintthresh(), 0, "hart 0's own mintthresh untouched");
+    let clic = hart1(&mut m).clic.as_ref().unwrap();
+    assert_eq!(clic.mintthresh(), 0x7F, "hart 1's mintthresh");
+    assert_eq!(clic.read(ctrl20 + 1, 1), 1, "hart 1's IE(20) set by hart 0");
 }
 
 #[test]
