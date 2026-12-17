@@ -680,3 +680,31 @@ fn idle_pwm_pcint_matches_stepped_wake() {
     let stepped = run(false);
     assert_eq!(run(true), stepped);
 }
+
+#[test]
+fn adc_switch_to_asserted_timer_flag_triggers_once() {
+    for name in ["atmega1284p", "atmega644p", "atmega168"] {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.load_words(0, &[0; 80]);
+        let config = SimulationConfig::default();
+        // Arm on TOV0, then let Timer0 set OCF0A without overflowing.
+        for (addr, value) in [(0x7b, 4), (0x7a, 0xa0), (0x47, 2), (0x45, 1)] {
+            cpu.data_write(addr, value, &mut bus).unwrap();
+        }
+        for _ in 0..5 {
+            cpu.step(&mut bus, &[], &config).unwrap();
+        }
+        assert_eq!(cpu.data_read(0x35, &bus).unwrap() & 3, 2);
+        assert_eq!(cpu.data_read(0x7a, &bus).unwrap() & 0x50, 0);
+        cpu.data_write(0x7b, 3, &mut bus).unwrap();
+        cpu.step(&mut bus, &[], &config).unwrap();
+        assert_eq!(cpu.data_read(0x7a, &bus).unwrap() & 0x40, 0x40, "{name}");
+        for _ in 0..52 {
+            cpu.step(&mut bus, &[], &config).unwrap();
+        }
+        assert_eq!(cpu.data_read(0x7a, &bus).unwrap() & 0x50, 0x10);
+        cpu.data_write(0x7b, 3, &mut bus).unwrap();
+        cpu.step(&mut bus, &[], &config).unwrap();
+        assert_eq!(cpu.data_read(0x7a, &bus).unwrap() & 0x50, 0x10);
+    }
+}

@@ -206,6 +206,10 @@ impl Avr {
             }
             self.mega_adc_sync_irq();
         }
+        self.mega_adc_check_trigger(bus)
+    }
+
+    fn mega_adc_check_trigger(&mut self, bus: &dyn Bus) -> SimResult<()> {
         if self.adcsra & (ADEN | ADATE) == ADEN | ADATE && self.madc.adcsrb & 7 != 0 {
             let level = self.mega_adc_trigger_level();
             if level && !self.madc.trig_last && !self.madc.busy {
@@ -281,9 +285,17 @@ impl Avr {
                 self.mega_adc_sync_irq();
             }
             ADDR_ADCSRB => {
+                // ADTS multiplexes flag levels. Switching from a clear flag
+                // to a set one creates a rising edge at the write itself.
+                let changed = (self.madc.adcsrb ^ value) & 7 != 0;
+                if changed {
+                    self.madc.trig_last = self.mega_adc_trigger_level();
+                }
                 self.madc.adcsrb = value & 0x4F;
                 self.io[usize::from(ADDR_ADCSRB - 0x20)] = self.madc.adcsrb;
-                self.madc.trig_last = self.mega_adc_trigger_level();
+                if changed {
+                    self.mega_adc_check_trigger(bus)?;
+                }
             }
             ADDR_ADMUX => {
                 self.admux = value;
