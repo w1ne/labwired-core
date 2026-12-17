@@ -273,6 +273,7 @@ pub struct Esp32c3Gpio {
     /// C3 map. Each chip selects its own matrix layout above.
     c5_register_map: bool,
     c61_register_map: bool,
+    s31_register_map: bool,
     /// Peripheral input signals bound to wire lines (`FUNCn_IN_SEL_CFG`).
     in_routes: crate::peripherals::esp_gpio_net::MatrixInputs,
     /// Pads on a world `gpio_net` ([`PinPort::join_wire`]).
@@ -315,6 +316,7 @@ impl Esp32c3Gpio {
             layout: C3_MATRIX,
             c5_register_map: false,
             c61_register_map: false,
+            s31_register_map: false,
             in_routes: Default::default(),
             net_pads: 0,
             wire_edges: Vec::new(),
@@ -365,6 +367,22 @@ impl Esp32c3Gpio {
             c61_register_map: true,
             ..Self::new()
         }
+    }
+
+    /// S31 low GPIO bank subset. gpio_reg.h: OUT, ENABLE and IN
+    /// share C5 offsets, FUNC0_OUT_SEL_CFG resets to 256 at 0xaf4.
+    pub fn for_esp32s31() -> Self {
+        let mut gpio = Self {
+            s31_register_map: true,
+            layout: MatrixLayout {
+                i2c_scl: u32::MAX,
+                i2c_sda: u32::MAX,
+                ..C5_MATRIX
+            },
+            ..Self::with_intr_source(61) // interrupts.h ETS_GPIO_INTR0_SOURCE
+        };
+        gpio.out_sel.fill(256);
+        gpio
     }
 
     /// Register an off-chip observer for GPIO_OUT latch transitions.
@@ -423,11 +441,20 @@ impl Esp32c3Gpio {
     }
 
     fn normalize_register_offset(&self, offset: u64) -> Option<u64> {
-        if !self.c5_register_map && !self.c61_register_map {
+        if !self.c5_register_map && !self.c61_register_map && !self.s31_register_map {
             return Some(offset);
         }
         let word = offset & !3;
         let byte = offset & 3;
+        // S31 gpio_reg.h GPIO_PIN0_REG, GPIO_FUNC0_{IN,OUT}_SEL_CFG_REG
+        if self.s31_register_map && (0xf4..0xf4 + self.pin_count as u64 * 4).contains(&word) {
+            return Some(PIN0 + offset - 0xf4);
+        }
+        let word = if self.s31_register_map && word >= 0x2f4 {
+            word - 0x20
+        } else {
+            word
+        };
         if (0x2D4..0x2D4 + (INPUT_SIGNAL_COUNT as u64) * 4).contains(&word) {
             return Some(FUNC_IN_SEL + (word - 0x2D4) + byte);
         }
@@ -440,6 +467,11 @@ impl Esp32c3Gpio {
             0x38 => ENABLE_W1TS,
             0x3C => ENABLE_W1TC,
             0x64 => IN,
+            // S31 gpio_reg.h low bank STATUS, STATUS_W1TS/W1TC, INT_0.
+            0x74 if self.s31_register_map => STATUS,
+            0x78 if self.s31_register_map => STATUS_W1TS,
+            0x7c if self.s31_register_map => STATUS_W1TC,
+            0xa4 if self.s31_register_map => PCPU_INT,
             // Do not expose a second copy of the C3 register file under
             // unmodelled C5/C61 addresses (e.g. 0x24 is not ENABLE_W1TS).
             _ => return None,
@@ -903,8 +935,25 @@ impl Esp32c3Gpio {
         }
     }
 
+    // S31 gpio_reg.h PINn.INT_TYPE[9:7] = 4 low / 5 high. A level
+    // remains asserted across a STATUS_W1TC while the pad is active.
+    fn raw_status(&self) -> u32 {
+        if !self.s31_register_map {
+            return self.status;
+        }
+        let mut status = self.status;
+        for (pin, cfg) in self.pin_cfg[..self.pin_count as usize].iter().enumerate() {
+            let kind = (cfg >> 7) & 7;
+            if matches!(kind, 4 | 5) && ((self.effective_input() >> pin) & 1 == kind - 4) {
+                status |= 1 << pin;
+            }
+        }
+        status
+    }
+
     fn cpu_interrupt_status(&self) -> u32 {
-        let mut pending = self.status & IRQ_PIN_MASK;
+        // S31 gpio_reg.h PINn.INT_ENA[13] enables GPIO_INT_0.
+        let mut pending = self.raw_status() & IRQ_PIN_MASK;
         let mut enabled = 0;
         while pending != 0 {
             let pin = pending.trailing_zeros();
@@ -933,7 +982,7 @@ impl Esp32c3Gpio {
             ENABLE | ENABLE_W1TS | ENABLE_W1TC => self.enable,
             STRAP => self.strap,
             IN => self.effective_input(),
-            STATUS | STATUS_W1TS | STATUS_W1TC => self.status,
+            STATUS | STATUS_W1TS | STATUS_W1TC => self.raw_status(),
             PCPU_INT => self.cpu_interrupt_status(),
             PCPU_NMI_INT | CPUSDIO_INT => self.status,
             off => {
@@ -1307,7 +1356,7 @@ impl Peripheral for Esp32c3Gpio {
 
     fn snapshot(&self) -> serde_json::Value {
         serde_json::json!({
-            "layout": if self.c5_register_map {
+            "layout": if self.s31_register_map { "esp32s31_gpio" } else if self.c5_register_map {
                 "esp32c5_direct_gpio_i2c_matrix"
             } else if self.c61_register_map {
                 "esp32c61_gpio_i2c_matrix"

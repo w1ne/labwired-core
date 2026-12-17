@@ -371,6 +371,7 @@ impl SystemBus {
         };
         let ram_size = chip.ram.size;
 
+        let mut s31_data = None;
         let mut extra_mem = Vec::with_capacity(chip.memory_regions.len());
         let mut mem_aliases = Vec::new();
         for region in &chip.memory_regions {
@@ -400,7 +401,21 @@ impl SystemBus {
                 .image_env
                 .as_ref()
                 .and_then(|_| region_images.get(&region.name));
-            if let Some(bytes) = supplied {
+            if region.image_env.as_deref() == Some("LABWIRED_ESP32S31_ROM") {
+                use crate::boot::esp32s31_rom;
+                let file = if supplied.is_none() {
+                    esp32s31_rom::resolve().map(std::fs::read).transpose()?
+                } else {
+                    None
+                };
+                if let Some(bytes) = supplied.or(file.as_ref()) {
+                    let (rom, data) = esp32s31_rom::flatten(bytes)?;
+                    anyhow::ensure!(rom.len() == mem.data.len(), "invalid S31 ROM window");
+                    mem.data = rom;
+                    s31_data = Some(data);
+                    loaded_image = true;
+                }
+            } else if let Some(bytes) = supplied {
                 let n = bytes.len().min(mem.data.len());
                 mem.data[..n].copy_from_slice(&bytes[..n]);
                 loaded_image = n > 0;
@@ -701,6 +716,7 @@ impl SystemBus {
                 .or_else(|| crate::peripherals::esp32c2::try_build(&canonical_type, p_cfg))
                 .or_else(|| crate::peripherals::esp32c3::factory::try_build(&canonical_type, p_cfg))
                 .or_else(|| crate::peripherals::esp32c6::factory::try_build(&canonical_type, p_cfg))
+                .or_else(|| crate::peripherals::esp32s31::try_build(&canonical_type, p_cfg))
                 .or_else(|| crate::peripherals::esp32c5::try_build(&canonical_type, p_cfg))
                 .or_else(|| crate::peripherals::esp32c61::try_build(&canonical_type, p_cfg))
                 // C5/C61 have richer board GPIO adapters for the I2C matrix
@@ -1770,6 +1786,16 @@ impl SystemBus {
                 .bind_backup_domain_write_enable(flag);
         }
 
+        if let Some(data) = s31_data {
+            let start = crate::boot::esp32s31_rom::STACK_TOP as u64;
+            anyhow::ensure!(
+                bus.ram.load_from_segment(&crate::memory::Segment {
+                    start_addr: start,
+                    data
+                }),
+                "invalid S31 RAM window"
+            );
+        }
         Ok(bus)
     }
 

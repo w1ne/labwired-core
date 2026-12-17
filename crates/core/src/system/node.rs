@@ -600,7 +600,12 @@ fn build_riscv_node(
             if faithful_c3_rom {
                 crate::boot::esp32c3_rom::prepare_fast_boot_cpu(&mut cpu);
             }
-            let mut machine = Machine::new(cpu, bus);
+            let mut machine = crate::system::riscv_smp::machine_for_chip(
+                cpu,
+                bus,
+                &chip.name,
+                std::convert::identity,
+            );
             machine
                 .load_firmware(&image)
                 .map_err(|e| anyhow::anyhow!("node '{id}': load firmware: {e:?}"))?;
@@ -618,7 +623,15 @@ fn build_riscv_node(
             // HP SRAM (esp32c6_rom::APP_SRAM_END).
             let sp_top =
                 crate::boot::esp32c6_rom::finish_elf_fast_boot(&mut machine.bus, chip, &bytes)
-                    .unwrap_or((chip.ram.base + chip.ram.size) as u32);
+                    .unwrap_or_else(|| crate::boot::esp32s31_rom::stack_or_ram_top(chip));
+            if chip.name.eq_ignore_ascii_case("esp32s31") {
+                if let Some(bin) = blobs.get("app_bin") {
+                    crate::boot::esp32s31_rom::map_app_header(&mut machine.bus, &bytes, bin)?;
+                    if let Some(table) = blobs.get("partition_table") {
+                        crate::boot::esp32s31_flash::install(&mut machine.bus, bin, table)?;
+                    }
+                }
+            }
             machine.cpu.set_sp(sp_top & !0xF);
             machine.cpu.set_pc(image.entry_point as u32);
             Ok(Box::new(machine))

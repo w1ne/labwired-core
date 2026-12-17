@@ -44,6 +44,7 @@ pub mod esp32c61;
 pub mod esp32h2;
 pub mod esp32p4;
 pub mod esp32s3;
+pub mod esp32s31;
 pub mod esp8266;
 pub(crate) mod esp_gdma;
 pub mod esp_gpio_net;

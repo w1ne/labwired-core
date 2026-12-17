@@ -2520,7 +2520,10 @@ pub(crate) fn run_test(
     let mut xtensa_entry: Option<u32> = None;
     macro_rules! setup_and_run {
         ($cpu:expr) => {{
-            let mut machine = labwired_core::Machine::new($cpu, bus);
+            setup_and_run!(@machine labwired_core::Machine::new($cpu, bus))
+        }};
+        (@machine $machine:expr) => {{
+            let mut machine = $machine;
             crate::log_ts::set_hz(machine.bus.cpu_hz);
             // FreeRTOS on ESP32-C3 is interrupt-driven (yield + SYSTIMER tick).
             // Instruction batching freezes peripheral tick / IRQ delivery
@@ -2628,7 +2631,12 @@ pub(crate) fn run_test(
                             ;
                         if let Ok(chip) = labwired_config::ChipDescriptor::resolve_with(&manifest.chip, chip_dir, &crate::plugin_chip_yaml(plugins)) {
                             {
-                                let mut sp_top = (chip.ram.base + chip.ram.size) as u32;
+                                if chip.name.eq_ignore_ascii_case("esp32s31") {
+                                    if let Err(e) = labwired_core::boot::esp32s31_rom::map_sibling_header(&mut machine.bus, &firmware_bytes, &firmware_path) {
+                                        return handle_load_error(&args,&metrics,&resolved_limits,&firmware_bytes,&uart_tx,&rtt_tx,&itm_tx,&machine.cpu,&firmware_path,system_path.as_ref(),labwired_core::SimulationError::Other(format!("{e:#}")));
+                                    }
+                                }
+                                let mut sp_top = labwired_core::boot::esp32s31_rom::stack_or_ram_top(&chip);
                                 // ESP32-C3 boot stack placement:
                                 // - IDF `SOC_DRAM_HIGH` = 0x3FCE_0000; SP must
                                 //   be < that for `s_task_stack_is_sane_when_cache_frozen`.
@@ -3144,7 +3152,7 @@ pub(crate) fn run_test(
                     }
                     _ => {}
                 }
-                setup_and_run!(cpu)
+                setup_and_run!(@machine labwired_core::system::riscv_smp::machine_for_chip(cpu, bus, chip_name.as_deref().unwrap_or_default(), std::convert::identity))
             }
         }
         labwired_core::Arch::XtensaLx7 => {

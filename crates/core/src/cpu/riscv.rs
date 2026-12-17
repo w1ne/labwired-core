@@ -374,6 +374,8 @@ pub struct RiscV {
     // count; with a memory-mapped [`Rv32Clint`] `mtimecmp` compares against
     // the CLINT's own `mtime` instead.
     pub mtime: u64,
+    // Writes to mcycle rebase the counter, never the peripheral clock.
+    mcycle_offset: u64,
     pub mtimecmp: u64,
     /// Memory-mapped CLINT of a chip that declares one ([`Rv32Clint::for_chip`]).
     pub clint: Option<Rv32Clint>,
@@ -408,6 +410,9 @@ pub struct RiscV {
     pub ext_ill: u32,
     /// Espressif HWLP state (CSR 0x7F1) and loop registers (0x7C6..=0x7CB).
     pub hwlp_state: u32,
+    // HP configuration storage only. No PMP/PMA enforcement or cache timing.
+    hp_config: std::collections::BTreeMap<u16, u32>,
+    pub(crate) reset_vector: u32,
     pub hwlp_regs: [u32; 6],
 
     /// RV32F register file `f0..f31` as IEEE 754 binary32 bit patterns.
@@ -523,6 +528,7 @@ impl RiscV {
             mcause: 0,
             mtval: 0,
             mtime: 0,
+            mcycle_offset: 0,
             mtimecmp: 0,
             clint: None,
             plic: None,
@@ -535,6 +541,8 @@ impl RiscV {
             corecfgr: 0,
             ext_ill: 0,
             hwlp_state: 0,
+            hp_config: Default::default(),
+            reset_vector: 0,
             hwlp_regs: [0; 6],
             f: [0; 32],
             fcsr: 0,
@@ -1399,7 +1407,18 @@ impl RiscV {
         }
     }
 
+    // IDF riscv/csr.h (PMA), rv_utils.h (MHCR, PCMR), RISC-V privileged
+    // specification (mcounteren, pmpcfg, pmpaddr). Keep C3 behavior intact.
+    fn hp_config_csr(&self, csr: u16) -> bool {
+        self.core_profile == RiscVCoreProfile::EspressifHp
+            && matches!(csr, 0x306 | 0x3A0..=0x3A3 | 0x3B0..=0x3BF | 0x7C1 | 0x7E1 | 0xBC0..=0xBDF)
+    }
+
     fn read_csr(&self, csr: u16) -> Option<u32> {
+        if self.hp_config_csr(csr) {
+            return Some(*self.hp_config.get(&csr).unwrap_or(&0));
+        }
+
         Some(match csr {
             // The ESP32-C3 ROM clears ustatus during reset. This emulator runs
             // only in machine mode, so no user-status bits can become active.
@@ -1468,8 +1487,8 @@ impl RiscV {
             0x002 if self.core_profile.has_fpu() && self.fp_enabled() => (self.fcsr >> 5) & 0x7,
             0x003 if self.core_profile.has_fpu() && self.fp_enabled() => self.fcsr & 0xFF,
             // Timer CSR stubs (Standard RISC-V shadow non-privileged? No, these are machine mode)
-            0xB00 => (self.mtime & 0xFFFFFFFF) as u32,
-            0xB80 => (self.mtime >> 32) as u32,
+            0xB00 => self.mtime.wrapping_add(self.mcycle_offset) as u32,
+            0xB80 => (self.mtime.wrapping_add(self.mcycle_offset) >> 32) as u32,
             // The ESP32-C3 exposes its free-running counter at the custom
             // machine PCCR CSR 0x7E2, not at standard RISC-V cycle CSR 0xC00.
             //
@@ -1484,6 +1503,7 @@ impl RiscV {
             }
             // The requested RV32E profile shares the baseline profile's cycle
             // CSR behavior; this profile choice is separate from register count.
+            0xC00 | 0xC80 if self.has_esp_coproc() => return self.read_csr(csr - 0x100),
             0xC00
                 if matches!(
                     self.core_profile,
@@ -1511,6 +1531,10 @@ impl RiscV {
     }
 
     fn write_csr(&mut self, csr: u16, val: u32) -> bool {
+        if self.hp_config_csr(csr) {
+            self.hp_config.insert(csr, val);
+            return true;
+        }
         match csr {
             // See read_csr: accept the ROM's reset-time clear as a no-op.
             0x000 if self.core_profile.is_espressif() => {}
@@ -1579,6 +1603,12 @@ impl RiscV {
                     _ => val & 0xFF,
                 };
                 self.fp_mark_dirty();
+            }
+            0xB00 | 0xB80 if self.has_esp_coproc() => {
+                let old = self.mtime.wrapping_add(self.mcycle_offset);
+                let shift = if csr == 0xB80 { 32 } else { 0 };
+                let new = (old & !(0xffff_ffffu64 << shift)) | ((val as u64) << shift);
+                self.mcycle_offset = new.wrapping_sub(self.mtime);
             }
             0x7E0..=0x7E2 | 0x802 if self.core_profile.is_espressif() => {}
             _ => return false,
@@ -2558,7 +2588,7 @@ impl RiscV {
 
 impl Cpu for RiscV {
     fn reset(&mut self, _bus: &mut dyn Bus) -> SimResult<()> {
-        self.pc = 0;
+        self.pc = self.reset_vector;
         self.invalidate_fetch_window();
         Ok(())
     }
