@@ -173,15 +173,14 @@ impl Avr {
         (self.smcr >> 1) & 7
     }
 
-    /// On the 644P and 168 only Idle leaves clk_I/O running during sleep
+    /// On the 1284P, 644P and 168 only Idle leaves clk_I/O running during sleep
     /// (DS40002071A §7 and DS40002074A §10). Other models retain their
     /// existing ADC noise reduction approximation.
     #[inline]
     pub(super) fn io_clock_running(&self) -> bool {
         !self.sleeping
             || self.sleep_mode() == 0
-            || (self.sleep_mode() == 1
-                && !matches!(self.model, AvrModel::Atmega644p | AvrModel::Atmega168))
+            || (self.sleep_mode() == 1 && !self.model.is_x4_x8())
     }
 
     /// Sample masked-in PCINT pads, INTn configured for edges (flags
@@ -385,6 +384,7 @@ impl Avr {
     pub(super) fn exec_sleep(&mut self) {
         if self.smcr & SMCR_SE != 0 {
             self.sleeping = true;
+            self.mega_usart_sleep();
         }
     }
 

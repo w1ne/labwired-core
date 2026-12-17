@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Timer0 and Timer2 share WGM, compare and flag semantics on the 644P
+//! Timer0 and Timer2 share WGM, compare and flag semantics on the 1284P, 644P
 //! (DS40002071A §§12, 14) and 168 (DS40002074A §§15, 18). The prescalers,
 //! registers, interrupt requests and pad drivers stay with their owners.
 
-use super::{dual_dist, dual_from_phase, dual_phase, Avr, AvrModel};
+use super::{dual_dist, dual_from_phase, dual_phase, Avr};
 
 /// A view of the current counting cycle. Delays are in prescaled clocks.
 /// Both timers use TOV, OCFA, OCFB at bits 0, 1, 2 respectively.
@@ -20,7 +20,8 @@ impl Cycle {
         let top = if matches!(mode, 2 | 5 | 7) { a } else { 255 };
         // Lowering TOP below TCNT, or blocking the comparison that would
         // clear CTC, leaves one partial cycle counting through MAX.
-        let missed_top = count > top || (mode == 2 && blocked && count == top);
+        let missed_top =
+            count > top || (matches!(mode, 2 | 5 | 7) && blocked && !down && count == top);
         let top = if missed_top { 255 } else { u64::from(top) };
         let dual = matches!(mode, 1 | 5) && top != 0 && !missed_top;
         let period = if dual { 2 * top } else { top + 1 };
@@ -71,7 +72,7 @@ impl Cycle {
         if self.missed_top {
             ticks = ticks.min(self.period - self.phase);
         }
-        (ticks != u64::MAX).then(|| ticks * div - u64::from(acc).min(div - 1))
+        (ticks != u64::MAX).then(|| ticks * div - u64::from(acc) % div)
     }
 
     fn advance(&self, ticks: &mut u64, flags: &mut u8) -> (u8, bool) {
@@ -96,12 +97,6 @@ impl Cycle {
     }
 }
 
-impl AvrModel {
-    pub(super) fn uses_shared_timer8(self) -> bool {
-        matches!(self, Self::Atmega644p | Self::Atmega168)
-    }
-}
-
 pub(super) fn wgm(a: u8, b: u8) -> u8 {
     (a & 3) | ((b & 8) >> 1)
 }
@@ -109,7 +104,7 @@ pub(super) fn wgm(a: u8, b: u8) -> u8 {
 impl Avr {
     pub(super) fn timer0_cycle(&self) -> Cycle {
         // Preserve the fixed, single-slope Timer0 of earlier models.
-        let mode = if self.model.uses_shared_timer8() {
+        let mode = if self.model.is_x4_x8() {
             wgm(self.tccr0a, self.tccr0b)
         } else {
             0

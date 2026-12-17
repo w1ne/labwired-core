@@ -47,7 +47,11 @@ allows 220,000 instructions including the polling loop.
 
 These are local core checks. They do not establish silicon equivalence,
 production MCP behavior or board import support. USART testing observes
-frames through host queues. Timer3 inherits the shared timer's limits on
+frames through host queues. The shared [register tests](../../crates/core/src/cpu/avr/mega_x4_x8_tests.rs)
+check the ADC conversion deadline and watchdog reset, masked ICP1 and ICP3
+capture, GPIO readback after a NOP and USART clock gating during sleep.
+PRR1.PRTIM3 freezes Timer3 counting and input capture until cleared.
+Timer3 inherits the shared timer's limits on
 external clocking, noise cancellation, forced compare, non-PWM pad modes
 and buffered compare writes. The analog comparator and SPM
 slots are mapped without event sources. No SPI or TWI device exchange is

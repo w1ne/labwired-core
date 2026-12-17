@@ -5,9 +5,9 @@
 // See the LICENSE file in the project root for full license information.
 
 //! ATmega640/1280/1281/2560/2561 ADC converter (Microchip DS2549, "ADC").
-//! ATmega644P and ATmega168 use the same conversion engine and trigger
+//! ATmega1284P, ATmega644P and ATmega168 use the same conversion engine and trigger
 //! sources with their own mux and references (DS40002071A §20 and
-//! DS40002074A §24). Neither has MUX5.
+//! DS40002074A §24). None has MUX5.
 //! The input voltages come from the bus-side `avr_adc` model
 //! (`peripherals/avr_adc.rs`); this is the converter and its registers.
 //!

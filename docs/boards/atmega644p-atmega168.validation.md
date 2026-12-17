@@ -102,14 +102,16 @@ cargo test -p labwired-core --test analog cosim_avr_atmega328p_analog::
   counter clocks, GTCCR synchronization and asynchronous Timer2 are
   unsupported. Selecting AS2 stops Timer2. PWM writes take effect immediately.
   The model omits forced compare, non-PWM or toggle pad drive, capture noise
-  filtering and comparator capture. With ICIE1, ICES1 and ICNC1 all clear,
-  the core does not watch ICP1 for falling edges.
+  filtering and comparator capture. ICP1 latches falling edges even with
+  ICIE1 clear. Firmware can write ICR1 only when it supplies TOP.
 - The ADC takes an ideal sample at conversion start. AREF uses the 5 V
   supply, as does the reserved 168 reference code. Differential and gain
   inputs on the 644P read zero. Comparator triggering, ADC sleep entry
   conversion and deep-sleep clock gating are absent.
 - USARTs use timed asynchronous frames with 8N1 host queues at the configured
-  baud. There is no bit-level line, clock recovery, synchronous or USART-SPI
+  baud. Idle keeps the USART clock running. Deeper sleep pauses it.
+  After a gap, the first observation of a queued byte starts its frame.
+  There is no bit-level line, clock recovery, synchronous or USART-SPI
   mode, ninth transmit bit on the host, or multiprocessor filtering.
   SPI uses byte transfers and TWI uses immediate master transactions.
   The device checks cover CMD0 and one sensor register. They do not

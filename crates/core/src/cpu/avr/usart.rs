@@ -139,9 +139,9 @@ struct Channel {
     rx_shift: Option<(RxChar, u64)>,
     /// Cycle at which the line can carry the next start bit.
     rx_line_free: u64,
-    /// Last cycle the host queue was seen empty: a byte found later arrived
-    /// after it.
-    rx_empty_seen: u64,
+    /// No timestamp accompanies a host byte after a gap. Its first
+    /// observation supplies the start bit, not the last empty poll.
+    rx_idle: bool,
     /// An overrun lost a character; the next one into the FIFO carries DOR.
     rx_lost: bool,
 }
@@ -160,7 +160,7 @@ impl Default for Channel {
             rx_fifo: [None; 2],
             rx_shift: None,
             rx_line_free: 0,
-            rx_empty_seen: 0,
+            rx_idle: true,
             rx_lost: false,
         }
     }
@@ -299,7 +299,7 @@ impl Channel {
                 }
                 // Complete and waiting: only a new start bit changes that.
             }
-            let start = self.rx_line_free.max(self.rx_empty_seen);
+            let start = if self.rx_idle { now } else { self.rx_line_free };
             if start > now {
                 return Ok(());
             }
@@ -307,9 +307,10 @@ impl Channel {
                 return Ok(());
             };
             if bus.read_u8(base + u64::from(OFF_UCSRA))? & RXC == 0 {
-                self.rx_empty_seen = now;
+                self.rx_idle = true;
                 return Ok(());
             }
+            self.rx_idle = false;
             let byte = bus.read_u8(base + u64::from(OFF_UDR))?;
             if self.rx_shift.is_some() {
                 // Two characters in the FIFO, one waiting in the shift
@@ -375,6 +376,7 @@ impl Channel {
                     self.rx_shift = None;
                     self.rx_lost = false;
                 } else if was & RXEN == 0 && value & RXEN != 0 {
+                    self.rx_idle = true;
                     self.rx_line_free = now;
                 }
             }
@@ -414,6 +416,9 @@ pub(super) struct MegaUsarts {
     count: usize,
     /// Steps since the host queues were last looked at.
     poll: u8,
+    /// CPU clocks spent with clk_I/O stopped.
+    stopped_at: Option<u64>,
+    stopped_cycles: u64,
 }
 
 impl MegaUsarts {
@@ -430,6 +435,10 @@ impl MegaUsarts {
             count,
             ..Self::default()
         };
+    }
+
+    fn clock(&self, cycles: u64) -> u64 {
+        self.stopped_at.unwrap_or(cycles) - self.stopped_cycles
     }
 
     fn locate(&self, addr: u16) -> Option<(usize, u16)> {
@@ -486,13 +495,14 @@ impl Avr {
             return Ok(0);
         };
         let host = host_window(bus, n);
+        let now = u.clock(self.cycles);
         let ch = &mut u.ch[n];
-        ch.sync(self.cycles, bus, host)?;
+        ch.sync(now, bus, host)?;
         let v = ch.read(off);
         if off == OFF_UDR {
             // The FIFO moved along: a character waiting in the shift
             // register takes the freed place.
-            ch.sync(self.cycles, bus, host)?;
+            ch.sync(now, bus, host)?;
         }
         Ok(v)
     }
@@ -503,8 +513,8 @@ impl Avr {
         value: u8,
         bus: &mut dyn Bus,
     ) -> SimResult<()> {
-        let now = self.cycles;
         let u = self.musart.get_mut().expect("USART state");
+        let now = u.clock(self.cycles);
         let Some((n, off)) = u.locate(addr) else {
             return Ok(());
         };
@@ -560,12 +570,17 @@ impl Avr {
     /// queues of idle receivers, deliver finished frames and follow the
     /// interrupt levels.
     pub(super) fn mega_usart_service(&mut self, bus: &mut dyn Bus) -> SimResult<()> {
-        let now = self.cycles;
         let sleeping = self.sleeping;
+        let running = !self.model.is_x4_x8() || self.io_clock_running();
         let u = self.musart.get_mut().expect("USART state");
         if u.count == 0 {
             return Ok(());
         }
+        if !running {
+            self.pending_irq &= !u.vector_mask();
+            return Ok(());
+        }
+        let now = u.clock(self.cycles);
         if !u.any_live() {
             // Disabling the last interrupt enable must withdraw any request
             // latched while global interrupts were masked.
@@ -573,7 +588,7 @@ impl Avr {
             return Ok(());
         }
         u.poll = u.poll.wrapping_add(1);
-        let poll_host = sleeping || u.poll % HOST_POLL_STEPS == 0;
+        let poll_host = self.model.is_x4_x8() || sleeping || u.poll % HOST_POLL_STEPS == 0;
         let mut want = 0u64;
         let count = u.count;
         for (n, (ch, &vec)) in u.ch.iter_mut().zip(VEC_RX.iter()).enumerate().take(count) {
@@ -604,9 +619,27 @@ impl Avr {
         }
     }
 
+    pub(super) fn mega_usart_sleep(&mut self) {
+        if self.model.is_x4_x8() && !self.io_clock_running() {
+            let u = self.musart.get_mut().expect("USART state");
+            u.stopped_at = Some(self.cycles);
+            self.pending_irq &= !u.vector_mask();
+        }
+    }
+
+    pub(super) fn mega_usart_resume(&mut self) {
+        let u = self.musart.get_mut().expect("USART state");
+        if let Some(start) = u.stopped_at.take() {
+            u.stopped_cycles += self.cycles - start;
+        }
+    }
+
     /// A USART is busy or may receive: a sleeping core is not skipped ahead.
     pub(super) fn mega_usart_keeps_awake(&self) -> bool {
-        self.musart.lock().map(|u| u.any_live()).unwrap_or(false)
+        self.musart
+            .lock()
+            .map(|u| u.stopped_at.is_none() && u.any_live())
+            .unwrap_or(false)
     }
 
     pub(super) fn mega_usart_reset(&mut self) {

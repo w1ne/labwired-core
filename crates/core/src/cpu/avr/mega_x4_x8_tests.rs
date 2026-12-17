@@ -234,6 +234,7 @@ fn fast_pwm_drives_only_the_six_compare_pads_and_preserves_latches() {
 #[test]
 fn adc_timing_mux_reference_and_result_lock_are_independent() {
     for (name, code, pc, bandgap) in [
+        ("atmega1284p", 400, 0x60, 0x5e),
         ("atmega644p", 400, 0x60, 0x5e),
         ("atmega168", 930, 0x54, 0x4e),
     ] {
@@ -464,5 +465,181 @@ fn writing_top_blocks_the_clear_but_not_later_matches_or_max_overflow() {
         cpu.data_write(0x36, 7, &mut bus).unwrap();
         cpu.tick_io_timers(6);
         assert_eq!((cpu.t1.tcnt, cpu.t1.tifr), (0, 2));
+    }
+}
+
+const FAMILY: [&str; 3] = ["atmega1284p", "atmega644p", "atmega168"];
+
+#[test]
+fn variable_pwm_top_write_misses_the_turn_and_the_compare() {
+    for name in ["atmega644p", "atmega168", "atmega1284p"] {
+        for mode in [1, 3] {
+            // WGM 5 and 7
+            let (mut cpu, mut bus) = setup(name);
+            for base in [0x44, 0xb0] {
+                for (offset, value) in [(0, mode), (3, 5), (2, 5), (1, 9)] {
+                    cpu.data_write(base + offset, value, &mut bus).unwrap();
+                }
+            }
+            cpu.tick_io_timers(1);
+            assert_eq!(
+                (cpu.tcnt0, cpu.tcnt2, cpu.tifr0, cpu.tifr2),
+                (6, 6, 0, 0),
+                "{name}"
+            );
+            cpu.tick_io_timers(250);
+            assert_eq!((cpu.tcnt0, cpu.tcnt2, cpu.tifr0, cpu.tifr2), (0, 0, 1, 1));
+            cpu.tick_io_timers(6);
+            let next = if mode == 1 { 4 } else { 0 };
+            assert_eq!((cpu.tcnt0, cpu.tcnt2), (next, next));
+        }
+    }
+}
+
+#[test]
+fn masked_falling_capture_latches_before_unmask() {
+    for (name, base, port, bit, mask) in [
+        ("atmega168", 0x80, "portb", 0, 0x6f),
+        ("atmega644p", 0x80, "portd", 6, 0x6f),
+        ("atmega1284p", 0x80, "portd", 6, 0x6f),
+        ("atmega1284p", 0x90, "portb", 5, 0x71),
+    ] {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.data_write(base + 1, 1, &mut bus).unwrap();
+        cpu.tick_io_timers(17);
+        for high in [true, false] {
+            drive(&mut bus, port, bit, high);
+            cpu.sample_ext_pins(&bus);
+            cpu.sample_mega_icp(&bus);
+        }
+        assert_eq!(cpu.data_read(base + 6, &bus).unwrap(), 17);
+        assert_eq!(cpu.pending_irq, 0);
+        cpu.data_write(mask, 32, &mut bus).unwrap();
+        assert_ne!(cpu.pending_irq, 0);
+    }
+}
+
+#[test]
+fn icr_is_writable_only_as_top() {
+    for name in FAMILY {
+        let (mut cpu, mut bus) = setup(name);
+        for base in [0x80, 0x90] {
+            if base == 0x90 && name != "atmega1284p" {
+                continue;
+            }
+            for (mode, low) in [(24, 5), (0, 9)] {
+                cpu.data_write(base + 1, mode, &mut bus).unwrap();
+                cpu.data_write(base + 7, low, &mut bus).unwrap();
+                cpu.data_write(base + 6, low, &mut bus).unwrap();
+                assert_eq!(cpu.data_read(base + 6, &bus).unwrap(), 5);
+                assert_eq!(cpu.data_read(base + 7, &bus).unwrap(), 5);
+            }
+        }
+    }
+}
+
+#[test]
+fn late_rx_takes_a_whole_frame_from_arrival() {
+    for name in FAMILY {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.data_write(0xc1, 0x90, &mut bus).unwrap();
+        cpu.cycles = 1000;
+        assert_eq!(bus.deliver_uart_rx_named("usart0", &[0xab]).unwrap(), 1);
+        for (now, rxc) in [(1000, 0), (1159, 0), (1160, 128)] {
+            cpu.cycles = now;
+            assert_eq!(cpu.data_read(0xc0, &bus).unwrap() & 128, rxc);
+        }
+        assert_eq!(cpu.data_read(0xc6, &bus).unwrap(), 0xab);
+    }
+}
+
+#[test]
+fn usart_tx_can_wake_idle_only() {
+    for name in FAMILY {
+        for mode in [5, 3, 1] {
+            let (mut cpu, mut bus) = setup(name);
+            cpu.data_write(0xc1, 0x48, &mut bus).unwrap();
+            cpu.data_write(0xc6, 65, &mut bus).unwrap();
+            cpu.data_write(0x53, mode, &mut bus).unwrap();
+            cpu.set_flag_i(true);
+            cpu.exec_sleep();
+            for _ in 0..161 {
+                cpu.step(&mut bus, &[], &SimulationConfig::default())
+                    .unwrap();
+            }
+            assert_eq!(cpu.sleeping, mode != 1);
+            assert_eq!(cpu.serial_tx.len(), usize::from(mode == 1));
+        }
+    }
+}
+
+#[test]
+fn watchdog_discards_adc_state() {
+    for name in FAMILY {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.data_write(0x60, 8, &mut bus).unwrap();
+        cpu.cycles = 255999;
+        cpu.data_write(0x7c, 0x5e, &mut bus).unwrap();
+        cpu.data_write(0x7a, 0xcf, &mut bus).unwrap();
+        cpu.cycles = 256000;
+        assert!(cpu.wdt_poll(&mut bus).unwrap());
+        assert_eq!(
+            (cpu.admux, cpu.adcsra, cpu.adcl, cpu.adch, cpu.pending_irq),
+            (0, 0, 0, 0, 0)
+        );
+    }
+}
+
+#[test]
+fn faster_clock_select_does_not_replay_old_cycles() {
+    for name in FAMILY {
+        let (mut cpu, mut bus) = setup(name);
+        for (cs, n) in [(5, 61), (2, 2), (1, 1)] {
+            for addr in [0x45, 0x81, 0xb1, 0x91] {
+                cpu.data_write(addr, cs, &mut bus).unwrap();
+            }
+            cpu.tick_io_timers(n);
+        }
+        assert_eq!((cpu.tcnt0, cpu.t1.tcnt, cpu.tcnt2), (1, 1, 1));
+        assert_eq!(
+            cpu.data_read(0x94, &bus).unwrap(),
+            u8::from(name == "atmega1284p")
+        );
+    }
+}
+
+#[test]
+fn prtim3_freezes_counter_and_deadline() {
+    let (mut cpu, mut bus) = setup("atmega1284p");
+    cpu.set_flag_i(true);
+    for (addr, v) in [(0x98, 5), (0x91, 1), (0x71, 2), (0x65, 1)] {
+        cpu.data_write(addr, v, &mut bus).unwrap();
+    }
+    assert_eq!(cpu.timer345_wake_cycles(), None);
+    cpu.data_write(0x94, 7, &mut bus).unwrap();
+    drive(&mut bus, "portb", 5, true);
+    cpu.sample_mega_icp(&bus);
+    drive(&mut bus, "portb", 5, false);
+    cpu.sample_mega_icp(&bus);
+    assert_eq!(cpu.data_read(0x38, &bus).unwrap(), 0);
+    cpu.tick_io_timers(10);
+    assert_eq!(cpu.data_read(0x94, &bus).unwrap(), 0);
+    cpu.data_write(0x65, 0, &mut bus).unwrap();
+    assert_eq!(cpu.timer345_wake_cycles(), Some(6));
+}
+
+#[test]
+fn out_to_pin_read_needs_one_clock() {
+    for name in FAMILY {
+        let (mut cpu, mut bus) = setup(name);
+        cpu.data_write(0x24, 1, &mut bus).unwrap();
+        // LDI r16,1 / OUT PORTB,r16 / IN r17,PINB / IN r18,PINB
+        // OUT PINB,r16 toggles low. NOP before IN r19,PINB lets it settle.
+        cpu.load_words(0, &[0xe001, 0xb905, 0xb113, 0xb123, 0xb903, 0x0000, 0xb133]);
+        for _ in 0..7 {
+            cpu.step(&mut bus, &[], &SimulationConfig::default())
+                .unwrap();
+        }
+        assert_eq!(&cpu.r[17..20], &[0, 1, 0]);
     }
 }

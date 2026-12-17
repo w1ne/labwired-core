@@ -280,6 +280,7 @@ fn shared_peripherals_enter_the_1284p_slots_and_clear_the_correct_flags() {
     cpu.data_write(0x60, 0x40, &mut bus).unwrap();
     cpu.cycles += 256_000;
     assert!(!cpu.wdt_poll(&mut bus).unwrap());
+    cpu.mega_adc_poll(&bus).unwrap();
     // Start timers 0, 1 and 2, enable OVF and tick to a common wrap.
     for (control, mask) in [(0x45, 0x6E), (0x81, 0x6F), (0xB1, 0x70)] {
         cpu.data_write(mask, 1, &mut bus).unwrap();

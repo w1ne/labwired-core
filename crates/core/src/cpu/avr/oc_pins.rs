@@ -20,7 +20,7 @@
 //! - phase-correct PWM: cleared on the match going up, set on the match
 //!   going down, so high while `TCNT < OCR`, and at `TCNT == OCR` on the
 //!   down slope (duty `OCR / TOP`, period `2 * TOP`). Timer1 and Timer2 (in
-//!   WGM 1) count down as on silicon. Timer0 does too on the 644P and
+//!   WGM 1) count down as on silicon. Timer0 does too on the 1284P, 644P and
 //!   168. On other parts Timer0 still counts up and wraps in
 //!   phase-correct mode, so its period there is half the silicon's (Arduino
 //!   runs Timer0 in fast PWM).
@@ -70,8 +70,8 @@ fn wave_8bit(model: AvrModel, a: u8, b: u8, ocra: u8) -> (Waveform, u16) {
     match super::timer8::wgm(a, b) {
         1 => (Waveform::PhaseCorrect, 255),
         3 => (Waveform::Fast, 255),
-        5 if model.uses_shared_timer8() => (Waveform::PhaseCorrect, u16::from(ocra)),
-        7 if model.uses_shared_timer8() => (Waveform::Fast, u16::from(ocra)),
+        5 if model.is_x4_x8() => (Waveform::PhaseCorrect, u16::from(ocra)),
+        7 if model.is_x4_x8() => (Waveform::Fast, u16::from(ocra)),
         _ => (Waveform::NonPwm, 255),
     }
 }

@@ -195,7 +195,7 @@ impl MegaTimers {
             active,
             irq_mask,
             running: 0,
-            icp_watch: 0,
+            icp_watch: if model == AvrModel::Atmega1284p { 2 } else { 0 },
             icp_last: 0,
         }
     }
@@ -273,6 +273,9 @@ impl Avr {
             return;
         };
         let t = self.timer16_mut(u);
+        if t.power_reduced {
+            return;
+        }
         match reg {
             Err(true) => t.write_tifr(value),
             Err(false) => t.write_timsk(value),
@@ -363,9 +366,16 @@ impl Avr {
         levels
     }
 
+    pub(super) fn timer3_power(&mut self, reduced: bool, bus: &dyn Bus) {
+        self.t16.t[0].power_reduced = reduced;
+        self.t16.running =
+            (self.t16.running & !2) | (u8::from(self.t16.t[0].prescaler() != 0) << 1);
+        self.icp_config_changed(bus);
+    }
+
     /// Re-arm the ICPn watch after a timer register write. A pad that starts
     /// being watched takes its present level, so arming invents no edge.
-    fn icp_config_changed(&mut self, bus: &dyn Bus) {
+    pub(super) fn icp_config_changed(&mut self, bus: &dyn Bus) {
         let active = self.t16.active;
         let watch = (0..4).filter(|u| active & (1 << u) != 0).fold(0u8, |w, u| {
             w | (u8::from(self.timer16(u).capture_watched()) << u)

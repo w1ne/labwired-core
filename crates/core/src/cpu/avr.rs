@@ -561,8 +561,8 @@ impl AvrModel {
         matches!(self, Self::Atmega644p | Self::Atmega1284p)
     }
 
-    /// Parts whose TWI0 address mask is decoded by the controller.
-    const fn has_twamr(self) -> bool {
+    /// Classic x4/x8 parts with the shared timed peripheral set.
+    const fn is_x4_x8(self) -> bool {
         matches!(self, Self::Atmega644p | Self::Atmega1284p | Self::Atmega168)
     }
 
@@ -570,6 +570,13 @@ impl AvrModel {
     /// DS40002074A §31. Reserved addresses must never reach the I/O shadow.
     /// Peripheral-specific masks (e.g. TIMSK1) live in their own blocks.
     fn io_mask(self, addr: u16) -> u8 {
+        if self == Self::Atmega1284p {
+            return match addr {
+                0x65 => 1,
+                0x7b => 0x47,
+                _ => 0xff,
+            };
+        }
         if !matches!(self, Self::Atmega644p | Self::Atmega168) {
             return 0xff;
         }
@@ -992,6 +999,9 @@ pub struct Avr {
     /// Ports sampled at every boundary (one bit per group). Zero while
     /// no INT/PCINT is configured, which keeps the step cost unchanged.
     ext_watch: u8,
+    /// Pre-write PINx sample and the instruction boundary where it is visible.
+    pin_sample: Option<(u16, u8, u64)>,
+    pin_before_write: Option<(u16, u8)>,
     /// AVRxt CCP window and CPUINT (`avr/avrxt.rs`).
     xt: avrxt::XtState,
     /// ATmega32U4 USB device controller and its host (`avr/usb.rs`).
@@ -1354,7 +1364,13 @@ impl Avr {
             smcr: 0,
             sleeping: false,
             ext_last: [0; 4],
-            ext_watch: 0,
+            ext_watch: if model.has_x4_interrupts() {
+                1 << 3
+            } else {
+                u8::from(model == AvrModel::Atmega168)
+            },
+            pin_sample: None,
+            pin_before_write: None,
             xt: avrxt::XtState::default(),
             irq_shadow: false,
             usb: usb::UsbDevice::default(),
@@ -1395,7 +1411,7 @@ impl Avr {
     /// Parts using the clocked converter, including ADCL/ADCH locking.
     #[inline]
     fn has_timed_adc(&self) -> bool {
-        self.is_mega() || matches!(self.model, AvrModel::Atmega644p | AvrModel::Atmega168)
+        self.is_mega() || self.model.is_x4_x8()
     }
 
     #[inline]
@@ -1903,6 +1919,11 @@ impl Avr {
             // PORTC 0x26, PORTD 0x29), mirrored to the same offsets in the
             // high window by `data_write`.
             a if self.is_pin_reg(a) => {
+                if let Some((pin, sample, cycle)) = self.pin_sample {
+                    if addr == pin && cycle == self.cycles {
+                        return Ok(sample);
+                    }
+                }
                 let ddr = self.io[(addr + 1 - 0x20) as usize];
                 // A pad an output-compare unit owns reads its waveform level,
                 // not the latch (the synchronizer samples the pad).
@@ -2009,9 +2030,7 @@ impl Avr {
             0x004D => Ok(self.spsr),
             0x004E => Ok(self.spdr),
             // TWI: TWBR/TWSR/TWAR/TWDR/TWCR, plus TWAMR where decoded.
-            0xB8..=0xBD if addr != 0xBD || self.model.has_twamr() => {
-                Ok(self.twi0.read(addr - 0xB8))
-            }
+            0xB8..=0xBD if addr != 0xBD || self.model.is_x4_x8() => Ok(self.twi0.read(addr - 0xB8)),
             a if self.has_twi1(a) => Ok(self.twi1.read(a - twi::TWI1_BASE)),
             // ADC: ADCL/ADCH/ADCSRA/ADMUX (data space)
             0x0078 => Ok(self.adcl),
@@ -2070,6 +2089,14 @@ impl Avr {
             return Ok(());
         }
         let value = value & mask;
+        // DS40002074A Fig. 14-4: a software pad change reaches PINx one
+        // clock after the output latch. Back-to-back writes sample the pad,
+        // not the previous synchronized value.
+        if self.model.is_x4_x8() && self.is_port_reg(addr) {
+            let pin = 0x20 + (addr - 0x20) / 3 * 3;
+            self.pin_sample = None;
+            self.pin_before_write = self.data_read(pin, bus).ok().map(|old| (pin, old));
+        }
         match addr {
             0x0000..=0x001F => {
                 self.r[addr as usize] = value;
@@ -2139,6 +2166,11 @@ impl Avr {
                 self.sync_timer2_irq();
                 Ok(())
             }
+            0x65 if self.model == AvrModel::Atmega1284p => {
+                self.io[0x65 - 0x20] = value;
+                self.timer3_power(value & 1 != 0, bus);
+                Ok(())
+            }
             0x0044 => {
                 self.tccr0a = value;
                 Ok(())
@@ -2185,7 +2217,7 @@ impl Avr {
             }
             0x00B2 => {
                 self.tcnt2 = value;
-                self.t2_match_blocked = self.model.uses_shared_timer8();
+                self.t2_match_blocked = self.model.is_x4_x8();
                 Ok(())
             }
             0x00B3 => {
@@ -2341,7 +2373,7 @@ impl Avr {
                 self.spsr |= 1 << 7; // SPIF
                 Ok(())
             }
-            0xB8..=0xBD if addr != 0xBD || self.model.has_twamr() => {
+            0xB8..=0xBD if addr != 0xBD || self.model.is_x4_x8() => {
                 if addr == 0xBC {
                     self.pending_irq &= !(1u64 << twi::VEC_TWI0);
                 }
@@ -2403,19 +2435,6 @@ impl Avr {
                     bus.set_pull_ups_disabled(value & MCUCR_PUD != 0);
                 }
                 let _mirror = bus.write_u8(addr as u64, value);
-                Ok(())
-            }
-            a if self.is_pin_reg(a) => {
-                // PINx is write-one-to-toggle on classic megaAVR. The CPU
-                // owns the port latch, so update its PORT shadow and publish
-                // the resulting latch through the DDR/PORT window; writing
-                // the PIN input window would change the bus-side input level
-                // instead of toggling the output.
-                let port_addr = a + 2;
-                let port_index = usize::from(port_addr - 0x20);
-                self.io[port_index] ^= value;
-                let pad = self.port_pad_value(port_addr, self.io[port_index]);
-                let _mirror = bus.write_u8(AVR_IO_MIRROR_BASE + u64::from(port_addr), pad);
                 Ok(())
             }
             a if self.wdt.handles(a) => {
@@ -2616,13 +2635,7 @@ impl Avr {
         const ADSC: u8 = 1 << 6;
         const ADIF: u8 = 1 << 4;
         const ADEN: u8 = 1 << 7;
-        // Preserve the x4 converter's immediate result. On the 1284P the
-        // completion flag also drives the ADC vector and is write-one-clear.
-        self.adcsra = if self.model == AvrModel::Atmega1284p {
-            (value & !ADIF) | (self.adcsra & ADIF & !value)
-        } else {
-            value
-        };
+        self.adcsra = value;
         if value & ADEN != 0 && value & ADSC != 0 {
             let code = self.adc_convert(bus)?;
             // ATtiny24/44/84 move ADLAR to ADCSRB bit 4 (DS8006 16.13.4)
@@ -2643,9 +2656,6 @@ impl Avr {
                 self.adch = (code >> 8) as u8;
             }
             self.adcsra = (value & !ADSC) | ADIF;
-        }
-        if self.model == AvrModel::Atmega1284p {
-            self.mega_adc_sync_irq();
         }
         Ok(())
     }
@@ -2853,9 +2863,7 @@ impl Avr {
         }
         // Closed form of "one TCNT0 increment per `div` clocks": an idle
         // fast-forward hands this millions of cycles at once.
-        let acc = u64::from(self.t0_prescale_acc) + u64::from(cpu_cycles);
-        let ticks = acc / u64::from(div);
-        self.t0_prescale_acc = (acc % u64::from(div)) as u32;
+        let ticks = prescaled_ticks(&mut self.t0_prescale_acc, div, cpu_cycles);
         if ticks != 0 {
             self.timer0_advance(ticks);
         }
@@ -2982,10 +2990,8 @@ impl Avr {
         if div == 0 || cpu_cycles == 0 {
             return;
         }
-        let acc = u64::from(self.t2_prescale_acc) + u64::from(cpu_cycles);
-        let ticks = acc / u64::from(div);
-        self.t2_prescale_acc = (acc % u64::from(div)) as u32;
-        if self.model.uses_shared_timer8() {
+        let ticks = prescaled_ticks(&mut self.t2_prescale_acc, div, cpu_cycles);
+        if self.model.is_x4_x8() {
             if ticks != 0 {
                 self.timer2_advance(ticks);
             }
@@ -3026,7 +3032,7 @@ impl Avr {
         if mask == 0 {
             return None;
         }
-        if self.model.uses_shared_timer8() {
+        if self.model.is_x4_x8() {
             return self
                 .timer2_cycle()
                 .wake_cycles(mask, div, self.t2_prescale_acc);
@@ -3042,7 +3048,7 @@ impl Avr {
             .filter(|(bit, _)| mask & bit != 0)
             .filter_map(|(_, target)| dual_dist(phase, 0xFF, target))
             .min()?;
-            let cycles = n * div - u64::from(self.t2_prescale_acc).min(div - 1);
+            let cycles = n * div - u64::from(self.t2_prescale_acc) % div;
             return Some(cycles.max(1));
         }
         let ctc = self.t2_is_ctc();
@@ -3054,7 +3060,7 @@ impl Avr {
                 || (mask & TIMSK2_OCIE2B != 0 && step.ocfb)
                 || (mask & TIMSK2_TOIE2 != 0 && step.tov);
             if hit {
-                let cycles = n * div - u64::from(self.t2_prescale_acc).min(div - 1);
+                let cycles = n * div - u64::from(self.t2_prescale_acc) % div;
                 return Some(cycles.max(1));
             }
         }
@@ -3320,8 +3326,7 @@ impl Avr {
         // ... and the INTn / PCIFn flag of an external or pin-change vector.
         self.ext_vector_entered(vec);
         self.mega_usart_vector_entered(vec);
-        if vec == mega_adc::VEC_ADC && (self.has_timed_adc() || self.model == AvrModel::Atmega1284p)
-        {
+        if vec == mega_adc::VEC_ADC && self.has_timed_adc() {
             self.mega_adc_vector_entered();
         }
         self.mega_spi_vector_entered(vec);
@@ -3529,6 +3534,15 @@ impl Avr {
     }
 }
 
+/// Count only divider edges in this interval. A CS write selects another
+/// tap on the prescaler, so elapsed clocks must never become extra ticks.
+fn prescaled_ticks(phase: &mut u32, div: u32, clocks: u32) -> u64 {
+    let end = u64::from(*phase) + u64::from(clocks);
+    let ticks = end / u64::from(div) - u64::from(*phase / div);
+    *phase = (end % 1024) as u32;
+    ticks
+}
+
 impl Cpu for Avr {
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
@@ -3670,6 +3684,7 @@ impl Cpu for Avr {
         }
         *mcucr = 0;
         self.reset_ports(bus);
+        self.pin_sample = None;
         self.r = [0; 32];
         self.pc = 0;
         self.sp = self.ramend;
@@ -3699,6 +3714,9 @@ impl Cpu for Avr {
         self.t2_down = false;
         self.t1 = timer1::Timer1::for_model(self.model);
         self.t16 = timer345::MegaTimers::for_model(self.model);
+        if self.model == AvrModel::Atmega1284p {
+            self.io[0x65 - 0x20] = 0;
+        }
         self.oc = oc_pins::OcState::default();
         self.serial_tx.clear();
         self.ucsr0a = UCSRA_UDRE;
@@ -3711,6 +3729,10 @@ impl Cpu for Avr {
         self.twi0 = twi::Twi::default();
         self.twi1 = twi::Twi::default();
         self.ext_reset();
+        if self.model.is_x4_x8() {
+            self.ext_config_changed(bus);
+            self.icp_config_changed(bus);
+        }
         self.mx = mega_ext_int::MegaExt::default();
         if self.has_timed_adc() {
             self.mega_adc_reset();
@@ -3837,6 +3859,7 @@ impl Cpu for Avr {
             // start-up time" (none in idle mode; oscillator start-up after a
             // deeper sleep is not modelled), then the vector is entered.
             self.sleeping = false;
+            self.mega_usart_resume();
             self.cycles += 4;
         }
 
@@ -3864,7 +3887,12 @@ impl Cpu for Avr {
             }
         }
 
+        self.pin_before_write = None;
         self.step_inner(bus, observers, config)?;
+        self.pin_sample = self
+            .pin_before_write
+            .take()
+            .map(|(pin, old)| (pin, old, self.cycles));
         self.xt.retire();
 
         let delta = self.cycles.saturating_sub(before) as u32;
@@ -4466,6 +4494,13 @@ mod tests {
         cpu.set_pc(0);
         for _ in 0..4 {
             cpu.step(&mut bus, &[], &cfg).unwrap();
+        }
+        if cpu.has_timed_adc() {
+            assert_ne!(cpu.adcsra & 0x40, 0);
+            for _ in 0..26 {
+                cpu.step(&mut bus, &[], &cfg).unwrap();
+            }
+            assert_eq!(cpu.adcsra & 0x50, 0x10);
         }
         u16::from(cpu.adch) << 8 | u16::from(cpu.adcl)
     }
