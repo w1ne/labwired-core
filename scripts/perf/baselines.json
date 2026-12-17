@@ -7,6 +7,14 @@
     "batch": 1.5,
     "step": 863.5
   },
+  "atmega1284p": {
+    "batch": 1527.5,
+    "step": 2169.1
+  },
+  "atmega168": {
+    "batch": 1020.5,
+    "step": 1662.1
+  },
   "atmega328p": {
     "batch": 7.6,
     "step": 1044.8
@@ -18,6 +26,10 @@
   "atmega32u4": {
     "batch": 7.7,
     "step": 1020.0
+  },
+  "atmega644p": {
+    "batch": 1065.5,
+    "step": 1707.1
   },
   "atsamd21": {
     "batch": 1.4,
