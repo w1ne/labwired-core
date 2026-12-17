@@ -1860,6 +1860,11 @@ fn riscv_profile_is_selected_from_the_chip_descriptor() {
         "ESP32 parts keep the vendor profile regardless of the ISA string"
     );
     assert_eq!(
+        RiscVCoreProfile::for_chip(&chip("esp32s31", Some("rv32imafc_zba_zbb_zbs_zcb_zcmp"))),
+        RiscVCoreProfile::EspressifHp,
+        "an ESP32 rv32imafc core runs the Espressif high-performance profile"
+    );
+    assert_eq!(
         RiscVCoreProfile::for_chip(&chip("arty-litex-vexriscv", Some("rv32im"))),
         RiscVCoreProfile::StandardRv32,
         "a generic rv32 core runs the standard profile"

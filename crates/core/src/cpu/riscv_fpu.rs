@@ -500,6 +500,7 @@ pub(super) enum FpOutcome {
 
 impl RiscV {
     fn fp_illegal(&mut self, opcode: u32) -> SimResult<FpOutcome> {
+        self.note_fpu_illegal();
         self.mtval = opcode;
         self.handle_trap(2, self.pc);
         Ok(FpOutcome::Trapped)

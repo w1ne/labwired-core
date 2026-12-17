@@ -144,6 +144,10 @@ pub fn classify(inst: &Instruction) -> InstrClass {
         | LrW { .. } | ScW { .. }
         | AmoSwapW { .. } | AmoAddW { .. } | AmoXorW { .. } | AmoOrW { .. } | AmoAndW { .. }
         | AmoMinW { .. } | AmoMaxW { .. } | AmoMinuW { .. } | AmoMaxuW { .. }
+        // Zb*/Zcmp: decoded per core profile on the interpreter step path
+        // only (`decode_zb_zc`); `decode_rv32` never yields them here.
+        | Zb { .. } | ZbImm { .. }
+        | CmPush { .. } | CmPop { .. } | CmPopretz { .. } | CmMvsa01 { .. } | CmMva01s { .. }
         | Unknown(_) => InstrClass::Unmodeled,
     }
 }

@@ -6,7 +6,9 @@
 
 use super::qingke_pfic::{PficFrame, QingKePfic, HPE_REGS, HPE_REGS_V4, INTSYSCR_HWSTKEN};
 use super::riscv64_plic::{Plic, PlicParams};
-use crate::decoder::riscv::{decode_qingke_xw, decode_rv32, Instruction};
+use crate::decoder::riscv::{
+    decode_qingke_xw, decode_rv32, decode_zb_zc, zcmp_regs, zcmp_stack_adj, Instruction,
+};
 use crate::{Bus, Cpu, SimResult, SimulationObserver};
 use std::sync::Arc;
 
@@ -49,6 +51,13 @@ pub enum RiscVCoreProfile {
     /// plus the RV32F single-precision FPU (`f0..f31`, `fcsr`, `mstatus.FS`);
     /// see [`fpu`]. The hardware prologue saves the integer set only.
     QingkeV4F,
+    /// Espressif high-performance RV32 core (ESP32-S31, `core: rv32imafc*`
+    /// on an `esp32*` chip): the [`Self::Esp32C3`] vendor CSR surface plus
+    /// RV32F, Zba/Zbb/Zbs, Zcb and Zcmp, and the coprocessor-state CSRs that
+    /// ESP-IDF's lazy context switch reads. Hart 0 has no PIE unit and the
+    /// hardware-loop unit is never entered, so their opcodes trap as illegal
+    /// instructions (see [`is_esp_coproc_opcode`]).
+    EspressifHp,
 }
 
 impl RiscVCoreProfile {
@@ -79,6 +88,9 @@ impl RiscVCoreProfile {
             return Self::QingkeV4;
         }
         if chip.name.to_ascii_lowercase().contains("esp32") {
+            if core.starts_with("rv32imafc") {
+                return Self::EspressifHp;
+            }
             return Self::Esp32C3;
         }
         if core.starts_with("rv32") {
@@ -98,7 +110,18 @@ impl RiscVCoreProfile {
 
     /// The core implements the RV32F extension.
     pub fn has_fpu(self) -> bool {
-        self == Self::QingkeV4F
+        matches!(self, Self::QingkeV4F | Self::EspressifHp)
+    }
+
+    /// The core implements Zba/Zbb/Zbs, Zcb and Zcmp.
+    pub fn has_zb_zc(self) -> bool {
+        self == Self::EspressifHp
+    }
+
+    /// An Espressif RISC-V core: the ESP32-C3 vendor CSR surface (ROM-init
+    /// CSRs, debug triggers, PMA, performance counters).
+    pub fn is_espressif(self) -> bool {
+        matches!(self, Self::Esp32C3 | Self::EspressifHp)
     }
 
     /// The registers a QingKe PFIC's hardware prologue saves on this core.
@@ -309,6 +332,11 @@ fn rv32e_reg_operands(instruction: &Instruction) -> [Option<u8>; 3] {
         CAddi16sp { .. } => [Some(2), None, None],
         CAddi4spn { rd, .. } | CLwsp { rd, .. } => [Some(rd), Some(2), None],
         CSwsp { rs2, .. } => [Some(2), Some(rs2), None],
+        Zb { rd, rs1, rs2, .. } => [Some(rd), Some(rs1), Some(rs2)],
+        ZbImm { rd, rs1, .. } => [Some(rd), Some(rs1), None],
+        CmMvsa01 { r1s, r2s } | CmMva01s { r1s, r2s } => [Some(r1s), Some(r2s), None],
+        // The register list reaches s2..s11; RV32E cores never decode Zcmp.
+        CmPush { .. } | CmPop { .. } | CmPopretz { .. } => [Some(2), Some(18), None],
         Fence | Ecall | Ebreak | Mret | Wfi | CJ { .. } | Unknown(_) => [None, None, None],
     }
 }
@@ -356,6 +384,12 @@ pub struct RiscV {
     pub intsyscr: u32,
     /// QingKe V4 CORECFGR (CSR 0xBC0), stored only.
     pub corecfgr: u32,
+    /// Espressif EXT_ILL (CSR 0x7F0): why the last illegal-instruction trap
+    /// was taken (bit 0 FPU). Read-and-cleared by ESP-IDF's trap handler.
+    pub ext_ill: u32,
+    /// Espressif HWLP state (CSR 0x7F1) and loop registers (0x7C6..=0x7CB).
+    pub hwlp_state: u32,
+    pub hwlp_regs: [u32; 6],
 
     /// RV32F register file `f0..f31` as IEEE 754 binary32 bit patterns.
     /// Used only on a core profile with an FPU.
@@ -431,6 +465,21 @@ const FETCH_WINDOW_BYTES: usize = 256;
 /// instead of the core executing bytes the hardware never delivered.
 const NOP_OPCODE: u32 = 0x0000_0013;
 
+/// EXT_ILL reason bit: an FPU instruction (including loads, stores and
+/// `fcsr` accesses on the ESP32-S31) trapped because `mstatus.FS` is Off.
+const EXT_ILL_FPU: u32 = 1;
+
+/// The Espressif PIE (Xesppie) and hardware-loop (Xesploop) opcode classes,
+/// as ESP-IDF's illegal-instruction handler classifies `mtval`
+/// (riscv/vectors.S): PIE uses major opcode 0b0110011 or any 0bxx11x11, HWLP
+/// uses 0b0101011. Only consulted for encodings no implemented extension
+/// decodes.
+pub fn is_esp_coproc_opcode(inst: u32) -> bool {
+    let major = inst & 0x7F;
+    inst & 3 == 3
+        && (major == 0b011_0011 || major & 0b001_1011 == 0b001_1011 || major == 0b010_1011)
+}
+
 impl Default for RiscV {
     fn default() -> Self {
         Self::new_for(RiscVCoreProfile::Esp32C3)
@@ -458,6 +507,9 @@ impl RiscV {
             pfic: None,
             intsyscr: 0,
             corecfgr: 0,
+            ext_ill: 0,
+            hwlp_state: 0,
+            hwlp_regs: [0; 6],
             f: [0; 32],
             fcsr: 0,
             reservation: None,
@@ -1241,11 +1293,11 @@ impl RiscV {
         Some(match csr {
             // The ESP32-C3 ROM clears ustatus during reset. This emulator runs
             // only in machine mode, so no user-status bits can become active.
-            0x000 if self.core_profile == RiscVCoreProfile::Esp32C3 => 0,
+            0x000 if self.core_profile.is_espressif() => 0,
             // Undocumented vendor ROM-init CSRs observed in the ESP32-C3 mask
             // ROM. The observed writes discard the old values; any silicon
             // side effects are not modeled.
-            0x800 | 0x801 if self.core_profile == RiscVCoreProfile::Esp32C3 => 0,
+            0x800 | 0x801 if self.core_profile.is_espressif() => 0,
             // WCH QingKe V2 INTSYSCR (CH32V003/V005/V006 are the RV32E chips):
             // the vendor startup writes HWSTKEN|INESTEN before `mret` to main.
             // With a PFIC attached, HWSTKEN drives the hardware prologue and
@@ -1254,14 +1306,21 @@ impl RiscV {
             0x804 if self.core_profile == RiscVCoreProfile::Rv32e => 0,
             // This emulator exposes one hart, whose architectural ID is zero.
             0xF14 => 0,
+            // Espressif coprocessor CSRs (ESP-IDF riscv/vectors.S, csr_hwlp.h,
+            // csr_pie.h): EXT_ILL reason bits, HWLP state, loop registers,
+            // and the PIE state, which hart 0 hard-wires Off.
+            0x7F0 if self.has_esp_coproc() => self.ext_ill,
+            0x7F1 if self.has_esp_coproc() => self.hwlp_state,
+            0x7C6..=0x7CB if self.has_esp_coproc() => self.hwlp_regs[usize::from(csr - 0x7C6)],
+            0x7F2 if self.has_esp_coproc() => 0,
             // Debug trigger module (hardware breakpoints / watchpoints).
-            0x7A0..=0x7A5 if self.core_profile == RiscVCoreProfile::Esp32C3 => {
+            0x7A0..=0x7A5 if self.core_profile.is_espressif() => {
                 return self.triggers.read_csr(csr)
             }
             0x300 => self.mstatus,
             // medeleg / mideleg — M-mode only emulator; esp_intr_alloc on C6
             // does `csrrc mideleg` when binding CPU ints. Accept as RAZ/WI.
-            0x302 | 0x303 if self.core_profile == RiscVCoreProfile::Esp32C3 => 0,
+            0x302 | 0x303 if self.core_profile.is_espressif() => 0,
             0x304 => self.mie,
             0x344 => self.mip,
             0x305 => self.mtvec,
@@ -1274,7 +1333,7 @@ impl RiscV {
             // Espressif Physical Memory Attributes (PMA) — CSR_PMACFG0=0xBC0,
             // CSR_PMAADDR0=0xBD0 (riscv/csr.h). esp_cpu_configure_invalid_regions
             // on C6 writes these during early init; side effects are not modelled.
-            0xBC0..=0xBDF if self.core_profile == RiscVCoreProfile::Esp32C3 => 0,
+            0xBC0..=0xBDF if self.core_profile.is_espressif() => 0,
             // QingKe V4 CORECFGR: see `RiscVCoreProfile::QingkeV4`.
             0xBC0 if self.core_profile.is_qingke_v4() => self.corecfgr,
             // RV32F fflags / frm / fcsr; illegal while mstatus.FS is Off.
@@ -1293,7 +1352,7 @@ impl RiscV {
             // by), so they read `mtime` directly. Firmware converts them with
             // the chip clock (e.g. Arduino `pulseIn` timeouts, `ets_delay_us`),
             // so any other rate would skew those against `micros()`.
-            0x7E0..=0x7E2 | 0x802 if self.core_profile == RiscVCoreProfile::Esp32C3 => {
+            0x7E0..=0x7E2 | 0x802 if self.core_profile.is_espressif() => {
                 (self.mtime & 0xFFFFFFFF) as u32
             }
             // The requested RV32E profile shares the baseline profile's cycle
@@ -1327,13 +1386,21 @@ impl RiscV {
     fn write_csr(&mut self, csr: u16, val: u32) -> bool {
         match csr {
             // See read_csr: accept the ROM's reset-time clear as a no-op.
-            0x000 if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
+            0x000 if self.core_profile.is_espressif() => {}
             // See read_csr: accept the ROM-init writes and discard their values.
-            0x800 | 0x801 if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
+            0x800 | 0x801 if self.core_profile.is_espressif() => {}
             // See read_csr: QingKe V2 INTSYSCR (HWSTKEN, INESTEN).
             0x804 if self.pfic.is_some() => self.intsyscr = val & 0x3,
             0x804 if self.core_profile == RiscVCoreProfile::Rv32e => {}
-            0x7A0..=0x7A5 if self.core_profile == RiscVCoreProfile::Esp32C3 => {
+            0x7F0 if self.has_esp_coproc() => self.ext_ill = val & 0xF,
+            // Only an executed loop instruction makes the state Dirty (3),
+            // and those trap here, so software writes Off/Initial/Clean.
+            0x7F1 if self.has_esp_coproc() => self.hwlp_state = (val & 3).min(2),
+            0x7C6..=0x7CB if self.has_esp_coproc() => {
+                self.hwlp_regs[usize::from(csr - 0x7C6)] = val
+            }
+            0x7F2 if self.has_esp_coproc() => {}
+            0x7A0..=0x7A5 if self.core_profile.is_espressif() => {
                 return self.triggers.write_csr(csr, val)
             }
             // With an FPU, mstatus also holds FS (QingKe V4 manual: FS at
@@ -1343,7 +1410,7 @@ impl RiscV {
             }
             0x300 => self.mstatus = val & 0x0000_1888, // Minimal mstatus (MIE, MPP)
             // See read_csr: medeleg/mideleg RAZ/WI on Esp32C3 profile.
-            0x302 | 0x303 if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
+            0x302 | 0x303 if self.core_profile.is_espressif() => {}
             0x304 => self.mie = val,
             0x344 => {
                 // MEIP is read-only: the PLIC drives it.
@@ -1358,7 +1425,7 @@ impl RiscV {
             // Physical Memory Protection (PMP) configuration and address registers (stubs)
             0x3A0..=0x3A3 | 0x3B0..=0x3BF => {}
             // See read_csr: accept PMA cfg/addr writes as no-ops.
-            0xBC0..=0xBDF if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
+            0xBC0..=0xBDF if self.core_profile.is_espressif() => {}
             0xBC0 if self.core_profile.is_qingke_v4() => self.corecfgr = val,
             0x001..=0x003 if self.core_profile.has_fpu() && self.fp_enabled() => {
                 self.fcsr = match csr {
@@ -1368,15 +1435,30 @@ impl RiscV {
                 };
                 self.fp_mark_dirty();
             }
-            0x7E0..=0x7E2 | 0x802 if self.core_profile == RiscVCoreProfile::Esp32C3 => {}
+            0x7E0..=0x7E2 | 0x802 if self.core_profile.is_espressif() => {}
             _ => return false,
         }
         true
     }
 
+    fn has_esp_coproc(&self) -> bool {
+        self.core_profile == RiscVCoreProfile::EspressifHp
+    }
+
+    /// Record an FPU reason in the Espressif EXT_ILL CSR for an illegal
+    /// instruction trap taken because `mstatus.FS` is Off.
+    pub(super) fn note_fpu_illegal(&mut self) {
+        if self.has_esp_coproc() {
+            self.ext_ill |= EXT_ILL_FPU;
+        }
+    }
+
     fn csr_read_or_trap(&mut self, csr: u16, opcode: u32) -> Option<u32> {
         let value = self.read_csr(csr);
         if value.is_none() {
+            if (0x001..=0x003).contains(&csr) {
+                self.note_fpu_illegal();
+            }
             self.mtval = opcode;
             self.handle_trap(2, self.pc);
         }
@@ -1387,6 +1469,9 @@ impl RiscV {
         if self.write_csr(csr, value) {
             true
         } else {
+            if (0x001..=0x003).contains(&csr) {
+                self.note_fpu_illegal();
+            }
             self.mtval = opcode;
             self.handle_trap(2, self.pc);
             false
@@ -2365,6 +2450,11 @@ impl Cpu for RiscV {
                     instruction = xw;
                 }
             }
+            if self.core_profile.has_zb_zc() && matches!(instruction, Instruction::Unknown(_)) {
+                if let Some(zb_zc) = decode_zb_zc(opcode) {
+                    instruction = zb_zc;
+                }
+            }
             if _config.decode_cache_enabled {
                 self.decode_cache[cache_idx] = Some(RiscVDecodeCacheEntry {
                     tag: self.pc,
@@ -2953,6 +3043,52 @@ impl Cpu for RiscV {
                 self.reservation = None;
             }
 
+            Instruction::Zb { op, rd, rs1, rs2 } => {
+                let v = op.eval(self.read_reg(rs1), self.read_reg(rs2));
+                self.write_reg(rd, v);
+            }
+            Instruction::ZbImm { op, rd, rs1, imm } => {
+                let v = op.eval(self.read_reg(rs1), u32::from(imm));
+                self.write_reg(rd, v);
+            }
+            Instruction::CmPush { rlist, spimm } => {
+                let sp = self.read_reg(2);
+                let mut addr = sp;
+                for r in zcmp_regs(rlist) {
+                    addr = addr.wrapping_sub(4);
+                    self.store(bus, addr, 4, self.read_reg(r as u8))?;
+                }
+                self.write_reg(2, sp.wrapping_sub(zcmp_stack_adj(rlist, spimm)));
+            }
+            Instruction::CmPop { rlist, spimm, .. } | Instruction::CmPopretz { rlist, spimm } => {
+                let new_sp = self.read_reg(2).wrapping_add(zcmp_stack_adj(rlist, spimm));
+                let mut addr = new_sp;
+                for r in zcmp_regs(rlist) {
+                    addr = addr.wrapping_sub(4);
+                    let v = self.load(bus, addr, 4)?;
+                    self.write_reg(r as u8, v);
+                }
+                self.write_reg(2, new_sp);
+                if matches!(instruction, Instruction::CmPopretz { .. }) {
+                    self.write_reg(10, 0);
+                }
+                if matches!(
+                    instruction,
+                    Instruction::CmPop { ret: true, .. } | Instruction::CmPopretz { .. }
+                ) {
+                    next_pc = self.read_reg(1) & !1;
+                }
+            }
+            Instruction::CmMvsa01 { r1s, r2s } => {
+                let (a0, a1) = (self.read_reg(10), self.read_reg(11));
+                self.write_reg(r1s, a0);
+                self.write_reg(r2s, a1);
+            }
+            Instruction::CmMva01s { r1s, r2s } => {
+                let (v1, v2) = (self.read_reg(r1s), self.read_reg(r2s));
+                self.write_reg(10, v1);
+                self.write_reg(11, v2);
+            }
             Instruction::Unknown(inst) => {
                 // The integer decoder leaves RV32F / RV32FC encodings
                 // Unknown; a core with an FPU executes them here.
@@ -2964,6 +3100,15 @@ impl Cpu for RiscV {
                 match outcome {
                     fpu::FpOutcome::Retired => {}
                     fpu::FpOutcome::Trapped => return Ok(()),
+                    // Fail closed: a disabled Espressif coprocessor opcode
+                    // takes the architectural illegal-instruction trap.
+                    fpu::FpOutcome::NotFp
+                        if self.has_esp_coproc() && is_esp_coproc_opcode(inst) =>
+                    {
+                        self.mtval = inst;
+                        self.handle_trap(2, self.pc);
+                        return Ok(());
+                    }
                     fpu::FpOutcome::NotFp => {
                         tracing::error!("Unknown instruction {:#x} at {:#x}", inst, self.pc);
                         return Err(crate::SimulationError::DecodeError(self.pc as u64));
@@ -3482,3 +3627,7 @@ mod ch32v003_tests;
 #[cfg(test)]
 #[path = "riscv_fpu_tests.rs"]
 mod fpu_tests;
+
+#[cfg(test)]
+#[path = "riscv_zb_zc_tests.rs"]
+mod zb_zc_tests;
