@@ -284,15 +284,27 @@ fn a_full_ws2812_frame_shows_without_waiting_for_the_next_one() {
     for w in [0x0000FFu32, 0x0000FF] {
         nrz_word(&strip, &mut t, CYCLES_PER_US, w);
     }
-    assert_eq!(wires(&strip), vec![[0, 0, 0xFF]; 2], "first frame shows on its last bit");
+    assert_eq!(
+        wires(&strip),
+        vec![[0, 0, 0xFF]; 2],
+        "first frame shows on its last bit"
+    );
     t += CYCLES_PER_US * 60;
     for w in [0xFF0000u32, 0xFF0000] {
         nrz_word(&strip, &mut t, CYCLES_PER_US, w);
     }
-    assert_eq!(wires(&strip), vec![[0xFF, 0, 0]; 2], "second frame shows with no trailing edge");
+    assert_eq!(
+        wires(&strip),
+        vec![[0xFF, 0, 0]; 2],
+        "second frame shows with no trailing edge"
+    );
     t += CYCLES_PER_US * 60;
     nrz_word(&strip, &mut t, CYCLES_PER_US, 0x00FF00);
-    assert_eq!(wires(&strip), vec![[0xFF, 0, 0]; 2], "a half-sent frame keeps the shown one");
+    assert_eq!(
+        wires(&strip),
+        vec![[0xFF, 0, 0]; 2],
+        "a half-sent frame keeps the shown one"
+    );
 }
 
 /// THE NEGATIVE CONTROL FOR `high_threshold_ns`. Raising it above T1H must
