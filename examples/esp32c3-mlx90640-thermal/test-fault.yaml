@@ -1,7 +1,7 @@
 # Headless run of the ESP32-C3 thermal-fingerprint firmware — FAULT scenario.
 #
 # Same firmware, same thresholds — only the scene differs (cooling collapses at
-# t=30 s). The firmware must FIRST behave normally (reach STABLE, fault=NONE),
+# 18 thermal seconds). The firmware must FIRST reach STABLE with fault=NONE,
 # THEN detect the runaway from the thermal frames alone and transition the
 # verdict to fault=COOLING_FAILURE (and ultimately OVERTEMP), with health
 # dropping to 0. The algorithm never reads `cooling_fault_at_s` — it infers the

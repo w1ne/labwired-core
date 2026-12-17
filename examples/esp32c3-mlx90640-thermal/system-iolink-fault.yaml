@@ -30,10 +30,9 @@ external_devices:
       hot_radius: 1
       hot_target_c: 78.0
       load: 1.0
-      tau_s: 4.0
+      tau_s: 0.03125           # 4 thermal seconds at 128x
       cooling_efficiency: 0.6
-      cooling_fault_at_s: 18.0 # at t=18 s cooling collapses → hotspot climbs
-      frame_period_s: 4.0
+      cooling_fault_at_s: 0.140625 # 18 thermal seconds at 128x
 
   - id: "iolink_master"
     type: "iolink-master"

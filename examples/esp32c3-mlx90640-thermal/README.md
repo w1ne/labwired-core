@@ -114,31 +114,23 @@ cargo run --release -p labwired-cli -- test --script examples/esp32c3-mlx90640-t
 cargo run --release -p labwired-cli -- test --script examples/esp32c3-mlx90640-thermal/test-iolink-fault.yaml
 ```
 
-## The two scenarios (money shot)
+## Thermal timing and expected verdicts
 
-Both runs share the **same firmware and the same thresholds** — only the scene
-differs (`system.yaml` vs `system-fault.yaml`).
+At 160 MHz the 50 million steps cover 312.5 ms. The firmware programs
+64 Hz chess mode and waits for the first conversion. The sensor advances
+with bus time even while the C3 decodes the previous subpage. Acknowledging
+STATUS only clears the ready flag.
 
-**NORMAL** — fan-cooled hotspot warms to a bounded ~46 °C plateau:
+The scenes compress thermal time by 128× to fit this window. The 4 s heating
+constant becomes 31.25 ms and the fault starts at 140.625 ms (18 thermal
+seconds). The firmware timestamps reads with the C3 cycle counter and converts
+elapsed time back to thermal seconds for the rate and settling checks.
+Both scenes use the same ELF and classifier thresholds.
 
-```
-TFS state=IDLE   hot=43.35@(11,15) dT=43.35 rate=0.00 health=100 fault=NONE
-TFS state=WARMUP hot=45.16@(11,16) dT=20.14 rate=0.45 health=96  fault=NONE
-TFS state=STABLE hot=45.82@(11,15) dT=20.80 rate=0.16 health=99  fault=NONE
-TFS state=STABLE hot=46.07@(11,16) dT=21.05 rate=0.06 health=100 fault=NONE
-```
-
-**FAULT** — starts identical, then cooling fails at t=18 s and the hotspot runs
-away; the fingerprint flags `COOLING_FAILURE` from the rate, then `OVERTEMP`:
-
-```
-TFS state=IDLE   hot=43.35@(11,15) dT=43.35 rate=0.00 health=100 fault=NONE
-TFS state=WARMUP hot=45.16@(11,16) dT=20.14 rate=0.45 health=96  fault=NONE
-TFS state=STABLE hot=45.82@(11,15) dT=20.80 rate=0.16 health=99  fault=NONE
-TFS state=FAULT  hot=66.17@(11,16) dT=41.14 rate=5.08 health=0   fault=COOLING_FAILURE
-TFS state=FAULT  hot=73.65@(11,15) dT=48.63 rate=1.87 health=0   fault=OVERTEMP
-TFS state=FAULT  hot=76.40@(11,16) dT=51.38 rate=0.68 health=0   fault=OVERTEMP
-```
+- **Normal** warms to about 46.2 °C and settles at `STABLE` with
+  `health=100 fault=NONE`.
+- **Fault** first reaches `STABLE`, then reports `COOLING_FAILURE` as the
+  hotspot rises. At 70 °C it reports `OVERTEMP` with zero health.
 
 ## Files
 

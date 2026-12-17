@@ -1,11 +1,4 @@
-/* Polled debug UART for the ESP32-C3 in the LabWired simulator.
- *
- * The simulator maps a generic UART model at 0x60000000 (UART0). Its Stm32F1
- * register layout treats a byte write at offset 0 as a TX-data write, so a
- * single `*(volatile uint8_t*)0x60000000 = c` transmits one character — the
- * same path the firmware-esp32c3-demo crate uses. The simulator's test runner
- * captures every transmitted byte into its UART log for `uart_contains`
- * assertions. */
+/* ESP32-C3 UART0 debug console. */
 #ifndef C3_UART_H
 #define C3_UART_H
 

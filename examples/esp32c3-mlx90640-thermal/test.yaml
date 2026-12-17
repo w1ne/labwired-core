@@ -4,10 +4,10 @@
 # per-pixel °C with the unmodified Melexis driver ON-TARGET, runs the spatial
 # thermal-fingerprint state machine, and prints a verdict per frame.
 #
-# NORMAL: the fan-cooled hotspot warms up to a bounded ~49 °C plateau and never
+# NORMAL: the fan-cooled hotspot warms up to a bounded ~46 °C plateau and never
 # faults. Assert the firmware boots, reaches the STABLE state, and reports
-# fault=NONE with full health (100). The frame loop is driven by I²C
-# status-poll → frame-read → STATUS-clear, which advances the thermal scene.
+# fault=NONE with full health (100). The sensor samples at 64 Hz of bus
+# time, independently of how often the firmware polls STATUS.
 #
 # NB: the simple_regex engine supports only `.`, `*`, `^`, `$` — no char
 # classes or alternation — so all assertions below are literal substrings.
