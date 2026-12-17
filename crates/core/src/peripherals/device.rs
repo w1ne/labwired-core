@@ -318,6 +318,41 @@ pub struct DeviceSupplyRail {
     pub max_v: f64,
 }
 
+/// GPIO ownership per attached slave, in controller attachment order.
+/// An undriven pin only releases a device if GPIO previously drove it.
+/// This leaves explicitly selected devices and unwired CS pins alone.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct SpiCsOutputs(Vec<bool>);
+
+impl SpiCsOutputs {
+    /// Apply a sampled CS level and report a release edge.
+    pub(crate) fn sync(
+        &mut self,
+        index: usize,
+        device: &mut dyn SpiDevice,
+        level: Option<bool>,
+    ) -> bool {
+        if index >= self.0.len() {
+            self.0.resize(index + 1, false);
+        }
+        let driven = std::mem::replace(&mut self.0[index], level.is_some());
+        let selected = match level {
+            Some(high) => device.cs_selected_at(high),
+            None if driven => false,
+            None => return false,
+        };
+        match (device.is_selected(), selected) {
+            (false, true) => device.cs_select(),
+            (true, false) => {
+                device.cs_release();
+                return true;
+            }
+            _ => {}
+        }
+        false
+    }
+}
+
 /// Trait implemented by simulated SPI devices (peripherals attached to an SPI bus).
 ///
 /// For v1, CS-pin-aware routing is not implemented: all transfers are broadcast

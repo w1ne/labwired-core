@@ -4827,7 +4827,7 @@ impl SystemBus {
     ///
     /// Soft-SPI and bit-banged CS on AVR never touch a controller's NSS, so the
     /// parking kits only see CS through this walk, after every PORT mirror
-    /// write even with hardware SPI enabled. Returns whether any pin rose.
+    /// write even with hardware SPI enabled. Returns whether any device was released.
     pub fn sync_parking_spi_cs(&mut self) -> bool {
         let mut released = false;
         let indices: Vec<usize> = self
@@ -4859,18 +4859,11 @@ impl SystemBus {
                     })
                     .collect()
             };
+            let watch = self.spi_cs_watch_index(idx);
+            let outputs = &mut self.spi_cs_watches[watch].parking_outputs;
             if let Some(devs) = self.peripherals[idx].dev.spi_attached_devices_mut() {
-                for (device, level) in devs.iter_mut().zip(levels) {
-                    let Some(high) = level else { continue };
-                    let selected = device.cs_selected_at(high);
-                    match (device.is_selected(), selected) {
-                        (false, true) => device.cs_select(),
-                        (true, false) => {
-                            device.cs_release();
-                            released = true;
-                        }
-                        _ => {}
-                    }
+                for (i, (device, level)) in devs.iter_mut().zip(levels).enumerate() {
+                    released |= outputs.sync(i, device.as_mut(), level);
                 }
             }
         }

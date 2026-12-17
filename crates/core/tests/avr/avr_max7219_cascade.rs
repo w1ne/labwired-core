@@ -555,3 +555,36 @@ fn avr_guest_display_gpio_handle_forwards_selection_without_snapshotting_cs() {
         "picture-only restore must not change the CS wire"
     );
 }
+
+fn shift_wakeup_with_load_low() -> (Avr, SystemBus) {
+    let (mut cpu, mut bus) = rig("PD6", false);
+    let mut guest = Guest::default();
+    guest.write(DDRB, DIN | CLK);
+    guest.write(DDRD, 1 << 6);
+    guest.bits(&[0x0c, 1], false);
+    guest.run(&mut cpu, &mut bus);
+    assert_eq!(artifact(&bus, "near").meta["shutdown"], true);
+    (cpu, bus)
+}
+
+#[test]
+fn load_releases_when_ddr_returns_to_input() {
+    let (mut cpu, mut bus) = shift_wakeup_with_load_low();
+    let mut release = Guest::default();
+    release.write(DDRD, 0);
+    release.run(&mut cpu, &mut bus);
+    assert_eq!(artifact(&bus, "near").meta["shutdown"], false);
+}
+
+#[test]
+fn load_releases_on_oc0a_without_port_write() {
+    let (mut cpu, mut bus) = shift_wakeup_with_load_low();
+    let mut pwm = Guest::default();
+    pwm.write(0x47, 8); // OCR0A
+    pwm.write(0x45, 1); // clk/1
+    pwm.write(0x44, 0xc3); // inverting fast PWM, PD6 stays low until compare
+    pwm.run(&mut cpu, &mut bus);
+    assert_eq!(artifact(&bus, "near").meta["shutdown"], true);
+    Guest(vec![0; 10]).run(&mut cpu, &mut bus); // NOPs across the compare
+    assert_eq!(artifact(&bus, "near").meta["shutdown"], false);
+}

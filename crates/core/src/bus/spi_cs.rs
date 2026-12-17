@@ -17,10 +17,11 @@
 use super::SystemBus;
 
 /// One SPI controller that routes GPIO chip-select edges.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct SpiCsWatch {
     /// Peripheral index of the controller.
     pub(crate) spi: usize,
+    pub(crate) parking_outputs: crate::peripherals::device::SpiCsOutputs,
     /// Peripheral indices of the GPIO ports owning its CS pins. Resolved on
     /// the first write after attach, once every port is on the bus.
     pub(crate) gpios: Option<Vec<usize>>,
@@ -33,11 +34,22 @@ impl SystemBus {
         if self.peripherals[spi].dev.gpio_chip_select_pins().is_empty() {
             return;
         }
-        match self.spi_cs_watches.iter_mut().find(|w| w.spi == spi) {
-            // A new device may name a pin on another port: resolve again.
-            Some(w) => w.gpios = None,
-            None => self.spi_cs_watches.push(SpiCsWatch { spi, gpios: None }),
-        }
+        // A new device may name a pin on another port: resolve again.
+        let i = self.spi_cs_watch_index(spi);
+        self.spi_cs_watches[i].gpios = None;
+    }
+
+    pub(super) fn spi_cs_watch_index(&mut self, spi: usize) -> usize {
+        self.spi_cs_watches
+            .iter()
+            .position(|w| w.spi == spi)
+            .unwrap_or_else(|| {
+                self.spi_cs_watches.push(SpiCsWatch {
+                    spi,
+                    ..Default::default()
+                });
+                self.spi_cs_watches.len() - 1
+            })
     }
 
     pub(crate) fn route_spi_cs_on_write(&mut self, idx: usize) {
@@ -76,6 +88,10 @@ impl SystemBus {
             .filter(|pin| Self::resolve_avr_port_pin(self, pin).is_none())
             .filter_map(|pin| Self::resolve_pin_odr(self, pin))
             .filter_map(|(addr, _)| self.find_peripheral_index(addr))
+            // The AVR CPU synchronizes its parking controller immediately
+            // after the mirror write. Let it see the release itself so it
+            // can discard any partial software-SPI byte on that same edge.
+            .filter(|&idx| !self.peripherals[idx].dev.cpu_syncs_spi_cs_release())
             .collect();
         ports.sort_unstable();
         ports.dedup();

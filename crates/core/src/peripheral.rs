@@ -1945,6 +1945,13 @@ pub trait Peripheral: std::fmt::Debug + Send {
         Vec::new()
     }
 
+    /// True for a GPIO port whose CPU synchronizes SPI chip-select releases
+    /// itself right after the mirror write (classic AVR), so the bus must not
+    /// also watch it.
+    fn cpu_syncs_spi_cs_release(&self) -> bool {
+        false
+    }
+
     /// Re-read the chip-select GPIOs named by [`Self::gpio_chip_select_pins`]
     /// and deliver the CS edges that moved. Not a tick: it must not advance
     /// time or move bytes.

@@ -13,7 +13,7 @@
 //! | `TWARn`  | 0xBA | 0xDA | TWA6..0, TWGCE |
 //! | `TWDRn`  | 0xBB | 0xDB | data |
 //! | `TWCRn`  | 0xBC | 0xDC | TWINT TWEA TWSTA TWSTO TWWC TWEN - TWIE |
-//! | `TWAMRn` | -    | 0xDD | TWAM6..0 |
+//! | `TWAMRn` | 0xBD (644P, 1284P, 168) | 0xDD | TWAM6..0 |
 //!
 //! The ATmega328PB has two identical instances (DS40001906C §26.1, register
 //! summary §36); TWI1 raises vector 41 (`TWI1_vect`, Table 15-1). Every bus
@@ -85,7 +85,7 @@ impl Default for Twi {
         Self {
             twbr: 0,
             twsr: TW_NO_INFO, // no-info status with prescaler 0
-            twar: 0,
+            twar: 0xfe,       // DS40002071A §18.9.5, DS40002074A §22.9.5
             twdr: 0xFF,
             twcr: 0,
             twamr: 0,
@@ -96,6 +96,11 @@ impl Default for Twi {
 }
 
 impl Twi {
+    /// TWINT stays set through vector entry, until firmware writes one.
+    pub(super) fn requesting(&self) -> bool {
+        self.twcr & (TWIE | TWINT) == TWIE | TWINT
+    }
+
     /// Register at `offset` from `TWBRn` (0 = TWBR .. 5 = TWAMR).
     pub(super) fn read(&self, offset: u16) -> u8 {
         match offset {
@@ -108,9 +113,8 @@ impl Twi {
         }
     }
 
-    /// Write the register at `offset` from `TWBRn`. Returns `true` when the
-    /// write completed a bus event with TWIE set: the caller raises the
-    /// instance's vector.
+    /// Write the register at `offset` from `TWBRn`. A TWCR write returns
+    /// the new interrupt level, including when only TWIE changed.
     pub(super) fn write(
         &mut self,
         offset: u16,
@@ -139,7 +143,7 @@ impl Twi {
     fn write_cr(&mut self, value: u8, slaves: &mut [Box<dyn I2cDevice>]) -> bool {
         let ie = value & TWIE != 0;
         let ack = value & TWEA != 0;
-        // Preserve enable/ie/ea; drop TWINT/TWSTA/TWSTO/TWWC until op completes.
+        let pending = self.twcr & TWINT;
         self.twcr = value & (TWEN | TWIE | TWEA);
 
         if value & TWEN == 0 {
@@ -148,8 +152,9 @@ impl Twi {
             return false;
         }
         if value & TWINT == 0 {
-            // Init path: TWCR = TWEN|TWIE|TWEA without starting a transfer.
-            return false;
+            // Changing TWIE alone neither clears TWINT nor starts a transfer.
+            self.twcr |= pending;
+            return self.requesting();
         }
 
         if value & TWSTO != 0 {
@@ -158,6 +163,7 @@ impl Twi {
             }
             self.phase = Phase::Idle;
             self.slave = None;
+            self.status(TW_NO_INFO);
             // STOP auto-clears TWSTO; TWINT is not set after STOP.
             return false;
         }

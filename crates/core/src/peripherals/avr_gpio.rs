@@ -80,6 +80,10 @@ impl Default for AvrGpioPort {
 }
 
 impl AvrGpioPort {
+    pub(crate) fn is_classic_port(&self) -> bool {
+        matches!(self.layout, AvrGpioRegisterLayout::Atmega)
+    }
+
     pub fn new() -> Self {
         Self::with_layout(AvrGpioRegisterLayout::Atmega, 8)
     }
@@ -360,6 +364,10 @@ impl Peripheral for AvrGpioPort {
     /// request, no mmio-write, no fired event, for every reachable state.
     fn needs_legacy_walk(&self) -> bool {
         false
+    }
+
+    fn cpu_syncs_spi_cs_release(&self) -> bool {
+        self.is_classic_port()
     }
 
     fn as_any(&self) -> Option<&dyn std::any::Any> {

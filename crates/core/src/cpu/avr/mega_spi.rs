@@ -96,6 +96,17 @@ pub(super) struct MegaSpi {
 }
 
 impl MegaSpi {
+    pub(super) fn primary(model: AvrModel) -> Self {
+        // SPCR/SPSR/SPDR and SPI_STC are shared. SS is on port B
+        // (DS40002071A Fig 1-1, DS40002074A §1, 8059D §12).
+        let ss = match model {
+            AvrModel::Atmega644p | AvrModel::Atmega1284p => 1 << 4,
+            AvrModel::Atmega168 => 1 << 2,
+            _ => SPI_MEGA.ss,
+        };
+        Self::new(SpiCfg { ss, ..SPI_MEGA })
+    }
+
     pub(super) fn new(cfg: SpiCfg) -> Self {
         Self {
             cfg,
@@ -215,12 +226,14 @@ impl Avr {
     /// Indices of the timed units this model has (0 = `mspi`, 1 = `spi1`).
     #[inline]
     fn spi_units(&self) -> &'static [usize] {
-        if self.is_mega() {
-            &[0]
-        } else if self.model == AvrModel::Atmega328pb {
-            &[1]
-        } else {
-            &[]
+        match self.model {
+            AvrModel::Atmega1281
+            | AvrModel::Atmega2560
+            | AvrModel::Atmega644p
+            | AvrModel::Atmega168
+            | AvrModel::Atmega1284p => &[0],
+            AvrModel::Atmega328pb => &[1],
+            _ => &[],
         }
     }
 
@@ -391,7 +404,7 @@ impl Avr {
     }
 
     pub(super) fn mega_spi_reset(&mut self) {
-        self.mspi = MegaSpi::new(SPI_MEGA);
+        self.mspi = MegaSpi::primary(self.model);
         self.spi1 = MegaSpi::new(SPI1_328PB);
     }
 }
