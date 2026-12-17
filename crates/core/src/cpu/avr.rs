@@ -4097,6 +4097,9 @@ mod mega_adc;
 mod mega_ext_int;
 #[path = "avr/mega_spi.rs"]
 mod mega_spi;
+#[cfg(test)]
+#[path = "avr/mega_x4_x8_tests.rs"]
+mod mega_x4_x8_tests;
 #[path = "avr/oc_pins.rs"]
 mod oc_pins;
 #[path = "avr/timer1.rs"]
@@ -4114,6 +4117,10 @@ mod usb;
 #[path = "avr/wdt.rs"]
 mod wdt;
 pub use ext_int::{VEC_INT0, VEC_INT1, VEC_PCINT0, VEC_PCINT1, VEC_PCINT2};
+
+#[cfg(test)]
+#[path = "avr/atmega1284p_tests.rs"]
+mod atmega1284p_tests;
 
 #[cfg(test)]
 mod tests {

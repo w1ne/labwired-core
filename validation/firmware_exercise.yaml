@@ -1022,6 +1022,40 @@ chips:
     advanced_dead: []
     shim: []
 
+  - id: atmega1284p
+    arch: avr
+    headline: "No tier-1 target. The PR test `avr_atmega1284p` boots `tests/fixtures/avr/atmega1284p-parity.elf` and checks that USART1 echoes 0xA5 after INT2, PCINT3 and three Timer3 compare interrupts. USART0 reports RK. Changing the pin group or receiving USART suppresses the echo. No beyond-rubric firmware checks."
+    functional: []
+    advanced_unit_only: ["EEPROM ready interrupt (atmega1284p_tests.rs)"]
+    advanced_dead: []
+    shim: []
+
+  - id: atmega644p
+    arch: avr
+    headline: "No tier-1 target. The PR test `avr_mega_timer1::atmega644p_usart1_echo_after_int2_pcint3_and_timer1` boots `tests/fixtures/avr/atmega644p-parity.elf` and checks the USART1 echo after INT2, PCINT3 and three Timer1 compare interrupts."
+    functional: []
+    functional_checks:
+      - what: "SPI microSD CMD0 response 0x01 with CS on PB4 and TWI BME280 ID 0x60 at 0x76. Moving CS or changing the sensor address affects only the corresponding bus."
+        fw: tests/fixtures/avr/atmega644p-buses.elf
+        ev: avr_mega_timer1::firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses
+        gate: pr
+    advanced_unit_only: ["EEPROM persistence and ready interrupt (mega_x4_x8_tests.rs)"]
+    advanced_dead: []
+    shim: []
+
+  - id: atmega168
+    arch: avr
+    headline: "No tier-1 target. The PR test `avr_mega_timer1::atmega168_usart_echo_after_int0_pcint1_and_timer1` boots `tests/fixtures/avr/atmega168-parity.elf` and checks the USART0 echo after INT0, PCINT1 and three Timer1 compare interrupts."
+    functional: []
+    functional_checks:
+      - what: "SPI microSD CMD0 response 0x01 with CS on PB2 and TWI BME280 ID 0x60 at 0x76. Moving CS or changing the sensor address affects only the corresponding bus."
+        fw: tests/fixtures/avr/atmega168-buses.elf
+        ev: avr_mega_timer1::firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses
+        gate: pr
+    advanced_unit_only: ["EEPROM persistence and ready interrupt (mega_x4_x8_tests.rs)"]
+    advanced_dead: []
+    shim: []
+
   - id: atmega1281
     arch: avr
     headline: "No tier-1 target. The PR-gated avr_atmega1281_firmware integration test boots the AVR-GCC image built from examples/atmega1281-io/src/main.c and asserts 1281 OK on USART0 plus PB5 high; examples/atmega1281-io/io-smoke.yaml runs the same ELF through labwired test. The exact descriptor exposes 54 GPIO pads on ports A..G and eight ADC inputs. EEPROM, USART1, Timer3 and PWM are present on silicon but not modeled or declared. No beyond-rubric behavior or physical acceptance is claimed."

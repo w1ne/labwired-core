@@ -7,6 +7,7 @@
 name: simavr-atmega1284p
 arch: avr
 core: avr8
+cpu_hz: 16_000_000
 flash:
   base: 0
   size: 128KB
@@ -14,12 +15,22 @@ ram:
   base: 256
   size: 16KB
 peripherals:
-  # This bounded smoke claims only GPIOA and polled USART0. Other ports,
-  # timers, SPI, TWI, USART1 and interrupts remain outside this imported
-  # profile.
+  # AVR data-space PINx/DDRx/PORTx mirrored at 0x10000 + PINx.
   - id: porta
     type: avr_gpio
     base_address: 0x00010020
+    size: 3
+  - id: portb
+    type: avr_gpio
+    base_address: 0x00010023
+    size: 3
+  - id: portc
+    type: avr_gpio
+    base_address: 0x00010026
+    size: 3
+  - id: portd
+    type: avr_gpio
+    base_address: 0x00010029
     size: 3
   - id: usart0
     type: uart
@@ -27,6 +38,13 @@ peripherals:
     size: 8
     config:
       profile: avr
+  - id: usart1
+    type: uart
+    base_address: 0x000100C8
+    size: 8
+    config:
+      profile: avr
+      cpu_console: false
   # ADC input side: millivolts on ADC0..ADC7, two bytes per channel, the same
   # window as configs/chips/atmega328p.yaml. The converter registers
   # (ADMUX/ADCSRA/ADCL/ADCH at 0x7C/0x7A/0x78/0x79, shared by the

@@ -1,0 +1,25 @@
+{
+  "id": "atmega168",
+  "in_boards": false,
+  "uart": {
+    "state": "proven",
+    "file": "crates/core/tests/avr/avr_mega_timer1.rs",
+    "test": "atmega168_usart_echo_after_int0_pcint1_and_timer1",
+    "signal": "USART0 echoes the received byte between R and K with two different payloads. Driving PD7 instead of PC5 produces RD without an echo.",
+    "lane": "cargo test -p labwired-core --test avr avr_mega_timer1::"
+  },
+  "spi": {
+    "state": "proven",
+    "file": "crates/core/tests/avr/avr_mega_timer1.rs",
+    "test": "firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses",
+    "signal": "Firmware reports the microSD CMD0 response 0x01 over USART0 with CS on PB2. Moving CS to PB0 gives 0x00 while the BME280 still answers.",
+    "lane": "cargo test -p labwired-core --test avr avr_mega_timer1::"
+  },
+  "i2c": {
+    "state": "proven",
+    "file": "crates/core/tests/avr/avr_mega_timer1.rs",
+    "test": "firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses",
+    "signal": "Firmware reads the BME280 ID 0x60 via a repeated START at address 0x76. Moving the sensor to 0x77 gives status 0x20 (address NACK) and no ID. The SPI response stays 0x01.",
+    "lane": "cargo test -p labwired-core --test avr avr_mega_timer1::"
+  }
+}

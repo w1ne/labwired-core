@@ -4,7 +4,8 @@ inputs:
   firmware: "../../tests/fixtures/avr/atmega1284p-io-smoke.elf"
   system: "../../configs/systems/onboarding/simavr-atmega1284p.yaml"
 limits:
-  max_steps: 100000
+  # Timed USART0 at UBRR0=103 needs 316,160 clocks for the 19-byte banner.
+  max_steps: 220000
 assertions:
   - uart_contains: "M1284P IO bits=7F"
   - memory_value: {address: 0x0124, expected_value: 0x7F, size: 1}

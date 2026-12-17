@@ -1,0 +1,3 @@
+name: atmega644p
+chip: ../chips/atmega644p.yaml
+debug_uart: usart0

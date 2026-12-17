@@ -20,6 +20,14 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
   * UART: USART0 registers live on the AVR CPU and are forwarded to the bus-side host; this harness drives bus MMIO, not the CPU, so no bring-up exists here
   * I2C: AVR from_config I2C is generic type:i2c without PadLines cell
   * SPI: AVR from_config SPI is generic type:spi without PadLines cell
+* **atmega1284p**
+  * I2C: The AVR CPU drives TWI. The bus-side I2C device attachment has no PadLines cell.
+  * SPI: The AVR CPU drives SPI. The bus-side SPI device attachment has no PadLines cell.
+  * UART: The AVR CPU drives USART0 and USART1. This MMIO harness cannot program them through the host queues.
+* **atmega168**
+  * I2C: The AVR CPU drives TWI. The bus-side I2C device attachment has no PadLines cell.
+  * SPI: The AVR CPU drives SPI. The bus-side SPI device attachment has no PadLines cell.
+  * UART: The AVR CPU drives USART0. This MMIO harness cannot program it through the host queue.
 * **atmega2560**
   * UART: USART0 registers live on the AVR CPU and are forwarded to the bus-side host; this harness drives bus MMIO, not the CPU, so no bring-up exists here
   * I2C: AVR from_config I2C is generic type:i2c without PadLines cell
@@ -39,6 +47,10 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 * **atmega32u4**
   * I2C: AVR from_config I2C is generic type:i2c without PadLines cell
   * SPI: AVR from_config SPI is generic type:spi without PadLines cell
+* **atmega644p**
+  * I2C: The AVR CPU drives TWI. The bus-side I2C device attachment has no PadLines cell.
+  * SPI: The AVR CPU drives SPI. The bus-side SPI device attachment has no PadLines cell.
+  * UART: The AVR CPU drives USART0 and USART1. This MMIO harness cannot program them through the host queues.
 * **atsamd21**
   * UART: Nano 33 IoT twin uses generic type:uart (sercom layout); no UART bring-up for this chip family in the edge gate yet
 * **atsamd51**
@@ -181,12 +193,15 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | arty-litex-vexriscv | — | — | — |
 | at32f421g8u7 | — | — | ✓ |
 | atmega1281 | — | — | — |
+| atmega1284p | — | — | — |
+| atmega168 | — | — | — |
 | atmega2560 | — | — | — |
 | atmega2561 | — | — | — |
 | atmega328p | — | — | — |
 | atmega328pb | — | — | — |
 | atmega32u4 | — | — | — |
 | atmega4809 | — | — | — |
+| atmega644p | — | — | — |
 | atsamd21 | — | — | — |
 | atsamd21e15a | — | — | — |
 | atsamd21e16a | — | — | — |

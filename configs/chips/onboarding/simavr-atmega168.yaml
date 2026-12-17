@@ -15,12 +15,7 @@ ram:
   base: 256
   size: 1KB
 peripherals:
-  # The smoke exercises PORTB (PB5), PORTD (PD2) and polled USART0 TX only.
-  # ATmega168 shares the ATmega328P register summary (PINx/DDRx/PORTx at
-  # 0x23..0x2B, USART0 at 0xC0..0xC6); the CPU owns those registers and
-  # mirrors them to these high windows. PORTC is mapped so PINC reads have
-  # an input source. Timers, SPI, TWI and all interrupts are not
-  # claimed by this profile.
+  # Port mirrors and host queues for the CPU-owned ATmega168 registers.
   - id: portb
     type: avr_gpio
     base_address: 0x00010023
@@ -29,6 +24,7 @@ peripherals:
     type: avr_gpio
     base_address: 0x00010026
     size: 3
+    config: { pin_count: 7 }
   - id: portd
     type: avr_gpio
     base_address: 0x00010029
@@ -55,9 +51,9 @@ provenance:
   kind: core-model
   license: GPL-3.0
   retrieved: '2026-10-18'
-# ADC inputs (Microchip DS40002061, "Pin Configurations"): PC0..PC5 = ADC0..ADC5; ADC6 and
-# ADC7 are dedicated analog pins on the 32-lead TQFP/QFN package, absent on the
-# 28-pin DIP and QFN. Co-simulation `board.analog.<pad>_volts` resolves through
+# ADC inputs (Microchip DS40002074A, "Pin Configurations"): PC0..PC5 = ADC0..ADC5; ADC6 and
+# ADC7 are dedicated analog pins on the 32-lead package, absent on the
+# 28-pin DIP. Co-simulation `board.analog.<pad>_volts` resolves through
 # this map; pads not listed are refused.
 analog_pins:
   PC0: { peripheral: "adc", channel: 0 }

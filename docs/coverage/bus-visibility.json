@@ -23,6 +23,14 @@
   },
   {
     "buses": [],
+    "name": "atmega1284p"
+  },
+  {
+    "buses": [],
+    "name": "atmega168"
+  },
+  {
+    "buses": [],
     "name": "atmega2560"
   },
   {
@@ -44,6 +52,10 @@
   {
     "buses": [],
     "name": "atmega4809"
+  },
+  {
+    "buses": [],
+    "name": "atmega644p"
   },
   {
     "buses": [],

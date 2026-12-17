@@ -123,6 +123,9 @@ same fields but never their source, chip YAML, binary or build paths.
 | atmega4809 | open | L1 | 21 | — | — | ≥1× (CI) | — |
 | atmega32u4 | open | L0 | 8 | 1020.0 | 7.7 | ≥1× (CI) | — |
 | mimxrt1062-teensy41 | open | L0 | 49 | — | — | ≥1× (CI) | — |
+| atmega1284p | open | L1 | 9 | 2169.1 | 1527.5 | ≥1× (CI) | — |
+| atmega644p | open | L1 | 9 | 1707.1 | 1065.5 | ≥1× (CI) | — |
+| atmega168 | open | L1 | 7 | 1662.1 | 1020.5 | ≥1× (CI) | — |
 | atmega1281 | open | L1 | 11 | — | — | ≥1× (CI) | [doc](docs/boards/atmega1281.md) |
 | atsamd21 | open | L1 | 8 | 895.0 | 1.4 | ≥1× (CI) | — |
 | atsamd51 | open | L1 | 27 | 893.5 | 1.4 | ≥1× (CI) | — |

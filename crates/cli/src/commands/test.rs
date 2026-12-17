@@ -3176,18 +3176,31 @@ pub(crate) fn run_test(
             // Machine::load_firmware only walks bus memory maps, so seed the
             // interpreter with load_program_image (same as build_avr_node).
             // The chip names the part (ATmega328P by default, ATmega2560).
-            let avr_chip_name = resolved_system
-                .as_ref()
-                .and_then(|s| {
-                    s.chip_with_plugins(&|name| plugins.iter().find_map(|p| p.chip_yaml(name)))
-                        .ok()
-                })
-                .map(|c| c.name)
-                .unwrap_or_default();
-            let mut cpu = labwired_core::cpu::Avr::for_chip_name(&avr_chip_name);
+            let chip = resolved_system.as_ref().and_then(|system| {
+                system
+                    .chip_with_plugins(&crate::plugin_chip_yaml(plugins))
+                    .ok()
+            });
+            let name = chip.as_ref().map_or("", |chip| chip.name.as_str());
+            let mut cpu = labwired_core::cpu::Avr::for_chip_name(name);
             cpu.load_program_image(&program);
-            // USART TX is on the CPU, not a bus UART peripheral.
-            cpu.set_serial_sink(uart_tx.clone());
+            // A named AVR UART with cpu_console: false already captures TX on
+            // the bus. Adding the CPU sink would splice USART0 into that tap.
+            let bus_only = match (&console, &resolved_system, &chip) {
+                (labwired_core::console::HostConsole::Uart(tap), Some(system), Some(chip)) => {
+                    labwired_core::bus::merged_peripheral_configs(chip, &system.manifest)
+                        .iter()
+                        .any(|p| {
+                            p.id == *tap
+                                && p.config.get("cpu_console").and_then(|v| v.as_bool())
+                                    == Some(false)
+                        })
+                }
+                _ => false,
+            };
+            if !bus_only {
+                cpu.set_serial_sink(uart_tx.clone());
+            }
             // SPI kits stay on the bus parking controller (SPDR clocks via
             // SystemBus::clock_parking_spi) so inspect can see the panel.
             // I²C slaves still move onto the CPU TWI model.

@@ -1,0 +1,11 @@
+name: atmega1284p
+chip: ../chips/atmega1284p.yaml
+debug_uart: usart0
+# Same PA0 indicator as the imported 1284P smoke.
+board_io:
+  - id: status_led
+    kind: led
+    peripheral: porta
+    pin: 0
+    signal: output
+    active_high: true
