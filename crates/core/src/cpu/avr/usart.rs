@@ -570,12 +570,12 @@ impl Avr {
     /// queues of idle receivers, deliver finished frames and follow the
     /// interrupt levels.
     pub(super) fn mega_usart_service(&mut self, bus: &mut dyn Bus) -> SimResult<()> {
+        if usart_count(self.model) == 0 {
+            return Ok(());
+        }
         let sleeping = self.sleeping;
         let running = !self.model.is_x4_x8() || self.io_clock_running();
         let u = self.musart.get_mut().expect("USART state");
-        if u.count == 0 {
-            return Ok(());
-        }
         if !running {
             self.pending_irq &= !u.vector_mask();
             return Ok(());
@@ -636,10 +636,14 @@ impl Avr {
 
     /// A USART is busy or may receive: a sleeping core is not skipped ahead.
     pub(super) fn mega_usart_keeps_awake(&self) -> bool {
-        self.musart
-            .lock()
-            .map(|u| u.stopped_at.is_none() && u.any_live())
-            .unwrap_or(false)
+        // Checked before every batch: models without timed USARTs must not
+        // pay for the lock on the spin fast path.
+        usart_count(self.model) != 0
+            && self
+                .musart
+                .lock()
+                .map(|u| u.stopped_at.is_none() && u.any_live())
+                .unwrap_or(false)
     }
 
     pub(super) fn mega_usart_reset(&mut self) {

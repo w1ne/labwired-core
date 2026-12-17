@@ -561,6 +561,20 @@ impl AvrModel {
         matches!(self, Self::Atmega644p | Self::Atmega1284p)
     }
 
+    /// Parts with a cycle-timed USART, ADC or SPI unit that needs service at
+    /// instruction boundaries.
+    const fn has_timed_units(self) -> bool {
+        matches!(
+            self,
+            Self::Atmega1281
+                | Self::Atmega2560
+                | Self::Atmega328pb
+                | Self::Atmega644p
+                | Self::Atmega1284p
+                | Self::Atmega168
+        )
+    }
+
     /// Classic x4/x8 parts with the shared timed peripheral set.
     const fn is_x4_x8(self) -> bool {
         matches!(self, Self::Atmega644p | Self::Atmega1284p | Self::Atmega168)
@@ -882,6 +896,8 @@ pub fn classify_avr_vma(vma: u64) -> (AvrLoadSpace, u64) {
 pub struct Avr {
     /// Which part this is: memory geometry, PC width, ports, ADC mux, vectors.
     pub model: AvrModel,
+    /// `model.has_timed_units()`, cached for the per-step hot path.
+    timed_units: bool,
     sram_start: u16,
     ramend: u16,
     pub r: [u8; 32],
@@ -1300,6 +1316,7 @@ impl Avr {
         let (sram_start, ramend) = (model.sram_start(), model.ramend());
         Self {
             model,
+            timed_units: model.has_timed_units(),
             sram_start,
             ramend,
             r: [0; 32],
@@ -3828,7 +3845,9 @@ impl Cpu for Avr {
         }
 
         // Timed USARTs: frames that end by now, host input, levels.
-        self.mega_usart_service(bus)?;
+        if self.timed_units {
+            self.mega_usart_service(bus)?;
+        }
 
         // INT0/INT1 and PCINT: sample the pads at this boundary.
         if self.ext_watch != 0 {
@@ -3839,11 +3858,13 @@ impl Cpu for Avr {
             self.sample_mega_icp(bus);
         }
         // Conversions, triggers and timed SPI transfers due at this boundary.
-        if self.has_timed_adc() && self.madc.active(self.adcsra) {
-            self.mega_adc_poll(bus)?;
-        }
-        if self.mega_spi_active() {
-            self.mega_spi_poll(bus);
+        if self.timed_units {
+            if self.madc.active(self.adcsra) && self.has_timed_adc() {
+                self.mega_adc_poll(bus)?;
+            }
+            if self.mega_spi_active() {
+                self.mega_spi_poll(bus);
+            }
         }
 
         if self.sleeping {
@@ -3942,10 +3963,12 @@ impl Cpu for Avr {
             || self.ext_watch != 0
             || self.t16.icp_watch != 0
             || self.usb.active();
-        // So do an ATmega2560 ADC conversion or a timed SPI transfer in flight.
+        // So do a timed ADC conversion, SPI transfer or busy USART.
         let irq_takeable = irq_takeable
-            || (self.has_timed_adc() && self.madc.active(self.adcsra))
-            || self.mega_spi_active();
+            || (self.timed_units
+                && ((self.madc.active(self.adcsra) && self.has_timed_adc())
+                    || self.mega_spi_active()
+                    || self.mega_usart_keeps_awake()));
         // The INC/RJMP spin touches no bus, so it can never push a pad edge:
         // it stays available under push capture, as long as the tap clock is
         // carried across the cycles it retires.
@@ -3956,7 +3979,6 @@ impl Cpu for Avr {
             && timer_stopped
             && wdt_stopped
             && !irq_takeable
-            && !self.mega_usart_keeps_awake()
         {
             let cycles_before = self.cycles;
             let retired = self.try_run_inc_rjmp_spin(max_count);

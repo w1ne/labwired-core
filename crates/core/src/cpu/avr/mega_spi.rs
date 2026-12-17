@@ -226,17 +226,14 @@ impl Avr {
     /// Indices of the timed units this model has (0 = `mspi`, 1 = `spi1`).
     #[inline]
     fn spi_units(&self) -> &'static [usize] {
-        if self.is_mega()
-            || matches!(
-                self.model,
-                AvrModel::Atmega644p | AvrModel::Atmega168 | AvrModel::Atmega1284p
-            )
-        {
-            &[0]
-        } else if self.model == AvrModel::Atmega328pb {
-            &[1]
-        } else {
-            &[]
+        match self.model {
+            AvrModel::Atmega1281
+            | AvrModel::Atmega2560
+            | AvrModel::Atmega644p
+            | AvrModel::Atmega168
+            | AvrModel::Atmega1284p => &[0],
+            AvrModel::Atmega328pb => &[1],
+            _ => &[],
         }
     }
 
