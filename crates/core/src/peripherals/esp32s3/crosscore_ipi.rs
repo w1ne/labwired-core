@@ -76,6 +76,16 @@ impl Esp32s3CrossCoreIpi {
         }
     }
 
+    /// ESP32-S31: `HP_SYSTEM_CPU_INT_FROM_CPU_0..3_REG` at HP_SYSTEM + 0x10
+    /// (`DR_REG_HP_SYS_BASE` 0x2058_6000, `hp_system_reg.h`), raising sources
+    /// 65..68 (`ETS_CPU_INTR_FROM_CPU_0..3_SOURCE`, `soc/interrupts.h`).
+    pub fn new_esp32s31() -> Self {
+        Self {
+            source_base: 65,
+            ..Self::default()
+        }
+    }
+
     fn word(&self, offset: u64) -> u32 {
         let idx = ((offset & !3) / 4) as usize;
         self.from_cpu.get(idx).copied().unwrap_or(0)

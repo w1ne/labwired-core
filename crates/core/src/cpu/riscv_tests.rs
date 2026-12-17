@@ -183,9 +183,20 @@ fn standard_rv32_profile_exposes_cycle_csr() {
     assert_eq!(cpu.read_csr(0x000), None);
 }
 
+/// Every profile built as a single hart reads `mhartid` 0. A second hart
+/// exists only through `RiscV::attach_smp` (see `system::riscv_smp`).
+const SINGLE_HART_PROFILES: [RiscVCoreProfile; 6] = [
+    RiscVCoreProfile::StandardRv32,
+    RiscVCoreProfile::Esp32C3,
+    RiscVCoreProfile::Rv32e,
+    RiscVCoreProfile::QingkeV4,
+    RiscVCoreProfile::QingkeV4F,
+    RiscVCoreProfile::EspressifHp,
+];
+
 #[test]
-fn mhartid_reads_zero_for_all_riscv_profiles() {
-    for profile in [RiscVCoreProfile::StandardRv32, RiscVCoreProfile::Esp32C3] {
+fn mhartid_reads_zero_on_single_hart_profiles() {
+    for profile in SINGLE_HART_PROFILES {
         let mut bus = SystemBus::new();
         bus.flash.data = READ_MHARTID_X7.to_le_bytes().to_vec();
         let mut cpu = RiscV::new_for(profile);
@@ -203,7 +214,7 @@ fn mhartid_reads_zero_for_all_riscv_profiles() {
 
 #[test]
 fn mhartid_write_traps_for_all_riscv_profiles() {
-    for profile in [RiscVCoreProfile::StandardRv32, RiscVCoreProfile::Esp32C3] {
+    for profile in SINGLE_HART_PROFILES {
         let mut bus = SystemBus::new();
         bus.flash.data = WRITE_MHARTID_X5.to_le_bytes().to_vec();
         let mut cpu = RiscV::new_for(profile);

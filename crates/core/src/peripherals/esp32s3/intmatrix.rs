@@ -36,9 +36,28 @@
 //! triggered the IRQ before invoking the bound handler from `__INTERRUPTS`.
 //! The bus aggregator updates this set every tick from the peripheral
 //! `explicit_irqs` aggregation (see `Bus::tick_peripherals_with_costs`).
+//!
+//! ## ESP32-S31 (RISC-V, CLIC)
+//!
+//! [`Esp32s3IntMatrix::new_esp32s31`] reuses the same two-half layout:
+//! `DR_REG_INTERRUPT_CORE0_BASE` = 0x2058_5000 and
+//! `DR_REG_INTERRUPT_CORE1_BASE` = CORE0 + 0x800 (IDF v6.2
+//! `soc/esp32s31/register/soc/reg_base.h`), 169 sources
+//! (`ETS_MAX_INTR_SOURCE`) with `INTERRUPT_CORE{n}_<source>_MAP_REG` at
+//! `4 * source` and `INT_STATUS_REG_0..5` at 0x2A8..0x2C0
+//! (`interrupt_core0_reg.h`). Each MAP word holds `MAP` in bits 5:0 and
+//! `PASS_LEVEL` in bits 9:8. `MAP` is a CLIC interrupt ID:
+//! `intr_matrix_route` writes `intr_num + RV_EXTERNAL_INT_OFFSET` (16)
+//! (`riscv/interrupt_clic.c`), so IDs 16..47 drive CPU lines 0..31 of that
+//! core's CLIC and a value below 16 is not a line (the source stays
+//! disconnected).
 
 use crate::{Peripheral, SimResult};
 
+/// Capacity of the per-core MAP tables: the largest source count of the
+/// supported layouts (S31: 169).
+const MAX_SOURCES: usize = 169;
+/// S3 source count.
 const NUM_SOURCES: usize = 99;
 
 /// CORE1's map table is offset `0x800` from the shared interrupt base;
@@ -52,33 +71,61 @@ const INTR_STATUS_END: u64 = 0x19C; // exclusive
 
 #[derive(Debug)]
 pub struct Esp32s3IntMatrix {
-    /// For each peripheral source ID (0..99), which cpu0 IRQ slot it's
-    /// bound to. None = never written (no binding).
-    cpu0_route: [Option<u8>; NUM_SOURCES],
+    /// For each peripheral source ID, the cpu0 MAP word as written (masked
+    /// to its R/W bits). None = never written (no binding).
+    cpu0_route: [Option<u32>; MAX_SOURCES],
     /// Parallel cpu1 (APP_CPU) binding table, programmed via the CORE1
     /// map window at `CORE1_MAP_OFFSET`.
-    cpu1_route: [Option<u8>; NUM_SOURCES],
+    cpu1_route: [Option<u32>; MAX_SOURCES],
     /// PRO_INTR_STATUS_REG_0..3 — bit `i` of word `n` reflects whether
     /// source `n*32 + i` is currently asserting. Updated each tick by the
     /// bus from peripheral `explicit_irqs`. The CORE1 status mirror reads
     /// the same raw source-assertion bitmap (assertion is core-independent;
     /// only routing differs).
-    intr_status: [u32; 4],
+    intr_status: [u32; 6],
     /// Offset of `PRO_INTR_STATUS_REG_0` (S3: 0x18C; S2: 0x17C), which is
     /// also where the per-source map registers end.
     status_base: u64,
     /// Number of interrupt sources (S3: 99; S2: 95, `ETS_MAX_INTR_SOURCE`).
     num_sources: usize,
+    /// Number of `INTR_STATUS` words (S3/S2: 4; S31: 6).
+    status_words: u64,
+    /// R/W bits of a MAP word (S3/S2: slot 4:0; S31: MAP 5:0 + PASS_LEVEL 9:8).
+    map_rw_mask: u32,
+    /// Bits of a MAP word that select the CPU interrupt (S3/S2: 4:0; S31: 5:0).
+    route_mask: u32,
+    /// MAP value of CPU line 0 (S31: 16, the first external CLIC ID). A MAP
+    /// below it routes nowhere.
+    line_offset: u32,
 }
 
 impl Esp32s3IntMatrix {
     pub fn new() -> Self {
         Self {
-            cpu0_route: [None; NUM_SOURCES],
-            cpu1_route: [None; NUM_SOURCES],
-            intr_status: [0u32; 4],
+            cpu0_route: [None; MAX_SOURCES],
+            cpu1_route: [None; MAX_SOURCES],
+            intr_status: [0u32; 6],
             status_base: INTR_STATUS_BASE,
             num_sources: NUM_SOURCES,
+            status_words: (INTR_STATUS_END - INTR_STATUS_BASE) / 4,
+            map_rw_mask: 0x1F,
+            route_mask: 0x1F,
+            line_offset: 0,
+        }
+    }
+
+    /// ESP32-S31 `INTERRUPT_CORE0` / `INTERRUPT_CORE1` (see the module docs):
+    /// 169 sources, status at 0x2A8, MAP values are CLIC IDs and ID 16 is CPU
+    /// line 0.
+    pub fn new_esp32s31() -> Self {
+        Self {
+            status_base: 0x2A8,
+            num_sources: 169,
+            status_words: 6,
+            map_rw_mask: 0x33F,
+            route_mask: 0x3F,
+            line_offset: 16,
+            ..Self::new()
         }
     }
 
@@ -100,25 +147,28 @@ impl Esp32s3IntMatrix {
         self.route_for_core(source_id, 0)
     }
 
-    /// Look up the IRQ slot `source_id` is bound to on the given core
-    /// (0 = PRO_CPU, 1 = APP_CPU). Returns None if unbound or out of range.
+    /// Look up the CPU interrupt line `source_id` is bound to on the given
+    /// core (0 = PRO_CPU, 1 = APP_CPU). Returns None if unbound, out of
+    /// range, or (S31) mapped below the first external CLIC ID.
     pub fn route_for_core(&self, source_id: u32, core_id: u8) -> Option<u8> {
         let idx = source_id as usize;
         if idx >= self.num_sources {
             return None;
         }
-        if core_id == 0 {
+        let word = if core_id == 0 {
             self.cpu0_route[idx]
         } else {
             self.cpu1_route[idx]
-        }
+        }?;
+        let line = (word & self.route_mask).checked_sub(self.line_offset)?;
+        (line < 32).then_some(line as u8)
     }
 
     /// Replace the per-tick set of asserting source IDs. Called from the
     /// bus aggregator after each peripheral tick. `sources` is a 4-word
     /// bitmap (word 0: bits 0..31, word 1: 32..63, …).
     pub fn set_pending_sources(&mut self, sources: [u32; 4]) {
-        self.intr_status = sources;
+        self.intr_status[..4].copy_from_slice(&sources);
     }
 
     /// The `PRO_INTR_STATUS_REG_0..3` mirror as the bus last routed it — the
@@ -130,7 +180,12 @@ impl Esp32s3IntMatrix {
     /// the status mirror wrong would dispatch the ISR and then hand it the
     /// wrong source.
     pub fn pending_sources(&self) -> [u32; 4] {
-        self.intr_status
+        [
+            self.intr_status[0],
+            self.intr_status[1],
+            self.intr_status[2],
+            self.intr_status[3],
+        ]
     }
 }
 
@@ -170,12 +225,12 @@ impl Peripheral for Esp32s3IntMatrix {
                 &self.cpu1_route
             };
             let slot = if src < self.num_sources {
-                table[src].unwrap_or(0) as u32
+                table[src].unwrap_or(0)
             } else {
                 0
             };
             Ok(((slot >> byte_off) & 0xFF) as u8)
-        } else if rel < self.status_base + (INTR_STATUS_END - INTR_STATUS_BASE) {
+        } else if rel < self.status_base + 4 * self.status_words {
             let s = rel - self.status_base;
             let word_off = (s & !3) / 4;
             let byte_off = (s & 3) * 8;
@@ -209,11 +264,11 @@ impl Peripheral for Esp32s3IntMatrix {
         } else {
             &mut self.cpu1_route
         };
-        // R-M-W the addressed byte of the source's map word; slot is bits[4:0].
-        let mut word = table[src].unwrap_or(0) as u32;
+        // R-M-W the addressed byte of the source's map word.
+        let mut word = table[src].unwrap_or(0);
         word &= !(0xFFu32 << byte_off);
         word |= (value as u32) << byte_off;
-        table[src] = Some((word & 0x1F) as u8);
+        table[src] = Some(word & self.map_rw_mask);
         Ok(())
     }
 
@@ -242,6 +297,29 @@ mod tests {
     }
 
     use super::*;
+
+    /// ESP32-S31: MAP holds a CLIC ID; ID 16 + n drives CPU line n, IDs
+    /// below 16 drive nothing, and each core's half routes independently.
+    #[test]
+    fn esp32s31_map_values_are_clic_ids() {
+        let mut m = Esp32s3IntMatrix::new_esp32s31();
+        // FROM_CPU_INTR1 (source 66) -> core 1, CLIC ID 44 (line 28).
+        m.write_u32(0x800 + 66 * 4, 0x100 | 44).unwrap();
+        assert_eq!(m.route_for_core(66, 1), Some(28));
+        assert_eq!(m.route_for_core(66, 0), None);
+        assert_eq!(
+            m.read_u32(0x800 + 66 * 4).unwrap(),
+            0x100 | 44,
+            "PASS_LEVEL kept"
+        );
+        m.write_u32(9 * 4, 15).unwrap(); // UART0 -> internal ID 15: no line
+        assert_eq!(m.route_for_core(9, 0), None);
+        m.write_u32(168 * 4, 47).unwrap(); // last source
+        assert_eq!(m.route_for_core(168, 0), Some(31));
+        m.set_pending_sources([0, 0, 1 << 2, 0]); // source 66
+        assert_eq!(m.read_u32(0x2A8 + 8).unwrap(), 1 << 2);
+        assert_eq!(m.read_u32(0x2A8 + 20).unwrap(), 0, "INT_STATUS_REG_5");
+    }
 
     #[test]
     fn defaults_unbound() {

@@ -18,17 +18,31 @@
 //! raises [`APPCPU_RESET_RELEASED`]; the rom-boot run loop then unhalts the
 //! APP_CPU at the ROM reset vector so it boots the real ROM like silicon.
 //! No firmware-symbol hooks — works for any image.
+//!
+//! The ESP32-S31 gates its second HP core with one word instead,
+//! `HP_SYS_CLKRST_HPCORE1_CTRL0_REG` (`DR_REG_HP_SYS_CLKRST_BASE + 0x20`,
+//! `hp_sys_clkrst_reg.h`): `CORE1_CLIC_CLK_EN` bit 0, `CORE1_CPU_CLK_EN`
+//! bit 1, `CORE1_GLOBAL_RST_EN` bit 2 (reset value 1).
+//! `cpu_utility_ll_enable_clock_and_reset_app_cpu()` sets the clock enables
+//! and clears the reset. [`Esp32s3Core1Control::new_esp32s31`] releases the
+//! core when the CPU clock is on and the reset is off.
 
 use crate::peripherals::esp_xtensa_common::rom_thunks::APPCPU_RESET_RELEASED;
 use crate::{Peripheral, SimResult};
 
 const CONTROL_0: u64 = 0x0;
 const RESETING: u32 = 1 << 2; // SYSTEM_CONTROL_CORE_1_RESETING
+const S31_CORE1_CPU_CLK_EN: u32 = 1 << 1; // HP_SYS_CLKRST_REG_CORE1_CPU_CLK_EN
+const S31_CORE1_GLOBAL_RST_EN: u32 = 1 << 2; // HP_SYS_CLKRST_REG_CORE1_GLOBAL_RST_EN
 
 #[derive(Debug)]
 pub struct Esp32s3Core1Control {
     /// CONTROL_0 (idx 0) and CONTROL_1 (idx 1).
     regs: [u32; 2],
+    /// CONTROL_0 bits that must all be set for core 1 to run.
+    run_mask: u32,
+    /// CONTROL_0 bits that hold core 1 in reset while any is set.
+    hold_mask: u32,
 }
 
 impl Default for Esp32s3Core1Control {
@@ -42,7 +56,24 @@ impl Esp32s3Core1Control {
         // Reset default per the TRM: CORE_1_RESETING = 1 (core 1 held in reset).
         Self {
             regs: [RESETING, 0],
+            run_mask: 0,
+            hold_mask: RESETING,
         }
+    }
+
+    /// ESP32-S31 `HP_SYS_CLKRST_HPCORE1_CTRL0_REG` (map it as one word):
+    /// released when `CORE1_CPU_CLK_EN` is set and `CORE1_GLOBAL_RST_EN`
+    /// is clear.
+    pub fn new_esp32s31() -> Self {
+        Self {
+            regs: [S31_CORE1_GLOBAL_RST_EN, 0],
+            run_mask: S31_CORE1_CPU_CLK_EN,
+            hold_mask: S31_CORE1_GLOBAL_RST_EN,
+        }
+    }
+
+    fn running(&self, word: u32) -> bool {
+        word & self.run_mask == self.run_mask && word & self.hold_mask == 0
     }
 
     fn idx(offset: u64) -> Option<usize> {
@@ -87,8 +118,8 @@ impl Peripheral for Esp32s3Core1Control {
             if std::env::var("LABWIRED_CCDBG").is_ok() {
                 eprintln!("core1_control: write CONTROL_{i} prev=0x{prev:08x} val=0x{value:08x}");
             }
-            // CONTROL_0: RESETING 1→0 == APP_CPU released from reset.
-            if i == 0 && (prev & RESETING) != 0 && (value & RESETING) == 0 {
+            // CONTROL_0: the core leaves reset (S3: RESETING 1→0).
+            if i == 0 && !self.running(prev) && self.running(value) {
                 APPCPU_RESET_RELEASED.with(|s| s.set(true));
             }
         }
@@ -113,6 +144,20 @@ mod tests {
         assert!(!APPCPU_RESET_RELEASED.with(|s| s.get()), "not yet");
         c.write_u32(CONTROL_0, 1 << 1).unwrap(); // clear RESETING
         assert!(APPCPU_RESET_RELEASED.with(|s| s.get()), "released on 1->0");
+    }
+
+    #[test]
+    fn esp32s31_releases_on_clock_on_and_reset_off() {
+        APPCPU_RESET_RELEASED.with(|s| s.set(false));
+        let mut c = Esp32s3Core1Control::new_esp32s31();
+        assert_eq!(c.read_u32(0).unwrap(), S31_CORE1_GLOBAL_RST_EN);
+        // cpu_utility_ll_enable_clock_and_reset_app_cpu: CPU + CLIC clocks...
+        c.write_u32(0, S31_CORE1_GLOBAL_RST_EN | S31_CORE1_CPU_CLK_EN | 1)
+            .unwrap();
+        assert!(!APPCPU_RESET_RELEASED.with(|s| s.get()), "still in reset");
+        // ...then the reset clears.
+        c.write_u32(0, S31_CORE1_CPU_CLK_EN | 1).unwrap();
+        assert!(APPCPU_RESET_RELEASED.with(|s| s.get()));
     }
 
     #[test]

@@ -18,6 +18,12 @@ pub mod trigger;
 #[path = "riscv_fpu.rs"]
 pub mod fpu;
 
+#[path = "riscv_clic.rs"]
+pub mod clic;
+
+#[path = "riscv_smp.rs"]
+pub mod smp;
+
 /// Chunk H: land on a basic-block entry PC this many times before compiling
 /// it to wasm. Matches the framework default; keeps one-shot init/boot code
 /// on the interpreter and only pays translation cost for genuinely hot loops.
@@ -379,6 +385,19 @@ pub struct RiscV {
     /// Peripheral IRQs pend its lines through [`Cpu::set_exception_pending`];
     /// the core takes them itself, through the mtvec vector table.
     pub pfic: Option<QingKePfic>,
+    /// Core-local interrupt controller, when the chip has one (opt-in; see
+    /// [`clic`]). Interrupt-matrix lines reach it through
+    /// `Bus::pending_cpu_irqs(hart_id)`.
+    pub clic: Option<clic::Clic>,
+    /// `mhartid`. 0 unless the core is built as another hart of an SMP
+    /// cluster ([`Self::attach_smp`]).
+    pub hart_id: u32,
+    /// Held in reset: `step` retires nothing until the machine releases the
+    /// hart (`Cpu::unhalt`). Survives `reset`.
+    pub halted: bool,
+    /// The cluster's shared LR/SC reservations (see [`smp`]). `None` on a
+    /// single-hart chip.
+    pub shared_reservations: Option<Arc<smp::SharedReservations>>,
     /// QingKe INTSYSCR (CSR 0x804). Stored only while a PFIC is attached;
     /// `HWSTKEN` enables the hardware prologue/epilogue (HPE).
     pub intsyscr: u32,
@@ -465,6 +484,9 @@ const FETCH_WINDOW_BYTES: usize = 256;
 /// instead of the core executing bytes the hardware never delivered.
 const NOP_OPCODE: u32 = 0x0000_0013;
 
+/// `mcause` bits that alias `mstatus` in CLIC mode: mpie (27), mpp (29:28).
+const MCAUSE_CLIC_ALIASES: u32 = 1 << 27 | 3 << 28;
+
 /// EXT_ILL reason bit: an FPU instruction (including loads, stores and
 /// `fcsr` accesses on the ESP32-S31) trapped because `mstatus.FS` is Off.
 const EXT_ILL_FPU: u32 = 1;
@@ -505,6 +527,10 @@ impl RiscV {
             clint: None,
             plic: None,
             pfic: None,
+            clic: None,
+            hart_id: 0,
+            halted: false,
+            shared_reservations: None,
             intsyscr: 0,
             corecfgr: 0,
             ext_ill: 0,
@@ -734,6 +760,69 @@ impl RiscV {
         self.pfic = Some(QingKePfic::new());
     }
 
+    /// Attach a CLIC. Every interrupt resets disabled at level 0x1F (`CTL`
+    /// reset value), and `mtvec` must still select CLIC mode (0b11) before
+    /// any CLIC interrupt is taken.
+    pub fn attach_clic(&mut self, params: clic::ClicParams) {
+        self.clic = Some(clic::Clic::new(params));
+    }
+
+    /// Make this core hart `hart_id` of an SMP cluster whose harts share
+    /// `reservations`.
+    pub fn attach_smp(&mut self, hart_id: u32, reservations: Arc<smp::SharedReservations>) {
+        self.hart_id = hart_id;
+        self.shared_reservations = Some(reservations);
+    }
+
+    /// CLIC mode: a CLIC is attached and `mtvec[1:0]` = 0b11.
+    #[inline]
+    fn clic_mode(&self) -> bool {
+        self.clic.is_some() && self.mtvec & 3 == 3
+    }
+
+    /// True when every instruction must go through [`Cpu::step`]: the CLIC
+    /// samples its lines and the shared reservations see every store only
+    /// there, so the spin, block-cache and JIT fast paths stay off.
+    #[inline]
+    fn interpret_only(&self) -> bool {
+        self.clic.is_some() || self.shared_reservations.is_some()
+    }
+
+    /// A store by this hart: drop the other harts' overlapping reservations.
+    #[inline]
+    fn note_store(&self, addr: u32, size: u32) {
+        if let Some(r) = &self.shared_reservations {
+            r.store(self.hart_id, addr, size);
+        }
+    }
+
+    /// The word write of an `SC.W` or AMO.
+    fn amo_write(&mut self, bus: &mut dyn Bus, addr: u32, value: u32) -> SimResult<()> {
+        self.note_store(addr, 4);
+        bus.write_u32(u64::from(addr), value)
+    }
+
+    /// Take CLIC interrupt `pick` with `mepc = next_pc`: the trap saves
+    /// `mil` in `mcause.mpil`, `mil` rises to the interrupt's level, and a
+    /// `shv` interrupt jumps to the handler address in its `mtvt` slot.
+    fn enter_clic_interrupt(
+        &mut self,
+        bus: &mut dyn Bus,
+        pick: clic::ClicPick,
+        next_pc: u32,
+    ) -> SimResult<()> {
+        self.handle_trap(0x8000_0000 | pick.id, next_pc);
+        let Some(clic) = self.clic.as_mut() else {
+            return Ok(());
+        };
+        clic.take(pick);
+        if pick.shv {
+            let slot = clic.mtvt.wrapping_add(pick.id.wrapping_mul(4));
+            self.pc = bus.read_u32(u64::from(slot))? & !1;
+        }
+        Ok(())
+    }
+
     /// Take PFIC interrupt `irq`, with `mepc = next_pc`. QingKe mtvec bit 0
     /// selects the vector table; bit 1 makes each entry an absolute handler
     /// address (vendor startup: `_start | 3`) instead of a jump instruction.
@@ -774,7 +863,7 @@ impl RiscV {
     /// PLIC), so bus-only fast paths would miss its accesses.
     #[inline]
     fn decodes_core_mmio(&self) -> bool {
-        self.clint.is_some() || self.plic.is_some() || self.pfic.is_some()
+        self.clint.is_some() || self.plic.is_some() || self.pfic.is_some() || self.clic.is_some()
     }
 
     #[inline]
@@ -924,6 +1013,11 @@ impl RiscV {
                 return Ok(pfic.read(off, size));
             }
         }
+        if let Some(clic) = self.clic.as_ref() {
+            if let Some(off) = clic.offset(addr) {
+                return Ok(clic.read(off, size));
+            }
+        }
         Ok(match size {
             1 => u32::from(bus.read_u8(u64::from(addr))?),
             2 => u32::from(bus.read_u16(u64::from(addr))?),
@@ -949,6 +1043,13 @@ impl RiscV {
                 return Ok(());
             }
         }
+        if let Some(clic) = self.clic.as_mut() {
+            if let Some(off) = clic.offset(addr) {
+                clic.write(off, size, value);
+                return Ok(());
+            }
+        }
+        self.note_store(addr, size);
         match size {
             1 => bus.write_u8(u64::from(addr), value as u8),
             2 => bus.write_u16(u64::from(addr), value as u16),
@@ -1304,8 +1405,25 @@ impl RiscV {
             // INESTEN is stored only. Without one it reads as zero.
             0x804 if self.pfic.is_some() => self.intsyscr,
             0x804 if self.core_profile == RiscVCoreProfile::Rv32e => 0,
-            // This emulator exposes one hart, whose architectural ID is zero.
-            0xF14 => 0,
+            // mhartid: 0 on a single-hart chip, the hart's index in an SMP
+            // cluster.
+            0xF14 => self.hart_id,
+            // CLIC CSRs (IDF `riscv/csr_clic.h`, INTTHRESH_STANDARD): mtvt,
+            // mintthresh and the read-only mintstatus (mil in bits 31:24).
+            0x307 if self.clic.is_some() => self.clic.as_ref().map_or(0, |c| c.mtvt),
+            0x347 if self.clic.is_some() => {
+                self.clic.as_ref().map_or(0, |c| u32::from(c.mintthresh))
+            }
+            0xFB1 if self.clic.is_some() => {
+                self.clic.as_ref().map_or(0, |c| u32::from(c.mil) << 24)
+            }
+            // In CLIC mode mcause.mpie (bit 27) and mcause.mpp (bits 29:28)
+            // are aliases of mstatus.MPIE and mstatus.MPP.
+            0x342 if self.clic_mode() => {
+                (self.mcause & !MCAUSE_CLIC_ALIASES)
+                    | ((self.mstatus >> 7) & 1) << 27
+                    | ((self.mstatus >> 11) & 3) << 28
+            }
             // Espressif coprocessor CSRs (ESP-IDF riscv/vectors.S, csr_hwlp.h,
             // csr_pie.h): EXT_ILL reason bits, HWLP state, loop registers,
             // and the PIE state, which hart 0 hard-wires Off.
@@ -1402,6 +1520,24 @@ impl RiscV {
             0x7F2 if self.has_esp_coproc() => {}
             0x7A0..=0x7A5 if self.core_profile.is_espressif() => {
                 return self.triggers.write_csr(csr, val)
+            }
+            // mtvt is 64-byte aligned; mintstatus (0xFB1) is read-only, so a
+            // write to it traps.
+            0x307 if self.clic.is_some() => {
+                if let Some(c) = self.clic.as_mut() {
+                    c.mtvt = val & !0x3F;
+                }
+            }
+            0x347 if self.clic.is_some() => {
+                if let Some(c) = self.clic.as_mut() {
+                    c.mintthresh = val as u8;
+                }
+            }
+            0x342 if self.clic_mode() => {
+                self.mcause = val & !MCAUSE_CLIC_ALIASES;
+                self.mstatus = (self.mstatus & !(1 << 7 | 3 << 11))
+                    | ((val >> 27) & 1) << 7
+                    | ((val >> 28) & 3) << 11;
             }
             // With an FPU, mstatus also holds FS (QingKe V4 manual: FS at
             // bits 14:13, no SD bit).
@@ -1508,7 +1644,14 @@ impl RiscV {
         // mtvec handling (Direct vs Vectored)
         let mode = self.mtvec & 3;
         let base = self.mtvec & !3;
-        if mode == 1 && (cause & 0x80000000) != 0 {
+        if self.clic_mode() {
+            // CLIC mode: mcause.mpil keeps the interrupted level, and every
+            // trap enters at the 64-byte-aligned mtvec base (a `shv`
+            // interrupt is redirected by `enter_clic_interrupt`).
+            let mil = self.clic.as_ref().map_or(0, |c| c.mil);
+            self.mcause = (cause & 0x8000_0FFF) | u32::from(mil) << 16;
+            self.pc = self.mtvec & !0x3F;
+        } else if mode == 1 && (cause & 0x80000000) != 0 {
             // Vectored interrupt
             let irq = cause & 0x7FFFFFFF;
             self.pc = base.wrapping_add(irq.wrapping_mul(4));
@@ -2213,7 +2356,7 @@ impl RiscV {
     fn jit_gate_allows(&self, bus: &dyn Bus, observers: &[Arc<dyn SimulationObserver>]) -> bool {
         // Compiled blocks access memory through the bus; they would miss the
         // core-decoded CLINT and PLIC windows.
-        if !observers.is_empty() || self.decodes_core_mmio() {
+        if !observers.is_empty() || self.decodes_core_mmio() || self.interpret_only() {
             return false;
         }
         if bus.logic_tap().is_some_and(|t| t.push_armed()) {
@@ -2411,6 +2554,22 @@ impl Cpu for RiscV {
         Ok(())
     }
 
+    fn halt(&mut self) {
+        self.halted = true;
+    }
+
+    fn unhalt(&mut self) {
+        self.halted = false;
+    }
+
+    fn secondary_execution_state(&self) -> crate::SecondaryExecutionState {
+        if self.halted {
+            crate::SecondaryExecutionState::ResetHeld
+        } else {
+            crate::SecondaryExecutionState::Active
+        }
+    }
+
     /// Mirror the RV32IMC JIT engine's counters into the feature-agnostic
     /// [`crate::CpuJitStats`] so generic callers can prove non-vacuity. Only
     /// present under `jit`; without it the trait default (`None`) applies.
@@ -2430,6 +2589,10 @@ impl Cpu for RiscV {
         observers: &[Arc<dyn SimulationObserver>],
         _config: &crate::SimulationConfig,
     ) -> SimResult<()> {
+        // A hart held in reset retires nothing.
+        if self.halted {
+            return Ok(());
+        }
         self.waiting_for_interrupt = false;
         let opcode = self.fetch_opcode_u32(bus)?;
 
@@ -2731,6 +2894,13 @@ impl Cpu for RiscV {
                         }
                     }
                 }
+                if self.clic_mode() {
+                    // CLIC: the interrupted level comes back from mcause.mpil.
+                    let mpil = (self.mcause >> 16) as u8;
+                    if let Some(c) = self.clic.as_mut() {
+                        c.mil = mpil;
+                    }
+                }
                 let mpie = (self.mstatus >> 7) & 1;
                 self.mstatus &= !(1 << 3); // clear MIE
                 self.mstatus |= mpie << 3; // MIE <- MPIE
@@ -2961,12 +3131,22 @@ impl Cpu for RiscV {
                 let val = bus.read_u32(addr as u64)?;
                 self.write_reg(rd, val);
                 self.reservation = Some(addr);
+                if let Some(r) = &self.shared_reservations {
+                    r.reserve(self.hart_id, addr);
+                }
             }
             Instruction::ScW { rd, rs1, rs2 } => {
                 let addr = self.read_reg(rs1);
-                let store_ok = self.reservation == Some(addr);
+                let store_ok = self.reservation == Some(addr)
+                    && self
+                        .shared_reservations
+                        .as_ref()
+                        .is_none_or(|r| r.holds(self.hart_id, addr));
+                if let Some(r) = &self.shared_reservations {
+                    r.clear(self.hart_id);
+                }
                 if store_ok {
-                    bus.write_u32(addr as u64, self.read_reg(rs2))?;
+                    self.amo_write(bus, addr, self.read_reg(rs2))?;
                     self.invalidate_fetch_if_store_overlaps(addr, 4);
                     self.write_reg(rd, 0); // success
                 } else {
@@ -2977,7 +3157,7 @@ impl Cpu for RiscV {
             Instruction::AmoSwapW { rd, rs1, rs2 } => {
                 let addr = self.read_reg(rs1);
                 let old = bus.read_u32(addr as u64)?;
-                bus.write_u32(addr as u64, self.read_reg(rs2))?;
+                self.amo_write(bus, addr, self.read_reg(rs2))?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -2985,7 +3165,7 @@ impl Cpu for RiscV {
             Instruction::AmoAddW { rd, rs1, rs2 } => {
                 let addr = self.read_reg(rs1);
                 let old = bus.read_u32(addr as u64)?;
-                bus.write_u32(addr as u64, old.wrapping_add(self.read_reg(rs2)))?;
+                self.amo_write(bus, addr, old.wrapping_add(self.read_reg(rs2)))?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -2993,7 +3173,7 @@ impl Cpu for RiscV {
             Instruction::AmoXorW { rd, rs1, rs2 } => {
                 let addr = self.read_reg(rs1);
                 let old = bus.read_u32(addr as u64)?;
-                bus.write_u32(addr as u64, old ^ self.read_reg(rs2))?;
+                self.amo_write(bus, addr, old ^ self.read_reg(rs2))?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -3001,7 +3181,7 @@ impl Cpu for RiscV {
             Instruction::AmoOrW { rd, rs1, rs2 } => {
                 let addr = self.read_reg(rs1);
                 let old = bus.read_u32(addr as u64)?;
-                bus.write_u32(addr as u64, old | self.read_reg(rs2))?;
+                self.amo_write(bus, addr, old | self.read_reg(rs2))?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -3009,7 +3189,7 @@ impl Cpu for RiscV {
             Instruction::AmoAndW { rd, rs1, rs2 } => {
                 let addr = self.read_reg(rs1);
                 let old = bus.read_u32(addr as u64)?;
-                bus.write_u32(addr as u64, old & self.read_reg(rs2))?;
+                self.amo_write(bus, addr, old & self.read_reg(rs2))?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -3019,7 +3199,7 @@ impl Cpu for RiscV {
                 let old = bus.read_u32(addr as u64)?;
                 let rhs = self.read_reg(rs2);
                 let new = (old as i32).min(rhs as i32) as u32;
-                bus.write_u32(addr as u64, new)?;
+                self.amo_write(bus, addr, new)?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -3029,7 +3209,7 @@ impl Cpu for RiscV {
                 let old = bus.read_u32(addr as u64)?;
                 let rhs = self.read_reg(rs2);
                 let new = (old as i32).max(rhs as i32) as u32;
-                bus.write_u32(addr as u64, new)?;
+                self.amo_write(bus, addr, new)?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -3038,7 +3218,7 @@ impl Cpu for RiscV {
                 let addr = self.read_reg(rs1);
                 let old = bus.read_u32(addr as u64)?;
                 let new = old.min(self.read_reg(rs2));
-                bus.write_u32(addr as u64, new)?;
+                self.amo_write(bus, addr, new)?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -3047,7 +3227,7 @@ impl Cpu for RiscV {
                 let addr = self.read_reg(rs1);
                 let old = bus.read_u32(addr as u64)?;
                 let new = old.max(self.read_reg(rs2));
-                bus.write_u32(addr as u64, new)?;
+                self.amo_write(bus, addr, new)?;
                 self.invalidate_fetch_if_store_overlaps(addr, 4);
                 self.write_reg(rd, old);
                 self.reservation = None;
@@ -3138,7 +3318,24 @@ impl Cpu for RiscV {
         // lines level-sensitively via `external_irq_lines()` after routing
         // asserted sources through the interrupt matrix. OR them into the local
         // mip view so a line stays asserted only while its source does.
-        if (self.mstatus & (1 << 3)) != 0 {
+        if let Some(clic) = self.clic.as_mut() {
+            // CLIC: sample this hart's interrupt-matrix lines, then take the
+            // arbitration winner if it beats mil and mintthresh.
+            clic.sample(bus.pending_cpu_irqs(self.hart_id as u8));
+            let mie = self.mstatus & (1 << 3) != 0;
+            if let Some(pick) = clic.ready(mie).filter(|_| self.mtvec & 3 == 3) {
+                if !observers.is_empty() {
+                    crate::emit_trace_event(
+                        observers,
+                        labwired_hw_trace::TraceEvent::InstructionRetired {
+                            pc: retired_pc,
+                            opcode,
+                        },
+                    );
+                }
+                return self.enter_clic_interrupt(bus, pick, next_pc);
+            }
+        } else if (self.mstatus & (1 << 3)) != 0 {
             if let Some(irq) = self.pfic.as_ref().and_then(QingKePfic::next_irq) {
                 if !observers.is_empty() {
                     crate::emit_trace_event(
@@ -3227,6 +3424,11 @@ impl Cpu for RiscV {
         config: &crate::SimulationConfig,
         max_count: u32,
     ) -> SimResult<u32> {
+        // A hart held in reset spends the window retiring nothing, as
+        // `step` does once per instruction slot.
+        if self.halted {
+            return Ok(max_count);
+        }
         // ── Chunk H JIT fast-path ─────────────────────────────────────────
         // When the RV32IMC wasm-JIT is opted in AND nothing needs
         // per-instruction visibility, drive this batch through the JIT
@@ -3282,7 +3484,11 @@ impl Cpu for RiscV {
         #[allow(unused_mut)]
         let mut limit = max_count;
         let mut i = 0u32;
-        if config.decode_cache_enabled && observers.is_empty() && tap.is_none() {
+        if config.decode_cache_enabled
+            && observers.is_empty()
+            && tap.is_none()
+            && !self.interpret_only()
+        {
             #[cfg(feature = "event-scheduler")]
             if exact_clock {
                 if let Some(deadline) = bus.earliest_pending_deadline() {
@@ -3314,8 +3520,11 @@ impl Cpu for RiscV {
         // at most three instructions and retry as each following PC comes into
         // view. Once the loop head is reached the fast path consumes the rest
         // of the batch; non-poll code pays only three cold decode probes.
-        let mut masked_poll_probes = 3u8;
-        let block_cache_ok = config.decode_cache_enabled && observers.is_empty() && tap.is_none();
+        let mut masked_poll_probes = if self.interpret_only() { 0 } else { 3u8 };
+        let block_cache_ok = config.decode_cache_enabled
+            && observers.is_empty()
+            && tap.is_none()
+            && !self.interpret_only();
         while i < limit {
             if i != 0 && masked_poll_probes != 0 && limit - i >= 4 {
                 masked_poll_probes -= 1;
@@ -3399,6 +3608,11 @@ impl Cpu for RiscV {
         // which on a chip with a PFIC is its interrupt number and on a chip
         // with a PLIC is its source ID. Without either the
         // line pends a generic, sticky machine external interrupt.
+        // A CLIC hart's lines arrive through the interrupt matrix
+        // (`Bus::pending_cpu_irqs`), never as raw numbers.
+        if self.clic.is_some() {
+            return;
+        }
         if let Some(pfic) = self.pfic.as_mut() {
             pfic.raise(exception_num);
         } else if let Some(plic) = self.plic.as_mut() {
@@ -3410,7 +3624,8 @@ impl Cpu for RiscV {
     }
 
     fn idle_fast_forward_budget(&self, bus: &dyn Bus) -> Option<u64> {
-        if !self.waiting_for_interrupt {
+        // A CLIC hart samples its lines only in `step`: never skip it.
+        if !self.waiting_for_interrupt || self.interpret_only() {
             return None;
         }
         if ((self.mip & self.mie) | bus.external_irq_lines()) != 0 || self.pfic_ready() {
@@ -3643,3 +3858,7 @@ mod fpu_tests;
 #[cfg(test)]
 #[path = "riscv_zb_zc_tests.rs"]
 mod zb_zc_tests;
+
+#[cfg(test)]
+#[path = "riscv_clic_tests.rs"]
+mod clic_tests;

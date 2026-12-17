@@ -13,6 +13,7 @@ pub mod mips;
 pub mod msp430;
 pub mod node;
 pub mod riscv;
+pub mod riscv_smp;
 pub mod rx;
 pub mod wifi;
 pub mod xtensa;
