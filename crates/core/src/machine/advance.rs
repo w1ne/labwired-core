@@ -298,15 +298,11 @@ impl<C: Cpu> Machine<C> {
             // hundred steps in. Such frontends set `secondary_awaits_boot_addr`
             // and hand core 1 over at `call_start_cpu1` (`APPCPU_BOOT_ADDR`)
             // instead, which is what `release_secondary_cpu_if_requested` acts
-            // on. Drain the flag either way so it cannot fire later.
-            if crate::peripherals::esp_xtensa_common::rom_thunks::APPCPU_RESET_RELEASED
-                .with(|s| s.take())
-                && !self.secondary_awaits_boot_addr
-            {
-                if let Some(cpu1) = self.cpu_secondary.as_mut() {
-                    cpu1.unhalt();
-                }
-            }
+            // on. Drain the flag either way so it cannot fire later. The
+            // reset-held window also consumes it after each primary
+            // instruction, so a release written mid-window does not wait for
+            // this boundary.
+            self.release_secondary_cpu_if_requested();
 
             // A debug watch that latched during the previous window stops the
             // run BEFORE anything else this iteration would report. The

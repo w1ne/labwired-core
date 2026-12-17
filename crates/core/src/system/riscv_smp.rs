@@ -75,8 +75,8 @@ fn hart(
 
 /// Compose the two-hart machine over `bus`: map both interrupt-matrix
 /// halves, the doorbells and the core-1 gate, then attach hart 0 (running)
-/// and hart 1 (held in reset), each with its own CLIC and the shared
-/// reservation set.
+/// and hart 1 (held in reset), each with its own CLIC (linked through the
+/// peer window) and the shared reservation set.
 pub fn build_riscv_smp_machine(mut bus: SystemBus, layout: &RiscvSmpLayout) -> Machine<RiscV> {
     bus.add_peripheral(
         "interrupt_core0_1",
@@ -100,8 +100,9 @@ pub fn build_riscv_smp_machine(mut bus: SystemBus, layout: &RiscvSmpLayout) -> M
         Box::new(Esp32s3Core1Control::new_esp32s31()),
     );
     let reservations = SharedReservations::new(2);
-    let hart0 = hart(layout, 0, &reservations);
+    let mut hart0 = hart(layout, 0, &reservations);
     let mut hart1 = hart(layout, 1, &reservations);
+    hart0.link_clic_peer(&mut hart1);
     hart1.halted = true;
     Machine::new(hart0, bus).with_secondary_cpu(hart1)
 }

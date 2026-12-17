@@ -1477,9 +1477,10 @@ impl SystemBus {
     /// bitmap from this ONE poll, so the two fabrics share identical
     /// level-derivation semantics (rebuilt from scratch → a source that stops
     /// asserting drops out on the next poll) and only their storage/routing
-    /// differ. Sources ≥ 128 (none on either SoC) are ignored.
-    fn poll_scheduler_matrix_sources(&mut self) -> [u64; 2] {
-        let mut asserted = [0u64; 2];
+    /// differ. The caller's bitmap width `N` (64-bit words) bounds the source IDs
+    /// kept: C3/classic 128, S3 family 192 (S31 has 169).
+    fn poll_scheduler_matrix_sources<const N: usize>(&mut self) -> [u64; N] {
+        let mut asserted = [0u64; N];
         // Fill each peripheral's asserted source IDs into ONE retained scratch
         // buffer (`matrix_irq_sources_into`) instead of allocating a fresh `Vec`
         // per peripheral per poll. Taken out so `self.peripherals` can be
@@ -1557,7 +1558,7 @@ impl SystemBus {
             return;
         }
         let mut routed = [0u32; 2];
-        let mut intr_status = [0u32; 4];
+        let mut intr_status = [0u32; super::interrupt_fabric::ESP32S3_STATUS_WORDS];
         for word in 0..self.irq_fabric.esp32s3.walk_sources.len() {
             let mut bits = self.irq_fabric.esp32s3.walk_sources[word]
                 | self.irq_fabric.esp32s3.sched_sources[word];
@@ -1603,7 +1604,7 @@ impl SystemBus {
     /// loads to discover which source fired, so the audit checks the bytes the
     /// GUEST would see and not an internal field that happens to back them.
     #[cfg(feature = "event-scheduler")]
-    fn esp32s3_intr_status_mirror(&self) -> [u32; 4] {
+    fn esp32s3_intr_status_mirror(&self) -> [u32; super::interrupt_fabric::ESP32S3_STATUS_WORDS] {
         /// `PRO_INTR_STATUS_REG_0` offset within the intmatrix bank.
         const INTR_STATUS_BASE: u64 = 0x18C;
         let Some(p) = self
@@ -1612,9 +1613,9 @@ impl SystemBus {
             .intmatrix_idx
             .and_then(|idx| self.peripherals.get(idx))
         else {
-            return [0; 4];
+            return [0; super::interrupt_fabric::ESP32S3_STATUS_WORDS];
         };
-        let mut out = [0u32; 4];
+        let mut out = [0u32; super::interrupt_fabric::ESP32S3_STATUS_WORDS];
         for (reg, word) in out.iter_mut().enumerate() {
             let mut bytes = [0u8; 4];
             for (i, b) in bytes.iter_mut().enumerate() {
@@ -1674,10 +1675,15 @@ impl SystemBus {
         if polled_routed != [0, 0] {
             audit.boundaries_with_routed_irq += 1;
         }
-        if polled_sched_sources != [0, 0] {
+        if polled_sched_sources.iter().any(|&w| w != 0) {
             audit.boundaries_with_sched_sources += 1;
-            audit.sched_source_union[0] |= polled_sched_sources[0];
-            audit.sched_source_union[1] |= polled_sched_sources[1];
+            for (u, w) in audit
+                .sched_source_union
+                .iter_mut()
+                .zip(polled_sched_sources)
+            {
+                *u |= w;
+            }
         }
         if cached_routed == polled_routed
             && cached_intr_status == polled_intr_status
@@ -1891,7 +1897,7 @@ impl SystemBus {
         // walk `source_ids` never carry it), then recompute the routed bitmap +
         // INTR_STATUS mirror from the UNION via the shared body that the event
         // path also uses. This is the S3 twin of `aggregate_esp32c3_irqs`.
-        let mut asserted = [0u64; 2];
+        let mut asserted = [0u64; super::interrupt_fabric::ESP32S3_SOURCE_WORDS];
         for &src in source_ids {
             let idx = (src / 64) as usize;
             if idx < asserted.len() {

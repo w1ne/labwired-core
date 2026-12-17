@@ -185,8 +185,20 @@ fn hardware_nesting_and_mret_restore_mil() {
     step(&mut cpu, &mut bus); // NOP, then take 17
     assert_eq!((cpu.pc, mil(&cpu)), (HANDLER, lvl(2)));
 
-    // Same-level pending interrupt does not preempt; a higher one does.
+    // A pending interrupt at the same level does not preempt.
     program(&mut cpu, &mut bus, 23, true, 0, 2);
+    line(&mut bus, &[17, 23]);
+    step(&mut cpu, &mut bus); // csrsi mstatus, MIE
+    assert_eq!(cpu.pc, HANDLER + 4, "equal level 2 is not taken");
+    assert_eq!(cpu.mcause & 0xFFF, 17);
+    assert_ne!(
+        cpu.mstatus & (1 << 3),
+        0,
+        "MIE is set, so only the level blocks it"
+    );
+
+    // A higher level does.
+    cpu.pc = HANDLER;
     line(&mut bus, &[17, 23, 22]);
     step(&mut cpu, &mut bus); // csrsi mstatus, MIE; then take 22
     assert_eq!(cpu.mcause & 0xFFF, 22, "level 6 preempts level 2");
@@ -215,6 +227,36 @@ fn hardware_nesting_and_mret_restore_mil() {
     assert_eq!(mil(&cpu), 0, "outer mret returns to level 0");
 }
 
+/// `mret` that lowers `mil` below a pending interrupt's level traps before
+/// the instruction at the return PC retires: its store must not happen.
+#[test]
+fn mret_takes_newly_eligible_interrupt_before_the_return_pc() {
+    const RAM: u32 = 0x2000_0000;
+    // 0: NOP (then level-6 ID 22 is taken, mepc = 4); 4: sw x6, 0(x10).
+    let (mut cpu, mut bus) = clic_hart(&[NOP, 0x0065_2023]);
+    cpu.x[10] = RAM;
+    cpu.x[6] = 0x55;
+    program(&mut cpu, &mut bus, 17, true, 0, 2);
+    program(&mut cpu, &mut bus, 22, true, 0, 6);
+    line(&mut bus, &[22]);
+    step(&mut cpu, &mut bus);
+    assert_eq!((cpu.pc, cpu.mepc, mil(&cpu)), (HANDLER, 4, lvl(6)));
+
+    // In the level-6 handler a level-2 interrupt becomes pending; it waits.
+    line(&mut bus, &[17]);
+    cpu.pc = HANDLER + 8; // MRET
+    step(&mut cpu, &mut bus);
+
+    assert_eq!(cpu.mcause & 0xFFF, 17, "level 2 taken at the mret");
+    assert_eq!((cpu.pc, cpu.mepc), (HANDLER, 4), "mepc is the return PC");
+    assert_eq!(mil(&cpu), lvl(2));
+    assert_eq!(
+        cpu.load(&mut bus, RAM, 4).unwrap(),
+        0,
+        "the store at the return PC has not run"
+    );
+}
+
 #[test]
 fn clic_mmio_follows_espressif_layout() {
     let (mut cpu, mut bus) = clic_hart(&[]);
@@ -223,8 +265,8 @@ fn clic_mmio_follows_espressif_layout() {
     assert_eq!(cpu.load(&mut bus, 0x1080_0000, 4).unwrap() & 1, 1);
     // CTL resets to 0x1F and ATTR.MODE reads 0b11.
     assert_eq!(cpu.load(&mut bus, CTRL + 4 * 47, 4).unwrap(), 0x1FC0_0000);
-    // Outside the modeled registers (and the other hart's window) the bus
-    // answers, and nothing is mapped there.
+    // Outside the modeled registers the bus answers, and nothing is mapped
+    // there. A hart with no linked peer has no peer window either.
     assert!(cpu.load(&mut bus, 0x1080_000C, 4).is_err());
     assert!(cpu.load(&mut bus, CTRL + 4 * 48, 4).is_err());
     assert!(cpu.load(&mut bus, 0x1081_0008, 4).is_err());

@@ -767,6 +767,15 @@ impl RiscV {
         self.clic = Some(clic::Clic::new(params));
     }
 
+    /// Join this hart's CLIC with `peer`'s, so each reaches the other's
+    /// registers through the `peer_offset` window. No-op unless both harts
+    /// have a CLIC.
+    pub fn link_clic_peer(&mut self, peer: &mut RiscV) {
+        if let (Some(a), Some(b)) = (self.clic.as_mut(), peer.clic.as_mut()) {
+            clic::Clic::link_peer(a, b);
+        }
+    }
+
     /// Make this core hart `hart_id` of an SMP cluster whose harts share
     /// `reservations`.
     pub fn attach_smp(&mut self, hart_id: u32, reservations: Arc<smp::SharedReservations>) {
@@ -1412,7 +1421,7 @@ impl RiscV {
             // mintthresh and the read-only mintstatus (mil in bits 31:24).
             0x307 if self.clic.is_some() => self.clic.as_ref().map_or(0, |c| c.mtvt),
             0x347 if self.clic.is_some() => {
-                self.clic.as_ref().map_or(0, |c| u32::from(c.mintthresh))
+                self.clic.as_ref().map_or(0, |c| u32::from(c.mintthresh()))
             }
             0xFB1 if self.clic.is_some() => {
                 self.clic.as_ref().map_or(0, |c| u32::from(c.mil) << 24)
@@ -1530,7 +1539,7 @@ impl RiscV {
             }
             0x347 if self.clic.is_some() => {
                 if let Some(c) = self.clic.as_mut() {
-                    c.mintthresh = val as u8;
+                    c.set_mintthresh(val as u8);
                 }
             }
             0x342 if self.clic_mode() => {
@@ -2906,7 +2915,13 @@ impl Cpu for RiscV {
                 self.mstatus |= mpie << 3; // MIE <- MPIE
                 self.mstatus |= 1 << 7; // MPIE <- 1
                 self.triggers.on_mret();
-                return Ok(());
+                if !self.clic_mode() {
+                    return Ok(());
+                }
+                // CLIC: lowering mil can make a pending interrupt eligible.
+                // Fall through to the interrupt check with mepc = the return
+                // PC, so it traps before the instruction there retires.
+                next_pc = self.pc;
             }
             Instruction::Csrrw { rd, rs1, csr } => {
                 let Some(old) = self.csr_read_or_trap(csr, opcode) else {

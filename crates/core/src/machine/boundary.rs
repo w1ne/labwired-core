@@ -540,12 +540,26 @@ impl<C: Cpu> Machine<C> {
         self.step_profile.cpu_batches += 1;
     }
 
-    fn release_secondary_cpu_if_requested(&mut self) {
+    /// Release a reset-held secondary on either request: the reset-release
+    /// edge (`APPCPU_RESET_RELEASED`, unless the frontend awaits an entry
+    /// point) or an explicit entry point (`APPCPU_BOOT_ADDR`). Called after
+    /// every primary instruction a reset-held window retires, so the release
+    /// lands at the same instruction boundary whether the run is stepped or
+    /// batched, and at the top of every `advance` iteration.
+    pub(crate) fn release_secondary_cpu_if_requested(&mut self) {
         // Read before borrowing the CPU mutably.
         let boot_sp = self.secondary_boot_sp;
+        // Drained either way so a stale edge cannot fire later.
+        let reset_released =
+            crate::peripherals::esp_xtensa_common::rom_thunks::APPCPU_RESET_RELEASED
+                .with(|s| s.take())
+                && !self.secondary_awaits_boot_addr;
         let Some(cpu1) = self.cpu_secondary.as_mut() else {
             return;
         };
+        if reset_released {
+            cpu1.unhalt();
+        }
         if let Some(boot_addr) =
             crate::peripherals::esp_xtensa_common::rom_thunks::APPCPU_BOOT_ADDR.with(|s| s.take())
         {
