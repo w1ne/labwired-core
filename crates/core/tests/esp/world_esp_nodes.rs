@@ -256,23 +256,6 @@ fn the_arduino_profile_is_refused_off_a_classic_esp32() {
     assert!(err.contains("arduino-esp33"), "{err}");
 }
 
-/// The profile's thunks keep per-thread state, so two such nodes in one world
-/// are refused instead of sharing it.
-#[test]
-fn two_arduino_profile_nodes_are_refused() {
-    let yaml = "schema_version: \"1.0\"\n\
-                name: two-arduino\n\
-                nodes:\n\
-                \x20 - { id: a, system: \"../../configs/systems/esp32-wroom-32.yaml\", firmware: \"../../tests/fixtures/source-debug/esp32-arduino.elf\", profile: arduino-esp32 }\n\
-                \x20 - { id: b, system: \"../../configs/systems/esp32-wroom-32.yaml\", firmware: \"../../tests/fixtures/source-debug/esp32-arduino.elf\", profile: arduino-esp32 }\n";
-    let manifest: EnvironmentManifest = serde_yaml::from_str(yaml).unwrap();
-    let err = match World::from_manifest(manifest, &example()) {
-        Ok(_) => panic!("two arduino-esp32 nodes must not build"),
-        Err(e) => format!("{e:#}"),
-    };
-    assert!(err.contains("one such node"), "{err}");
-}
-
 /// A world node's console is the one its board declares, as on a single chip.
 ///
 /// The C3 mask ROM prints its banner to BOTH UART0 and USB-Serial-JTAG. The

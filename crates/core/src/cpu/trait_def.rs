@@ -173,6 +173,9 @@ pub trait Cpu: Send {
     /// Reset-cause registers owned by the CPU rather than a bus peripheral
     /// (for example AVR MCUSR). Called after a supply-triggered reset.
     fn on_supply_reset(&mut self, _cause: crate::power::SupplyResetCause) {}
+    /// Exchange this CPU's World-node boot session (thread-local thunk state)
+    /// with the thread's active slots. Only Arduino-ESP32 World nodes own one.
+    fn swap_world_session(&mut self) {}
     /// JIT engine counters for this CPU, if it ran a JIT that was created.
     /// Default `None` (interpreter-only CPUs / non-JIT builds). Lets generic
     /// `C: Cpu` callers — e.g. the CLI oracle loop — assert the compiled path

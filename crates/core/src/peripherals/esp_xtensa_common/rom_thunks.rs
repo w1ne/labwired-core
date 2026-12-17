@@ -1233,11 +1233,48 @@ thread_local! {
         const { core::cell::RefCell::new(Vec::new()) };
 }
 
-/// Process-wide fake timer used by [`monotonic_counter_32`]. Must be reset when
-/// a new ESP32-classic sim session starts — otherwise a second
-/// `WasmSimulator` in the same worker inherits a large wall-time and races
-/// FreeRTOS bring-up into unmapped-memory faults (see PR-I / aids stability).
-static MONOTONIC_TICKS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+const HEAP_BUMP_START: u32 = 0x3FFD_0000;
+
+thread_local! {
+    static MONOTONIC_TICKS: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+    static HEAP_BUMP_PTR: core::cell::Cell<u32> = const { core::cell::Cell::new(HEAP_BUMP_START) };
+}
+
+/// The active Arduino-ESP32 thunk state belongs to both cores of one node.
+/// Exchange it with the thread's slots at World execution boundaries, moving
+/// the handshake vector without allocating or copying it on every step.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Esp32SessionState {
+    ticks: u32,
+    current_tcb: Option<u32>,
+    boot_addr: Option<u32>,
+    reset_released: bool,
+    up_flags: Vec<u32>,
+    heap: u32,
+}
+
+impl Esp32SessionState {
+    pub(crate) fn new() -> Self {
+        Self {
+            ticks: 0,
+            current_tcb: None,
+            boot_addr: None,
+            reset_released: false,
+            up_flags: Vec::new(),
+            heap: HEAP_BUMP_START,
+        }
+    }
+
+    /// Restore this snapshot and save the displaced state in its place.
+    pub(crate) fn swap(&mut self) {
+        self.ticks = MONOTONIC_TICKS.replace(self.ticks);
+        self.current_tcb = PX_CURRENT_TCB_ADDR.replace(self.current_tcb);
+        self.boot_addr = APPCPU_BOOT_ADDR.replace(self.boot_addr);
+        self.reset_released = APPCPU_RESET_RELEASED.replace(self.reset_released);
+        APPCPU_UP_FLAGS.with_borrow_mut(|flags| std::mem::swap(flags, &mut self.up_flags));
+        self.heap = HEAP_BUMP_PTR.replace(self.heap);
+    }
+}
 
 /// Monotonic-counter thunk for `esp_timer_impl_get_counter_reg()` and
 /// similar 32-bit time-source readers. Returns an ever-increasing value
@@ -1246,12 +1283,13 @@ static MONOTONIC_TICKS: core::sync::atomic::AtomicU32 = core::sync::atomic::Atom
 // CHEAT(THUNK-LIB): returns an incrementing counter as a fake timestamp — real:
 // the IDF reads a hardware timer (systimer/CCOUNT). See FIDELITY.md §A.
 pub fn monotonic_counter_32(cpu: &mut XtensaLx7, _bus: &mut dyn Bus) -> SimResult<()> {
-    let v = MONOTONIC_TICKS.fetch_add(1000, core::sync::atomic::Ordering::Relaxed);
+    let v = MONOTONIC_TICKS.get();
+    MONOTONIC_TICKS.set(v.wrapping_add(1000));
     RomThunkBank::return_with(cpu, v);
     Ok(())
 }
 
-/// Clear every process/thread-local ESP32-classic aids hook that outlives a
+/// Clear every thread-local ESP32-classic aids hook that outlives a
 /// single `Machine` / `WasmSimulator`.
 ///
 /// Call this at the start of every new classic-ESP32 session (construct +
@@ -1264,16 +1302,7 @@ pub fn monotonic_counter_32(cpu: &mut XtensaLx7, _bus: &mut dyn Bus) -> SimResul
 /// Without the reset, the second session can die with
 /// `Memory access violation at 0x33xxxx` while the first session was fine.
 pub fn reset_esp32_session_state() {
-    use core::sync::atomic::Ordering;
-    MONOTONIC_TICKS.store(0, Ordering::Relaxed);
-    PX_CURRENT_TCB_ADDR.with(|s| s.set(None));
-    APPCPU_BOOT_ADDR.with(|s| s.set(None));
-    APPCPU_RESET_RELEASED.with(|s| s.set(false));
-    APPCPU_UP_FLAGS.with(|flags| flags.borrow_mut().clear());
-    // SAFETY: single-threaded sim; this is the only writer at session start.
-    unsafe {
-        HEAP_BUMP_PTR = 0x3FFD_0000;
-    }
+    Esp32SessionState::new().swap();
 }
 
 /// `esp_chip_info(esp_chip_info_t *out)` — fill the output struct with a
@@ -1963,10 +1992,6 @@ pub fn esp_idf_heap_caps_init(cpu: &mut XtensaLx7, _bus: &mut dyn Bus) -> SimRes
     Ok(())
 }
 
-/// State for the sim-side bump allocator backing `heap_caps_malloc`. Holds
-/// the next-free pointer within a DRAM region we reserve for heap use.
-/// Persisted across calls via a static. Single-threaded sim — no atomic.
-static mut HEAP_BUMP_PTR: u32 = 0x3FFD_0000;
 const HEAP_BUMP_END: u32 = 0x3FFE_0000; // 64 KiB pool, top of SRAM2
 
 /// ESP-IDF `heap_caps_malloc(size: size_t, caps: u32) -> void*`.
@@ -1988,13 +2013,13 @@ pub fn esp_idf_heap_caps_malloc(cpu: &mut XtensaLx7, _bus: &mut dyn Bus) -> SimR
     let size = cpu.regs.read_logical(n + 2);
     // Align size to 16 bytes (matches multi_heap's block alignment).
     let aligned = (size + 15) & !15;
-    let ptr = unsafe {
-        let start = HEAP_BUMP_PTR;
+    let ptr = {
+        let start = HEAP_BUMP_PTR.get();
         let next = start.wrapping_add(aligned);
         if next > HEAP_BUMP_END || aligned > 1 << 20 {
             0 // OOM
         } else {
-            HEAP_BUMP_PTR = next;
+            HEAP_BUMP_PTR.set(next);
             start
         }
     };
@@ -2009,13 +2034,13 @@ pub fn esp_idf_heap_caps_calloc(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimRe
     let size = cpu.regs.read_logical(nn + 3);
     let total = count.wrapping_mul(size);
     let aligned = (total + 15) & !15;
-    let ptr = unsafe {
-        let start = HEAP_BUMP_PTR;
+    let ptr = {
+        let start = HEAP_BUMP_PTR.get();
         let next = start.wrapping_add(aligned);
         if next > HEAP_BUMP_END || aligned > 1 << 20 {
             0
         } else {
-            HEAP_BUMP_PTR = next;
+            HEAP_BUMP_PTR.set(next);
             for i in 0..aligned {
                 bus.write_u8(start.wrapping_add(i) as u64, 0)?;
             }
@@ -2038,13 +2063,13 @@ pub fn esp_idf_heap_caps_realloc(cpu: &mut XtensaLx7, bus: &mut dyn Bus) -> SimR
     let old_ptr = cpu.regs.read_logical(n + 2);
     let new_size = cpu.regs.read_logical(n + 3);
     let aligned = (new_size + 15) & !15;
-    let ptr = unsafe {
-        let start = HEAP_BUMP_PTR;
+    let ptr = {
+        let start = HEAP_BUMP_PTR.get();
         let next = start.wrapping_add(aligned);
         if next > HEAP_BUMP_END {
             0
         } else {
-            HEAP_BUMP_PTR = next;
+            HEAP_BUMP_PTR.set(next);
             start
         }
     };
@@ -2322,6 +2347,43 @@ mod tests {
     use crate::bus::SystemBus;
     use crate::cpu::xtensa_lx7::XtensaLx7;
     use crate::Cpu;
+
+    #[test]
+    fn esp32_session_swap_isolates_thunks_between_machines() {
+        reset_esp32_session_state();
+        let mut bus = SystemBus::empty();
+        let mut a = XtensaLx7::new();
+        let mut b = XtensaLx7::new();
+        monotonic_counter_32(&mut a, &mut bus).unwrap();
+        // Negative control: a different CPU alone inherits A's clock.
+        monotonic_counter_32(&mut b, &mut bus).unwrap();
+        assert_eq!(b.regs.read_logical(2), 1000);
+
+        PX_CURRENT_TCB_ADDR.set(Some(0x3ffb_0000));
+        APPCPU_BOOT_ADDR.set(Some(0x4008_0000));
+        APPCPU_RESET_RELEASED.set(true);
+        set_appcpu_up_flags(vec![0x3ffb_0100]);
+        HEAP_BUMP_PTR.set(HEAP_BUMP_START + 16);
+        let mut other = Esp32SessionState::new();
+        other.swap();
+        monotonic_counter_32(&mut b, &mut bus).unwrap();
+        assert_eq!(b.regs.read_logical(2), 0);
+        other.swap();
+        assert_eq!(
+            other,
+            Esp32SessionState {
+                ticks: 1000,
+                ..Esp32SessionState::new()
+            }
+        );
+        assert_eq!(MONOTONIC_TICKS.get(), 2000);
+        assert_eq!(PX_CURRENT_TCB_ADDR.get(), Some(0x3ffb_0000));
+        assert_eq!(APPCPU_BOOT_ADDR.get(), Some(0x4008_0000));
+        assert!(APPCPU_RESET_RELEASED.get());
+        assert_eq!(APPCPU_UP_FLAGS.take(), [0x3ffb_0100]);
+        assert_eq!(HEAP_BUMP_PTR.get(), HEAP_BUMP_START + 16);
+        reset_esp32_session_state();
+    }
 
     /// A bus with writable RAM at `APP_MAIN`, holding `code`.
     fn bus_with_app_main(code: &[u8]) -> SystemBus {

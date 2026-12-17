@@ -697,10 +697,6 @@ fn build_xtensa_node(
 /// symbols resolved by `arduino_esp32_symbols`, the same set the CLI's
 /// `profile: arduino-esp32` resolves. Real dual core: Arduino's `loopTask` is
 /// pinned to core 1, and the firmware drives the APP_CPU rendezvous itself.
-///
-/// The profile's helpers keep a little state per thread (the APP_CPU boot
-/// mailbox, `pxCurrentTCB`), and a world steps every node on one thread, so a
-/// world admits one node on this profile; `World::from_resolved` enforces it.
 fn build_esp32_arduino_node(
     id: &str,
     chip: &ChipDescriptor,
@@ -711,10 +707,12 @@ fn build_esp32_arduino_node(
     use crate::boot::esp32_arduino::{
         arduino_esp32_symbols, build_arduino_elf_machine, ArduinoElfBootOpts,
     };
-    // Start from a clean slate of the profile's per-thread state, exactly as
-    // the single-chip engines do before installing it.
-    crate::peripherals::esp_xtensa_common::rom_thunks::reset_esp32_session_state();
-    let mut built = build_arduino_elf_machine(
+    use crate::peripherals::esp_xtensa_common::rom_thunks::Esp32SessionState;
+    // Install clean slots, then capture the ELF-specific state and return
+    // the thread's previous slots even if the build failed.
+    let mut session = Esp32SessionState::new();
+    session.swap();
+    let built = build_arduino_elf_machine(
         image,
         arduino_esp32_symbols(elf),
         system,
@@ -722,8 +720,10 @@ fn build_esp32_arduino_node(
             chip_cpu_hz: Some(chip.cpu_hz),
             ..ArduinoElfBootOpts::default()
         },
-    )
-    .map_err(|e| anyhow::anyhow!("node '{id}': Arduino-ESP32 boot: {e}"))?;
+    );
+    session.swap();
+    let mut built = built.map_err(|e| anyhow::anyhow!("node '{id}': Arduino-ESP32 boot: {e}"))?;
+    built.machine.cpu.world_session = Some(session);
     built.machine.bus.attach_debug_schemas(chip, system);
     built.machine.bus.refresh_peripheral_index();
     Ok(Box::new(built.machine))
