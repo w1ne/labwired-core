@@ -4859,21 +4859,11 @@ impl SystemBus {
                     })
                     .collect()
             };
+            let watch = self.spi_cs_watch_index(idx);
+            let outputs = &mut self.spi_cs_watches[watch].parking_outputs;
             if let Some(devs) = self.peripherals[idx].dev.spi_attached_devices_mut() {
-                for (device, level) in devs.iter_mut().zip(levels) {
-                    if device.cs_pin().is_empty() {
-                        continue;
-                    }
-                    // Losing GPIO output ownership deasserts either polarity.
-                    let selected = level.is_some_and(|high| device.cs_selected_at(high));
-                    match (device.is_selected(), selected) {
-                        (false, true) => device.cs_select(),
-                        (true, false) => {
-                            device.cs_release();
-                            released = true;
-                        }
-                        _ => {}
-                    }
+                for (i, (device, level)) in devs.iter_mut().zip(levels).enumerate() {
+                    released |= outputs.sync(i, device.as_mut(), level);
                 }
             }
         }

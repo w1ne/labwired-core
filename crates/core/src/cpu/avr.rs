@@ -959,6 +959,7 @@ pub struct Avr {
     /// parking SPI controller and are clocked from SPDR via
     /// [`crate::bus::SystemBus::clock_parking_spi`] so inspect can see them.
     pub spi_devices: Vec<Box<dyn SpiDevice>>,
+    spi_cs_outputs: crate::peripherals::device::SpiCsOutputs,
     /// Soft-SPI bit-bang state (SPE=0): last sampled SCK level, the byte
     /// accumulating on rising edges, and how many bits are in it. The supported
     /// Uno mapping is DIN=D11/PB3 and CLK=D13/PB5, for example
@@ -1346,6 +1347,7 @@ impl Avr {
             spsr: 0,
             spdr: 0,
             spi_devices: Vec::new(),
+            spi_cs_outputs: Default::default(),
             soft_spi_sck: false,
             soft_spi_shift: 0,
             soft_spi_bits: 0,
@@ -1716,21 +1718,9 @@ impl Avr {
     /// Returns whether a parking device accepts software SPI clocks.
     fn sync_spi_cs(&mut self, bus: &mut dyn Bus) -> bool {
         let mut released = bus.sync_parking_spi_cs();
-        for device in &mut self.spi_devices {
-            if device.cs_pin().is_empty() {
-                continue;
-            }
-            let selected = bus
-                .read_gpio_output_by_label(device.cs_pin())
-                .is_some_and(|high| device.cs_selected_at(high));
-            match (device.is_selected(), selected) {
-                (false, true) => device.cs_select(),
-                (true, false) => {
-                    device.cs_release();
-                    released = true;
-                }
-                _ => {}
-            }
+        for (i, device) in self.spi_devices.iter_mut().enumerate() {
+            let level = bus.read_gpio_output_by_label(device.cs_pin());
+            released |= self.spi_cs_outputs.sync(i, device.as_mut(), level);
         }
         // Reset the partial byte at the LOAD edge before any port/SPE return.
         // Complete bytes still shift while LOAD is high on parts like MAX7219.
