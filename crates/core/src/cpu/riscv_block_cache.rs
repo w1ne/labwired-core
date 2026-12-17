@@ -387,6 +387,14 @@ fn classify(inst: &Instruction) -> StepKind {
         | Instruction::AmoMaxW { .. }
         | Instruction::AmoMinuW { .. }
         | Instruction::AmoMaxuW { .. }
+        // Zb*/Zcmp decode only on the step path (`decode_zb_zc`).
+        | Instruction::Zb { .. }
+        | Instruction::ZbImm { .. }
+        | Instruction::CmPush { .. }
+        | Instruction::CmPop { .. }
+        | Instruction::CmPopretz { .. }
+        | Instruction::CmMvsa01 { .. }
+        | Instruction::CmMva01s { .. }
         | Instruction::Unknown(_) => StepKind::Unsupported,
     }
 }

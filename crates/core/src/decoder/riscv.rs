@@ -4,6 +4,8 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 
+pub use super::riscv_zb_zc::{decode_zb_zc, zcmp_regs, zcmp_stack_adj, ZbOp};
+
 /// RISC-V RV32I Base Integer Instruction Set
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Instruction {
@@ -95,6 +97,16 @@ pub enum Instruction {
     AmoMaxW { rd: u8, rs1: u8, rs2: u8 },
     AmoMinuW { rd: u8, rs1: u8, rs2: u8 },
     AmoMaxuW { rd: u8, rs1: u8, rs2: u8 },
+
+    // Zba/Zbb/Zbs (`riscv_zb_zc`): register and shift-immediate forms.
+    Zb { op: ZbOp, rd: u8, rs1: u8, rs2: u8 },
+    ZbImm { op: ZbOp, rd: u8, rs1: u8, imm: u8 },
+    // Zcmp: push/pop a register list; move a0/a1 <-> two s-registers.
+    CmPush { rlist: u8, spimm: u8 },
+    CmPop { rlist: u8, spimm: u8, ret: bool },
+    CmPopretz { rlist: u8, spimm: u8 },
+    CmMvsa01 { r1s: u8, r2s: u8 },
+    CmMva01s { r1s: u8, r2s: u8 },
 
     Unknown(u32),
 }
@@ -245,20 +257,23 @@ pub fn decode_rv32(inst: u32) -> Instruction {
                 4 => Instruction::Xori { rd, rs1, imm },
                 6 => Instruction::Ori { rd, rs1, imm },
                 7 => Instruction::Andi { rd, rs1, imm },
-                1 => {
-                    // SLLI
-                    let shamt = (imm & 0x1F) as u8;
-                    Instruction::Slli { rd, rs1, shamt }
-                }
-                5 => {
-                    // SRLI/SRAI
-                    let shamt = (imm & 0x1F) as u8;
-                    if (imm & 0x400) != 0 {
-                        Instruction::Srai { rd, rs1, shamt }
-                    } else {
-                        Instruction::Srli { rd, rs1, shamt }
-                    }
-                }
+                // RV32 shifts: imm[11:5] must be 0 (SLLI/SRLI) or 0x20 (SRAI);
+                // anything else is Zbb/Zbs or reserved.
+                1 if funct7 == 0 => Instruction::Slli {
+                    rd,
+                    rs1,
+                    shamt: rs2,
+                },
+                5 if funct7 == 0 => Instruction::Srli {
+                    rd,
+                    rs1,
+                    shamt: rs2,
+                },
+                5 if funct7 == 0x20 => Instruction::Srai {
+                    rd,
+                    rs1,
+                    shamt: rs2,
+                },
                 _ => Instruction::Unknown(inst),
             }
         }

@@ -6,6 +6,7 @@
 
 pub mod arm;
 pub mod riscv;
+pub mod riscv_zb_zc;
 pub mod xtensa;
 pub mod xtensa_length;
 pub mod xtensa_narrow;
