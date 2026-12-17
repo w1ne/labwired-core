@@ -30,8 +30,10 @@
 //! down, so a cycle is `2 * TOP` clocks (Arduino's `analogWrite` on D9/D10:
 //! 16 MHz / 64 / 510 = 490 Hz). Every other mode counts up to TOP and wraps.
 //! A counter already past a lowered TOP runs on to 0xFFFF first. OCF1A/OCF1B
-//! are set when the counter reaches OCR1A/OCR1B (on either slope). TOV1 is
-//! set on the wrap to 0, at BOTTOM in phase-correct, or at MAX in CTC.
+//! are set when the counter reaches OCR1A/OCR1B (on either slope), or on
+//! the following timer clock on the 1284P, 644P and 168 (8059D,
+//! DS40002071A and DS40002074A, TIFR1). On these parts CTC raises TOV1
+//! only when wrapping from MAX to zero, never on a lower TOP.
 //! Where ICR1 is TOP (WGM 8, 10, 12, 14), ICF1 is set when the counter
 //! reaches TOP instead (`TIFR1.ICF1`; DS2549 17.11.37), on the clock that
 //! leaves TOP (DS2549 Figure 17-12): TOP to BOTTOM, with TOV1 in fast PWM,
@@ -49,7 +51,8 @@
 //! itself captures too, as on silicon. In the modes where ICR1 is TOP
 //! (WGM 8, 10, 12, 14) the unit is off. Not modelled: the 4-clock delay of the
 //! noise canceler (`ICNC1`), the analog-comparator source (`ACSR.ACIC`), and
-//! ICP1 on the ATmega2560 (PD4). The pad is watched while `ICIE1`, `ICES1` or
+//! ICP1 on the ATmega2560 (PD4). On the 1284P, 644P and 168 the pad is
+//! watched even for masked falling edges. Other models watch while `ICIE1`, `ICES1` or
 //! `ICNC1` is set: a firmware that polls `ICF1` for a falling edge with all
 //! three clear is not seen, because watching PB0 on every Arduino sketch
 //! (Timer1 runs from `init()`) would cost every sketch a pad read per
@@ -111,6 +114,12 @@ pub struct Timer1 {
     pub down: bool,
     /// Output compare unit C exists (ATmega640/1280/1281/2560/2561).
     pub has_c: bool,
+    /// 644P/168 Timer1 and 1284P Timer1/3 sample before the tick and
+    /// latch captures even with the interrupt masked.
+    x4_x8: bool,
+    /// A TCNTn write inhibits comparison on the next timer clock (§14.7.2).
+    block_compare: bool,
+    pub(super) power_reduced: bool,
     prescale_acc: u32,
     temp: std::cell::Cell<u8>,
 }
@@ -118,13 +127,13 @@ pub struct Timer1 {
 impl Timer1 {
     /// Timer1 of `model`: with unit C on the ATmega1281/2560 family.
     pub(super) fn for_model(model: super::AvrModel) -> Self {
-        if matches!(
-            model,
-            super::AvrModel::Atmega1281 | super::AvrModel::Atmega2560
-        ) {
-            Self::with_unit_c()
-        } else {
-            Self::default()
+        match model {
+            super::AvrModel::Atmega1281 | super::AvrModel::Atmega2560 => Self::with_unit_c(),
+            model if model.is_x4_x8() => Self {
+                x4_x8: true,
+                ..Self::default()
+            },
+            _ => Self::default(),
         }
     }
 
@@ -179,6 +188,9 @@ impl Timer1 {
 
     /// clk_I/O divider; 0 when stopped or clocked from T1 (not modelled).
     pub(super) fn prescaler(&self) -> u32 {
+        if self.power_reduced {
+            return 0;
+        }
         match self.tccrb & 0x07 {
             1 => 1,
             2 => 8,
@@ -191,13 +203,14 @@ impl Timer1 {
 
     /// The input capture unit is off where ICR1 is TOP.
     fn capture_enabled(&self) -> bool {
-        !self.icr_is_top()
+        !self.power_reduced && !self.icr_is_top()
     }
 
     /// Must ICP1 be sampled at every boundary? See the module doc for why the
     /// polled-falling-edge case with every capture bit clear is left out.
     pub(super) fn capture_watched(&self) -> bool {
-        self.capture_enabled() && (self.timsk & ICF1 != 0 || self.tccrb & (ICES1 | ICNC1) != 0)
+        self.capture_enabled()
+            && (self.x4_x8 || self.timsk & ICF1 != 0 || self.tccrb & (ICES1 | ICNC1) != 0)
     }
 
     /// An ICP1 edge: `rose` is its direction.
@@ -213,29 +226,43 @@ impl Timer1 {
         self.waveform() == Waveform::PhaseCorrect && self.top() > 0
     }
 
-    fn tov_target(&self) -> u64 {
-        if self.is_ctc() {
-            0xFFFF
+    fn tov_target(&self, period: u64) -> u64 {
+        match (self.is_ctc(), self.x4_x8) {
+            (true, false) => 0xFFFF,
+            (true, true) if period < 0x1_0000 => period, // unreachable
+            _ => 0,
+        }
+    }
+
+    /// The hit and wake helpers count destinations of ticks. For flags set
+    /// on leaving a match, shift the start back one phase on either slope.
+    fn flag_phase(&self, phase: u64, period: u64, bit: u8) -> u64 {
+        if self.x4_x8 && bit & (OCF1A | OCF1B) != 0 {
+            if phase == 0 {
+                period - 1
+            } else {
+                phase - 1
+            }
         } else {
-            0
+            phase
         }
     }
 
     /// Advance by `ticks` timer clocks, raising the flags it passes.
     fn apply_ticks(&mut self, mut ticks: u64) {
-        let (ocra, ocrb, ocrc, tov_at) = (
+        let (ocra, ocrb, ocrc) = (
             u64::from(self.ocra),
             u64::from(self.ocrb),
             u64::from(self.ocrc),
-            self.tov_target(),
         );
         let top = u64::from(self.top());
         let icr_top = self.icr_is_top();
         let mut tcnt = u64::from(self.tcnt);
         let mut flags = 0u8;
         let mut hits = |phase: u64, n: u64, period: u64, wrap: bool| {
+            let tov_at = self.tov_target(period);
             for (bit, target) in [(OCF1A, ocra), (OCF1B, ocrb), (OCF1C, ocrc), (TOV1, tov_at)] {
-                if t2_hits(phase, n, period, target) {
+                if t2_hits(self.flag_phase(phase, period, bit), n, period, target) {
                     flags |= bit;
                 }
             }
@@ -254,7 +281,7 @@ impl Timer1 {
         if ticks > 0 && self.dual_slope() {
             let phase = dual_phase(tcnt, self.down, top);
             for (bit, target) in [(OCF1A, ocra), (OCF1B, ocrb), (OCF1C, ocrc), (TOV1, 0)] {
-                if dual_hits(phase, ticks, top, target) {
+                if dual_hits(self.flag_phase(phase, 2 * top, bit), ticks, top, target) {
                     flags |= bit;
                 }
             }
@@ -289,10 +316,25 @@ impl Timer1 {
         if div == 0 || cpu_cycles == 0 {
             return false;
         }
-        let acc = u64::from(self.prescale_acc) + u64::from(cpu_cycles);
-        let ticks = acc / u64::from(div);
-        self.prescale_acc = (acc % u64::from(div)) as u32;
-        if ticks > 0 {
+        let ticks = super::prescaled_ticks(&mut self.prescale_acc, div, cpu_cycles);
+        if ticks > 0 && self.block_compare {
+            self.block_compare = false;
+            // A missed variable TOP cannot clear or reverse the counter
+            // (DS40002071A §13.7.3, DS40002074A §16.7.3). The remaining
+            // ticks then follow the same path as a lowered TOP.
+            if matches!(self.wgm(), 4 | 8..=12 | 14..=15)
+                && self.tcnt == self.top()
+                && self.tcnt != u16::MAX
+                && !self.down
+            {
+                self.tcnt += 1;
+            } else {
+                let before = self.tifr;
+                self.apply_ticks(1);
+                self.tifr = before | (self.tifr & !(OCF1A | OCF1B));
+            }
+            self.apply_ticks(ticks - 1);
+        } else if ticks > 0 {
             self.apply_ticks(ticks);
         }
         ticks > 0
@@ -305,7 +347,7 @@ impl Timer1 {
             return None;
         }
         let ticks = self.ticks_to_irq()?;
-        Some((ticks * div - u64::from(self.prescale_acc).min(div - 1)).max(1))
+        Some((ticks * div - u64::from(self.prescale_acc) % div).max(1))
     }
 
     /// Read the register `off` bytes above `TCCRnA`: `TCCRnA/B/C` at 0..2,
@@ -349,8 +391,13 @@ impl Timer1 {
             2 => {}
             5 | 7 | 9 | 0xB => self.temp.set(value),
             0xD if self.has_c => self.temp.set(value),
-            4 => self.tcnt = wide,
-            6 => self.icr = wide,
+            4 => {
+                self.tcnt = wide;
+                self.block_compare = self.x4_x8;
+            }
+            // Input capture owns ICRn unless WGM selects it as TOP.
+            6 if !self.x4_x8 || self.icr_is_top() => self.icr = wide,
+            6 => {}
             8 => self.ocra = wide,
             0xA => self.ocrb = wide,
             0xC if self.has_c => self.ocrc = wide,
@@ -393,15 +440,28 @@ impl Timer1 {
 
     /// Timer clocks until the next enabled flag, or `None` if none can rise.
     fn ticks_to_irq(&self) -> Option<u64> {
+        if self.block_compare && self.timsk != 0 {
+            // Re-evaluate after the inhibited clock, just as at a lowered TOP.
+            return Some(1);
+        }
         let top = u64::from(self.top());
         let tcnt = u64::from(self.tcnt);
-        if tcnt > top {
-            // Conservative: wake at the wrap and look again from there.
-            return Some(0x1_0000 - tcnt);
-        }
         let mut mask = self.timsk & (OCF1A | OCF1B | OCF1C | TOV1);
         if self.icr_is_top() {
             mask |= self.timsk & ICF1;
+        }
+        if tcnt > top {
+            // A compare above the lowered TOP can still occur before MAX.
+            let mut ticks = 0x1_0000 - tcnt;
+            for (bit, target) in [(OCF1A, self.ocra), (OCF1B, self.ocrb), (OCF1C, self.ocrc)] {
+                if mask & bit != 0 && target >= self.tcnt {
+                    let delay = u64::from(target) - tcnt + u64::from(self.x4_x8);
+                    if delay != 0 {
+                        ticks = ticks.min(delay);
+                    }
+                }
+            }
+            return Some(ticks);
         }
         if self.dual_slope() {
             let phase = dual_phase(tcnt, self.down, top);
@@ -418,13 +478,14 @@ impl Timer1 {
             ]
             .into_iter()
             .filter(|(bit, _)| mask & bit != 0)
-            .filter_map(|(_, target)| dual_dist(phase, top, target))
+            .filter_map(|(bit, target)| dual_dist(self.flag_phase(phase, period, bit), top, target))
             .chain(icf)
             .min();
         }
         let period = top + 1;
-        let dist = |target: u64| {
-            (target < period).then(|| match (target + period - tcnt) % period {
+        let dist = |bit, target: u64| {
+            let phase = self.flag_phase(tcnt, period, bit);
+            (target < period).then(|| match (target + period - phase) % period {
                 0 => period,
                 d => d,
             })
@@ -433,12 +494,12 @@ impl Timer1 {
             (OCF1A, u64::from(self.ocra)),
             (OCF1B, u64::from(self.ocrb)),
             (OCF1C, u64::from(self.ocrc)),
-            (TOV1, self.tov_target()),
+            (TOV1, self.tov_target(period)),
             (ICF1, 0),
         ]
         .into_iter()
         .filter(|(bit, _)| mask & bit != 0)
-        .filter_map(|(_, target)| dist(target))
+        .filter_map(|(bit, target)| dist(bit, target))
         .min()
     }
 }

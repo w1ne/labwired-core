@@ -5,6 +5,9 @@
 // See the LICENSE file in the project root for full license information.
 
 //! ATmega640/1280/1281/2560/2561 ADC converter (Microchip DS2549, "ADC").
+//! ATmega1284P, ATmega644P and ATmega168 use the same conversion engine and trigger
+//! sources with their own mux and references (DS40002071A §20 and
+//! DS40002074A §24). None has MUX5.
 //! The input voltages come from the bus-side `avr_adc` model
 //! (`peripherals/avr_adc.rs`); this is the converter and its registers.
 //!
@@ -114,6 +117,9 @@ impl Avr {
     /// One 10-bit conversion of the selected channel against the selected
     /// reference.
     fn mega_adc_sample(&self, bus: &dyn Bus) -> SimResult<u16> {
+        if !self.is_mega() {
+            return self.adc_convert(bus);
+        }
         let mux = (self.admux & 0x1F)
             | if self.madc.adcsrb & MUX5 != 0 {
                 0x20
@@ -166,7 +172,7 @@ impl Avr {
         }
     }
 
-    fn mega_adc_sync_irq(&mut self) {
+    pub(super) fn mega_adc_sync_irq(&mut self) {
         let bit = 1u64 << VEC_ADC;
         if self.adcsra & (ADIE | ADIF) == ADIE | ADIF {
             self.pending_irq |= bit;
@@ -200,6 +206,10 @@ impl Avr {
             }
             self.mega_adc_sync_irq();
         }
+        self.mega_adc_check_trigger(bus)
+    }
+
+    fn mega_adc_check_trigger(&mut self, bus: &dyn Bus) -> SimResult<()> {
         if self.adcsra & (ADEN | ADATE) == ADEN | ADATE && self.madc.adcsrb & 7 != 0 {
             let level = self.mega_adc_trigger_level();
             if level && !self.madc.trig_last && !self.madc.busy {
@@ -275,9 +285,17 @@ impl Avr {
                 self.mega_adc_sync_irq();
             }
             ADDR_ADCSRB => {
+                // ADTS multiplexes flag levels. Switching from a clear flag
+                // to a set one creates a rising edge at the write itself.
+                let changed = (self.madc.adcsrb ^ value) & 7 != 0;
+                if changed {
+                    self.madc.trig_last = self.mega_adc_trigger_level();
+                }
                 self.madc.adcsrb = value & 0x4F;
                 self.io[usize::from(ADDR_ADCSRB - 0x20)] = self.madc.adcsrb;
-                self.madc.trig_last = self.mega_adc_trigger_level();
+                if changed {
+                    self.mega_adc_check_trigger(bus)?;
+                }
             }
             ADDR_ADMUX => {
                 self.admux = value;

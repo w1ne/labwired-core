@@ -187,8 +187,8 @@ pub trait Bus {
         0
     }
 
-    /// Sync parking-SPI chip-selects from live GPIO (active-low).
-    /// Return true if a CS/LOAD rising edge was observed.
+    /// Sync parking-SPI chip-selects from live GPIO using each device’s polarity.
+    /// Return true on release, including a change from output to input.
     /// AVR calls this after every PORT mirror write, including hardware SPI.
     fn sync_parking_spi_cs(&mut self) -> bool {
         false

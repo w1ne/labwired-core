@@ -68,8 +68,10 @@ impl AvrModel {
     /// Data EEPROM bytes, for the parts whose EEPROM this module models.
     pub fn eeprom_size(self) -> usize {
         match self {
+            AvrModel::Atmega168 => 512,
             AvrModel::Atmega328p | AvrModel::Atmega328pb => 1024,
-            AvrModel::Atmega1281 | AvrModel::Atmega2560 => 4096,
+            AvrModel::Atmega644p => 2048,
+            AvrModel::Atmega1281 | AvrModel::Atmega1284p | AvrModel::Atmega2560 => 4096,
             _ => 0,
         }
     }
