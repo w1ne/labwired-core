@@ -90,6 +90,13 @@ impl BusKind {
 /// mutations survive in this codebase twice.
 const PAYLOAD: [u8; 3] = [0x53, 0x1C, 0xE1];
 
+const AVR_TWI: &str =
+    "The AVR CPU drives TWI. The bus-side I2C device attachment has no PadLines cell.";
+const AVR_SPI: &str =
+    "The AVR CPU drives SPI. The bus-side SPI device attachment has no PadLines cell.";
+const AVR_DUAL_USART: &str =
+    "The AVR CPU drives USART0 and USART1. This MMIO harness cannot program them through the host queues.";
+
 /// Named, listed exclusions: chip + bus kind pairs that this gate does not yet
 /// drive to decodable edges, with the reason. Adding a silent `continue` instead
 /// of a row here is the same failure as the binding-only gate this replaced.
@@ -710,6 +717,21 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
         "rp2350-feather",
         BusKind::Uart,
         "rp2350 die (Feather variant): from_config bus not yet edge-gated (no line cells)",
+    ),
+    // CPU-owned controllers in cpu/avr/{twi,mega_spi,usart}.rs. The ATmega168
+    // has only USART0, while both x4P parts have two independent USARTs.
+    ("atmega1284p", BusKind::I2c, AVR_TWI),
+    ("atmega1284p", BusKind::Spi, AVR_SPI),
+    ("atmega1284p", BusKind::Uart, AVR_DUAL_USART),
+    ("atmega644p", BusKind::I2c, AVR_TWI),
+    ("atmega644p", BusKind::Spi, AVR_SPI),
+    ("atmega644p", BusKind::Uart, AVR_DUAL_USART),
+    ("atmega168", BusKind::I2c, AVR_TWI),
+    ("atmega168", BusKind::Spi, AVR_SPI),
+    (
+        "atmega168",
+        BusKind::Uart,
+        "The AVR CPU drives USART0. This MMIO harness cannot program it through the host queue.",
     ),
     // AVR matrix twin: chip yaml uses generic type:i2c/spi (STM32-shaped
     // engines). Those models publish line_names for the logic analyzer but
