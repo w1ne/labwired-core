@@ -1,0 +1,24 @@
+{
+  "id": "esp32s31",
+  "in_boards": false,
+  "uart": {
+    "state": "shallow",
+    "file": "crates/core/tests/esp32s31_mosaico.rs",
+    "test": "v1_press_release",
+    "signal": "The unmodified IDF application writes the hardware revision and AI button events to the UART0 TX sink.",
+    "gap": "Requires external ROM and BSP artifacts. CI without them skips the boot.",
+    "lane": "local cargo test -p labwired-core --test esp32s31_mosaico"
+  },
+  "spi": {
+    "state": "shallow",
+    "file": "crates/core/tests/esp32s31_mosaico.rs",
+    "test": "v1_press_release",
+    "gap": "IDF startup probes SPI flash and reads the partition mapping. There is no independent SPI device transfer assertion.",
+    "lane": "local cargo test -p labwired-core --test esp32s31_mosaico"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "The internal analog register interface has no external I2C bus or device.",
+    "lane": "none"
+  }
+}
