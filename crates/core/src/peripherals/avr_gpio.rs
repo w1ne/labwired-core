@@ -80,6 +80,10 @@ impl Default for AvrGpioPort {
 }
 
 impl AvrGpioPort {
+    pub(crate) fn is_classic_port(&self) -> bool {
+        matches!(self.layout, AvrGpioRegisterLayout::Atmega)
+    }
+
     pub fn new() -> Self {
         Self::with_layout(AvrGpioRegisterLayout::Atmega, 8)
     }

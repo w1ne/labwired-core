@@ -76,6 +76,16 @@ impl SystemBus {
             .filter(|pin| Self::resolve_avr_port_pin(self, pin).is_none())
             .filter_map(|pin| Self::resolve_pin_odr(self, pin))
             .filter_map(|(addr, _)| self.find_peripheral_index(addr))
+            // The AVR CPU synchronizes its parking controller immediately
+            // after the mirror write. Let it see the release itself so it
+            // can discard any partial software-SPI byte on that same edge.
+            .filter(|&idx| {
+                !self.peripherals[idx]
+                    .dev
+                    .as_any()
+                    .and_then(|dev| dev.downcast_ref::<crate::peripherals::avr_gpio::AvrGpioPort>())
+                    .is_some_and(|port| port.is_classic_port())
+            })
             .collect();
         ports.sort_unstable();
         ports.dedup();
