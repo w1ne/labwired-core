@@ -140,104 +140,29 @@ fn bitmanip_semantics() {
 
 #[test]
 fn zcb_encodings_expand_to_base_and_zb_operations() {
+    use Instruction::{Andi, Lbu, Lh, Lhu, Mul, Sb, Sh, Xori};
     let zb = |op, rd| Instruction::ZbImm {
         op,
         rd,
         rs1: rd,
         imm: 0,
     };
+    #[rustfmt::skip]
     let cases = [
-        (
-            0x801c,
-            Instruction::Lbu {
-                rd: 15,
-                rs1: 8,
-                imm: 0,
-            },
-        ),
-        (
-            0x807c,
-            Instruction::Lbu {
-                rd: 15,
-                rs1: 8,
-                imm: 3,
-            },
-        ),
-        (
-            0x8528,
-            Instruction::Lhu {
-                rd: 10,
-                rs1: 10,
-                imm: 2,
-            },
-        ),
-        (
-            0x865c,
-            Instruction::Lh {
-                rd: 15,
-                rs1: 12,
-                imm: 0,
-            },
-        ),
-        (
-            0x867c,
-            Instruction::Lh {
-                rd: 15,
-                rs1: 12,
-                imm: 2,
-            },
-        ),
-        (
-            0x8b98,
-            Instruction::Sb {
-                rs1: 15,
-                rs2: 14,
-                imm: 0,
-            },
-        ),
-        (
-            0x885c,
-            Instruction::Sb {
-                rs1: 8,
-                rs2: 15,
-                imm: 1,
-            },
-        ),
-        (
-            0x8c30,
-            Instruction::Sh {
-                rs1: 8,
-                rs2: 12,
-                imm: 2,
-            },
-        ),
-        (
-            0x9de1,
-            Instruction::Andi {
-                rd: 11,
-                rs1: 11,
-                imm: 0xFF,
-            },
-        ),
+        (0x801c, Lbu { rd: 15, rs1: 8, imm: 0 }),
+        (0x807c, Lbu { rd: 15, rs1: 8, imm: 3 }),
+        (0x8528, Lhu { rd: 10, rs1: 10, imm: 2 }),
+        (0x865c, Lh { rd: 15, rs1: 12, imm: 0 }),
+        (0x867c, Lh { rd: 15, rs1: 12, imm: 2 }),
+        (0x8b98, Sb { rs1: 15, rs2: 14, imm: 0 }),
+        (0x885c, Sb { rs1: 8, rs2: 15, imm: 1 }),
+        (0x8c30, Sh { rs1: 8, rs2: 12, imm: 2 }),
+        (0x9de1, Andi { rd: 11, rs1: 11, imm: 0xFF }),
         (0x9de5, zb(ZbOp::SextB, 11)),
         (0x9de9, zb(ZbOp::ZextH, 11)),
         (0x9fed, zb(ZbOp::SextH, 15)),
-        (
-            0x9ff5,
-            Instruction::Xori {
-                rd: 15,
-                rs1: 15,
-                imm: -1,
-            },
-        ),
-        (
-            0x9d5d,
-            Instruction::Mul {
-                rd: 10,
-                rs1: 10,
-                rs2: 15,
-            },
-        ),
+        (0x9ff5, Xori { rd: 15, rs1: 15, imm: -1 }),
+        (0x9d5d, Mul { rd: 10, rs1: 10, rs2: 15 }),
     ];
     for (w, want) in cases {
         assert_eq!(decode_rv32(w), Instruction::Unknown(w), "{w:04x}");
@@ -251,36 +176,18 @@ fn zcb_encodings_expand_to_base_and_zb_operations() {
 
 #[test]
 fn zcmp_encodings_decode() {
+    use Instruction::{CmMva01s, CmMvsa01, CmPop, CmPopretz, CmPush};
+    #[rustfmt::skip]
     let cases = [
-        (0xb87e, Instruction::CmPush { rlist: 7, spimm: 3 }), // {ra,s0-s2},-64
-        (0xb842, Instruction::CmPush { rlist: 4, spimm: 0 }), // {ra},-16
-        (
-            0xb8fe,
-            Instruction::CmPush {
-                rlist: 15,
-                spimm: 3,
-            },
-        ), // {ra,s0-s11},-112
-        (
-            0xba66,
-            Instruction::CmPop {
-                rlist: 6,
-                spimm: 1,
-                ret: false,
-            },
-        ), // {ra,s0-s1},32
-        (
-            0xbe52,
-            Instruction::CmPop {
-                rlist: 5,
-                spimm: 0,
-                ret: true,
-            },
-        ), // popret {ra,s0},16
-        (0xbc86, Instruction::CmPopretz { rlist: 8, spimm: 1 }), // popretz {ra,s0-s3},48
-        (0xac6a, Instruction::CmMva01s { r1s: 8, r2s: 18 }),
-        (0xac26, Instruction::CmMvsa01 { r1s: 8, r2s: 9 }),
-        (0xafba, Instruction::CmMvsa01 { r1s: 23, r2s: 22 }),
+        (0xb87e, CmPush { rlist: 7, spimm: 3 }),             // {ra,s0-s2},-64
+        (0xb842, CmPush { rlist: 4, spimm: 0 }),             // {ra},-16
+        (0xb8fe, CmPush { rlist: 15, spimm: 3 }),            // {ra,s0-s11},-112
+        (0xba66, CmPop { rlist: 6, spimm: 1, ret: false }),  // {ra,s0-s1},32
+        (0xbe52, CmPop { rlist: 5, spimm: 0, ret: true }),   // popret {ra,s0},16
+        (0xbc86, CmPopretz { rlist: 8, spimm: 1 }),          // popretz {ra,s0-s3},48
+        (0xac6a, CmMva01s { r1s: 8, r2s: 18 }),
+        (0xac26, CmMvsa01 { r1s: 8, r2s: 9 }),
+        (0xafba, CmMvsa01 { r1s: 23, r2s: 22 }),
     ];
     for (w, want) in cases {
         assert_eq!(decode_rv32(w), Instruction::Unknown(w), "{w:04x}");
@@ -374,6 +281,25 @@ fn zcb_and_zb_execute_on_the_step_path() {
 }
 
 #[test]
+fn cm_push_fires_a_store_watchpoint_on_the_saved_frame() {
+    let (mut cpu, mut bus) = hp_with(&[0xb87e]); // cm.push {ra,s0-s2},-64
+    let sp = RAM + 0x100;
+    cpu.x[2] = sp;
+    // Trigger 0: M-mode store watch on the exact address of the saved s1.
+    assert!(cpu.write_csr(0x7A0, 0));
+    assert!(cpu.write_csr(0x7A1, (1 << 6) | (1 << 1)));
+    assert!(cpu.write_csr(0x7A2, sp - 8));
+    assert!(cpu.write_csr(0x7A5, 1 << 3)); // tcontrol.mte
+    step(&mut cpu, &mut bus).unwrap();
+    assert_eq!(
+        (cpu.mcause, cpu.mepc, cpu.x[2]),
+        (3, 0, sp),
+        "trap before any store"
+    );
+    assert_eq!(word(&bus, sp - 8), 0);
+}
+
+#[test]
 fn espressif_pie_opcodes_trap_illegal_without_side_effects() {
     // esp.vst.128.ip q0,a0,16 and esp.movx.r.sar a1 (rtos_save_pie_coproc).
     for op in [0x8311_009f_u32, 0x80c0_219b] {
@@ -410,7 +336,13 @@ fn fpu_is_lazily_enabled_through_mstatus_fs_and_ext_ill() {
     cpu.pc = 4;
     step(&mut cpu, &mut bus).unwrap();
     assert_eq!((cpu.x[10], cpu.ext_ill), (1, 0), "read-and-clear");
-    // An fcsr access with FS Off reports the FPU reason too.
+    // A reserved rounding mode with FS on is illegal but not an FPU-enable
+    // reason (fadd.s with rm = 5).
+    let (mut on, mut bus2) = hp_with(&[0x00b5_d553]);
+    assert!(on.write_csr(0x300, 0x2000));
+    step(&mut on, &mut bus2).unwrap();
+    assert_eq!((on.mcause, on.ext_ill), (2, 0));
+    // An fcsr access with FS Off reports the FPU reason.
     assert!(cpu.csr_read_or_trap(0x003, 0x0030_25f3).is_none());
     assert_eq!(cpu.ext_ill, 1);
     // Enabled: the instruction retires and FS becomes Dirty.

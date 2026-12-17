@@ -500,7 +500,10 @@ pub(super) enum FpOutcome {
 
 impl RiscV {
     fn fp_illegal(&mut self, opcode: u32) -> SimResult<FpOutcome> {
-        self.note_fpu_illegal();
+        // EXT_ILL reports only the lazy-enable case, not e.g. a reserved rm.
+        if !self.fp_enabled() {
+            self.note_fpu_illegal();
+        }
         self.mtval = opcode;
         self.handle_trap(2, self.pc);
         Ok(FpOutcome::Trapped)

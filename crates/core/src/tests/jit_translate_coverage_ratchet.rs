@@ -360,23 +360,7 @@ const RISCV: ArchCoverage = ArchCoverage {
         "crates/core/src/cpu/jit_framework/riscv/host.rs",
         "crates/core/src/cpu/jit_framework/riscv/wasm_encode.rs",
     ],
-    // Decoded only on the `EspressifHp` step path (`decode_zb_zc`), never by
-    // the profile-agnostic `decode_rv32` the JIT walks.
-    interpreter_only: &[
-        (
-            "Zb",
-            "Zba/Zbb/Zbs, decoded per core profile on the step path",
-        ),
-        ("ZbImm", "Zbb/Zbs immediate forms, decoded per core profile"),
-        (
-            "CmPush",
-            "Zcmp push, decoded per core profile on the step path",
-        ),
-        ("CmPop", "Zcmp pop/popret, decoded per core profile"),
-        ("CmPopretz", "Zcmp popretz, decoded per core profile"),
-        ("CmMvsa01", "Zcmp register move, decoded per core profile"),
-        ("CmMva01s", "Zcmp register move, decoded per core profile"),
-    ],
+    interpreter_only: &[],
 };
 
 /// Xtensa LX6/LX7. JIT: `cpu::xtensa_jit` (a hot-basic-block translator, far

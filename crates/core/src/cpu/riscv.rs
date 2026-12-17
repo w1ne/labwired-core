@@ -1564,6 +1564,16 @@ impl RiscV {
             | Instruction::AmoMaxW { rs1, .. }
             | Instruction::AmoMinuW { rs1, .. }
             | Instruction::AmoMaxuW { rs1, .. } => (self.read_reg(rs1), 4, LoadStore),
+            // Zcmp moves the register list as one block below the frame top.
+            Instruction::CmPush { rlist, .. } => {
+                let len = 4 * zcmp_regs(rlist).count() as u32;
+                (self.read_reg(2).wrapping_sub(len), len, Store)
+            }
+            Instruction::CmPop { rlist, spimm, .. } | Instruction::CmPopretz { rlist, spimm } => {
+                let len = 4 * zcmp_regs(rlist).count() as u32;
+                let top = self.read_reg(2).wrapping_add(zcmp_stack_adj(rlist, spimm));
+                (top.wrapping_sub(len), len, Load)
+            }
             _ => return None,
         };
         self.triggers
@@ -3057,7 +3067,9 @@ impl Cpu for RiscV {
                 for r in zcmp_regs(rlist) {
                     addr = addr.wrapping_sub(4);
                     self.store(bus, addr, 4, self.read_reg(r as u8))?;
+                    self.invalidate_fetch_if_store_overlaps(addr, 4);
                 }
+                self.reservation = None;
                 self.write_reg(2, sp.wrapping_sub(zcmp_stack_adj(rlist, spimm)));
             }
             Instruction::CmPop { rlist, spimm, .. } | Instruction::CmPopretz { rlist, spimm } => {
