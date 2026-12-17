@@ -51,12 +51,13 @@ static iolink_device_config_t g_iol_cfg;
  * frame; a few dozen OPERATE pumps span several cyclic reads. */
 #define IOLINK_SETTLE_PUMPS 60u
 
-/* Firmware-derived frame period. The firmware programs the MLX refresh rate it
- * wants and therefore knows the nominal sub-frame cadence — this is a
- * firmware-side time base, NOT the scene's `frame_period_s`. One GetFrameData
- * call clears STATUS once, advancing the device's integration by one sub-frame;
- * we treat that as TFS_FRAME_PERIOD_S of wall time for the rate calculation. */
-#define TFS_FRAME_PERIOD_S 4.0f
+/* The demo runs thermal dynamics at 128x. Timestamp acquisitions with the
+ * C3 cycle counter (PCCR) since the software decoder can skip conversions. */
+static float thermal_time_s(void) {
+    uint32_t cycles;
+    __asm__ volatile ("csrr %0, 0x7e2" : "=r"(cycles));
+    return (float)cycles * (128.0f / 160000000.0f);
+}
 
 /* Static scratch for the driver (kept out of the stack; ~6 KB of params). */
 static paramsMLX90640 g_params;
@@ -157,6 +158,13 @@ int main(void) {
     uart_puts("ESP32-C3 MLX90640 thermal-fingerprint\r\n");
 
     MLX90640_I2CInit();
+    /* Synchronize to the first 64 Hz chess subpage before calibration. */
+    if (MLX90640_SetRefreshRate(MLX_ADDR, 0x07) != 0 ||
+        MLX90640_SetChessMode(MLX_ADDR) != 0 ||
+        MLX90640_SynchFrame(MLX_ADDR) != 0) {
+        uart_puts("MLX90640 SETUP FAIL\r\n");
+        return 1;
+    }
 
     /* Bring up the sensor: dump EEPROM + extract calibration (real driver). */
     int err = MLX90640_DumpEE(MLX_ADDR, g_eeprom);
@@ -175,10 +183,6 @@ int main(void) {
         /* Continue: ExtractParameters can flag bad/outlier pixels but still
          * yields a usable param set for our linearized calibration. */
     }
-
-    /* Program 2 Hz chess mode — this is what sets our firmware-side time base. */
-    MLX90640_SetRefreshRate(MLX_ADDR, 0x02);
-    MLX90640_SetChessMode(MLX_ADDR);
 
     uart_puts("MLX90640 READY (real Melexis driver on riscv32)\r\n");
 
@@ -213,7 +217,6 @@ int main(void) {
     tfs_init(&ctx);
 
     float ta = 25.0f;
-    float sim_time_s = 0.0f;
     const int max_frames = 6; /* warm-up → STABLE → COOLING_FAILURE → OVERTEMP, within budget */
     int event_raised = 0;     /* raise the temperature event once (rising edge) */
 
@@ -236,14 +239,13 @@ int main(void) {
             continue;
         }
 
+        float sample_time_s = thermal_time_s();
         /* Real driver: ambient + per-pixel temperature reconstruction. */
         ta = MLX90640_GetTa(g_frame, &g_params);
         MLX90640_CalculateTo(g_frame, &g_params, 1.0f /* ε */, ta, g_field);
 
-        sim_time_s += TFS_FRAME_PERIOD_S;
-
         tfs_verdict_t v;
-        tfs_update(&ctx, g_field, sim_time_s, &v);
+        tfs_update(&ctx, g_field, sample_time_s, &v);
         print_verdict(&v);
 
         /* Publish the verdict as IO-Link process data the master reads cyclically. */

@@ -1,8 +1,8 @@
 # LabWired - ESP32-C3 + MLX90640 thermal-fingerprint system (FAULT scenario)
 #
-# Identical wiring to system.yaml, but the cooling collapses at t=30 s
-# (`cooling_fault_at_s: 18.0`). The hotspot first settles to the cooled plateau
-# (~49 °C, NORMAL), then climbs toward the un-cooled driven target (85 °C) once
+# Identical wiring to system.yaml, but the cooling collapses at 18 thermal
+# seconds (140.625 ms of bus time). The hotspot first settles to the cooled plateau
+# (~46 °C, NORMAL), then climbs toward the un-cooled driven target (78 °C) once
 # cooling fails — crossing the firmware's warn/critical thresholds.
 #
 # The fingerprint algorithm DOES NOT read `cooling_fault_at_s`. It detects the
@@ -30,10 +30,9 @@ external_devices:
       hot_radius: 1            # hotspot half-extent, pixels
       hot_target_c: 78.0       # steady-state hotspot target before load scaling
       load: 1.0                # load multiplier on the hotspot target
-      tau_s: 4.0               # heating time constant τ, seconds
+      tau_s: 0.03125           # 4 thermal seconds at 128x
       cooling_efficiency: 0.6  # fan/cooling efficiency 0..1 (pulls peak down)
-      cooling_fault_at_s: 18.0 # at t=18 s cooling collapses → hotspot climbs
-      frame_period_s: 4.0      # simulated time advanced per captured frame
+      cooling_fault_at_s: 0.140625 # 18 thermal seconds at 128x
 
 # The thermal camera declares its physical I²C0 route (SDA=GPIO4, SCL=GPIO5);
 # no GPIO board_io binding is needed.

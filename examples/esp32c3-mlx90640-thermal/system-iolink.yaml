@@ -34,10 +34,9 @@ external_devices:
       hot_radius: 1
       hot_target_c: 78.0
       load: 1.0
-      tau_s: 4.0
+      tau_s: 0.03125           # 4 thermal seconds at 128x
       cooling_efficiency: 0.6
-      # cooling_fault_at_s omitted → bounded ~49 °C plateau, never faults.
-      frame_period_s: 4.0
+      # cooling_fault_at_s omitted → bounded ~46 °C plateau, never faults.
 
   # Native IO-Link master peer driving the device firmware over UART1 (the
   # IO-Link C/Q line). pd_in_len=9 matches the firmware's 9-byte verdict frame.

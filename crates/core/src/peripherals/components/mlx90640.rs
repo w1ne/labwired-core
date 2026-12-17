@@ -364,8 +364,10 @@ impl Mlx90640 {
         ee[51] = ((0xE0u16) << 8) | 0xAA;
 
         // PTAT (Ta): ee[50] low10 = KtPTAT*8 = 40 → KtPTAT = 5.0; KvPTAT = 0.
-        // alphaPTAT = 8.0 (ee[16] nibble4 = 0). vPTAT25 (ee[49]) is set to the
-        // decoded ptatArt in `aux_words()` so GetTa == 25 °C.
+        // Calibration must be readable before the first conversion. With
+        // alphaPTAT = 8 and equal PTAT and PTAT_ART counts in aux_words(),
+        // the driver's 25 °C reference is 2^18 / (8 + 1).
+        ee[49] = (262_144.0_f64 / 9.0).round() as u16;
         ee[50] = 40;
 
         // gainEE = ee[48]; aux RAM gain word == gainEE → gain = 1.
@@ -409,7 +411,7 @@ impl Mlx90640 {
     /// `frameData[833]` = subpage. Key aux positions the driver reads:
     ///   * frame[768] = ptat_art aux, frame[776]/[808] = CP pixels (subpage 0/1)
     ///   * frame[778] = gain, frame[800] = ptat, frame[810] = VDD pixel
-    fn aux_words(&mut self) -> [u16; 64] {
+    fn aux_words(&self) -> [u16; 64] {
         // Aux-array local indices = (driver frame index) − 768.
         const AUX_PTAT_ART: usize = 768 - PIXELS; // frame[768]
         const AUX_GAIN: usize = 778 - PIXELS; // frame[778]
@@ -425,14 +427,8 @@ impl Mlx90640 {
         let vdd25: i16 = (((0xAA - 256) << 5) - 8192) as i16;
         aux[AUX_VDD] = vdd25 as u16;
         // PTAT: frame[800] = ptat, frame[768] = ptat_art aux.
-        let ptat = 8000i32;
-        let g = 8000i32;
-        aux[AUX_PTAT] = ptat as u16;
-        aux[AUX_PTAT_ART] = g as u16;
-        // vPTAT25 set so ptatArt == vPTAT25 → Ta = 25.
-        let alpha_ptat = 8.0f64;
-        let ptat_art = (ptat as f64 / (ptat as f64 * alpha_ptat + g as f64)) * 2f64.powi(18);
-        self.eeprom[49] = ptat_art.round() as i16 as u16;
+        aux[AUX_PTAT] = 8000;
+        aux[AUX_PTAT_ART] = 8000;
         // CP pixels: tgc = 0 so they do not affect To; leave 0.
         aux[AUX_CP0] = 0;
         aux[AUX_CP1] = 0;
@@ -855,6 +851,7 @@ mod tests {
         // Read ee[48], ee[49], ee[50] in one streaming read.
         let words = read_words(&mut dev, EE_BASE + 48, 3);
         assert_eq!(words[0], 6000); // gainEE
+        assert_eq!(words[1], 29_127); // vPTAT25 must be valid before the first conversion
         assert_eq!(words[2], 40); // ee[50] KtPTAT seed
     }
 
