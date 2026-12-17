@@ -273,6 +273,28 @@ fn a_ws2812_decodes_edge_timing_into_grb_words() {
     );
 }
 
+/// A live view reads `pixels()` between frames. A frame that has filled every
+/// LED must show at once, not when the next frame's first edge arrives. A
+/// half-sent frame must not replace it (negative control).
+#[test]
+fn a_full_ws2812_frame_shows_without_waiting_for_the_next_one() {
+    let strip = ws2812(48, 2, CPU_HZ);
+    let mut t = 1_000u64;
+    let wires = |s: &GenericLedStrip| s.pixels().iter().map(|p| p.wire).collect::<Vec<_>>();
+    for w in [0x0000FFu32, 0x0000FF] {
+        nrz_word(&strip, &mut t, CYCLES_PER_US, w);
+    }
+    assert_eq!(wires(&strip), vec![[0, 0, 0xFF]; 2], "first frame shows on its last bit");
+    t += CYCLES_PER_US * 60;
+    for w in [0xFF0000u32, 0xFF0000] {
+        nrz_word(&strip, &mut t, CYCLES_PER_US, w);
+    }
+    assert_eq!(wires(&strip), vec![[0xFF, 0, 0]; 2], "second frame shows with no trailing edge");
+    t += CYCLES_PER_US * 60;
+    nrz_word(&strip, &mut t, CYCLES_PER_US, 0x00FF00);
+    assert_eq!(wires(&strip), vec![[0xFF, 0, 0]; 2], "a half-sent frame keeps the shown one");
+}
+
 /// THE NEGATIVE CONTROL FOR `high_threshold_ns`. Raising it above T1H must
 /// decode every long pulse as a zero — which is a black strip for firmware that
 /// is driving it correctly. If this passes with the threshold moved, the

@@ -430,8 +430,8 @@ impl GenericLedStrip {
 
     /// The strip's displayed colours.
     ///
-    /// On the single wire this is the last reset-latched frame once one has
-    /// completed, otherwise the frame currently being received — so a single
+    /// On the single wire this is the last frame that filled every LED or was
+    /// closed by a reset gap, otherwise the frame currently being received — so a single
     /// frame with no trailing reset is still readable, which is what a one-shot
     /// RMT playback produces.
     pub fn pixels(&self) -> Vec<LedPixel> {
@@ -617,6 +617,10 @@ impl GenericLedStrip {
                                 history.record(sim_cycle, &flat);
                             }
                             Self::record_frame(&mut s, flat);
+                            // Every LED has its word: show it now. Waiting for the
+                            // next frame's first edge left a live view one frame
+                            // behind and never showed the last frame.
+                            s.latched = s.current.clone();
                         }
                     }
                     s.shift = 0;
