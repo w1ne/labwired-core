@@ -34,7 +34,7 @@ APB map.
 
 ```bash
 rustup target add thumbv8m.main-none-eabi   # once
-RUSTFLAGS="-C link-arg=-Tlink.x" cargo build -p firmware-rp2350-demo \
+cargo build -p firmware-rp2350-demo \
   --release --target thumbv8m.main-none-eabi
 cargo run -q -p labwired-cli -- test \
   --script examples/pico2/io-smoke.yaml \

@@ -36,6 +36,7 @@ pub const M3: u16 = 35;
 pub const WINDOWBASE: u16 = 72; // 0x48
 pub const WINDOWSTART: u16 = 73; // 0x49
 pub const PTEVADDR: u16 = 83; // 0x53 (not MVP-critical, placeholder)
+pub const DDR: u16 = 104; // 0x68, debug data register
 pub const IBREAKA0: u16 = 128; // 0x80
 pub const IBREAKA1: u16 = 129;
 pub const DBREAKA0: u16 = 144; // 0x90

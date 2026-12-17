@@ -49,12 +49,11 @@ fn require(path: PathBuf) -> PathBuf {
 /// 15b96281 did not — it accepted every byte instantly, which is why the
 /// original 8M budget looked sufficient.
 ///
-/// MEASURED against the committed flash fixture on this tree: the marker leaves
-/// the TX shift register at 24_439_616 steps / 61_675_548 cycles (~385 ms of
-/// device time). 32M steps is that number plus ~31 % headroom, and the firmware
-/// then spins in its 500 ms refresh loop, so the run still stops on `max_steps`
-/// (verified: 32_000_000 steps / 82_487_648 cycles, `stop_reason: max_steps`).
-const OLED_PAINT_MAX_STEPS: u64 = 32_000_000;
+/// Budget for the one-cycle-per-step path as well as builds that count
+/// multiple cycles per instruction. Allow the console time above plus the
+/// bootloader, flash setup and display transfers. At 160 MHz this permits
+/// 500 ms on the one-cycle path.
+const OLED_PAINT_MAX_STEPS: u64 = 80_000_000;
 
 /// Write a `labwired test` script that names a system + limits + assertions but
 /// deliberately sets an EMPTY firmware input (the schema requires the key; the

@@ -245,10 +245,63 @@ const SVD_FATAL_NOTE: &str = "This is a ratchet input, not an optional extra: a 
     disappeared silently and green. Restore the SVD, or delete the chip from CHIPS *and* from \
     docs/coverage/register-modeling.json in the same commit.";
 
-fn probe_all(bus: &mut SystemBus, regs: &[(u64, u32)]) -> (usize, usize, usize) {
+const USBD_ENABLE: u64 = 0x4002_7500;
+
+/// Start the real USBD model with the same anomaly 187 sequence as
+/// peripherals/nrf52/usbd.rs. Until EVENTCAUSE.READY, even the EasyDMA
+/// pointer registers read zero and ignore writes.
+fn start_nrf52840_usbd(bus: &mut SystemBus) {
+    const ANOMALY_187: u64 = 0x4006_ED14;
+    const EVENTCAUSE: u64 = 0x4002_7400;
+    bus.write_u32(ANOMALY_187, 3).unwrap();
+    bus.write_u32(USBD_ENABLE, 1).unwrap();
+    bus.set_current_cycle(bus.current_cycle + bus.cpu_hz / 10_000); // 100 µs
+    bus.tick_peripherals_fully();
+    bus.write_u32(ANOMALY_187, 0).unwrap();
+    assert_ne!(
+        bus.read_u32(EVENTCAUSE).unwrap() & (1 << 11),
+        0,
+        "USBD READY"
+    );
+}
+
+fn probe_all(name: &str, bus: &mut SystemBus, regs: &[(u64, u32)]) -> (usize, usize, usize) {
     let (mut mapped, mut reset_ok, mut modeled) = (0usize, 0usize, 0usize);
+    let twai = match name {
+        "esp32" => Some(0x3FF6_B000),
+        "esp32c3" | "esp32s3" => Some(0x6002_B000),
+        "esp32c6" => Some(0x6000_B000),
+        _ => None,
+    };
     for &(addr, reset) in regs {
+        // Probe write-only TASKS first. Start USBD before the event/config
+        // registers and restart after probing ENABLE itself clears it.
+        if name == "nrf52840"
+            && (0x4002_7100..0x4002_8000).contains(&addr)
+            && bus.read_u32(USBD_ENABLE).unwrap() == 0
+        {
+            start_nrf52840_usbd(bus);
+        }
         let p = probe_register(bus, addr, reset);
+        // The destructive MODE probe leaves TWAI in operating mode. Restore
+        // reset/configuration mode for timing, counters and the filter bank.
+        // Otherwise reads of DATA_n see the RX FIFO, not the value written.
+        if let Some(base) = twai {
+            if addr == base {
+                bus.write_u32(base, 1).unwrap();
+                assert_eq!(
+                    bus.read_u32(base).unwrap() & 1,
+                    1,
+                    "{name}: TWAI reset mode"
+                );
+            } else if addr == base + 0x18 || addr == base + 0x40 {
+                assert!(p.responsive, "{name}: TWAI timing/filter at {addr:#x}");
+            }
+        }
+        // SHORTS and EPIN[0].PTR are on opposite sides of ENABLE in the SVD.
+        if name == "nrf52840" && matches!(addr, 0x4002_7200 | 0x4002_7600) {
+            assert!(p.responsive, "USBD register {addr:#x} must be writable");
+        }
         if p.mapped {
             mapped += 1;
         }
@@ -282,7 +335,7 @@ fn measure_chip(name: &str, yaml: &str, svd: &str) -> (usize, usize, usize, usiz
             // enable bits wouldn't work: the probe writes 0 to every register,
             // including the RCC enable registers, re-gating later peripherals.)
             m.bus.set_clock_gating_bypass(true);
-            probe_all(&mut m.bus, &regs)
+            probe_all(name, &mut m.bus, &regs)
         }
         Arch::RiscV => {
             let cpu = system::riscv::configure_riscv(&mut bus);
@@ -295,7 +348,7 @@ fn measure_chip(name: &str, yaml: &str, svd: &str) -> (usize, usize, usize, usiz
             // words) unresponsive. That would report a coverage regression for
             // registers that became MORE modelled, not less.
             m.bus.set_pms_write_bypass(true);
-            probe_all(&mut m.bus, &regs)
+            probe_all(name, &mut m.bus, &regs)
         }
         Arch::Xtensa => {
             // Build the real per-chip peripheral set, the same way the runtime
@@ -318,7 +371,7 @@ fn measure_chip(name: &str, yaml: &str, svd: &str) -> (usize, usize, usize, usiz
             };
             let mut m = Machine::new(cpu, bus);
             m.bus.set_clock_gating_bypass(true);
-            probe_all(&mut m.bus, &regs)
+            probe_all(name, &mut m.bus, &regs)
         }
         // No probe path exists for these. Returning (0,0,0) here was the fourth
         // fail-open: a measured zero ratchets against a baseline zero forever, so
@@ -344,6 +397,18 @@ fn measure_chip(name: &str, yaml: &str, svd: &str) -> (usize, usize, usize, usiz
     };
     (total, mapped, reset_ok, modeled)
 }
+
+// v0.27.0: the SVDs and mapped counts are unchanged from v0.26.0. The
+// lower bounds exclude old false positives from plain register storage:
+// * ESP32 (2694 -> 2693): three UART MEM_RX_STATUS words now reflect FIFO
+//   pointers. TWAI ARB_LOST_CAP and RX_MESSAGE_CNT no longer echo writes.
+//   Four timing, counter and warning-limit registers gained coverage.
+// * S3 (3333 -> 3311): USB0 DSTS, seven DTXFSTS and 14 DIEPINT/DOEPINT
+//   words are hardware status or write-one-to-clear (esp32s3/usb_otg.rs).
+// * nRF52840 (old floor 974, measured 998 -> 965): the USBD swap removed
+//   67 storage echoes (events, setup/status, DMA AMOUNT, unsupported ISO
+//   and suspend controls). USBD gained 5 and other peripherals gained 29.
+//   Keep the active USBD probe: a disabled block hides 47 more registers.
 
 /// CI gate: per-chip register-modeling coverage may never regress.
 ///

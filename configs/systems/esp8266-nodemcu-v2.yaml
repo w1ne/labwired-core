@@ -1,0 +1,9 @@
+# D0..D8 map to GPIO16, 5, 4, 0, 2, 14, 12, 13 and 15. UART0 TX/RX use GPIO1/3.
+name: "esp8266-nodemcu-v2"
+chip: "../chips/esp8266.yaml"
+debug_uart: "uart0"
+external_devices: []
+board_io:
+  - { id: status_led, kind: led, peripheral: gpio, pin: 2, signal: output, active_high: false }
+  - { id: aux_led, kind: led, peripheral: gpio, pin: 16, signal: output, active_high: false }
+  - { id: flash_button, kind: button, peripheral: gpio, pin: 0, signal: input, active_high: false }

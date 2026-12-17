@@ -8,7 +8,7 @@
 //! a SystemManifest, drive the firmware with the generic `Machine` loop, and
 //! apply `--stimulus` entries through the shared `StimulusTrack`.
 //!
-//! Supports Cortex-M and the optional native Cortex-A7 CPU adapter. RISC-V and Xtensa boot
+//! Supports Cortex-M, ESP8266 and the optional native Cortex-A7 adapter. Other Xtensa and RISC-V boot
 //! preparation lives in the test runner and is an explicit follow-up; an
 //! unsupported arch fails fast instead of running a partially-booted system.
 
@@ -156,13 +156,15 @@ pub(crate) fn run_firmware_with_system(
             return ExitCode::from(EXIT_CONFIG_ERROR);
         }
     };
+    if chip.is_esp8266() {
+        return run_esp8266(args, &chip, &manifest, specs, json);
+    }
     if chip.arch != Arch::Arm {
         emit_error(
             json,
             "ConfigError",
             format!(
-                "run --system currently supports ARM manifests only; got arch {:?} from chip '{}' \
-                 (RISC-V and Xtensa boot paths are a follow-up)",
+                "run --system supports ARM and ESP8266 manifests, got arch {:?} from chip '{}'",
                 chip.arch, manifest.chip
             ),
             None,
@@ -302,6 +304,63 @@ pub(crate) fn run_firmware_with_system(
         return ExitCode::from(EXIT_RUNTIME_ERROR);
     }
 
+    drive_system(args, machine, specs, max_steps, json)
+}
+
+pub(super) fn run_esp8266(
+    args: &RunArgs,
+    chip: &ChipDescriptor,
+    manifest: &SystemManifest,
+    specs: Vec<StimulusSpec>,
+    json: bool,
+) -> ExitCode {
+    let build = || -> anyhow::Result<_> {
+        anyhow::ensure!(!args.rom_boot, "ESP8266 supports ELF fast boot only");
+        let bytes = std::fs::read(&args.firmware)?;
+        let (mut bus, cpu) =
+            labwired_core::boot::esp8266_arduino::boot_elf(chip, manifest, &bytes)?;
+        let console = labwired_core::console::ConsoleCapture::for_manifest(manifest);
+        bus.attach_host_console_echo(console.tapped(), console.heard_sink(), !json)
+            .map_err(anyhow::Error::msg)?;
+        let cpu: Box<dyn Cpu> = Box::new(cpu);
+        Ok(Machine::new(cpu, bus))
+    };
+    let mut machine = match build() {
+        Ok(m) => m,
+        Err(e) => {
+            emit_error(
+                json,
+                "LoadError",
+                format!("ESP8266 boot: {e:#}"),
+                None,
+                EXIT_CONFIG_ERROR,
+            );
+            return ExitCode::from(EXIT_CONFIG_ERROR);
+        }
+    };
+    crate::log_ts::set_hz(machine.bus.cpu_hz);
+    machine.config.host_time_mode = args.time_mode;
+    machine.config.idle_fast_forward_enabled =
+        std::env::var("LABWIRED_IDLE_FAST_FORWARD").as_deref() != Ok("0");
+    if args.batched {
+        machine.set_peripheral_tick_interval(machine.bus.max_safe_tick_interval());
+    }
+    drive_system(
+        args,
+        machine,
+        specs,
+        args.max_steps.unwrap_or(u64::MAX),
+        json,
+    )
+}
+
+fn drive_system(
+    args: &RunArgs,
+    mut machine: Machine<Box<dyn Cpu>>,
+    specs: Vec<StimulusSpec>,
+    max_steps: u64,
+    json: bool,
+) -> ExitCode {
     if let Err(errors) = validate_stimuli(&specs, &mut machine) {
         let available = inventory(&mut machine);
         let message = errors

@@ -16,7 +16,7 @@ pub use analog_links::AnalogSample;
 pub use cosim::WorldCosimStatus;
 use gpio_nets::WorldGpio;
 pub use gpio_nets::{AppliedDelivery, GpioSchedulerStats};
-pub use signals::{I2cByte, PwmCycle, SpiByte, WorldSignalReport};
+pub use signals::{GpioTransition, I2cByte, PwmCycle, SpiByte, WorldNodeReport, WorldSignalReport};
 
 /// Per-machine results of one [`World::step_all_into`] call, in machine id
 /// order. Reused across calls: the ids are copied only when the world's set
@@ -148,6 +148,9 @@ pub struct World {
     round: RoundClock,
     cosim: Option<cosim::WorldCosim>,
     analog_links: Vec<analog_links::AnalogLink>,
+    /// A rejected sample may have reached only some sinks. Never advance
+    /// firmware past that boundary with stale or inconsistent inputs.
+    analog_failure: Option<String>,
     /// Marker pads per node, collected while interconnects are built and
     /// watched together with the net pads once they all are.
     marker_pins: std::collections::BTreeMap<String, Vec<(String, u8)>>,
@@ -293,6 +296,13 @@ pub struct UartLink {
     pub id: u32,
     pub node_a: String,
     pub node_b: String,
+    /// Peripheral IDs used for the successful stream attachments.
+    pub uart_a: String,
+    pub uart_b: String,
+    /// Whether the wire carries bytes from side 0 to side 1.
+    pub a_to_b: bool,
+    /// Whether the wire carries bytes from side 1 to side 0.
+    pub b_to_a: bool,
 }
 
 /// One environment node whose browser/host caller has already resolved every
@@ -322,6 +332,10 @@ pub trait MachineTrait: Send {
         false
     }
     fn drive_adc(&mut self, _peripheral: &str, _channel: u8, _mv: u16) -> bool {
+        false
+    }
+    /// Remove a voltage previously applied by `drive_adc` when its DAC floats.
+    fn release_adc(&mut self, _peripheral: &str, _channel: u8) -> bool {
         false
     }
     fn reset_input_status(&self) -> Option<crate::reset_input::ResetInputStatus> {
@@ -598,6 +612,13 @@ pub trait MachineTrait: Send {
     fn snapshot(&self) -> Option<crate::snapshot::MachineSnapshot> {
         None
     }
+    /// Begin a node-local output history before the first world step.
+    fn watch_gpio_outputs(&mut self) {}
+    /// Driven GPIO transitions and whether the history is incomplete.
+    /// An unsupported machine must never certify a quiet pin.
+    fn gpio_transitions(&self, _hz: u64) -> (Vec<GpioTransition>, bool) {
+        (Vec::new(), true)
+    }
     /// Physical motor observations owned by this node. Mocks default empty.
     fn motor_snapshots(&self) -> Vec<crate::bus::MotorSnapshot> {
         Vec::new()
@@ -736,6 +757,15 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
         self.bus
             .find_peripheral_index_by_name(peripheral)
             .is_some_and(|idx| self.bus.seed_adc_at(idx, channel, mv))
+    }
+    fn release_adc(&mut self, peripheral: &str, channel: u8) -> bool {
+        self.bus
+            .find_peripheral_index_by_name(peripheral)
+            .is_some_and(|idx| {
+                self.bus.peripherals[idx]
+                    .dev
+                    .clear_adc_channel_input(channel)
+            })
     }
 
     fn reset_input_status(&self) -> Option<crate::reset_input::ResetInputStatus> {
@@ -882,6 +912,43 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
 
     fn snapshot(&self) -> Option<crate::snapshot::MachineSnapshot> {
         Some(Machine::snapshot(self))
+    }
+    fn watch_gpio_outputs(&mut self) {
+        let mut trace = crate::logic_capture::OutputTrace::default();
+        for (index, peripheral) in self.bus.peripherals.iter().enumerate() {
+            if let Some(port) = peripheral.dev.pins() {
+                trace
+                    .pins
+                    .extend((0..port.pin_count()).map(|pin| (index, pin)));
+            }
+        }
+        if !trace.pins.is_empty() {
+            self.logic_capture.outputs = Some(Box::new(trace));
+            self.logic_watch(&[]);
+        }
+    }
+    fn gpio_transitions(&self, hz: u64) -> (Vec<GpioTransition>, bool) {
+        let Some(trace) = &self.logic_capture.outputs else {
+            return (Vec::new(), true);
+        };
+        let mut edges = Vec::with_capacity(trace.edges.len());
+        let mut truncated = trace.truncated;
+        for edge in &trace.edges {
+            let Some(time_ns) = cycles_to_ns(edge.cycle, hz) else {
+                truncated = true;
+                break;
+            };
+            let (index, pin) = trace.pins[edge.ch as usize];
+            edges.push(GpioTransition {
+                port: self.bus.peripherals[index].name.clone(),
+                pin,
+                time_ns,
+                high: edge.value,
+            });
+        }
+        // A peripheral can report earlier edges on completing a transaction.
+        edges.sort_by_key(|e| e.time_ns);
+        (edges, truncated)
     }
     fn motor_snapshots(&self) -> Vec<crate::bus::MotorSnapshot> {
         self.bus.motor_snapshots()
@@ -1119,6 +1186,7 @@ impl World {
             round: RoundClock::default(),
             cosim: None,
             analog_links: Vec::new(),
+            analog_failure: None,
             marker_pins: Default::default(),
             pending_nets: Vec::new(),
             gpio_lockstep: false,
@@ -1142,7 +1210,7 @@ impl World {
     pub fn node_time_ns(&self, id: &str) -> Option<u64> {
         let hz = *self.node_hz.get(id)?;
         let cycles = self.machines.get(id)?.total_cycles();
-        Some((u128::from(cycles) * 1_000_000_000 / u128::from(hz)) as u64)
+        cycles_to_ns(cycles, hz)
     }
 
     /// Snapshot each distinct nRF air visible to this world exactly once.
@@ -1453,7 +1521,8 @@ impl World {
         Ok(())
     }
 
-    /// This world's serial links, in manifest order.
+    /// Attached `uart_cross_link` endpoints in manifest order. The flags describe
+    /// wiring, not observed traffic. Timed links use [`Self::uart_network_report`].
     pub fn uart_links(&self) -> &[UartLink] {
         &self.uart_links
     }
@@ -1464,7 +1533,8 @@ impl World {
         &self.uart_wires
     }
 
-    pub fn add_machine(&mut self, id: String, machine: Box<dyn MachineTrait>) {
+    pub fn add_machine(&mut self, id: String, mut machine: Box<dyn MachineTrait>) {
+        machine.watch_gpio_outputs();
         self.machines.insert(id, machine);
     }
 
@@ -1703,7 +1773,11 @@ impl World {
         let mut ids: Vec<_> = self.machines.keys().cloned().collect();
         ids.sort();
         let mut results = HashMap::new();
-        if let Some(failure) = self.cosim.as_ref().and_then(|c| c.failure()) {
+        if let Some(failure) = self
+            .analog_failure
+            .as_deref()
+            .or_else(|| self.cosim.as_ref().and_then(|c| c.failure()))
+        {
             cosim::fail_nodes(&ids, &mut results, failure);
             return results;
         }
@@ -1778,7 +1852,9 @@ impl World {
             }
             for link in &mut self.analog_links {
                 if let Err(error) = link.sample(&mut self.machines, target) {
-                    cosim::fail_nodes(&ids, &mut results, &error.to_string());
+                    let message = error.to_string();
+                    cosim::fail_nodes(&ids, &mut results, &message);
+                    self.analog_failure = Some(message);
                     return results;
                 }
             }
@@ -2656,7 +2732,7 @@ impl World {
                 blobs: Default::default(),
             });
         }
-        Self::from_resolved_with_plugins(manifest, resolved, plugins)
+        Self::from_resolved_with_plugins(manifest, resolved, Vec::new(), plugins)
     }
 
     /// Build a world from artifacts already resolved by the caller. This is
@@ -2667,12 +2743,27 @@ impl World {
         manifest: labwired_config::EnvironmentManifest,
         nodes: Vec<ResolvedWorldNode>,
     ) -> anyhow::Result<Self> {
-        Self::from_resolved_with_plugins(manifest, nodes, &[])
+        Self::from_resolved_with_machines(manifest, nodes, Vec::new())
+    }
+
+    /// Build a world from resolved Core nodes and prebuilt machines. Each
+    /// manifest node must occur exactly once across the two inputs. Prebuilt
+    /// machines must be ready to step and supply their node id and CPU clock
+    /// in Hz. Worlds with prebuilt machines need a positive clock for every
+    /// node. Boot profiles can only be applied to resolved nodes.
+    /// All machines participate in the same interconnects and scheduling.
+    pub fn from_resolved_with_machines(
+        manifest: labwired_config::EnvironmentManifest,
+        nodes: Vec<ResolvedWorldNode>,
+        machines: Vec<(String, u64, Box<dyn MachineTrait>)>,
+    ) -> anyhow::Result<Self> {
+        Self::from_resolved_with_plugins(manifest, nodes, machines, &[])
     }
 
     fn from_resolved_with_plugins(
         manifest: labwired_config::EnvironmentManifest,
         nodes: Vec<ResolvedWorldNode>,
+        machines: Vec<(String, u64, Box<dyn MachineTrait>)>,
         plugins: &[&dyn crate::plugin::ChipPlugin],
     ) -> anyhow::Result<Self> {
         use anyhow::Context;
@@ -2680,11 +2771,27 @@ impl World {
         manifest
             .validate()
             .context("invalid environment manifest")?;
-        let expected: std::collections::HashSet<_> =
+        let mut world = World::new(manifest.name.clone());
+        let mut remaining: std::collections::HashSet<_> =
             manifest.nodes.iter().map(|node| node.id.as_str()).collect();
-        let actual: std::collections::HashSet<_> =
-            nodes.iter().map(|node| node.id.as_str()).collect();
-        if expected != actual || nodes.len() != manifest.nodes.len() {
+        for (id, hz) in nodes
+            .iter()
+            .map(|n| (&n.id, n.system.cpu_hz.unwrap_or(n.chip.cpu_hz)))
+            .chain(machines.iter().map(|(id, hz, _)| (id, *hz)))
+        {
+            anyhow::ensure!(
+                remaining.remove(id.as_str()),
+                "resolved node ids must match environment manifest nodes exactly: duplicate or unknown node '{id}'"
+            );
+            // Legacy Core-only worlds may omit a chip's clock when its
+            // interconnects don't require one. A mixed world must be able
+            // to advance every participant on the shared timeline.
+            if !machines.is_empty() {
+                anyhow::ensure!(hz > 0, "node '{id}' requires a positive CPU clock in Hz");
+            }
+            world.set_node_hz(id, hz);
+        }
+        if !remaining.is_empty() {
             anyhow::bail!("resolved node ids must match environment manifest nodes exactly");
         }
         // Shared analog belongs to the environment. Per-node `cosim_models`
@@ -2703,7 +2810,6 @@ impl World {
             );
         }
 
-        let mut world = World::new(manifest.name.clone());
         world.rf_medium = build_world_rf_medium(manifest.rf.as_ref());
         // One fab per world: its dice are numbered in manifest order, so the
         // same world built twice gets the same device addresses (and the first
@@ -2720,6 +2826,12 @@ impl World {
                     .with_context(|| format!("node '{}'", node.id))?;
                 profiles.insert(node.id.clone(), profile);
             }
+        }
+        for (id, _, _) in &machines {
+            anyhow::ensure!(
+                !profiles.contains_key(id),
+                "cannot apply a boot profile to prebuilt machine '{id}'"
+            );
         }
         // The Arduino-ESP32 profile's thunks keep state per thread (the
         // `pxCurrentTCB` address, the monotonic tick), and every node of a
@@ -2745,7 +2857,7 @@ impl World {
                 node.firmware,
                 crate::system::node::NodeFirmware::FlashImage(_)
             );
-            let mut machine = crate::system::node::build_node_with_options(
+            let machine = crate::system::node::build_node_with_options(
                 &node.id,
                 &node.chip,
                 &node.system,
@@ -2757,11 +2869,6 @@ impl World {
                     profile: profiles.get(&node.id).copied(),
                 },
             )?;
-            // Label each node's UART console with its id so the shared stdout
-            // stays readable (line-buffered per node instead of byte-interleaved
-            // across all nodes).
-            machine.set_stdout_prefix(&format!("[{}] ", node.id));
-            world.set_node_hz(&node.id, node.system.cpu_hz.unwrap_or(node.chip.cpu_hz));
             world.node_consoles.insert(
                 node.id.clone(),
                 (
@@ -2774,6 +2881,13 @@ impl World {
                 ),
             );
             world.add_machine(node.id, machine);
+        }
+        for (id, _, machine) in machines {
+            world.add_machine(id, machine);
+        }
+        // Line-buffer each node's UART console under its id on shared stdout.
+        for (id, machine) in &mut world.machines {
+            machine.set_stdout_prefix(&format!("[{id}] "));
         }
 
         // One shared lab air for all nodes that carry cellular (and rebind nRF/BLE
@@ -2865,6 +2979,10 @@ impl World {
                         id: link_id,
                         node_a: a.clone(),
                         node_b: b.clone(),
+                        uart_a: a_uart.to_owned(),
+                        uart_b: b_uart.to_owned(),
+                        a_to_b: direction.transmits(0),
+                        b_to_a: direction.transmits(1),
                     });
                 }
                 "can_bus" => {
@@ -2945,6 +3063,18 @@ impl World {
                 other => anyhow::bail!("unsupported interconnect type '{other}'"),
             }
         }
+        // Timed USARTs bypass stream I/O. Check both attachment orders before
+        // returning a world that would advertise an unusable cross-link.
+        if let Some(net) = world.uart_network() {
+            for link in &world.uart_links {
+                for (node, uart) in [(&link.node_a, &link.uart_a), (&link.node_b, &link.uart_b)] {
+                    anyhow::ensure!(
+                        !net.has_port(node, uart),
+                        "uart_cross_link: {node}.{uart} is already on uart_network"
+                    );
+                }
+            }
+        }
         if !manifest.cosim_models.is_empty() {
             if world.ble.is_some() {
                 anyhow::bail!("world analog with BLE scheduling is not supported");
@@ -2962,6 +3092,11 @@ impl World {
 
         Ok(world)
     }
+}
+
+fn cycles_to_ns(cycles: u64, hz: u64) -> Option<u64> {
+    let ns = (u128::from(cycles) * 1_000_000_000).checked_div(u128::from(hz))?;
+    u64::try_from(ns).ok()
 }
 
 /// Microseconds (manifest unit) to picoseconds.

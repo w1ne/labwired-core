@@ -83,3 +83,45 @@ fn every_published_adc_pad_is_a_channel_the_model_accepts() {
         problems.join("\n")
     );
 }
+
+/// Exercise both the descriptor factory and the LX106 boot wiring. The SDK
+/// reads active-low sample words and applies low-byte gain/offset correction.
+#[test]
+fn esp8266_a0_and_tout_feed_the_same_sample_window() {
+    use labwired_core::system::xtensa::configure_xtensa_esp8266;
+    use labwired_core::Bus;
+    const CFG: u64 = 0x6000_0d50;
+    const DATA: u64 = 0x6000_0d80;
+    fn code(raw: u32) -> u32 {
+        let sample = !raw & 0x7ff;
+        let corrected = ((sample & 255).saturating_sub(21) * 279) >> 8;
+        ((sample & 0x700) + corrected).div_ceil(2)
+    }
+
+    let (chip, manifest) = common::system("configs/systems/esp8266-nodemcu-v2.yaml");
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    for boot in [false, true] {
+        if boot {
+            configure_xtensa_esp8266(&mut bus);
+        }
+        assert!(bus.set_analog_pad_mv("A0", 500));
+        bus.write_u32(CFG, (7 << 2) | 2).unwrap();
+        assert_eq!(bus.read_u32(CFG).unwrap() & (7 << 24), 0);
+        for slot in 0..8 {
+            assert_eq!(code(bus.read_u32(DATA + slot * 4).unwrap()), 511);
+        }
+        for mv in 0..=1001 {
+            assert!(bus.set_analog_pad_mv("TOUT", mv));
+            bus.write_u32(CFG, 2).unwrap();
+            assert_eq!(
+                code(bus.read_u32(DATA).unwrap()),
+                u32::from(mv.min(1000)) * 1023 / 1000
+            );
+        }
+        assert_eq!(
+            code(bus.read_u32(DATA + 4).unwrap()),
+            511,
+            "one sample leaves slot 1 latched"
+        );
+    }
+}

@@ -162,6 +162,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | esp32p4 | open | L0 | 4 | — | — | ≥1× (CI) | — |
 | esp32s2 | open | L0 | 4 | — | — | ≥1× (CI) | — |
 | esp32s2-arduino | open | L1 | 32 | — | — | ≥1× (CI) | — |
+| esp8266 | open | L1 | 17 | — | — | ≥1× (CI) | — |
 | rp2040-feather | open | L0 | 27 | 906.8 | 1.6 | ≥1× (CI) | — |
 | rp2350-feather | open | L0 | 29 | 906.8 | 1.7 | ≥1× (CI) | — |
 | stm32h723zg | open | L0 | 43 | 808.5 | 1.5 | ≥1× (CI) | — |

@@ -220,12 +220,31 @@ labwired test --script <YAML> [OVERRIDES]
 | `--capture-app-entry <PATH>` | Faithful rom-boot: snapshot the machine at application entry into a `.lwrs` blob while the run continues to `--max-steps`. |
 | `--resume-snapshot <PATH>` | Resume from a `.lwrs` snapshot instead of cold-booting, after validating its chip + firmware self-key against the current inputs. |
 | `--no-key` | Explicitly do not send `LABWIRED_API_KEY`, even when it is set. |
+| `--bus-trace-out <PATH>` | **v0.27.0+** Capture I2C and SPI bytes in the same run. Use `.json` for cycle-stamped events or another extension for VCD. |
+| `--world-gpio <NODE:PERIPHERAL:PIN>` | **v0.27.0+** Record a GPIO pad trace and the final output latch in a multi-node test. |
+| `--graph-revision <SHA256>` | **v0.27.0+** Bind the environment result to this Device Graph V3 revision. |
 | `--watch-gpio <PERIPHERAL:PIN>` | Logic-analyzer edge capture for a pad, e.g. `gpio8:8`. Repeatable; channels land in `result.json`'s `logic_edges` block. |
 | `--inspect-bytes-max <BYTES>` | Include complete inspect artifact payloads within a cumulative raw-byte limit (0 by default; maximum 1 MiB). Over-budget payloads are omitted, with `meta.bytes_omitted_reason: "inspect_bytes_limit"` and `meta.byte_length`; image bytes are never truncated. |
 | `--heartbeat-file <PATH>` | Supervisor liveness file, rewritten atomically at most once a second with `{"steps":N,"cycles":C}`. |
 | `--log-timestamps <MODE>` | `none`, `virtual`, `real`, or `both`. See [`--log-timestamps`](#-log-timestamps-run-and-test) above. |
 
 Plus the [global flags](#global-options), including `-t/--trace` (saved to `trace.json`) and `--vcd`.
+
+### `flex-host`
+
+Requires v0.27.0 or later. Use this command when a host program drives a Flex model through standard input.
+Send one JSON request per line. The CLI records the host program name and hash.
+
+```bash
+labwired flex-host --flex system.yaml --program host.py --output-dir out < requests.jsonl
+```
+
+| Option | Description |
+| :--- | :--- |
+| `--flex <PATH>` | Select the Flex manifest. Required. |
+| `--program <PATH>` | Identify the host program for the result. Required. |
+| `--output-dir <PATH>` | Write `result.json`, `console.log` and `flex-trace.json` here. Required. |
+| `--assertions <PATH>` | Check a YAML list of Flex assertions. |
 
 ### `coverage`
 

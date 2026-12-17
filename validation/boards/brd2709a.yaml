@@ -12,6 +12,7 @@ models:
   - crates/core/src/peripherals/efr32/busalloc.rs
   - crates/core/src/peripherals/efr32/cmu.rs
   - crates/core/src/peripherals/efr32/gpio_exti.rs
+  - crates/core/src/peripherals/efr32/gpio_head.rs
   - crates/core/src/peripherals/efr32/gpio_route.rs
   - crates/core/src/peripherals/efr32/iadc.rs
   - crates/core/src/peripherals/efr32/msc.rs

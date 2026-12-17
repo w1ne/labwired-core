@@ -550,6 +550,9 @@ pub(crate) struct EnvironmentTestResult {
     /// Timed CAN frames, including their world-time start and end and ring loss.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) can_buses: Option<serde_json::Value>,
+    /// Passive observations through the last completed world boundary.
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub(crate) world_signals: Option<labwired_core::world::WorldSignalReport>,
     /// Requested node-qualified GPIO pad traces and final output latches.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) world_gpio: Option<serde_json::Value>,
@@ -575,6 +578,8 @@ pub(crate) struct EnvironmentTestResult {
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct EnvironmentNodeSnapshot {
     pub(crate) id: String,
+    #[serde(flatten, skip_deserializing)]
+    pub(crate) report: labwired_core::world::WorldNodeReport,
     /// The node-local final cycle count. The environment-level snapshot cycle
     /// count remains the world maximum for limit/reporting compatibility.
     pub(crate) cycles: u64,

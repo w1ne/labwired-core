@@ -92,8 +92,12 @@ jobs:
   example-smokes:
     name: Example Smokes (real-output autochecks)
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    # Include native ARM backends only in this Linux source build. Avoid
+    # cross-crate LTO here so the firmware and e2e checks fit a cold runner.
+    timeout-minutes: 40
+    env:
+      CARGO_PROFILE_NATIVE_SYSTEM_LTO: "off"
     steps:
       - uses: actions/checkout@v4
 
@@ -114,11 +118,11 @@ jobs:
         uses: ./.github/actions/apt-install-cached
         with:
           packages: gcc-arm-none-eabi libnewlib-arm-none-eabi
-      - name: Install clang
+      - name: Install native build dependencies
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y clang
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y clang cmake ninja-build libclang-dev pkg-config
 
       # Rebuild the H563 UDS responder from source against the pinned UDSLib so a
       # firmware/library regression is caught here, not on the live blog demo.
@@ -131,20 +135,29 @@ jobs:
             examples/h563-uds-ecu/firmware/build/h563_uds_ecu.elf \
             examples/h563-uds-ecu/firmware/h563_uds_ecu.elf
 
-      # Run every example whose firmware ELF is available; report uncovered ones.
+      # Cortex-A7, R52 and ARM7 fixtures need optional native execution.
+      # Keep the distributed archives and WASM free of these backends.
+      - name: Build the example CLI with both native ARM backends
+        run: cargo build --locked --profile native-system -p labwired-cli --bin labwired --features qemu-arm,qemu-arm-system
+
       - name: Run example smokes
-        run: ./scripts/example_smokes.sh | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          set -eo pipefail
+          LABWIRED_BIN="$PWD/target/native-system/labwired" ./scripts/example_smokes.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The decoded-output e2e checks: assert the FDCAN UDS trace (what the web
       # logic analyzer shows) and the Leo air-quality verdicts are real.
       - name: Run example e2e assertions
-        run: cargo test --release -p labwired-cli --test e2e_h563_uds --test e2e_h563_uds_evidence --test e2e_leo_airquality
+        run: cargo test --locked --profile native-system -p labwired-cli --features qemu-arm,qemu-arm-system --test e2e_h563_uds --test e2e_h563_uds_evidence --test e2e_leo_airquality
 
   esp32s3-fixtures-e2e:
     name: ESP32-S3 Fixtures E2E (espup)
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -158,11 +171,16 @@ jobs:
           workspaces: |
             . -> target
 
+      # Keep the toolchain from the last successful fixture build. With
+      # Xtensa Rust 1.100.0.0, esp-hal's __pre_init fails to link because
+      # the L32R literal pool follows the instructions that reference it.
       - name: Install espup
-        run: cargo install espup --locked
+        run: cargo install espup --locked --version 0.19.0
 
       - name: Install Xtensa toolchain via espup
-        run: espup install
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: espup install --targets esp32s3 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
 
       # espup emits ~/export-esp.sh; source it so the +esp toolchain and
       # xtensa-esp32s3-none-elf target are available for cargo build.
@@ -262,12 +280,10 @@ jobs:
           workspaces: |
             . -> target
 
-      # The composed image is 4 MiB and deliberately NOT committed: it would be
-      # a stale-able binary in git. The four content-addressed flash parts are
-      # fetched and recomposed here, with every digest pinned in
-      # scripts/ci/c3-ble-flash.sha256 — a mismatch fails loudly rather than
-      # letting the gate measure a binary nobody reviewed.
-      - name: Fetch + compose the pinned BLE probe flash image
+      # Build real firmware with the pinned Arduino framework. The hosted
+      # compiler cache expires after 90 days. Verify every part and the
+      # composed image before any simulator test can run.
+      - name: Build and verify the BLE probe flash image
         run: scripts/ci/fetch-c3-ble-flash.sh
 
       # LABWIRED_REQUIRE_C3_BLE=1 turns a missing image into a HARD failure.
@@ -281,10 +297,10 @@ jobs:
           --test e2e_esp32c3_ble_arduino -- --ignored --nocapture
 
       # The RECEIVE path needs its own image (advertise AND scan, one binary
-      # booted as both nodes), so it gets its own pinned manifest. Same fetch
+      # booted as both nodes), so it gets its own pinned manifest. Same build
       # script — the manifest is an argument precisely so there is one
       # fetch/compose/verify mechanism rather than a copy per image.
-      - name: Fetch + compose the pinned BLE two-node flash image
+      - name: Build and verify the BLE two-node flash image
         run: >
           scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble
           scripts/ci/c3-ble-node-flash.sha256
@@ -327,8 +343,8 @@ jobs:
       # BLE CONNECTIONS + GATT (docs/ble_connections_design.md): the stock
       # Arduino `BLE_notify` server with the stock `BLE_client` on a second
       # C3, and with a scripted `ble_central` phone — each run twice, the
-      # transcripts must match. Two more pinned images, same fetch script.
-      - name: Fetch + compose the pinned BLE GATT flash images
+      # transcripts must match. Two more pinned images, same build script.
+      - name: Build and verify the BLE GATT flash images
         run: |
           scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble scripts/ci/c3-ble-gatt-notify-flash.sha256
           scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble scripts/ci/c3-ble-gatt-client-flash.sha256
@@ -439,6 +455,8 @@ jobs:
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
     steps:
       # Gate to Sundays only for scheduled runs; workflow_dispatch always proceeds.
       - name: Set drift-skip flag on non-Sunday scheduled runs
@@ -467,7 +485,7 @@ jobs:
 
       # Install the Espressif Xtensa toolchain via espup.
       # NOTE: Xtensa release builds may not be bit-reproducible across toolchain versions.
-      # If espup installs a newer toolchain and the hashes differ from MANIFEST.json,
+      # If a toolchain update changes the hashes recorded in MANIFEST.json,
       # this job fails and a human decides whether to refresh the committed blobs.
       # That failure is the feature — it prevents silent blob drift.
       - name: Install ARM and RISC-V fixture targets
@@ -478,11 +496,15 @@ jobs:
 
       - name: Install espup and espflash
         if: env.SKIP_DRIFT != '1'
-        run: cargo install espup espflash --locked
+        run: |
+          cargo install espup --locked --version 0.19.0
+          cargo install espflash --locked --version 4.7.0
 
       - name: Install Xtensa toolchain via espup
         if: env.SKIP_DRIFT != '1'
-        run: espup install
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: espup install --targets esp32,esp32s3 --toolchain-version 1.97.0.0 --crosstool-toolchain-version 16.1.0_20260609
 
       - name: Rebuild tier1 fixture blobs
         if: env.SKIP_DRIFT != '1'
@@ -1106,6 +1128,10 @@ jobs:
           -p labwired-core --features event-scheduler
           --test esp32c3_bt_event_residency_gate
           --test esp32s3_irq_cache_differential
+          --test esp32s3_walk_differential
+          --test kw41z_walk_free_differential
+          --test stm32_dma_walk_differential
+          --test stm32_timer_walk_differential
           --test esp32s3_smp_yield_latency
           --test efr32mg26_walk_differential
           --test nrf52_timer_walk_differential
@@ -1527,33 +1553,6 @@ jobs:
           -p labwired-core --features event-scheduler --release
           --test esp32c3_oled_firmware_route -- --ignored --exact real_firmware_obeys_oled_sda_route
 
-      # `esp32_classic_walk_differential` is BOTH arms here, and both arms are
-      # covered pre-merge as well — do not read this step as their only lane.
-      # `pr-gate` runs the structural arm under default features, and
-      # `pr-scheduler-observable` runs the observable arm under
-      # `event-scheduler` on every PR. This step keeps the push-to-main copy
-      # (with `jit` on, which no PR lane exercises).
-      #
-      # The original note here said the test was "NOT in pr-gate" because the
-      # defect is only reachable in an `event-scheduler` build and the CLI
-      # deliberately compiles that feature OFF. The premise is still true; the
-      # conclusion no longer is. A classic-ESP32 lab was 12/12 green on the CLI
-      # while livelocked in the browser because no lane ran classic ESP32 under
-      # the browser's own feature set BEFORE THE MERGE — a push-to-main lane
-      # reports that after the fact. See the comment on
-      # `pr-scheduler-observable`.
-      # The nRF52 / nRF54 / RP2040 / SysTick / F103 entries below are the same
-      # set `pr-scheduler-observable` runs pre-merge, kept here as the
-      # push-to-main backstop for anything that reaches main outside the PR
-      # flow. Both lanes are held honest by the `scheduler_lane_coverage`
-      # ratchet; see the comment on that PR step for what shipped through the
-      # hole they close.
-      - name: Feature gate — scheduler IRQ delivery (jit + event-scheduler)
-        if: ${{ !cancelled() }}
-        run: >
-          cargo test -p labwired-core --features jit,event-scheduler --lib --test esp32s3_walk_differential --test esp32c3_walk_differential --test stm32_timer_walk_differential --test stm32_dma_walk_differential --test kw41z_walk_free_differential --test efr32mg26_walk_differential --test nrf52_timer_walk_differential --test nrf52_easydma_tick512_fidelity --test nrf52840_timer_machine_gate --test nrf54l15_grtc_walk_differential --test rp2040_timer_machine_gate --test rp2040_i2c_irq_delivery --test stm32f103_dma_walk_differential --test systick_walk_differential --test board_batch_width --test cortex_m_jit_nrf_differential &&
-          cargo test -p labwired-core --features jit,event-scheduler --test esp -- intmatrix_alarm:: esp32_classic_walk_differential::
-
       # HARDWARE ORACLE UNDER THE SCHEDULER FEATURE — the configuration that
       # single-crate commands cannot reproduce.
       #
@@ -1719,18 +1718,16 @@ jobs:
 
   # ── Full suite (nightly schedule + manual + [full-ci] on main) ─────────────
   full:
-    name: core-full
+    name: core-full (${{ matrix.suite }})
     if: ${{ github.event_name != 'schedule' || github.repository == 'w1ne/labwired-core' }}
     runs-on: ubuntu-latest
-    # 45 was the budget for a job that never finished: `Run Workspace Tests`
-    # was cancelled at exactly 45:00 on every run, including the nightly, so
-    # the two steps after it never ran at all. With `opt-level = 1` the job
-    # completes in 44m32s — which cleared the old limit by 28 SECONDS while
-    # now doing strictly more work, since those two steps execute. That is a
-    # coin flip, not a margin. 75 leaves room for runner variance and a cold
-    # cache without hiding a real regression: if this job starts approaching
-    # 75 minutes, something has genuinely got slower and should be measured,
-    # not accommodated again.
+    # On a cold v0.27.0 runner the workspace alone took over 45 minutes.
+    # Each configuration needs its own build. Run them independently, with
+    # the same guest firmware and toolchains, and collect all three verdicts.
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [workspace, features, release]
     timeout-minutes: 75
     steps:
       # fetch-depth: 0 — the Tier-1 baseline ratchet resolves its baseline from
@@ -1784,6 +1781,8 @@ jobs:
           rustup target add thumbv8m.main-none-eabi
           rustup target add riscv32imc-unknown-none-elf
           rustup target add riscv32im-unknown-none-elf
+          # ESP8684, ESP32-C5 and ESP32-C2 smoke firmware.
+          rustup target add riscv32imac-unknown-none-elf
 
       # `pr-workspace-tests` installs this and this job did not, so the same
       # OBD2 end-to-end passed on every PR and failed here — the ECU half is C,
@@ -1846,9 +1845,11 @@ jobs:
           # without this line those tests fail here instead of skipping.
           cargo build -p firmware-ci-fixture --target thumbv7m-none-eabi
           cargo build -p firmware-ci-fixture --release --target thumbv6m-none-eabi
+          cargo build -p firmware-uart-echo-fixture --release --target thumbv6m-none-eabi
           cargo build -p rc-oscilloscope-lab --release --target thumbv7em-none-eabi
 
       - name: Run Workspace Tests
+        if: matrix.suite == 'workspace'
         # This job builds the firmware above, so for those artifacts a missing
         # ELF is a failure, not a skip. Tests that can't find their firmware
         # otherwise `return` early and report `ok` — passing without testing
@@ -1892,7 +1893,7 @@ jobs:
       # Annotates in BOTH directions: a known-red test that starts passing is
       # news too, and says to delete its entry.
       - name: Run the known-red tests anyway, and say where they stand
-        if: always()
+        if: always() && matrix.suite == 'workspace'
         run: |
           set -uo pipefail
           python3 scripts/ci/known_red.py --rows > /tmp/known-red.txt
@@ -1906,15 +1907,10 @@ jobs:
             fi
           done < /tmp/known-red.txt
 
-      # A runner that fills its disk dies while writing its own trace, so the
-      # run uploads nothing and the only surviving evidence is a one-line
-      # annotation. The 2026-09-22 v0.25.0 run died in the next step with
-      # "No space left on device" and 68 MB free. Deleting the debug tree is
-      # what makes room; refusing afterwards turns a mute death into a failed
-      # step that states the number. 20G is enough to start a build that
-      # needs tens of gigabytes, checked after the deletion so a large debug
-      # tree cannot false-fail a runner the cleanup would have saved.
-      - name: Refuse rather than die mutely if the disk is nearly gone
+      # Firmware is under target/<triple>. Reclaim cached host debug
+      # artifacts before starting the feature and release builds.
+      - name: Check free disk before the feature and release builds
+        if: matrix.suite != 'workspace'
         run: |
           rm -rf target/debug
           df -h / | tail -1
@@ -1926,20 +1922,20 @@ jobs:
           fi
 
       - name: Feature tests — jit + event-scheduler
-        # The workspace test above is a cold build when the release version
-        # changes (the cache key includes it). That build fills the runner:
-        # the 2026-09-22 v0.25.0 run died here with "No space left on device"
-        # and ld signal 7, 68 MB free. This feature set recompiles
-        # labwired-core and does not need the host debug artifacts already
-        # produced. Cross firmware stays under target/<triple>/, which is
-        # what the tests that load a built ELF still open.
-        run: |
-          df -h / | tail -1
-          rm -rf target/debug
-          df -h / | tail -1
-          cargo test -p labwired-core --features jit,event-scheduler
+        if: matrix.suite == 'features'
+        run: cargo test -p labwired-core --features jit,event-scheduler
+
+      # Reuse the JIT build above. A second JIT build in core-integrity
+      # exhausted its 90-minute budget in run 49648455934. Run the focused
+      # IRQ checks even if another test in this configuration failed.
+      - name: Feature gate — scheduler IRQ delivery (jit + event-scheduler)
+        if: ${{ !cancelled() && matrix.suite == 'features' }}
+        run: >
+          cargo test -p labwired-core --features jit,event-scheduler --lib --test esp32s3_walk_differential --test esp32c3_walk_differential --test stm32_timer_walk_differential --test stm32_dma_walk_differential --test kw41z_walk_free_differential --test efr32mg26_walk_differential --test nrf52_timer_walk_differential --test nrf52_easydma_tick512_fidelity --test nrf52840_timer_machine_gate --test nrf54l15_grtc_walk_differential --test rp2040_timer_machine_gate --test rp2040_i2c_irq_delivery --test stm32f103_dma_walk_differential --test systick_walk_differential --test board_batch_width --test cortex_m_jit_nrf_differential &&
+          cargo test -p labwired-core --features jit,event-scheduler --test esp -- intmatrix_alarm:: esp32_classic_walk_differential::
 
       - name: Tier-1 matrix + ratchet (release)
+        if: matrix.suite == 'release'
         run: cargo test --release -p labwired-cli --test tier1_matrix --test tier1_matrix_ratchet -- --nocapture
 
       # These functional tests boot the C3 ROM and are ignored in the debug
@@ -1948,7 +1944,9 @@ jobs:
       # This is host execution of the browser API; browser-layer separately
       # builds wasm32 and runs the Node regressions.
       - name: C3 browser API firmware regressions (release)
-        timeout-minutes: 15
+        if: matrix.suite == 'release'
+        # Includes the locked PlatformIO source build and ROM boots.
+        timeout-minutes: 30
         env:
           LABWIRED_REQUIRE_C3_BLE: "1"
         run: |

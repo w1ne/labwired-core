@@ -29,24 +29,26 @@ cargo run -q -p labwired-cli -- test \
   --output-dir out/f4-discovery-smoke --no-uart-stdout
 ```
 
-Interactive run (UART to stdout):
+Read the UART output from the same run with
+`cat out/f4-discovery-smoke/uart.log`. The script supplies the two USART2
+input bytes `RS` and sets the ADC1 channel 1 potentiometer to 25%. The
+firmware checks those inputs and the SPI1 thermocouple converter before
+it starts the LED sequence.
 
-```bash
-cargo run -q -p labwired-cli -- \
-  --firmware target/thumbv7em-none-eabi/release/firmware-f4-discovery-smoke \
-  --system configs/systems/stm32f4-discovery.yaml \
-  --max-steps 400000
-```
-
-Expected output (first beats):
+The first lines should match this output.
 
 ```text
 F4-DISCO SMOKE
+USART2 RX GATE re_off=1 ue_off=1 data=00005253 released=1 ok
+SPI1 MAX31855=01901600 TXEIRQ=1 REARM=0 RXNEIRQ=1 RELEASED=1
+SPI1 CHECKS=1
+SysTick PendSV tailchain frame=1 r0=1 pending=1 ipsr=14 ok
+SysTick PendSV PSP tailchain frame=1 r0=1 pending=1 ipsr=14 ok
+ADC1 IN1=000003FF EOC=1 OK
 hb=0 ld4=on odr=00001000
 hb=1 ld4=off odr=00000000
 hb=2 ld3=on odr=00002000
 hb=3 ld3=off odr=00000000
-...
 ```
 
 ## Board facts used

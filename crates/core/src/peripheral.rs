@@ -399,6 +399,12 @@ pub trait Peripheral: std::fmt::Debug + Send {
     fn peek(&self, _offset: u64) -> Option<u8> {
         None
     }
+    /// Return the CPU-visible instruction byte in an execute-in-place
+    /// window. Only opt in for code memory with side-effect-free reads.
+    /// A debugger peek alone does not make an MMIO register executable.
+    fn read_xip_code_byte(&self, _offset: u64) -> Option<u8> {
+        None
+    }
     /// Latched CPU-reset request raised by this peripheral, e.g. a watchdog
     /// time-out with reset enabled. Returns `true` once per event and clears
     /// the latch. The machine drains it at a clean instruction boundary and
@@ -1859,6 +1865,13 @@ pub trait Peripheral: std::fmt::Debug + Send {
     /// override.
     fn take_scheduled_events(&mut self) -> Vec<(u64, u32)> {
         Vec::new()
+    }
+
+    /// Whether a fresh write-path arm supersedes every queued wake for this
+    /// slot. Only peripherals with a single chain may opt in. Independent
+    /// channels and edge events must keep the default.
+    fn replaces_scheduled_wake(&self) -> bool {
+        false
     }
 
     /// The peripheral whose scheduler wake this one's writes must arm, by bus

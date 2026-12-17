@@ -48,6 +48,18 @@
       "file": "crates/core/src/system/xtensa/esp32.rs",
       "symbol": "<module>"
     },
+    "587f20088ff74038": {
+      "category": "THUNK-ROM",
+      "clause": "the ESP8266 boot ROM is not shipped; real: silicon executes the proprietary 64 KiB Espressif mask ROM at 0x4000_0000 for ets_*/SPI*/UART ROM calls. Each ROM entry an unmodified Arduino-ESP8266 / NONOS-SDK image calls is a Rust routine at the address `eagle.rom.addr.v6.ld` gives it (see FIDELITY.md \u00a7A). Every routine keeps its state where the real ROM keeps it \u2014 in the ROM's own DRAM (`0x3FFF_C000..`) \u2014 never in host memory, so a software reset that clears that RAM clears the routine state with it",
+      "file": "crates/core/src/peripherals/esp8266/rom/mod.rs",
+      "symbol": "<module>"
+    },
+    "5b2f32f4460e4a72": {
+      "category": "SKIP",
+      "clause": "replace only the SDK handoff and radio shutdown; real: Espressif NONOS-SDK calls Wi-Fi PHY/RF init in call_user_start_local before user_init and shuts down radio in wifi_set_opmode_current. Keep app_entry, user_init, ets_timer_init and the SDK timer ISR in guest code",
+      "file": "crates/core/src/boot/esp8266_arduino.rs",
+      "symbol": "<module>"
+    },
     "5b325c5b3006c04d": {
       "category": "THUNK-LIB",
       "clause": "fakes the Arduino spiStartBus() so later transfers find a \"bus up\" \u2014 real: the compiled IDF/Arduino SPI bus-init code runs against the SPI peripheral + GPIO matrix. See FIDELITY.md \u00a7A",
@@ -112,6 +124,12 @@
       "category": "STUB",
       "clause": "SYSTEM/RTC_CNTL/EFUSE are register stubs \u2014 read-as-zero / write-accept with a few round-tripped or canned fields, no real behavior Real: model the register semantics (clock tree, RTC, eFuse). FIDELITY.md \u00a7D",
       "file": "crates/core/src/peripherals/esp_xtensa_common/system_stub.rs",
+      "symbol": "<module>"
+    },
+    "ba562e2aeb61e3a6": {
+      "category": "STUB",
+      "clause": "register storage only, no watchdog expiry - real: silicon WDT resets the chip on timeout",
+      "file": "crates/core/src/system/xtensa/esp8266.rs",
       "symbol": "<module>"
     },
     "bb2d84e5020a064a": {

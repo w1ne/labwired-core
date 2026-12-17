@@ -449,10 +449,9 @@ pub struct Machine<C: Cpu> {
     /// drain run on each cycle where interval 1 would see a change, and the
     /// cycles in between, where it would see none, run as one batch.
     ///
-    /// Pair it with `bus.config.peripheral_tick_interval = 1`: models such as
-    /// the UART pace their own events by the bus interval and quantise to it.
-    /// Off by default (the browser runs wide and quantised); `labwired test`
-    /// sets it for Cortex-M, where hosted runs must be cycle-exact.
+    /// Keep the machine and bus intervals in sync. While a peripheral
+    /// requires ticks, `sync_exact_window_with_walk` narrows both to
+    /// one cycle. Off by default.
     pub exact_batch_boundaries: bool,
     /// The wide interval set aside while the per-cycle walk is live. See
     /// [`Machine::sync_exact_window_with_walk`].
@@ -797,6 +796,26 @@ impl<C: Cpu> Machine<C> {
     ) -> Vec<Option<bool>> {
         use logic_capture::LogicSource;
 
+        // A world records all output drivers, including device-only pads.
+        // Append them on every re-arm without renumbering the caller's refs.
+        let visible = resolved.len();
+        let combined;
+        let resolved = if let Some(trace) = &mut self.logic_capture.outputs {
+            combined = resolved
+                .iter()
+                .copied()
+                .chain(
+                    trace
+                        .pins
+                        .iter()
+                        .map(|&(idx, pin)| Some(LogicSource::driver(idx, pin))),
+                )
+                .collect::<Vec<_>>();
+            combined.as_slice()
+        } else {
+            resolved
+        };
+
         // Group the PAD half of the watch set (probe and own-drive channels)
         // per owning peripheral. Wire channels are handled below, and are
         // deliberately not offered to the pad watch: that hook is about pads,
@@ -924,7 +943,7 @@ impl<C: Cpu> Machine<C> {
             .collect();
 
         let bus = &self.bus;
-        let initial: Vec<Option<bool>> = resolved
+        let mut initial: Vec<Option<bool>> = resolved
             .iter()
             .map(|r| r.and_then(|source| Self::read_logic_source(bus, source)))
             .collect();
@@ -934,6 +953,8 @@ impl<C: Cpu> Machine<C> {
             .map(|r| r.and_then(|source| Self::read_logic_drive(bus, source)))
             .collect();
         self.logic_initial_states = self.logic_capture.install_drives(&drives);
+        self.logic_initial_states.truncate(visible);
+        initial.truncate(visible);
 
         // Arm the tap clock at "the next observation boundary" so pushes that
         // happen before any stepping (e.g. a paused-machine input change)
@@ -1545,18 +1566,17 @@ impl<C: Cpu> Machine<C> {
         }
     }
 
-    /// Exact windows hold only on a walk-free bus: a boundary tick hands the
-    /// walk the whole interval as elapsed time, whatever the window's real
-    /// length. A model that wakes the walk (`legacy_tick_dynamic`, e.g. a
-    /// timer firmware just started) would then count a full interval per
-    /// device access. Run at interval 1 while the walk is live and return to
-    /// the wide interval once it is deleted again.
+    /// An MMIO access can wake the legacy walk or arm a bus-assisted
+    /// transfer while the walk stays disabled. Both passes can charge the
+    /// configured interval on each tick, even if another MMIO access ends
+    /// the next window early. Narrow both grids before the first such tick
+    /// and restore the saved interval when both passes are idle.
     #[inline]
     pub(crate) fn sync_exact_window_with_walk(&mut self) {
         if !self.exact_batch_boundaries {
             return;
         }
-        if self.bus.legacy_walk_disabled {
+        if self.bus.peripheral_ticks_idle() {
             if let Some(wide) = self.exact_wide_interval.take() {
                 self.set_peripheral_tick_interval(wide);
             }
@@ -2706,7 +2726,19 @@ impl<C: Cpu> Machine<C> {
             &mut self.pending_schedule_scratch,
         );
         for (idx, deadline, token) in self.pending_schedule_scratch.drain(..) {
-            self.sched.schedule(deadline.max(now), idx as u32, token);
+            let deadline = deadline.max(now);
+            // Buffered synthetic events have no bus slot. Keep them in the
+            // regular queue so they still participate in idle preflight.
+            if self
+                .bus
+                .peripherals
+                .get(idx)
+                .is_some_and(|entry| entry.dev.replaces_scheduled_wake())
+            {
+                self.sched.schedule_singleton(deadline, idx as u32, token);
+            } else {
+                self.sched.schedule(deadline, idx as u32, token);
+            }
         }
         // Nothing queued (steady state between peripheral events):
         // skip the heap drain entirely — no allocation.

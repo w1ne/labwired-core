@@ -112,29 +112,52 @@ void setupFastBootI2c() {
            kMasterMode | kForceOut | kClockEnable | kConfUpdate);
 }
 
-bool readRegister(uint8_t reg, uint8_t &value) {
+void beginRegisterTransfer(uint8_t reg) {
   writeReg(kI2cFifoConf, kFifoReset);
   writeReg(kI2cFifoConf, kFifoRun);
   writeReg(kI2cIntClear, 0xFFFFFFFFu);
   writeReg(kI2cData, uint32_t(kBme280Address) << 1);
   writeReg(kI2cData, reg);
-  writeReg(kI2cData, (uint32_t(kBme280Address) << 1) | 1u);
   i2cCommand(0, kOpRestart, 0, 0);
-  i2cCommand(1, kOpWrite, 2, kAckCheck);
-  i2cCommand(2, kOpRestart, 0, 0);
-  i2cCommand(3, kOpWrite, 1, kAckCheck);
-  i2cCommand(4, kOpRead, 1, kNackLast);
-  i2cCommand(5, kOpStop, 0, 0);
+}
+
+bool runTransfer() {
   writeReg(kI2cCtr,
            kMasterMode | kForceOut | kClockEnable | kTransStart);
 
   for (uint32_t i = 0; i < 500000; ++i) {
     const uint32_t status = readReg(kI2cIntRaw);
     if (status & kIntNack) return false;
-    if (status & kIntTransComplete) {
-      value = static_cast<uint8_t>(readReg(kI2cData));
-      return true;
-    }
+    if (status & kIntTransComplete) return true;
+  }
+  return false;
+}
+
+bool readRegister(uint8_t reg, uint8_t &value) {
+  beginRegisterTransfer(reg);
+  writeReg(kI2cData, (uint32_t(kBme280Address) << 1) | 1u);
+  i2cCommand(1, kOpWrite, 2, kAckCheck);
+  i2cCommand(2, kOpRestart, 0, 0);
+  i2cCommand(3, kOpWrite, 1, kAckCheck);
+  i2cCommand(4, kOpRead, 1, kNackLast);
+  i2cCommand(5, kOpStop, 0, 0);
+  if (!runTransfer()) return false;
+  value = static_cast<uint8_t>(readReg(kI2cData));
+  return true;
+}
+
+bool startTemperatureMeasurement() {
+  // Bosch BME280 §5.4.5: CTRL_MEAS resets to sleep with temperature
+  // skipped (raw 0x80000). Request one forced sample at 1x oversampling.
+  beginRegisterTransfer(0xF4);
+  writeReg(kI2cData, 0x21);
+  i2cCommand(1, kOpWrite, 3, kAckCheck);
+  i2cCommand(2, kOpStop, 0, 0);
+  if (!runTransfer()) return false;
+  for (unsigned i = 0; i < 32; ++i) {
+    uint8_t status;
+    if (!readRegister(0xF3, status)) return false;
+    if ((status & (1u << 3)) == 0) return true;
   }
   return false;
 }
@@ -166,7 +189,7 @@ void printFastBootResult() {
   uartText("\n");
 
   uint32_t raw = 0;
-  if (!readRawTemperature(raw)) {
+  if (!startTemperatureMeasurement() || !readRawTemperature(raw)) {
     uartText("NANO_ESP32_BME280_I2C_ERROR\n");
     return;
   }

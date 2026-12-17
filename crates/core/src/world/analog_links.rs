@@ -128,24 +128,29 @@ impl AnalogLink {
                 .and_then(|out| out.level())
                 .map(|high| if high { *high_mv } else { 0 }),
         };
-        // A released output contributes no sample. Leave the converter's
-        // held input alone and explicitly report high impedance.
-        if let Some(value) = mv {
+        // A DAC normally starts disabled. Only withdraw a voltage this
+        // link has actually applied. GPIO links keep their sample-and-hold
+        // semantics when the pad is released.
+        let dac_was_driving = matches!(self.source, Source::Dac(_)) && self.last.mv.is_some();
+        self.last.t_ps = now;
+        self.last.mv = mv;
+        self.last.samples += 1;
+        if mv.is_some() || dac_was_driving {
             for sink in &self.sinks {
-                if !machines.get_mut(&sink.node).expect("bound").drive_adc(
-                    &sink.peripheral,
-                    sink.channel,
-                    value,
-                ) {
+                let machine = machines.get_mut(&sink.node).expect("bound");
+                let accepted = match mv {
+                    Some(value) => machine.drive_adc(&sink.peripheral, sink.channel, value),
+                    None => machine.release_adc(&sink.peripheral, sink.channel),
+                };
+                if !accepted {
+                    let action = if mv.is_some() { "drive" } else { "release" };
                     return Err(SimulationError::Other(format!(
-                        "ADC rejected input {sink:?}"
+                        "world_analog '{}': cannot {action} ADC input {sink:?}",
+                        self.last.name
                     )));
                 }
             }
         }
-        self.last.t_ps = now;
-        self.last.mv = mv;
-        self.last.samples += 1;
         self.next_ps = now
             .checked_add(self.step_ps)
             .ok_or_else(|| SimulationError::Other("world_analog time overflow".into()))?;

@@ -6,7 +6,7 @@
 //!
 //! ESP32 TRM v4.6 §27 "TWAI Controller". The IP is the Bosch / NXP SJA1000
 //! core in PeliCAN mode, the same register file as the S2/S3/C3/C6 TWAI, so
-//! the model is the shared one in [`crate::peripherals::esp32s3::twai`]
+//! the model is the shared one in [`crate::peripherals::esp_twai`]
 //! built with [`Esp32Twai::new_esp32`]. The classic differences it carries:
 //!
 //!   * BUS_TIMING_0.BAUD_PRESC is bits[5:0];
@@ -19,7 +19,7 @@
 //! CLOCK_DIVIDER 0x7C. Base address 0x3FF6_B000, interrupt source
 //! ETS_CAN_INTR_SOURCE = 45 (DPORT PRO_CAN_INT_MAP at 0x1B8).
 
-pub use crate::peripherals::esp32s3::twai::Esp32s3Twai as Esp32Twai;
+pub use crate::peripherals::esp_twai::Esp32s3Twai as Esp32Twai;
 
 /// `ETS_CAN_INTR_SOURCE` (`soc/esp32/include/soc/soc.h`; `PRO_CAN_INT_MAP` at
 /// `DPORT_PRO_MAC_INTR_MAP_REG` `0x104` + `45 * 4` = `0x1B8`).

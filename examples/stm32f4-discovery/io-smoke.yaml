@@ -5,15 +5,26 @@
 # The firmware runs a light over PD12..PD15 (LD4/LD3/LD5/LD6) and prints a
 # heartbeat on USART2 (PA2) whose `odr=` field is READ BACK from GPIOD_ODR
 # after each write, so the assertions check the pad the firmware drove.
-schema_version: "1.0"
+schema_version: "1.2"
 inputs:
   firmware: "../../target/thumbv7em-none-eabi/release/firmware-f4-discovery-smoke"
   system: "./system.yaml"
 limits:
   max_steps: 4000000
+# The RX gate consumes both bytes before the guest can reach the LED walk.
+uart_injections:
+  - uart: "uart2"
+    bytes: "RS"
+stimuli:
+  - target: { component: "pot_adc1_in1", channel: "position" }
+    trigger: !after_cycles { cycles: 1000 }
+    value: 25.0
 assertions:
   - uart_contains: "F4-DISCO SMOKE"
   - uart_ordered:
+      - "USART2 RX GATE re_off=1 ue_off=1 data=00005253 released=1 ok"
+      - "SPI1 CHECKS=1"
+      - "ADC1 IN1=000003FF EOC=1 OK"
       - "hb=0 ld4=on odr=00001000"
       - "hb=1 ld4=off odr=00000000"
       - "hb=2 ld3=on odr=00002000"

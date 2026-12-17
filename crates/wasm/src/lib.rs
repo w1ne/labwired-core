@@ -567,6 +567,30 @@ impl WasmSimulator {
                     Self::new_from_config_riscv(&chip, &manifest, firmware, blob_map)
                 }
             }
+            MachineFamily::Xtensa if chip.is_esp8266() => {
+                let (mut bus, cpu) = labwired_core::boot::esp8266_arduino::boot_elf(&chip, &manifest, firmware)
+                    .map_err(|e| JsValue::from_str(&format!("ESP8266 ELF boot: {e:#}")))?;
+                let console = ConsoleCapture::for_manifest(&manifest);
+                let uart_sink = console.heard_sink();
+                bus.attach_host_console(console.tapped(), uart_sink.clone())
+                    .map_err(|e| JsValue::from_str(&e))?;
+                let uart_rx_bufs = bus.attach_uart_rx_source();
+                Self::attach_symbol_only_rtt(&mut bus, firmware);
+                let cpu: Box<dyn Cpu> = Box::new(cpu);
+                Ok(WasmSimulator {
+                    machine: Some(Machine::new(cpu, bus)),
+                    board_io: manifest.board_io.clone(),
+                    uart_sink,
+                    console,
+                    uart_rx_bufs,
+                    arch: MachineFamily::Xtensa,
+                    esp32_ipi: None,
+                    jit_browser_enabled: false,
+                    jit_browser_cache: None,
+                    cosim: None,
+                    tools: Default::default(),
+                })
+            }
             MachineFamily::Xtensa if chip.is_esp32s3() => {
                 // Same trigger as the C3: the merged flash image
                 // (`bootloader@0x0 + partition-table@0x8000 + app@0x10000`)

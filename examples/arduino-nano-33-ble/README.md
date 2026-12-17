@@ -3,7 +3,8 @@
 Runs a bare-metal Cortex-M4F firmware on the Arduino Nano 33 BLE (nRF52840):
 the firmware boots from flash at 0x0, prints over UARTE0, walks the RGB LED
 through red/green/blue and reads the GPIO0 OUT register back to prove the
-active-low channel mapping.
+active-low channel mapping. After `NANO33BLE PASS`, the firmware toggles
+D13. The smoke test checks the GPIO edges directly.
 
 ## Build
 
@@ -13,41 +14,43 @@ rustup target add thumbv7em-none-eabihf   # once
 cargo build -p firmware-arduino-nano-33-ble-smoke --release --target thumbv7em-none-eabihf
 ```
 
-## Run
+## Run the smoke test
 
 ```bash
 cd core
-cargo run -q -p labwired-cli -- \
-  --firmware target/thumbv7em-none-eabihf/release/firmware-arduino-nano-33-ble-smoke \
-  --system examples/arduino-nano-33-ble/system.yaml \
-  --max-steps 400000
+cargo run -q -p labwired-cli -- test \
+  --script examples/arduino-nano-33-ble/io-smoke.yaml \
+  --output-dir out/arduino-nano-33-ble-smoke --no-uart-stdout
+cat out/arduino-nano-33-ble-smoke/uart.log
 ```
 
-Expected console output (prefix):
+The UART log starts with these lines.
 
-```
+```text
 ARDUINO NANO 33 BLE SMOKE
 cpu=nrf52840 uart=uarte0
+ficr part=52840 nvmc ready=1 ok
+clock hfstat=00010001 lfstat=00010001 ok
+gpio p0.13 in=00002000/00000000 ok
+gpiote out0 p0.14 in=10 out=0 ok
+timer0 cmp=1 cap>=50 1 clear=00000000 ok
+timer0 clk sys=000824 tim=000209 ok
+rtc0 cmp=1 counter>=4 1 ok
+rng valrdy=11 bytes<=ff ok
+ppi egu0->egu1 off=0 on=1 ok
 rgb=red out=00012040
 rgb=green out=01002040
 rgb=blue out=01012000
-hb=0 out=01012000
-...
+rgb off out=01012040 ok
+temp datardy=1 raw=00000064 ok
+ecb fips197 ct=69c4e0d8..70b4c55a end=1 ok
+NANO33BLE PASS
 ```
 
 The `out=` field is the GPIO0 OUT register read from the model. The RGB
 channels are **active low**, so `rgb=red out=00012040` means bit 24 (red) is
 cleared while bits 16 (green) and 6 (blue) stay set; bit 13 is the built-in
 D13 LED (active high).
-
-## Smoke test
-
-```bash
-cd core
-./target/release/labwired test \
-  --script examples/arduino-nano-33-ble/io-smoke.yaml \
-  --output-dir out/arduino-nano-33-ble-smoke --no-uart-stdout
-```
 
 ## Mixed-signal test
 

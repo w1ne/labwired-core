@@ -2333,6 +2333,38 @@ fn exact_windows_run_at_one_cycle_while_the_walk_is_live() {
     assert_eq!(intervals(&mut machine), (wide, wide));
 }
 
+#[cfg(feature = "event-scheduler")]
+#[test]
+fn exact_windows_narrow_during_a_bus_transfer_and_reopen_afterward() {
+    use crate::peripherals::nrf52::twim::Nrf52Twim;
+
+    const TWIM: u64 = 0x4000_4000;
+    let mut bus = SystemBus::empty();
+    bus.add_peripheral("twim1", TWIM, 0x1000, None, Box::new(Nrf52Twim::new()));
+    bus.recompute_walk_deletable();
+    let mut machine = Machine::new(CountingCpu::default(), bus);
+    machine.exact_batch_boundaries = true;
+    machine.set_peripheral_tick_interval(1024);
+    machine.bus.write_u32(TWIM + 0x500, 6).unwrap(); // ENABLE
+    machine.bus.write_u32(TWIM + 0x524, 0x0640_0000).unwrap(); // 400 kHz
+    machine.bus.write_u32(TWIM + 0x014, 1).unwrap(); // TASKS_STOP
+    assert!(machine.bus.legacy_walk_disabled);
+
+    // The bus pump runs even without the legacy walk. Repeated short
+    // windows must not each charge 1024 cycles toward the 1440-cycle STOP.
+    for _ in 0..4 {
+        machine.advance(AdvanceRequest::run(Some(1))).unwrap();
+    }
+    assert_eq!(machine.bus.read_u32(TWIM + 0x104).unwrap(), 0); // STOPPED
+    assert_eq!(machine.config.peripheral_tick_interval, 1);
+    assert_eq!(machine.bus.config.peripheral_tick_interval, 1);
+
+    machine.advance(AdvanceRequest::run(Some(1500))).unwrap();
+    assert_eq!(machine.bus.read_u32(TWIM + 0x104).unwrap(), 1);
+    assert_eq!(machine.config.peripheral_tick_interval, 1024);
+    assert_eq!(machine.bus.config.peripheral_tick_interval, 1024);
+}
+
 #[test]
 fn resident_grid_clamps_parked_window_before_a_midwindow_arm() {
     let mut machine = counting_dual_core_machine();

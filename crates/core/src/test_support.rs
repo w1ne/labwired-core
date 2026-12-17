@@ -163,7 +163,12 @@ fn decide_missing_firmware(required: bool, what: &str, build_hint: &str) -> bool
 /// caller set — unlike a blanket `env_remove`, which also threw away
 /// `--cfg`/lint settings a lane may have passed on purpose.
 pub fn fixture_cargo() -> std::process::Command {
-    let mut command = std::process::Command::new("cargo");
+    fixture_command("cargo")
+}
+
+/// Also scrub coverage instrumentation for fixture scripts which invoke Cargo.
+pub fn fixture_command(program: &str) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
     for var in ["RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS"] {
         let Ok(value) = std::env::var(var) else {
             continue;

@@ -20,8 +20,8 @@
 //!
 //!     [A] MYTAG 4          A's own BLE address ends 04
 //!     [B] MYTAG 5          B's ends 05
-//!     [A] PEER tag=5 val=0/1 ...   A's application read B's advertisement
-//!     [B] PEER tag=4 val=0/1 ...   B's application read A's advertisement
+//!     [A] PEER tag=5 from=02:00:00:00:00:05 val=0/1   A's application read B's advertisement
+//!     [B] PEER tag=4 from=02:00:00:00:00:04 val=0/1   B's application read A's advertisement
 //!
 //! Those `PEER` lines are the firmware's own `Serial.print`s out of the
 //! modelled UART0, from inside an `onResult` callback that only fires when
@@ -40,9 +40,9 @@
 //! a real stack running end to end says whether the host heard anything, which
 //! is exactly what this file asserts.
 //!
-//! The firmware is NOT committed
-//! =============================
-//! Digest-pinned in `scripts/ci/c3-ble-node-flash.sha256` and fetched by
+//! Pinned firmware
+//! ===============
+//! Digest-pinned in `scripts/ci/c3-ble-node-flash.sha256` and built by
 //! `scripts/ci/fetch-c3-ble-flash.sh <dest> <manifest>`. This test re-verifies
 //! the composed image's digest before booting it, so an unreviewed binary
 //! cannot turn the gate into a measurement of something else.
@@ -70,7 +70,7 @@
 //! Running it
 //! ==========
 //! `#[ignore]`d on top of the feature gate: two faithful ROM boots stepping in
-//! lockstep is a long run (~14 s in release; ~46 M steps each).
+//! lockstep is a long run.
 //!
 //!     scripts/ci/fetch-c3-ble-flash.sh fixtures/esp32c3-ble \
 //!         scripts/ci/c3-ble-node-flash.sha256
@@ -96,8 +96,8 @@ const DEFAULT_FLASH: &str = "fixtures/esp32c3-ble/esp32c3-ble-node-flash.bin";
 ///
 /// The run stops the moment BOTH nodes have printed a `PEER` line
 /// (`LABWIRED_BLE_DUAL_STOP_ON`), so a healthy engine never reaches this. It
-/// only bounds how long a broken one is allowed to flail. MEASURED on this
-/// tree: both nodes had read a CHANGED peer value by **46 M steps**. The ceiling is more than an
+/// only bounds how long a broken one is allowed to flail. The original
+/// fixture read the first update by 46 M steps. The ceiling is more than an
 /// order of magnitude above that, which is deliberate — the variance here is
 /// the advertising interval's random delay deciding when the two nodes'
 /// channel-39 dwells overlap, and a gate that fails because two pseudo-random
@@ -109,7 +109,8 @@ const TWO_NODE_MAX_STEPS: u64 = 600_000_000;
 /// `setup()`, `val=1` is its first `loop()` update, so waiting for `val=1`
 /// means waiting for a *changed* byte to cross the air and be read — the thing
 /// that separates a data exchange from one lucky report.
-const STOP_ON: &str = "val=1";
+/// Include LF so neither node can stop halfway through its UART report.
+const STOP_ON: &str = "val=1\n";
 
 fn pinned_image_sha(root: &Path) -> String {
     let manifest = root.join("scripts/ci/c3-ble-node-flash.sha256");
@@ -262,11 +263,9 @@ fn two_c3_nodes_exchange_advertising_data_at_the_application_level() {
         ("[B]", "PEER tag=4", "from=02:00:00:00:00:04"),
     ] {
         for val in ["val=0", "val=1"] {
+            let expected = format!("{node} {peer_tag} {peer_addr} {val}");
             assert!(
-                stdout.lines().any(|l| l.starts_with(node)
-                    && l.contains(peer_tag)
-                    && l.contains(val)
-                    && l.contains(peer_addr)),
+                stdout.lines().any(|line| line == expected),
                 "node {node}'s application never read {val} from its peer \
                  ({peer_tag} {peer_addr}). The controller may be receiving fine \
                  — check the RX descriptor ownership bits in \

@@ -8,6 +8,8 @@ registers_count: 32
 # as this clock: the CLKCTRL prescaler is a stored register, not applied.
 cpu_hz: 16000000
 io_voltage_v: 5.0
+# Microchip ATmega4808/4809 DS40002173C, I/O pin characteristics.
+gpio_input_thresholds: { vil: 0.3, vih: 0.7 }
 
 flash:
   base: 0x00000000

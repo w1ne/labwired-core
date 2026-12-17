@@ -227,6 +227,11 @@ pub struct Esp32ClassicFabric {
     /// DPORT sources asserted by SCHEDULER-driven peripherals, re-derived from
     /// `matrix_irq_sources_into` and UNIONED with [`Self::walk_sources`].
     pub sched_sources: [u64; 2],
+    /// The ESP8266 has no interrupt matrix: each peripheral drives one fixed
+    /// CPU interrupt line (UART0/1 = 5, GPIO = 4, FRC1 = 9, FRC2 = 10, per
+    /// `ets_sys.h`). With this set and no DPORT registered, a source ID IS the
+    /// CPU interrupt bit, so the same walk/scheduler union routes 1:1.
+    pub direct_lines: bool,
 }
 
 /// ESP32-S3 interrupt-fabric state: the dual-core Xtensa interrupt matrix.

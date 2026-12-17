@@ -77,6 +77,8 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
   * UART: no UART bring-up for the WCH V30x family in this harness yet; USART1 bytes are proven by ch32v307_fpu_firmware
 * **ch32x035c8t6**
   * UART: no UART bring-up for the WCH X035 family in this harness yet; USART1 bytes are proven by ch32_compiled_firmware
+* **efr32mg24**
+  * UART: the Efr32s2 layout models the console TX/RX byte path but captures no baud divisor (CLKDIV), so bit_time_cycles() is None and no wire waveform is narrated — there are no edges to decode
 * **efr32mg26**
   * UART: the Efr32s2 layout models the console TX/RX byte path but captures no baud divisor (CLKDIV), so bit_time_cycles() is None and no wire waveform is narrated — there are no edges to decode
 * **esp32**
@@ -213,6 +215,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | ch32x035c8t6 | — | — | — |
 | dspic33fj32mc202 | — | — | — |
 | dspic33fj32mc204 | — | — | — |
+| efr32mg24 | ✓ | — | — |
 | efr32mg26 | ✓ | ✓ | — |
 | esp32 | ✓ | — | ✓ |
 | esp32-devkitc-32e-gpio-smoke | ✓ | — | ✓ |
@@ -231,6 +234,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | esp32s3-devkitc-1-n16r8-adc | — | — | ✓ |
 | esp32s3-feather-4m | ✓ | — | ✓ |
 | esp32s3-zero | ✓ | — | ✓ |
+| esp8266 | — | — | ✓ |
 | imxrt1064 | — | — | — |
 | litex-vexriscv | — | — | — |
 | mimxrt1062-teensy41 | — | — | — |
@@ -270,6 +274,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | s32k388 | — | — | — |
 | sam4s16c | — | — | — |
 | same70q21b | — | — | — |
+| sixg301 | — | — | — |
 | stm32c031c6 | ✓ | ✓ | ✓ |
 | stm32f072 | ✓ | ✓ | — |
 | stm32f103 | ✓ | ✓ | ✓ |

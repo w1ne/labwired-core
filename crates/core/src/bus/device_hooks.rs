@@ -63,9 +63,15 @@ impl SystemBus {
     /// Early-outs on a bus with no such device, which is almost every bus.
     #[inline]
     pub(crate) fn service_device_pin_drives(&mut self) {
-        if !self.device_pin_pads.is_empty() || !self.device_output_observers.is_empty() {
+        if self.has_device_pin_destinations() {
             self.service_bound_device_pin_drives();
         }
+    }
+
+    /// A direct device-to-device wire needs the same queue drain as an MCU pad.
+    #[inline]
+    pub(crate) fn has_device_pin_destinations(&self) -> bool {
+        !self.device_pin_pads.is_empty() || !self.device_output_observers.is_empty()
     }
 
     // Keep the common path for systems without device-output bindings small.

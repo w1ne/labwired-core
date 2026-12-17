@@ -1593,7 +1593,11 @@ impl RuleCtx for I2cRuleCtx<'_> {
             }
             None => {
                 let input = self.input_specs.iter().find(|input| input.key == key);
-                let scale = input.and_then(|input| input.expr_scale).unwrap_or(1.0);
+                // Only an explicit scale defines a count to round to. Unscaled
+                // engineering values keep the integer rule language's truncation.
+                let Some(scale) = input.and_then(|input| input.expr_scale) else {
+                    return raw as i64;
+                };
                 match input.map(|input| input.expr_precision).unwrap_or_default() {
                     labwired_config::InputPrecision::F64 => (raw * scale).round() as i64,
                     labwired_config::InputPrecision::F32 => {

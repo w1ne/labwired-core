@@ -1,0 +1,14 @@
+# A sampled voltage from DAC1_OUT2 to AIN3. Both ends run register-level firmware.
+schema_version: "1.0"
+name: dac-steps
+nodes:
+  - {id: ctl, system: system.yaml, firmware: firmware/dac-steps.elf}
+  - {id: meter, system: system-nrf52840.yaml, firmware: firmware/nrf-saadc.elf}
+interconnects:
+  - type: world_analog
+    nodes: [ctl, meter]
+    config:
+      name: voltage
+      step_ns: 1000
+      source: {node: ctl, peripheral: dac1, channel: 1}
+      sinks: [{node: meter, peripheral: saadc, channel: 3}]

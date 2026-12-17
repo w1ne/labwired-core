@@ -6,7 +6,7 @@ REPO_ROOT="$(cd "${EXAMPLE_DIR}/../.." && pwd)"
 FIRMWARE_DIR="${REPO_ROOT}/target/xtensa-esp32s3-none-elf/release"
 
 mkdir -p "${FIRMWARE_DIR}"
-pio pkg exec -p toolchain-xtensa-esp-elf -- xtensa-esp32s3-elf-gcc \
+pio pkg exec -p 'platformio/toolchain-xtensa-esp-elf@14.2.0+20260121' -- xtensa-esp32s3-elf-gcc \
   -mlongcalls \
   -mtext-section-literals \
   -nostdlib \
