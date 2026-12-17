@@ -7326,14 +7326,13 @@ Each resolved node chip must resolve to <code>arch: arm</code> and declare
 Thumb reset vector at <code>flash.base + reset_vector_offset</code> (SP in RAM and
 Thumb-bit reset handler in flash). See the <a href="../ci_test_runner/">CI Test Runner</a>
 for the closed world-interconnect schema.</p>
-<p>A node may set <code>profile: arduino-esp32</code>, the same boot profile a test script
-names in <code>inputs.profile</code>: a classic-ESP32 (Xtensa LX6) node running an
-Arduino-ESP32 sketch ELF then takes the Arduino fast boot
-(<code>install_arduino_esp32_profile</code>). Any other value, or the profile on any other
-chip, is refused, and a world admits one such node (the profile's boot thunks
-keep per-thread state). ESP32-S3 and ESP32-C3 nodes need no profile; their mask
-ROMs are provisioned like the single-chip engine's (in the browser, passed as
-the node's <code>blobs</code>).</p>
+<p>A world can run multiple classic ESP32 (Xtensa LX6) nodes with
+<code>profile: arduino-esp32</code>. Each node boots its own Arduino-ESP32 sketch ELF
+with the same fast boot used by a test script's <code>inputs.profile</code>
+(<code>install_arduino_esp32_profile</code>) and keeps its own boot and runtime state.
+The world rejects unknown profiles and rejects this profile on other chips.
+ESP32-S3 and ESP32-C3 nodes need no profile. Their mask ROMs are provisioned
+as in the single-chip engine (in the browser, passed as the node's <code>blobs</code>).</p>
 <p>World completion stays in the <code>inputs.env</code> test script, not the manifest. Set
 <code>limits.stop_when_assertions_pass: true</code> to opt into a durable early completion:
 all node-qualified assertions must pass at or after the optional
