@@ -719,6 +719,28 @@ impl<C: Cpu + 'static> Machine<C> {
     }
 }
 
+impl<C: Cpu + 'static> Machine<C> {
+    /// Cover both single steps and the batched paths used by timed links
+    /// and GPIO. The concrete CPU type is known here, so the downcast
+    /// folds away for non-Xtensa machines.
+    #[inline]
+    fn with_world_session<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
+        use crate::cpu::xtensa_lx7::XtensaLx7;
+        let swap = |cpu: &mut C| {
+            if let Some(session) = (cpu as &mut dyn std::any::Any)
+                .downcast_mut::<XtensaLx7>()
+                .and_then(|cpu| cpu.world_session.as_mut())
+            {
+                session.swap();
+            }
+        };
+        swap(&mut self.cpu);
+        let result = run(self);
+        swap(&mut self.cpu);
+        result
+    }
+}
+
 impl<C: Cpu + 'static> MachineTrait for Machine<C> {
     fn analog_probe(&self, peripheral: &str, channel: u8) -> Option<crate::AnalogProbe> {
         let idx = self.bus.find_peripheral_index_by_name(peripheral)?;
@@ -807,7 +829,7 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
     }
 
     fn step(&mut self) -> SimResult<()> {
-        self.step()
+        self.with_world_session(Machine::step)
     }
 
     fn reset(&mut self) -> SimResult<()> {
@@ -1039,11 +1061,11 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
     }
 
     fn advance_to_cycle(&mut self, target: u64) -> SimResult<()> {
-        Machine::advance_to_cycle(self, target)
+        self.with_world_session(|m| m.advance_to_cycle(target))
     }
 
     fn advance_to_cycle_or_net_drive_change(&mut self, target: u64) -> SimResult<bool> {
-        Machine::advance_to_cycle_or_net_drive_change(self, target)
+        self.with_world_session(|m| m.advance_to_cycle_or_net_drive_change(target))
     }
 
     fn net_drive_stop_exact(&self) -> bool {
@@ -2831,25 +2853,6 @@ impl World {
             anyhow::ensure!(
                 !profiles.contains_key(id),
                 "cannot apply a boot profile to prebuilt machine '{id}'"
-            );
-        }
-        // The Arduino-ESP32 profile's thunks keep state per thread (the
-        // `pxCurrentTCB` address, the monotonic tick), and every node of a
-        // world steps on one thread: a second such node would read the
-        // first's. Refuse rather than run two sketches that share it.
-        let arduino: Vec<&str> = manifest
-            .nodes
-            .iter()
-            .filter(|n| {
-                profiles.get(&n.id) == Some(&crate::system::node::NodeProfile::ArduinoEsp32)
-            })
-            .map(|n| n.id.as_str())
-            .collect();
-        if arduino.len() > 1 {
-            anyhow::bail!(
-                "nodes {arduino:?} all use profile '{}', whose boot thunks keep per-thread state; \
-                 a world can run one such node",
-                labwired_config::NODE_PROFILE_ARDUINO_ESP32
             );
         }
         for node in nodes {

@@ -290,6 +290,80 @@ fn run(world: &mut World, until_ps: u64) {
     assert!(results.values().all(Result::is_ok), "{results:?}");
 }
 
+/// Boot two different Arduino sketches, then drive their TWAI registers
+/// through the same World interface as the idle-firmware tests below.
+#[test]
+fn two_arduino_esp32_nodes_run_their_own_sketches_and_exchange_can() {
+    use std::sync::{Arc, Mutex};
+
+    let manifest = serde_yaml::from_str(
+        r#"
+schema_version: "1.0"
+name: two-arduino
+nodes:
+  - id: counter
+    system: configs/systems/esp32-wroom-32.yaml
+    firmware: tests/fixtures/source-debug/esp32-arduino.elf
+    profile: arduino-esp32
+  - id: serial
+    system: configs/systems/esp32-wroom-32.yaml
+    firmware: crates/cli/tests/fixtures/esp32_arduino_idf5_serial/firmware.elf
+    profile: arduino-esp32
+interconnects:
+  - type: can_bus
+    nodes: [counter, serial]
+    config:
+      endpoints: { counter: twai, serial: twai }
+      bitrate: 500000
+"#,
+    )
+    .unwrap();
+    let mut world = World::from_manifest(manifest, &repo_root()).unwrap();
+    let [counter, serial] = ["counter", "serial"].map(|id| {
+        let sink = Arc::new(Mutex::new(Vec::new()));
+        world.attach_node_console(id, sink.clone(), false).unwrap();
+        sink
+    });
+    for ms in 1..=100 {
+        run(&mut world, ms * MS);
+        if counter.lock().unwrap().ends_with(b"1\r\n")
+            && serial.lock().unwrap().ends_with(b"tick\r\n")
+        {
+            break;
+        }
+    }
+    let counter = String::from_utf8_lossy(&counter.lock().unwrap()).into_owned();
+    let serial = String::from_utf8_lossy(&serial.lock().unwrap()).into_owned();
+    assert!(
+        counter.lines().any(|l| l == "1") && !counter.contains("idf5-boot"),
+        "{counter:?}"
+    );
+    assert!(
+        serial.contains("idf5-boot") && serial.lines().any(|l| l == "tick"),
+        "{serial:?}"
+    );
+
+    for id in ["counter", "serial"] {
+        start_twai(machine(&mut world, id), ESP32_TWAI, BT0_500K);
+    }
+    let now = world.round_now_ps().unwrap();
+    run(&mut world, now + 100 * US);
+    twai_send(
+        machine(&mut world, "counter"),
+        ESP32_TWAI,
+        0x123,
+        false,
+        &[0xA5, 0x5A],
+    );
+    run(&mut world, now + 400 * US);
+    let receiver = machine(&mut world, "serial");
+    assert_eq!(rd(receiver, ESP32_TWAI + RX_MSG_CNT), 1);
+    assert_eq!(
+        twai_take(receiver, ESP32_TWAI),
+        (0x123, false, vec![0xA5, 0x5A])
+    );
+}
+
 /// Both directions between the H563 FDCAN and an ESP TWAI at 500 kbit/s.
 fn exchange(esp_kind: &str, base: u64) {
     let mut world = world(esp_kind, None);

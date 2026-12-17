@@ -330,6 +330,9 @@ pub(crate) type EntryHook =
     Arc<dyn Fn(&mut XtensaLx7, &mut dyn Bus) -> SimResult<()> + Send + Sync>;
 
 pub struct XtensaLx7 {
+    /// Only the primary CPU of an Arduino-ESP32 World node owns a snapshot.
+    pub(crate) world_session:
+        Option<crate::peripherals::esp_xtensa_common::rom_thunks::Esp32SessionState>,
     pub(crate) entry_hooks: Vec<(u32, EntryHook)>,
     pub regs: ArFile,
     pub ps: Ps,
@@ -497,6 +500,7 @@ impl XtensaLx7 {
             branched: false,
             halted: false,
             waiti_parked: false,
+            world_session: None,
             entry_hooks: Vec::new(),
             profile: XtensaCoreProfile::ESP32,
             edge_irq_seen: 0,
