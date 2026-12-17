@@ -674,6 +674,30 @@ _No tier-1 target. Firmware that runs: the PR-gated `avr_mega2560_io` integratio
 
 _No tier-1 target. The Arduino Leonardo matrix row (validation/arduino-matrix/boards/arduino-leonardo.yaml) builds the stock ArduinoCore-avr sketches and runs L0-L7 on the model (8 pass, 1 skip: no CAN); `Serial` is native USB CDC on the CPU's USB device model with a scripted host that enumerates it, and the CPU-owned SPI, TWI and ADC (ADCSRB.MUX5) serve the L3/L4/L5 sensor kits. That lane needs PlatformIO and runs on the nightly/main matrix, not on pull requests; cpu::avr::usb unit tests are the PR-gated evidence. Timer3, the high-speed Timer4, INTn/PCINT and EEPROM are not modelled. No beyond-rubric behavior or physical acceptance is claimed and the lists below are empty._
 
+### `atmega1284p`
+
+_No tier-1 target. The PR test `avr_atmega1284p` boots `tests/fixtures/avr/atmega1284p-parity.elf` and checks that USART1 echoes 0xA5 after INT2, PCINT3 and three Timer3 compare interrupts. USART0 reports RK. Changing the pin group or receiving USART suppresses the echo. No beyond-rubric firmware checks._
+
+**Advanced peripherals — unit-tested only** (no firmware drives them): `EEPROM ready interrupt (atmega1284p_tests.rs)`
+
+### `atmega644p`
+
+_No tier-1 target. The PR test `avr_mega_timer1::atmega644p_usart1_echo_after_int2_pcint3_and_timer1` boots `tests/fixtures/avr/atmega644p-parity.elf` and checks the USART1 echo after INT2, PCINT3 and three Timer1 compare interrupts._
+
+**Functional device/protocol checks** (register-level firmware asserts observable behavior):
+- SPI microSD CMD0 response 0x01 with CS on PB4 and TWI BME280 ID 0x60 at 0x76. Moving CS or changing the sensor address affects only the corresponding bus. — `tests/fixtures/avr/atmega644p-buses.elf` · avr_mega_timer1::firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses (PR gate)
+
+**Advanced peripherals — unit-tested only** (no firmware drives them): `EEPROM persistence and ready interrupt (mega_x4_x8_tests.rs)`
+
+### `atmega168`
+
+_No tier-1 target. The PR test `avr_mega_timer1::atmega168_usart_echo_after_int0_pcint1_and_timer1` boots `tests/fixtures/avr/atmega168-parity.elf` and checks the USART0 echo after INT0, PCINT1 and three Timer1 compare interrupts._
+
+**Functional device/protocol checks** (register-level firmware asserts observable behavior):
+- SPI microSD CMD0 response 0x01 with CS on PB2 and TWI BME280 ID 0x60 at 0x76. Moving CS or changing the sensor address affects only the corresponding bus. — `tests/fixtures/avr/atmega168-buses.elf` · avr_mega_timer1::firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses (PR gate)
+
+**Advanced peripherals — unit-tested only** (no firmware drives them): `EEPROM persistence and ready interrupt (mega_x4_x8_tests.rs)`
+
 ### `atmega1281`
 
 _No tier-1 target. The PR-gated avr_atmega1281_firmware integration test boots the AVR-GCC image built from examples/atmega1281-io/src/main.c and asserts 1281 OK on USART0 plus PB5 high; examples/atmega1281-io/io-smoke.yaml runs the same ELF through labwired test. The exact descriptor exposes 54 GPIO pads on ports A..G and eight ADC inputs. EEPROM, USART1, Timer3 and PWM are present on silicon but not modeled or declared. No beyond-rubric behavior or physical acceptance is claimed._

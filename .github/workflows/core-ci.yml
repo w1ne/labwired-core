@@ -941,6 +941,9 @@ jobs:
       - name: Firmware survival (committed ELF fixtures, ~50 chips)
         run: 'cargo test -p labwired-core --test gates -- firmware_survival::'
 
+      - name: AVR firmware parity and bus checks (ATmega1284P, ATmega644P, ATmega168)
+        run: 'scripts/ci/cargo-test-nonvacuous.sh --locked -p labwired-core --test avr -- avr_atmega1284p:: avr_mega_timer1::'
+
       # THE ONE-HOME GUARDS THAT ONLY FIRED AFTER A MERGE.
       #
       # docs/architecture/one-home.md names these as the strongest guards over
