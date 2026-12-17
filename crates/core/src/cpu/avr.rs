@@ -763,11 +763,13 @@ impl AvrGeometry {
     /// the name is not in the table (the part then keeps its model's geometry).
     pub fn for_chip_name(name: &str) -> Option<Self> {
         let n = name.trim().to_ascii_lowercase();
+        let n = n.strip_prefix("simavr-").unwrap_or(&n);
         CLASSIC_MEGA_GEOMETRY
             .iter()
             .find(|(part, ..)| {
                 n.strip_prefix(part).is_some_and(|suffix| {
                     matches!(suffix, "" | "a" | "l" | "v" | "p" | "pa" | "pv")
+                        || (*part == "atmega168" && suffix == "pb")
                 })
             })
             .map(|&(_, flash_size, sram_start, ramend)| Self {

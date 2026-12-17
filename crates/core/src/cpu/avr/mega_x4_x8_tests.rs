@@ -708,3 +708,19 @@ fn adc_switch_to_asserted_timer_flag_triggers_once() {
         assert_eq!(cpu.data_read(0x7a, &bus).unwrap() & 0x50, 0x10);
     }
 }
+
+#[test]
+fn atmega168_siblings_keep_geometry_without_exact_decoder() {
+    for suffix in ["A", "P", "PA", "PB"] {
+        for prefix in ["", "simavr-"] {
+            let name = format!("{prefix}ATmega168{suffix}");
+            let cpu = Avr::for_chip_name(&name);
+            assert_ne!(cpu.model, AvrModel::Atmega168);
+            assert_eq!(
+                cpu.geometry(),
+                Avr::for_chip_name("atmega168").geometry(),
+                "{name}"
+            );
+        }
+    }
+}
