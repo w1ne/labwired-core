@@ -451,6 +451,9 @@ impl Avr {
             // the window has no pad to drive.
             let _mirror = bus.write_u8(AVR_IO_MIRROR_BASE + u64::from(port_addr), pad);
         }
+        // A timer can drive LOAD without a PORT instruction. Observe the
+        // new pad levels without treating this as a software clock write.
+        self.sync_spi_cs(bus);
     }
 }
 

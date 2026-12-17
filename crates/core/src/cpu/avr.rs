@@ -1711,13 +1711,17 @@ impl Avr {
     }
 
     /// Synchronize GPIO CS for parking kits and legacy CPU-owned SPI devices.
+    /// Returns whether a parking device accepts software SPI clocks.
     fn sync_spi_cs(&mut self, bus: &mut dyn Bus) -> bool {
         let mut released = bus.sync_parking_spi_cs();
         for device in &mut self.spi_devices {
-            let Some(high) = bus.read_gpio_output_by_label(device.cs_pin()) else {
+            if device.cs_pin().is_empty() {
                 continue;
-            };
-            match (device.is_selected(), device.cs_selected_at(high)) {
+            }
+            let selected = bus
+                .read_gpio_output_by_label(device.cs_pin())
+                .is_some_and(|high| device.cs_selected_at(high));
+            match (device.is_selected(), selected) {
                 (false, true) => device.cs_select(),
                 (true, false) => {
                     device.cs_release();
@@ -1726,7 +1730,14 @@ impl Avr {
                 _ => {}
             }
         }
-        released
+        // Reset the partial byte at the LOAD edge before any port/SPE return.
+        // Complete bytes still shift while LOAD is high on parts like MAX7219.
+        let accepts_clock = bus.parking_spi_accepts_clock();
+        if released || !accepts_clock {
+            self.soft_spi_shift = 0;
+            self.soft_spi_bits = 0;
+        }
+        accepts_clock
     }
 
     /// GPIO-CS and byte-aligned software SPI for Uno-compatible PORTB.
@@ -1738,14 +1749,7 @@ impl Avr {
     /// with SPE=1, so a hardware-SPDR transaction latches on its final GPIO
     /// write. Sub-byte transfers are outside this bridge's byte-level scope.
     fn soft_spi_after_port(&mut self, bus: &mut dyn Bus, addr: u16, port_value: u8) {
-        // Reset the partial byte at the LOAD edge before any port/SPE return.
-        // Complete bytes still shift while LOAD is high on parts like MAX7219.
-        let released = self.sync_spi_cs(bus);
-        let accepts_clock = bus.parking_spi_accepts_clock();
-        if released || !accepts_clock {
-            self.soft_spi_shift = 0;
-            self.soft_spi_bits = 0;
-        }
+        let accepts_clock = self.sync_spi_cs(bus);
         if !matches!(self.model, AvrModel::Atmega328p | AvrModel::Atmega328pb) {
             return;
         }
