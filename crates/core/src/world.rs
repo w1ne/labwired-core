@@ -721,22 +721,12 @@ impl<C: Cpu + 'static> Machine<C> {
 
 impl<C: Cpu + 'static> Machine<C> {
     /// Cover both single steps and the batched paths used by timed links
-    /// and GPIO. The concrete CPU type is known here, so the downcast
-    /// folds away for non-Xtensa machines.
+    /// and GPIO.
     #[inline]
     fn with_world_session<R>(&mut self, run: impl FnOnce(&mut Self) -> R) -> R {
-        use crate::cpu::xtensa_lx7::XtensaLx7;
-        let swap = |cpu: &mut C| {
-            if let Some(session) = (cpu as &mut dyn std::any::Any)
-                .downcast_mut::<XtensaLx7>()
-                .and_then(|cpu| cpu.world_session.as_mut())
-            {
-                session.swap();
-            }
-        };
-        swap(&mut self.cpu);
+        self.cpu.swap_world_session();
         let result = run(self);
-        swap(&mut self.cpu);
+        self.cpu.swap_world_session();
         result
     }
 }

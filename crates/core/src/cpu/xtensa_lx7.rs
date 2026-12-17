@@ -2997,6 +2997,12 @@ impl Default for XtensaLx7 {
 }
 
 impl Cpu for XtensaLx7 {
+    fn swap_world_session(&mut self) {
+        if let Some(session) = self.world_session.as_mut() {
+            session.swap();
+        }
+    }
+
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
