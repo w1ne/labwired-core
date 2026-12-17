@@ -1,0 +1,3 @@
+name: atmega168
+chip: ../chips/atmega168.yaml
+debug_uart: usart0

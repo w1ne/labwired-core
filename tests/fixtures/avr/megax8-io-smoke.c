@@ -48,11 +48,17 @@ int main(void) {
     if (DDRB == _BV(DDB5)) bits |= 0x08;
     if (PINB & _BV(PINB5)) bits |= 0x10;
     PORTB = 0;
+#ifdef __AVR_ATmega168__
+    __asm__ __volatile__("nop" ::: "memory"); // Allow PINx to synchronize.
+#endif
     if (!(PINB & _BV(PINB5))) bits |= 0x20;
 
     // PD2 output on the second port, independent of PORTB.
     DDRD = _BV(DDD2);
     PORTD = _BV(PORTD2);
+#ifdef __AVR_ATmega168__
+    __asm__ __volatile__("nop" ::: "memory"); // Allow PINx to synchronize.
+#endif
     if ((PIND & _BV(PIND2)) && !(PINB & _BV(PINB5))) bits |= 0x40;
 
     result_bits = bits;

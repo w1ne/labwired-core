@@ -4119,6 +4119,10 @@ mod wdt;
 pub use ext_int::{VEC_INT0, VEC_INT1, VEC_PCINT0, VEC_PCINT1, VEC_PCINT2};
 
 #[cfg(test)]
+#[path = "avr/atmega1284p_tests.rs"]
+mod atmega1284p_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::{DmaRequest, SimulationConfig};

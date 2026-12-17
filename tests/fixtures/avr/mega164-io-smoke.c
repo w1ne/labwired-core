@@ -51,8 +51,14 @@ int main(void) {
     if (DDRA == pa0) bits |= 0x08;
     if (PINA & pa0) bits |= 0x10;
     PINA = pa0; // PINx write-one-to-toggle: PA0 low.
+#ifdef __AVR_ATmega1284P__
+    __asm__ __volatile__("nop" ::: "memory"); // Allow PINx to synchronize.
+#endif
     if (!(PINA & pa0) && !(PORTA & pa0)) bits |= 0x20;
     PINA = pa0; // And high again, proving the toggle can be repeated.
+#ifdef __AVR_ATmega1284P__
+    __asm__ __volatile__("nop" ::: "memory"); // Allow PINx to synchronize.
+#endif
     if ((PINA & pa0) && (PORTA & pa0)) bits |= 0x40;
 
     result_bits = bits;
