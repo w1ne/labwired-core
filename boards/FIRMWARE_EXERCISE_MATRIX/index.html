@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/chip-list.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -6001,6 +6001,39 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#atmega1284p" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        atmega1284p
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#atmega644p" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        atmega644p
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#atmega168" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        atmega168
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#atmega1281" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -7463,6 +7496,19 @@
 <p><em>No tier-1 target. Firmware that runs: the PR-gated <code>avr_mega2560_io</code> integration test boots the committed Arduino-core ELF (tests/fixtures/avr/arduino-mega-2560-io.elf, built for arduino:avr:mega from examples/arduino-mega-2560-io) and asserts the 12 LED pins on ports E/G/F/B/H, analogRead(A8)/(A9) through ADCSRB.MUX5, millis() against simulated time, USART0 Serial and an EICALL through a function pointer. The descriptor reuses the 328P rubric classes (<code>avr_gpio</code> ports A..L, <code>avr_adc</code> with 16 channels, the parking <code>spi</code>/<code>i2c</code> controllers and the <code>usart0</code> peer host), so nothing beyond the rubric is declared and the lists below are empty.</em></p>
 <h3 id="atmega32u4"><code>atmega32u4</code></h3>
 <p><em>No tier-1 target. The Arduino Leonardo matrix row (validation/arduino-matrix/boards/arduino-leonardo.yaml) builds the stock ArduinoCore-avr sketches and runs L0-L7 on the model (8 pass, 1 skip: no CAN); <code>Serial</code> is native USB CDC on the CPU's USB device model with a scripted host that enumerates it, and the CPU-owned SPI, TWI and ADC (ADCSRB.MUX5) serve the L3/L4/L5 sensor kits. That lane needs PlatformIO and runs on the nightly/main matrix, not on pull requests; cpu::avr::usb unit tests are the PR-gated evidence. Timer3, the high-speed Timer4, INTn/PCINT and EEPROM are not modelled. No beyond-rubric behavior or physical acceptance is claimed and the lists below are empty.</em></p>
+<h3 id="atmega1284p"><code>atmega1284p</code></h3>
+<p><em>No tier-1 target. The PR test <code>avr_atmega1284p</code> boots <code>tests/fixtures/avr/atmega1284p-parity.elf</code> and checks that USART1 echoes 0xA5 after INT2, PCINT3 and three Timer3 compare interrupts. USART0 reports RK. Changing the pin group or receiving USART suppresses the echo. No beyond-rubric firmware checks.</em></p>
+<p><strong>Advanced peripherals — unit-tested only</strong> (no firmware drives them): <code>EEPROM ready interrupt (atmega1284p_tests.rs)</code></p>
+<h3 id="atmega644p"><code>atmega644p</code></h3>
+<p><em>No tier-1 target. The PR test <code>avr_mega_timer1::atmega644p_usart1_echo_after_int2_pcint3_and_timer1</code> boots <code>tests/fixtures/avr/atmega644p-parity.elf</code> and checks the USART1 echo after INT2, PCINT3 and three Timer1 compare interrupts.</em></p>
+<p><strong>Functional device/protocol checks</strong> (register-level firmware asserts observable behavior):
+- SPI microSD CMD0 response 0x01 with CS on PB4 and TWI BME280 ID 0x60 at 0x76. Moving CS or changing the sensor address affects only the corresponding bus. — <code>tests/fixtures/avr/atmega644p-buses.elf</code> · avr_mega_timer1::firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses (PR gate)</p>
+<p><strong>Advanced peripherals — unit-tested only</strong> (no firmware drives them): <code>EEPROM persistence and ready interrupt (mega_x4_x8_tests.rs)</code></p>
+<h3 id="atmega168"><code>atmega168</code></h3>
+<p><em>No tier-1 target. The PR test <code>avr_mega_timer1::atmega168_usart_echo_after_int0_pcint1_and_timer1</code> boots <code>tests/fixtures/avr/atmega168-parity.elf</code> and checks the USART0 echo after INT0, PCINT1 and three Timer1 compare interrupts.</em></p>
+<p><strong>Functional device/protocol checks</strong> (register-level firmware asserts observable behavior):
+- SPI microSD CMD0 response 0x01 with CS on PB2 and TWI BME280 ID 0x60 at 0x76. Moving CS or changing the sensor address affects only the corresponding bus. — <code>tests/fixtures/avr/atmega168-buses.elf</code> · avr_mega_timer1::firmware_reads_sd_idle_response_and_bme280_id_on_independent_buses (PR gate)</p>
+<p><strong>Advanced peripherals — unit-tested only</strong> (no firmware drives them): <code>EEPROM persistence and ready interrupt (mega_x4_x8_tests.rs)</code></p>
 <h3 id="atmega1281"><code>atmega1281</code></h3>
 <p><em>No tier-1 target. The PR-gated avr_atmega1281_firmware integration test boots the AVR-GCC image built from examples/atmega1281-io/src/main.c and asserts 1281 OK on USART0 plus PB5 high; examples/atmega1281-io/io-smoke.yaml runs the same ELF through labwired test. The exact descriptor exposes 54 GPIO pads on ports A..G and eight ADC inputs. EEPROM, USART1, Timer3 and PWM are present on silicon but not modeled or declared. No beyond-rubric behavior or physical acceptance is claimed.</em></p>
 <h3 id="atmega2561"><code>atmega2561</code></h3>

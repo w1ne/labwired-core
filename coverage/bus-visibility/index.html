@@ -19,7 +19,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
@@ -51,7 +51,7 @@
     
       <link rel="stylesheet" href="../../assets/chip-list.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -4914,6 +4914,14 @@
 <li>UART: USART0 registers live on the AVR CPU and are forwarded to the bus-side host; this harness drives bus MMIO, not the CPU, so no bring-up exists here</li>
 <li>I2C: AVR from_config I2C is generic type:i2c without PadLines cell</li>
 <li>SPI: AVR from_config SPI is generic type:spi without PadLines cell</li>
+<li><strong>atmega1284p</strong></li>
+<li>I2C: The AVR CPU drives TWI. The bus-side I2C device attachment has no PadLines cell.</li>
+<li>SPI: The AVR CPU drives SPI. The bus-side SPI device attachment has no PadLines cell.</li>
+<li>UART: The AVR CPU drives USART0 and USART1. This MMIO harness cannot program them through the host queues.</li>
+<li><strong>atmega168</strong></li>
+<li>I2C: The AVR CPU drives TWI. The bus-side I2C device attachment has no PadLines cell.</li>
+<li>SPI: The AVR CPU drives SPI. The bus-side SPI device attachment has no PadLines cell.</li>
+<li>UART: The AVR CPU drives USART0. This MMIO harness cannot program it through the host queue.</li>
 <li><strong>atmega2560</strong></li>
 <li>UART: USART0 registers live on the AVR CPU and are forwarded to the bus-side host; this harness drives bus MMIO, not the CPU, so no bring-up exists here</li>
 <li>I2C: AVR from_config I2C is generic type:i2c without PadLines cell</li>
@@ -4933,6 +4941,10 @@
 <li><strong>atmega32u4</strong></li>
 <li>I2C: AVR from_config I2C is generic type:i2c without PadLines cell</li>
 <li>SPI: AVR from_config SPI is generic type:spi without PadLines cell</li>
+<li><strong>atmega644p</strong></li>
+<li>I2C: The AVR CPU drives TWI. The bus-side I2C device attachment has no PadLines cell.</li>
+<li>SPI: The AVR CPU drives SPI. The bus-side SPI device attachment has no PadLines cell.</li>
+<li>UART: The AVR CPU drives USART0 and USART1. This MMIO harness cannot program them through the host queues.</li>
 <li><strong>atsamd21</strong></li>
 <li>UART: Nano 33 IoT twin uses generic type:uart (sercom layout); no UART bring-up for this chip family in the edge gate yet</li>
 <li><strong>atsamd51</strong></li>
@@ -5109,6 +5121,18 @@
 <td>—</td>
 </tr>
 <tr>
+<td>atmega1284p</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>atmega168</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
 <td>atmega2560</td>
 <td>—</td>
 <td>—</td>
@@ -5140,6 +5164,12 @@
 </tr>
 <tr>
 <td>atmega4809</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td>atmega644p</td>
 <td>—</td>
 <td>—</td>
 <td>—</td>

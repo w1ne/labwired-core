@@ -203,7 +203,7 @@
          <lastmod>2026-11-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/FIRMWARE_EXERCISE_MATRIX/</loc>
-         <lastmod>2026-12-15</lastmod></url>
+         <lastmod>2026-12-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/VALIDATION_STATUS/</loc>
          <lastmod>2026-11-14</lastmod></url>
@@ -279,6 +279,9 @@
     <url>
          <loc>https://docs.labwired.com/boards/atmega2561/</loc>
          <lastmod>2026-11-14</lastmod></url>
+    <url>
+         <loc>https://docs.labwired.com/boards/atmega644p-atmega168.validation/</loc>
+         <lastmod>2026-12-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/atsamd21-variants/</loc>
          <lastmod>2026-11-14</lastmod></url>
@@ -905,7 +908,7 @@
          <lastmod>2026-12-05</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega1284p.validation/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega128rfa1.validation/</loc>
          <lastmod>2026-11-08</lastmod></url>
@@ -920,7 +923,7 @@
          <lastmod>2026-12-05</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega168.validation/</loc>
-         <lastmod>2026-12-05</lastmod></url>
+         <lastmod>2026-12-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega169p.validation/</loc>
          <lastmod>2026-11-08</lastmod></url>
@@ -1223,16 +1226,16 @@
          <lastmod>2026-11-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/bus-visibility/</loc>
-         <lastmod>2026-12-15</lastmod></url>
+         <lastmod>2026-12-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/chip-conformance/</loc>
-         <lastmod>2026-12-14</lastmod></url>
+         <lastmod>2026-12-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/chips/</loc>
          <lastmod>2026-11-13</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/model-ratings/</loc>
-         <lastmod>2026-12-14</lastmod></url>
+         <lastmod>2026-12-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding-scoreboard/</loc>
          <lastmod>2026-12-09</lastmod></url>

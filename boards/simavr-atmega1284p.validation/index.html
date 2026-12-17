@@ -19,11 +19,11 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.3">
     
     
       
-        <title>Imported ATmega1284P onboarding smoke - LabWired docs</title>
+        <title>ATmega1284P core validation - LabWired docs</title>
       
     
     
@@ -51,21 +51,21 @@
     
       <link rel="stylesheet" href="../../assets/chip-list.css">
     
-    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce((e,_)=>(e<<5)-e+_.charCodeAt(0),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
     
     <meta property="og:type" content="website">
   <meta property="og:site_name" content="LabWired docs">
-  <meta property="og:title" content="Imported ATmega1284P onboarding smoke - LabWired docs">
+  <meta property="og:title" content="ATmega1284P core validation - LabWired docs">
   <meta property="og:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
   <meta property="og:url" content="https://docs.labwired.com/boards/simavr-atmega1284p.validation/">
   <meta property="og:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Imported ATmega1284P onboarding smoke - LabWired docs">
+  <meta name="twitter:title" content="ATmega1284P core validation - LabWired docs">
   <meta name="twitter:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
   <meta name="twitter:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
 
@@ -88,7 +88,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#imported-atmega1284p-onboarding-smoke" class="md-skip">
+        <a href="#atmega1284p-core-validation" class="md-skip">
           Skip to content
         </a>
       
@@ -124,7 +124,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Imported ATmega1284P onboarding smoke
+              ATmega1284P core validation
             
           </span>
         </div>
@@ -4860,6 +4860,36 @@
     
   
   
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#reproduce-the-firmware-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reproduce the firmware checks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#scope" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scope
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
 </nav>
                   </div>
                 </div>
@@ -4878,25 +4908,89 @@
   
 
 
-<h1 id="imported-atmega1284p-onboarding-smoke">Imported ATmega1284P onboarding smoke</h1>
-<p>This profile measures AVR8 instruction execution and SRAM access against the
-imported 128 KiB flash / 16 KiB SRAM geometry. The fixture increments a volatile
-SRAM counter and the smoke asserts the bounded <code>max_steps</code> stop after 100,000
-instructions. It performs no peripheral accesses and asserts no board I/O.</p>
-<p>The first attempt stopped during C runtime startup at <code>0x40ff</code> because the AVR
-CPU path had selected ATmega328P SRAM bounds. Added separate ATmega1284P flash
-and SRAM geometry, then reran only this imported target. The failed attempt is
-preserved in
-<a href="../coverage/renode-onboarding/attempt-history/simavr-atmega1284p/initial-stack-boundary/"><code>attempt-history</code></a>.</p>
-<p>LabWired Part Knowledge returned <code>NOT_FOUND</code> for ATmega1284P. Peripheral
-registers and board behavior therefore remain outside this profile; the result
-is local CLI evidence for the CPU/SRAM smoke only.</p>
-<p>Build the fixture with <code>scripts/build_atmega1284p_cpu_smoke.sh</code>. Result JSON,
-JUnit assertions, simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-atmega1284p/"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega1284p/</code></a>.
-The final run executed 100,000 instructions / 185,705 cycles, passed its single
-smoke assertion, and recorded zero peripheral accesses. It assumes an ideal
-power rail, so power-on and brown-out behavior are not measured.</p>
+<h1 id="atmega1284p-core-validation">ATmega1284P core validation</h1>
+<p>The standalone <code>atmega1284p</code> and imported <code>onboarding/simavr-atmega1284p</code>
+systems select the same ATmega1284P model in the AVR interpreter. Both have
+128 KiB flash, a two-byte return address, 16 KiB SRAM at <code>0x0100</code>, ports A–D
+and separate host queues for USART0 and USART1. The test clock is 16 MHz.</p>
+<p>The interrupt table and port assignments follow
+<a href="https://www.microchip.com/content/dam/mchp/documents/OTH/ProductDocuments/DataSheets/doc8059.pdf#page=59">Atmel 8059D, Table 10-1 and sections 11–14</a>.
+The tests use byte PCs, twice the program addresses in the table. The
+<a href="https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-42719-ATmega1284P_Datasheet.pdf">ATmega1284P datasheet</a>
+also gives the pin configurations and register summary.</p>
+<h2 id="reproduce-the-firmware-checks">Reproduce the firmware checks</h2>
+<p>The integration tests load the checked-in ELFs. To rebuild both variants,
+use AVR-GCC with the ATmega1284P device header and startup code.</p>
+<div class="language-sh highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>scripts/build_atmega1284p_parity.sh
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-p<span class="w"> </span>labwired-core<span class="w"> </span>--test<span class="w"> </span>avr<span class="w"> </span>avr_atmega1284p::
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-p<span class="w"> </span>labwired-core<span class="w"> </span>--lib<span class="w"> </span>cpu::avr::atmega1284p_tests::
+</span></code></pre></div>
+<p>The parity fixture raises INT2 on PB2, toggles a pin through PINx, and
+toggles PB1 from three Timer3 compare A interrupts spaced 3,200 CPU clocks
+apart. The host injects <code>0xA5</code> after the ready byte. The tests check the
+exact interrupt entry sequence, the GPIO outputs and both serial streams.</p>
+<p>The register tests check the clock immediately before and after each
+Timer1 and Timer3 CTC compare flag, Timer3 matches on both PWM slopes,
+and compare inhibition for the first timer clock after writing TCNT3.
+See <a href="https://www.microchip.com/content/dam/mchp/documents/OTH/ProductDocuments/DataSheets/doc8059.pdf#page=138">8059D, section 14.7.2 and TIFR1/TIFR3</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Pin toggled</th>
+<th>Input</th>
+<th>Pin-change handler</th>
+<th>USART0</th>
+<th>USART1 output</th>
+<th>PA0</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PD7</td>
+<td>USART1</td>
+<td>PCINT3</td>
+<td><code>RK</code></td>
+<td><code>0xA5</code></td>
+<td>high</td>
+</tr>
+<tr>
+<td>PC7</td>
+<td>USART1</td>
+<td>PCINT2</td>
+<td><code>RC</code></td>
+<td>none</td>
+<td>low</td>
+</tr>
+<tr>
+<td>PD7</td>
+<td>USART0</td>
+<td>PCINT3</td>
+<td><code>R0</code></td>
+<td>none</td>
+<td>low</td>
+</tr>
+</tbody>
+</table>
+<p>The imported polled smoke separately checks PA0 edges, <code>0x7F</code> at SRAM
+address <code>0x0124</code>, and the entire <code>M1284P IO bits=7F\r\n</code> message. With
+UBRR0 = 103, 19 asynchronous 8N1 frames take 316,160 CPU clocks. The smoke
+allows 220,000 instructions including the polling loop.</p>
+<h2 id="scope">Scope</h2>
+<p>These are local core checks. They do not establish silicon equivalence,
+production MCP behavior or board import support. USART testing observes
+frames through host queues. The shared <a href="../../crates/core/src/cpu/avr/mega_x4_x8_tests.rs">register tests</a>
+check the ADC conversion deadline and watchdog reset, masked ICP1 and ICP3
+capture, GPIO readback after a NOP and USART clock gating during sleep.
+PRR1.PRTIM3 freezes Timer3 counting and input capture until cleared.
+Timer3 inherits the shared timer's limits on
+external clocking, noise cancellation, forced compare, non-PWM pad modes
+and buffered compare writes. The analog comparator and SPM
+slots are mapped without event sources. No SPI or TWI device exchange is
+claimed.</p>
+<p>The <a href="../coverage/renode-onboarding/attempt-history/simavr-atmega1284p/initial-stack-boundary/">original startup failure</a>
+and <a href="../coverage/renode-onboarding/metrics/simavr-atmega1284p/">earlier onboarding measurements</a>
+document the history of the imported profile. The firmware tests above
+exercise the current core.</p>
 
 
 
