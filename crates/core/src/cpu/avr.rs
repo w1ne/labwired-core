@@ -3622,6 +3622,11 @@ impl Cpu for Avr {
         {
             return None;
         }
+        // Idle skips advance counters without a bus. A bonded PWM output
+        // can drive PCINT, input capture or SPI LOAD even with TIMSK clear.
+        if self.io_clock_running() && self.oc != oc_pins::OcState::default() {
+            return None;
+        }
         // A byte arriving for RXCIE wakes the core, and its arrival time is the
         // bus-side USART's to know, not this budget's: with the interrupt on,
         // stay on the stepped path (which reads UCSR0A with its error).

@@ -643,3 +643,40 @@ fn out_to_pin_read_needs_one_clock() {
         assert_eq!(&cpu.r[17..20], &[0, 1, 0]);
     }
 }
+
+#[test]
+fn idle_pwm_pcint_matches_stepped_wake() {
+    fn run(skip: bool) -> (u64, u8, u8) {
+        let (mut cpu, mut bus) = setup("atmega168");
+        // Establish OC0A high before arming PCINT22. No timer IRQ is enabled.
+        for (addr, value) in [(0x2a, 64), (0x47, 32), (0x44, 0x83), (0x45, 1)] {
+            cpu.data_write(addr, value, &mut bus).unwrap();
+        }
+        let config = SimulationConfig::default();
+        cpu.load_words(0x100, &[0, 0, 0x9588, 0xcfff]);
+        cpu.pc = 0x100;
+        cpu.step(&mut bus, &[], &config).unwrap();
+        for (addr, value) in [(0x6d, 64), (0x68, 4), (0x53, 1)] {
+            cpu.data_write(addr, value, &mut bus).unwrap();
+        }
+        cpu.step(&mut bus, &[], &config).unwrap();
+        cpu.data_write(0x3b, 4, &mut bus).unwrap();
+        cpu.set_flag_i(true);
+        cpu.step(&mut bus, &[], &config).unwrap();
+        assert!(cpu.sleeping);
+        while cpu.cycles < 100 && cpu.pc != 0x14 {
+            if skip {
+                if let Some(n) = cpu.idle_fast_forward_budget(&bus) {
+                    cpu.fast_forward_idle_cycles(n.min(100 - cpu.cycles));
+                }
+            }
+            cpu.step(&mut bus, &[], &config).unwrap();
+        }
+        assert_eq!(cpu.pc, 0x14, "PCINT2 vector, skip={skip}");
+        let pd = cpu.data_read(0x29, &bus).unwrap();
+        assert_eq!(pd & 64, 0);
+        (cpu.cycles, cpu.tcnt0, pd)
+    }
+    let stepped = run(false);
+    assert_eq!(run(true), stepped);
+}
