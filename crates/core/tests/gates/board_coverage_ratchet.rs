@@ -1018,6 +1018,10 @@ fn every_shipped_descriptor_is_ratcheted() {
         // silicon oracle, no differential.
         "esp32c2",
         "esp32c61",
+        // ESP32-S31 HP cores: boots the unmodified esp-mosaico-bsp
+        // button_led_test on the out-of-tree rev0 ROM (esp32s31_mosaico).
+        // No committed firmware, catalog board, silicon oracle or differential.
+        "esp32s31",
         "esp32p4",
         "esp32s2",
         // ESP8266EX (Xtensa LX106 CALL0 profile, 4 MiB SPI flash + ROM thunks).
