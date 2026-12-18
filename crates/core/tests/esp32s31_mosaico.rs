@@ -35,7 +35,7 @@ fn blank_user_data() {
 }
 
 // Vendor ROM/app stay outside the repo. A missing input skips, unless
-// LABWIRED_REQUIRE_FIRMWARE=1 turns the skip into a hard failure.
+// LABWIRED_REQUIRE_FIRMWARE names `esp32s31-mosaico` (or `all`).
 fn vendor_input(var: &str) -> Option<PathBuf> {
     let path = std::env::var_os(var)
         .filter(|p| !p.is_empty())
@@ -43,11 +43,11 @@ fn vendor_input(var: &str) -> Option<PathBuf> {
     if path.as_ref().is_some_and(|p| p.is_file()) {
         return path;
     }
-    assert!(
-        std::env::var("LABWIRED_REQUIRE_FIRMWARE").as_deref() != Ok("1"),
-        "{var} missing but LABWIRED_REQUIRE_FIRMWARE=1"
+    labwired_core::test_support::skip_or_fail_missing_firmware(
+        "esp32s31-mosaico",
+        var,
+        "point it at esp32s31_rev0_rom.elf / the esp-mosaico-bsp button_led_test.elf",
     );
-    eprintln!("Skipping S31 boot: {var} unset or missing");
     None
 }
 

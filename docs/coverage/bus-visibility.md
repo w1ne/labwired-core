@@ -118,7 +118,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 * **esp32s3-zero**
   * SPI: no S3 GP-SPI drive arm in this harness yet
 * **esp32s31**
-  * UART: no ESP32-S31 UART bring-up in this harness; bytes are proven by the esp32s31-mosaico-button-led script
+  * UART: no ESP32-S31 UART bring-up in this harness; bytes are checked only locally with the out-of-tree rev0 ROM; no CI proof
 * **imxrt1064**
   * UART: no edge bring-up path for i.MX LPUART in this gate yet
 * **litex-vexriscv**
