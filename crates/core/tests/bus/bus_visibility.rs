@@ -191,13 +191,13 @@ const EXCLUSIONS: &[(&str, BusKind, &str)] = &[
          UART byte is asserted (validation/bus_proof)",
     ),
     // ESP32-S31: no UART bring-up arm for the S31 family in this harness.
-    // UART0 bytes are proven by the esp32s31-mosaico-button-led script
-    // (uart_contains), which needs the out-of-tree rev0 ROM.
+    // UART0 bytes are checked only locally by esp32s31_mosaico and the
+    // esp32s31-mosaico-button-led script with the out-of-tree rev0 ROM.
     (
         "esp32s31",
         BusKind::Uart,
-        "no ESP32-S31 UART bring-up in this harness; bytes are proven by the \
-         esp32s31-mosaico-button-led script",
+        "no ESP32-S31 UART bring-up in this harness; bytes are checked only \
+         locally with the out-of-tree rev0 ROM; no CI proof",
     ),
     // ESP32-C5: the esp32c5_uart model is a UART0 TX FIFO/console only. It
     // publishes no PadLines wire cell, so no TX edge reaches a pad. Bytes are

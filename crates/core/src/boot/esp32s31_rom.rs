@@ -9,7 +9,7 @@ use std::path::PathBuf;
 const ROM: u32 = 0x2f80_0000;
 pub const STACK_TOP: u32 = 0x2f06_8d00;
 // rom_default_spiflash_legacy_data (esp_rom_spiflash_chip_t). flatten()
-// rejects any ROM whose symbol differs, so install() never writes blind.
+// rejects any loaded ROM whose symbol differs.
 pub(crate) const SPIFLASH_LEGACY_DATA: u64 = 0x2f07_f9ac;
 // The RW PT_LOAD ends at 0x2f07fc34. Non-allocated .data.interface.*
 // sections (including heap and cache dispatch pointers) extend above it.
