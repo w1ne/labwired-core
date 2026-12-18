@@ -100,7 +100,7 @@ pub fn install(bus: &mut SystemBus, bin: &[u8], partitions: &[u8]) -> Result<()>
     let capacity = 1u32
         .checked_shl(20 + u32::from(bin[3] >> 4))
         .context("invalid flash size")?;
-    bus.write_u32(0x2f07_f9ac + 4, capacity)?;
+    bus.write_u32(super::esp32s31_rom::SPIFLASH_LEGACY_DATA + 4, capacity)?;
     bus.config.optimized_bus_access = false;
     bus.refresh_peripheral_index();
     Ok(())

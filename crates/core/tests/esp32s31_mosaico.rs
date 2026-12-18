@@ -34,20 +34,30 @@ fn blank_user_data() {
     check_board(0, true, "Status LED unavailable");
 }
 
-fn check_board(major: u8, press: bool, expected: &str) {
-    let Some(rom) = std::env::var_os("LABWIRED_ESP32S31_ROM").filter(|p| !p.is_empty()) else {
-        eprintln!("Skipping S31 boot: LABWIRED_ESP32S31_ROM is unset");
-        return;
-    };
-    if !PathBuf::from(rom).is_file() {
-        eprintln!("Skipping S31 boot: LABWIRED_ESP32S31_ROM file missing");
-        return;
+// Vendor ROM/app stay outside the repo. A missing input skips, unless
+// LABWIRED_REQUIRE_FIRMWARE=1 turns the skip into a hard failure.
+fn vendor_input(var: &str) -> Option<PathBuf> {
+    let path = std::env::var_os(var)
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from);
+    if path.as_ref().is_some_and(|p| p.is_file()) {
+        return path;
     }
-    let Some(path) = std::env::var_os("LABWIRED_MOSAICO_ELF") else {
-        eprintln!("Skipping S31 boot: LABWIRED_MOSAICO_ELF is unset");
+    assert!(
+        std::env::var("LABWIRED_REQUIRE_FIRMWARE").as_deref() != Ok("1"),
+        "{var} missing but LABWIRED_REQUIRE_FIRMWARE=1"
+    );
+    eprintln!("Skipping S31 boot: {var} unset or missing");
+    None
+}
+
+fn check_board(major: u8, press: bool, expected: &str) {
+    let (Some(_rom), Some(path)) = (
+        vendor_input("LABWIRED_ESP32S31_ROM"),
+        vendor_input("LABWIRED_MOSAICO_ELF"),
+    ) else {
         return;
     };
-    let path = PathBuf::from(path);
     let bytes = std::fs::read(&path).unwrap();
     let image = labwired_loader::load_elf_bytes(&bytes).unwrap();
     let chip = ChipDescriptor::from_file("../../configs/chips/esp32s31.yaml").unwrap();

@@ -359,6 +359,15 @@ chips:
     advanced_dead: []
     shim: []
 
+  - id: esp32s31
+    arch: riscv32imafc
+    headline: "Espressif's unmodified esp-mosaico-bsp button_led_test boots on both HP harts from the real rev0 mask ROM (vendor ROM/app supplied out-of-tree; the local lane sets LABWIRED_ESP32S31_ROM and LABWIRED_MOSAICO_ELF). It reads eFuse USER_DATA, prints the board revision over UART0, and toggles GPIO3 from a GPIO7 level interrupt. Cache maintenance completes immediately; watchdogs, IO_MUX and clock/PMU init are register storage; PMP/PMA, radios and PIE execution are not modelled."
+    functional: []
+    advanced_unit_only: []
+    advanced_dead: []
+    shim:
+      - {p: soc_init_regs, ev: "crates/core/src/peripherals/esp32s31.rs", note: "CLOSABLE: cache LOCK/SYNC/PRELOAD, CPU PLL calibration, OCode and RTC calibration report done on the next read; clock tree, power domains and watchdog timeouts are not modelled."}
+
   - id: esp32c5
     arch: riscv32imac
     headline: "The C5 DevKitC-1-N8R8 smoke reads a BME280 ID and raw temperature over the C5 I2C0 command-list engine, observes GPIO5 output edges, and reports a UART0 marker. The profile does not model ROM boot, flash/XIP, PSRAM, wireless, the RGB LED, PCR clock gating, or electrical IO_MUX enforcement."
