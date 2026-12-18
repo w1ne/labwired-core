@@ -159,6 +159,7 @@ This page covers the public models. For every chip we model — public and priva
 | esp32h2 | **L0** | ✓ | 4 | — | — | — |
 | esp32c5 | **L0** | ✓ | 5 | — | — | — |
 | esp32c61 | **L0** | ✓ | 6 | — | — | — |
+| esp32s31 | **L0** | ✓ | 42 | — | — | — |
 | nrf54l05 | **L0** | ✓ | 7 | — | — | — |
 | nrf54l10 | **L0** | ✓ | 7 | — | — | — |
 | esp32p4 | **L0** | ✓ | 4 | — | — | — |

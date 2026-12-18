@@ -1412,6 +1412,16 @@ const CHIPS: &[ChipConf] = &[
         reset_oracle: None,
         behavior_gate: None,
     },
+    // ESP32-S31 HP cores booting Espressif's unmodified esp-mosaico-bsp
+    // button_led_test on the real rev0 ROM. SIM-DERIVED: no silicon capture.
+    // esp32s31_mosaico needs out-of-tree vendor inputs and skips in CI, so it
+    // cannot stand as a behavior_gate yet.
+    ChipConf {
+        name: "esp32s31",
+        yaml: "configs/chips/esp32s31.yaml",
+        reset_oracle: None,
+        behavior_gate: None,
+    },
     // nRF54L05 / nRF54L10 application-core subsets (#1865). SIM-DERIVED: no
     // silicon capture. Their UARTE20 + P2.09 smokes run as CLI scripts
     // (examples/nrf54l05-l10), not as Rust tests, so no behavior_gate

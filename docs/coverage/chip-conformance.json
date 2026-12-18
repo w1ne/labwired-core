@@ -1060,6 +1060,13 @@
     "behavior": false,
     "excluded": 0,
     "level": 0,
+    "name": "esp32s31",
+    "reg_match": 0
+  },
+  {
+    "behavior": false,
+    "excluded": 0,
+    "level": 0,
     "name": "nrf54l05",
     "reg_match": 0
   },

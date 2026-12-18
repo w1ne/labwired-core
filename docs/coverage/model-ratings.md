@@ -160,6 +160,7 @@ same fields but never their source, chip YAML, binary or build paths.
 | esp32h2 | open | L0 | 4 | — | 2.4 | ≥1× (CI) | — |
 | esp32c5 | open | L0 | 5 | — | 2.2 | ≥1× (CI) | — |
 | esp32c61 | open | L0 | 6 | — | 2.2 | ≥1× (CI) | — |
+| esp32s31 | open | L0 | 42 | — | — | ≥1× (CI) | — |
 | nrf54l05 | open | L0 | 7 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l05.md) |
 | nrf54l10 | open | L0 | 7 | 808.5 | 1.2 | ≥1× (CI) | [doc](docs/boards/nrf54l10.md) |
 | esp32p4 | open | L0 | 4 | — | — | ≥1× (CI) | — |
