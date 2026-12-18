@@ -117,6 +117,8 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
   * SPI: esp32s3-feather-4m.yaml declares spi2_s3 for the Reverse TFT's ST7789, but no Feather smoke claims SPI bus bytes
 * **esp32s3-zero**
   * SPI: no S3 GP-SPI drive arm in this harness yet
+* **esp32s31**
+  * UART: no ESP32-S31 UART bring-up in this harness; bytes are proven by the esp32s31-mosaico-button-led script
 * **imxrt1064**
   * UART: no edge bring-up path for i.MX LPUART in this gate yet
 * **litex-vexriscv**
@@ -249,6 +251,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | esp32s3-devkitc-1-n16r8-adc | — | — | ✓ |
 | esp32s3-feather-4m | ✓ | — | ✓ |
 | esp32s3-zero | ✓ | — | ✓ |
+| esp32s31 | — | — | — |
 | esp8266 | — | — | ✓ |
 | imxrt1064 | — | — | — |
 | litex-vexriscv | — | — | — |

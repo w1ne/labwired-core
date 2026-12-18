@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+name: esp-mosaico
+chip: ../chips/esp32s31.yaml
+external_devices: []
+board_io:
+  - { id: led, kind: led, peripheral: gpio, pin: 3, signal: output, active_high: false }
+  - { id: button, kind: button, peripheral: gpio, pin: 7, signal: input, active_high: false }
+connectors:
+  - { type: uart, peripheral: uart0, endpoint: host_console }
+peripherals:
+  - id: efuse
+    type: esp32s31_efuse
+    base_address: 0x20715000
+    config: { user_data: [0x00, 0x01] }

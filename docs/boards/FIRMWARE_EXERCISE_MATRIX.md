@@ -259,6 +259,13 @@ _Richest Espressif rubric coverage: the tier-1 fixture drives all 12 of its decl
 
 _No beyond-rubric H2 peripheral is exercised: the board smoke covers only the UART0 FIFO/console path. This narrow profile does not model mask ROM, the USB bridge, IO_MUX, WS2812/RMT, button/strap behavior, Bluetooth LE, IEEE 802.15.4, Thread, Zigbee, or the other H2 peripherals._
 
+### `esp32s31`
+
+_Espressif's unmodified esp-mosaico-bsp button_led_test boots on both HP harts from the real rev0 mask ROM (vendor ROM/app supplied out-of-tree; the local lane sets LABWIRED_ESP32S31_ROM and LABWIRED_MOSAICO_ELF). It reads eFuse USER_DATA, prints the board revision over UART0, and toggles GPIO3 from a GPIO7 level interrupt. Cache maintenance completes immediately; watchdogs, IO_MUX and clock/PMU init are register storage; PMP/PMA, radios and PIE execution are not modelled._
+
+**Shims** (hardcoded stubs or engine-less declarative register files — not real fidelity):
+- `soc_init_regs` (crates/core/src/peripherals/esp32s31.rs) — CLOSABLE: cache LOCK/SYNC/PRELOAD, CPU PLL calibration, OCode and RTC calibration report done on the next read; clock tree, power domains and watchdog timeouts are not modelled.
+
 ### `esp32c5`
 
 _The C5 DevKitC-1-N8R8 smoke reads a BME280 ID and raw temperature over the C5 I2C0 command-list engine, observes GPIO5 output edges, and reports a UART0 marker. The profile does not model ROM boot, flash/XIP, PSRAM, wireless, the RGB LED, PCR clock gating, or electrical IO_MUX enforcement._

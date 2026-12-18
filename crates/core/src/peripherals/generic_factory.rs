@@ -143,6 +143,10 @@ pub const MODEL_TYPES: &[&str] = &[
     // canonical or the fuzzy `contains("uart")`/`contains("gpio")` fallback
     // would resolve them to the STM32 maps.
     "esp32c6_uart",
+    "esp32s31_uart",
+    "esp32s31_gpio",
+    "esp32s31_regs",
+    "esp32s31_efuse",
     "esp32c6_gpio",
     "esp32s2_rmt",
     "esp32s2_i2c",

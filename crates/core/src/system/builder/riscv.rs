@@ -154,7 +154,8 @@ fn build_program_image(
         }
         Box::new(cpu)
     };
-    let mut machine = Machine::new(boxed, bus);
+    let mut machine =
+        crate::system::riscv_smp::machine_for_chip(boxed, bus, &chip.name, |cpu| Box::new(cpu));
 
     machine
         .load_firmware(program_image)
@@ -166,13 +167,21 @@ fn build_program_image(
     // bootloader does. The C6 stack stays below ROM-reserved HP SRAM (see
     // esp32c6_rom::APP_SRAM_END).
     let sp_top = esp32c6_rom::finish_elf_fast_boot(&mut machine.bus, chip, &firmware_bytes)
-        .unwrap_or((chip.ram.base + chip.ram.size) as u32);
+        .unwrap_or_else(|| crate::boot::esp32s31_rom::stack_or_ram_top(chip));
     // C2 fast-boot: replay the ROM's own `_rom_store_table` unpack and arm
     // interrupt routing through the matrix.
     if crate::boot::esp32c2_rom::is_esp32c2(chip) {
         crate::boot::esp32c2_rom::seed_rom_data(&mut machine.bus);
         crate::boot::esp32c2_rom::arm_interrupt_matrix(&mut machine.bus);
         crate::boot::esp32c2_rom::seed_console_uart(&mut machine.bus);
+    }
+    if chip.name.eq_ignore_ascii_case("esp32s31") {
+        if let Some(bin) = blobs.get("app_bin") {
+            crate::boot::esp32s31_rom::map_app_header(&mut machine.bus, &firmware_bytes, bin)?;
+            if let Some(table) = blobs.get("partition_table") {
+                crate::boot::esp32s31_flash::install(&mut machine.bus, bin, table)?;
+            }
+        }
     }
     machine.cpu.set_sp(sp_top & !0xF);
     machine.cpu.set_pc(program_image.entry_point as u32);

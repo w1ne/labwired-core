@@ -335,6 +335,12 @@ FIXTURES = {
 # their own chip config and get their own baseline. A generic CPU-only smoke
 # fixture must not stand in for an unimplemented board platform.
 WAIVED: dict[str, str] = {
+    "esp32s31": (
+        "The ESP32-S31 maps XIP flash at 0x40000000 and HP SRAM at 0x2F000000 "
+        "and boots only through the vendor rev0 ROM, which stays outside the "
+        "repo. CI does not yet build a perf-spin fixture for this link map. "
+        "No throughput claim is made for this part yet."
+    ),
     "sixg301": (
         "The Silicon Labs SiXG301 (Series 3) maps flash at 0x01000000 and RAM "
         "at 0x20000000; CI does not yet build a perf-spin fixture for this "

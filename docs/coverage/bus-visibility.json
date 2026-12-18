@@ -286,6 +286,10 @@
     "name": "esp32s3-zero"
   },
   {
+    "buses": [],
+    "name": "esp32s31"
+  },
+  {
     "buses": [
       "UART"
     ],

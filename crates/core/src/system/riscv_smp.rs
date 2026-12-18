@@ -15,10 +15,6 @@
 //! peripheral reports the release (`APPCPU_RESET_RELEASED`), then runs from
 //! its reset vector (or from `APPCPU_BOOT_ADDR` when the frontend sets
 //! `Machine::secondary_awaits_boot_addr`).
-//!
-//! TODO(ESP32-S31 slice 3): a full `configs/chips/esp32s31.yaml` descriptor
-//! (memory map, ROM provisioning, peripherals, chip gates) that calls this
-//! builder. Until then the layout is only reachable from code and tests.
 
 use crate::bus::SystemBus;
 use crate::cpu::riscv::clic::ClicParams;
@@ -70,6 +66,7 @@ fn hart(
     cpu.attach_clic(layout.clic);
     cpu.attach_smp(id, reservations.clone());
     cpu.pc = layout.reset_vector;
+    cpu.reset_vector = layout.reset_vector;
     cpu
 }
 
@@ -77,7 +74,29 @@ fn hart(
 /// halves, the doorbells and the core-1 gate, then attach hart 0 (running)
 /// and hart 1 (held in reset), each with its own CLIC (linked through the
 /// peer window) and the shared reservation set.
-pub fn build_riscv_smp_machine(mut bus: SystemBus, layout: &RiscvSmpLayout) -> Machine<RiscV> {
+pub fn build_riscv_smp_machine(bus: SystemBus, layout: &RiscvSmpLayout) -> Machine<RiscV> {
+    compose(bus, layout, std::convert::identity)
+}
+
+/// Select the S31 composition in both concrete and type-erased frontends.
+pub fn machine_for_chip<C: crate::Cpu>(
+    cpu: C,
+    bus: SystemBus,
+    name: &str,
+    wrap: impl Fn(RiscV) -> C,
+) -> Machine<C> {
+    if name.eq_ignore_ascii_case("esp32s31") {
+        compose(bus, &RiscvSmpLayout::ESP32S31, wrap)
+    } else {
+        Machine::new(cpu, bus)
+    }
+}
+
+fn compose<C: crate::Cpu>(
+    mut bus: SystemBus,
+    layout: &RiscvSmpLayout,
+    wrap: impl Fn(RiscV) -> C,
+) -> Machine<C> {
     bus.add_peripheral(
         "interrupt_core0_1",
         layout.intmatrix_base,
@@ -104,7 +123,9 @@ pub fn build_riscv_smp_machine(mut bus: SystemBus, layout: &RiscvSmpLayout) -> M
     let mut hart1 = hart(layout, 1, &reservations);
     hart0.link_clic_peer(&mut hart1);
     hart1.halted = true;
-    Machine::new(hart0, bus).with_secondary_cpu(hart1)
+    let mut machine = Machine::new(wrap(hart0), bus).with_secondary_cpu(wrap(hart1));
+    machine.config.batch_mode_enabled = false;
+    machine
 }
 
 #[cfg(test)]

@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: MIT
+# ESP-IDF release/v6.2 components/soc/esp32s31/include/soc/soc.h
+name: esp32s31
+arch: riscv
+core: rv32imafc
+registers_count: 31
+cpu_hz: 320_000_000
+flash: { base: 0x40000000, size: "65536KB" }
+ram: { base: 0x2f000000, size: "512KB" }
+memory_regions:
+  - { name: rom, base: 0x2f800000, size: "320KB", image_env: LABWIRED_ESP32S31_ROM }
+  - { name: lp_sram, base: 0x2e000000, size: "32KB" }
+# All bases from register/soc/reg_base.h, sources from include/soc/interrupts.h.
+# Two CLICs, INTR0/1, HP_SYSTEM FROM_CPU and HPCORE1_CTRL0 in RiscvSmpLayout::ESP32S31.
+peripherals:
+  - id: uart0
+    type: esp32s31_uart
+    base_address: 0x2038a000
+    size: "4KB"
+    irq: 9
+    config: {echo_stdout: true}
+  # systimer_reg.h CONF, UNIT0/1, COMP0..2, INT_ENA..ST match C6.
+  - id: systimer
+    type: esp32c6_systimer
+    base_address: 0x20399000
+    size: "4KB"
+    irq: 33
+    config: {cpu_clock_hz: 320000000}
+  # gpio_reg.h, io_mux_reg.h. Low-bank GPIO, IO_MUX storage.
+  - id: gpio
+    type: esp32s31_gpio
+    base_address: 0x20583000
+    size: "4KB"
+  - id: efuse
+    type: esp32s31_efuse
+    base_address: 0x20715000
+    size: "4KB"
+  # timer_group_reg.h
+  - id: timg0
+    type: esp32s31_regs
+    base_address: 0x20580000
+    size: "4KB"
+  # timer_group_reg.h
+  - id: timg1
+    type: esp32s31_regs
+    base_address: 0x20581000
+    size: "4KB"
+  # io_mux_reg.h
+  - id: io_mux
+    type: esp32s31_regs
+    base_address: 0x20582000
+    size: "4KB"
+  # hp_system_reg.h
+  - id: hp_system
+    type: esp32s31_regs
+    base_address: 0x20586000
+    size: "16"
+  # hp_system_reg.h
+  - id: hp_system_tail
+    type: esp32s31_regs
+    base_address: 0x20586020
+    size: "4064"
+  # hp_sys_clkrst_reg.h
+  - id: hp_sys_clkrst
+    type: esp32s31_regs
+    base_address: 0x20587000
+    size: "32"
+  # hp_sys_clkrst_reg.h
+  - id: hp_sys_clkrst_tail
+    type: esp32s31_regs
+    base_address: 0x20587024
+    size: "4060"
+  # lp_system_reg.h
+  - id: lp_system
+    type: esp32s31_regs
+    base_address: 0x20700000
+    size: "4KB"
+  # pmu_reg.h
+  - id: pmu
+    type: esp32s31_regs
+    base_address: 0x20704000
+    size: "4KB"
+  # rtc_wdt_reg.h
+  - id: rtc_wdt
+    type: esp32s31_regs
+    base_address: 0x20801000
+    size: "4KB"
+  # spi_mem_c_reg.h
+  - id: spi_mem_c
+    type: esp32s31_regs
+    base_address: 0x20500000
+    size: "4KB"
+  # spi1_mem_c_reg.h
+  - id: spi1_mem_c
+    type: esp32s31_regs
+    base_address: 0x20501000
+    size: "4KB"
+  # spi_mem_s_reg.h
+  - id: spi_mem_s
+    type: esp32s31_regs
+    base_address: 0x20502000
+    size: "4KB"
+  # spi1_mem_s_reg.h
+  - id: spi1_mem_s
+    type: esp32s31_regs
+    base_address: 0x20503000
+    size: "4KB"
+  # cache_reg.h
+  - id: cache
+    type: esp32s31_regs
+    base_address: 0x2c000000
+    size: "4KB"
+  # bus_monitor_reg.h
+  - id: bus_monitor
+    type: esp32s31_regs
+    base_address: 0x2d002000
+    size: "4KB"
+  # usb_serial_jtag_reg.h
+  - id: usb_serial_jtag
+    type: esp32s31_regs
+    base_address: 0x20391000
+    size: "4KB"
+  # rtc_timer_reg.h
+  - id: rtc_timer
+    type: esp32s31_regs
+    base_address: 0x20800000
+    size: "4KB"
+  # lp_clkrst_reg.h
+  - id: lp_clkrst
+    type: esp32s31_regs
+    base_address: 0x20701000
+    size: "4KB"
+  # lp_analog_peri_reg.h
+  - id: lp_analog_peri
+    type: esp32s31_regs
+    base_address: 0x20702000
+    size: "4KB"
+  # lp_peri_clkrst_reg.h
+  - id: lp_peri_clkrst
+    type: esp32s31_regs
+    base_address: 0x20710000
+    size: "4KB"
+  # lp_i2c_ana_mst_reg.h
+  - id: lp_i2c_ana_mst
+    type: esp32s31_regs
+    base_address: 0x20813000
+    size: "4KB"
+  # hp_alive_sys_reg.h
+  - id: hp_alive_sys
+    type: esp32s31_regs
+    base_address: 0x20589000
+    size: "4KB"
+  # Access-control register storage only, no protection enforcement.
+  # lp_apm_reg.h
+  - id: lp_apm
+    type: esp32s31_regs
+    base_address: 0x20706c00
+    size: "1KB"
+  # hp_apm_reg.h
+  - id: hp_apm
+    type: esp32s31_regs
+    base_address: 0x20504400
+    size: "1KB"
+  # hp_mem_apm_reg.h
+  - id: hp_mem_apm
+    type: esp32s31_regs
+    base_address: 0x20504800
+    size: "1KB"
+  # lp_peri_pms_reg.h
+  - id: lp_peri_pms
+    type: esp32s31_regs
+    base_address: 0x20706000
+    size: "2KB"
+  # hp_peri0_pms_reg.h
+  - id: hp_peri0_pms
+    type: esp32s31_regs
+    base_address: 0x20505000
+    size: "4KB"
+  # hp_peri1_pms_reg.h
+  - id: hp_peri1_pms
+    type: esp32s31_regs
+    base_address: 0x2058a000
+    size: "4KB"
+  # include/modem/reg_base.h, modem_lpcon_reg.h and i2c_ana_mst_reg.h
+  - id: modem_lpcon
+    type: esp32s31_regs
+    base_address: 0x2010f000
+    size: "2KB"
+  - id: i2c_ana_mst
+    type: esp32s31_regs
+    base_address: 0x2010f800
+    size: "1KB"
+  # tee_reg.h
+  - id: tee
+    type: esp32s31_regs
+    base_address: 0x20504000
+    size: "1KB"
+  # lp_tee_reg.h
+  - id: lp_tee
+    type: esp32s31_regs
+    base_address: 0x20706800
+    size: "1KB"
+  # cpu_apm_reg.h
+  - id: cpu_apm
+    type: esp32s31_regs
+    base_address: 0x20504c00
+    size: "1KB"
+  # cnnt_sys_reg.h
+  - id: cnnt_sys
+    type: esp32s31_regs
+    base_address: 0x20359000
+    size: "4KB"
+  # lp_gpio_reg.h
+  - id: lp_gpio
+    type: esp32s31_regs
+    base_address: 0x20713000
+    size: "1KB"
+  # trng_reg.h (configuration only)
+  - id: trng
+    type: esp32s31_regs
+    base_address: 0x20814000
+    size: "1KB"
+  # keymng_reg.h idle only
+  - id: keymng
+    type: esp32s31_regs
+    base_address: 0x20506000
+    size: "1KB"
