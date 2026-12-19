@@ -470,3 +470,46 @@ fn esp32c3_twai_on_the_wrong_bitrate_delivers_nothing() {
     assert!(bus.totals.error > 0, "{:?}", bus.totals);
     assert_eq!(bus.totals.ok, 0, "{:?}", bus.totals);
 }
+
+/// A classic-ESP32 node's GPIO driven with volts by a world circuit (an LED
+/// net the firmware may also drive). The node bank is programmatic, so the
+/// chip's `io_voltage_v` / `gpio_input_thresholds` must still reach the bus;
+/// without them the world refused to build. Negative control: the same world
+/// on a descriptor with no thresholds fails naming the missing key.
+#[test]
+fn classic_esp32_node_accepts_a_volts_driven_pin() {
+    let model = r#"
+name: esp32-led-net
+nodes:
+  - {id: esp, system: unused.yaml, firmware: unused.elf}
+cosim_models:
+  - id: circuit
+    adapter: analog
+    step_ns: 1000
+    inputs:
+      drive: node.esp.board.gpio_pad.gpio25
+    outputs:
+      pin: node.esp.board.gpio_in.gpio25
+    config:
+      substeps: 1
+      netlist_text: |
+        Vrail rail 0 dc 3.3
+        S1 rail led drive ron=1 roff=1e12
+        R1 led 0 330
+        .end
+      probes:
+        pin: v(led)
+"#;
+    let build = |thresholds: bool| {
+        let manifest: EnvironmentManifest = serde_yaml::from_str(model).unwrap();
+        let mut node = resolved("esp", "esp32-can-world-system.yaml", esp32_idle());
+        assert!(node.chip.gpio_input_thresholds.is_some(), "esp32.yaml");
+        if !thresholds {
+            node.chip.gpio_input_thresholds = None;
+        }
+        World::from_resolved(manifest, vec![node]).map(|_| ())
+    };
+    build(true).expect("classic ESP32 node must bind a volts-driven pin");
+    let error = format!("{:#}", build(false).expect_err("no thresholds must refuse"));
+    assert!(error.contains("gpio_input_thresholds"), "{error}");
+}
