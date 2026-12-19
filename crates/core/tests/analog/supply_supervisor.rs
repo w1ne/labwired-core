@@ -216,10 +216,12 @@ fn the_same_dropout_rail_boots_with_brown_out_reset_off() {
 
 /// Two sags on a 9 V input: to 3.6 V at 3 ms (the rail drops to ~2.5 V —
 /// under BOR level 3's 2.83 V, above the 1.68 V power-down) and to 1 V at 6 ms
-/// (the rail collapses: a power-down). The firmware must see three boots:
-/// power-on, brown-out, power-on — in that order, in RCC_CSR.
+/// for 3 ms (the rail collapses through the external load: a power-down).
+/// With source-only regulation, the 330 Ω / 10 µF rail has a 3.3 ms time
+/// constant; a 1 ms input loss does not discharge it below 1.68 V. The firmware
+/// must see three boots: power-on, brown-out, power-on, in RCC_CSR.
 const TWO_SAGS: &str = "Vin in 0 PULSE(9 3.6 3m 50u 50u 1m 10)
-Vsag in2 in PULSE(0 -8 6m 50u 50u 1m 10)
+Vsag in2 in PULSE(0 -8 6m 50u 50u 3m 10)
 XU1 in2 vdd 0 AMS1117-3.3
 Cout vdd 0 10u
 Rmcu vdd 0 330";
@@ -255,7 +257,7 @@ fn a_sag_below_bor_is_a_brown_out_and_a_collapse_is_a_power_on_reset() {
     assert_eq!(rig.heartbeat(), during, "no instruction runs while held");
     assert!(during > before);
 
-    rig.run_ms(5); // t ≈ 9 ms: both sags over
+    rig.run_ms(7); // t ≈ 11 ms: both sags over
     let status = rig.machine.supply_status();
     assert!(!status.held_in_reset);
     assert_eq!((status.power_on_resets, status.brown_out_resets), (2, 1));
@@ -267,13 +269,31 @@ fn a_sag_below_bor_is_a_brown_out_and_a_collapse_is_a_power_on_reset() {
     );
 }
 
+/// Retain the original short deep-loss pulse as a separate regression: the
+/// capacitor holds enough charge for BOR without POR, since the averaged
+/// regulator does not sink the output back into its unpowered input.
+#[test]
+fn a_charged_rail_turns_a_short_input_loss_into_bor_without_por() {
+    let short = TWO_SAGS.replace("50u 50u 3m 10", "50u 50u 1m 10");
+    let mut rig = rig(&short, Some("bor3"), "board.power.vdd_volts");
+    rig.run_ms(9);
+    let status = rig.machine.supply_status();
+    assert!(!status.held_in_reset);
+    assert_eq!((status.power_on_resets, status.brown_out_resets), (1, 2));
+    assert_eq!(rig.boots(), 3);
+    assert_eq!(
+        rig.causes(),
+        vec![CSR_POWER_ON, CSR_BROWN_OUT, CSR_BROWN_OUT]
+    );
+}
+
 /// Negative control: the same two sags, but the rail routed to a plain store
 /// path instead of `board.power.vdd_volts`. The MCU is on today's ideal rail —
 /// it boots once and never resets — and the census says the rail is assumed.
 #[test]
 fn an_unrouted_rail_is_the_ideal_rail_and_says_so() {
     let mut rig = rig(TWO_SAGS, Some("bor3"), "power.vdd_volts");
-    rig.run_ms(9);
+    rig.run_ms(11);
     let status = rig.machine.supply_status();
     assert!(!status.routed && !status.held_in_reset);
     assert_eq!((status.power_on_resets, status.brown_out_resets), (0, 0));

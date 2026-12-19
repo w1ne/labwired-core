@@ -174,8 +174,9 @@ fn comparator_subckt(
 /// Pins `in out ref` (plus `fb` for an adjustable buck). `kind` is `ldo`,
 /// `adj` (LM317-style, `ref` is the adj pin), `buck` or `buck_adj`. Written from the doc
 /// comment's circuit, not from `lower_regulator`: set point `a` behind 1 MΩ,
-/// the dropout clamp to `max(DMAX·v(in,ref) − VDO, 0)`, the current-limit
-/// clamp to `a + K·(ILIM − I(out))`, the output `E` behind ROUT, and the input
+/// an exact command bound to `[0, max(DMAX·v(in,ref) − VDO, 0)]`, the
+/// auxiliary amplifier clamp, the current-limit clamp to
+/// `a + K·(ILIM − I(out))`, a source-only output behind ROUT, and the input
 /// current — an `F` for a linear part, a behavioural power balance (`B`) for a
 /// buck, sensing the output current with a 0 V source.
 struct Reg {
@@ -212,10 +213,15 @@ fn regulator_subckt(name: &str, r: &Reg) -> String {
             text += &format!("Gline 0 a in ref {:.17e}\n", r.line / RG);
         }
     }
-    text += &format!("Eh h0 0 in ref {:.17e}\n", r.dmax);
-    text += &format!("Vh h0 h1 {:.17e}\n", r.vdo);
-    text += "Rh h1 hf 1k\nDhz 0 hf DCLAMP\nEhd hd 0 hf 0 1\nDh a hd DCLAMP\n";
-    text += "Eo oi ref a 0 1\n";
+    // These behavioural sources implement the documented ideal bounds
+    // directly; they do not reproduce the in-core tangent/stamping code.
+    text += &format!(
+        "Bhd hd 0 V = max({:.17e}*v(in,ref)-{:.17e},0)\n",
+        r.dmax, r.vdo
+    );
+    text += "Dh a hd DCLAMP\n";
+    text += "Bd command 0 V = max(0,min(v(a),v(hd)))\n";
+    text += "Bo oi ref V = max(v(command),v(out,ref))\n";
     text += "Vsense oi ox 0\n";
     // Current limit: m = K·I(out), l1 = a − m + K·ILIM, K = 100 V/A.
     text += "Hm m 0 Vsense 100\n";
@@ -225,7 +231,7 @@ fn regulator_subckt(name: &str, r: &Reg) -> String {
     text += &format!("Ro ox out {:.17e}\n", r.rout);
     if r.kind.starts_with("buck") {
         text += &format!(
-            "Bp in ref I = v(out,ref)*i(Vsense)/({:.17e}*max(v(in,ref),0.1))\n",
+            "Bp in ref I = max(v(out,ref),0)*max(i(Vsense),0)/({:.17e}*max(v(in,ref),0.1))\n",
             r.eff
         );
     } else {
@@ -233,9 +239,10 @@ fn regulator_subckt(name: &str, r: &Reg) -> String {
     }
     if r.iq > 0.0 {
         if adjustable_buck {
-            text += &format!("Gq in ref fb ref {:.17e}\n", r.iq / r.set);
+            text += "Bq q 0 V = max(0,min(v(fb,ref),v(hd)))\n";
+            text += &format!("Gq in ref q 0 {:.17e}\n", r.iq / r.set);
         } else {
-            text += &format!("Gq in ref a 0 {:.17e}\n", r.iq / r.set);
+            text += &format!("Gq in ref command 0 {:.17e}\n", r.iq / r.set);
         }
     }
     text += CLAMP_MODEL;
@@ -500,6 +507,7 @@ fn cases() -> Vec<Case> {
     cases.push(buck_load_step("MP1584", "out"));
     cases.push(buck_load_step("MP1584", "vin"));
     cases.push(buck_fixed("LM2596-5.0"));
+    cases.push(buck_power_cut_recovery());
 
     cases
 }
@@ -655,6 +663,30 @@ fn buck_fixed(card: &str) -> Case {
         samples: 250,
         full_scale: 12.0,
         minimum_swing: 4.5,
+        edge_level: None,
+    }
+}
+
+/// A charged output on a lifted reference must discharge through its load,
+/// not into the converter, and resume regulation after input power returns.
+fn buck_power_cut_recovery() -> Case {
+    let circuit = "Vbase base 0 2.5\n\
+                   Vs vin base PWL(0 12 2m 12 2.001m 0 7m 0 7.001m 12 12m 12)\n\
+                   Rl out base 50\n\
+                   Cout out base 470u\n";
+    Case {
+        name: "regulator_buck_power_cut_recovery",
+        in_core: format!("{circuit}XU1 vin out base LM2596-5.0\n"),
+        ngspice: format!(
+            "{circuit}XU1 vin out base LM2596M\n{}",
+            regulator_subckt("LM2596M", &LM2596_5V)
+        ),
+        node: "out",
+        sample: 10e-6,
+        substeps: 10,
+        samples: 1200,
+        full_scale: 12.0,
+        minimum_swing: 0.8,
         edge_level: None,
     }
 }
