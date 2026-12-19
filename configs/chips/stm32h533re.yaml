@@ -40,6 +40,10 @@ analog_pins:
   PB1: { peripheral: "adc1", channel: 5 }
 
 peripherals:
+  - id: "systick"
+    type: "systick"
+    base_address: 0xE000E010
+    size: "16B"
   - id: "rcc"
     type: "rcc"
     base_address: 0x44020C00

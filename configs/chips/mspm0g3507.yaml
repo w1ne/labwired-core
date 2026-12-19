@@ -22,6 +22,10 @@ ram:
   base: 0x20200000
   size: "32KB"
 peripherals:
+  - id: "systick"
+    type: "systick"
+    base_address: 0xE000E010
+    size: "16B"
   # MSPM0 UART0 (TRM / SDK): STAT@0x1108, CTL0@0x1100, TXDATA@0x1120.
   # The custom UART model captures TXDATA only when CTL0.EN and CTL0.TXE are
   # both set. TXFE is reported set with TXFF clear; FIFO timing and pin routing
