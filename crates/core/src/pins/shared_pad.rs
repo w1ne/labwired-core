@@ -123,6 +123,11 @@ impl SharedPads {
             .collect()
     }
 
+    /// One driver's existing claim, for rollback when the physical pad refuses it.
+    pub(crate) fn claim(&self, pad: (usize, u8), driver: &str) -> Option<Contribution> {
+        self.pads.get(&pad)?.get(driver).copied()
+    }
+
     /// The claims currently holding `pad`, in driver-name order.
     pub fn claims(&self, pad: (usize, u8)) -> Vec<(String, Contribution)> {
         self.pads

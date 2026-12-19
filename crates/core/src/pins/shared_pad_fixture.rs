@@ -125,3 +125,18 @@ fn withdrawing_a_claim_gives_the_pad_back_to_the_remaining_claims() {
     assert!(bus.release_pad_bit(IDR, 0, "sw1"));
     assert!(bus.shared_pad_contentions().is_empty());
 }
+
+#[test]
+fn rejected_pad_operations_do_not_create_phantom_claims() {
+    let mut bus = bus();
+    let bit = u8::MAX;
+    let key = bus.resolve_input_pad(IDR, bit).expect("mapped register");
+    assert!(!bus.drive_input_bit(IDR, bit, true), "invalid pad");
+    assert!(!bus.present_pad_bit(IDR, bit, "a", true, DriveStrength::Hard));
+    assert!(bus.shared_pads.is_idle(key));
+    assert!(!bus.present_pad_bit(IDR, bit, "b", false, DriveStrength::Hard));
+    assert!(bus.shared_pads.is_idle(key));
+    assert!(bus.shared_pad_contentions().is_empty());
+    assert!(!bus.release_pad_bit(IDR, bit, "a"));
+    assert!(bus.shared_pads.is_idle(key));
+}
