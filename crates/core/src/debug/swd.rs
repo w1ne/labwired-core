@@ -1104,7 +1104,7 @@ mod tests {
     }
 
     #[test]
-    fn wfi_sets_dhcsr_s_sleep_until_the_next_instruction() {
+    fn wfi_keeps_dhcsr_s_sleep_until_debug_step() {
         use crate::Bus;
         use crate::Cpu;
         let (_dp, mut m) = port();
@@ -1124,6 +1124,17 @@ mod tests {
         m.cpu
             .step_batch(&mut m.bus, &observers, &config, 1)
             .unwrap();
+        assert_eq!(m.cpu.r0, 0);
+        assert_ne!(m.bus.read_u32(0xE000_EDF0).unwrap() & (1 << 18), 0);
+        // Halt and explicitly step through the resume instruction.
+        m.bus.write_u32(0xE000_EDF0, 0xA05F_0003).unwrap();
+        m.bus.write_u32(0xE000_EDF0, 0xA05F_0005).unwrap();
+        assert_eq!(m.cpu.idle_fast_forward_budget(&m.bus), None);
+        m.cpu
+            .step_batch(&mut m.bus, &observers, &config, 8)
+            .unwrap();
+        assert!(m.cpu.debug_halted());
+        assert_eq!(m.cpu.pc, 0x2000_0004);
         assert_eq!(m.cpu.r0, 1);
         assert_eq!(m.bus.read_u32(0xE000_EDF0).unwrap() & (1 << 18), 0);
     }

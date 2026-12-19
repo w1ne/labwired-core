@@ -1963,8 +1963,7 @@ impl CortexM {
         exc == 14 || exc == 15 || exc >= 16
     }
 
-    /// Mirror WFI sleep into `DHCSR.S_SLEEP`. Unchanged state skips the
-    /// atomic: `step_execute` clears sleep on every instruction.
+    /// Mirror WFI sleep transitions into `DHCSR.S_SLEEP`.
     #[inline(always)]
     pub(in crate::cpu::cortex_m) fn set_core_sleeping(&mut self, sleeping: bool) {
         if self.sleeping == sleeping {
@@ -1987,6 +1986,9 @@ impl CortexM {
     ) -> SimResult<()> {
         if let Some(halt) = &self.debug_halt {
             halt.begin_stepped_instruction();
+            // The debug request wakes WFI. Otherwise the step token would
+            // be consumed by an empty sleeping cycle.
+            self.set_core_sleeping(false);
         }
         let result = self.step(bus, observers, config);
         if let Some(halt) = &self.debug_halt {
@@ -3004,7 +3006,7 @@ impl CortexM {
                 }
                 self.step(bus, observers, config)?;
                 engine.note_interpreted();
-            } else if self.it_state != 0 || self.waiting_for_event {
+            } else if self.it_state != 0 || self.sleeping || self.waiting_for_event {
                 self.step(bus, observers, config)?;
                 engine.note_interpreted();
             } else {
@@ -4406,9 +4408,14 @@ impl CortexM {
             self.waiting_for_event = false;
             self.consume_event();
         }
-        // Leave WFI sleep before this step commits: the flag is re-armed only if
-        // this instruction is itself a WFI with no wake event pending.
-        self.set_core_sleeping(false);
+        // A short window (or disabled acceleration) must not retire the
+        // resume instruction until the same wake condition as a skip.
+        if self.sleeping {
+            if !self.wfi_wake_pending() {
+                return Ok(());
+            }
+            self.set_core_sleeping(false);
+        }
         // Check for pending exceptions before executing instruction.
         // Use real ARMv7-M priority dispatch: pick the highest-priority
         // pending exception (smallest numeric priority value), and only

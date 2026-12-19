@@ -418,6 +418,9 @@ pub struct Machine<C: Cpu> {
     /// interpreted. Lets the browser `?perf=1` HUD prove FF is firing; 0 means
     /// either FF is off or firmware never parks in a skippable idle.
     pub idle_fast_forward_cycles_skipped: u64,
+    /// Primary architectural sleep only. Excludes coalesced polling loops,
+    /// whose iterations already contribute to the retired step count.
+    pub primary_sleep_cycles_skipped: u64,
     /// The part of [`Self::idle_fast_forward_cycles_skipped`] skipped with at
     /// least one core in a proven cycle-counter poll loop
     /// ([`Cpu::poll_loop_skip_budget`]) rather than in WAITI/WFI.
@@ -1361,6 +1364,7 @@ impl<C: Cpu> Machine<C> {
             breakpoint_core: 0,
             total_cycles: 0,
             idle_fast_forward_cycles_skipped: 0,
+            primary_sleep_cycles_skipped: 0,
             poll_loop_cycles_skipped: 0,
             poll_loop_skips: 0,
             poll_loop_cycles_deferred: 0,
@@ -1818,6 +1822,10 @@ impl<C: Cpu> Machine<C> {
             self.drain_scheduler_events();
             self.service_resident_edges_at_boundary();
             self.check_secondary_defer();
+            // Draining a due event can itself queue bus-assisted work.
+            if !self.bus.idle_fast_forward_legacy_safe() {
+                return None;
+            }
             let deferred_end = self.secondary_defer.map(|(_, end)| end);
 
             // Two coalesce sources under the same idle-FF flag:
@@ -1855,21 +1863,20 @@ impl<C: Cpu> Machine<C> {
                 // already ends before its own timer edge.
                 secondary_wake = Some(end - self.total_cycles);
             } else if let Some(sec) = self.cpu_secondary.as_mut() {
-                match sec.secondary_execution_state() {
-                    SecondaryExecutionState::Active => {
-                        if !sec.poll_loop_anchor_ready() {
-                            return None;
-                        }
-                        match sec.poll_loop_skip_budget(&self.bus, remaining) {
-                            Some(spin) => secondary_spin = Some(spin),
-                            None => return None,
-                        }
+                // A hart can require lockstep while its peer runs (CLIC
+                // sampling), yet safely sleep when BOTH have a budget.
+                let state = sec.secondary_execution_state();
+                if state != SecondaryExecutionState::ResetHeld {
+                    if let Some(limit) = sec.idle_fast_forward_budget(&self.bus) {
+                        secondary_wake =
+                            Some(limit.min(sec.parked_wake_deadline_cycles().unwrap_or(u64::MAX)));
+                    } else if state == SecondaryExecutionState::Active
+                        && sec.poll_loop_anchor_ready()
+                    {
+                        secondary_spin = Some(sec.poll_loop_skip_budget(&self.bus, remaining)?);
+                    } else {
+                        return None;
                     }
-                    SecondaryExecutionState::ParkedIdle => {
-                        sec.idle_fast_forward_budget(&self.bus)?;
-                        secondary_wake = sec.parked_wake_deadline_cycles();
-                    }
-                    SecondaryExecutionState::ResetHeld => {}
                 }
             }
             let wfi_budget = self.cpu.idle_fast_forward_budget(&self.bus);
@@ -2030,7 +2037,7 @@ impl<C: Cpu> Machine<C> {
                     secondary_steps = sec
                         .fast_forward_poll_loop(skipped as u64)
                         .expect("a proven secondary poll-loop skip must apply");
-                } else if sec.secondary_execution_state() == SecondaryExecutionState::ParkedIdle {
+                } else if secondary_wake.is_some() {
                     sec.fast_forward_idle_cycles(skipped as u64);
                 }
             }
@@ -2040,6 +2047,9 @@ impl<C: Cpu> Machine<C> {
             }
             self.total_cycles += skipped as u64;
             self.idle_fast_forward_cycles_skipped += skipped as u64;
+            if wfi_budget.is_some_and(|n| n > 0) {
+                self.primary_sleep_cycles_skipped += u64::from(skipped);
+            }
             self.bus.set_current_cycle(self.total_cycles);
             // Motors are not scheduler heap entries. The budget above clamps
             // to their explicit service deadline, so service them at that

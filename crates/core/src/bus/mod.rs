@@ -160,6 +160,15 @@ impl SystemBus {
     /// lose. Active non-scheduler legacy work blocks fast-forward until the
     /// normal tick path drains it.
     pub(crate) fn idle_fast_forward_legacy_safe(&self) -> bool {
+        // Scheduler-backed devices can also have outstanding tick_with_bus
+        // work (e.g. DMA). Only explicit bounded pollers may defer it.
+        if self
+            .bus_tick_indices
+            .iter()
+            .any(|&i| !self.peripherals[i].dev.idle_poll_bus_tick())
+        {
+            return false;
+        }
         self.legacy_walk_disabled
             || self
                 .peripherals

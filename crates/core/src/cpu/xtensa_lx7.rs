@@ -3098,6 +3098,12 @@ impl Cpu for XtensaLx7 {
         if !self.waiti_parked || self.halted {
             return None;
         }
+        // A masked edge still changes the latch. A falling line also has
+        // to be sampled before a subsequent rising edge can be recognized.
+        let mask = self.profile.edge_irq_mask;
+        if mask != 0 && bus.pending_cpu_irqs(self.core_id()) & mask != self.edge_irq_seen {
+            return None;
+        }
         if !self.ps.excm() {
             if let Some(irq_level) = self.pending_irq_level(bus) {
                 if irq_level > self.ps.intlevel() {
@@ -3105,7 +3111,13 @@ impl Cpu for XtensaLx7 {
                 }
             }
         }
-        Some(u64::MAX)
+        // step increments CCOUNT before dispatching. Leave the compare
+        // cycle itself for step, including when the counter wraps.
+        match self.parked_wake_deadline_cycles() {
+            Some(0 | 1) => None,
+            Some(n) => Some(n - 1),
+            None => Some(u64::MAX),
+        }
     }
 
     /// Cycles until CCOUNT reaches CCOMPARE0 under the per-step model in
@@ -3467,6 +3479,43 @@ mod fp_tests {
             assert_eq!(cpu.regs.read_logical(4), want, "word {word:#x} b0={b0}");
             assert_eq!(cpu.pc, pc.wrapping_add(3));
         }
+    }
+
+    #[test]
+    fn idle_waiti_dispatch_matches_stepping_across_wrap() {
+        use crate::cpu::xtensa_sr::{CCOMPARE0, CCOUNT, INTENABLE};
+        use crate::DebugControl;
+        let run = |fast| {
+            let mut cpu = XtensaLx7::new();
+            cpu.ps = Ps::from_raw(0);
+            cpu.waiti_parked = true;
+            cpu.sr.write(CCOUNT, u32::MAX - 2);
+            cpu.sr.write(CCOMPARE0, 3);
+            cpu.sr.write(INTENABLE, 1 << 6);
+            let mut m = crate::Machine::new(cpu, crate::bus::SystemBus::empty());
+            m.config.idle_fast_forward_enabled = fast;
+            m.run(Some(6)).unwrap();
+            assert!(!m.cpu.waiti_parked);
+            assert_eq!(m.cpu.sr.read(CCOUNT), 3);
+            if fast && crate::cycle_clock::event_scheduler_enabled() {
+                assert_eq!(m.idle_fast_forward_cycles_skipped, 5);
+            }
+            (m.cpu.pc, m.cpu.ps.as_raw(), m.cpu.sr.read(EPC1))
+        };
+        assert_eq!(run(true), run(false));
+    }
+
+    #[test]
+    fn idle_waiti_stops_before_compare_dispatch() {
+        use crate::cpu::xtensa_sr::{CCOMPARE0, CCOUNT};
+        let mut cpu = XtensaLx7::new();
+        cpu.waiti_parked = true;
+        cpu.sr.write(CCOUNT, 10);
+        cpu.sr.write(CCOMPARE0, 15);
+        let bus = crate::bus::SystemBus::empty();
+        assert_eq!(cpu.idle_fast_forward_budget(&bus), Some(4));
+        cpu.fast_forward_idle_cycles(4);
+        assert_eq!(cpu.idle_fast_forward_budget(&bus), None);
     }
 
     #[test]

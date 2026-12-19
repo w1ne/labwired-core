@@ -2755,3 +2755,67 @@ fn manifest_tick_cap_setter_reports_effective_interval_and_preserves_uncapped_re
         assert_eq!(machine.bus.config.peripheral_tick_interval, effective);
     }
 }
+
+#[test]
+fn idle_skip_honors_secondary_budget() {
+    let mut m = Machine::new(
+        CountingCpu {
+            idle_budget: Some(50),
+            ..Default::default()
+        },
+        SystemBus::empty(),
+    )
+    .with_secondary_cpu(CountingCpu {
+        parked: true,
+        idle_budget: Some(7),
+        ..Default::default()
+    });
+    m.config.idle_fast_forward_enabled = true;
+    let skipped = m.try_idle_fast_forward(Some(50), 0).map(|s| s.cycles);
+    let expected = crate::cycle_clock::event_scheduler_enabled().then_some(7);
+    assert_eq!(skipped, expected);
+    assert_eq!(m.cpu_secondary.unwrap().idle_skipped, expected.unwrap_or(0));
+}
+
+#[test]
+fn idle_skip_waits_for_bus_assisted_dma() {
+    #[derive(Debug)]
+    struct Transfer(bool);
+    impl crate::Peripheral for Transfer {
+        fn read(&self, _: u64) -> SimResult<u8> {
+            Ok(u8::from(self.0))
+        }
+        fn write(&mut self, _: u64, _: u8) -> SimResult<()> {
+            Ok(())
+        }
+        fn uses_scheduler(&self) -> bool {
+            true
+        }
+        fn needs_bus_tick(&self) -> bool {
+            self.0
+        }
+        fn tick_with_bus(&mut self, _: &mut dyn Bus) {
+            self.0 = false;
+        }
+    }
+    let mut bus = SystemBus::empty();
+    bus.add_peripheral("dma", 0x40000000, 4, None, Box::new(Transfer(true)));
+    let mut m = Machine::new(
+        CountingCpu {
+            idle_budget: Some(50),
+            ..Default::default()
+        },
+        bus,
+    );
+    m.config.idle_fast_forward_enabled = true;
+    let report = m.advance(AdvanceRequest::run(Some(50))).unwrap();
+    assert_eq!(m.bus.read_u8(0x40000000).unwrap(), 0);
+    assert_eq!(
+        report.idle_cycles,
+        if crate::cycle_clock::event_scheduler_enabled() {
+            49
+        } else {
+            0
+        }
+    );
+}
