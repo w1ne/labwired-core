@@ -674,6 +674,9 @@ fn build_xtensa_node(
     let mut bus = crate::bus::SystemBus::new();
     bus.cpu_hz = system.cpu_hz.filter(|&hz| hz > 0).unwrap_or(chip.cpu_hz);
     let pro_cpu = crate::system::xtensa::configure_xtensa_esp32(&mut bus);
+    // The programmatic bank bypasses `from_config`, so copy the pad supply and
+    // input thresholds explicitly or every volts-driven pin route is refused.
+    bus.attach_chip_io_levels(chip);
     crate::system::xtensa::attach_esp32_external_devices(&mut bus, system)
         .with_context(|| format!("node '{id}': attach external devices"))?;
     // Debugger register names still come from the chip YAML even though the
@@ -737,6 +740,7 @@ fn build_esp32_arduino_node(
     session.swap();
     let mut built = built.map_err(|e| anyhow::anyhow!("node '{id}': Arduino-ESP32 boot: {e}"))?;
     built.machine.cpu.world_session = Some(session);
+    built.machine.bus.attach_chip_io_levels(chip);
     built.machine.bus.attach_debug_schemas(chip, system);
     built.machine.bus.refresh_peripheral_index();
     Ok(Box::new(built.machine))
