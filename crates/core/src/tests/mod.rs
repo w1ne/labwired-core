@@ -98,8 +98,6 @@ pub mod peripheral_reachability;
 #[cfg(test)]
 pub mod peripheral_reset_request;
 #[cfg(test)]
-pub mod pre_merge_lane_covers_browser;
-#[cfg(test)]
 pub mod rp2040;
 #[cfg(test)]
 pub mod rp2040_i2c_waveform;
