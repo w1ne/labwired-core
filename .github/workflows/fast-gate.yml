@@ -1,6 +1,7 @@
 # The one required PR check (owner decision 2026-12-20). Budget: 3 min wall
-# clock. Format, clippy (typecheck + lint of default-members lib/bin targets) and the cheap
-# source ratchets. Rust test binaries, firmware, ngspice, the browser layer and
+# clock. Clippy (typecheck + lint of default-members lib/bin targets) and the
+# cheap source ratchets. No `cargo fmt --check`: formatting is applied by the
+# fmt-autofix job, not demanded (see its note in core-ci.yml). Rust test binaries, firmware, ngspice, the browser layer and
 # perf need a full build (5 to 15 min on a hosted runner); they run in
 # core-ci.yml until branch protection switches, and nightly in core-nightly.yml.
 # Job name `fast-gate` is the required status check: do not rename it.
@@ -44,9 +45,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.95.0
         with:
-          components: rustfmt, clippy
-      - name: Format
-        run: cargo fmt --all -- --check
+          components: clippy
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
         with:
