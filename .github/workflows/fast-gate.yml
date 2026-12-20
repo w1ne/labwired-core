@@ -1,5 +1,5 @@
 # The one required PR check (owner decision 2026-12-20). Budget: 3 min wall
-# clock. Format, clippy (typecheck + lint of default-members) and the cheap
+# clock. Format, clippy (typecheck + lint of default-members lib/bin targets) and the cheap
 # source ratchets. Rust test binaries, firmware, ngspice, the browser layer and
 # perf need a full build (5 to 15 min on a hosted runner); they run in
 # core-ci.yml until branch protection switches, and nightly in core-nightly.yml.
@@ -54,10 +54,12 @@ jobs:
           workspaces: |
             . -> target
           save-if: false
-      # Clippy runs in the background while the source ratchets run.
+      # Clippy runs in the background while the source ratchets run. Library
+      # and binary targets only: `--all-targets` adds ~1 min of test and bench
+      # code; that is checked nightly and by the old pr-gate until the switch.
       - name: Start clippy (default-members)
         run: |
-          (cargo clippy --locked --all-targets -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; echo $? > "$RUNNER_TEMP/clippy.rc") &
+          (cargo clippy --locked -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; echo $? > "$RUNNER_TEMP/clippy.rc") &
       - name: Source ratchets
         run: |
           set -euo pipefail
