@@ -339,7 +339,7 @@ peripherals:
         spi1_tx: [[3, 3], [5, 3]]
 
 # DS10693 Rev 10 Table 10, LQFP64 GPIO labels and register bits.
-# This maps bonded GPIO labels only; it is not a package pin-number map.
+# Bonded GPIO labels, not package pin numbers. PB8/PB9 carry the AF4 Wire route above.
 pins:
   PA0: { gpio: "gpioa", bit: 0 }
   PA1: { gpio: "gpioa", bit: 1 }
@@ -365,8 +365,8 @@ pins:
   PB5: { gpio: "gpiob", bit: 5 }
   PB6: { gpio: "gpiob", bit: 6 }
   PB7: { gpio: "gpiob", bit: 7 }
-  PB8: { gpio: "gpiob", bit: 8 }
-  PB9: { gpio: "gpiob", bit: 9 }
+  PB8: { gpio: "gpiob", bit: 8, functions: [{ type: i2c, peripheral: i2c1, role: scl }] }
+  PB9: { gpio: "gpiob", bit: 9, functions: [{ type: i2c, peripheral: i2c1, role: sda }] }
   PB10: { gpio: "gpiob", bit: 10 }
   PB11: { gpio: "gpiob", bit: 11 }
   PB12: { gpio: "gpiob", bit: 12 }
