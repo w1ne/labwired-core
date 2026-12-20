@@ -1599,6 +1599,12 @@ board_io: []
                 .as_sim_input()
                 .set_input("position", 1.0)
                 .unwrap();
+            // The stimulus lands between boundaries: the part is deadline
+            // serviced, so the first boundary after it anchors, and the one
+            // after that presents (exactly the tick the old per-cycle walk used).
+            bus.set_current_cycle(6);
+            let _ = bus.tick_peripherals_fully();
+            bus.service_resident_scheduled_edges();
             for (now, expected) in [
                 (7, 3),
                 (3006, 3),
@@ -1609,6 +1615,8 @@ board_io: []
             ] {
                 bus.set_current_cycle(now);
                 let _ = bus.tick_peripherals_fully();
+                // The due-edge point `Machine::advance` runs at each boundary.
+                bus.service_resident_scheduled_edges();
                 let word = bus.read_u32(idr).unwrap();
                 assert_eq!(
                     ((word >> a) & 1) | (((word >> b) & 1) << 1),
@@ -6271,6 +6279,113 @@ fn gpio_devices_decide_whether_the_per_cycle_tick_is_trivial() {
     assert!(
         !bus.per_cycle_tick_is_trivial(),
         "a device needing the per-tick service pass makes the tick non-trivial"
+    );
+}
+
+/// A rotary encoder's only clock is its own timers, so it is serviced at its
+/// next deadline rather than on every tick: it must NOT cost the bus its
+/// walk-free fast path, yet it must put every contact edge on exactly the
+/// cycle the every-cycle service put it. Dense (boundary every cycle) and
+/// sparse (boundary only at `next_resident_edge_deadline_cycle`) runs are
+/// compared edge for edge; a part that missed a deadline would lose edges.
+#[test]
+fn a_timer_only_encoder_keeps_the_fast_path_and_its_exact_edge_cycles() {
+    use crate::peripherals::components::declarative_gpio::{BoundPin, DeclarativeGpioDevice};
+    use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
+    use crate::sim_input::SimInput;
+
+    const DIN: u64 = 0x4003_C090 + 0x14;
+    const HZ: u64 = 78_000_000;
+    let build = || {
+        let mut bus = SystemBus::empty();
+        bus.legacy_walk_disabled = true;
+        bus.add_peripheral(
+            "gpioc",
+            0x4003_C090,
+            0x30,
+            None,
+            Box::new(GpioPort::new_with_layout(GpioRegisterLayout::Efr32s2)),
+        );
+        let desc = labwired_config::DeviceDescriptor::embedded("rotary_encoder")
+            .unwrap()
+            .unwrap();
+        let pin = |role: &str, bit: u8| BoundPin {
+            role: role.into(),
+            addr: DIN,
+            bit,
+        };
+        let enc = DeclarativeGpioDevice::new(
+            "enc".into(),
+            &desc,
+            vec![],
+            vec![pin("a", 5), pin("b", 7)],
+            HZ,
+            crate::peripherals::components::declarative_i2c::owned_channels(&desc),
+        )
+        .unwrap();
+        bus.gpio_devices.push(Box::new(enc));
+        bus
+    };
+    let level = |bus: &SystemBus| {
+        let w = bus.read_u32(DIN).unwrap();
+        ((w >> 5) & 1, (w >> 7) & 1)
+    };
+
+    assert!(
+        build().per_cycle_tick_is_trivial(),
+        "a timer-only encoder is deadline-serviced and must keep the walk-free fast path"
+    );
+
+    // Boundaries 0..END; the stimulus lands at TURN_AT, as the CLI applies it
+    // between boundaries.
+    const END: u64 = 1_800_000;
+    const TURN_AT: u64 = 100_000;
+    let edges = |dense: bool| {
+        let mut bus = build();
+        let mut edges = vec![(0u64, (0u32, 0u32))];
+        let mut last = level(&bus);
+        let mut cycle = 0u64;
+        let mut turned = false;
+        while cycle < END {
+            if !turned && cycle >= TURN_AT {
+                turned = true;
+                bus.gpio_devices_of_mut::<DeclarativeGpioDevice>()
+                    .next()
+                    .unwrap()
+                    .set_input("position", 3.0)
+                    .unwrap();
+            }
+            bus.set_current_cycle(cycle);
+            let _ = bus.tick_peripherals_fully();
+            bus.service_resident_scheduled_edges();
+            let now = level(&bus);
+            if now != last {
+                edges.push((cycle, now));
+                last = now;
+            }
+            cycle = if dense {
+                cycle + 1
+            } else {
+                let mut next = bus
+                    .next_resident_edge_deadline_cycle()
+                    .map_or(END, |d| d.max(cycle + 1));
+                if !turned {
+                    next = next.min(TURN_AT);
+                }
+                next.min(END)
+            };
+        }
+        edges
+    };
+    let dense = edges(true);
+    assert!(
+        dense.len() > 4,
+        "the turn must produce contact edges, got {dense:?}"
+    );
+    assert_eq!(
+        edges(false),
+        dense,
+        "deadline service must reproduce the every-cycle edges exactly"
     );
 }
 

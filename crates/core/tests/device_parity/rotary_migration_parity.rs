@@ -108,6 +108,11 @@ fn descriptor_drives_stm32_and_esp32c3_input_registers() {
             .as_sim_input()
             .set_input("position", -0.5)
             .unwrap();
+        // The stimulus lands between boundaries: the encoder is deadline
+        // serviced, so the first boundary after it anchors, and the next presents.
+        bus.set_current_cycle(10);
+        let _ = bus.tick_peripherals_fully();
+        bus.service_resident_scheduled_edges();
         for (now, a, b) in [
             (11, true, true),
             (3010, true, true),
@@ -118,6 +123,7 @@ fn descriptor_drives_stm32_and_esp32c3_input_registers() {
         ] {
             bus.set_current_cycle(now);
             let _ = bus.tick_peripherals_fully();
+            bus.service_resident_scheduled_edges();
             let word = bus.read_u32(idr).unwrap();
             assert_eq!(
                 (word & (1 << 3) != 0, word & (1 << 4) != 0),
