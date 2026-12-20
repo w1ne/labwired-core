@@ -23,8 +23,10 @@ impl SystemBus {
             .min()
     }
 
-    /// The single due-edge service point, independent of ordinary tick work.
-    pub(crate) fn service_resident_scheduled_edges(&mut self) {
+    /// The single due-edge service point, independent of ordinary tick work
+    /// (`Machine::advance` runs it at every boundary; tests driving a bare bus
+    /// call it after the tick).
+    pub fn service_resident_scheduled_edges(&mut self) {
         let now = self.current_cycle;
         let interval = DevicePins::peripheral_tick_interval(self);
         self.with_gpio_devices(|bus, devices| {

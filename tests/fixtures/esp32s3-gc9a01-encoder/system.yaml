@@ -1,0 +1,36 @@
+name: "playground-board"
+chip: esp32s3
+debug_uart: "usb_serial_jtag"
+external_devices:
+  - id: "disp1"
+    type: "gc9a01"
+    connection: "spi2_s3"
+    config:
+      cs_pin: "GPIO10"
+      dc_pin: "GPIO6"
+  - id: "enc1"
+    type: "rotary-encoder"
+    connection: "gpio"
+    config:
+      clk_pin: "GPIO1"
+      dt_pin: "GPIO2"
+      cpu_hz: 240000000
+board_io:
+  - id: "enc1"
+    kind: "button"
+    peripheral: "gpio"
+    pin: 4
+    signal: "input"
+    active_high: false
+  - id: "btn_pwr"
+    kind: "button"
+    peripheral: "gpio"
+    pin: 5
+    signal: "input"
+    active_high: false
+  - id: "status_led"
+    kind: "led"
+    peripheral: "gpio"
+    pin: 48
+    signal: "output"
+    active_high: true

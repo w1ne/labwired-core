@@ -54,11 +54,18 @@ fn din_bit(bus: &SystemBus, bit: u8) -> u32 {
     (bus.read_u32(DIN).unwrap() >> bit) & 1
 }
 
-/// Advance the bus through the real per-cycle tick, as `Machine::advance` does.
+/// One boundary, as `Machine::advance` runs it: the per-cycle tick, then the
+/// due-edge service point (a timer-only part such as the encoder is serviced
+/// there, at its deadlines, not on every tick).
+fn boundary(bus: &mut SystemBus, cycle: u64) {
+    bus.set_current_cycle(cycle);
+    let _ = bus.tick_peripherals_fully();
+    bus.service_resident_scheduled_edges();
+}
+
 fn tick(bus: &mut SystemBus, cycles: u64) {
     for c in 0..cycles {
-        bus.set_current_cycle(c);
-        let _ = bus.tick_peripherals_fully();
+        boundary(bus, c);
     }
 }
 
@@ -117,8 +124,7 @@ fn a_turned_rotary_encoder_moves_a_contact_on_a_read_only_input_word() {
     // and record whether either contact ever left its rest level.
     let mut moved = false;
     for c in 64..(CPU_HZ / 20) {
-        bus.set_current_cycle(c);
-        let _ = bus.tick_peripherals_fully();
+        boundary(&mut bus, c);
         if (din_bit(&bus, 5), din_bit(&bus, 7)) != (1, 1) {
             moved = true;
             break;

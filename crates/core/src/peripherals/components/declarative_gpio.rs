@@ -213,6 +213,15 @@ pub struct DeclarativeGpioDevice {
     /// Free-running square waves (`behavior.oscillators`).
     oscillators: Vec<Oscillator>,
     oscillator_revision: u64,
+    /// A part whose ONLY clock is its own timers: it observes no pad, owns no
+    /// schedule, oscillator or open-drain net, so nothing but a timer deadline
+    /// (or a just-received stimulus) can change what a service pass does. Such
+    /// a part is serviced at its next deadline instead of on every tick.
+    deadline_serviced: bool,
+    /// Cycle at which a deadline-serviced part first saw something to anchor
+    /// (see [`Self::anchoring`]). The tick walk anchors on the FIRST tick after
+    /// it, so the deadline is the cycle after this one.
+    input_stamp: Option<u64>,
 }
 
 impl DeclarativeGpioDevice {
@@ -283,6 +292,13 @@ impl DeclarativeGpioDevice {
         let cycle_timers =
             descriptor.behavior.timer_clock == labwired_config::GpioTimerClock::CyclesFloor;
         let listens_for_pin_sets = machine.listens_for_pin_sets();
+        let deadline_serviced = !descriptor.behavior.timers.is_empty()
+            && observed.is_empty()
+            && descriptor.behavior.schedules.is_empty()
+            && descriptor.behavior.oscillators.is_empty()
+            && descriptor.behavior.pin_sampling.is_empty()
+            && descriptor.behavior.redrive_on_first_input.is_none()
+            && descriptor.behavior.artifact.is_none();
         let artifact = CompiledArtifact::from_descriptor(descriptor)?;
         let oscillators = descriptor
             .behavior
@@ -402,6 +418,8 @@ impl DeclarativeGpioDevice {
             elapsed_us: 0,
             oscillators,
             oscillator_revision: 0,
+            deadline_serviced,
+            input_stamp: None,
         })
     }
 
@@ -817,6 +835,36 @@ impl DeclarativeGpioDevice {
         }
     }
 
+    /// A deadline-serviced part still owes the walk's first tick (which anchors
+    /// its derived clock and presents its pad defaults) or the first tick after
+    /// a stimulus (which anchors the timers that stimulus queued).
+    fn anchoring(&self) -> bool {
+        self.last_cycle.is_none() || !self.pending_input_timers.is_empty()
+    }
+
+    /// The cycle at which a deadline-serviced part next has work: the tick
+    /// after it first saw something to anchor, otherwise its earliest armed
+    /// timer converted from the part's own clock to cycles. Earlier than the
+    /// exact cycle is harmless (service is delta-based and fires only what is
+    /// due), later is not, so conversions round down.
+    fn next_timer_service_cycle(&self, now: u64) -> Option<u64> {
+        if self.anchoring() {
+            return Some(self.input_stamp.unwrap_or(now).saturating_add(1));
+        }
+        let deadline = self.timers.next_deadline_at_or_before(u64::MAX)?;
+        let last = self.last_cycle?;
+        let cycles = if self.cycle_timers {
+            deadline.saturating_sub(self.elapsed_cycles)
+        } else {
+            let need_us = deadline.saturating_sub(self.elapsed_us) as u128;
+            (need_us * self.cpu_hz.max(1) as u128)
+                .saturating_sub(self.cycle_remainder as u128)
+                .div_euclid(1_000_000)
+                .min(u64::MAX as u128) as u64
+        };
+        Some(last.saturating_add(cycles))
+    }
+
     fn after_us_to_timer_units(&self, after_us: Option<u64>) -> Option<u64> {
         after_us.map(|us| match (self.cycle_timers, us) {
             (true, 0) => 0,
@@ -1013,11 +1061,24 @@ impl BusResidentDevice for DeclarativeGpioDevice {
         }
     }
 
+    /// A deadline-serviced part waits for the tick after the stimulus: servicing
+    /// it on input would anchor its queued timers one tick earlier than the walk.
+    fn can_service_on_input(&self) -> bool {
+        !self.deadline_serviced && !self.needs_per_cycle_service() && !self.has_grid_schedules()
+    }
+
     fn next_edge_deadline_cycle(&self, now: u64, interval: u64) -> Option<u64> {
         if !self.powered {
             return None;
         }
         let g = interval.max(1);
+        if self.deadline_serviced {
+            // A tick walk would first act on the grid tick at or after it.
+            return self
+                .next_timer_service_cycle(now)?
+                .div_ceil(g)
+                .checked_mul(g);
+        }
         let waves = self.oscillators.iter().filter_map(|o| {
             let at = o.next_toggle?.div_ceil(g).checked_mul(g)?;
             if at > now {
@@ -1038,6 +1099,23 @@ impl BusResidentDevice for DeclarativeGpioDevice {
 
     fn service_scheduled_edges(&mut self, pins: &mut dyn DevicePins, now: u64, interval: u64) {
         if !self.powered {
+            return;
+        }
+        if self.deadline_serviced {
+            if self.anchoring() {
+                self.input_stamp.get_or_insert(now);
+            } else {
+                self.input_stamp = None;
+            }
+            if self
+                .next_edge_deadline_cycle(now, interval)
+                .is_some_and(|due| due <= now)
+            {
+                self.service(pins, now);
+                if !self.anchoring() {
+                    self.input_stamp = None;
+                }
+            }
             return;
         }
         self.service_schedule_bank(pins, now, interval);
@@ -1098,6 +1176,11 @@ impl BusResidentDevice for DeclarativeGpioDevice {
     // other action is synchronous with a host pad write. The bus separately
     // gates batching on its scheduler, timer, and live-cycle capabilities.
     fn needs_per_cycle_service(&self) -> bool {
+        // A timer-only part is serviced at its deadlines
+        // (`next_edge_deadline_cycle`), so it never pins the bus to the tick walk.
+        if self.deadline_serviced {
+            return false;
+        }
         // Exact-timing schedules (DHT22 `timing: exact`) still need the tick —
         // their bitbang clock is not a PeripheralTickGrid resident deadline.
         // Empty schedules or all-grid schedules may opt out when the part is
