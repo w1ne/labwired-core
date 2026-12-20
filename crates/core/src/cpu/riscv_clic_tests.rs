@@ -288,3 +288,87 @@ fn mintstatus_is_read_only_and_clic_csrs_need_a_clic() {
         assert_eq!((cpu.pc, cpu.mcause), (0x100, 2), "profile={profile:?}");
     }
 }
+
+const WFI: u32 = 0x1050_0073;
+
+#[test]
+fn idle_clic_wfi_samples_before_resuming() {
+    let (mut cpu, mut bus) = clic_hart(&[WFI, 0x0010_0093]); // addi x1,x0,1
+    program(&mut cpu, &mut bus, 17, true, 2, 3);
+    step(&mut cpu, &mut bus);
+    step(&mut cpu, &mut bus);
+    assert_eq!(cpu.pc, 4);
+    assert_eq!(cpu.idle_fast_forward_budget(&bus), Some(u64::MAX));
+    line(&mut bus, &[17]);
+    assert_eq!(cpu.idle_fast_forward_budget(&bus), None);
+    step(&mut cpu, &mut bus);
+    assert_eq!((cpu.pc, cpu.mepc, cpu.x[1]), (HANDLER, 4, 0));
+    assert_eq!(cpu.idle_fast_forward_budget(&bus), None);
+}
+
+#[test]
+fn idle_clic_irq_on_wfi_does_not_park_handler() {
+    let (mut cpu, mut bus) = clic_hart(&[WFI]);
+    program(&mut cpu, &mut bus, 17, true, 0, 3);
+    line(&mut bus, &[17]);
+    step(&mut cpu, &mut bus);
+    assert_eq!(cpu.pc, HANDLER);
+    assert!(!cpu.waiting_for_interrupt);
+}
+
+#[test]
+fn idle_clic_dual_wfi_matches_single_cycles_and_requires_both_harts() {
+    use crate::DebugControl;
+    for active in [false, true] {
+        let run = |fast| {
+            let (cpu, mut bus) = clic_hart(&[WFI, 0x0010_8093, 0xffdf_f06f]);
+            let (mut other, _) = clic_hart(&[]);
+            other.pc = if active { 4 } else { 0 };
+            other.hart_id = 1;
+            bus.legacy_walk_disabled = true;
+            let mut m = crate::Machine::new(cpu, bus).with_secondary_cpu(other);
+            m.config.idle_fast_forward_enabled = fast;
+            m.run(Some(64)).unwrap();
+            let sec = m.cpu_secondary.unwrap();
+            (
+                (
+                    m.cpu.pc,
+                    m.cpu.mtime,
+                    m.cpu.x[1],
+                    sec.pc,
+                    sec.mtime,
+                    sec.x[1],
+                ),
+                m.idle_fast_forward_cycles_skipped,
+            )
+        };
+        let (reference, _) = run(false);
+        let (result, skipped) = run(true);
+        assert_eq!(reference, result);
+        assert_eq!(result, (4, 64, 0, 4, 64, if active { 32 } else { 0 }));
+        let can_skip = !active && crate::cycle_clock::event_scheduler_enabled();
+        assert_eq!(skipped, if can_skip { 63 } else { 0 });
+    }
+}
+
+#[test]
+fn idle_clic_latches_masked_edges_and_rechecks_peer_enables() {
+    let (mut cpu, mut bus) = clic_hart(&[WFI, NOP]);
+    let (mut peer, _) = clic_hart(&[]);
+    cpu.link_clic_peer(&mut peer);
+    program(&mut cpu, &mut bus, 17, false, 2, 3);
+    step(&mut cpu, &mut bus);
+    for ids in [&[17][..], &[]] {
+        line(&mut bus, ids);
+        assert_eq!(cpu.idle_fast_forward_budget(&bus), None);
+        step(&mut cpu, &mut bus);
+        assert_eq!(cpu.pc, 4);
+        assert_eq!(cpu.idle_fast_forward_budget(&bus), Some(u64::MAX));
+    }
+    let clic = peer.clic.as_mut().unwrap();
+    let params = clic.params();
+    clic.write(params.peer_offset + params.ctrl_offset + 17 * 4 + 1, 1, 1);
+    assert_eq!(cpu.idle_fast_forward_budget(&bus), None);
+    step(&mut cpu, &mut bus);
+    assert_eq!((cpu.pc, cpu.mepc), (HANDLER, 4));
+}

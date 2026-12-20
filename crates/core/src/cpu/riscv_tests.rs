@@ -459,9 +459,7 @@ fn test_riscv_external_irq_line_vectored_and_mret_restores_mie() {
 }
 
 #[test]
-fn test_riscv_wfi_is_nop() {
-    // WFI must decode and execute as a no-op (PC advances by 4); the idle
-    // task's WFI spin relies on this.
+fn test_riscv_wfi_advances_to_resume_pc() {
     assert_eq!(
         crate::decoder::riscv::decode_rv32(0x1050_0073),
         crate::decoder::riscv::Instruction::Wfi
@@ -473,7 +471,7 @@ fn test_riscv_wfi_is_nop() {
     cpu.pc = 0x0;
     let mut machine = Machine::new(cpu, bus);
     machine.step().unwrap();
-    assert_eq!(machine.cpu.pc, 0x4, "WFI advances PC like a NOP");
+    assert_eq!(machine.cpu.pc, 0x4, "WFI saves the next PC");
 }
 
 #[test]
@@ -2281,4 +2279,26 @@ fn qingke_pfic_ignores_a_disabled_line_and_is_resolved_for_ch32v00x_only() {
     assert!(crate::cpu::qingke_pfic::QingKePfic::for_chip(&chip));
     chip.name = "ch32v203c8t6".into();
     assert!(!crate::cpu::qingke_pfic::QingKePfic::for_chip(&chip));
+}
+
+#[test]
+fn idle_wfi_mtip_matches_stepping_without_retiring_the_resume_pc() {
+    let run = |fast| {
+        let mut bus = SystemBus::empty();
+        bus.flash.data = vec![0; 0x100];
+        bus.write_u32(0, 0x1050_0073).unwrap();
+        bus.write_u32(4, 0x0010_0093).unwrap(); // addi x1,x0,1
+        let mut cpu = RiscV::new();
+        cpu.mtimecmp = 32;
+        cpu.mie = 1 << 7;
+        cpu.mstatus = 1 << 3;
+        cpu.mtvec = 0x40;
+        let mut m = Machine::new(cpu, bus);
+        m.config.idle_fast_forward_enabled = fast;
+        m.run(Some(32)).unwrap();
+        assert_eq!(m.cpu.idle_fast_forward_budget(&m.bus), None);
+        (m.cpu.pc, m.cpu.mepc, m.cpu.x[1], m.cpu.mtime)
+    };
+    assert_eq!(run(true), run(false));
+    assert_eq!(run(true), (0x40, 4, 0, 32));
 }

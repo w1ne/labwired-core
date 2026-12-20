@@ -421,3 +421,15 @@ fn snapshot_round_trip_keeps_architectural_state() {
     assert_eq!(other.clint.mtimecmp, 99);
     assert_eq!(other.minstret, 1);
 }
+
+#[test]
+fn idle_wfi_rv64_waits_for_clint_without_retiring() {
+    let mut m = machine(&[0x1050_0073, 0x0010_0093]);
+    m.cpu.mie = MIP_MTIP;
+    m.cpu.mstatus = MSTATUS_MIE;
+    m.cpu.mtvec = RAM + 0x40;
+    m.cpu.clint.mtimecmp = 8;
+    run(&mut m, 8);
+    assert_eq!((m.cpu.mcycle, m.cpu.minstret), (8, 1));
+    assert_eq!((m.cpu.pc, m.cpu.mepc), (RAM + 0x40, RAM + 4));
+}

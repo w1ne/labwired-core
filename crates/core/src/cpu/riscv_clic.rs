@@ -239,6 +239,14 @@ impl Clic {
         self.own().mintthresh = value;
     }
 
+    /// A skip must preserve both the edge detector and level-sensitive IP.
+    /// A peer may have reconfigured a line since the last sample.
+    pub(super) fn sample_unchanged(&self, ext_lines: u32) -> bool {
+        let b = self.own();
+        let lines = (u64::from(ext_lines) << b.params.ext_offset) & b.id_mask();
+        lines == b.lines && (b.ip ^ lines) & !b.edge == 0
+    }
+
     /// Feed the interrupt-matrix CPU lines (bit `n` = CLIC ID
     /// `n + ext_offset`). A level-triggered ID's IP follows its line; an
     /// edge-triggered ID latches IP on the configured edge.

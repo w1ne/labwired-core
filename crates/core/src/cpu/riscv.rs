@@ -819,6 +819,130 @@ impl RiscV {
         bus.write_u32(u64::from(addr), value)
     }
 
+    // A parked hart still samples interrupts every cycle. Share arbitration
+    // with instruction retirement, with no fetch or trace event during sleep.
+    #[inline]
+    fn finish_cycle(
+        &mut self,
+        bus: &mut dyn Bus,
+        observers: &[Arc<dyn SimulationObserver>],
+        retired_pc: u32,
+        opcode: u32,
+        inst_len: u32,
+        next_pc: u32,
+    ) -> SimResult<()> {
+        // Timer update (Internal minimal CLINT)
+        self.update_mtime_after_elapsed_cycles(1);
+
+        // Check for interrupts. On the ESP32-C3 the custom interrupt controller
+        // exposes its 31 sources as CPU interrupt lines 1..31 directly in
+        // mip/mie (no standard MEIP/MSIP/MTIP semantics); the bus drives those
+        // lines level-sensitively via `external_irq_lines()` after routing
+        // asserted sources through the interrupt matrix. OR them into the local
+        // mip view so a line stays asserted only while its source does.
+        if let Some(clic) = self.clic.as_mut() {
+            // CLIC: sample this hart's interrupt-matrix lines, then take the
+            // arbitration winner if it beats mil and mintthresh.
+            clic.sample(bus.pending_cpu_irqs(self.hart_id as u8));
+            let mie = self.mstatus & (1 << 3) != 0;
+            if let Some(pick) = clic.ready(mie).filter(|_| self.mtvec & 3 == 3) {
+                if !observers.is_empty() {
+                    crate::emit_trace_event(
+                        observers,
+                        labwired_hw_trace::TraceEvent::InstructionRetired {
+                            pc: retired_pc,
+                            opcode,
+                        },
+                    );
+                }
+                return self.enter_clic_interrupt(bus, pick, next_pc);
+            }
+        } else if (self.mstatus & (1 << 3)) != 0 {
+            if let Some(irq) = self.pfic.as_ref().and_then(QingKePfic::next_irq) {
+                if !observers.is_empty() {
+                    crate::emit_trace_event(
+                        observers,
+                        labwired_hw_trace::TraceEvent::InstructionRetired {
+                            pc: retired_pc,
+                            opcode,
+                        },
+                    );
+                }
+                // As below: mepc is the next instruction.
+                return self.enter_pfic_interrupt(bus, irq, next_pc);
+            }
+            // Standard machine sources are masked by `mie`; ESP32-C3 external
+            // lines arrive already gated (enable + priority/threshold) by the
+            // bus, so they bypass `mie` (which the C3 firmware leaves at 0).
+            let pending = (self.mip & self.mie) | bus.external_irq_lines();
+            if pending != 0 {
+                // Standard machine interrupts keep their spec priority
+                // (External > Software > Timer); any other set bit is an ESP
+                // interrupt-matrix line, taken highest-line-first.
+                let irq = if (pending & (1 << 11)) != 0 {
+                    11
+                } else if (pending & (1 << 3)) != 0 {
+                    3
+                } else if (pending & (1 << 7)) != 0 {
+                    7
+                } else {
+                    31 - pending.leading_zeros()
+                };
+
+                if irq != 0xFFFFFFFF {
+                    // Per RISC-V privileged spec §3.1.17, an async interrupt
+                    // must save the address of the *next* instruction into
+                    // mepc so MRET resumes forward. self.pc is still pointing
+                    // at the instruction we just finished executing — passing
+                    // it would cause MRET to re-execute, doubling side effects
+                    // (ADDI counted twice, stores applied twice, etc).
+                    if !observers.is_empty() {
+                        crate::emit_trace_event(
+                            observers,
+                            labwired_hw_trace::TraceEvent::InstructionRetired {
+                                pc: retired_pc,
+                                opcode,
+                            },
+                        );
+                    }
+                    self.handle_trap(0x80000000 | irq, next_pc);
+                    // Trap taken, next instruction will be handled in trap handler
+                    return Ok(());
+                }
+            }
+        }
+
+        // Global MIE gates trap entry, not wake from a locally enabled IRQ.
+        if self.waiting_for_interrupt && self.wfi_wake_pending(bus) {
+            self.waiting_for_interrupt = false;
+        }
+        self.pc = next_pc;
+
+        // Building the register snapshot is pure waste when nothing observes it,
+        // and this runs on every instruction. Gate it on having observers.
+        if !observers.is_empty() {
+            let mut registers = [0u32; 34];
+            registers[..32].copy_from_slice(&self.x);
+            // Standard trailer (see `SimulationObserver`): SP then PC. On
+            // RISC-V the stack pointer is x2 by ABI convention.
+            registers[32] = self.x[2];
+            registers[33] = self.pc;
+
+            crate::emit_trace_event(
+                observers,
+                labwired_hw_trace::TraceEvent::InstructionRetired {
+                    pc: retired_pc,
+                    opcode,
+                },
+            );
+            for obs in observers {
+                obs.on_step_end(inst_len, &registers);
+            }
+        }
+
+        Ok(())
+    }
+
     /// Take CLIC interrupt `pick` with `mepc = next_pc`: the trap saves
     /// `mil` in `mcause.mpil`, `mil` rises to the interrupt's level, and a
     /// `shv` interrupt jumps to the handler address in its `mtvt` slot.
@@ -1653,7 +1777,15 @@ impl RiscV {
         }
     }
 
+    fn wfi_wake_pending(&self, bus: &dyn Bus) -> bool {
+        if let Some(clic) = &self.clic {
+            return self.clic_mode() && clic.ready(true).is_some();
+        }
+        ((self.mip & self.mie) | bus.external_irq_lines()) != 0 || self.pfic_ready()
+    }
+
     fn handle_trap(&mut self, cause: u32, epc: u32) {
+        self.waiting_for_interrupt = false;
         if std::env::var("LABWIRED_TRAP_DEBUG").is_ok() {
             use std::sync::atomic::{AtomicU32, Ordering};
             static N: AtomicU32 = AtomicU32::new(0);
@@ -2489,6 +2621,11 @@ impl RiscV {
                 bus.publish_cycle(batch_start + retired as u64);
             }
             let pc = self.pc as u64;
+            if self.waiting_for_interrupt {
+                self.step(bus, observers, config)?;
+                retired += 1;
+                continue;
+            }
             match engine.observe(pc) {
                 Lookup::Ready => {
                     let n = engine.ready_instr_count(pc).unwrap_or(0);
@@ -2588,6 +2725,7 @@ impl RiscV {
 
 impl Cpu for RiscV {
     fn reset(&mut self, _bus: &mut dyn Bus) -> SimResult<()> {
+        self.waiting_for_interrupt = false;
         self.pc = self.reset_vector;
         self.invalidate_fetch_window();
         Ok(())
@@ -2632,7 +2770,9 @@ impl Cpu for RiscV {
         if self.halted {
             return Ok(());
         }
-        self.waiting_for_interrupt = false;
+        if self.waiting_for_interrupt {
+            return self.finish_cycle(bus, &[], self.pc, 0, 0, self.pc);
+        }
         let opcode = self.fetch_opcode_u32(bus)?;
 
         let retired_pc = self.pc;
@@ -2904,9 +3044,7 @@ impl Cpu for RiscV {
                 // No-op in single threaded core model
             }
             Instruction::Wfi => {
-                // Wait-for-interrupt: implemented as a no-op busy-wait. The step
-                // loop already polls pending interrupts every instruction, so
-                // the idle task's WFI spin wakes as soon as a line asserts.
+                // Save the resume PC now. Only interrupt sampling runs until wake.
                 self.waiting_for_interrupt = true;
             }
             Instruction::Ecall | Instruction::Ebreak => {
@@ -3354,112 +3492,7 @@ impl Cpu for RiscV {
             }
         }
 
-        // Timer update (Internal minimal CLINT)
-        self.update_mtime_after_elapsed_cycles(1);
-
-        // Check for interrupts. On the ESP32-C3 the custom interrupt controller
-        // exposes its 31 sources as CPU interrupt lines 1..31 directly in
-        // mip/mie (no standard MEIP/MSIP/MTIP semantics); the bus drives those
-        // lines level-sensitively via `external_irq_lines()` after routing
-        // asserted sources through the interrupt matrix. OR them into the local
-        // mip view so a line stays asserted only while its source does.
-        if let Some(clic) = self.clic.as_mut() {
-            // CLIC: sample this hart's interrupt-matrix lines, then take the
-            // arbitration winner if it beats mil and mintthresh.
-            clic.sample(bus.pending_cpu_irqs(self.hart_id as u8));
-            let mie = self.mstatus & (1 << 3) != 0;
-            if let Some(pick) = clic.ready(mie).filter(|_| self.mtvec & 3 == 3) {
-                if !observers.is_empty() {
-                    crate::emit_trace_event(
-                        observers,
-                        labwired_hw_trace::TraceEvent::InstructionRetired {
-                            pc: retired_pc,
-                            opcode,
-                        },
-                    );
-                }
-                return self.enter_clic_interrupt(bus, pick, next_pc);
-            }
-        } else if (self.mstatus & (1 << 3)) != 0 {
-            if let Some(irq) = self.pfic.as_ref().and_then(QingKePfic::next_irq) {
-                if !observers.is_empty() {
-                    crate::emit_trace_event(
-                        observers,
-                        labwired_hw_trace::TraceEvent::InstructionRetired {
-                            pc: retired_pc,
-                            opcode,
-                        },
-                    );
-                }
-                // As below: mepc is the next instruction.
-                return self.enter_pfic_interrupt(bus, irq, next_pc);
-            }
-            // Standard machine sources are masked by `mie`; ESP32-C3 external
-            // lines arrive already gated (enable + priority/threshold) by the
-            // bus, so they bypass `mie` (which the C3 firmware leaves at 0).
-            let pending = (self.mip & self.mie) | bus.external_irq_lines();
-            if pending != 0 {
-                // Standard machine interrupts keep their spec priority
-                // (External > Software > Timer); any other set bit is an ESP
-                // interrupt-matrix line, taken highest-line-first.
-                let irq = if (pending & (1 << 11)) != 0 {
-                    11
-                } else if (pending & (1 << 3)) != 0 {
-                    3
-                } else if (pending & (1 << 7)) != 0 {
-                    7
-                } else {
-                    31 - pending.leading_zeros()
-                };
-
-                if irq != 0xFFFFFFFF {
-                    // Per RISC-V privileged spec §3.1.17, an async interrupt
-                    // must save the address of the *next* instruction into
-                    // mepc so MRET resumes forward. self.pc is still pointing
-                    // at the instruction we just finished executing — passing
-                    // it would cause MRET to re-execute, doubling side effects
-                    // (ADDI counted twice, stores applied twice, etc).
-                    if !observers.is_empty() {
-                        crate::emit_trace_event(
-                            observers,
-                            labwired_hw_trace::TraceEvent::InstructionRetired {
-                                pc: retired_pc,
-                                opcode,
-                            },
-                        );
-                    }
-                    self.handle_trap(0x80000000 | irq, next_pc);
-                    // Trap taken, next instruction will be handled in trap handler
-                    return Ok(());
-                }
-            }
-        }
-
-        self.pc = next_pc;
-
-        // Building the register snapshot is pure waste when nothing observes it,
-        // and this runs on every instruction. Gate it on having observers.
-        if !observers.is_empty() {
-            let mut registers = [0u32; 34];
-            registers[..32].copy_from_slice(&self.x);
-            // Standard trailer (see `SimulationObserver`): SP then PC. On
-            // RISC-V the stack pointer is x2 by ABI convention.
-            registers[32] = self.x[2];
-            registers[33] = self.pc;
-
-            crate::emit_trace_event(
-                observers,
-                labwired_hw_trace::TraceEvent::InstructionRetired {
-                    pc: retired_pc,
-                    opcode,
-                },
-            );
-            for obs in observers {
-                obs.on_step_end(inst_len, &registers);
-            }
-        }
-
-        Ok(())
+        self.finish_cycle(bus, observers, retired_pc, opcode, inst_len, next_pc)
     }
 
     fn step_batch(
@@ -3640,6 +3673,7 @@ impl Cpu for RiscV {
     }
 
     fn set_pc(&mut self, val: u32) {
+        self.waiting_for_interrupt = false;
         self.pc = val;
     }
     fn get_pc(&self) -> u32 {
@@ -3669,12 +3703,18 @@ impl Cpu for RiscV {
     }
 
     fn idle_fast_forward_budget(&self, bus: &dyn Bus) -> Option<u64> {
-        // A CLIC hart samples its lines only in `step`: never skip it.
-        if !self.waiting_for_interrupt || self.interpret_only() {
+        if !self.waiting_for_interrupt || self.halted || self.wfi_wake_pending(bus) {
             return None;
         }
-        if ((self.mip & self.mie) | bus.external_irq_lines()) != 0 || self.pfic_ready() {
-            return None;
+        if let Some(clic) = &self.clic {
+            // CLIC replaces the standard mip path (including MTIP). Even
+            // masked edges must be sampled and latched by a real cycle.
+            return clic
+                .sample_unchanged(bus.pending_cpu_irqs(self.hart_id as u8))
+                .then_some(u64::MAX);
+        }
+        if self.mie & (1 << 7) == 0 {
+            return Some(u64::MAX);
         }
         match self.cycles_until_mtip()? {
             u64::MAX => Some(u64::MAX),
@@ -3709,7 +3749,7 @@ impl Cpu for RiscV {
         if id < 32 {
             self.write_reg(id, val);
         } else if id == 32 {
-            self.pc = val;
+            self.set_pc(val);
         }
     }
 

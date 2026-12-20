@@ -1159,7 +1159,16 @@ impl Cpu for RiscV64 {
         observers: &[Arc<dyn SimulationObserver>],
         _config: &crate::SimulationConfig,
     ) -> SimResult<()> {
-        self.waiting_for_interrupt = false;
+        if self.waiting_for_interrupt {
+            self.fast_forward_idle_cycles(1);
+            if self.mip() & self.mie != 0 {
+                self.waiting_for_interrupt = false;
+                if let Some(irq) = self.pending_interrupt() {
+                    self.take_trap(INTERRUPT | irq, self.pc, 0);
+                }
+            }
+            return Ok(());
+        }
         let pc = self.pc;
         if pc & 1 != 0 {
             return Err(crate::SimulationError::DecodeError(pc));
@@ -1195,8 +1204,10 @@ impl Cpu for RiscV64 {
                 },
             );
         }
-        if let Some(irq) = self.pending_interrupt() {
+        if self.waiting_for_interrupt && self.mip() & self.mie != 0 {
             self.waiting_for_interrupt = false;
+        }
+        if let Some(irq) = self.pending_interrupt() {
             self.take_trap(INTERRUPT | irq, self.pc, 0);
         }
         if !observers.is_empty() {
@@ -1209,6 +1220,7 @@ impl Cpu for RiscV64 {
     }
 
     fn set_pc(&mut self, val: u32) {
+        self.waiting_for_interrupt = false;
         self.pc = u64::from(val);
     }
     fn get_pc(&self) -> u32 {
@@ -1253,7 +1265,7 @@ impl Cpu for RiscV64 {
     fn set_register(&mut self, id: u8, val: u32) {
         match id {
             1..=31 => self.x[id as usize] = u64::from(val),
-            32 => self.pc = u64::from(val),
+            32 => self.set_pc(val),
             _ => {}
         }
     }

@@ -297,14 +297,8 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     // full plan/commit round trip. A `vTaskDelay(200)` window is ~32M cycles;
     // it wants to go in a few thousand skips, not 32M of them.
     //
-    // The widened fuel below is applied ONLY on an iteration where the CPU is
-    // already parked waiting for an interrupt (`idle_fast_forward_budget` is
-    // `Some`). That is the tight guard: while the CPU is parked the advance
-    // call retires no instructions at all, so nothing this loop observes
-    // between calls — PC, retired-step counts, assertion settling — can move
-    // inside the widened window. On every instruction-retiring iteration the
-    // fuel is exactly what it was before this change, so a busy run is
-    // unchanged instruction for instruction.
+    // Widen fuel only for a sleeping primary. A work limit returns to
+    // this loop at the first event or ordinary step if a peer is active.
     //
     // `idle_ff_wide_observation` is the standing half of the condition. It
     // excludes the features this loop — not `advance` — implements per
@@ -980,6 +974,10 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
                 std::num::NonZeroU32::new(batch_cap.max(1)).expect("advance batch cap is non-zero"),
             )
             .with_breakpoints(labwired_core::BreakpointPolicy::Ignore);
+        if !ctx.jit_eligible && limit > u64::from(to_execute) {
+            request = request.with_work_limit(1);
+        }
+        let sleep_before = ctx.machine.primary_sleep_cycles_skipped;
         if let Some(cycles_to_trigger) = cycle_cap {
             request = request.with_cycle_limit(cycles_to_trigger);
         }
@@ -1028,17 +1026,13 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
         // skip, and so do the checks between calls (assertions, settling,
         // `max_steps`). The wide-fuel arm above is off there for that reason.
         //
-        // Otherwise a step is a retired instruction. A skipped poll-loop
-        // iteration is instructions the core would have retired, and
-        // `primary_steps` already carries them (`Machine::advance` adds the
-        // skip's instruction count), so `max_steps` stops where it does
-        // without the skip. Adding `poll_loop_cycles_skipped` on top counted
-        // every skipped poll-loop instruction twice and halved the device
-        // time a `max_steps` budget buys on a `delay()` sketch.
+        // One sleeping step consumes one slot in the reference run. Charge
+        // those slots even when a single skip spans several CLI iterations.
+        // Poll loops already report their retired iterations in primary_steps.
         step += if ctx.counter_metrics {
             report.fuel_consumed
         } else {
-            report.primary_steps
+            report.primary_steps + (ctx.machine.primary_sleep_cycles_skipped - sleep_before)
         };
         steps_executed = step;
         // Statistical PC sampling: one histogram hit every
@@ -1064,32 +1058,6 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
             stop_reason = StopReason::Halt;
             break;
         }
-        // Dead sleep: the core is parked and nothing can wake it. On this path
-        // `step` counts retired instructions only, so each further skip moves
-        // device time without moving `step`, and a `loop { wfi() }` firmware
-        // with no interrupt source would spin here forever. With idle
-        // fast-forward off every one of those WFI cycles is a step, so that
-        // arm stops at `max_steps` (or at `max_cycles`, whichever comes first,
-        // one cycle per step). End the run the same way.
-        if report.primary_steps == 0
-            && !ctx.counter_metrics
-            && cosim.is_none()
-            && pending_stimuli.iter().all(|(_, fired)| *fired)
-            && pending_uart_injections.iter().all(|(_, fired)| *fired)
-            && max_cycles.is_none_or(|limit| {
-                limit.saturating_sub(ctx.machine.total_cycles) > max_steps.saturating_sub(step)
-            })
-            && ctx.machine.parked_without_wake_source()
-        {
-            info!(
-                "core parked with no wake source at cycle {}; ending at max_steps",
-                ctx.machine.total_cycles
-            );
-            step = max_steps;
-            steps_executed = step;
-            break;
-        }
-
         // ── Co-simulation boundary ──────────────────────────────────────────
         // What the session did at the boundary it stopped the machine on.
         // Empty when no model is declared or none was due.
@@ -1334,7 +1302,7 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
     // can be shown to have actually fast-forwarded — the failure mode this
     // guards is a build or a run path where the flag is on and the skip is
     // clamped to nothing, which is indistinguishable from working unless the
-    // number is visible. `steps_executed + skipped == machine.total_cycles`.
+    // number is visible.
     if ctx.machine.idle_fast_forward_cycles_skipped > 0 {
         crate::log_ts::eventln!(
             "labwired-cli test: idle_ff skipped {} of {} device cycles ({} interpreted)",
