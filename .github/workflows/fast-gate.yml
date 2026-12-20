@@ -1,0 +1,95 @@
+# The one required PR check (owner decision 2026-12-20). Budget: 3 min wall
+# clock. Clippy (typecheck + lint of default-members lib/bin targets) and the
+# cheap source ratchets. No `cargo fmt --check`: formatting is applied by the
+# fmt-autofix job, not demanded (see its note there). Rust test binaries,
+# firmware, ngspice, the browser layer and perf need a full build (5 to 15 min
+# on a hosted runner); they run in core-ci.yml, nightly on main once branch
+# protection requires only this job. Job name `fast-gate` is the required
+# status check: do not rename it.
+name: fast-gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fast-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fast-gate:
+    name: fast-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Fetch the PR base
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE" ]; then
+            git fetch --no-tags --depth=1 origin main
+            BASE="$(git rev-parse FETCH_HEAD)"
+            echo "BASE=$BASE" >> "$GITHUB_ENV"
+          else
+            git fetch --no-tags --depth=1 origin "$BASE"
+          fi
+          git diff --name-only --no-renames "$BASE" HEAD > "$RUNNER_TEMP/changed.txt"
+          echo "$(wc -l < "$RUNNER_TEMP/changed.txt") changed file(s) against $BASE"
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          components: clippy
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: core-pr-gate
+          workspaces: |
+            . -> target
+          save-if: false
+      # Clippy runs in the background while the source ratchets run. Library
+      # and binary targets only: `--all-targets` adds ~1 min of test and bench
+      # code; that is checked nightly and by the old pr-gate until the switch.
+      - name: Start clippy (default-members)
+        run: |
+          (cargo clippy --locked -- -D warnings > "$RUNNER_TEMP/clippy.log" 2>&1; echo $? > "$RUNNER_TEMP/clippy.rc") &
+      - name: Source ratchets
+        run: |
+          set -euo pipefail
+          python3 scripts/generate_ignored_tests.py --check
+          python3 scripts/ci/ignore_reasons.py --check
+          python3 scripts/ci/device_catalog_doc.py --check
+          python3 scripts/ci/linker_script_single_source.py --check
+          bash scripts/check-component-sprawl.sh --base "$BASE"
+          bash scripts/check-ip-moat.sh --base "$BASE"
+          python3 scripts/ci/cheat_ratchet.py --check
+          python3 scripts/ci/check_test_target_refs.py --check
+      - name: Unit tests of changed CI scripts
+        run: |
+          set -euo pipefail
+          tests=()
+          while IFS= read -r f; do
+            [ -f "$f" ] || continue
+            case "$f" in
+              scripts/*.py|validation/*.py|scripts/*.sh)
+                d="$(dirname "$f")"; s="$(basename "${f%.*}")"
+                for t in "$d/test_$s.py" "$f"; do
+                  case "$(basename "$t")" in test_*.py) [ -f "$t" ] && tests+=("$t");; esac
+                done;;
+            esac
+          done < "$RUNNER_TEMP/changed.txt"
+          if [ "${#tests[@]}" -eq 0 ]; then echo "no changed CI script has a test; nothing to run"; exit 0; fi
+          python3 -m pip install --quiet pytest pyyaml
+          python3 -m pytest -q $(printf '%s\n' "${tests[@]}" | sort -u)
+      - name: Wait for clippy
+        run: |
+          while [ ! -f "$RUNNER_TEMP/clippy.rc" ]; do sleep 2; done
+          tail -n 60 "$RUNNER_TEMP/clippy.log"
+          exit "$(cat "$RUNNER_TEMP/clippy.rc")"
