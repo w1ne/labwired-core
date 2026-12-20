@@ -1,10 +1,11 @@
 # The one required PR check (owner decision 2026-12-20). Budget: 3 min wall
 # clock. Clippy (typecheck + lint of default-members lib/bin targets) and the
 # cheap source ratchets. No `cargo fmt --check`: formatting is applied by the
-# fmt-autofix job, not demanded (see its note in core-ci.yml). Rust test binaries, firmware, ngspice, the browser layer and
-# perf need a full build (5 to 15 min on a hosted runner); they run in
-# core-ci.yml until branch protection switches, and nightly in core-nightly.yml.
-# Job name `fast-gate` is the required status check: do not rename it.
+# fmt-autofix job, not demanded (see its note there). Rust test binaries,
+# firmware, ngspice, the browser layer and perf need a full build (5 to 15 min
+# on a hosted runner); they run in core-ci.yml, nightly on main once branch
+# protection requires only this job. Job name `fast-gate` is the required
+# status check: do not rename it.
 name: fast-gate
 
 on:
