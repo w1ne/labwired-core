@@ -39,7 +39,7 @@
 //! and `IC_RX_FULL_HLD_CTRL` (a full RX FIFO drops the byte with
 //! `RX_OVER`).
 
-use super::Rp2040I2c;
+use super::{Rp2040I2c, CON_TX_EMPTY_CTRL, FIFO_DEPTH, STATUS_MST_ACTIVITY, STATUS_RFF};
 use crate::peripherals::i2c_bitbus::{BitBus, BusEvent, Timing};
 use crate::peripherals::pad_lines::PadLines;
 use std::cell::RefCell;
@@ -58,7 +58,6 @@ pub(super) const IC_SDA_HOLD: u64 = 0x7c;
 const CON_MASTER: u32 = 1 << 0;
 const CON_SLAVE_DISABLE: u32 = 1 << 6;
 const CON_STOP_DET_IFADDRESSED: u32 = 1 << 7;
-const CON_TX_EMPTY_CTRL: u32 = 1 << 8;
 
 pub(super) const INTR_RX_OVER: u32 = 1 << 1;
 pub(super) const INTR_RX_FULL: u32 = 1 << 2;
@@ -82,11 +81,7 @@ const STATUS_ACTIVITY: u32 = 1 << 0;
 const STATUS_TFNF: u32 = 1 << 1;
 const STATUS_TFE: u32 = 1 << 2;
 const STATUS_RFNE: u32 = 1 << 3;
-const STATUS_RFF: u32 = 1 << 4;
-const STATUS_MST_ACTIVITY: u32 = 1 << 5;
 const STATUS_SLV_ACTIVITY: u32 = 1 << 6;
-
-const FIFO_DEPTH: usize = 16;
 
 /// Scheduler token for the net engine (the interrupt chain uses its own
 /// sequence numbers, which start at 1 and never reach this).
@@ -378,7 +373,6 @@ impl Rp2040I2c {
             BusEvent::MStopped => {
                 self.net.m = MState::Idle;
                 self.set_raw(INTR_STOP_DET);
-                self.activity.set(false);
                 self.net_kick(now, pads);
             }
             BusEvent::MArbLost => {

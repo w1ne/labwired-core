@@ -102,13 +102,19 @@ mod rp2040_i2c_waveform_tests {
     }
 
     fn write_transfer(machine: &mut Machine<crate::cpu::CortexM>, payload: &[u8]) {
+        // Leave history for the narrator's START and STOP around the timed frames.
+        for _ in 0..4_000 {
+            machine.step().unwrap();
+        }
         for (i, &byte) in payload.iter().enumerate() {
             let last = i + 1 == payload.len();
             let cmd = u32::from(byte) | if last { DATA_CMD_STOP } else { 0 };
             machine.bus.write_u32(I2C0_BASE + IC_DATA_CMD, cmd).unwrap();
         }
-        // Pad pushes reach the ring at an observation boundary.
-        machine.step().unwrap();
+        // The longest transfer takes 3 frames of 9 clocks at 1250 cycles.
+        for _ in 0..40_000 {
+            machine.step().unwrap();
+        }
     }
 
     /// An INDEPENDENT I²C decoder, identical rules to the STM32 and S3 gates.
@@ -164,10 +170,6 @@ mod rp2040_i2c_waveform_tests {
             "an idle open-drain I²C bus rests high on both routed pads",
         );
 
-        // ~26 bit-times at 1250 cycles each needs history to occupy.
-        for _ in 0..40_000 {
-            machine.step().unwrap();
-        }
         write_transfer(&mut machine, &[0x00, 0xAF]);
 
         let edges = machine.logic_read_edges(0).edges;
@@ -199,9 +201,6 @@ mod rp2040_i2c_waveform_tests {
 
         let sio_idx = machine.bus.find_peripheral_index_by_name("sio").unwrap();
         machine.logic_watch(&[Some(LogicSource::pad(sio_idx, SDA_PIN))]);
-        for _ in 0..40_000 {
-            machine.step().unwrap();
-        }
         write_transfer(&mut machine, &[0xAF]);
 
         assert!(
@@ -219,9 +218,6 @@ mod rp2040_i2c_waveform_tests {
             Some(LogicSource::pad(sio_idx, SCL_PIN)),
             Some(LogicSource::pad(sio_idx, SDA_PIN)),
         ]);
-        for _ in 0..40_000 {
-            machine.step().unwrap();
-        }
         write_transfer(&mut machine, &[0x00]);
 
         // IC_SS_SCL_HCNT + IC_SS_SCL_LCNT = 1250 clk_sys periods per bit.
