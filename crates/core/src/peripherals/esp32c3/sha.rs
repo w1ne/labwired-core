@@ -31,6 +31,8 @@ const BUSY: u64 = 0x18;
 const H_BASE: u64 = 0x40;
 const TEXT_BASE: u64 = 0x80;
 
+const SNAPSHOT_TAG: &[u8; 4] = b"C3S1";
+
 const SHA256_IV: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
 ];
@@ -46,7 +48,7 @@ const K: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Esp32c3Sha {
     /// Internal hash state H[0..7] in standard (host) form.
     h: [u32; 8],
@@ -170,6 +172,37 @@ impl Peripheral for Esp32c3Sha {
         Ok(())
     }
 
+    fn requires_runtime_snapshot(&self) -> bool {
+        true
+    }
+
+    fn runtime_snapshot(&self) -> Vec<u8> {
+        let mut bytes = SNAPSHOT_TAG.to_vec();
+        bincode::serialize_into(&mut bytes, self).expect("bincode serialize Esp32c3Sha");
+        bytes
+    }
+
+    fn restore_runtime_snapshot(&mut self, bytes: &[u8]) -> SimResult<()> {
+        use bincode::Options;
+        // The legacy declarative register bank is not a SHA state. Reject
+        // trailing data as well as empty/truncated captures before mutation.
+        let bytes = bytes.strip_prefix(SNAPSHOT_TAG).ok_or_else(|| {
+            crate::SimulationError::NotImplemented(
+                "missing or incompatible Esp32c3Sha snapshot".into(),
+            )
+        })?;
+        *self = bincode::DefaultOptions::new()
+            .with_fixint_encoding()
+            .reject_trailing_bytes()
+            .deserialize(bytes)
+            .map_err(|error| {
+                crate::SimulationError::NotImplemented(format!(
+                    "Esp32c3Sha snapshot decode: {error}"
+                ))
+            })?;
+        Ok(())
+    }
+
     fn legacy_tick_active(&self) -> bool {
         false
     }
@@ -186,6 +219,18 @@ impl Peripheral for Esp32c3Sha {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_incomplete_or_incompatible_state_without_mutation() {
+        let mut bytes = Esp32c3Sha::new().runtime_snapshot();
+        let mut target = Esp32c3Sha::new();
+        target.mode = 2;
+        bytes.push(0);
+        for invalid in [&[][..], &bytes[1..], &bytes[..bytes.len() - 2], &bytes[..]] {
+            assert!(target.restore_runtime_snapshot(invalid).is_err());
+            assert_eq!(target.mode, 2);
+        }
+    }
 
     // SHA-256("abc") = ba7816bf 8f01cfea 414140de 5dae2223 b00361a3 96177a9c b410ff61 f20015ad
     #[test]

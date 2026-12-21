@@ -485,7 +485,9 @@ pub fn build_rom_boot_machine<C: crate::Cpu, F: FnOnce(crate::cpu::RiscV) -> C>(
     // SHA accelerator (0x6003_B000): the 2nd-stage bootloader verifies the
     // app image's appended SHA-256 with it; an unmodelled (zero) digest
     // makes it reject the image. Real SHA-256 block compression here.
-    bus.add_peripheral(
+    // Restore resolves by name. Replace the YAML stub so it cannot receive
+    // the accelerator's snapshot while MMIO reaches a different device.
+    bus.replace_or_add_peripheral(
         "sha",
         0x6003_B000,
         0x100,
@@ -827,6 +829,37 @@ mod tests {
                 .expect("load esp32c3.yaml");
         crate::bus::SystemBus::from_config(&chip, &labwired_config::SystemManifest::default())
             .expect("C3 bus")
+    }
+
+    #[test]
+    fn rom_boot_snapshot_resumes_sha_mid_block() {
+        const SHA: u64 = 0x6003_b000;
+        let fresh = || build_rom_boot_machine(c3_bus(), vec![], RomBootOpts::default(), |cpu| cpu);
+        let mut source = fresh();
+        source.bus.write_u32(SHA, 2).unwrap();
+        source.bus.write_u32(SHA + 0x10, 1).unwrap(); // START a zero block
+        source.bus.write_u32(SHA + 0x80, 0x1234_5678).unwrap();
+        let mut snap = source.take_runtime_snapshot().unwrap();
+        let mut resumed = fresh();
+        resumed.apply_runtime_snapshot(&snap).unwrap();
+        assert_eq!(resumed.bus.read_u32(SHA).unwrap(), 2);
+        for machine in [&mut source, &mut resumed] {
+            machine.bus.write_u32(SHA + 0xbc, 0x0102_0304).unwrap();
+            machine.bus.write_u32(SHA + 0x14, 1).unwrap(); // CONTINUE
+        }
+        for word in 0..8 {
+            let addr = SHA + 0x40 + word * 4;
+            assert_eq!(
+                source.bus.read_u32(addr).unwrap(),
+                resumed.bus.read_u32(addr).unwrap()
+            );
+        }
+
+        // Old captures included a declarative stub and an empty accelerator.
+        snap.peripherals.push(("sha".into(), vec![]));
+        assert!(resumed.apply_runtime_snapshot(&snap).is_err());
+        snap.peripherals.retain(|(name, _)| name != "sha");
+        assert!(resumed.apply_runtime_snapshot(&snap).is_err());
     }
 
     /// The `.data` replay alone leaves `g_uart_print` zero (the ROM sets it
