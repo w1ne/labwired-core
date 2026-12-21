@@ -6492,6 +6492,43 @@ config:
 }
 
 #[test]
+fn stm32v2_released_output_ignores_stale_low_odr_only_in_input_mode() {
+    use crate::peripherals::gpio::{GpioPort, GpioRegisterLayout};
+
+    const MODER: u64 = 0x4800_0000;
+    const PUPDR: u64 = MODER + 0x0c;
+    const IDR: u64 = MODER + 0x10;
+    const ODR: u64 = MODER + 0x14;
+    let mut bus = SystemBus::new();
+    bus.add_peripheral(
+        "gpioa",
+        MODER,
+        0x400,
+        None,
+        Box::new(GpioPort::new_with_layout(GpioRegisterLayout::Stm32V2)),
+    );
+
+    // Both rows drive low, then PA4 becomes an input with a pull-up.
+    bus.write_u32(MODER, (1 << 8) | (1 << 10)).unwrap();
+    bus.write_u32(ODR, 0).unwrap();
+    bus.write_u32(PUPDR, 1 << 8).unwrap();
+    bus.write_u32(MODER, 1 << 10).unwrap();
+    assert_eq!(bus.read_u32(IDR).unwrap() & 0x30, 1 << 4);
+    assert_eq!(DevicePins::output_bit(&bus, ODR, 4), Some(false));
+    assert_eq!(DevicePins::released_output_bit(&bus, ODR, 5), Some(false));
+    assert_eq!(DevicePins::released_output_bit(&bus, ODR, 4), Some(true));
+
+    // Output, alternate function and analog retain latch sampling.
+    for mode in [1, 2, 3] {
+        bus.write_u32(MODER, mode << 8).unwrap();
+        for high in [false, true] {
+            bus.write_u32(ODR, u32::from(high) << 4).unwrap();
+            assert_eq!(DevicePins::released_output_bit(&bus, ODR, 4), Some(high));
+        }
+    }
+}
+
+#[test]
 fn released_output_sampling_is_electrical_not_a_register_offset_guess() {
     let mut bus = SystemBus::new();
     bus.add_peripheral(
@@ -6524,6 +6561,8 @@ fn released_output_sampling_is_electrical_not_a_register_offset_guess() {
             crate::peripherals::gpio::GpioRegisterLayout::Stm32V2,
         )),
     );
+    // PA4 is an output even though the word at ODR + 0x1C is zero.
+    bus.write_u32(0x4800_0000, 1 << 8).unwrap();
     assert_eq!(
         DevicePins::released_output_bit(&bus, 0x4800_0014, 4),
         Some(false)

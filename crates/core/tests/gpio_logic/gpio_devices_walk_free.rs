@@ -55,6 +55,8 @@ fn bus_with_keypad(walk_deleted: bool) -> SystemBus {
 
 /// Scan the matrix through the REAL per-cycle tick and return the key found.
 fn scan_via_tick(bus: &mut SystemBus) -> Option<(u8, u8)> {
+    // ODR drives the four rows only when MODER selects GPIO output.
+    bus.write_u32(GPIOA, 0x55).unwrap();
     let mut found = None;
     for row in 0..4u8 {
         bus.write_u32(ODR, 0b1111u32 & !(1 << row)).unwrap();
@@ -68,6 +70,33 @@ fn scan_via_tick(bus: &mut SystemBus) -> Option<(u8, u8)> {
         }
     }
     found
+}
+
+#[test]
+fn keypad_only_pulls_a_column_low_during_its_selected_row() {
+    let mut bus = bus_with_keypad(true);
+    bus.write_u32(ODR, 0).unwrap();
+    bus.write_u32(GPIOB + 0x0c, 0x55).unwrap(); // column pull-ups
+    for key in -1..16i32 {
+        bus.gpio_devices_of_mut::<DeclarativeGpioDevice>()
+            .next()
+            .unwrap()
+            .set_input("key", key as f64)
+            .unwrap();
+        for row in 0..4 {
+            // All latches remain low; only one output driver is connected.
+            bus.write_u32(GPIOA, 1 << (2 * row)).unwrap();
+            bus.set_current_cycle(((key + 1) * 4 + row) as u64);
+            let _ = bus.tick_peripherals_fully();
+            let low = !bus.read_u32(IDR).unwrap() & 0xf;
+            let expected = if key >= 0 && key / 4 == row {
+                1 << (key % 4)
+            } else {
+                0
+            };
+            assert_eq!(low, expected, "key={key}, row={row}");
+        }
+    }
 }
 
 /// Baseline: with the walk alive, the tick services the keypad.

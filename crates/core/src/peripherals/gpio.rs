@@ -4293,6 +4293,13 @@ impl crate::Peripheral for GpioPort {
         self.pad_mode(pin).map(|mode| mode == GpioMode::Output)
     }
 
+    fn gpio_pin_is_released(&self, pin: u8) -> bool {
+        // MODER input disconnects the output driver without clearing ODR.
+        matches!(self.family, GpioFamily::Stm32V2(_))
+            && pin < 16
+            && self.pad_mode(pin) == Some(GpioMode::Input)
+    }
+
     fn gpio_port_offsets(&self) -> Option<GpioPortOffsets> {
         Some(GpioPortOffsets {
             output: self.odr_offset(),

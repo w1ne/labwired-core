@@ -773,12 +773,15 @@ pub trait Peripheral: std::fmt::Debug + Send {
         }
     }
 
-    /// GPIO capability: whether an input pad (`read_gpio_is_output == Some(false)`)
-    /// is released whatever its output latch holds. True for the ATmega port,
-    /// where `pinMode(INPUT)` clears `PORTx` yet the pad drives nothing; the
-    /// default `false` keeps the latch as the released level (STM32 `ODR`).
+    /// Opt in to treating every non-output pad as released, as on AVR and RP2040.
     fn gpio_input_is_released(&self) -> bool {
         false
+    }
+
+    /// Whether open-drain sampling should ignore the latch for this pin.
+    /// Ports that distinguish input from alternate or analog modes can override this.
+    fn gpio_pin_is_released(&self, pin: u8) -> bool {
+        self.gpio_input_is_released() && self.read_gpio_is_output(pin) == Some(false)
     }
 
     /// GPIO capability: the offsets of this port's output latch and input
