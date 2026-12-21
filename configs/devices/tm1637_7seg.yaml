@@ -94,6 +94,11 @@ behavior:
   pins:
     CLK: clk_pin
     DIO: dio_pin
+  # Return the released data line to the host through the shared open-drain
+  # binding. A floating low read makes a bit-banging host reclaim DIO while
+  # CLK is still high after each byte, creating a spurious START.
+  outputs: [DIO]
+  output_pins: { DIO: dio_pin }
   pin_sampling: { CLK: open_drain_release, DIO: open_drain_release }
   pin_defaults: { CLK: true, DIO: true }
 
@@ -282,5 +287,5 @@ metadata:
 emit:
   connection: gpio
   config:
-    - { key: clk_pin, from_part_pins: [CLK] }
-    - { key: dio_pin, from_part_pins: [DIO] }
+    - { key: clk_pin, from_part_pin: [CLK] }
+    - { key: dio_pin, from_part_pin: [DIO] }

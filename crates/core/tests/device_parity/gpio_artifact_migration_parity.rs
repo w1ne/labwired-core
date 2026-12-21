@@ -490,6 +490,24 @@ fn four_digit_script() -> Tm1637Script {
 }
 
 #[test]
+fn esp32c3_display_data_reads_high_after_the_host_releases_it() {
+    let mut bus = rig_for_chip(
+        "esp32c3",
+        "tm1637-7seg",
+        &[("clk_pin", "GPIO5"), ("dio_pin", "GPIO6")],
+    );
+    let dio = 1 << 6;
+    // GPIO6 INPUT, no MCU pull-up.
+    bus.write_u32(0x6000_901C, 0x1A02).unwrap();
+    // Arduino holds OUT low and toggles output enable. A false low on
+    // release makes the driver reassert DIO while CLK is still high.
+    bus.write_u32(0x6000_4024, dio).unwrap(); // ENABLE_W1TS
+    assert_eq!(bus.read_u32(0x6000_403C).unwrap() & dio, 0);
+    bus.write_u32(0x6000_4028, dio).unwrap(); // ENABLE_W1TC
+    assert_eq!(bus.read_u32(0x6000_403C).unwrap() & dio, dio);
+}
+
+#[test]
 fn rp2040_gp2_gp3_decode_both_latch_and_output_enable_bit_banging() {
     let script = four_digit_script();
     let oracle = script.oracle();
