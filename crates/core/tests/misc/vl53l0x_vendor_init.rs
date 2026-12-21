@@ -301,7 +301,7 @@ fn the_reference_rate_scales_with_the_enabled_spads() {
 }
 
 #[test]
-fn the_range_still_comes_from_the_distance_channel() {
+fn vendor_result_block_reports_a_nominal_return_at_the_input_distance() {
     // Nothing the vendor-init surface added may disturb the contract this part
     // exists for: raw millimetres, 16-bit big-endian, at 0x1E, sourced from
     // SimInput — and reading it still does NOT acknowledge the interrupt.
@@ -312,7 +312,14 @@ fn the_range_still_comes_from_the_distance_channel() {
 
     write_reg(&mut dev, 0x00, 0x01);
     dev.advance_time_us(33_000);
-    assert_eq!(read_block(&mut dev, 0x1E, 2), vec![0x03, 0x09]); // 777 = 0x0309
+    // VL53L0X_GetRangingMeasurementData reads all fields in one burst.
+    let result = read_block(&mut dev, 0x14, 12);
+    let word = |i: usize| u16::from_be_bytes([result[i], result[i + 1]]);
+    assert_eq!(result[0], 11 << 3, "range complete with bit 0 clear");
+    assert_eq!(word(2), 32 << 8, "effective return SPADs");
+    assert_eq!(word(6), 8 << 7, "signal in 9.7 MCPS");
+    assert_eq!(word(8), 16, "ambient in 9.7 MCPS");
+    assert_eq!(word(10), 777, "distance in mm");
     assert_eq!(
         read_block(&mut dev, 0x13, 1),
         vec![NEW_SAMPLE_READY],

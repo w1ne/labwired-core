@@ -9,16 +9,14 @@
 //! The deleted `components/vl53l0x.rs` named three engine gaps that had to close
 //! before it could become data — byte-wise pointer auto-increment, write-1-to-
 //! clear, and an honest conversion time. This file is the evidence that they
-//! did, and it is deliberately NOT a blanket byte-parity assertion, because one
-//! behaviour is *meant* to change.
+//! did, and it is deliberately NOT a blanket byte-parity assertion, because some
+//! behaviours are *meant* to change.
 //!
 //! Held identical (the transcripts a real driver produces):
 //!   * identification reads — Adafruit_VL53L0X and the ST API both refuse to
 //!     initialize unless the model id reads 0xEE;
 //!   * the 16-bit big-endian range at 0x1E/0x1F;
-//!   * ST's 12-byte block read from RESULT_RANGE_STATUS (0x14), including the
-//!     undecoded addresses in the middle of it, which is the case that could
-//!     not be expressed at all before auto-increment.
+//!   * the range offsets and unused bytes in ST's 12-byte result block.
 //!
 //! Deliberately DIFFERENT, and asserted as such so the change cannot be made
 //! silently in either direction:
@@ -26,8 +24,8 @@
 //!     it, with no conversion time. The descriptor follows ST's default 33 ms
 //!     timing budget and clears on acknowledge.
 //!
-//! The old model's 0x1C/0x1D range alias is not carried over. Its own comment
-//! called it a guess ("some continuous reads"), not a datasheet register.
+//! The result block now includes nominal return metadata, including the
+//! ambient rate at 0x1C/0x1D where the old model guessed a range alias.
 //!
 //! ── A second deliberate change: the interrupt-status VALUE ─────────────────
 //!
@@ -124,19 +122,13 @@ fn identification_reads_walk_the_pointer_like_the_old_model() {
 fn sts_twelve_byte_block_read_reaches_the_range_bytes() {
     // THE case the migration existed for. ST's API reads 12 bytes from
     // RESULT_RANGE_STATUS (0x14); the range lives at 0x1E/0x1F, which is
-    // offsets 10 and 11 into that block. Addresses 0x15..0x1D are not decoded
-    // by this model and read as the unmapped byte, exactly as the hand model's
-    // `_ => 0` arm did.
+    // offsets 10 and 11 into that block.
     let mut dev = declarative();
     let block = read_block(&mut dev, 0x14, 12);
 
     assert_eq!(block.len(), 12);
-    assert_eq!(block[0], 0x00, "RESULT_RANGE_STATUS: no error");
-    assert_eq!(
-        &block[1..10],
-        &[0u8; 9],
-        "undecoded addresses must read 0, as the model they replace did"
-    );
+    assert_eq!(block[1], 0, "unmapped 0x15");
+    assert_eq!(&block[4..6], &[0, 0], "unmapped 0x18..0x19");
     assert_eq!(
         (u16::from(block[10]) << 8) | u16::from(block[11]),
         DISTANCE_MM,

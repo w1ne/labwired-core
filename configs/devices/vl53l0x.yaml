@@ -29,10 +29,6 @@
 # bank-1 dynamic-SPAD registers are all in that group. Only the addresses whose
 # ANSWER decides what the driver does next are declared, and each says why.
 #
-# The 0x1C/0x1D range alias the old model answered is still NOT carried over: it
-# was a guess ("some continuous reads"), not a datasheet register, and inventing
-# copper is worse than answering the unmapped default.
-#
 # Datasheet/API notes (ST VL53L0X API 1.0.2, DS UM2039):
 #
 #   0xFF      bank (page) select        selects which map 0x00/0x84/0xB6/… mean
@@ -121,8 +117,18 @@ behavior:
       # Interrupt status. Firmware owns none of it — the model drives bits 2:0
       # via data_ready — so it is read-only and reads 0 until a range completes.
       - { name: RESULT_INTERRUPT_STATUS, addr: 0x13, page: 0x00, width: 1, endian: be, access: r, reset: 0x00 }
-      # Device/range status. 0x00 = no error, matching the old model.
-      - { name: RESULT_RANGE_STATUS, addr: 0x14, page: 0x00, width: 1, endian: be, access: r, reset: 0x00 }
+      # VL53L0X_GetRangingMeasurementData reads 12 bytes starting here.
+      # Assume a clean return at every distance. These read-only fields are
+      # static, even before conversion. Poll 0x13 for sample availability.
+      # VL53L0X_get_pal_range_status decodes bits 6:3 as internal status
+      # 11 (range complete). Zero means no valid result. Leave bit 0 clear.
+      - { name: RESULT_RANGE_STATUS, addr: 0x14, page: 0x00, width: 1, endian: be, access: r, reset: 0x58 }
+      # Assume 32 effective return SPADs (8.8), independent of the reference map.
+      - { name: RESULT_EFFECTIVE_SPAD_RTN_COUNT, addr: 0x16, page: 0x00, width: 2, endian: be, access: r, reset: 0x2000 }
+      # Nominal indoor rates in 9.7 MCPS for ST's signal and sigma checks.
+      # Assume 8 MCPS signal and 0.125 MCPS ambient without modelling optics.
+      - { name: RESULT_PEAK_SIGNAL_RATE_RTN, addr: 0x1A, page: 0x00, width: 2, endian: be, access: r, reset: 0x0400 }
+      - { name: RESULT_AMBIENT_RATE_RTN, addr: 0x1C, page: 0x00, width: 2, endian: be, access: r, reset: 0x0010 }
       # The range itself: 16-bit big-endian millimetres straight off the
       # `distance` input channel. Raw mm IS the datasheet unit, so no scaling.
       - { name: RESULT_RANGE_VAL, addr: 0x1E, page: 0x00, width: 2, endian: be, access: r, source: distance }

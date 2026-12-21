@@ -170,6 +170,33 @@ fn ispr0(bus: &SystemBus) -> u32 {
         .unwrap_or(0)
 }
 
+#[test]
+fn timed_address_nack_flushes_queue_and_pends_stop() {
+    let mut machine = Machine::new(CycleCpu::default(), bus_rp2040_pico());
+    machine.config.peripheral_tick_interval = RECOMMENDED_TICK_INTERVAL;
+    machine.bus.config.peripheral_tick_interval = RECOMMENDED_TICK_INTERVAL;
+    let stop = 1 << 9;
+    let bus = &mut machine.bus;
+    bus.write_u32(I2C0, 0x165).unwrap();
+    bus.write_u32(I2C0 + 0x1c, 500).unwrap();
+    bus.write_u32(I2C0 + 0x20, 750).unwrap();
+    bus.write_u32(I2C0 + 4, 0x50).unwrap();
+    bus.write_u32(IC_ENABLE, 1).unwrap();
+    bus.write_u32(IC_INTR_MASK, stop).unwrap();
+    bus.write_u32(I2C0 + 0x10, 0xaa).unwrap();
+    bus.write_u32(I2C0 + 0x10, 0xbb).unwrap();
+
+    // Address and NACK consume nine SCL periods. Neither command asks for STOP.
+    machine.advance(AdvanceRequest::run(Some(11_000))).unwrap();
+    assert_eq!(machine.bus.read_u32(I2C0 + 0x80).unwrap(), 0);
+    assert_eq!(ispr0(&machine.bus) & (1 << I2C0_IRQ), 0);
+    machine.advance(AdvanceRequest::run(Some(512))).unwrap();
+    assert_eq!(machine.bus.read_u32(I2C0 + 0x80).unwrap(), 1);
+    assert_eq!(machine.bus.read_u32(I2C0 + 0x74).unwrap(), 0);
+    assert_ne!(machine.bus.read_u32(IC_RAW_INTR_STAT).unwrap() & stop, 0);
+    assert_ne!(ispr0(&machine.bus) & (1 << I2C0_IRQ), 0);
+}
+
 /// An armed, asserting I2C0 interrupt must pend `I2C0_IRQ` in the NVIC.
 #[test]
 fn i2c0_pends_its_nvic_line_on_the_shipped_pico_bus() {
