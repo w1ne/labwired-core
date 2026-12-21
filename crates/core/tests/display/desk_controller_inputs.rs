@@ -146,6 +146,56 @@ fn joystick_unwired_outputs_are_not_offered_as_driveable_inputs() {
 }
 
 #[test]
+fn adc_divider_scales_offset_and_live_signal() {
+    use labwired_core::peripherals::adc::Adc;
+
+    let chip = ChipDescriptor::from_file(root().join("configs/chips/stm32f446re.yaml")).unwrap();
+    let system = SystemManifest::from_yaml(
+        "name: divider
+chip: stm32f446re
+external_devices:
+  - id: current
+    type: acs712
+    connection: adc1
+    config: {channel: 0, adc_gain: 0.6666666666666666}",
+    )
+    .unwrap();
+    let mut bus = SystemBus::from_config(&chip, &system).unwrap();
+    let idx = bus.find_peripheral_index_by_name("adc1").unwrap();
+    // Check initial attachment before any stimulus, then both live edges.
+    for (amps, source_mv, mv) in [
+        (None, 2500, 1667u32),
+        (Some(2.0), 2870, 1913),
+        (Some(0.0), 2500, 1667),
+    ] {
+        if let Some(value) = amps {
+            bus.set_input(Some("current"), "current", value).unwrap();
+        }
+        assert_eq!(bus.analog_inputs[0].source.output_mv(), source_mv);
+        let adc = bus.peripherals[idx]
+            .dev
+            .as_any()
+            .unwrap()
+            .downcast_ref::<Adc>()
+            .unwrap();
+        let count = adc.channel_input_count(0);
+        let ma = (f64::from(count) * 3.3 / 4095.0 * 1.5 - 2.5) / 0.185 * 1000.0;
+        assert_eq!(u32::from(count), mv * 4095 / 3300, "{ma} mA");
+        assert!((ma - amps.unwrap_or_default() * 1000.0).abs() < 10.0);
+    }
+}
+
+#[test]
+fn adc_divider_rejects_invalid_gain() {
+    for gain in ["0", "-1", "1.1", ".nan", "invalid"] {
+        let system = manifest(&format!(
+            "  - id: current\n    type: acs712\n    connection: adc\n    config: {{channel: 0, adc_gain: {gain}}}\n"
+        ));
+        assert!(build_bus(&system).is_err(), "{gain}");
+    }
+}
+
+#[test]
 fn acs712_current_reaches_analog_read_and_crosses_the_2a_threshold() {
     let mut rig = Rig::new("  - id: current\n    type: acs712\n    connection: adc\n    config: {channel: 0, supply_mv: 5000}\n");
     assert_eq!(rig.reading("A0="), 512, "zero current is VCC/2");
