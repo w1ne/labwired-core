@@ -490,9 +490,25 @@ impl<'a> AttachCtx<'a> {
         // Same identity stamp as `attach_i2c_device`.
         source.set_component_id(self.ext.id.clone());
         let connection = self.ext.connection.clone();
-        let mv = source.output_mv();
-        if !self.bus.seed_adc_channel(&connection, channel, mv) {
-            if let Some(mux) = self.bus.analog_mux(&connection) {
+        let adc_gain = if self.ext.config.contains_key("adc_gain") {
+            self.config_f64("adc_gain")
+                .filter(|&gain| gain > 0.0 && gain <= 1.0)
+                .ok_or_else(|| anyhow!("'{}': adc_gain must be in (0, 1]", self.ext.id))?
+        } else {
+            1.0
+        };
+        let input = crate::bus::sim_inputs::AnalogInputSource {
+            connection,
+            channel,
+            source,
+            adc_gain,
+        };
+        let connection = &input.connection;
+        if !self
+            .bus
+            .seed_adc_channel(connection, channel, input.adc_mv())
+        {
+            if let Some(mux) = self.bus.analog_mux(connection) {
                 return Err(anyhow!(
                     "'{}': channel {channel} is not an input of analog mux '{}' (0..={})",
                     self.ext.id,
@@ -504,7 +520,7 @@ impl<'a> AttachCtx<'a> {
                 .bus
                 .external_device_decls
                 .iter()
-                .any(|d| d.id == connection)
+                .any(|d| &d.id == connection)
             {
                 return Err(anyhow!(
                     "'{}': connection '{connection}' is an external device that is not attached \
@@ -514,13 +530,7 @@ impl<'a> AttachCtx<'a> {
             }
             return Err(wrong_transport_err(self.ext, "ADC"));
         }
-        self.bus
-            .analog_inputs
-            .push(crate::bus::sim_inputs::AnalogInputSource {
-                connection,
-                channel,
-                source,
-            });
+        self.bus.analog_inputs.push(input);
         Ok(())
     }
 
