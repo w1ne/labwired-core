@@ -2143,7 +2143,7 @@ impl<C: Cpu> Machine<C> {
 
     /// Restore from a previously-taken runtime snapshot. Bus topology
     /// must match (same peripherals registered under the same names) —
-    /// peripherals not present in the snapshot keep their current state,
+    /// optional peripherals absent from the snapshot keep their current state,
     /// peripherals named in the snapshot but missing on the bus return
     /// `MissingPeripheral` so the caller can fail loudly instead of
     /// silently dropping state.
@@ -2157,6 +2157,23 @@ impl<C: Cpu> Machine<C> {
         &mut self,
         snap: &runtime_snapshot::MachineRuntimeSnapshot,
     ) -> SimResult<()> {
+        // Check required entries before the legacy empty-placeholder handling
+        // below can hide an absent or ambiguous device state.
+        for entry in &self.bus.peripherals {
+            if entry.dev.requires_runtime_snapshot()
+                && snap
+                    .peripherals
+                    .iter()
+                    .filter(|(name, _)| name == &entry.name)
+                    .count()
+                    != 1
+            {
+                return Err(SimulationError::NotImplemented(format!(
+                    "apply_runtime_snapshot: expected one state for '{}'",
+                    entry.name
+                )));
+            }
+        }
         self.cpu
             .apply_runtime_snapshot(snap.cpu_kind, &snap.cpu_data)?;
         for (name, blob) in &snap.peripherals {

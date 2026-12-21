@@ -1783,6 +1783,11 @@ pub trait Peripheral: std::fmt::Debug + Send {
         Vec::new()
     }
 
+    /// Require exactly one state entry on resume, even for older captures.
+    fn requires_runtime_snapshot(&self) -> bool {
+        false
+    }
+
     /// Restore from a previously-taken `runtime_snapshot()`. Default is
     /// a no-op: peripherals that don't override `runtime_snapshot`
     /// don't need to override this either.
