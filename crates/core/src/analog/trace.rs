@@ -45,6 +45,10 @@ pub const SERIES_DEADBAND_AMPS: f64 = 1e-5;
 pub const SERIES_DEADBAND_VOLTS: f64 = 1e-3;
 /// Absolute deadband of the run-long series: 1 rpm for a motor speed channel.
 pub const SERIES_DEADBAND_RPM: f64 = 1.0;
+/// Absolute deadband of the run-long series: 1 us for a servo pulse channel,
+/// below one count of a 12-bit 50 Hz PWM controller. No relative band applies:
+/// a servo resolves the pulse in absolute time.
+pub const SERIES_DEADBAND_PULSE_US: f64 = 1.0;
 /// Relative deadband: a change smaller than 0.5 % of the held value is not a
 /// new point.
 pub const SERIES_DEADBAND_REL: f64 = 5e-3;
@@ -498,12 +502,13 @@ pub(crate) fn record_change(
         return;
     }
     if let Some(&(_, held)) = channel.points.last() {
-        let floor = match channel.unit.as_str() {
-            "A" => SERIES_DEADBAND_AMPS,
-            "rpm" => SERIES_DEADBAND_RPM,
-            _ => SERIES_DEADBAND_VOLTS,
+        let relative = SERIES_DEADBAND_REL * held.abs();
+        let band = match channel.unit.as_str() {
+            "A" => relative.max(SERIES_DEADBAND_AMPS),
+            "rpm" => relative.max(SERIES_DEADBAND_RPM),
+            "us" => SERIES_DEADBAND_PULSE_US,
+            _ => relative.max(SERIES_DEADBAND_VOLTS),
         };
-        let band = floor.max(SERIES_DEADBAND_REL * held.abs());
         // Arriving at exactly zero (a shaft dry friction stopped, a switched-off
         // rail) is a state, not noise: always a point, so the series never
         // holds a last sub-deadband crawl for a value that reached rest.

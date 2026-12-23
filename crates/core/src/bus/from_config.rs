@@ -595,6 +595,7 @@ impl SystemBus {
             live_numeric: None,
             ina219_senses: Vec::new(),
             motor_cycle_anchor: 0,
+            servo_sample_due: u64::MAX,
             external_mechanical_frontier: None,
             external_mechanical_inputs: Vec::new(),
             analog_inputs: Vec::new(),

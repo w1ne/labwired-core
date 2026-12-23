@@ -162,9 +162,11 @@ impl PeripheralKit for DeclarativePwmServoKit {
                 cal,
                 address as u8,
                 channel as u8,
-            );
+            )
+            .with_series_clock(ctx.bus.cycle_clock.clone(), ctx.bus.cpu_hz);
             servo.source_oe = source_oe;
             ctx.bus.observe_device(Arc::new(servo));
+            ctx.bus.arm_servo_sampling();
             return Ok(());
         }
         let pin_label = self
@@ -187,7 +189,8 @@ impl PeripheralKit for DeclarativePwmServoKit {
             )
         })?;
         let pad_odr = ctx.resolve_pin_odr(pin_label);
-        let mut servo = Servo::with_id(ctx.device_id().to_string(), cal, pin);
+        let mut servo = Servo::with_id(ctx.device_id().to_string(), cal, pin)
+            .with_series_clock(ctx.bus.cycle_clock.clone(), ctx.bus.cpu_hz);
         if ctx.bus.cpu_hz > 0 {
             servo = servo.with_cycle_hz(ctx.bus.cpu_hz);
         }

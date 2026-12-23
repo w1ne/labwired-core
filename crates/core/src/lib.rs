@@ -1043,8 +1043,9 @@ impl<C: Cpu> Machine<C> {
 
     /// Run-long change-point series of every analog channel (`result.json`'s
     /// `analog_series`): the co-simulated netlist's channels, then each
-    /// motor's `motor.<id>.speed_rpm` and `motor.<id>.current_a`. `None` when
-    /// there is neither a co-simulation runner nor a motor.
+    /// motor's `motor.<id>.speed_rpm` and `motor.<id>.current_a` and each
+    /// servo's `servo.<id>.pulse_us`. `None` when there is no co-simulation
+    /// runner, motor or servo.
     pub fn analog_series(&self) -> Option<crate::analog::AnalogSeries> {
         let netlist = self.analog_trace.as_ref().map(|registry| registry.series());
         let (motor_channels, motor_end_ns) = self.bus.motor_series();

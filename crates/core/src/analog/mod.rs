@@ -36,6 +36,7 @@
 //! * [`trace`] — the bounded sample ring the oscilloscope reads.
 
 pub mod adapter;
+mod clocked;
 pub mod device;
 pub mod mna;
 pub mod netlist;
@@ -45,6 +46,7 @@ pub use adapter::{
     netlist_source, netlist_source_with_registry, AnalogConfig, AnalogCosimAdapter,
     PhotoresistorConfig, Probe, ThermistorConfig,
 };
+pub use clocked::ClockedSeries;
 pub use mna::{Integration, Solver, MAX_STEP_CUTS, MAX_UNKNOWNS};
 pub use netlist::{
     parse_netlist, parse_spice_value, AnalogError, Bjt, BjtModel, Capacitor, Cccs, Ccvs, Circuit,
@@ -58,6 +60,6 @@ pub use netlist::{
 pub use trace::{
     AnalogChannel, AnalogCrossing, AnalogSample, AnalogSeries, AnalogSeriesChannel, AnalogTrace,
     AnalogTraceBatch, AnalogTraceHandle, AnalogTraceRegistry, AnalogWindowTally,
-    DEFAULT_SERIES_POINTS, DEFAULT_TRACE_SAMPLES, SERIES_DEADBAND_AMPS, SERIES_DEADBAND_REL,
-    SERIES_DEADBAND_RPM, SERIES_DEADBAND_VOLTS,
+    DEFAULT_SERIES_POINTS, DEFAULT_TRACE_SAMPLES, SERIES_DEADBAND_AMPS, SERIES_DEADBAND_PULSE_US,
+    SERIES_DEADBAND_REL, SERIES_DEADBAND_RPM, SERIES_DEADBAND_VOLTS,
 };

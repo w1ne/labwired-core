@@ -215,6 +215,15 @@ impl SystemBus {
         }
     }
 
+    /// Schedule the next [`Self::sync_pwm_sourced_servos`] on the run path. A
+    /// controller output is pull-only, so its servos are sampled every 4 ms of
+    /// simulated time; without a clock there is no series to sample for.
+    pub(crate) fn arm_servo_sampling(&mut self) {
+        if self.cpu_hz > 0 {
+            self.servo_sample_due = self.current_cycle + (self.cpu_hz / 250).max(1);
+        }
+    }
+
     /// The `external_devices:` connection recorded for `id`, when the manifest
     /// declared one. This is the author's own text, not an inference.
     fn declared_connection(&self, id: &str) -> Option<&str> {
