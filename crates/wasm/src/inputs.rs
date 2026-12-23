@@ -384,6 +384,11 @@ impl WasmSimulator {
                 guard.extend(data.iter());
             }
         }
+        if !data.is_empty() {
+            if let Some(machine) = &self.machine {
+                machine.bus.reconcile_nrf52_uart_rx();
+            }
+        }
     }
 
     /// Deliver bytes only to the named UART and re-arm its scheduler wake.

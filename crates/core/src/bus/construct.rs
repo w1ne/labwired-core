@@ -1328,6 +1328,22 @@ impl SystemBus {
         Ok(delivered)
     }
 
+    /// Reconcile legacy RXDRDY after a host has filled shared nRF52 RX queues.
+    /// No guest register access or periodic polling is needed to wake the IRQ.
+    pub fn reconcile_nrf52_uart_rx(&self) {
+        use crate::peripherals::nrf52::uarte::Nrf52Uarte;
+
+        for (index, peripheral) in self.peripherals.iter().enumerate() {
+            if peripheral
+                .dev
+                .as_any()
+                .is_some_and(|dev| dev.is::<Nrf52Uarte>())
+            {
+                self.reconcile_irq_levels_after_write(index);
+            }
+        }
+    }
+
     /// Give `bytes` to the far side of the external device `device` that is
     /// attached to the UART `uart` (see `UartStreamDevice::inject_remote`).
     pub fn inject_uart_peer_remote(
