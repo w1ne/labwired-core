@@ -10,7 +10,7 @@ external_devices:
     config:
       i2c_address: 0x40
   # Matrix L4_spi_sensor: MAX31855 on default Arduino SPI (spi0).
-  # Single-device bus: CS soft-ignored by SpiDevice v1 broadcast.
+  # The PL022 routes the GP17 SIO chip select: CS low starts a frame.
   - id: "max31855"
     type: "max31855"
     connection: "spi0"

@@ -440,3 +440,54 @@ fn esp32c3_unconfigured_cs_pad_keeps_the_device_on_the_bus() {
     assert_eq!(esp32c3_xfer(&mut bus, 0x11), 0xA1);
     assert_eq!(take(&log), ["a:11"]);
 }
+
+/// RP2040/RP2350 firmware (`digitalWrite`) drives CSn as a plain SIO GPIO.
+/// Its rising edge must end the device's frame, and a deselected device must
+/// not be clocked. Before the PL022 routed GPIO CS the probe never saw
+/// `select`/`release`, so a declarative part (ADXL345) kept auto-incrementing
+/// its register address across frames.
+#[test]
+fn rp2040_sio_cs_edges_frame_pl022_devices() {
+    use crate::peripherals::rp2040::{sio::Rp2040Sio, spi::Rp2040Spi};
+    const SIO: u64 = 0xD000_0000;
+    const SPI0: u64 = 0x4003_C000;
+    const CS: u32 = 1 << 17;
+    let log: Log = Arc::default();
+    let mut bus = SystemBus::new();
+    bus.peripherals.clear();
+    bus.pin_map.insert("GP17".into(), ("sio".into(), 17));
+    bus.add_peripheral("sio", SIO, 0x1000, None, Box::new(Rp2040Sio::new()));
+    bus.add_peripheral("spi0", SPI0, 0x1000, None, Box::new(Rp2040Spi::new()));
+    bus.attach_spi_device(
+        "spi0",
+        Box::new(Probe {
+            tag: "imu",
+            cs: "GP17",
+            miso: 0xE5,
+            log: log.clone(),
+        }),
+    )
+    .unwrap();
+    let w = |bus: &mut SystemBus, addr: u64, v: u32| Bus::write_u32(bus, addr, v).unwrap();
+    w(&mut bus, SIO + 0x14, CS); // GPIO_OUT_SET: idle high
+    w(&mut bus, SIO + 0x24, CS); // GPIO_OE_SET
+    w(&mut bus, SPI0 + 0x04, 0x2); // SSPCR1.SSE
+    take(&log);
+    for _ in 0..2 {
+        w(&mut bus, SIO + 0x18, CS); // CS low
+        w(&mut bus, SPI0 + 0x08, 0x80);
+        w(&mut bus, SIO + 0x14, CS); // CS high
+    }
+    w(&mut bus, SPI0 + 0x08, 0x42); // deselected: nobody is clocked
+    assert_eq!(
+        take(&log),
+        [
+            "imu:select",
+            "imu:80",
+            "imu:release",
+            "imu:select",
+            "imu:80",
+            "imu:release"
+        ]
+    );
+}
