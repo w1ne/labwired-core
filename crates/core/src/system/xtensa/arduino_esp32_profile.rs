@@ -228,12 +228,11 @@ const SPECIAL_STUBS: &[(&str, rom_thunks::RomThunkFn)] = &[
     // esp_chip_info has to fill the output struct with a plausible revision so
     // the firmware's `chip_revision >= min` assert passes.
     ("esp_chip_info", rom_thunks::esp_chip_info_stub),
-    // __getreent must return a non-NULL pointer to a zeroed reent struct. Real
-    // silicon's per-task reent is set up by FreeRTOS task-local storage, which
-    // we don't model — return a fixed pointer into DRAM (always zeroed by
-    // RamPeripheral::new). ESP32-classic-specific address; an `esp32s3` profile
-    // (if/when added) needs its own version pointing at S3's DRAM range.
-    ("__getreent", rom_thunks::getreent_dram_fake_ptr),
+    // `__getreent` is NOT stubbed: the real one returns the running task's
+    // reent (or `_impure_data`), which the firmware's real FreeRTOS sets up.
+    // The old fixed pointer at 0x3FFB_F000 lands inside `.dram0.data` on larger
+    // sketches (Wi-Fi + WebServer), so newlib took a live global for a FILE and
+    // `Serial.println` jumped through 0xFFFF_FFFF before setup() printed.
     // FreeRTOS divides CPU freq by tick rate to set _xt_tick_divisor; without a
     // meaningful value the divisor is 0 and the timer ISR re-fires every CCOUNT
     // cycle, pinning CPU 0 in the tick hook. 240 matches the g_ticks_per_us

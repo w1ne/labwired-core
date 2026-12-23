@@ -154,6 +154,26 @@ pub fn attach_esp32_external_devices(
     Ok(())
 }
 
+/// BROM `phy_get_romfuncs` (esp32.rom.ld).
+const PHY_GET_ROMFUNCS: u32 = 0x4000_4100;
+/// An address past the end of the real mask ROM, used only as a no-op target.
+const PHY_ROM_NOP: u32 = 0x4006_FF00;
+/// The PHY ROM function table, in the unused head of the BROM `.data` window.
+const PHY_ROM_TABLE: u32 = 0x3FFA_0000;
+/// Entries seeded; larger than the IDF `phy_rom_funcs` struct.
+const PHY_ROM_TABLE_ENTRIES: u32 = 512;
+
+fn phy_get_romfuncs(cpu: &mut XtensaLx7, _bus: &mut dyn crate::Bus) -> crate::SimResult<()> {
+    rom_thunks::RomThunkBank::return_with(cpu, PHY_ROM_TABLE);
+    Ok(())
+}
+
+fn seed_phy_rom_table(bus: &mut SystemBus) {
+    for i in 0..PHY_ROM_TABLE_ENTRIES {
+        let _ = bus.write_u32(u64::from(PHY_ROM_TABLE + i * 4), PHY_ROM_NOP);
+    }
+}
+
 /// Register a minimum-viable ESP32 (classic, Xtensa LX6) memory map on
 /// `bus` and return the CPU.  Reuses `XtensaLx7` for the CPU — LX6 is a
 /// near-subset of LX7 for the instructions a demo firmware uses (base
@@ -171,7 +191,8 @@ pub fn attach_esp32_external_devices(
 ///
 /// What's NOT wired (silicon has these but they're out of scope for
 /// the hello-world / survival-test slice):
-///   * Wi-Fi MAC, Bluetooth controller, RTC, eFuse, GPIO matrix,
+///   * Bluetooth controller, RTC, eFuse, GPIO matrix (the Wi-Fi MAC and
+///     RF blocks are register-backed air-gap windows, see below),
 ///     SPI0/SPI1/SPI2/SPI3, I²C0/I²C1, TIMG0/TIMG1, second LX6 core,
 ///     ULP coprocessor, hardware crypto.
 ///
@@ -437,6 +458,12 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
     for &(addr, thunk) in rom_thunks::ESP32_ROM_LIBGCC_FP {
         rom_bank.register(addr, thunk);
     }
+    // No radio is modelled. The PHY blob reaches the BROM's PHY routines
+    // through the table `phy_get_romfuncs` returns; every entry points at a
+    // no-op, so channel/power calls made by the Wi-Fi stack return 0 instead
+    // of jumping through an empty ROM. See `seed_phy_rom_table`.
+    rom_bank.register(PHY_GET_ROMFUNCS, phy_get_romfuncs);
+    rom_bank.register(PHY_ROM_NOP, rom_thunks::nop_return_zero);
     // esp_crc8 — used by get_efuse_factory_mac to validate the MAC blob
     // against the stored CRC byte. Dallas/Maxim 1-Wire CRC-8 algorithm.
     rom_bank.register(0x4005_d144, rom_thunks::rom_esp_crc8);
@@ -747,7 +774,6 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
         // (FE2_TX_INTERP_CTRL, FE_GEN_CTRL, NRXPD_CTRL, BBPD_CTRL) before
         // every light or deep sleep, so the windows must decode.
         ("fe2", 0x3FF4_5000),
-        ("fe", 0x3FF4_6000),
         ("nrx", 0x3FF5_C000),
         ("bb", 0x3FF5_D000),
         // pcnt (0x3FF5_7000) is the real Esp32Pcnt model from
@@ -759,6 +785,38 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
             0x1000,
             None,
             Box::new(crate::peripherals::esp_xtensa_common::system_stub::SystemStub::new()),
+        );
+    }
+
+    // RF air-gap cut, as on the C3 (`Esp32c3ForcedStatus`). Wi-Fi start runs
+    // the real libphy calibration and libpp MAC bring-up, which launch analog,
+    // PLL and MAC operations and then busy-poll "done" bits only a real radio
+    // sets. These windows are register-backed and report each polled
+    // operation complete. Without them `WiFi.softAP()` faulted on the
+    // unmapped RF block at 0x3FF4_E168, or spun forever.
+    for (name, base, size, forced) in [
+        // FE: IQ-estimate done (ram_iq_est_enable).
+        ("fe", 0x3FF4_6000u64, 0x1000usize, vec![(0x7C, 1u32 << 31)]),
+        // RF analog/PLL control (TRM "reserved"): TX DC cal done, PLL set done.
+        (
+            "rf_ana",
+            0x3FF4_E000,
+            0x1000,
+            vec![(0x4C, 1 << 24), (0xC4, 1 << 31)],
+        ),
+        // Bluetooth/coexistence registers the Wi-Fi coexist init reads.
+        ("bt", 0x3FF5_1000, 0x1000, vec![]),
+        // Wi-Fi MAC (0x3FF7_3000..0x3FF7_6000): reset done (hal_init).
+        ("wifi_mac", 0x3FF7_3000, 0x3000, vec![(0xD24, 1)]),
+    ] {
+        bus.add_peripheral(
+            name,
+            base,
+            size as u64,
+            None,
+            Box::new(
+                crate::peripherals::esp32c3::forced_status::Esp32c3ForcedStatus::new(size, forced),
+            ),
         );
     }
 
@@ -872,6 +930,7 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
     // `ets_printf` executes correctly and prints nothing, because real silicon
     // installs putc1 during a boot path we skip. See `seed_rom_console_state`.
     super::seed_rom_console_state(bus);
+    seed_phy_rom_table(bus);
 
     // Walk-deletion decision. DERIVED, never asserted — see
     // `SystemBus::derive_walk_deletable`. The flag is only read under the

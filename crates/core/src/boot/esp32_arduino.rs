@@ -299,7 +299,6 @@ pub const ARDUINO_ESP32_SYMBOLS: &[&str] = &[
     //    All stubbed to no-op or fake-ptr; consumers that don't actually
     //    use the returned data (which is most setup() / loop() code on
     //    the sketch's render path) get to keep running.
-    "__getreent",        // returns a DRAM pointer (zeroed reent struct)
     "esp_panic_handler", // we don't want to enter the panic path at all
     "esp_panic_handler_reconfigure_wdts",
     "xTaskGetCurrentTaskHandle",
