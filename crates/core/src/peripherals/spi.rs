@@ -4780,6 +4780,8 @@ impl crate::Peripheral for Spi {
             return self.nrf_net_on_event(sched.now(), bus);
         }
         if event_token == SPI_NRF52_EASYDMA_TOKEN {
+            // Scheduled transfers can bypass the bus tick that samples GPIO chip select.
+            self.sync_nrf52_gpio_cs(bus);
             let ran = self.nrf52_pending_start;
             if ran {
                 self.do_nrf52_easydma(bus);
