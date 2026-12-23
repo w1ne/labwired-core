@@ -138,7 +138,9 @@ pub(crate) fn bind_inputs(
         bindings.push(InputBinding {
             channel: channel.clone(),
             signal: signal.clone(),
-            applied: None,
+            // A model already holds its default. Writing it back would look
+            // like an explicit drive to a rule on that input.
+            applied: found.default,
         });
         summaries.push(FlexBusInputSummary {
             name: channel.clone(),
@@ -612,6 +614,44 @@ mod tests {
             "{error}"
         );
         assert!(runtime.i2c_transfer(bus, 0x76, &[0xFA], 3).is_err());
+    }
+
+    /// The INA219 derives its shunt from `current` until a shunt voltage is
+    /// driven. A board that binds both ports must keep that rule.
+    #[test]
+    fn a_default_seeded_into_a_device_input_is_not_a_drive() {
+        const MONITOR: &str = r#"
+schema_version: 1
+name: shunt-monitor
+ports:
+  - { name: amps, signal: env.current, access: write, kind: number, unit: A, initial: 0 }
+  - { name: shunt, signal: env.shunt, access: write, kind: number, unit: V, initial: 0 }
+i2c_buses:
+  - name: sense_i2c
+    frequency_hz: 100000
+    devices:
+      - id: monitor
+        type: ina219
+        config: { i2c_address: 0x40 }
+        inputs: { current: env.current, shunt_voltage: env.shunt }
+"#;
+        let current_after = |drives: &[(&str, f64)]| {
+            let mut runtime = FlexRuntime::from_yaml(MONITOR).unwrap();
+            let bus = runtime.i2c_bus_id("sense_i2c").unwrap();
+            runtime
+                .i2c_transfer(bus, 0x40, &[0x05, 0x10, 0x00], 0)
+                .unwrap();
+            for (port, value) in drives {
+                let port = runtime.port_id(port).unwrap();
+                runtime.write(port, *value).unwrap();
+            }
+            let read = runtime.i2c_transfer(bus, 0x40, &[0x04], 2).unwrap().read;
+            i16::from_be_bytes([read[0], read[1]])
+        };
+        assert_eq!(current_after(&[]), 0);
+        assert_eq!(current_after(&[("amps", 0.5)]), 5000);
+        // An explicit shunt voltage still wins.
+        assert_eq!(current_after(&[("shunt", 0.01), ("amps", 0.5)]), 1000);
     }
 
     /// A device sees each byte at its bit time, not at the START. The SHT40
