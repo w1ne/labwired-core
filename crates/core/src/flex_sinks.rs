@@ -293,14 +293,16 @@ impl Sinks {
     }
 
     /// What every sink holds, as inspect artifacts named by sink id.
-    pub(crate) fn artifacts(&self) -> Vec<crate::inspect::Artifact> {
+    pub(crate) fn artifacts(
+        &self,
+        opts: &crate::inspect::InspectOpts,
+    ) -> Vec<crate::inspect::Artifact> {
         use crate::inspect::DeviceEvidence;
-        let opts = crate::inspect::InspectOpts::default();
         self.sinks
             .iter()
             .flat_map(|sink| match &sink.model {
-                Model::Strip(strip) => strip.artifacts(&sink.id, &opts),
-                Model::Gpio { device, .. } => device.artifacts(&sink.id, &opts),
+                Model::Strip(strip) => strip.artifacts(&sink.id, opts),
+                Model::Gpio { device, .. } => device.artifacts(&sink.id, opts),
             })
             .collect()
     }

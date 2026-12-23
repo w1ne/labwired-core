@@ -63,6 +63,7 @@ pub trait PeripheralKit: Send + Sync {
     fn build_analog_source(
         &self,
         _channel: u8,
+        _supply_mv: Option<f64>,
     ) -> Result<Option<Box<dyn crate::bus::sim_inputs::AnalogSource>>> {
         Ok(None)
     }

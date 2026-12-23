@@ -267,6 +267,19 @@ impl WasmFlexRuntime {
         serde_wasm_bindgen::to_value(&self.runtime.spi_trace_snapshot(cursor)).map_err(js_error)
     }
 
+    /// What every device holds now: `{ kind, id, meta, bytes? }` with the
+    /// manifest id. `include_bytes` adds a display's or LED strip's pixels.
+    pub fn device_artifacts(&self, include_bytes: bool) -> Result<JsValue, JsValue> {
+        let opts = labwired_core::inspect::InspectOpts {
+            include_bytes,
+            ..Default::default()
+        };
+        self.runtime
+            .device_artifacts(&opts)
+            .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
+            .map_err(js_error)
+    }
+
     pub fn console_inject(&mut self, bytes: &[u8]) -> Result<(), JsValue> {
         let result = self.runtime.console_inject(bytes);
         self.checked(result)

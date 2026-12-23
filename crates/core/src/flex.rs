@@ -580,11 +580,15 @@ impl FlexRuntime {
 
     /// What every device holds at the current time, as inspect artifacts
     /// named by the manifest id: sinks, bus devices, then models. This is
-    /// the device state a `device_state` assertion reads.
-    pub fn device_artifacts(&self) -> Vec<crate::inspect::Artifact> {
-        let mut artifacts = self.sinks.artifacts();
-        artifacts.extend(self.i2c.artifacts());
-        artifacts.extend(self.spi.artifacts());
+    /// the device state a `device_state` assertion reads. Bus devices and
+    /// sinks add their pixels when `opts` asks for bytes.
+    pub fn device_artifacts(
+        &self,
+        opts: &crate::inspect::InspectOpts,
+    ) -> Vec<crate::inspect::Artifact> {
+        let mut artifacts = self.sinks.artifacts(opts);
+        artifacts.extend(self.i2c.artifacts(opts));
+        artifacts.extend(self.spi.artifacts(opts));
         artifacts.extend(self.runner.model_artifacts());
         artifacts
     }

@@ -493,18 +493,21 @@ impl DeclarativeAnalogKit {
                     })?;
             }
         }
-        if let Some(supply_mv) = ctx.config_f64("supply_mv") {
-            let reference = self
-                .descriptor
-                .behavior
-                .analog
-                .as_ref()
-                .and_then(|a| a.ratiometric_ref_mv);
-            device
-                .set_supply_mv(supply_mv, reference)
-                .with_context(|| format!("device '{}'", ctx.device_id()))?;
-        }
-        Ok(())
+        self.place_on_supply(device, ctx.config_f64("supply_mv"))
+            .with_context(|| format!("device '{}'", ctx.device_id()))
+    }
+
+    /// Put `device` on the rail a placement states; none keeps the reference.
+    fn place_on_supply(
+        &self,
+        device: &mut DeclarativeAnalogDevice,
+        supply_mv: Option<f64>,
+    ) -> Result<()> {
+        let Some(supply_mv) = supply_mv else {
+            return Ok(());
+        };
+        let analog = self.descriptor.behavior.analog.as_ref();
+        device.set_supply_mv(supply_mv, analog.and_then(|a| a.ratiometric_ref_mv))
     }
 }
 
@@ -675,8 +678,11 @@ impl PeripheralKit for DeclarativeAnalogKit {
     fn build_analog_source(
         &self,
         channel: u8,
+        supply_mv: Option<f64>,
     ) -> Result<Option<Box<dyn crate::bus::sim_inputs::AnalogSource>>> {
-        Ok(Some(Box::new(self.build(channel)?)))
+        let mut device = self.build(channel)?;
+        self.place_on_supply(&mut device, supply_mv)?;
+        Ok(Some(Box::new(device)))
     }
 
     fn attach(&self, ctx: &mut AttachCtx<'_>) -> Result<()> {
@@ -711,8 +717,9 @@ impl PeripheralKit for LazyLock<DeclarativeAnalogKit> {
     fn build_analog_source(
         &self,
         channel: u8,
+        supply_mv: Option<f64>,
     ) -> Result<Option<Box<dyn crate::bus::sim_inputs::AnalogSource>>> {
-        Ok(Some(Box::new(LazyLock::force(self).build(channel)?)))
+        PeripheralKit::build_analog_source(LazyLock::force(self), channel, supply_mv)
     }
 }
 
