@@ -4079,6 +4079,35 @@ mod tests {
         }
     }
 
+    /// TXE stays set while TXEIE is toggled, so the second enable is a new
+    /// interrupt even when no service pass ran in between.
+    #[test]
+    fn timed_uart_re_enabled_interrupt_source_is_a_new_edge() {
+        use crate::network::timed_uart::TimedUartNet;
+        for (layout, cr1, ue) in [
+            (UartRegisterLayout::Stm32F1, 12, 1 << 13),
+            (UartRegisterLayout::Stm32V2, 0, 1),
+        ] {
+            let net = TimedUartNet::new();
+            let (_, port, _) = net.add_link(
+                ("a", "uart", 16_000_000),
+                ("b", "uart", 16_000_000),
+                0,
+                0,
+                7,
+            );
+            let mut uart = Uart::new_with_layout(layout);
+            uart.attach_timed_port(port).unwrap();
+            let (te, txeie) = (1 << 3, 1 << 7);
+            uart.write_u32(cr1, ue | te | txeie).unwrap();
+            assert!(uart.timed_service(1), "first enable, {layout:?}");
+            assert!(!uart.timed_service(2), "held level is no edge, {layout:?}");
+            uart.write_u32(cr1, ue | te).unwrap();
+            uart.write_u32(cr1, ue | te | txeie).unwrap();
+            assert!(uart.timed_service(3), "second enable, {layout:?}");
+        }
+    }
+
     #[test]
     fn test_word_write_preserves_nxp_ctrl_and_no_stm32_registers() {
         let mut uart = Uart::new_with_layout(UartRegisterLayout::Lpuart);

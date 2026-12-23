@@ -721,7 +721,11 @@ impl<C: Cpu> Machine<C> {
             // AIRCR.SYSRESETREQ is self-clearing across the reset. Clear the
             // modeled readback bit too so later boundaries do not retrigger it.
             if let Some(index) = self.scb_index {
-                self.bus.peripherals[index].dev.write_u32(0x0c, 0)?;
+                // The SCB ignores a write without VECTKEY, so a plain 0
+                // would leave SYSRESETREQ set in the readback.
+                self.bus.peripherals[index]
+                    .dev
+                    .write_u32(0x0c, 0x05FA_0000)?;
             }
             self.reset_core_system_state();
             self.reset()?;
