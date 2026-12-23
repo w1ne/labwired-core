@@ -5,7 +5,7 @@
 //! Thumb semihosting trap for `bkpt #0xAB` (ARM IHI 0042).
 //!
 //! Not inlined into `exec_bkpt`: that arm stays a branch so `step_execute`
-//! does not grow. `SYS_EXIT` latches a code and does not return to the guest;
+//! does not grow. An exit request latches a code and does not return to the guest;
 //! `Machine::advance` observes it through `Cpu::take_firmware_exit`.
 
 use super::{CortexM, PcAdvance};
@@ -16,6 +16,7 @@ const SYS_WRITE0: u32 = 0x04;
 const SYS_WRITE: u32 = 0x05;
 const SYS_READ: u32 = 0x06;
 const SYS_EXIT: u32 = 0x18;
+const SYS_EXIT_EXTENDED: u32 = 0x20;
 /// `ADP_Stopped_ApplicationExit`. newlib `report_exception` passes this in `r1`.
 const ADP_STOPPED_APPLICATION_EXIT: u32 = 0x20026;
 /// Missing NUL must not walk guest RAM.
@@ -53,10 +54,35 @@ pub(in crate::cpu::cortex_m) fn handle<B: Bus + ?Sized>(
             };
             cpu.firmware_exit = Some(code);
         }
-        // `SYS_EXIT_EXTENDED` (0x20) and every other operation.
+        SYS_EXIT_EXTENDED => {
+            if let Some(code) = sys_exit_extended(bus, arg) {
+                cpu.firmware_exit = Some(code);
+            } else {
+                cpu.r0 = ERR;
+            }
+        }
         _ => cpu.r0 = ERR,
     }
     Ok(PcAdvance::Keep)
+}
+
+/// Two aligned guest words: the stop reason and the application's full exit status.
+fn sys_exit_extended<B: Bus + ?Sized>(bus: &B, block: u32) -> Option<u32> {
+    if block & 3 != 0 {
+        return None;
+    }
+    let status_address = block.checked_add(4)?;
+    let (Ok(reason), Ok(status)) = (
+        bus.read_u32(u64::from(block)),
+        bus.read_u32(u64::from(status_address)),
+    ) else {
+        return None;
+    };
+    Some(if reason == ADP_STOPPED_APPLICATION_EXIT {
+        status
+    } else {
+        1
+    })
 }
 
 fn sys_writec<B: Bus + ?Sized>(bus: &mut B, ptr: u32) -> u32 {
@@ -347,15 +373,38 @@ mod tests {
     }
 
     #[test]
-    fn exit_extended_does_not_exit() {
-        let mut m = machine();
-        plant(&mut m, 0x20, ADP_STOPPED_APPLICATION_EXIT);
-        let report = m.advance(AdvanceRequest::run(Some(2))).unwrap();
-        assert_eq!(report.stop, AdvanceStop::FuelLimit);
-        assert_eq!(m.cpu.r0, ERR);
-        assert_eq!(m.cpu.r2, 1, "0x20 retires and the next instruction runs");
-        assert!(m.cpu.take_firmware_exit().is_none());
-        assert!(m.bus.semihosting_attached());
+    fn extended_exit_preserves_full_status_and_stops_before_next_instruction() {
+        let block = 0x2000_0100;
+        for (reason, status, expected) in [
+            (ADP_STOPPED_APPLICATION_EXIT, 0, 0),
+            (ADP_STOPPED_APPLICATION_EXIT, 42, 42),
+            (ADP_STOPPED_APPLICATION_EXIT, u32::MAX, u32::MAX),
+            (0x20023, 42, 1),
+        ] {
+            let mut m = machine();
+            m.bus.write_u32(u64::from(block), reason).unwrap();
+            m.bus.write_u32(u64::from(block + 4), status).unwrap();
+            plant(&mut m, SYS_EXIT_EXTENDED, block);
+            let report = m.advance(AdvanceRequest::run(Some(8))).unwrap();
+            assert_eq!(report.stop, AdvanceStop::FirmwareExit { code: expected });
+            assert_eq!(report.primary_steps, 1);
+            assert_eq!(m.cpu.r2, 0);
+            assert_eq!(m.cpu.pc, 2);
+            assert!(m.bus.semihosting_attached());
+        }
+    }
+
+    #[test]
+    fn extended_exit_rejects_bad_parameter_blocks_without_stopping() {
+        for block in [0x2000_0101, 0x200F_FFFC, 0xFFFF_FFFC] {
+            let mut m = machine();
+            plant(&mut m, SYS_EXIT_EXTENDED, block);
+            let report = m.advance(AdvanceRequest::run(Some(2))).unwrap();
+            assert_eq!(report.stop, AdvanceStop::FuelLimit, "{block:#x}");
+            assert_eq!(m.cpu.r0, ERR);
+            assert_eq!(m.cpu.r2, 1);
+            assert!(m.cpu.take_firmware_exit().is_none());
+        }
     }
 
     #[test]

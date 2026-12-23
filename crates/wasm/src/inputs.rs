@@ -384,6 +384,11 @@ impl WasmSimulator {
                 guard.extend(data.iter());
             }
         }
+        if !data.is_empty() {
+            if let Some(machine) = &self.machine {
+                machine.bus.reconcile_rx_irq_levels();
+            }
+        }
     }
 
     /// Deliver bytes only to the named UART and re-arm its scheduler wake.
@@ -1073,6 +1078,7 @@ board_io:
             uart_rx_bufs: Vec::new(),
             arch: labwired_core::system::arch_policy::MachineFamily::RiscV,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1098,6 +1104,7 @@ board_io:
             uart_rx_bufs,
             arch: MachineFamily::Xtensa,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,

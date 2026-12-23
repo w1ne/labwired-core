@@ -117,6 +117,7 @@ pub struct WasmSimulator {
     /// When `Some`, `step_with_esp32_aids` runs the IPI bridge + dual-core
     /// handshake keep-alives each cycle.
     esp32_ipi: Option<Esp32IpiBridge>,
+    firmware_exit_code: Option<u32>,
     /// #124 Phase 4: browser-side JIT cache. Off by default — flip via
     /// `set_jit_enabled(true)` from JS. We deliberately don't auto-enable
     /// until benchmarks confirm a net win, so production playground
@@ -416,6 +417,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::CortexM,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -588,6 +590,7 @@ impl WasmSimulator {
                     jit_browser_enabled: false,
                     jit_browser_cache: None,
                     cosim: None,
+                    firmware_exit_code: None,
                     tools: Default::default(),
                 })
             }
@@ -692,6 +695,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::CortexM,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -742,6 +746,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::Avr,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -803,6 +808,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::Pic24,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1005,6 +1011,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::RiscV,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1193,6 +1200,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::RiscV,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1283,6 +1291,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::RiscV,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1366,6 +1375,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::Xtensa,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1559,6 +1569,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::Xtensa,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1673,6 +1684,7 @@ impl WasmSimulator {
             uart_rx_bufs,
             arch: MachineFamily::Xtensa,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
@@ -1740,6 +1752,9 @@ impl WasmSimulator {
     pub fn step(&mut self, cycles: u32) -> Result<(), JsValue> {
         self.record(lab_tools::Op::Step(cycles));
         for _ in 0..cycles {
+            if self.firmware_exit_code.is_some() {
+                break;
+            }
             self.advance_machine(AdvanceRequest::single())
                 .map_err(AdvanceFailure::into_js)?;
         }
@@ -1902,6 +1917,17 @@ impl WasmSimulator {
         debug_writes::decode_at(self, pc)
     }
 
+    /// Guest exit status after a firmware stop. Stepping stays stopped until the
+    /// simulator is rebuilt or restored to an earlier state. `undefined` while the
+    /// firmware has not exited; throws if the simulator has no machine.
+    #[wasm_bindgen]
+    pub fn firmware_exit_code(&self) -> Result<Option<u32>, JsValue> {
+        if self.machine.is_none() {
+            return Err(JsValue::from_str("the simulator has no machine"));
+        }
+        Ok(self.firmware_exit_code)
+    }
+
     /// Execute up to max_cycles steps, returning the number actually executed.
     #[wasm_bindgen]
     pub fn step_batch(&mut self, max_cycles: u32) -> Result<u32, JsValue> {
@@ -2009,8 +2035,10 @@ impl WasmSimulator {
     /// attached: model boundaries are part of the contract and only the
     /// interpreter path carries them.
     fn step_batch_cortex_m_jit(&mut self, max_cycles: u32) -> Result<u32, AdvanceFailure> {
-        let before = self.machine().total_cycles;
-        {
+        if self.firmware_exit_code.is_some() {
+            return Ok(0);
+        }
+        let report = {
             let Self {
                 machine,
                 jit_browser_cache,
@@ -2039,9 +2067,12 @@ impl WasmSimulator {
                         }
                     },
                 )
-                .map_err(AdvanceFailure::Machine)?;
+                .map_err(AdvanceFailure::Machine)?
+        };
+        if let labwired_core::AdvanceStop::FirmwareExit { code } = report.stop {
+            self.firmware_exit_code = Some(code);
         }
-        Ok((self.machine().total_cycles.saturating_sub(before)).min(u64::from(u32::MAX)) as u32)
+        Ok(report.elapsed_cycles.min(u64::from(u32::MAX)) as u32)
     }
 
     /// Execute one measured batch and return both wall-clock timing and core
@@ -2761,6 +2792,7 @@ mod machine_advance_tests {
             uart_rx_bufs,
             arch,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,

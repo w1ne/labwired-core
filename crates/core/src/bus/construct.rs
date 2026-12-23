@@ -1328,6 +1328,17 @@ impl SystemBus {
         Ok(delivered)
     }
 
+    /// Reconcile queue-fed RX interrupt levels after a host has filled shared
+    /// UART RX queues. No guest register access or polling is needed to wake
+    /// the IRQ.
+    pub fn reconcile_rx_irq_levels(&self) {
+        for (index, peripheral) in self.peripherals.iter().enumerate() {
+            if peripheral.dev.reads_can_deassert_irq() {
+                self.reconcile_irq_levels_after_write(index);
+            }
+        }
+    }
+
     /// Give `bytes` to the far side of the external device `device` that is
     /// attached to the UART `uart` (see `UartStreamDevice::inject_remote`).
     pub fn inject_uart_peer_remote(

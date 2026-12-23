@@ -279,6 +279,7 @@ motor_models:
             uart_rx_bufs: Vec::new(),
             arch,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,

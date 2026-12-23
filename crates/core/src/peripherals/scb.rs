@@ -226,7 +226,7 @@ pub struct Scb {
     #[serde(skip)]
     pub vtor: Arc<AtomicU32>, // Shared with CPU
     #[serde(skip)]
-    /// Shared with CPU: bits 0..8 of ICSR.VECTACTIVE. Read-only mirror
+    /// Shared with CPU: ICSR.VECTACTIVE (bits 0..8) and RETTOBASE (bit 11). Read-only mirror
     /// of the CPU's currently-active exception number. cortex-m-rt's
     /// DefaultHandler reads ICSR to identify which IRQ fired, so this
     /// must be live or the handler can't dispatch correctly.
@@ -501,13 +501,18 @@ impl Scb {
         match offset {
             0x00 => self.cpuid,
             0x04 => {
-                // ICSR. VECTACTIVE [8:0] is live; the pend bits PENDSV [28],
+                // ICSR. VECTACTIVE [8:0] and RETTOBASE [11] are live; ARMv6-M and
+                // ARMv8-M Baseline reserve RETTOBASE. The pend bits PENDSV [28],
                 // PENDSTSET [26] and NMIPENDSET [31] read back live pending
                 // state. The write-only SET/CLR action bits never read back
                 // (ARMv7-M ARM B3.2.4) — they are masked out of the stored
                 // value on write, so PENDSVCLR/PENDSTCLR always read 0.
-                let mut v =
-                    (self.icsr & !0x1FF) | (self.vectactive.load(Ordering::Relaxed) & 0x1FF);
+                let live = if self.faults.priority_group_supported.load(Ordering::Relaxed) {
+                    0x9FF
+                } else {
+                    0x1FF
+                };
+                let mut v = (self.icsr & !0x9FF) | (self.vectactive.load(Ordering::Relaxed) & live);
                 if self.pendsv_pending {
                     v |= 1 << 28;
                 }

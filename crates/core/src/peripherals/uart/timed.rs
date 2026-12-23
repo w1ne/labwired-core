@@ -385,6 +385,7 @@ impl Uart {
         self.timed_publish();
         let now = self.timed_now();
         let enabled = self.timed_enabled();
+        let (cr1, cr3) = (self.cr1, self.cr3);
         if let Some(t) = &self.timed {
             let mut r = t.regs.lock().unwrap_or_else(|e| e.into_inner());
             if !enabled {
@@ -392,6 +393,10 @@ impl Uart {
                     t.port.abort_tx(now);
                 }
                 *r = TimedRegs::default();
+            } else {
+                // Clearing TXEIE/TCIE/RXNEIE can lower the level. Drop the edge
+                // latch with it, so enabling the source again is a new edge.
+                r.irq_prev &= r.level(cr1, cr3);
             }
         }
     }

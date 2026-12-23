@@ -87,6 +87,11 @@ mod scb_reset_tests {
             MSP,
             "SP must reload from vector[0] (MSP) after SYSRESETREQ"
         );
+        assert_eq!(
+            m.bus.read_u32(SCB_AIRCR).unwrap() & (1 << 2),
+            0,
+            "SYSRESETREQ self-clears across the reset"
+        );
     }
 
     /// Same SYSRESETREQ semantics, but exercised through the BATCHED execution

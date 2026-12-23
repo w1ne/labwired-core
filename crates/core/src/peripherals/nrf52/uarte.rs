@@ -543,6 +543,11 @@ impl Peripheral for Nrf52Uarte {
         false
     }
 
+    /// Reading the last queued RXD byte drops the legacy RXDRDY level.
+    fn reads_can_deassert_irq(&self) -> bool {
+        self.enable == ENABLE_UART_LEGACY
+    }
+
     /// The UARTE interrupt is a level: any EVENTS_x register that is set
     /// while its INTEN bit is set (PS §6.34, "Interrupts": the INTEN bit for
     /// an event sits at `(event offset - 0x100) / 4`). Publishing the line
@@ -580,7 +585,7 @@ impl Peripheral for Nrf52Uarte {
             OFF_EVENTS_NCTS => self.events_ncts,
             // RXDRDY additionally reflects queued-but-unread injection bytes,
             // so a legacy driver polling RXDRDY-then-RXD sees data-ready.
-            OFF_EVENTS_RXDRDY => self.events_rxdrdy | (self.rx_queued() > 0) as u32,
+            OFF_EVENTS_RXDRDY => self.rxdrdy(),
             OFF_EVENTS_ENDRX => self.events_endrx,
             OFF_EVENTS_TXDRDY => self.events_txdrdy,
             OFF_EVENTS_ENDTX => self.events_endtx,
@@ -891,12 +896,19 @@ impl Peripheral for Nrf52Uarte {
 }
 
 impl Nrf52Uarte {
+    fn rxdrdy(&self) -> u32 {
+        self.events_rxdrdy | (self.enable == ENABLE_UART_LEGACY && self.rx_queued() > 0) as u32
+    }
+
     /// True while any enabled event is raised (see `irq_line_level`).
     fn irq_asserted(&self) -> bool {
+        let rxdrdy_mask = 1 << ((OFF_EVENTS_RXDRDY - 0x100) / 4);
+        if self.inten & rxdrdy_mask != 0 && self.rxdrdy() != 0 {
+            return true;
+        }
         [
             (OFF_EVENTS_CTS, self.events_cts),
             (OFF_EVENTS_NCTS, self.events_ncts),
-            (OFF_EVENTS_RXDRDY, self.events_rxdrdy),
             (OFF_EVENTS_ENDRX, self.events_endrx),
             (OFF_EVENTS_TXDRDY, self.events_txdrdy),
             (OFF_EVENTS_ENDTX, self.events_endtx),
@@ -1855,6 +1867,45 @@ mod tests {
                 "TX chain is a singleton under the event-scheduler contract"
             );
         }
+    }
+
+    #[test]
+    fn injected_legacy_rx_wakes_irq_and_final_read_clears_the_line() {
+        use crate::bus::SystemBus;
+        use crate::peripherals::nvic::NvicState;
+        use crate::Bus;
+
+        const UART: u64 = 0x4000_2000;
+        const RXDRDY: u32 = 1 << 2;
+        let mut bus = SystemBus::empty();
+        let nvic = Arc::new(NvicState::default());
+        bus.nvic = Some(nvic.clone());
+        let uart = Nrf52Uarte::new();
+        let external_rx = uart.rx_buffer();
+        bus.add_peripheral("uart0", UART, 0x1000, Some(2), Box::new(uart));
+        bus.write_u32(UART + OFF_ENABLE, ENABLE_UART_LEGACY)
+            .unwrap();
+        external_rx.lock().unwrap().extend(b"AB");
+        bus.reconcile_rx_irq_levels();
+        let pending = || nvic.ispr[0].load(std::sync::atomic::Ordering::SeqCst) != 0;
+        assert!(!pending(), "masked data ready");
+        bus.write_u32(UART + OFF_INTENSET, RXDRDY).unwrap();
+        assert!(pending(), "unmasking queued input wakes the handler");
+        bus.write_u32(UART + OFF_EVENTS_RXDRDY, 0).unwrap();
+        assert_eq!(bus.read_u32(UART + OFF_RXD_LEGACY).unwrap(), b'A' as u32);
+        assert!(pending(), "the second queued byte holds the line");
+        assert_eq!(bus.read_u32(UART + OFF_RXD_LEGACY).unwrap(), b'B' as u32);
+        assert!(!pending(), "the final read drops the pending level");
+        bus.deliver_uart_rx_named("uart0", b"C").unwrap();
+        assert!(pending(), "a new byte wakes the idle guest");
+        assert_eq!(bus.read_u32(UART + OFF_RXD_LEGACY).unwrap(), b'C' as u32);
+        assert!(!pending());
+        bus.write_u32(UART + OFF_ENABLE, ENABLE_UARTE).unwrap();
+        bus.deliver_uart_rx_named("uart0", b"D").unwrap();
+        assert!(
+            !pending(),
+            "the EasyDMA personality does not bypass START RX"
+        );
     }
 
     #[test]

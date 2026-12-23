@@ -19,7 +19,7 @@ use crate::lab_tools;
 use crate::WasmSimulator;
 use labwired_config::{CosimAdapter, CosimModelConfig, SystemManifest};
 use labwired_core::cosim::{CosimAdvanceError, CosimSession};
-use labwired_core::{AdvanceReport, AdvanceRequest, SimulationError};
+use labwired_core::{AdvanceReport, AdvanceRequest, AdvanceStop, SimulationError};
 use wasm_bindgen::prelude::*;
 
 /// Why a browser build refuses `adapter: external_process`.
@@ -263,32 +263,44 @@ impl WasmSimulator {
         &mut self,
         request: AdvanceRequest,
     ) -> Result<AdvanceReport, AdvanceFailure> {
+        if let Some(code) = self.firmware_exit_code {
+            return Ok(AdvanceReport::without_progress(AdvanceStop::FirmwareExit {
+                code,
+            }));
+        }
         let machine = self
             .machine
             .as_mut()
             .expect("a constructed simulator always has a machine");
-        let Some(session) = self.cosim.as_mut() else {
-            return machine.advance(request).map_err(AdvanceFailure::Machine);
-        };
-        if let Some(message) = session.failure() {
-            return Err(AdvanceFailure::Cosim(message.to_string()));
-        }
-        match session.advance_budget(machine, request) {
-            Ok(advance) => {
-                for error in &advance.new_routing_errors {
-                    warn(&error.to_string());
+        let report = if let Some(session) = self.cosim.as_mut() {
+            if let Some(message) = session.failure() {
+                return Err(AdvanceFailure::Cosim(message.to_string()));
+            }
+            match session.advance_budget(machine, request) {
+                Ok(advance) => {
+                    for error in &advance.new_routing_errors {
+                        warn(&error.to_string());
+                    }
+                    advance.report
                 }
-                Ok(advance.report)
+                Err(CosimAdvanceError::Machine(error)) => {
+                    return Err(AdvanceFailure::Machine(error))
+                }
+                Err(CosimAdvanceError::Model { error, .. }) => {
+                    let message = format!(
+                        "Co-sim Error: model step failed at cycle {}: {error}",
+                        machine.total_cycles
+                    );
+                    session.latch_failure(message.clone());
+                    return Err(AdvanceFailure::Cosim(message));
+                }
             }
-            Err(CosimAdvanceError::Machine(error)) => Err(AdvanceFailure::Machine(error)),
-            Err(CosimAdvanceError::Model { error, .. }) => {
-                let message = format!(
-                    "Co-sim Error: model step failed at cycle {}: {error}",
-                    machine.total_cycles
-                );
-                session.latch_failure(message.clone());
-                Err(AdvanceFailure::Cosim(message))
-            }
+        } else {
+            machine.advance(request).map_err(AdvanceFailure::Machine)?
+        };
+        if let AdvanceStop::FirmwareExit { code } = report.stop {
+            self.firmware_exit_code = Some(code);
         }
+        Ok(report)
     }
 }

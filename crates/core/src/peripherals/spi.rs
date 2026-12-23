@@ -1863,6 +1863,10 @@ pub struct Spi {
     /// (`bus/spi_cs.rs`).
     #[serde(skip)]
     stm32_cs: Vec<Option<bool>>,
+    /// A GPIO write already delivered CS release to a parked device. Retain
+    /// the notification until its CPU-owned byte bridge observes the edge.
+    #[serde(skip)]
+    gpio_cs_release_pending: bool,
 
     // ── World `gpio_net` mode (see `spi_net`) ───────────────────────────────
     /// Slave shift state between net edges.
@@ -2080,6 +2084,7 @@ impl Spi {
                 device.cs_select();
             } else if was_selected && !selected {
                 device.cs_release();
+                self.gpio_cs_release_pending = true;
             }
             self.stm32_cs[index] = next;
         }
@@ -4233,6 +4238,10 @@ impl crate::Peripheral for Spi {
         self.sync_stm32_gpio_cs(bus);
     }
 
+    fn take_gpio_cs_release(&mut self) -> bool {
+        std::mem::take(&mut self.gpio_cs_release_pending)
+    }
+
     /// This controller hosts off-chip SPI devices, so the machine's central
     /// device-time drive fans elapsed µs out to them — the same drive, the same
     /// deltas and the same source the attached I²C slaves get. Phase A of the
@@ -4780,6 +4789,8 @@ impl crate::Peripheral for Spi {
             return self.nrf_net_on_event(sched.now(), bus);
         }
         if event_token == SPI_NRF52_EASYDMA_TOKEN {
+            // Scheduled transfers can bypass the bus tick that samples GPIO chip select.
+            self.sync_nrf52_gpio_cs(bus);
             let ran = self.nrf52_pending_start;
             if ran {
                 self.do_nrf52_easydma(bus);
