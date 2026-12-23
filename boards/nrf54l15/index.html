@@ -5185,8 +5185,17 @@ vendor HAL.</p>
   over SWD. Every "✅ behavioural" below means <em>the model satisfies the firmware
   we have run</em>, not <em>the model matches silicon</em>. The board is classified
   NOT_SHIPPED with <code>reset_oracle: None</code> for exactly this reason.</li>
-<li><strong>The radio RF/PHY is not modelled</strong> — no 2.4 GHz link, no BLE link-layer, no
-  802.15.4. What <em>is</em> modelled is the <strong>CPU-time contention</strong> a BLE connection
+<li><strong>The radio is modelled for legacy BLE 1M advertising TX only.</strong> The secure
+  RADIO at <code>0x5008_A000</code> (nRF54L register layout) runs TXEN → READY → START →
+  END/PHYEND/DISABLED with EasyDMA from RAM, polled events and the
+  READY_START/END_DISABLE shorts. Each transmission lands on the lab virtual air
+  trace with its frequency, address, whitening IV and whitened bytes
+  (<code>nrf54l15_firmware_advertising</code> runs compiled firmware from
+  <code>crates/core/tests/nrf/advertise.c</code>; an unsupported PHY emits no frame and
+  firmware never sees END). <strong>Not modelled:</strong> RX, scanning or connections,
+  the 2M/Coded PHYs, 802.15.4, the link layer or controller, pairing, calibrated
+  RF timing, and the TX current draw that drains a battery. What <em>is</em> also
+  modelled is the <strong>CPU-time contention</strong> a BLE connection
   event causes: the smart-ring demo schedules a periodic SysTick "connection
   event" ISR that busy-holds the core for an event window, and because the TWIM
   advances each sensor's sample clock on real (GRTC) time, a PPG drain that falls
