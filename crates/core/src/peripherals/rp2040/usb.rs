@@ -187,6 +187,21 @@ fn enumeration_script() -> Vec<SetupStage> {
     ]
 }
 
+/// `bInterfaceNumber` of the CDC-ACM control interface (class 2, subclass 2) in
+/// a configuration descriptor. A composite device (USB keyboard plus `Serial`)
+/// need not put it at 0, and its class requests must address the real one.
+fn cdc_interface(config: &[u8]) -> Option<u8> {
+    let mut rest = config;
+    while let [len, kind, ..] = *rest {
+        let desc = rest.get(..len as usize).filter(|d| d.len() >= 2)?;
+        if kind == 4 && desc.len() >= 9 && desc[5..7] == [2, 2] {
+            return Some(desc[2]);
+        }
+        rest = &rest[len as usize..];
+    }
+    None
+}
+
 /// Host enumeration progress.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HostState {
@@ -227,6 +242,8 @@ pub struct Rp2040Usb {
     /// state machine (mbed error 270, "waiting on a user callback").
     awaiting_idle: bool,
 
+    /// Configuration descriptor bytes read so far.
+    config: Vec<u8>,
     /// CDC bulk-IN bytes captured from the device, mirrored to the UART sink.
     sink: Option<Arc<Mutex<Vec<u8>>>>,
     /// True while a delay-1 host/IRQ event chain is live (event-scheduler).
@@ -252,6 +269,7 @@ impl Rp2040Usb {
             setup_index: 0,
             out_data_sent: false,
             awaiting_idle: false,
+            config: Vec::new(),
             sink: None,
             chain_live: false,
             irq: USBCTRL_IRQ,
@@ -392,7 +410,10 @@ impl Rp2040Usb {
     /// Push a SETUP packet to the device: write it into the DPRAM setup buffer,
     /// latch SIE_STATUS.SETUP_REC, and let the interrupt tree pend USBCTRL_IRQ.
     fn send_setup(&mut self, idx: usize) {
-        let packet = self.script[idx].packet;
+        let mut packet = self.script[idx].packet;
+        if packet[0] == 0x21 {
+            packet[4] = cdc_interface(&self.config).unwrap_or(0);
+        }
         self.dpram[DPRAM_SETUP..DPRAM_SETUP + 8].copy_from_slice(&packet);
         self.out_data_sent = false;
         let sie = self.reg(SIE_STATUS) | SIE_STATUS_SETUP_REC;
@@ -438,9 +459,14 @@ impl Rp2040Usb {
         // EP0 IN: device has data (or a status ZLP) for the host.
         let in_ctrl = self.dpram_u32(ep_in_buf_ctrl(0));
         if in_ctrl & BUF_CTRL_AVAIL != 0 && in_ctrl & BUF_CTRL_FULL != 0 {
-            // Consume the device's payload (we don't need the descriptor bytes;
-            // enumeration only needs the transfers to complete). Clear the
-            // buffer and report completion.
+            // Consume the device's payload, keeping the configuration
+            // descriptor: it names the CDC interface. Clear the buffer and
+            // report completion.
+            if stage.packet[..4] == [0x80, 6, 0, 2] {
+                let len = (in_ctrl & BUF_CTRL_LEN_MASK) as usize;
+                self.config
+                    .extend_from_slice(&self.dpram[DPRAM_EP0_BUF..DPRAM_EP0_BUF + len]);
+            }
             self.set_dpram_u32(
                 ep_in_buf_ctrl(0),
                 in_ctrl & !(BUF_CTRL_AVAIL | BUF_CTRL_FULL),
@@ -537,6 +563,7 @@ impl Rp2040Usb {
                 // The driver's ISR memsets the DPRAM and clears BUS_RESET.
                 if self.reg(SIE_STATUS) & SIE_STATUS_BUS_RESET == 0 {
                     self.setup_index = 0;
+                    self.config.clear();
                     self.send_setup(0);
                     self.host = HostState::Transfer;
                 }
@@ -882,5 +909,21 @@ mod tests {
         u.tick();
         assert!(sink.lock().unwrap().is_empty(), "notification not captured");
         assert_eq!(u.dpram_u32(ep_in_buf_ctrl(1)) & BUF_CTRL_AVAIL, 0);
+    }
+
+    #[test]
+    fn cdc_requests_address_the_interface_the_device_declares() {
+        let keyboard: &[u8] = &[9, 4, 0, 0, 2, 3, 0, 0, 0, 7, 5, 0x81, 3, 64, 0, 1];
+        let serial: &[u8] = &[9, 4, 1, 0, 1, 2, 2, 0, 0];
+        let config = [&[9, 2, 0, 0, 2, 1, 0, 0x80, 50], keyboard, serial].concat();
+        assert_eq!(cdc_interface(&config), Some(1));
+        assert_eq!(cdc_interface(&config[..config.len() - 9]), None);
+        assert_eq!(cdc_interface(&[0, 4, 1]), None);
+
+        let mut u = Rp2040Usb::new();
+        u.config = config;
+        let line_state = u.script.len() - 1;
+        u.send_setup(line_state);
+        assert_eq!(u.dpram[DPRAM_SETUP + 4], 1);
     }
 }
