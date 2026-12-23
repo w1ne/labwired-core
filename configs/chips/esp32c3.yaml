@@ -358,6 +358,11 @@ peripherals:
     size: "4KB"
     config:
       debug_schema: "../peripherals/esp32c3/apb_saradc.yaml"
+      # Pad voltage at raw 4095 for attenuation 0 / 2.5 / 6 / 12 dB. The first
+      # three are the nominal factory calibration point (raw 2000 at 400 / 550 /
+      # 750 mV); 12 dB is idealized to the 3.3 V rail, where silicon saturates
+      # earlier. The eFuse calibration in efuse.yaml is fitted to these.
+      adc_full_scale_mv: [819, 1126, 1536, 3300]
   # USB Serial/JTAG (the on-chip debug/console port)
   - id: "usb_device"
     type: "declarative"

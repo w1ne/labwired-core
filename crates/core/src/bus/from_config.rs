@@ -1344,7 +1344,22 @@ impl SystemBus {
                     let src = p_cfg.irq.unwrap_or(
                         crate::peripherals::esp32c3::apb_saradc::APB_SARADC_INTR_SOURCE_ID,
                     );
-                    Box::new(crate::peripherals::esp32c3::apb_saradc::Esp32c3ApbSarAdc::new(src))
+                    let mut adc =
+                        crate::peripherals::esp32c3::apb_saradc::Esp32c3ApbSarAdc::new(src);
+                    if let Some(value) = p_cfg.config.get("adc_full_scale_mv") {
+                        let full_scale_mv: [u16; 4] = serde_yaml::from_value(value.clone())
+                            .ok()
+                            .filter(|mv: &[u16; 4]| !mv.contains(&0))
+                            .ok_or_else(|| {
+                                anyhow::anyhow!(
+                                    "Peripheral '{}': 'adc_full_scale_mv' must be four non-zero \
+                                     millivolt values (attenuation 0..3)",
+                                    p_cfg.id
+                                )
+                            })?;
+                        adc.set_full_scale_mv(full_scale_mv);
+                    }
+                    Box::new(adc)
                 }
                 // ESP32-C3 behavioral LEDC (LED PWM) controller. Drives the
                 // four low-speed timers as live up-counters that advance with

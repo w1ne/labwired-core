@@ -86,10 +86,15 @@ fn diode_load_line_voltage() -> f64 {
     junction_v + current_at_junction_voltage(junction_v) * DIODE_RS_OHMS
 }
 
-/// One SAR1 one-shot conversion of `channel`, as `adc_oneshot_read` runs it.
+/// One SAR1 one-shot at 12 dB, the Arduino `analogRead()` default.
 fn sample_sar1(bus: &mut SystemBus, channel: u8) -> u32 {
+    sample_sar1_at(bus, channel, 3)
+}
+
+/// One SAR1 one-shot conversion of `channel`, as `adc_oneshot_read` runs it.
+fn sample_sar1_at(bus: &mut SystemBus, channel: u8, atten: u32) -> u32 {
     let base = u64::from(APB_SARADC_BASE);
-    let word = SAR1_ONETIME_SAMPLE | (u32::from(channel) << 25) | ONETIME_START;
+    let word = SAR1_ONETIME_SAMPLE | (u32::from(channel) << 25) | (atten << 23) | ONETIME_START;
     bus.write_u32(base + ONETIME_SAMPLE, word).unwrap();
     assert_ne!(
         bus.read_u32(base + INT_RAW).unwrap() & SAR1_DONE,
@@ -288,4 +293,71 @@ fn esp32c3_router_refuses_a_deck_route_to_an_adc2_pad() {
         }],
         "GPIO5 is ADC2_CH0 on silicon but not on the board's ADC1 map"
     );
+}
+
+/// ESP-IDF `curve_fitting_coefficients.c` (esp32c3): error polynomial terms
+/// per attenuation, lowest order first.
+const IDF_C3_ERROR_TERMS: [&[f64]; 4] = [
+    &[-0.225966470500043, -0.0007265418501948, 0.0000109410402681],
+    &[0.4229623392600516, -0.0000731527490903, 0.0000088166562521],
+    &[-1.017859239236435, -0.0097159265299153, 0.0000149794028038],
+    &[
+        -1.4912262772850453,
+        -0.0228549975564099,
+        0.0000356391935717,
+        -0.0000000179964582,
+        0.0000000000042046,
+    ],
+];
+
+/// The chip's own eFuse calibration must turn a one-shot back into the pad
+/// voltage at every attenuation, the way `analogReadMilliVolts()` does.
+#[test]
+fn esp32c3_efuse_calibration_recovers_pad_millivolts_at_every_attenuation() {
+    let (mut bus, _) = bench("configs/systems/esp32c3-devkit.yaml");
+    // Field `start..start+width` of eFuse BLOCK2 (RD_SYS_PART1_DATA0..7).
+    let mut field = |start: u64, width: u32| {
+        let word = |bus: &mut SystemBus, i: u64| {
+            u64::from(bus.read_u32(0x6000_8800 + 0x5C + 4 * i).unwrap())
+        };
+        let low = word(&mut bus, start / 32);
+        let pair = low | word(&mut bus, (start / 32 + 1).min(7)) << 32;
+        ((pair >> (start % 32)) & ((1 << width) - 1)) as i32
+    };
+    assert_eq!(field(128, 2), 1, "BLK_VERSION_MAJOR: with calibration");
+    let digi = [0u64, 1, 2, 3].map(|atten| {
+        let code = field(188 + 10 * atten, 10);
+        let sign = if code >> 9 == 1 { -1 } else { 1 };
+        f64::from(2000 + sign * (code & 0x1FF))
+    });
+
+    let millivolts = |raw: u32, atten: usize| {
+        let linear = f64::from(raw) * [400.0, 550.0, 750.0, 1370.0][atten] / digi[atten];
+        let error: f64 = IDF_C3_ERROR_TERMS[atten]
+            .iter()
+            .enumerate()
+            .map(|(power, term)| term * linear.powi(power as i32))
+            .sum();
+        linear - error
+    };
+    // Datasheet total error after calibration: 10 mV, 35 mV at 12 dB.
+    for (atten, levels, limit) in [
+        (0, [200u16, 700], 10.0),
+        (1, [300, 1000], 10.0),
+        (2, [400, 1250], 10.0),
+        (3, [600, 2400], 35.0),
+    ] {
+        for mv in levels {
+            assert!(bus.set_analog_pad_mv("GPIO4", mv));
+            let raw = sample_sar1_at(&mut bus, 4, atten as u32);
+            let read = millivolts(raw, atten);
+            assert!(
+                (read - f64::from(mv)).abs() <= limit,
+                "attenuation {atten}: {mv} mV read back as {read:.1} mV (raw {raw})"
+            );
+            // Negative control: the old attenuation-blind count misreads.
+            let blind = millivolts(u32::from(mv) * 4095 / 3300, atten);
+            assert!(atten == 3 || (blind - f64::from(mv)).abs() > limit);
+        }
+    }
 }
