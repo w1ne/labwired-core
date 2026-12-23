@@ -38,6 +38,11 @@
 //! predictable value than channel 5 — a declarative register file (which would
 //! return a constant and never raise DONE) cannot reproduce this behavior.
 //! Resolution is fixed at the C3's native 12 bits.
+//!
+//! A channel driven by an external analog source converts its pad voltage
+//! instead: `raw = mV * 4095 / full_scale[SARADC_ONETIME_ATTEN]`, clamped. The
+//! per-attenuation full scale comes from the chip descriptor, and the C3's
+//! eFuse calibration (`configs/peripherals/esp32c3/efuse.yaml`) is fitted to it.
 
 use std::cell::Cell;
 
@@ -67,6 +72,10 @@ const SAR1_ONETIME_SAMPLE: u32 = 1 << 31;
 /// `SARADC_ONETIME_CHANNEL` (bits [28:25]) — channel index for the one-shot.
 const ONETIME_CHANNEL_SHIFT: u32 = 25;
 const ONETIME_CHANNEL_MASK: u32 = 0xF;
+/// `SARADC_ONETIME_ATTEN` (bits [24:23]) — input attenuation for the one-shot.
+const ONETIME_ATTEN_SHIFT: u32 = 23;
+/// 12 dB attenuation, the Arduino `analogRead()` default.
+const ATTEN_12DB: usize = 3;
 
 /// `APB_SARADC2_DONE_INT` (INT bit 30).
 const SAR2_DONE_INT: u32 = 1 << 30;
@@ -106,7 +115,7 @@ fn channel_sample(channel: u32) -> u32 {
     (0x100 + channel * 0x111) & 0x0FFF
 }
 
-/// Sentinel: no external analog injection for this channel (use `channel_sample`).
+/// [`Esp32c3ApbSarAdc::channel_input_count`] result for an undriven channel.
 const NO_INJECT: u16 = 0xFFFF;
 
 /// ADC1 channels on the C3: GPIO0..GPIO4 → CH0..CH4. Room for headroom.
@@ -123,10 +132,14 @@ pub struct Esp32c3ApbSarAdc {
     /// Latched conversion results for SAR1 / SAR2 (the `*DATA_STATUS` regs).
     sar1_data: u32,
     sar2_data: u32,
-    /// Per-channel 12-bit counts from external analog sources (GP2Y, pot, …).
-    /// `NO_INJECT` means the fixed ramp still applies. Written by
+    /// Per-channel pad millivolts from external analog sources (GP2Y, pot, …).
+    /// `None` means the fixed ramp still applies. Written by
     /// [`SystemBus::seed_adc_channel`] via [`Self::set_channel_input`].
-    channel_inputs: [u16; ADC1_CHANNEL_SLOTS],
+    channel_inputs: [Option<u16>; ADC1_CHANNEL_SLOTS],
+    /// Pad millivolts at raw 4095, indexed by `SARADC_ONETIME_ATTEN`. Set from
+    /// the chip descriptor's `adc_full_scale_mv`; a chip that declares none
+    /// converts against 3.3 V at every attenuation.
+    full_scale_mv: [u16; 4],
     /// Bus-published cycle clock (walk-free plan). `Some` once
     /// `SystemBus::push_peripheral`/`add_peripheral` attaches it. Its presence
     /// (under the `event-scheduler` feature) flips the model onto the event
@@ -175,7 +188,8 @@ impl Esp32c3ApbSarAdc {
             int_raw: Cell::new(0),
             sar1_data: 0,
             sar2_data: 0,
-            channel_inputs: [NO_INJECT; ADC1_CHANNEL_SLOTS],
+            channel_inputs: [None; ADC1_CHANNEL_SLOTS],
+            full_scale_mv: [3300; 4],
             clock: None,
         }
     }
@@ -188,33 +202,33 @@ impl Esp32c3ApbSarAdc {
         self.clock = None;
     }
 
+    /// Set the pad millivolts that read raw 4095 at attenuation 0..3.
+    pub fn set_full_scale_mv(&mut self, full_scale_mv: [u16; 4]) {
+        self.full_scale_mv = full_scale_mv;
+    }
+
     /// Inject a millivolt reading for an ADC1 channel (CH0..4 = GPIO0..4).
     /// The next oneshot that selects this channel returns the equivalent
-    /// 12-bit count (3.3 V Vref) instead of the fixed ramp placeholder.
+    /// 12-bit count at its attenuation instead of the fixed ramp placeholder.
     /// This is the seam [`SystemBus::seed_adc_channel`] uses for analog kits
     /// (GP2Y0A21, pot, NTC, …) on the C3.
     pub fn set_channel_input(&mut self, channel: u8, millivolts: u16) {
-        if (channel as usize) < self.channel_inputs.len() {
-            let count = ((millivolts as u32 * 4095) / 3300).min(4095) as u16;
-            self.channel_inputs[channel as usize] = count;
+        if let Some(slot) = self.channel_inputs.get_mut(channel as usize) {
+            *slot = Some(millivolts);
         }
     }
 
-    /// Read back the injected 12-bit count (`NO_INJECT` = nothing injected).
+    /// The 12-bit count the injected level reads at 12 dB attenuation
+    /// (`NO_INJECT` = nothing injected).
     pub fn channel_input_count(&self, channel: u8) -> u16 {
-        self.channel_inputs
-            .get(channel as usize)
-            .copied()
+        self.injected_count(channel as usize, ATTEN_12DB)
             .unwrap_or(NO_INJECT)
     }
 
-    fn sample_for_channel(&self, channel: u32) -> u32 {
-        let idx = channel as usize;
-        if idx < self.channel_inputs.len() && self.channel_inputs[idx] != NO_INJECT {
-            self.channel_inputs[idx] as u32
-        } else {
-            channel_sample(channel)
-        }
+    fn injected_count(&self, channel: usize, atten: usize) -> Option<u16> {
+        let millivolts = u32::from((*self.channel_inputs.get(channel)?)?);
+        let full_scale = u32::from(self.full_scale_mv[atten]);
+        Some((millivolts * 4095 / full_scale).min(4095) as u16)
     }
 
     fn int_st(&self) -> u32 {
@@ -229,7 +243,10 @@ impl Esp32c3ApbSarAdc {
     /// channel-dependent packed result and raise the matching DONE bit.
     fn convert(&mut self, sample_word: u32) {
         let channel = (sample_word >> ONETIME_CHANNEL_SHIFT) & ONETIME_CHANNEL_MASK;
-        let code = self.sample_for_channel(channel);
+        let atten = ((sample_word >> ONETIME_ATTEN_SHIFT) & 0x3) as usize;
+        let code = self
+            .injected_count(channel as usize, atten)
+            .map_or_else(|| channel_sample(channel), u32::from);
         let packed = ((channel << DATA_CHANNEL_SHIFT) | code) & DATA_MASK;
         let mut raw = self.int_raw.get();
         if sample_word & SAR1_ONETIME_SAMPLE != 0 {

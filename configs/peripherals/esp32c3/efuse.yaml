@@ -570,11 +570,21 @@ registers:
     - 0
     description: Stores the third 32 bits of the first part of system data.
   side_effects: null
+# BLOCK2 factory ADC calibration, as every production ESP32-C3 carries it.
+# Layout: ESP-IDF esp32c3/esp_efuse_table.csv. Without it IDF reports
+# "Calibration required eFuse bits not burnt" and analogReadMilliVolts() is 0.
+#   bits 128-129 BLK_VERSION_MAJOR = 1 ("With calibration")
+#   bits 148-187 ADC1_INIT_CODE_ATTEN0..3 = 0 (init code 1000; the ADC model
+#                has no offset to trim)
+#   bits 188-227 ADC1_CAL_VOL_ATTEN0..3 = -19, -17, -12, -325 (sign-magnitude,
+#                raw code = 2000 + value at 400/550/750/1370 mV)
+# The codes are fitted to `adc_full_scale_mv` in chips/esp32c3.yaml through
+# IDF's curve-fitting polynomial; change both together.
 - id: RD_SYS_PART1_DATA4
   address_offset: 108
   size: 32
   access: READ_WRITE
-  reset_value: 0
+  reset_value: 1
   fields:
   - name: SYS_DATA_PART1_4
     bit_range:
@@ -586,7 +596,7 @@ registers:
   address_offset: 112
   size: 32
   access: READ_WRITE
-  reset_value: 0
+  reset_value: 805306368
   fields:
   - name: SYS_DATA_PART1_5
     bit_range:
@@ -598,7 +608,7 @@ registers:
   address_offset: 116
   size: 32
   access: READ_WRITE
-  reset_value: 0
+  reset_value: 369919073
   fields:
   - name: SYS_DATA_PART1_6
     bit_range:
@@ -610,7 +620,7 @@ registers:
   address_offset: 120
   size: 32
   access: READ_WRITE
-  reset_value: 0
+  reset_value: 13
   fields:
   - name: SYS_DATA_PART1_7
     bit_range:
