@@ -5033,8 +5033,9 @@ sample is the same as Flex <code>flex_abi::contract::PinSample</code> and the ap
    <code>floor(cycles * 1e9 / hz)</code> (<code>telemetry::cycles_to_ns</code>, the same as
    <code>world::cycles_to_ns</code>). Each provider stamps events with its own simulated
    time and never with host time.</li>
-<li><strong>Exact digital timing and identity.</strong> Edge times, <code>part</code>/<code>pin</code> and levels
-   are compared exactly. There is no tolerance on time.</li>
+<li><strong>Exact digital timing and identity.</strong> Edge times, <code>part</code>/<code>pin</code>, levels,
+   the <code>initial</code> levels and the frame's end time <code>timestamp_ns</code> are compared
+   exactly. There is no tolerance on time.</li>
 <li><strong>Ordering.</strong> Events within a frame are in non-decreasing time order. If
    events on different pins have the same nanosecond, their order is not
    observable, so comparison sorts them by (<code>part</code>, <code>pin</code>). This matches the
@@ -5048,7 +5049,9 @@ sample is the same as Flex <code>flex_abi::contract::PinSample</code> and the ap
    step boundary.</li>
 <li><strong>Bounded buffers fail loudly.</strong> Overflow increments <code>dropped</code> and must never
    reorder events. A trace with <code>dropped &gt; 0</code> cannot prove parity, so <code>compare</code>
-   rejects it. Core's edge ring holds <code>LOGIC_RING_CAPACITY</code> edges. When a
+   rejects it. Core's edge ring holds <code>LOGIC_RING_CAPACITY</code> edges. The UART
+   bytes come from the bus-trace ring that all buses share, and
+   <code>telemetry::bus_trace_lost</code> adds the bytes evicted from it to <code>dropped</code>. When a
    provider must keep a long run, it uses <code>LogicEdgeAccumulator</code>, which
    applies a separate limit to each channel.</li>
 <li><strong>Capture lifecycle.</strong> Installing a watch set (Core <code>logic_watch</code>) starts a
@@ -5066,8 +5069,9 @@ sample is the same as Flex <code>flex_abi::contract::PinSample</code> and the ap
    that produced it (<code>AnalogSample::time_ns</code>). Only volt channels that belong
    to a pin become <code>voltage_v</code> samples. Current and rpm channels stay on the
    analog series.</li>
-<li><strong>Serial.</strong> Byte values and order per (<code>part</code>, <code>port</code>, <code>direction</code>) are
-   exact. Core stamps each byte with the bus cycle at which it was transferred
+<li><strong>Serial.</strong> Byte values, timestamps and order per (<code>part</code>, <code>port</code>,
+   <code>direction</code>) are exact. Bytes from different streams at the same
+   nanosecond are compared in identity order. Core stamps each byte with the bus cycle at which it was transferred
    (<code>BusTrace::uart_bytes_since</code>).</li>
 <li><strong>LED, display and actuator sync.</strong> An LED is a pin load, and its state
     comes from the pin samples and voltages in the same frame. A display
@@ -5102,7 +5106,7 @@ bytes do not.</p>
 </tbody>
 </table>
 <h2 id="commands">Commands</h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Core baseline: batch invariance, the golden trace, 4 negative controls, analog tolerance</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Core baseline: batch invariance, the golden trace, 7 negative controls, analog tolerance</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-p<span class="w"> </span>labwired-core<span class="w"> </span>--test<span class="w"> </span>analog<span class="w"> </span>telemetry_contract
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
 </span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># Capture a reference trace for another provider to compare against</span>
