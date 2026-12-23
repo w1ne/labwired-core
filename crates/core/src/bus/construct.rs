@@ -1328,17 +1328,12 @@ impl SystemBus {
         Ok(delivered)
     }
 
-    /// Reconcile legacy RXDRDY after a host has filled shared nRF52 RX queues.
-    /// No guest register access or periodic polling is needed to wake the IRQ.
-    pub fn reconcile_nrf52_uart_rx(&self) {
-        use crate::peripherals::nrf52::uarte::Nrf52Uarte;
-
+    /// Reconcile queue-fed RX interrupt levels after a host has filled shared
+    /// UART RX queues. No guest register access or polling is needed to wake
+    /// the IRQ.
+    pub fn reconcile_rx_irq_levels(&self) {
         for (index, peripheral) in self.peripherals.iter().enumerate() {
-            if peripheral
-                .dev
-                .as_any()
-                .is_some_and(|dev| dev.is::<Nrf52Uarte>())
-            {
+            if peripheral.dev.reads_can_deassert_irq() {
                 self.reconcile_irq_levels_after_write(index);
             }
         }

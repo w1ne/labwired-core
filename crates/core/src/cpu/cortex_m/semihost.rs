@@ -72,8 +72,12 @@ fn sys_exit_extended<B: Bus + ?Sized>(bus: &B, block: u32) -> Option<u32> {
         return None;
     }
     let status_address = block.checked_add(4)?;
-    let reason = bus.read_u32(u64::from(block)).ok()?;
-    let status = bus.read_u32(u64::from(status_address)).ok()?;
+    let (Ok(reason), Ok(status)) = (
+        bus.read_u32(u64::from(block)),
+        bus.read_u32(u64::from(status_address)),
+    ) else {
+        return None;
+    };
     Some(if reason == ADP_STOPPED_APPLICATION_EXIT {
         status
     } else {

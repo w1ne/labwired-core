@@ -386,7 +386,7 @@ impl WasmSimulator {
         }
         if !data.is_empty() {
             if let Some(machine) = &self.machine {
-                machine.bus.reconcile_nrf52_uart_rx();
+                machine.bus.reconcile_rx_irq_levels();
             }
         }
     }

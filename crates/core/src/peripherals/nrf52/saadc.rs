@@ -196,6 +196,8 @@ impl Default for Nrf52Saadc {
             scheduled: false,
             pending: PENDING_NONE,
             inputs_mv: [None; 8],
+            layout: SaadcLayout::default(),
+            ain_pins: [0; 8],
         }
     }
 }

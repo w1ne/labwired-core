@@ -289,7 +289,9 @@ impl WasmSimulator {
                     }
                     advance.report
                 }
-                Err(CosimAdvanceError::Machine(error)) => return Err(AdvanceFailure::Machine(error)),
+                Err(CosimAdvanceError::Machine(error)) => {
+                    return Err(AdvanceFailure::Machine(error))
+                }
                 Err(CosimAdvanceError::Model { error, .. }) => {
                     let message = format!(
                         "Co-sim Error: model step failed at cycle {}: {error}",

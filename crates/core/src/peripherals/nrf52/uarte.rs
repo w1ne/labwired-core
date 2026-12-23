@@ -543,6 +543,11 @@ impl Peripheral for Nrf52Uarte {
         false
     }
 
+    /// Reading the last queued RXD byte drops the legacy RXDRDY level.
+    fn reads_can_deassert_irq(&self) -> bool {
+        self.enable == ENABLE_UART_LEGACY
+    }
+
     /// The UARTE interrupt is a level: any EVENTS_x register that is set
     /// while its INTEN bit is set (PS §6.34, "Interrupts": the INTEN bit for
     /// an event sits at `(event offset - 0x100) / 4`). Publishing the line
@@ -550,10 +555,6 @@ impl Peripheral for Nrf52Uarte {
     /// already raised, STOPTX, a legacy TXD write) and drop it again when
     /// firmware clears the event; the EasyDMA completion paths pend it
     /// through `on_event` / the bus-tick reconcile.
-    fn reads_can_deassert_irq(&self) -> bool {
-        self.enable == ENABLE_UART_LEGACY
-    }
-
     fn irq_line_level(&self) -> Option<bool> {
         Some(self.irq_asserted())
     }
@@ -1885,7 +1886,7 @@ mod tests {
         bus.write_u32(UART + OFF_ENABLE, ENABLE_UART_LEGACY)
             .unwrap();
         external_rx.lock().unwrap().extend(b"AB");
-        bus.reconcile_nrf52_uart_rx();
+        bus.reconcile_rx_irq_levels();
         let pending = || nvic.ispr[0].load(std::sync::atomic::Ordering::SeqCst) != 0;
         assert!(!pending(), "masked data ready");
         bus.write_u32(UART + OFF_INTENSET, RXDRDY).unwrap();

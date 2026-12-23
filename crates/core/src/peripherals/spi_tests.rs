@@ -980,7 +980,10 @@ fn nrf52_spim_gpio_cs_selects_only_matching_device_and_spans_transfers() {
     };
     let mut sched = crate::sched::EventScheduler::new();
     spi.on_event(token, &mut sched, &mut bus);
-    assert_eq!(*events.lock().unwrap(), ["a:select", "a:release", "b:select"]);
+    assert_eq!(
+        *events.lock().unwrap(),
+        ["a:select", "a:release", "b:select"]
+    );
 }
 
 #[test]

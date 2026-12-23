@@ -852,9 +852,13 @@ mod tests {
         assert_eq!(r.read_u32(OFF_COUNTER).unwrap(), 0x00ff_fff0);
     }
 
-    #[cfg(feature = "event-scheduler")]
     #[test]
     fn tasks_restart_prescaler_on_scheduler_path() {
+        let mut probe = Nrf52Rtc::new_fast();
+        probe.attach_cycle_clock(CycleClock::default());
+        if !probe.uses_scheduler() {
+            return; // Feature-off build: only the legacy path exists.
+        }
         start_restarts_partial_divider(true);
         trigovrflw_restarts_partial_divider(true);
     }
