@@ -112,6 +112,12 @@ pub struct Rp2040Spi {
     rx_fifo: RefCell<VecDeque<u16>>,
     /// SPI slaves (MAX31855, displays, …) attached via system external_devices.
     pub attached_devices: Vec<Box<dyn SpiDevice>>,
+    /// Per attached device: `Some(true)` while its GPIO `cs_pin` is driven
+    /// low, `Some(false)` while driven high, `None` when the label does not
+    /// resolve to a GPIO output (the device stays pass-through). Firmware
+    /// drives CSn as a plain SIO GPIO (`digitalWrite`), so this is the only
+    /// place a frame can end — see `sync_gpio_chip_selects`.
+    gpio_cs: Vec<Option<bool>>,
     /// Wire levels published to FUNCSEL-routed SCK/MOSI/CSn pads, so a logic
     /// analyzer clipped to this bus measures a waveform instead of the SIO
     /// output latch. `None` — the common case, no lab routed the pads — costs
@@ -170,6 +176,7 @@ impl Rp2040Spi {
             cpsr: 0,
             rx_fifo: RefCell::new(VecDeque::new()),
             attached_devices: Vec::new(),
+            gpio_cs: Vec::new(),
             lines: None,
             wire_words: Vec::new(),
             wire_bit_time: 0,
@@ -396,6 +403,36 @@ impl Peripheral for Rp2040Spi {
         true
     }
 
+    fn gpio_chip_select_pins(&self) -> Vec<String> {
+        self.attached_devices
+            .iter()
+            .map(|d| d.cs_pin().to_string())
+            .filter(|pin| !pin.is_empty())
+            .collect()
+    }
+
+    /// Re-read each device's CS pad and deliver the edges that moved:
+    /// `cs_select` when it goes low, `cs_release` when it leaves low — the
+    /// release is what ends a declarative device's frame.
+    fn sync_gpio_chip_selects(&mut self, bus: &dyn crate::Bus) {
+        self.gpio_cs.resize(self.attached_devices.len(), None);
+        for (index, device) in self.attached_devices.iter_mut().enumerate() {
+            let pin = device.cs_pin();
+            if pin.is_empty() {
+                continue;
+            }
+            let next = bus.read_gpio_output_by_label(pin).map(|high| !high);
+            let was = self.gpio_cs[index] == Some(true);
+            let now = next == Some(true);
+            if now && !was {
+                device.cs_select();
+            } else if was && !now {
+                device.cs_release();
+            }
+            self.gpio_cs[index] = next;
+        }
+    }
+
     fn advance_attached_device_time_us(&mut self, us: u64) {
         if us == 0 {
             return;
@@ -582,9 +619,13 @@ impl Peripheral for Rp2040Spi {
                     word
                 } else if !self.attached_devices.is_empty() {
                     let mut miso = 0u8;
-                    for dev in &mut self.attached_devices {
+                    for (index, dev) in self.attached_devices.iter_mut().enumerate() {
+                        let selected = self.gpio_cs.get(index).copied().flatten() != Some(false);
+                        if !selected && !dev.clocks_when_deselected() {
+                            continue;
+                        }
                         let resp = dev.transfer(mosi);
-                        if resp != 0 {
+                        if selected && resp != 0 {
                             miso = resp;
                         }
                     }
