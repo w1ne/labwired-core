@@ -1,7 +1,9 @@
 // LabWired - Firmware Simulation Platform
 // SPDX-License-Identifier: MIT
 
-//! Nordic nRF52 RADIO peripheral.
+//! Nordic RADIO peripheral. The nRF54L layout supports polled legacy BLE
+//! 1M advertising TX only, using the same VirtualAirBus framing as nRF52.
+//! The full register and RX descriptions below apply to nRF52.
 //!
 //! Source: nRF52840 PS rev 1.7 §6.20 (RADIO). 2.4 GHz BLE/802.15.4/proprietary
 //! transceiver.
@@ -363,8 +365,43 @@ const INTEN_READY: u32 = 1 << 0;
 const INTEN_END: u32 = 1 << 3;
 const INTEN_DISABLED: u32 = 1 << 4;
 
+// GLOBAL_RADIO_S (configs/peripherals/nrf54l15). Decode only these registers
+// into the shared handlers. Never fall through to the nRF52 address space:
+// e.g. READY occupies the old SHORTS slot and STATE the old BASE1 slot.
+const NRF54L_REGISTERS: &[(u64, u64)] = &[
+    (0x000, OFF_TASKS_TXEN),
+    (0x008, OFF_TASKS_START),
+    (0x00C, OFF_TASKS_STOP),
+    (0x010, OFF_TASKS_DISABLE),
+    (0x200, OFF_EVENTS_READY),
+    (0x204, OFF_EVENTS_TXREADY),
+    (0x20C, OFF_EVENTS_ADDRESS),
+    (0x214, OFF_EVENTS_PAYLOAD),
+    (0x218, OFF_EVENTS_END),
+    (0x21C, OFF_EVENTS_PHYEND),
+    (0x220, OFF_EVENTS_DISABLED),
+    (0x400, OFF_SHORTS),
+    (0x500, OFF_MODE),
+    (0x520, OFF_STATE),
+    (0x540, OFF_DATAWHITEIV),
+    (0x708, OFF_FREQUENCY),
+    (0x710, OFF_TXPOWER),
+    (0xE20, OFF_PCNF0),
+    (0xE28, OFF_PCNF1),
+    (0xE2C, OFF_BASE0),
+    (0xE34, OFF_PREFIX0),
+    (0xE3C, OFF_TXADDRESS),
+    (0xE44, OFF_CRCCNF),
+    (0xE48, OFF_CRCPOLY),
+    (0xE4C, OFF_CRCINIT),
+    (0xED0, OFF_PACKETPTR),
+];
+const SHORT_TXREADY_START: u32 = 1 << 17;
+const SHORT_PHYEND_DISABLE: u32 = 1 << 19;
+
 #[derive(Debug, Default)]
 pub struct Nrf52Radio {
+    nrf54l: bool,
     // Events
     events_ready: u32,
     events_address: u32,
@@ -522,6 +559,47 @@ impl Nrf52Radio {
         }
     }
 
+    pub(super) fn nrf54l() -> Self {
+        Self {
+            nrf54l: true,
+            frequency: 2,
+            datawhiteiv: 0x0089_0040,
+            txpower: 0x13,
+            ..Self::new()
+        }
+    }
+
+    fn decode(&self, offset: u64) -> Option<u64> {
+        if !self.nrf54l {
+            return Some(offset);
+        }
+        NRF54L_REGISTERS.iter().find(|r| r.0 == offset).map(|r| r.1)
+    }
+
+    // Zephyr Nordic radio_pkt_configure / radio_aa_set: S0, 8-bit LEN,
+    // no S1, little endian, 3-byte BASE plus PREFIX. Only legacy primary
+    // advertising PDUs with the standard whitening polynomial and CRC.
+    fn advertising_tx(&self) -> bool {
+        let channel = match self.frequency {
+            2 => 37,
+            26 => 38,
+            80 => 39,
+            _ => return false,
+        };
+        self.mode == 3
+            && self.pcnf0 == 0x108
+            && self.pcnf1 & !0xff == 0x0203_0000
+            && self.txaddress == 0
+            && self.base0 == 0x89be_d600
+            && self.prefix0 as u8 == 0x8e
+            && self.datawhiteiv == (0x0089_0040 | channel)
+            && self.crccnf == 0x103
+            && self.crcpoly == 0x65b
+            && self.crcinit == 0x555555
+            && matches!(self.txpower, 0x13 | 0x18)
+            && self.shorts & !(SHORT_READY_START | SHORT_TXREADY_START | SHORT_PHYEND_DISABLE) == 0
+    }
+
     /// Build a radio bound to an explicit air bus. Radios sharing a bus hear
     /// each other; radios on different buses are isolated. Prefer this over
     /// `new()`'s process-global default once the host owns per-lab-group buses.
@@ -550,6 +628,10 @@ impl Nrf52Radio {
 
     /// Approximate TX power in dBm from the TXPOWER register (signed 8-bit).
     fn tx_power_dbm(&self) -> f64 {
+        if self.nrf54l {
+            // GLOBAL_RADIO.TXPOWER encodes -2 dBm (reset) and 0 dBm.
+            return if self.txpower == 0x13 { -2.0 } else { 0.0 };
+        }
         (self.txpower as i8) as f64
     }
 
@@ -561,6 +643,18 @@ impl Nrf52Radio {
 
     /// Apply SHORTS-style automatic task triggers when an event fires.
     fn apply_event_shorts(&mut self, fired: u64) {
+        if self.nrf54l {
+            match fired {
+                OFF_EVENTS_READY
+                    if self.shorts & (SHORT_READY_START | SHORT_TXREADY_START) != 0 =>
+                {
+                    self.start_packet()
+                }
+                OFF_EVENTS_END if self.shorts & SHORT_PHYEND_DISABLE != 0 => self.disable(),
+                _ => {}
+            }
+            return;
+        }
         match fired {
             OFF_EVENTS_READY if self.shorts & SHORT_READY_START != 0 => {
                 self.start_packet();
@@ -632,7 +726,9 @@ impl Nrf52Radio {
         // (state-machine tests, firmware that never sees the bus DMA)
         // still get EVENTS_ADDRESS/PAYLOAD/END quickly. tick_with_bus
         // overwrites this with a proper bit-rate count when it runs.
-        self.arm_air_countdown(1);
+        if !self.nrf54l {
+            self.arm_air_countdown(1);
+        }
     }
 
     /// Look up the (BASE, PREFIX) tuple for logical address N per
@@ -753,6 +849,9 @@ impl Nrf52Radio {
         // receivers skipped their own node id) masked it.
         self.pending_rx_dma = false;
         self.pending_tx_dma = false;
+        if self.nrf54l {
+            self.pending_ready = false;
+        }
         self.pending_disabled = true;
     }
 
@@ -796,6 +895,47 @@ impl Nrf52Radio {
             }
         }
         crc
+    }
+
+    fn tx_packet(&self, bus: &mut dyn Bus, desc: PacketDescriptor) -> Option<Vec<u8>> {
+        let base = u64::from(self.packetptr);
+        let header = desc.payload_offset();
+        if self.nrf54l
+            && (!self.advertising_tx() || !bus.admits_ram_only_dma_extent(base, header as u64))
+        {
+            return None;
+        }
+        let read = |bus: &dyn Bus, i: usize| {
+            let byte = bus.read_u8(base + i as u64);
+            // Preserve legacy nRF52 open-bus reads only.
+            if self.nrf54l {
+                byte.ok()
+            } else {
+                Some(byte.unwrap_or(0))
+            }
+        };
+        let mut packet = (0..header)
+            .map(|i| read(bus, i))
+            .collect::<Option<Vec<_>>>()?;
+        let mask = ((1u16 << desc.lflen.min(8)) - 1) as u8;
+        let len = packet.get(desc.s0len as usize).copied().unwrap_or(0) & mask;
+        let length = len.min(desc.maxlen).saturating_add(desc.statlen);
+        let end = header + usize::from(length);
+        if self.nrf54l {
+            // ADV_IND, ADV_NONCONN_IND, ADV_SCAN_IND or directed advertising.
+            let valid = match packet[0] & 0x0f {
+                0 | 2 | 6 => (6..=37).contains(&len),
+                1 => len == 12,
+                _ => false,
+            };
+            if !valid || len != length || !bus.admits_ram_only_dma_extent(base, end as u64) {
+                return None;
+            }
+        }
+        for i in header..end {
+            packet.push(read(bus, i)?);
+        }
+        Some(packet)
     }
 
     /// Pull PCNF0/PCNF1 fields into a packet descriptor used by both
@@ -860,6 +1000,9 @@ impl Peripheral for Nrf52Radio {
     }
 
     fn read_u32(&self, offset: u64) -> SimResult<u32> {
+        let Some(offset) = self.decode(offset) else {
+            return Ok(0);
+        };
         Ok(match offset {
             // Tasks always read 0.
             OFF_TASKS_TXEN..=OFF_TASKS_CCASTOP if offset.is_multiple_of(4) => 0,
@@ -899,6 +1042,7 @@ impl Peripheral for Nrf52Radio {
             OFF_PDUSTAT => 0,
 
             OFF_PACKETPTR => self.packetptr,
+            OFF_FREQUENCY if self.nrf54l => self.frequency,
             OFF_FREQUENCY => self.frequency & 0xFF,
             OFF_TXPOWER => self.txpower,
             OFF_MODE => self.mode & 0xF,
@@ -916,6 +1060,7 @@ impl Peripheral for Nrf52Radio {
             OFF_TIFS => self.tifs & 0x3FF,
             OFF_RSSISAMPLE => self.rssisample & 0x7F,
             OFF_STATE => self.state,
+            OFF_DATAWHITEIV if self.nrf54l => self.datawhiteiv,
             OFF_DATAWHITEIV => self.datawhiteiv & 0x7F,
             OFF_BCC => self.bcc,
 
@@ -943,11 +1088,16 @@ impl Peripheral for Nrf52Radio {
     }
 
     fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
+        let Some(offset) = self.decode(offset) else {
+            return Ok(());
+        };
         match offset {
             // Tasks: trigger state transitions.
             OFF_TASKS_TXEN
                 if value & 1 != 0 => {
-                    self.tx_enable();
+                    if !self.nrf54l || self.state == STATE_DISABLED {
+                        self.tx_enable();
+                    }
                 }
             OFF_TASKS_RXEN
                 if value & 1 != 0 => {
@@ -960,6 +1110,10 @@ impl Peripheral for Nrf52Radio {
             OFF_TASKS_STOP
                 if value & 1 != 0 => {
                     if self.state == STATE_TX {
+                        if self.nrf54l {
+                            self.pending_tx_dma = false;
+                            self.disarm_air_countdown();
+                        }
                         self.state = STATE_TXIDLE;
                     } else if self.state == STATE_RX {
                         self.state = STATE_RXIDLE;
@@ -1007,6 +1161,7 @@ impl Peripheral for Nrf52Radio {
             OFF_INTENCLR => self.inten &= !value,
 
             OFF_PACKETPTR => self.packetptr = value,
+            OFF_FREQUENCY if self.nrf54l => self.frequency = value,
             OFF_FREQUENCY => self.frequency = value & 0xFF,
             OFF_TXPOWER => self.txpower = value,
             OFF_MODE => self.mode = value & 0xF,
@@ -1022,6 +1177,7 @@ impl Peripheral for Nrf52Radio {
             OFF_CRCPOLY => self.crcpoly = value & 0xFFFFFF,
             OFF_CRCINIT => self.crcinit = value & 0xFFFFFF,
             OFF_TIFS => self.tifs = value & 0x3FF,
+            OFF_DATAWHITEIV if self.nrf54l => self.datawhiteiv = value,
             OFF_DATAWHITEIV => self.datawhiteiv = value & 0x7F,
             OFF_BCC => self.bcc = value,
 
@@ -1076,6 +1232,16 @@ impl Peripheral for Nrf52Radio {
         }
 
         let mut fired = Vec::new();
+        let nrf54l = self.nrf54l;
+        let mut emit = |event: u64| {
+            if nrf54l {
+                if let Some(&(offset, _)) = NRF54L_REGISTERS.iter().find(|r| r.1 == event) {
+                    fired.push(offset as u32);
+                }
+            } else {
+                fired.push(event as u32);
+            }
+        };
         let mut irq = false;
 
         if self.pending_ready {
@@ -1089,7 +1255,10 @@ impl Peripheral for Nrf52Radio {
                 self.state = STATE_RXIDLE;
                 self.events_rxready = 1;
             }
-            fired.push(OFF_EVENTS_READY as u32);
+            emit(OFF_EVENTS_READY);
+            if nrf54l {
+                emit(OFF_EVENTS_TXREADY);
+            }
             if self.inten & INTEN_READY != 0 {
                 irq = true;
             }
@@ -1099,25 +1268,30 @@ impl Peripheral for Nrf52Radio {
         if self.pending_address {
             self.pending_address = false;
             self.events_address = 1;
-            fired.push(OFF_EVENTS_ADDRESS as u32);
+            emit(OFF_EVENTS_ADDRESS);
             self.apply_event_shorts(OFF_EVENTS_ADDRESS);
         }
         if self.pending_payload {
             self.pending_payload = false;
             self.events_payload = 1;
-            fired.push(OFF_EVENTS_PAYLOAD as u32);
+            emit(OFF_EVENTS_PAYLOAD);
         }
         if self.pending_end {
             self.pending_end = false;
             self.events_end = 1;
-            self.events_crcok = 1;
+            if !self.nrf54l {
+                self.events_crcok = 1;
+            }
             self.events_phyend = 1;
             if self.state == STATE_TX {
                 self.state = STATE_TXIDLE;
             } else if self.state == STATE_RX {
                 self.state = STATE_RXIDLE;
             }
-            fired.push(OFF_EVENTS_END as u32);
+            emit(OFF_EVENTS_END);
+            if nrf54l {
+                emit(OFF_EVENTS_PHYEND);
+            }
             if self.inten & INTEN_END != 0 {
                 irq = true;
             }
@@ -1128,7 +1302,7 @@ impl Peripheral for Nrf52Radio {
             self.pending_disabled = false;
             self.state = STATE_DISABLED;
             self.events_disabled = 1;
-            fired.push(OFF_EVENTS_DISABLED as u32);
+            emit(OFF_EVENTS_DISABLED);
             if self.inten & INTEN_DISABLED != 0 {
                 irq = true;
             }
@@ -1271,46 +1445,13 @@ impl Peripheral for Nrf52Radio {
         if self.pending_tx_dma {
             self.pending_tx_dma = false;
             let desc = self.packet_descriptor();
-            let base = self.packetptr;
-
-            // Read header bytes into a small staging buffer first.
-            let mut header = Vec::new();
-            crate::with_device_write_bypass(bus, |bus| {
-                for i in 0..desc.payload_offset() {
-                    header.push(
-                        bus.read_u8((base as u64).wrapping_add(i as u64))
-                            .unwrap_or(0),
-                    );
-                }
-            });
-
-            // LENGTH is the byte at offset s0len (right after S0).
-            let length = if desc.lflen == 0 {
-                desc.statlen
-            } else {
-                let len_byte = header.get(desc.s0len as usize).copied().unwrap_or(0);
-                // Mask to LFLEN bits.
-                let mask = if desc.lflen >= 8 {
-                    0xFFu8
-                } else {
-                    ((1u16 << desc.lflen) - 1) as u8
-                };
-                (len_byte & mask)
-                    .min(desc.maxlen)
-                    .saturating_add(desc.statlen)
+            let Some(mut packet) =
+                crate::with_device_write_bypass(bus, |bus| self.tx_packet(bus, desc))
+            else {
+                self.state = STATE_TXIDLE;
+                return;
             };
-
-            // Read the payload right after the header bytes.
-            let payload_off = desc.payload_offset();
-            let mut packet = header.clone();
-            crate::with_device_write_bypass(bus, |bus| {
-                for i in 0..length as usize {
-                    packet.push(
-                        bus.read_u8((base as u64).wrapping_add((payload_off + i) as u64))
-                            .unwrap_or(0),
-                    );
-                }
-            });
+            let length = packet.len() - desc.payload_offset();
 
             // Whiten (in place — symmetric, so RX reverses by applying
             // the same routine).
@@ -1341,7 +1482,11 @@ impl Peripheral for Nrf52Radio {
                 bytes: packet.clone(),
                 addr_base,
                 addr_prefix,
-                addr_len: 3 + ((self.pcnf1 >> 16) & 0x7) as u8,
+                addr_len: if self.nrf54l {
+                    4
+                } else {
+                    3 + ((self.pcnf1 >> 16) & 0x7) as u8
+                },
                 whitening_iv: self.datawhiteiv as u8,
                 crcinit: self.crcinit,
                 mode: self.mode,
@@ -1518,6 +1663,161 @@ mod tests {
         let guard = AIR_GUARD.lock().unwrap_or_else(|p| p.into_inner());
         clear_virtual_air();
         guard
+    }
+
+    #[test]
+    fn nrf54l15_firmware_advertising() {
+        use crate::{
+            bus::SystemBus, cpu::CortexM, network::SimMqttFabric, peripherals::ble_air::BleAirBus,
+        };
+        use labwired_config::{ChipDescriptor, SystemManifest};
+        // Compiled .text from tests/nrf/advertise.c (see regeneration commands there).
+        const CODE: &[u8] = &[
+            31, 74, 32, 75, 19, 96, 32, 75, 83, 96, 32, 75, 147, 96, 79, 240, 0, 83, 25, 120, 30,
+            75, 201, 178, 195, 248, 0, 21, 2, 33, 195, 248, 8, 23, 28, 73, 195, 248, 64, 21, 79,
+            244, 132, 113, 195, 248, 32, 30, 25, 73, 195, 248, 40, 30, 25, 73, 195, 248, 44, 30,
+            142, 33, 195, 248, 52, 30, 64, 242, 3, 17, 195, 248, 68, 30, 64, 242, 91, 97, 195, 248,
+            72, 30, 19, 73, 195, 248, 76, 30, 195, 248, 208, 46, 1, 34, 26, 96, 211, 248, 0, 34, 0,
+            42, 251, 208, 1, 34, 154, 96, 211, 248, 24, 34, 0, 42, 251, 208, 79, 240, 0, 83, 1, 34,
+            90, 96, 254, 231, 0, 191, 0, 16, 0, 32, 66, 9, 1, 2, 3, 4, 5, 198, 2, 1, 6, 0, 0, 160,
+            8, 80, 101, 0, 137, 0, 37, 0, 3, 2, 0, 214, 190, 137, 85, 85, 85, 0,
+        ];
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs");
+        let chip = ChipDescriptor::from_file(root.join("chips/nrf54l15.yaml")).unwrap();
+        let board = SystemManifest::from_file(root.join("systems/nrf54l15dk.yaml")).unwrap();
+        for phy in [3, 4] {
+            let mut bus = SystemBus::from_config(&chip, &board).unwrap();
+            let air = VirtualAirBus::new();
+            bus.attach_lab_air("adv", air.clone(), BleAirBus::new(), SimMqttFabric::new());
+            bus.flash.data[..8].copy_from_slice(&[0, 0x20, 0, 0x20, 9, 0, 0, 0]);
+            bus.flash.data[8..8 + CODE.len()].copy_from_slice(CODE);
+            let mut m = crate::Machine::new(CortexM::new(), bus);
+            m.reset().unwrap();
+            m.bus.write_u8(0x20000000, phy).unwrap();
+            for _ in 0..4096 {
+                m.step().unwrap();
+            }
+            let frames = air.trace_snapshot();
+            let done = m.bus.read_u32(0x20000004).unwrap();
+            eprintln!(
+                "phy={phy} cycles={} done={done} air={frames:?}",
+                m.total_cycles
+            );
+            assert_eq!(m.bus.read_u32(0x5008a500).unwrap(), u32::from(phy));
+            assert_eq!(done, u32::from(phy == 3));
+            assert_eq!(frames.len(), usize::from(phy == 3));
+            if let Some(frame) = frames.first() {
+                assert_eq!((frame.channel, frame.whitening_iv), (2, 0x65));
+                let mut data = frame.bytes[..frame.bytes.len() - 3].to_vec();
+                Nrf52Radio::ble_whiten(&mut data, frame.whitening_iv);
+                assert_eq!(data, [0x42, 9, 1, 2, 3, 4, 5, 0xc6, 2, 1, 6]);
+            }
+        }
+    }
+
+    #[cfg(feature = "event-scheduler")]
+    #[test]
+    fn nrf54l15_advertising_from_ram_observed_on_private_air() {
+        use crate::bus::SystemBus;
+        use crate::cpu::CortexM;
+        use crate::network::SimMqttFabric;
+        use crate::peripherals::ble_air::BleAirBus;
+        use labwired_config::{ChipDescriptor, SystemManifest};
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs");
+        let chip = ChipDescriptor::from_file(root.join("chips/nrf54l15.yaml")).unwrap();
+        let board = SystemManifest::from_file(root.join("systems/nrf54l15dk.yaml")).unwrap();
+        let mut bus = SystemBus::from_config(&chip, &board).unwrap();
+        let air = VirtualAirBus::new();
+        bus.attach_lab_air("adv", air.clone(), BleAirBus::new(), SimMqttFabric::new());
+        let mut m = crate::Machine::new(CortexM::new(), bus);
+        let run = |m: &mut crate::Machine<CortexM>| {
+            for _ in 0..200 {
+                m.total_cycles += 1;
+                m.bus.advance_cycle(1);
+                m.drain_scheduler_events();
+            }
+        };
+        const RADIO: u64 = 0x5008_a000;
+        const PTR: u64 = 0x2000_1000;
+        let mut pdu = [0x42, 9, 1, 2, 3, 4, 5, 0xc6, 2, 1, 6];
+        for (i, byte) in pdu.iter().enumerate() {
+            m.bus.write_u8(PTR + i as u64, *byte).unwrap();
+        }
+        for (reg, value) in [
+            (0x500, 3),
+            (0x708, 26),
+            (0x540, 0x0089_0066),
+            (0xe20, 0x108),
+            (0xe28, 0x0203_0025),
+            (0xe2c, 0x89be_d600),
+            (0xe34, 0x8e),
+            (0xe44, 0x103),
+            (0xe48, 0x65b),
+            (0xe4c, 0x555555),
+            (0xed0, PTR as u32),
+            (0x400, 1 << 19),
+            // nRF52 PACKETPTR, MODE and SHORTS must not shadow this layout.
+            (0x504, 0),
+            (0x510, 15),
+            (0x200, 1),
+            (0, 1),
+        ] {
+            m.bus.write_u32(RADIO + reg, value).unwrap();
+        }
+        run(&mut m);
+        assert_eq!(m.bus.read_u32(RADIO + 0x200).unwrap(), 1);
+        assert_eq!(m.bus.read_u32(RADIO + 0x520).unwrap(), STATE_TXIDLE);
+        assert!(air.trace_snapshot().is_empty(), "TXEN alone");
+        // Mutate after READY. DMA must see the final RAM contents.
+        pdu[10] = 4;
+        m.bus.write_u8(PTR + 10, pdu[10]).unwrap();
+        m.bus.write_u32(RADIO + 8, 1).unwrap();
+        run(&mut m);
+        let frames = air.trace_snapshot();
+        assert_eq!(frames.len(), 1);
+        let frame = &frames[0];
+        assert_eq!(
+            (frame.channel, frame.mode, frame.whitening_iv),
+            (26, 3, 0x66)
+        );
+        assert_eq!((frame.addr_base, frame.addr_prefix), (0x89be_d600, 0x8e));
+        let mut bytes = frame.bytes[..frame.bytes.len() - 3].to_vec();
+        Nrf52Radio::ble_whiten(&mut bytes, 0x66);
+        assert_eq!(bytes, pdu);
+        for event in [0x218, 0x21c, 0x220] {
+            assert_eq!(m.bus.read_u32(RADIO + event).unwrap(), 1);
+            m.bus.write_u32(RADIO + event, 0).unwrap();
+        }
+        // TXREADY_START on the other two primary advertising channels.
+        for (freq, channel) in [(2, 37), (80, 39)] {
+            m.bus.write_u32(RADIO + 0x708, freq).unwrap();
+            m.bus
+                .write_u32(RADIO + 0x540, 0x0089_0040 | channel)
+                .unwrap();
+            m.bus
+                .write_u32(RADIO + 0x400, (1 << 17) | (1 << 19))
+                .unwrap();
+            m.bus.write_u32(RADIO, 1).unwrap();
+            run(&mut m);
+        }
+        // The independent trace retains every transmission, newest first.
+        let channels: Vec<_> = air.trace_snapshot().iter().map(|f| f.channel).collect();
+        assert_eq!(channels, [80, 2, 26]);
+        m.bus.write_u32(RADIO + 0x218, 0).unwrap();
+        // Same packet, unsupported PHY. Then a valid PHY with a truncated RAM extent.
+        m.bus.write_u32(RADIO + 0x400, 1).unwrap();
+        m.bus.write_u32(RADIO + 0x500, 4).unwrap();
+        m.bus.write_u32(RADIO, 1).unwrap();
+        run(&mut m);
+        assert_eq!(air.trace_snapshot().len(), channels.len());
+        m.bus.write_u32(RADIO + 0x500, 3).unwrap();
+        m.bus.write_u32(RADIO + 0xed0, 0x2003_fffc).unwrap();
+        m.bus.write_u32(0x2003_fffc, 0x0942).unwrap();
+        m.bus.write_u32(RADIO + 8, 1).unwrap();
+        run(&mut m);
+        assert_eq!(air.trace_snapshot().len(), channels.len());
+        assert_eq!(m.bus.read_u32(RADIO + 0x218).unwrap(), 0);
     }
 
     #[test]

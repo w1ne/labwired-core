@@ -66,6 +66,16 @@ ram:
   size: "256KB"
 
 peripherals:
+  # Zephyr nrf54l_05_10_15.dtsi radio@8a000. Legacy BLE advertising TX only.
+  - id: "radio"
+    type: "nrf52_radio"
+    base_address: 0x5008A000
+    size: "4KB"
+    irq: 138
+    config:
+      layout: nrf54l
+      debug_schema: "../peripherals/nrf54l15/global_radio_s.yaml"
+
   # ── UARTE ──────────────────────────────────────────────────────────────
   # UARTE20 is the nRF54L15-DK console (routed to the on-board VCP).
   #

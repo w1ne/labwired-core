@@ -183,7 +183,12 @@ pub fn try_build(
             Box::new(crate::peripherals::nrf52::bprot::Nrf52Bprot::new())
         }
         "nrf52840_radio" | "nrf52_radio" => {
-            Box::new(crate::peripherals::nrf52::radio::Nrf52Radio::new())
+            use super::radio::Nrf52Radio;
+            Box::new(match p_cfg.config.get("layout") {
+                None => Nrf52Radio::new(),
+                Some(layout) if layout.as_str() == Some("nrf54l") => Nrf52Radio::nrf54l(),
+                Some(_) => return None,
+            })
         }
         "nrf52840_usbd" | "nrf52_usbd" => {
             let flag = |key: &str| p_cfg.config.get(key).and_then(|v| v.as_bool()) == Some(true);
