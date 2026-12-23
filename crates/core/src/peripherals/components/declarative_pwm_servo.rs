@@ -36,6 +36,8 @@
 //! state lives behind a `Mutex`. Hold the servo as `Arc<Servo>` — register
 //! a clone as a GPIO observer and keep a clone to read the angle back.
 
+use crate::analog::{AnalogSeriesChannel, ClockedSeries};
+use crate::CycleClock;
 use std::sync::{Arc, Mutex};
 
 mod declarative_attach;
@@ -133,6 +135,8 @@ struct ServoState {
     /// Last committed duty fraction per LEDC channel, seen through a routed
     /// driver ([`LedcServoDriver::routed`]).
     ledc_duty: [Option<f64>; 16],
+    /// Run-long `servo.<id>.pulse_us` record, once a clock is known.
+    series: Option<ClockedSeries>,
 }
 
 /// A hobby PWM servo digital twin. See module docs.
@@ -199,12 +203,34 @@ impl Servo {
 
     /// Take a control pulse of `pulse_us` microseconds from a PWM controller.
     pub fn apply_pulse_us(&self, pulse_us: f64) {
-        let pulse_us = pulse_us as f32;
-        let angle = self.cal.pulse_to_angle(pulse_us);
-        let mut s = self.state.lock().unwrap();
+        self.command(&mut self.state.lock().unwrap(), pulse_us as f32);
+    }
+
+    /// Every drive path ends here: hold the pulse, its angle and its record.
+    fn command(&self, s: &mut ServoState, pulse_us: f32) {
         s.pulse_us = pulse_us;
-        s.angle = angle;
+        s.angle = self.cal.pulse_to_angle(pulse_us);
         s.commanded = true;
+        // A level that never pulses within a frame (0 % or 100 % duty, a pad
+        // parked high) is not a command, so it adds no point.
+        if pulse_us > 0.0 && pulse_us < 1.0e6 / self.cal.frame_hz {
+            if let Some(series) = &mut s.series {
+                series.record(f64::from(pulse_us));
+            }
+        }
+    }
+
+    /// Record commands as `servo.<id>.pulse_us` on the bus clock.
+    pub fn with_series_clock(mut self, clock: CycleClock, hz: u64) -> Self {
+        let name = format!("servo.{}.pulse_us", self.id);
+        self.state.get_mut().unwrap().series = ClockedSeries::new(name, "us", clock, hz);
+        self
+    }
+
+    /// The recorded channel and the simulated time it covers. It has no point
+    /// until the first command. `None` when the clock is unknown.
+    pub fn pulse_series(&self) -> Option<(AnalogSeriesChannel, u64)> {
+        self.state.lock().unwrap().series.as_ref()?.snapshot()
     }
 
     /// Convenience: a standard 1–2 ms / 0–180° servo on `pin`.
@@ -304,11 +330,7 @@ impl Servo {
     /// duty without toggling a GPIO pin (e.g. `Ledc::channel_duty_fraction`).
     pub fn apply_duty_fraction(&self, fraction: f64) {
         let pulse_us = (fraction.clamp(0.0, 1.0) as f32) * (1.0e6 / self.cal.frame_hz);
-        let angle = self.cal.pulse_to_angle(pulse_us);
-        let mut s = self.state.lock().unwrap();
-        s.pulse_us = pulse_us;
-        s.angle = angle;
-        s.commanded = true;
+        self.command(&mut self.state.lock().unwrap(), pulse_us);
     }
 
     /// Feed a single GPIO pin transition (the
@@ -359,9 +381,7 @@ impl Servo {
                 let fraction = (high as f64 / period as f64).clamp(0.0, 1.0);
                 (fraction as f32) * (1.0e6 / self.cal.frame_hz)
             };
-            s.pulse_us = pulse_us;
-            s.angle = self.cal.pulse_to_angle(pulse_us);
-            s.commanded = true;
+            self.command(&mut s, pulse_us);
         }
     }
 }

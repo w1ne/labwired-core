@@ -30,7 +30,10 @@ fn write_reg(d: &mut dyn I2cDevice, reg: u8, bytes: &[u8]) {
 fn init_50hz(d: &mut dyn I2cDevice) {
     write_reg(d, 0x00, &[0x10]);
     write_reg(d, 0xFE, &[121]);
-    write_reg(d, 0x00, &[0x20]);
+    // The classic ESP32 controller signals only STOP, so STOP ends the frame.
+    d.write(0x00);
+    d.write(0x20);
+    d.stop();
 }
 
 #[test]
@@ -430,7 +433,8 @@ external_devices:
     };
     assert_eq!(source_count(&bus), 1);
     // Input / unknown is not an enable, even if its output latch is low.
-    bus.sync_pwm_sourced_servos();
+    bus.set_current_cycle(1_600_000); // 10 ms at 160 MHz
+    assert!(bus.motor_series().0[0].points.is_empty());
     assert!(!commanded(&bus));
     assert_eq!(source(&bus).as_str(), "unknown");
     const GPIO: u64 = 0x6000_4000;
@@ -462,8 +466,11 @@ external_devices:
     assert_eq!(angle(&bus), previous);
     assert_eq!(source(&bus).as_str(), "unknown");
     bus.write_u32(GPIO + 0x24, 1 << 4).unwrap();
+    bus.set_current_cycle(4_800_000);
     bus.sync_pwm_sourced_servos();
     assert_ne!(angle(&bus), previous);
+    let times: Vec<u64> = bus.motor_series().0[0].points.iter().map(|p| p.0).collect();
+    assert_eq!(times, [10_000_000, 30_000_000]);
     assert_eq!(source(&bus).as_str(), "modeled_pwm");
     // FULL_OFF is no PWM, not a new angle or a valid current source.
     write_reg(&mut *pca.lock().unwrap(), 0x06, &[0, 0, 0, 0x10]);

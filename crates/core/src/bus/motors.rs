@@ -467,11 +467,16 @@ fn motor_time_ns(cycle: u64, clock_hz: u64) -> u64 {
 }
 
 impl SystemBus {
+    /// Next cycle at which a motor or a controller-driven servo needs service.
     pub(crate) fn next_motor_service_deadline_cycle(&self) -> Option<u64> {
-        (!self.motors.is_empty()).then(|| {
+        let motors = if self.motors.is_empty() {
+            u64::MAX
+        } else {
             self.motor_cycle_anchor
                 .saturating_add(MOTOR_SERVICE_QUANTUM_CYCLES)
-        })
+        };
+        let due = motors.min(self.servo_sample_due);
+        (due != u64::MAX).then_some(due)
     }
 
     #[cfg(test)]
@@ -1051,6 +1056,10 @@ impl SystemBus {
     /// that as a cadence signal, not a motor bug.
     #[inline]
     pub(crate) fn service_motor_models(&mut self) {
+        if self.current_cycle >= self.servo_sample_due {
+            self.sync_pwm_sourced_servos();
+            self.arm_servo_sampling();
+        }
         if self.motors.is_empty() {
             return;
         }
@@ -1492,7 +1501,8 @@ impl SystemBus {
     /// Run-long speed (`motor.<id>.speed_rpm`, rpm) and current
     /// (`motor.<id>.current_a`, A) change-point series of every motor, in the
     /// same shape as the analog netlist's series, plus the latest time any of
-    /// them covers. Empty when the bus has no motor.
+    /// them covers. Each servo adds its commanded pulse width
+    /// (`servo.<id>.pulse_us`, us). Empty when the bus has no motor or servo.
     pub fn motor_series(&self) -> (Vec<crate::analog::AnalogSeriesChannel>, u64) {
         let mut channels = Vec::new();
         let mut end = 0;
@@ -1513,6 +1523,14 @@ impl SystemBus {
             channels.push(series.speed.clone());
             channels.push(series.current.clone());
             end = end.max(series.end_time_ns);
+        }
+        self.sync_pwm_sourced_servos();
+        for (channel, end_ns) in self
+            .observed_of::<crate::peripherals::components::Servo>()
+            .filter_map(|servo| servo.pulse_series())
+        {
+            channels.push(channel);
+            end = end.max(end_ns);
         }
         (channels, end)
     }

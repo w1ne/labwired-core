@@ -784,6 +784,11 @@ netlist's wired rail: `supply_voltage_v`, `pwm_pin` and the direction / brake /
 enable / timer keys are refused. Every motor also publishes
 `motor.<id>.speed_rpm` and `motor.<id>.current_a` change-point series in
 `analog_series` (with `armature: circuit`, current is absent until routed).
+Every `servo` publishes its commanded pulse width there as
+`servo.<id>.pulse_us` (unit `us`). A servo on a PWM controller output is
+sampled every 4 ms of simulated time; other servos record each command as it
+happens. The channel has no point before the first pulse, and does not exist
+when the chip declares no `cpu_hz`.
 The netlist may also route the rail feeding the winding in on
 `board.motor.<id>.supply_v`; the motor reports it as its `bus_voltage_v`
 (0 while unrouted).

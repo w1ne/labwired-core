@@ -75,4 +75,11 @@ external_devices:
             "at {until_ms} ms the servo is at {got} deg, want {want}"
         );
     }
+    let series = m.analog_series().expect("series");
+    assert_eq!(series.channels[0].name, "servo.M5.pulse_us");
+    let points = &series.channels[0].points;
+    assert!(points[0].0 > 0 && points[0].1 > 1000.0, "{points:?}");
+    let (at, us) = *points.last().unwrap();
+    assert!((600_000_000..650_000_000).contains(&at), "{points:?}");
+    assert!((us - 1450.0).abs() < 10.0, "{points:?}");
 }

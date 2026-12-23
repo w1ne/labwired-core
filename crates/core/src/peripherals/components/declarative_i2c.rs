@@ -2282,6 +2282,7 @@ impl I2cDevice for GenericI2cDevice {
         self.commit_short_msb_write();
         self.absorb_absent_state_param();
         self.latched = false;
+        self.file_writes_since_frame = 0;
         if self.stream_responses.is_empty() {
             self.write_buf.clear();
             self.read_idx = 0;

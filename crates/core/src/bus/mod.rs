@@ -888,6 +888,8 @@ pub struct SystemBus {
     live_numeric: Option<Box<crate::live_numeric::LiveNumericCapture>>,
     /// Last simulator-cycle boundary applied to `motors`.
     motor_cycle_anchor: u64,
+    /// Cycle of the next controller-driven servo sample; `u64::MAX` = none.
+    servo_sample_due: u64,
     /// Last accepted complete external shaft/input frame, or unprimed.
     external_mechanical_frontier: Option<u64>,
     external_mechanical_inputs: Vec<(String, String)>,
