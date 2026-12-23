@@ -1141,6 +1141,12 @@ impl SystemBus {
             // borrow).
             pending_mmio.extend(res.mmio_writes);
 
+            // An event's SHORT can start a DMA transfer inside the tick (nRF
+            // RADIO READY→START). No MMIO write follows to arm the bus tick.
+            if !res.fired_events.is_empty() {
+                self.refresh_bus_tick_index(peripheral_index);
+            }
+
             // Globalise event offsets (relative to peripheral window) into
             // absolute bus addresses so PPI sees them at the same address
             // firmware uses for CH[i].EEP.

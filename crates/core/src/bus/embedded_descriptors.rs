@@ -364,6 +364,10 @@ static DESCRIPTORS: &[(&str, &[u8])] = &[
         packed!("nrf54l15/global_grtc_s.yaml"),
     ),
     (
+        "nrf54l15/global_radio_s.yaml",
+        packed!("nrf54l15/global_radio_s.yaml"),
+    ),
+    (
         "nrf54l15/global_regulators_s.yaml",
         packed!("nrf54l15/global_regulators_s.yaml"),
     ),
