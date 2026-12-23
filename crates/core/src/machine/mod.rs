@@ -237,6 +237,11 @@ pub struct AdvanceReport {
 }
 
 impl AdvanceReport {
+    /// A report for an advance that stopped before making any progress.
+    pub fn without_progress(stop: AdvanceStop) -> Self {
+        Self::new(stop, 0, 0, 0, 0, 0, 0)
+    }
+
     /// Builds a complete report without an intermediate partial state.
     pub(crate) fn new(
         stop: AdvanceStop,

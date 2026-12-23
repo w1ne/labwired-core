@@ -264,15 +264,9 @@ impl WasmSimulator {
         request: AdvanceRequest,
     ) -> Result<AdvanceReport, AdvanceFailure> {
         if let Some(code) = self.firmware_exit_code {
-            return Ok(AdvanceReport {
-                stop: AdvanceStop::FirmwareExit { code },
-                fuel_consumed: 0,
-                primary_steps: 0,
-                secondary_steps: 0,
-                elapsed_cycles: 0,
-                idle_cycles: 0,
-                cpu_batches: 0,
-            });
+            return Ok(AdvanceReport::without_progress(AdvanceStop::FirmwareExit {
+                code,
+            }));
         }
         let machine = self
             .machine

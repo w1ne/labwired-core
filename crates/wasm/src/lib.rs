@@ -590,6 +590,7 @@ impl WasmSimulator {
                     jit_browser_enabled: false,
                     jit_browser_cache: None,
                     cosim: None,
+                    firmware_exit_code: None,
                     tools: Default::default(),
                 })
             }
@@ -1917,10 +1918,14 @@ impl WasmSimulator {
     }
 
     /// Guest exit status after a firmware stop. Stepping stays stopped until the
-    /// simulator is rebuilt or restored to an earlier state.
+    /// simulator is rebuilt or restored to an earlier state. `undefined` while the
+    /// firmware has not exited; throws if the simulator has no machine.
     #[wasm_bindgen]
-    pub fn firmware_exit_code(&self) -> Option<u32> {
-        self.firmware_exit_code
+    pub fn firmware_exit_code(&self) -> Result<Option<u32>, JsValue> {
+        if self.machine.is_none() {
+            return Err(JsValue::from_str("the simulator has no machine"));
+        }
+        Ok(self.firmware_exit_code)
     }
 
     /// Execute up to max_cycles steps, returning the number actually executed.
