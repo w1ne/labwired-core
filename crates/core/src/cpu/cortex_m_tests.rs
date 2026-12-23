@@ -2687,6 +2687,37 @@ fn nested_exception_entry_sets_exc_return_f1() {
     assert_eq!(cpu.psp, 0x6000, "PSP bank untouched by nested entry");
 }
 
+/// ICSR.RETTOBASE is 1 only while a single exception is active (ARMv7-M ARM
+/// B3.2.4). ChibiOS reads it on interrupt exit to decide on a thread switch.
+#[test]
+fn rettobase_follows_nested_entry_and_return() {
+    use crate::peripherals::scb::Scb;
+    use crate::Peripheral;
+    const RETTOBASE: u32 = 1 << 11;
+    let mut cpu = CortexM::new();
+    let mut bus = MockBus::new();
+    let scb = Scb::with_vectactive(cpu.vtor.clone(), cpu.vectactive.clone());
+    let icsr = || scb.read_u32(0x04).unwrap() & (RETTOBASE | 0x1FF);
+    cpu.pc = 0x1000;
+    cpu.sp = 0x8000;
+    cpu.xpsr = 0x0100_0000;
+    bus.write_u16(0x2000, 0x4770).unwrap(); // bx lr
+    bus.write_u16(0x3000, 0x4770).unwrap();
+    assert_eq!(icsr(), 0, "Thread mode");
+
+    take_exception(&mut cpu, &mut bus, 11, 0x2000);
+    assert_eq!(icsr(), RETTOBASE | 11, "one active exception");
+    take_exception(&mut cpu, &mut bus, 3, 0x3000);
+    assert_eq!(icsr(), 3, "HardFault preempts SVCall");
+
+    let cfg = bus.config.clone();
+    cpu.step_internal(&mut bus, &[], &cfg).unwrap();
+    assert_eq!(icsr(), RETTOBASE | 11, "back in SVCall");
+    cpu.lr = 0xFFFF_FFF9;
+    cpu.step_internal(&mut bus, &[], &cfg).unwrap();
+    assert_eq!(icsr(), 0, "back in Thread mode");
+}
+
 #[test]
 fn exception_round_trip_from_psp_restores_state() {
     // Enter from thread/PSP, BX LR back, PSP + registers restored exactly.

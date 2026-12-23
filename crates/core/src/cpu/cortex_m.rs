@@ -176,6 +176,9 @@ pub struct CortexM {
     /// Currently active exception number (0 = thread mode). Used to prevent re-entry
     /// of the same or lower-priority exception while one is already being serviced.
     pub active_exception: u32,
+    /// Exceptions active now, the preempted ones included. ICSR.RETTOBASE reads
+    /// 1 while this is 1.
+    active_depth: u32,
     /// Shared with SCB peripheral: live mirror of `active_exception` so
     /// firmware reading ICSR.VECTACTIVE sees the currently-handling
     /// exception. cortex-m-rt's DefaultHandler depends on this to
@@ -390,6 +393,7 @@ impl Default for CortexM {
             vtor: Arc::new(AtomicU32::new(0)),
             it_state: 0,
             active_exception: 0,
+            active_depth: 0,
             vectactive: Arc::new(AtomicU32::new(0)),
             shpr1: Arc::new(AtomicU32::new(0)),
             shpr2: Arc::new(AtomicU32::new(0)),
@@ -2310,8 +2314,11 @@ impl CortexM {
     /// Update both the local field and the SCB.ICSR mirror in one go.
     fn set_active_exception(&mut self, exc: u32) {
         self.active_exception = exc;
-        self.vectactive
-            .store(exc & 0x1FF, std::sync::atomic::Ordering::Relaxed);
+        let ret_to_base = u32::from(exc != 0 && self.active_depth == 1) << 11;
+        self.vectactive.store(
+            (exc & 0x1FF) | ret_to_base,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         if exc >= 16 {
             if let Some(nvic) = &self.nvic_state {
                 let irq = exc - 16;
@@ -2811,7 +2818,13 @@ impl CortexM {
         // When taking an exception, we saved the previous active_exception in IPSR,
         // so restoring it here correctly handles both non-nested and nested cases.
         self.clear_active_exception();
-        self.set_active_exception(self.xpsr & 0x1FF);
+        let outer = self.xpsr & 0x1FF;
+        self.active_depth = if outer == 0 {
+            0
+        } else {
+            self.active_depth.saturating_sub(1)
+        };
+        self.set_active_exception(outer);
 
         // On return to Thread mode, CONTROL.SPSEL takes EXC_RETURN[2].
         if self.active_exception == 0 {
@@ -3305,6 +3318,7 @@ impl Cpu for CortexM {
                 active.store(0, Ordering::SeqCst);
             }
         }
+        self.active_depth = 0;
         self.set_active_exception(0);
         self.clear_decoded_state();
         self.fault_entry = None;
@@ -4592,6 +4606,7 @@ impl CortexM {
 
                     // Update active exception (→ Handler mode) so nested exceptions
                     // see the correct level. Handler always runs on MSP.
+                    self.active_depth += 1;
                     self.set_active_exception(exception_num);
                     self.sp = self.msp;
                     self.it_state = 0;
