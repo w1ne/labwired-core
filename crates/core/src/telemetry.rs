@@ -154,12 +154,34 @@ pub fn serial_from_bus_trace(
         .collect()
 }
 
+/// Bus-trace events lost before a reader's cursor `after`, given
+/// `BusTrace::evicted()`. The ring is shared by every bus, so this counts
+/// conservatively; add it to `dropped` so lost serial bytes fail loudly.
+pub fn bus_trace_lost(evicted: u64, after: u64) -> u64 {
+    evicted.saturating_sub(after)
+}
+
 /// Comparison order. Events at the same nanosecond on DIFFERENT pins have no
 /// observable order and are sorted by identity; events on the SAME pin at the
 /// same nanosecond keep producer order (a zero-width glitch stays visible).
 pub fn canonical(samples: &[PinSample]) -> Vec<PinSample> {
     let mut out = samples.to_vec();
     out.sort_by(|a, b| (a.timestamp_ns, &a.part, &a.pin).cmp(&(b.timestamp_ns, &b.part, &b.pin)));
+    out
+}
+
+/// Serial comparison order: by time, then (part, port, direction); bytes of
+/// one stream at the same nanosecond keep producer order.
+fn canonical_serial(events: &[SerialEvent]) -> Vec<SerialEvent> {
+    let mut out = events.to_vec();
+    out.sort_by(|a, b| {
+        (a.timestamp_ns, &a.part, &a.port, &a.direction).cmp(&(
+            b.timestamp_ns,
+            &b.part,
+            &b.port,
+            &b.direction,
+        ))
+    });
     out
 }
 
@@ -203,12 +225,14 @@ pub fn validate(frame: &TelemetryFrame) -> Result<(), String> {
         }
         previous = s.timestamp_ns;
     }
-    if frame
-        .serial
-        .iter()
-        .any(|e| e.timestamp_ns > frame.timestamp_ns)
-    {
-        return Err("serial event after the frame time".into());
+    let mut previous = 0;
+    for (i, e) in frame.serial.iter().enumerate() {
+        if e.timestamp_ns < previous || e.timestamp_ns > frame.timestamp_ns {
+            return Err(format!(
+                "serial event {i} is not time ordered within the frame"
+            ));
+        }
+        previous = e.timestamp_ns;
     }
     Ok(())
 }
@@ -227,6 +251,18 @@ pub fn compare(
         return Err(format!(
             "lossy capture: reference dropped {}, candidate dropped {}",
             reference.dropped, candidate.dropped
+        ));
+    }
+    if reference.timestamp_ns != candidate.timestamp_ns {
+        return Err(format!(
+            "run ends at {} ns in the reference, {} ns in the candidate",
+            reference.timestamp_ns, candidate.timestamp_ns
+        ));
+    }
+    if canonical(&reference.initial) != canonical(&candidate.initial) {
+        return Err(format!(
+            "initial levels: reference {:?}, candidate {:?}",
+            reference.initial, candidate.initial
         ));
     }
     let (r, c) = (canonical(&reference.samples), canonical(&candidate.samples));
@@ -253,17 +289,20 @@ pub fn compare(
             c.len()
         ));
     }
-    if reference.serial != candidate.serial {
-        let i = reference
-            .serial
+    let (r, c) = (
+        canonical_serial(&reference.serial),
+        canonical_serial(&candidate.serial),
+    );
+    if r != c {
+        let i = r
             .iter()
-            .zip(&candidate.serial)
+            .zip(&c)
             .position(|(a, b)| a != b)
-            .unwrap_or(reference.serial.len().min(candidate.serial.len()));
+            .unwrap_or(r.len().min(c.len()));
         return Err(format!(
             "serial event {i}: reference {:?}, candidate {:?}",
-            reference.serial.get(i),
-            candidate.serial.get(i)
+            r.get(i),
+            c.get(i)
         ));
     }
     Ok(())
@@ -282,6 +321,9 @@ pub fn concat(frames: &[TelemetryFrame]) -> Result<TelemetryFrame, String> {
             || f.samples
                 .first()
                 .is_some_and(|s| s.timestamp_ns < out.timestamp_ns)
+            || f.serial
+                .first()
+                .is_some_and(|e| e.timestamp_ns < out.timestamp_ns)
         {
             return Err(format!("frame {i} goes back in time"));
         }

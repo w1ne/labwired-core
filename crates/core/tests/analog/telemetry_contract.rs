@@ -58,18 +58,20 @@ fn f103_trace(batch: u64) -> TelemetryFrame {
             })
         })
         .collect();
-    let (mut frames, mut cursor, mut serial_seq) = (Vec::new(), 0, 0);
+    let (mut frames, mut cursor, mut serial_seq, mut serial_lost) = (Vec::new(), 0, 0, 0);
     while m.total_cycles < RUN {
         m.advance(AdvanceRequest::run(Some(batch.min(RUN - m.total_cycles))))
             .unwrap();
         let edges = m.logic_read_edges(cursor);
         cursor = edges.cursor;
-        let bytes = m.bus.bus_trace.uart_bytes_since(serial_seq);
-        serial_seq = bytes.last().map_or(serial_seq, |b| b.0);
+        let trace = &m.bus.bus_trace;
+        serial_lost += bus_trace_lost(trace.evicted(), serial_seq);
+        let bytes = trace.uart_bytes_since(serial_seq);
+        serial_seq = trace.latest_seq();
         frames.push(TelemetryFrame {
             contract: CONTRACT.into(),
             timestamp_ns: cycles_to_ns(m.total_cycles, F103_HZ).unwrap(),
-            dropped: edges.dropped,
+            dropped: edges.dropped + serial_lost,
             initial: if frames.is_empty() {
                 initial.clone()
             } else {
@@ -100,8 +102,9 @@ fn core_pwm_trace_is_batch_invariant_and_matches_the_golden() {
     let golden: TelemetryFrame =
         serde_json::from_str(&std::fs::read_to_string(root(GOLDEN)).unwrap()).unwrap();
     compare(&golden, &fine, Tolerance::default()).expect("Core trace semantics unchanged");
-    // Negative controls: 1 ns of skew, a lost edge, a wrong identity, a lost byte.
-    let mutants: [fn(&mut TelemetryFrame); 4] = [
+    // Negative controls: 1 ns skew, lost edge, wrong identity, lost byte,
+    // wrong initial level, run length, serial out of order.
+    let mutants: [fn(&mut TelemetryFrame); 7] = [
         |f| f.samples[7].timestamp_ns += 1,
         |f| {
             f.samples.remove(7);
@@ -109,6 +112,12 @@ fn core_pwm_trace_is_batch_invariant_and_matches_the_golden() {
         |f| f.samples[7].pin = "PA7".into(),
         |f| {
             f.serial.pop();
+        },
+        |f| f.initial[0].level = Some(true),
+        |f| f.timestamp_ns += 1,
+        |f| {
+            let n = f.serial.len() - 1;
+            f.serial.swap(0, n);
         },
     ];
     for (i, mutate) in mutants.iter().enumerate() {
