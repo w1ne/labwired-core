@@ -68,6 +68,29 @@ fn esp32_system_builder_wires_documented_regions() {
     }
 }
 
+/// `WiFi.softAP()` polls these radio "done" bits; an unmapped RF block halted
+/// every Wi-Fi sketch with memory_violation at 0x3FF4_E168.
+#[test]
+fn esp32_radio_windows_decode_and_report_done() {
+    let mut bus = SystemBus::empty();
+    let _cpu = configure_xtensa_esp32(&mut bus);
+    for (addr, done) in [
+        (0x3FF4_E0C4u64, 1u32 << 31),
+        (0x3FF4_E04C, 1 << 24),
+        (0x3FF4_607C, 1 << 31),
+        (0x3FF7_3D24, 1),
+    ] {
+        bus.write_u32(addr, 0).unwrap();
+        assert_eq!(bus.read_u32(addr).unwrap() & done, done, "0x{addr:08X}");
+    }
+    // A plain register in the same window still reads back what was written.
+    bus.write_u32(0x3FF4_E168, 0x1234).unwrap();
+    assert_eq!(bus.read_u32(0x3FF4_E168).unwrap(), 0x1234);
+    // Every PHY ROM function resolves to a callable no-op, never 0 or 0xFFFF_FFFF.
+    let entry = bus.read_u32(0x3FFA_0000).unwrap();
+    assert!((0x4000_0000..0x4007_0000).contains(&entry), "0x{entry:08X}");
+}
+
 #[test]
 fn esp32_uart0_emits_to_sink() {
     let mut bus = SystemBus::empty();
