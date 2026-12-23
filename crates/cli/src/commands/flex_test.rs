@@ -381,7 +381,11 @@ pub(crate) fn artifact_written(kind: &str, path: &Path, result: std::io::Result<
 
 pub(crate) fn write_json<T: Serialize>(path: &Path, value: &T) -> bool {
     let written = std::fs::File::create(path)
-        .and_then(|file| serde_json::to_writer_pretty(file, value).map_err(Into::into));
+        .map(std::io::BufWriter::new)
+        .and_then(|mut file| {
+            serde_json::to_writer_pretty(&mut file, value)?;
+            std::io::Write::flush(&mut file)
+        });
     artifact_written("Flex artifact", path, written)
 }
 
