@@ -945,6 +945,18 @@ impl Peripheral for Esp32Uart {
         Some(self)
     }
 
+    /// Byte-stream peers (sensor, GPS, modem) carry stimulus channels here as on
+    /// every other UART model; without this a serial sensor on an ESP chip runs
+    /// but can never be given a value.
+    fn for_each_attached_sim_input(
+        &mut self,
+        f: &mut dyn FnMut(&mut dyn crate::sim_input::SimInput) -> bool,
+    ) -> bool {
+        self.attached_streams
+            .iter_mut()
+            .any(|s| s.as_sim_input_mut().is_some_and(&mut *f))
+    }
+
     fn as_uart_stream_host(&mut self) -> Option<&mut dyn crate::peripherals::uart::UartStreamHost> {
         Some(self)
     }

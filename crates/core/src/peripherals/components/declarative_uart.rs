@@ -163,6 +163,10 @@ pub struct DeclarativeUartDevice {
     check_errors: u64,
     /// Paced by its own baud (`pace: device` or silence framing).
     paced: bool,
+    /// `config: tx_unwired` / `rx_unwired`: the drawing leaves the part's own TX
+    /// or RX pin open, so its bytes never leave, or the MCU's never arrive.
+    tx_unwired: bool,
+    rx_unwired: bool,
     /// Nanoseconds one character occupies the line. Only meaningful when paced.
     char_ns: u64,
     /// Nanoseconds of line time earned and not yet spent on a byte.
@@ -338,6 +342,8 @@ impl DeclarativeUartDevice {
             expr_scale,
             channels,
             out_queue: VecDeque::new(),
+            tx_unwired: false,
+            rx_unwired: false,
             pending: VecDeque::new(),
             rx_frame: Vec::new(),
             elapsed_us: 0,
@@ -928,13 +934,18 @@ impl UartStreamDevice for DeclarativeUartDevice {
         // accumulated when its queue was empty), which is what made its "1 Hz"
         // stream really run at one sentence per 500 ms PLUS the drain time.
         self.advance(u64::from(elapsed_us));
-        if self.paced {
-            return self.paced_pop(elapsed_us);
-        }
-        self.out_queue.pop_front()
+        let sent = if self.paced {
+            self.paced_pop(elapsed_us)
+        } else {
+            self.out_queue.pop_front()
+        };
+        sent.filter(|_| !self.tx_unwired)
     }
 
     fn on_tx_byte(&mut self, byte: u8) {
+        if self.rx_unwired {
+            return;
+        }
         if self.spec.frames.is_length_field() {
             self.on_length_field_byte(byte);
             return;
@@ -1199,6 +1210,8 @@ impl crate::peripherals::kit::PeripheralKit for DeclarativeUartKit {
         if let Some(baud) = ctx.config_i64("baud").and_then(|b| u32::try_from(b).ok()) {
             device.set_baud(baud);
         }
+        device.tx_unwired = ctx.config_bool("tx_unwired").unwrap_or(false);
+        device.rx_unwired = ctx.config_bool("rx_unwired").unwrap_or(false);
         for name in self.descriptor.behavior.vars.keys() {
             if let Some(v) = ctx.config_i64(name) {
                 device.seed_var(name, v);
@@ -1324,6 +1337,18 @@ behavior:
         for b in line.bytes() {
             dev.on_tx_byte(b);
         }
+    }
+
+    #[test]
+    fn an_open_wire_carries_nothing() {
+        let mut dev = shell();
+        dev.tx_unwired = true;
+        send(&mut dev, "AT\r\n");
+        assert_eq!(drain(&mut dev), "");
+        let mut dev = shell();
+        dev.rx_unwired = true;
+        send(&mut dev, "AT\r\n");
+        assert_eq!(drain(&mut dev), "");
     }
 
     #[test]

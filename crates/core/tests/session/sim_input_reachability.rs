@@ -495,3 +495,21 @@ fn rp2040_manifest_bme280_accepts_temperature_stimulus() {
     bus.set_input(Some("s1"), "temperature", 30.0)
         .expect("s1/temperature stimulus accepted");
 }
+
+/// A serial sensor on an ESP UART: both ESP models hosted the peer but never
+/// listed its inputs, so `lat` was refused on every ESP32 and ESP32-C3 build.
+#[test]
+fn esp_uarts_expose_the_inputs_of_a_serial_sensor() {
+    for chip_id in ["esp32", "esp32c3"] {
+        let chip_path = workspace_root().join(format!("configs/chips/{chip_id}.yaml"));
+        let chip = ChipDescriptor::from_file(&chip_path).expect("load chip");
+        let yaml = format!(
+            "name: gps\nchip: \"{}\"\nexternal_devices:\n  - id: gps\n    type: neo6m-gps\n    connection: uart1\n",
+            chip_path.display()
+        );
+        let manifest = SystemManifest::from_yaml(&yaml).expect("manifest parses");
+        let mut bus = SystemBus::from_config(&chip, &manifest).expect("build");
+        bus.set_input(Some("gps"), "lat", 47.5)
+            .unwrap_or_else(|e| panic!("{chip_id}: {e:?}"));
+    }
+}
