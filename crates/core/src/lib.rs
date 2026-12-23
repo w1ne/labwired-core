@@ -63,6 +63,7 @@ pub mod sim_input;
 pub mod snapshot;
 pub mod stack_paint;
 pub mod system;
+pub mod telemetry;
 #[doc(hidden)]
 pub mod test_support;
 pub mod trace;
