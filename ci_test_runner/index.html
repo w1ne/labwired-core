@@ -5745,7 +5745,7 @@ through history the run never kept. <code>flex-trace.json</code> also holds <cod
 the run-long change-point series of every channel that the detailed path
 writes to <code>result.json</code>: a point is written when a value leaves the series
 deadband (the larger of 0.5 % of the held value and 0.001 in the channel
-unit; 1e-5 for <code>A</code>, 1 for <code>rpm</code>), up to 65,536 points per
+unit; 1e-5 for <code>A</code>, 1 for <code>rpm</code>; always 1 for <code>us</code>), up to 65,536 points per
 channel. When the capture dropped samples, <code>traces.analog_series_points</code> and
 <code>traces.analog_series_dropped</code> tell whether that series still holds the whole
 run. The browser runtime gives the same series from <code>analog_series()</code>.</p>
