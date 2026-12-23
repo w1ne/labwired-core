@@ -399,6 +399,7 @@ impl WasmSimulator {
         machine
             .apply_runtime_snapshot(&snap)
             .map_err(|e| JsValue::from_str(&format!("snapshot apply: {e}")))?;
+        self.firmware_exit_code = None;
         Ok(())
     }
 
@@ -408,6 +409,9 @@ impl WasmSimulator {
     /// `WasmSimulator` with the same firmware + bus topology.
     #[wasm_bindgen]
     pub fn take_runtime_snapshot(&self) -> Result<Vec<u8>, JsValue> {
+        if self.firmware_exit_code.is_some() {
+            return Err(JsValue::from_str("binary runtime snapshots cannot represent firmware exit"));
+        }
         if let Some(reason) = self.runtime_snapshot_refusal() {
             return Err(JsValue::from_str(reason));
         }

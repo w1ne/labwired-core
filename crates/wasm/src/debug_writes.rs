@@ -180,6 +180,7 @@ mod tests {
             uart_rx_bufs,
             arch: MachineFamily::CortexM,
             esp32_ipi: None,
+            firmware_exit_code: None,
             jit_browser_enabled: false,
             jit_browser_cache: None,
             cosim: None,
