@@ -6331,8 +6331,10 @@ fn a_timer_only_encoder_keeps_the_fast_path_and_its_exact_edge_cycles() {
         ((w >> 5) & 1, (w >> 7) & 1)
     };
 
-    assert!(
+    // Without the scheduler every model is on the walk, so no bus is trivial.
+    assert_eq!(
         build().per_cycle_tick_is_trivial(),
+        crate::cycle_clock::event_scheduler_enabled(),
         "a timer-only encoder is deadline-serviced and must keep the walk-free fast path"
     );
 

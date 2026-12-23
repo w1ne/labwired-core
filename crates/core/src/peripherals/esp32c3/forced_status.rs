@@ -44,6 +44,10 @@ impl Esp32c3ForcedStatus {
 }
 
 impl Peripheral for Esp32c3ForcedStatus {
+    fn has_zero_tick_cycle_cost(&self) -> bool {
+        true
+    }
+
     // Inert walk: register bank with read-forced status bits (RF air-gap cut); tick() is the trait-default no-op.
     fn needs_legacy_walk(&self) -> bool {
         false

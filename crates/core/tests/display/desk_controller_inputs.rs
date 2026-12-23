@@ -147,7 +147,13 @@ fn joystick_unwired_outputs_are_not_offered_as_driveable_inputs() {
 
 #[test]
 fn adc_divider_scales_offset_and_live_signal() {
-    use labwired_core::peripherals::adc::Adc;
+    use labwired_core::cpu::CortexM;
+    use labwired_core::{AdvanceRequest, Bus, Cpu};
+
+    // The CPU spins on `b .` so that only machine time moves the ADC.
+    const SPIN: u32 = 0x2000_0000;
+    const RCC_APB2ENR: u64 = 0x4002_3844;
+    const ADC1: u64 = 0x4001_2000;
 
     let chip = ChipDescriptor::from_file(root().join("configs/chips/stm32f446re.yaml")).unwrap();
     let system = SystemManifest::from_yaml(
@@ -161,7 +167,13 @@ external_devices:
     )
     .unwrap();
     let mut bus = SystemBus::from_config(&chip, &system).unwrap();
-    let idx = bus.find_peripheral_index_by_name("adc1").unwrap();
+    bus.write_u32(RCC_APB2ENR, 1 << 8).unwrap();
+    // CR2.ADON. SQR3 resets to channel 0.
+    bus.write_u32(ADC1 + 0x08, 1).unwrap();
+    bus.write_u16(u64::from(SPIN), 0xe7fe).unwrap();
+    let mut cpu = CortexM::new();
+    cpu.set_pc(SPIN);
+    let mut m = Machine::new(cpu, bus);
     // Check initial attachment before any stimulus, then both live edges.
     for (amps, source_mv, mv) in [
         (None, 2500, 1667u32),
@@ -169,16 +181,13 @@ external_devices:
         (Some(0.0), 2500, 1667),
     ] {
         if let Some(value) = amps {
-            bus.set_input(Some("current"), "current", value).unwrap();
+            m.bus.set_input(Some("current"), "current", value).unwrap();
         }
-        assert_eq!(bus.analog_inputs[0].source.output_mv(), source_mv);
-        let adc = bus.peripherals[idx]
-            .dev
-            .as_any()
-            .unwrap()
-            .downcast_ref::<Adc>()
-            .unwrap();
-        let count = adc.channel_input_count(0);
+        assert_eq!(m.bus.analog_inputs[0].source.output_mv(), source_mv);
+        m.bus.write_u32(ADC1 + 0x08, 1 | 1 << 30).unwrap(); // CR2.SWSTART
+        m.advance(AdvanceRequest::run(Some(2_000))).unwrap();
+        assert_eq!(m.bus.read_u32(ADC1).unwrap() & 2, 2, "SR.EOC");
+        let count = m.bus.read_u32(ADC1 + 0x4c).unwrap() as u16;
         let ma = (f64::from(count) * 3.3 / 4095.0 * 1.5 - 2.5) / 0.185 * 1000.0;
         assert_eq!(u32::from(count), mv * 4095 / 3300, "{ma} mA");
         assert!((ma - amps.unwrap_or_default() * 1000.0).abs() < 10.0);

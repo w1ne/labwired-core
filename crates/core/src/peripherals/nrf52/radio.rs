@@ -1715,13 +1715,13 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "event-scheduler")]
     #[test]
     fn nrf54l15_advertising_from_ram_observed_on_private_air() {
         use crate::bus::SystemBus;
         use crate::cpu::CortexM;
         use crate::network::SimMqttFabric;
         use crate::peripherals::ble_air::BleAirBus;
+        use crate::Cpu;
         use labwired_config::{ChipDescriptor, SystemManifest};
 
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs");
@@ -1730,13 +1730,14 @@ mod tests {
         let mut bus = SystemBus::from_config(&chip, &board).unwrap();
         let air = VirtualAirBus::new();
         bus.attach_lab_air("adv", air.clone(), BleAirBus::new(), SimMqttFabric::new());
-        let mut m = crate::Machine::new(CortexM::new(), bus);
+        // The CPU spins on `b .` so that only machine time moves the radio.
+        const SPIN: u32 = 0x2000_2000;
+        bus.write_u16(u64::from(SPIN), 0xe7fe).unwrap();
+        let mut cpu = CortexM::new();
+        cpu.set_pc(SPIN);
+        let mut m = crate::Machine::new(cpu, bus);
         let run = |m: &mut crate::Machine<CortexM>| {
-            for _ in 0..200 {
-                m.total_cycles += 1;
-                m.bus.advance_cycle(1);
-                m.drain_scheduler_events();
-            }
+            m.advance(crate::AdvanceRequest::run(Some(2_000))).unwrap();
         };
         const RADIO: u64 = 0x5008_a000;
         const PTR: u64 = 0x2000_1000;

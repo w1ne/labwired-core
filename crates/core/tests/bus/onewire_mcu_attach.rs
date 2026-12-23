@@ -52,9 +52,21 @@ impl Host {
         let odr = labwired_core::bus::SystemBus::resolve_pin_odr_pub(&m.bus, DQ)
             .expect("PC0 is a GPIO output on this chip");
         let mut host = Self { m, odr };
+        host.configure_open_drain();
         host.drive(true);
         host.wait(1_000);
         host
+    }
+    /// What firmware does first. An L476 pad resets to analog, or to input once
+    /// a device pull-up is attached, and neither drives the line from ODR.
+    fn configure_open_drain(&mut self) {
+        let (odr, bit) = self.odr;
+        let port = odr - 0x14;
+        let moder = self.m.bus.read_u32(port).expect("MODER reads back");
+        let moder = (moder & !(3 << (2 * bit))) | (1 << (2 * bit));
+        let otyper = self.m.bus.read_u32(port + 4).expect("OTYPER reads back");
+        self.m.bus.write_u32(port + 4, otyper | (1 << bit)).unwrap();
+        self.m.bus.write_u32(port, moder).unwrap();
     }
     fn drive(&mut self, high: bool) {
         let (addr, bit) = self.odr;
