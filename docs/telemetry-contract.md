@@ -40,8 +40,9 @@ sample is the same as Flex `flex_abi::contract::PinSample` and the app's
    `floor(cycles * 1e9 / hz)` (`telemetry::cycles_to_ns`, the same as
    `world::cycles_to_ns`). Each provider stamps events with its own simulated
    time and never with host time.
-2. **Exact digital timing and identity.** Edge times, `part`/`pin` and levels
-   are compared exactly. There is no tolerance on time.
+2. **Exact digital timing and identity.** Edge times, `part`/`pin`, levels,
+   the `initial` levels and the frame's end time `timestamp_ns` are compared
+   exactly. There is no tolerance on time.
 3. **Ordering.** Events within a frame are in non-decreasing time order. If
    events on different pins have the same nanosecond, their order is not
    observable, so comparison sorts them by (`part`, `pin`). This matches the
@@ -55,7 +56,9 @@ sample is the same as Flex `flex_abi::contract::PinSample` and the app's
    step boundary.
 5. **Bounded buffers fail loudly.** Overflow increments `dropped` and must never
    reorder events. A trace with `dropped > 0` cannot prove parity, so `compare`
-   rejects it. Core's edge ring holds `LOGIC_RING_CAPACITY` edges. When a
+   rejects it. Core's edge ring holds `LOGIC_RING_CAPACITY` edges. The UART
+   bytes come from the bus-trace ring that all buses share, and
+   `telemetry::bus_trace_lost` adds the bytes evicted from it to `dropped`. When a
    provider must keep a long run, it uses `LogicEdgeAccumulator`, which
    applies a separate limit to each channel.
 6. **Capture lifecycle.** Installing a watch set (Core `logic_watch`) starts a
@@ -73,8 +76,9 @@ sample is the same as Flex `flex_abi::contract::PinSample` and the app's
    that produced it (`AnalogSample::time_ns`). Only volt channels that belong
    to a pin become `voltage_v` samples. Current and rpm channels stay on the
    analog series.
-9. **Serial.** Byte values and order per (`part`, `port`, `direction`) are
-   exact. Core stamps each byte with the bus cycle at which it was transferred
+9. **Serial.** Byte values, timestamps and order per (`part`, `port`,
+   `direction`) are exact. Bytes from different streams at the same
+   nanosecond are compared in identity order. Core stamps each byte with the bus cycle at which it was transferred
    (`BusTrace::uart_bytes_since`).
 10. **LED, display and actuator sync.** An LED is a pin load, and its state
     comes from the pin samples and voltages in the same frame. A display
@@ -97,7 +101,7 @@ bytes do not.
 ## Commands
 
 ```bash
-# Core baseline: batch invariance, the golden trace, 4 negative controls, analog tolerance
+# Core baseline: batch invariance, the golden trace, 7 negative controls, analog tolerance
 cargo test -p labwired-core --test analog telemetry_contract
 
 # Capture a reference trace for another provider to compare against
