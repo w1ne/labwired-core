@@ -12,7 +12,7 @@ use serde_json::Value;
 
 fn state(runtime: &FlexRuntime, id: &str) -> Value {
     runtime
-        .device_artifacts()
+        .device_artifacts(&crate::inspect::InspectOpts::default())
         .into_iter()
         .find(|artifact| artifact.id == id)
         .unwrap_or_else(|| panic!("no device state for '{id}'"))

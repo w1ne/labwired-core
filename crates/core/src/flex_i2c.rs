@@ -320,12 +320,14 @@ impl I2cBuses {
     }
 
     /// What every device holds, as inspect artifacts named by device id.
-    pub(crate) fn artifacts(&self) -> Vec<crate::inspect::Artifact> {
-        let opts = crate::inspect::InspectOpts::default();
+    pub(crate) fn artifacts(
+        &self,
+        opts: &crate::inspect::InspectOpts,
+    ) -> Vec<crate::inspect::Artifact> {
         self.buses
             .iter()
             .flat_map(|bus| &bus.devices)
-            .flat_map(|device| device.model.artifacts(&device.id, &opts))
+            .flat_map(|device| device.model.artifacts(&device.id, opts))
             .collect()
     }
 

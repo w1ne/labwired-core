@@ -1158,7 +1158,7 @@ fn evaluate(
 
 fn device_states(runtime: &FlexRuntime) -> Vec<FlexDeviceState> {
     runtime
-        .device_artifacts()
+        .device_artifacts(&crate::inspect::InspectOpts::default())
         .into_iter()
         .map(|artifact| FlexDeviceState {
             id: artifact.id,
@@ -1234,7 +1234,7 @@ pub(crate) fn validate_assertion_ports(
             FlexAssertion::EntryResult(_) | FlexAssertion::FinalTime(_) => {}
             FlexAssertion::DeviceState(assertion) => {
                 let details = &assertion.device_state;
-                let devices = runtime.device_artifacts();
+                let devices = runtime.device_artifacts(&crate::inspect::InspectOpts::default());
                 let Some(device) = devices.iter().find(|device| device.id == details.device) else {
                     return Err(format!(
                         "assertions[{index}].device_state: no device '{}' publishes state; the devices that do are [{}]",
