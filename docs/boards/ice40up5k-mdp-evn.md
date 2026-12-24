@@ -29,9 +29,9 @@ Foboot's generated
   [Renode onboarding scoreboard](../coverage/renode-onboarding-scoreboard.md).
 
 The earlier CPU/RAM-only measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/ice40up5k-mdp-evn/2026-11-08-before-timer0-smoke/`.
+[`docs/coverage/renode-onboarding/attempt-history/ice40up5k-mdp-evn/2026-11-08-before-timer0-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/ice40up5k-mdp-evn/2026-11-08-before-timer0-smoke).
 A negative control with `timer0` removed is at
-`docs/coverage/renode-onboarding/attempt-history/ice40up5k-mdp-evn/2026-11-08-timer0-negative-control/`.
+[`docs/coverage/renode-onboarding/attempt-history/ice40up5k-mdp-evn/2026-11-08-timer0-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/ice40up5k-mdp-evn/2026-11-08-timer0-negative-control).
 
 ## Profile boundary
 

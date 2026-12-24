@@ -86,7 +86,7 @@ The focused unit-test command was attempted on 2026-11-07, but rustc received
 SIGKILL while compiling the `labwired-core` test binary; no unit tests ran and
 there is no unit-test verdict. The exact imported-system smoke below passed.
 The attempt is recorded at
-`docs/coverage/renode-onboarding/attempt-history/cc2538/2026-11-07-soc-adc-unit-test-sigkill/README.md`.
+[`docs/coverage/renode-onboarding/attempt-history/cc2538/2026-11-07-soc-adc-unit-test-sigkill/README.md`](https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/cc2538/2026-11-07-soc-adc-unit-test-sigkill/README.md).
 
 On 2026-11-07, the imported-platform measurement
 `CARGO_BUILD_JOBS=1 CARGO_INCREMENTAL=0 /usr/bin/python3 scripts/run_renode_onboarding_inventory.py --only cc2538`

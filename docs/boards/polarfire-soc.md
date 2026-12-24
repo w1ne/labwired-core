@@ -25,10 +25,10 @@ the bounded profile; it is not execution in Renode or on physical hardware.
 | Per-target metrics | [onboarding-metrics.json](../coverage/renode-onboarding/metrics/polarfire-soc/onboarding-metrics.json) |
 | Simulator result | [result.json](../coverage/renode-onboarding/metrics/polarfire-soc/simulation-output/result.json) |
 | UART capture | [uart.log](../coverage/renode-onboarding/metrics/polarfire-soc/simulation-output/uart.log) |
-| JUnit assertions | [junit.xml](../coverage/renode-onboarding/metrics/polarfire-soc/simulation-output/junit.xml) |
+| JUnit assertions | [junit.xml](https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/metrics/polarfire-soc/simulation-output/junit.xml) |
 
 The initial profile attempt is retained under
-`docs/coverage/renode-onboarding/attempt-history/polarfire-soc/`; it booted but
+[`docs/coverage/renode-onboarding/attempt-history/polarfire-soc/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/polarfire-soc); it booted but
 failed because the imported chip name did not select the existing MPFS U54
 CLINT parameters.
 

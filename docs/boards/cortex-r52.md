@@ -33,5 +33,5 @@ No CPU or peripheral stub was added. A real Cortex-R52 adapter is required
 before the imported platform can boot.
 
 The two earlier descriptor-schema attempts are retained under
-[`attempt-history/cortex-r52/`](../coverage/renode-onboarding/attempt-history/cortex-r52/);
+[`attempt-history/cortex-r52/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/cortex-r52);
 the current scoreboard row comes from the final, schema-valid run.

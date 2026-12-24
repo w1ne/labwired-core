@@ -76,22 +76,19 @@ const NIGHTLY_ONLY: &[(&str, &str)] = &[
         "Embassy WFE exact-cycle fidelity for the browser board demo. Belongs in          pr-scheduler-observable alongside nrf54l15_grtc_walk_differential; kept          nightly-only until a workflow-scoped push can register the --test lane.          core-full/nightly still runs it under event-scheduler.",
     ),
     (
-        "bench_walk_free_kw41z",
-        "Every test in the file is #[ignore]d (it is a benchmark). A default \
-         lane would run zero of them and report green — a vacuous gate is worse \
-         than none. It belongs to the --ignored lane.",
-    ),
-    (
         "esp32c3_clamped_full_state_differential",
-        "Every test in the file is #[ignore]d; see bench_walk_free_kw41z.",
+        "Every test in the file is #[ignore]d: a default lane would run zero of \
+         them and report green. It belongs to the --ignored lane.",
     ),
     (
         "esp32c3_oled_profile",
-        "Every test in the file is #[ignore]d; see bench_walk_free_kw41z.",
+        "Every test in the file is #[ignore]d: a default lane would run zero of \
+         them and report green. It belongs to the --ignored lane.",
     ),
     (
         "esp32c3_shipped_lab_batch_gate",
-        "Every test in the file is #[ignore]d; see bench_walk_free_kw41z.",
+        "Every test in the file is #[ignore]d: a default lane would run zero of \
+         them and report green. It belongs to the --ignored lane.",
     ),
     (
         "esp32s3_doom_frame_oracle",
@@ -102,7 +99,7 @@ const NIGHTLY_ONLY: &[(&str, &str)] = &[
          not in this repo (LABWIRED_ESP32S3_DOOM_FLASH). It is the pixel oracle that \
          lets the engine be optimised safely, so it MUST be wired as an `-- --ignored` \
          step in core-nightly.yml rather than left here: until it is, NOTHING runs it. \
-         See bench_walk_free_kw41z.",
+         A default lane would run zero tests and report green.",
     ),
 ];
 

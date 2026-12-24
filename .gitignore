@@ -79,3 +79,11 @@ __pycache__/
 /docs/graveyard/
 /docs/measured-evidence/
 /docs/qa/
+
+# Raw per-run output of the onboarding smokes. result.json, uart.log,
+# run_smoke.log and onboarding-metrics.json are the committed evidence.
+/docs/coverage/renode-onboarding/metrics/*/logs/build_*.log
+/docs/coverage/renode-onboarding/metrics/*/simulation-output/junit.xml
+/docs/coverage/renode-onboarding/metrics/*/simulation-output/snapshot.json
+/docs/coverage/renode-onboarding/metrics/*/simulation-output/rtt.log
+/docs/coverage/renode-onboarding/metrics/*/simulation-output/itm.log

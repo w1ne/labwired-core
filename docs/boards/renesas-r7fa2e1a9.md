@@ -47,7 +47,7 @@ and `max_steps`.
 
 With SCI9 removed from the descriptor, the same firmware takes a precise
 BusFault (BFAR `0x40070122`) on its first SCI9 access and passes 2/6
-(`docs/coverage/renode-onboarding/attempt-history/renesas-r7fa2e1a9/2026-11-08-sci9-negative-control/`).
+([`docs/coverage/renode-onboarding/attempt-history/renesas-r7fa2e1a9/2026-11-08-sci9-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/renesas-r7fa2e1a9/2026-11-08-sci9-negative-control)).
 
 The exact system manifest is `configs/systems/onboarding/renesas-r7fa2e1a9.yaml`
 and the smoke script is `examples/renode-onboarding/renesas-r7fa2e1a9-smoke.yaml`.

@@ -18,4 +18,4 @@ Evidence: [`metrics/litex_nexys_video_vexriscv_linux/`](../coverage/renode-onboa
 The first attempt used the existing 32 KiB LiteX firmware stack map against the
 imported 8 KiB SRAM and stopped on a memory access violation before completing
 the smoke. That attempt is retained under
-[`attempt-history/`](../coverage/renode-onboarding/attempt-history/litex_nexys_video_vexriscv_linux/2026-11-06-sram-stack-mismatch/).
+[`attempt-history/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/litex_nexys_video_vexriscv_linux/2026-11-06-sram-stack-mismatch).

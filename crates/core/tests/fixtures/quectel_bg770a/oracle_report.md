@@ -32,8 +32,6 @@
 | Total assertions covered by validation suite | ≈ **245** |
 | Total tests across `labwired-core` (no regressions) | **612 / 612** passing |
 
-Logs from the final validation run are at `test_logs/` next to this file.
-
 ## Validation strategies
 
 The integration suite uses three complementary strategies:

@@ -23,10 +23,10 @@ ROM at `0x70000000`, flash at `0x80000000` (1 MiB), and an NS16550 `uart0` at
 
 The earlier CPU/SRAM-only measurement (2026-11-06 configuration, zero
 peripheral accesses) is preserved at
-`docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-before-uart0-smoke/`.
+[`docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-before-uart0-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-before-uart0-smoke).
 A negative control with `uart0` removed fails 1/6 with a memory access
 violation at the LCR (0xF020002C):
-`docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-uart0-negative-control/`.
+[`docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-uart0-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-uart0-negative-control).
 
 ## Profile boundary
 

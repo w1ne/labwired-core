@@ -82,11 +82,11 @@ PMU, CRU.
 
 ## Negative controls
 
-- [`attempt-history/eos-s3/2026-11-09-negative-control-old-descriptor/`](../coverage/renode-onboarding/attempt-history/eos-s3/2026-11-09-negative-control-old-descriptor/):
+- [`attempt-history/eos-s3/2026-11-09-negative-control-old-descriptor/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/eos-s3/2026-11-09-negative-control-old-descriptor):
   the old descriptor; BusFault at the SDMA SRAM (check 3), no UART output.
-- [`attempt-history/eos-s3/2026-11-09-negative-control-split-stores/`](../coverage/renode-onboarding/attempt-history/eos-s3/2026-11-09-negative-control-split-stores/):
+- [`attempt-history/eos-s3/2026-11-09-negative-control-split-stores/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/eos-s3/2026-11-09-negative-control-split-stores):
   this descriptor with the two separate stores; `FFFPPP`, checks 0-2 fail.
-- [`attempt-history/eos-s3/2026-11-09-negative-control-no-gpio/`](../coverage/renode-onboarding/attempt-history/eos-s3/2026-11-09-negative-control-no-gpio/):
+- [`attempt-history/eos-s3/2026-11-09-negative-control-no-gpio/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/eos-s3/2026-11-09-negative-control-no-gpio):
   without the GPIO port; BusFault at IO_OUTPUT (check 4).
 
 ## Superseded measurements
@@ -97,10 +97,10 @@ PMU, CRU.
 The profile's `verified` field remains false. This result is limited to the
 local model behaviour; it is not datasheet validation or hardware
 confirmation.
-- [`attempt-history/eos-s3/2026-11-15-negative-control-head-descriptor/`](../coverage/renode-onboarding/attempt-history/eos-s3/2026-11-15-negative-control-head-descriptor/):
+- [`attempt-history/eos-s3/2026-11-15-negative-control-head-descriptor/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/eos-s3/2026-11-15-negative-control-head-descriptor):
   without INTR_CTRL; BusFault at 0x40004840 (check 6).
-- [`attempt-history/eos-s3/2026-11-16-negative-control-no-spt/`](../coverage/renode-onboarding/attempt-history/eos-s3/2026-11-16-negative-control-no-spt/):
+- [`attempt-history/eos-s3/2026-11-16-negative-control-no-spt/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/eos-s3/2026-11-16-negative-control-no-spt):
   without the SPT window; BusFault at 0x40005C00 (check 11), FAIL 1/7.
-- [`attempt-history/eos-s3/2026-11-16-negative-control-spt-half-clock/`](../coverage/renode-onboarding/attempt-history/eos-s3/2026-11-16-negative-control-spt-half-clock/):
+- [`attempt-history/eos-s3/2026-11-16-negative-control-spt-half-clock/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/eos-s3/2026-11-16-negative-control-spt-half-clock):
   SPT at `clock_hz` 30,720,000; one count takes `0x7800` cycles, check 11
   fails, FAIL 5/7.
