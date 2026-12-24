@@ -125,7 +125,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "241fee494eeda9d91e77037d0661da20f3a247e132bb537fdb8aff9110de91fa",
+  "firmware_hash": "1279c78dc47bf36b99d2963ab4585b61e2afea84a6fc282f53e0bb552e061f74",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-litex-vexriscv-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/litex_vexriscv_micropython.yaml",

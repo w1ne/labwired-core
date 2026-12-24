@@ -3,7 +3,7 @@
   "status": "pass",
   "steps_executed": 100000,
   "cycles": 100000,
-  "instructions": 100000,
+  "instructions": 98013,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -132,7 +132,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "79e0eabfcda37ac52d97c5a4876a5bde9e77489ccf567f5b7c56c690d9b0b77c",
+  "firmware_hash": "2d5b6f939bb7c5d65614f0d7028c39822855daa0aa34492c52106f8cc5b04abd",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-miv-rv32-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/miv.yaml",
@@ -293,9 +293,9 @@
   },
   "metrics": {
     "cycles": 100000,
-    "instructions": 100000,
+    "instructions": 98013,
     "steps_executed": 100000,
-    "memory_reads": 426,
+    "memory_reads": 30,
     "memory_writes": 63,
     "peripheral_accesses": 1921,
     "exceptions": 0,
@@ -306,9 +306,9 @@
         "symbol": "main"
       },
       {
-        "pc": 1610628840,
+        "pc": 1610628832,
         "count": 39,
-        "symbol": "firmware_miv_rv32_smoke::wait_meip"
+        "symbol": "<core::ops::range::Range<T> as core::iter::range::RangeIteratorImpl>::spec_next"
       }
     ]
   }

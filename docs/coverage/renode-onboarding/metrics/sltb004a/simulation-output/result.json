@@ -108,13 +108,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "7c028e60c96ba1bbd7310f3f4c3de57f11ffcfa6c795fd2dc4b039aae00cb62b",
+  "firmware_hash": "3fcdb91ecc8cad21abeff05ea270dba2dc4ea58c84c569c93633393aef99b16d",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-efr32mg12-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/sltb004a.yaml",
@@ -207,6 +211,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1073750016,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -217,6 +228,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

@@ -112,13 +112,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "6c5e81bbaf9649525ca343a6d9b804a48eda70c9f8665ce40e8d9006de69f29a",
+  "firmware_hash": "8f19d9b13e7029d0efcb3af82e30e1e75440b82d5dccbb31a873c2522ad06384",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-nrf52840dk-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/nrf52840dk_nrf52840.yaml",
@@ -594,15 +598,15 @@
             "value": 0
           },
           {
-            "cycle": 855567,
+            "cycle": 855560,
             "value": 1
           },
           {
-            "cycle": 855584,
+            "cycle": 855577,
             "value": 0
           },
           {
-            "cycle": 861588,
+            "cycle": 861581,
             "value": 1
           },
           {
@@ -3062,15 +3066,15 @@
             "state": "0"
           },
           {
-            "cycle": 855567,
+            "cycle": 855560,
             "state": "1"
           },
           {
-            "cycle": 855584,
+            "cycle": 855577,
             "state": "0"
           },
           {
-            "cycle": 861588,
+            "cycle": 861581,
             "state": "1"
           },
           {
@@ -5525,15 +5529,15 @@
         "initial": 0,
         "transitions": [
           {
-            "cycle": 855567,
+            "cycle": 855560,
             "value": 1
           },
           {
-            "cycle": 873647,
+            "cycle": 873640,
             "value": 0
           },
           {
-            "cycle": 879651,
+            "cycle": 879644,
             "value": 1
           }
         ],
@@ -5541,19 +5545,19 @@
         "initial_state": "z",
         "states": [
           {
-            "cycle": 855563,
+            "cycle": 855556,
             "state": "0"
           },
           {
-            "cycle": 855567,
+            "cycle": 855560,
             "state": "1"
           },
           {
-            "cycle": 873647,
+            "cycle": 873640,
             "state": "0"
           },
           {
-            "cycle": 879651,
+            "cycle": 879644,
             "state": "1"
           }
         ],

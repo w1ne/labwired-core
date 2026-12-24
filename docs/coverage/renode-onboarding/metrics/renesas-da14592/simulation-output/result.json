@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 100765,
-  "cycles": 50770,
-  "instructions": 100765,
+  "steps_executed": 100000,
+  "cycles": 100000,
+  "instructions": 100000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -13,7 +13,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 100765
+      "value": 100000
     }
   },
   "limits": {
@@ -100,13 +100,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "454ed5f4075e77193a866bf488d44efbf16232cbb5da55c0c7a9033bc74d88a6",
+  "firmware_hash": "241dc99cfc37ca1e6c1b023dd5a9e4d67d09f35bd7ba17562c44beae6e02d13d",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-renesas-da14592-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/renesas-da14592.yaml",
@@ -150,6 +154,13 @@
         "artifacts": []
       },
       {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scs_debug",
         "kind": "native",
         "base": 3758157308,
@@ -184,7 +195,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 50770,
+    "now_cycle": 100000,
     "channels": [
       {
         "ch": 0,
@@ -339,9 +350,9 @@
     "heap_top": 536968960
   },
   "metrics": {
-    "cycles": 50770,
-    "instructions": 100765,
-    "steps_executed": 100765,
+    "cycles": 100000,
+    "instructions": 100000,
+    "steps_executed": 100000,
     "memory_reads": 742,
     "memory_writes": 21,
     "peripheral_accesses": 188,
@@ -349,7 +360,7 @@
     "pc_samples": [
       {
         "pc": 4860,
-        "count": 198,
+        "count": 390,
         "symbol": "core::core_arch::arm_shared::hints::__yield"
       }
     ]

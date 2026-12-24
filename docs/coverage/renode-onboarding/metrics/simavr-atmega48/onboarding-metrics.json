@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega48-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega48.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "dd002705919868e0007bcfc5aaedfa769eada2777c6a97fc2285c1d1d7b53841",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega48.yaml",
+      "configs/systems/onboarding/simavr-atmega48.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:28Z",
-  "finished_at_utc": "2026-11-19T17:58:29Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 928,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:22Z",
+  "finished_at_utc": "2026-12-24T01:49:25Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2795,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.437,
+    "build_cli": 0.431,
     "build_firmware": null,
-    "run_smoke": 0.435
+    "run_smoke": 2.284
   },
   "stages_ms": {
-    "build_cli": 437,
+    "build_cli": 431,
     "build_firmware": null,
-    "run_smoke": 435
+    "run_smoke": 2284
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega48-io-smoke.elf"
 }

@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega169p-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega169p.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "4da39e866edf19250709742fed8a58353070a98f4f8029a83d7d6cfa29137178",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega169p.yaml",
+      "configs/systems/onboarding/simavr-atmega169p.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:06Z",
-  "finished_at_utc": "2026-11-19T17:58:07Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 777,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:15Z",
+  "finished_at_utc": "2026-12-24T01:49:19Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3372,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.337,
+    "build_cli": 0.699,
     "build_firmware": null,
-    "run_smoke": 0.391
+    "run_smoke": 2.576
   },
   "stages_ms": {
-    "build_cli": 337,
+    "build_cli": 699,
     "build_firmware": null,
-    "run_smoke": 391
+    "run_smoke": 2576
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega169p-io-smoke.elf"
 }

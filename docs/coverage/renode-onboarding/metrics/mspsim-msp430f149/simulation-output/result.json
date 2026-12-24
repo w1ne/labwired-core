@@ -2,8 +2,8 @@
   "result_schema_version": "1.0",
   "status": "pass",
   "steps_executed": 400000,
-  "cycles": 400005,
-  "instructions": 399999,
+  "cycles": 400000,
+  "instructions": 399994,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -74,7 +74,7 @@
     ],
     "cpux": false,
     "requested": 0,
-    "cycles": 400005
+    "cycles": 400000
   },
   "firmware_hash": "599c4c437a7e1e8fcd2abbc708b4ffe9c7c138bf49b5943ec67530c08b454732",
   "config": {
@@ -195,10 +195,10 @@
     "heap_method": "unsupported"
   },
   "metrics": {
-    "cycles": 400005,
-    "instructions": 399999,
+    "cycles": 400000,
+    "instructions": 399994,
     "steps_executed": 400000,
-    "memory_reads": 866491,
+    "memory_reads": 866481,
     "memory_writes": 196,
     "peripheral_accesses": 383,
     "exceptions": 0,

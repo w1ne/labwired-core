@@ -125,7 +125,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "6659558da275018dcbe32448edaf43998be0ae98bf9600b5c51564436712da2e",
+  "firmware_hash": "a26ae688017abaf8eb5b65e0a989cec182d0dd2ef399d15ec980357d9d3e4f6a",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32imc-unknown-none-elf/release/firmware-vegaboard-ri5cy-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/vegaboard_ri5cy.yaml",

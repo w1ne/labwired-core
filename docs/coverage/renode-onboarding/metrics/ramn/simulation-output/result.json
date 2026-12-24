@@ -111,13 +111,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "c75e0f967e8d79fb953c936860f353b68b8b1b460d5706c046e7c73c48897410",
+  "firmware_hash": "421d7ec238ac17e170762ce6a7d62a8b6c07f44ff5c78ff19796d6f4595c285e",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-ramn-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/ramn.yaml",
@@ -154,6 +158,13 @@
         "artifacts": []
       },
       {
+        "name": "adc1",
+        "kind": "native",
+        "base": 1107460096,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -164,6 +175,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

@@ -1,23 +1,23 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 100000,
-  "cycles": 172649,
-  "instructions": 100000,
+  "steps_executed": 220000,
+  "cycles": 369699,
+  "instructions": 220000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
     "triggered_limit": {
       "name": "max_steps",
-      "value": 100000
+      "value": 220000
     },
     "observed": {
       "name": "steps_executed",
-      "value": 100000
+      "value": 220000
     }
   },
   "limits": {
-    "max_steps": 100000,
+    "max_steps": 220000,
     "max_cycles": null,
     "max_uart_bytes": null,
     "no_progress_steps": null,
@@ -88,7 +88,7 @@
       0,
       0,
       0,
-      6,
+      127,
       0,
       37,
       1,
@@ -97,11 +97,11 @@
       36,
       1
     ],
-    "pc": 408,
+    "pc": 424,
     "sp": 16633,
-    "sreg": 0
+    "sreg": 21
   },
-  "firmware_hash": "9ad01c78ed9160d0a991e3fcf44e4cd967bd3a61350757fb96bde0a58e4a3ca4",
+  "firmware_hash": "7b64a8da06091aa22acfeab079cef45baa464140a40268072f8b796ebec987c4",
   "config": {
     "firmware": "examples/renode-onboarding/../../tests/fixtures/avr/atmega1284p-io-smoke.elf",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/simavr-atmega1284p.yaml",
@@ -117,9 +117,44 @@
         "artifacts": []
       },
       {
+        "name": "portb",
+        "kind": "native",
+        "base": 65571,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "portc",
+        "kind": "native",
+        "base": 65574,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "portd",
+        "kind": "native",
+        "base": 65577,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "usart0",
         "kind": "native",
         "base": 65728,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "usart1",
+        "kind": "native",
+        "base": 65736,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "adc",
+        "kind": "native",
+        "base": 65584,
         "registers": [],
         "artifacts": []
       }
@@ -137,7 +172,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 172649,
+    "now_cycle": 369699,
     "channels": [
       {
         "ch": 0,
@@ -155,192 +190,100 @@
             "value": 0
           },
           {
-            "cycle": 414,
+            "cycle": 415,
             "value": 1
           },
           {
-            "cycle": 854,
+            "cycle": 283341,
             "value": 0
           },
           {
-            "cycle": 4669,
+            "cycle": 287156,
             "value": 1
           },
           {
-            "cycle": 8484,
+            "cycle": 290971,
             "value": 0
           },
           {
-            "cycle": 12299,
+            "cycle": 294786,
             "value": 1
           },
           {
-            "cycle": 16114,
+            "cycle": 298601,
             "value": 0
           },
           {
-            "cycle": 19929,
+            "cycle": 302416,
             "value": 1
           },
           {
-            "cycle": 23744,
+            "cycle": 306231,
             "value": 0
           },
           {
-            "cycle": 27559,
+            "cycle": 310046,
             "value": 1
           },
           {
-            "cycle": 31374,
+            "cycle": 313861,
             "value": 0
           },
           {
-            "cycle": 35189,
+            "cycle": 317676,
             "value": 1
           },
           {
-            "cycle": 39004,
+            "cycle": 321491,
             "value": 0
           },
           {
-            "cycle": 42819,
+            "cycle": 325306,
             "value": 1
           },
           {
-            "cycle": 46634,
+            "cycle": 329121,
             "value": 0
           },
           {
-            "cycle": 50449,
+            "cycle": 332936,
             "value": 1
           },
           {
-            "cycle": 54264,
+            "cycle": 336751,
             "value": 0
           },
           {
-            "cycle": 58079,
+            "cycle": 340566,
             "value": 1
           },
           {
-            "cycle": 61894,
+            "cycle": 344381,
             "value": 0
           },
           {
-            "cycle": 65709,
+            "cycle": 348196,
             "value": 1
           },
           {
-            "cycle": 69524,
+            "cycle": 352011,
             "value": 0
           },
           {
-            "cycle": 73339,
+            "cycle": 355826,
             "value": 1
           },
           {
-            "cycle": 77154,
+            "cycle": 359641,
             "value": 0
           },
           {
-            "cycle": 80969,
+            "cycle": 363456,
             "value": 1
           },
           {
-            "cycle": 84784,
+            "cycle": 367271,
             "value": 0
-          },
-          {
-            "cycle": 88599,
-            "value": 1
-          },
-          {
-            "cycle": 92414,
-            "value": 0
-          },
-          {
-            "cycle": 96229,
-            "value": 1
-          },
-          {
-            "cycle": 100044,
-            "value": 0
-          },
-          {
-            "cycle": 103859,
-            "value": 1
-          },
-          {
-            "cycle": 107674,
-            "value": 0
-          },
-          {
-            "cycle": 111489,
-            "value": 1
-          },
-          {
-            "cycle": 115304,
-            "value": 0
-          },
-          {
-            "cycle": 119119,
-            "value": 1
-          },
-          {
-            "cycle": 122934,
-            "value": 0
-          },
-          {
-            "cycle": 126749,
-            "value": 1
-          },
-          {
-            "cycle": 130564,
-            "value": 0
-          },
-          {
-            "cycle": 134379,
-            "value": 1
-          },
-          {
-            "cycle": 138194,
-            "value": 0
-          },
-          {
-            "cycle": 142009,
-            "value": 1
-          },
-          {
-            "cycle": 145824,
-            "value": 0
-          },
-          {
-            "cycle": 149639,
-            "value": 1
-          },
-          {
-            "cycle": 153454,
-            "value": 0
-          },
-          {
-            "cycle": 157269,
-            "value": 1
-          },
-          {
-            "cycle": 161084,
-            "value": 0
-          },
-          {
-            "cycle": 164899,
-            "value": 1
-          },
-          {
-            "cycle": 168714,
-            "value": 0
-          },
-          {
-            "cycle": 172529,
-            "value": 1
           }
         ],
         "gaps": [],
@@ -359,196 +302,104 @@
             "state": "0"
           },
           {
-            "cycle": 414,
+            "cycle": 415,
             "state": "1"
           },
           {
-            "cycle": 854,
+            "cycle": 283341,
             "state": "0"
           },
           {
-            "cycle": 4669,
+            "cycle": 287156,
             "state": "1"
           },
           {
-            "cycle": 8484,
+            "cycle": 290971,
             "state": "0"
           },
           {
-            "cycle": 12299,
+            "cycle": 294786,
             "state": "1"
           },
           {
-            "cycle": 16114,
+            "cycle": 298601,
             "state": "0"
           },
           {
-            "cycle": 19929,
+            "cycle": 302416,
             "state": "1"
           },
           {
-            "cycle": 23744,
+            "cycle": 306231,
             "state": "0"
           },
           {
-            "cycle": 27559,
+            "cycle": 310046,
             "state": "1"
           },
           {
-            "cycle": 31374,
+            "cycle": 313861,
             "state": "0"
           },
           {
-            "cycle": 35189,
+            "cycle": 317676,
             "state": "1"
           },
           {
-            "cycle": 39004,
+            "cycle": 321491,
             "state": "0"
           },
           {
-            "cycle": 42819,
+            "cycle": 325306,
             "state": "1"
           },
           {
-            "cycle": 46634,
+            "cycle": 329121,
             "state": "0"
           },
           {
-            "cycle": 50449,
+            "cycle": 332936,
             "state": "1"
           },
           {
-            "cycle": 54264,
+            "cycle": 336751,
             "state": "0"
           },
           {
-            "cycle": 58079,
+            "cycle": 340566,
             "state": "1"
           },
           {
-            "cycle": 61894,
+            "cycle": 344381,
             "state": "0"
           },
           {
-            "cycle": 65709,
+            "cycle": 348196,
             "state": "1"
           },
           {
-            "cycle": 69524,
+            "cycle": 352011,
             "state": "0"
           },
           {
-            "cycle": 73339,
+            "cycle": 355826,
             "state": "1"
           },
           {
-            "cycle": 77154,
+            "cycle": 359641,
             "state": "0"
           },
           {
-            "cycle": 80969,
+            "cycle": 363456,
             "state": "1"
           },
           {
-            "cycle": 84784,
+            "cycle": 367271,
             "state": "0"
-          },
-          {
-            "cycle": 88599,
-            "state": "1"
-          },
-          {
-            "cycle": 92414,
-            "state": "0"
-          },
-          {
-            "cycle": 96229,
-            "state": "1"
-          },
-          {
-            "cycle": 100044,
-            "state": "0"
-          },
-          {
-            "cycle": 103859,
-            "state": "1"
-          },
-          {
-            "cycle": 107674,
-            "state": "0"
-          },
-          {
-            "cycle": 111489,
-            "state": "1"
-          },
-          {
-            "cycle": 115304,
-            "state": "0"
-          },
-          {
-            "cycle": 119119,
-            "state": "1"
-          },
-          {
-            "cycle": 122934,
-            "state": "0"
-          },
-          {
-            "cycle": 126749,
-            "state": "1"
-          },
-          {
-            "cycle": 130564,
-            "state": "0"
-          },
-          {
-            "cycle": 134379,
-            "state": "1"
-          },
-          {
-            "cycle": 138194,
-            "state": "0"
-          },
-          {
-            "cycle": 142009,
-            "state": "1"
-          },
-          {
-            "cycle": 145824,
-            "state": "0"
-          },
-          {
-            "cycle": 149639,
-            "state": "1"
-          },
-          {
-            "cycle": 153454,
-            "state": "0"
-          },
-          {
-            "cycle": 157269,
-            "state": "1"
-          },
-          {
-            "cycle": 161084,
-            "state": "0"
-          },
-          {
-            "cycle": 164899,
-            "state": "1"
-          },
-          {
-            "cycle": 168714,
-            "state": "0"
-          },
-          {
-            "cycle": 172529,
-            "state": "1"
           }
         ],
         "mode": "output",
-        "edge_count": 49
+        "edge_count": 26
       }
     ]
   },
@@ -559,29 +410,29 @@
       "number": 0,
       "mode": "output",
       "func": null,
-      "output": true,
-      "input": true,
-      "pad": true,
-      "drive": "1"
+      "output": false,
+      "input": false,
+      "pad": false,
+      "drive": "0"
     }
   ],
   "uart_lines": {
     "lines": [
       {
         "text": "M1284P IO bits=7F",
-        "cycle_lo": 0,
-        "cycle": 17286,
-        "end_cycle": 17286
+        "cycle_lo": 16668,
+        "cycle": 33339,
+        "end_cycle": 317912
       }
     ],
     "dropped_lines": 0
   },
   "footprint": {
     "method": "elf_section_totals_v1",
-    "text_bytes": 444,
+    "text_bytes": 448,
     "data_bytes": 36,
     "bss_bytes": 1,
-    "flash_used_bytes": 480,
+    "flash_used_bytes": 484,
     "ram_static_bytes": 37,
     "flash_total_bytes": 131072,
     "ram_total_bytes": 16384,
@@ -598,24 +449,36 @@
     "heap_method": "unsupported"
   },
   "metrics": {
-    "cycles": 172649,
-    "instructions": 100000,
-    "steps_executed": 100000,
+    "cycles": 369699,
+    "instructions": 220000,
+    "steps_executed": 220000,
     "memory_reads": 0,
-    "memory_writes": 18206,
-    "peripheral_accesses": 114,
+    "memory_writes": 9183,
+    "peripheral_accesses": 440099,
     "exceptions": 0,
     "pc_samples": [
       {
-        "pc": 418,
+        "pc": 212,
+        "count": 235
+      },
+      {
+        "pc": 210,
         "count": 195
       },
       {
-        "pc": 406,
+        "pc": 206,
         "count": 156
       },
       {
-        "pc": 408,
+        "pc": 414,
+        "count": 117
+      },
+      {
+        "pc": 424,
+        "count": 117
+      },
+      {
+        "pc": 218,
         "count": 39
       }
     ]

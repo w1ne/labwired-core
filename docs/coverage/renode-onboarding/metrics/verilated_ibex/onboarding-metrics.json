@@ -14,24 +14,33 @@
   "target_triple": "riscv32imc-unknown-none-elf",
   "script": "examples/renode-onboarding/verilated_ibex-smoke.yaml",
   "system": "configs/systems/onboarding/verilated_ibex.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "9415fd054cf7097fbeee3da713a86b258fe6c859f0cbc7650785fc9a18567d0c",
+    "files": [
+      "configs/chips/onboarding/verilated_ibex.yaml",
+      "configs/systems/onboarding/verilated_ibex.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:40Z",
-  "finished_at_utc": "2026-11-19T18:00:42Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1955,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:06Z",
+  "finished_at_utc": "2026-12-24T01:48:10Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3398,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.76,
-    "build_firmware": 0.499,
-    "run_smoke": 0.649
+    "build_cli": 0.335,
+    "build_firmware": 0.688,
+    "run_smoke": 2.232
   },
   "stages_ms": {
-    "build_cli": 760,
-    "build_firmware": 499,
-    "run_smoke": 649
+    "build_cli": 335,
+    "build_firmware": 688,
+    "run_smoke": 2232
   }
 }

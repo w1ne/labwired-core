@@ -14,24 +14,34 @@
   "target_triple": "thumbv7m-none-eabi",
   "script": "examples/renode-onboarding/stk3800-smoke.yaml",
   "system": "configs/systems/onboarding/stk3800.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "557bc04dd2822d7c6724afae8b80009cffe363fbc1c0ccd9a1ee09601ebd9e23",
+    "files": [
+      "configs/chips/onboarding/efm32wg995.yaml",
+      "configs/chips/onboarding/stk3800.yaml",
+      "configs/systems/onboarding/stk3800.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T19:03:07Z",
-  "finished_at_utc": "2026-11-19T19:03:11Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3757,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:41Z",
+  "finished_at_utc": "2026-12-24T01:49:48Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6820,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.022,
-    "build_firmware": 1.236,
-    "run_smoke": 1.452
+    "build_cli": 0.332,
+    "build_firmware": 3.979,
+    "run_smoke": 2.396
   },
   "stages_ms": {
-    "build_cli": 1022,
-    "build_firmware": 1236,
-    "run_smoke": 1452
+    "build_cli": 332,
+    "build_firmware": 3979,
+    "run_smoke": 2396
   }
 }

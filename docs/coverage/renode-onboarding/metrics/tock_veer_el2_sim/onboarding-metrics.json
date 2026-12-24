@@ -14,24 +14,33 @@
   "target_triple": "riscv32imc-unknown-none-elf",
   "script": "examples/renode-onboarding/tock_veer_el2_sim-smoke.yaml",
   "system": "configs/systems/onboarding/tock_veer_el2_sim.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "8d510f8171ea94b4ba05e087d0e7000f24879b11dc10b0bf0b4804813c06f214",
+    "files": [
+      "configs/chips/onboarding/tock_veer_el2_sim.yaml",
+      "configs/systems/onboarding/tock_veer_el2_sim.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:30Z",
-  "finished_at_utc": "2026-11-19T18:00:32Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1213,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:41Z",
+  "finished_at_utc": "2026-12-24T01:49:51Z",
+  "elapsed_seconds": 10,
+  "elapsed_ms": 9945,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.352,
-    "build_firmware": 0.362,
-    "run_smoke": 0.439
+    "build_cli": 0.319,
+    "build_firmware": 6.607,
+    "run_smoke": 2.884
   },
   "stages_ms": {
-    "build_cli": 352,
-    "build_firmware": 362,
-    "run_smoke": 439
+    "build_cli": 319,
+    "build_firmware": 6607,
+    "run_smoke": 2884
   }
 }

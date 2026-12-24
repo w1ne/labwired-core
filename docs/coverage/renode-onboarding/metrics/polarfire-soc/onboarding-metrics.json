@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/polarfire-soc-mss-gpio-smoke.yaml",
   "system": "configs/systems/onboarding/polarfire-soc.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "3141544056f3a66fa0bcebfb94a48339f3b20a567f58a17266ea19ea4198985f",
+    "files": [
+      "configs/chips/onboarding/polarfire-soc.yaml",
+      "configs/systems/onboarding/polarfire-soc.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:30Z",
-  "finished_at_utc": "2026-11-19T17:56:31Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1227,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:56Z",
+  "finished_at_utc": "2026-12-24T01:49:00Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3600,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.632,
+    "build_cli": 0.958,
     "build_firmware": null,
-    "run_smoke": 0.541
+    "run_smoke": 2.534
   },
   "stages_ms": {
-    "build_cli": 632,
+    "build_cli": 958,
     "build_firmware": null,
-    "run_smoke": 541
+    "run_smoke": 2534
   },
   "prebuilt_firmware": "tests/fixtures/mpfs-gpio-smoke.elf"
 }

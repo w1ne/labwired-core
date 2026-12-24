@@ -14,24 +14,34 @@
   "target_triple": "thumbv7m-none-eabi",
   "script": "examples/renode-onboarding/stk3700-smoke.yaml",
   "system": "configs/systems/onboarding/stk3700.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "94677d46ee88a16be7c5ac2c92c0e1d1c77362fcc57dbc95563741935bcc499c",
+    "files": [
+      "configs/chips/onboarding/efm32gg995.yaml",
+      "configs/chips/onboarding/stk3700.yaml",
+      "configs/systems/onboarding/stk3700.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T19:03:01Z",
-  "finished_at_utc": "2026-11-19T19:03:04Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2923,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:37Z",
+  "finished_at_utc": "2026-12-24T01:49:44Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7329,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.908,
-    "build_firmware": 0.903,
-    "run_smoke": 1.066
+    "build_cli": 0.275,
+    "build_firmware": 5.852,
+    "run_smoke": 1.087
   },
   "stages_ms": {
-    "build_cli": 908,
-    "build_firmware": 903,
-    "run_smoke": 1066
+    "build_cli": 275,
+    "build_firmware": 5852,
+    "run_smoke": 1087
   }
 }

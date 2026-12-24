@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/alif-e8-m55-cpu-smoke.yaml",
   "system": "configs/systems/onboarding/alif_ae822fa0e5597bs0.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "046330b44e49a087ff67617d943c698a23bbe882f6c0f0b0440cdd81350d2865",
+    "files": [
+      "configs/chips/onboarding/alif_ae822fa0e5597bs0.yaml",
+      "configs/systems/onboarding/alif_ae822fa0e5597bs0.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:36:47Z",
-  "finished_at_utc": "2026-11-19T17:36:48Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1009,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:13Z",
+  "finished_at_utc": "2026-12-24T01:48:15Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2058,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.611,
+    "build_cli": 0.342,
     "build_firmware": null,
-    "run_smoke": 0.361
+    "run_smoke": 1.626
   },
   "stages_ms": {
-    "build_cli": 611,
+    "build_cli": 342,
     "build_firmware": null,
-    "run_smoke": 361
+    "run_smoke": 1626
   },
   "prebuilt_firmware": "tests/fixtures/alif-e8-m55-cpu-smoke.elf"
 }

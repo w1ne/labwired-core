@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/ambiq-apollo4-smoke.yaml",
   "system": "configs/systems/onboarding/ambiq-apollo4.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "609c0c2dd82d19c427e92668bfeacb67ca39fa265ebf4715c145d0597a072581",
+    "files": [
+      "configs/chips/onboarding/ambiq-apollo4.yaml",
+      "configs/systems/onboarding/ambiq-apollo4.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:36:48Z",
-  "finished_at_utc": "2026-11-19T17:36:50Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1828,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:15Z",
+  "finished_at_utc": "2026-12-24T01:48:19Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3359,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.523,
-    "build_firmware": 0.581,
-    "run_smoke": 0.674
+    "build_cli": 0.393,
+    "build_firmware": 0.998,
+    "run_smoke": 1.866
   },
   "stages_ms": {
-    "build_cli": 523,
-    "build_firmware": 581,
-    "run_smoke": 674
+    "build_cli": 393,
+    "build_firmware": 998,
+    "run_smoke": 1866
   }
 }

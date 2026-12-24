@@ -14,24 +14,33 @@
   "target_triple": "thumbv6m-none-eabi",
   "script": "examples/renode-onboarding/ezr32hg320-smoke.yaml",
   "system": "configs/systems/onboarding/ezr32hg320.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "356dc20f5cbce8208b867b3f0a99122d69f04270a58e16a507f1259a74475da1",
+    "files": [
+      "configs/chips/onboarding/ezr32hg320.yaml",
+      "configs/systems/onboarding/ezr32hg320.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T19:02:10Z",
-  "finished_at_utc": "2026-11-19T19:02:13Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3234,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:31Z",
+  "finished_at_utc": "2026-12-24T01:48:40Z",
+  "elapsed_seconds": 9,
+  "elapsed_ms": 8981,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.411,
-    "build_firmware": 0.586,
-    "run_smoke": 2.182
+    "build_cli": 1.022,
+    "build_firmware": 4.769,
+    "run_smoke": 3.051
   },
   "stages_ms": {
-    "build_cli": 411,
-    "build_firmware": 586,
-    "run_smoke": 2182
+    "build_cli": 1022,
+    "build_firmware": 4769,
+    "run_smoke": 3051
   }
 }

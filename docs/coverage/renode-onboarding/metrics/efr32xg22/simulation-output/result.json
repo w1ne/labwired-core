@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 403595,
-  "cycles": 210000,
-  "instructions": 403595,
+  "steps_executed": 400000,
+  "cycles": 400000,
+  "instructions": 400000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -13,7 +13,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 403595
+      "value": 400000
     }
   },
   "limits": {
@@ -68,7 +68,7 @@
       10,
       1,
       0,
-      2147483648,
+      2214592512,
       1,
       1,
       1,
@@ -89,13 +89,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "63a4e338d180a0ba5cfd14726d8c081bc646862504a276a56b50ea7dd544e907",
+  "firmware_hash": "f47a753dd3c60fbd347015fac92245c5895d9fe81225eccd4746908c814a7613",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-efr32xg22-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/efr32xg22.yaml",
@@ -139,6 +143,13 @@
         "artifacts": []
       },
       {
+        "name": "iadc0",
+        "kind": "native",
+        "base": 1241530368,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -149,6 +160,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },
@@ -187,7 +205,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 210000,
+    "now_cycle": 400000,
     "channels": [
       {
         "ch": 0,
@@ -310,9 +328,9 @@
     "heap_top": 536903680
   },
   "metrics": {
-    "cycles": 210000,
-    "instructions": 403595,
-    "steps_executed": 403595,
+    "cycles": 400000,
+    "instructions": 400000,
+    "steps_executed": 400000,
     "memory_reads": 3849,
     "memory_writes": 168,
     "peripheral_accesses": 578,
@@ -320,7 +338,7 @@
     "pc_samples": [
       {
         "pc": 4844,
-        "count": 781,
+        "count": 1523,
         "symbol": "core::core_arch::arm_shared::hints::__yield"
       },
       {

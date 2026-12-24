@@ -14,24 +14,33 @@
   "target_triple": "riscv32im-unknown-none-elf",
   "script": "examples/renode-onboarding/litex_vexriscv_zephyr-smoke.yaml",
   "system": "configs/systems/onboarding/litex_vexriscv_zephyr.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "79be255ac241c80f90695aea5a35334c111c83131456f1bb63c586c3d453cfdb",
+    "files": [
+      "configs/chips/onboarding/litex_vexriscv_zephyr.yaml",
+      "configs/systems/onboarding/litex_vexriscv_zephyr.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:55:06Z",
-  "finished_at_utc": "2026-11-19T17:55:08Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1949,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:39Z",
+  "finished_at_utc": "2026-12-24T01:47:43Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4454,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.321,
-    "build_firmware": 0.229,
-    "run_smoke": 1.361
+    "build_cli": 0.326,
+    "build_firmware": 1.245,
+    "run_smoke": 2.778
   },
   "stages_ms": {
-    "build_cli": 321,
-    "build_firmware": 229,
-    "run_smoke": 1361
+    "build_cli": 326,
+    "build_firmware": 1245,
+    "run_smoke": 2778
   }
 }
