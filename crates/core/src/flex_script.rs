@@ -1528,6 +1528,7 @@ pub(crate) fn finish_run(
     tallies: &[Option<usize>],
 ) -> FlexScriptRun {
     let mut runtime = executed.runtime;
+    runtime.close_spi_frames();
     let mut result = FlexTestResult {
         result_schema_version: "1.0",
         status: "error",

@@ -214,6 +214,9 @@ pub struct FlexSpiDevice {
 /// `cs_signal` is low at that time take part.
 pub const FLEX_SPI_CS_HELD: u32 = u32::MAX;
 
+/// Highest baud rate a Flex UART bus accepts.
+pub const FLEX_UART_MAX_BAUD: u32 = 10_000_000;
+
 /// Highest SCK frequency a Flex SPI bus accepts.
 pub const FLEX_SPI_MAX_FREQUENCY_HZ: u32 = 100_000_000;
 
@@ -594,8 +597,8 @@ impl FlexManifest {
                 bus.name
             );
             ensure!(
-                (1..=10_000_000).contains(&bus.baud_rate),
-                "UART baud_rate must be 1..=10000000"
+                (1..=FLEX_UART_MAX_BAUD).contains(&bus.baud_rate),
+                "UART baud_rate must be 1..={FLEX_UART_MAX_BAUD}"
             );
             if let Some(signal) = &bus.direction_signal {
                 ensure!(

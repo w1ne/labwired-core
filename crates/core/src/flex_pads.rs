@@ -232,6 +232,16 @@ uart_buses: [{name: uart, baud_rate: 115200, tx_signal: tx, devices: []}]
             let frames = runtime.spi_trace_snapshot(0).transfers;
             let last = frames.last().unwrap();
             assert_eq!((last.cs, &last.mosi[..]), (17, &[0x80, 0x55][..]));
+
+            // A run may end inside a frame. Naming the held chip keeps it selected.
+            runtime.write(cs, 0.0).unwrap();
+            runtime.spi_transfer(0, 17, &[0x80]).unwrap();
+            let id = runtime.spi_transfer(0, FLEX_SPI_CS_HELD, &[0]).unwrap();
+            assert_eq!(id.miso, [0xE5]);
+            let count = |runtime: &FlexRuntime| runtime.spi_transfer_count(0, Some(17), None);
+            let closed = count(&runtime).unwrap();
+            runtime.close_spi_frames();
+            assert_eq!(count(&runtime), Some(closed + 1));
         }
     }
 

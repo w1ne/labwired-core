@@ -13,7 +13,7 @@ use crate::peripherals::components::declarative_uart::DeclarativeUartDevice;
 use crate::peripherals::components::declarative_wasm_block as wasm_block;
 use crate::peripherals::device::UartStreamDevice;
 use crate::{SimResult, SimulationError};
-use labwired_config::{FlexUartBus, FlexUartDevice};
+use labwired_config::{FlexUartBus, FlexUartDevice, FLEX_UART_MAX_BAUD};
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
 
@@ -272,7 +272,7 @@ impl UartBuses {
             .get_mut(id as usize)
             .ok_or_else(|| error("unknown UART bus"))?;
         // Only a device can disagree with the firmware's rate.
-        if bus.devices.is_empty() && baud > 0 {
+        if bus.devices.is_empty() && (1..=FLEX_UART_MAX_BAUD).contains(&baud) {
             bus.baud_rate = baud;
         }
         if baud != bus.baud_rate {

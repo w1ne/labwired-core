@@ -978,6 +978,11 @@ impl FlexRuntime {
         Ok(transfer)
     }
 
+    /// Record the SPI frames whose chip select is still low as the run ends.
+    pub(crate) fn close_spi_frames(&mut self) {
+        self.spi.close_frames();
+    }
+
     /// Exact number of transfers on a bus since the start, optionally of one
     /// chip select and one outcome. `None`: no such bus.
     pub fn spi_transfer_count(
