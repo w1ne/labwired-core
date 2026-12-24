@@ -19,6 +19,9 @@ pub(crate) struct PadLevel {
 /// Levels still to come, in time order.
 pub(crate) type PadQueue = VecDeque<PadLevel>;
 
+/// (quarter of the bit period, is SCL, level)
+type I2cLevel = (u64, bool, bool);
+
 /// `count` periods of a `1 / parts` fraction of a bit at `hz`, from `start_ns`.
 fn at(start_ns: u64, count: u64, parts: u64, hz: u32) -> u64 {
     start_ns + count * 1_000_000_000 / (parts * u64::from(hz))
@@ -81,7 +84,7 @@ pub(crate) fn i2c(
 ) {
     let (sda, scl) = (Arc::<str>::from(&*pads.sda), Arc::<str>::from(&*pads.scl));
     let mut slot = 0u64;
-    let mut period = |levels: &[(u64, bool, bool)]| {
+    let mut period = |levels: &[I2cLevel]| {
         for &(quarter, clock, level) in levels {
             let signal = if clock { scl.clone() } else { sda.clone() };
             let time_ns = at(start_ns, 4 * slot + quarter, 4, hz);
@@ -93,7 +96,7 @@ pub(crate) fn i2c(
         }
         slot += 1;
     };
-    let byte = |period: &mut dyn FnMut(&[(u64, bool, bool)]), byte: u8, ack: bool| {
+    let byte = |period: &mut dyn FnMut(&[I2cLevel]), byte: u8, ack: bool| {
         for bit in (0..8).rev().map(|bit| byte >> bit & 1 == 1).chain([!ack]) {
             period(&[(1, false, bit), (2, true, true), (4, true, false)]);
         }

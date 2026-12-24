@@ -266,11 +266,15 @@ impl UartBuses {
             .ok_or_else(|| error(format!("unknown UART bus '{name}'")))
     }
 
-    pub(crate) fn configure(&self, id: u32, baud: u32) -> SimResult<()> {
+    pub(crate) fn configure(&mut self, id: u32, baud: u32) -> SimResult<()> {
         let bus = self
             .buses
-            .get(id as usize)
+            .get_mut(id as usize)
             .ok_or_else(|| error("unknown UART bus"))?;
+        // Only a device can disagree with the firmware's rate.
+        if bus.devices.is_empty() && baud > 0 {
+            bus.baud_rate = baud;
+        }
         if baud != bus.baud_rate {
             return Err(error(format!(
                 "UART '{}' configured at {baud}; model declares {}",

@@ -763,6 +763,11 @@ impl FlexRuntime {
         };
         // Stop at each pad level of a bus transfer, so models and traces see
         // it at its own time.
+        // Two buses can run at once; each queued its own levels in time order.
+        let pads = self.pads.make_contiguous();
+        if !pads.is_sorted_by_key(|next| next.time_ns) {
+            pads.sort_by_key(|next| next.time_ns);
+        }
         let mut stepped = Ok(Vec::new());
         while let Some(next) = self.pads.pop_front_if(|next| next.time_ns <= target) {
             stepped = self.runner.step_until_with_signals_observed(
@@ -851,7 +856,7 @@ impl FlexRuntime {
         self.uart.bus_id(name)
     }
 
-    pub fn uart_configure(&self, bus: u32, baud: u32) -> SimResult<()> {
+    pub fn uart_configure(&mut self, bus: u32, baud: u32) -> SimResult<()> {
         self.ensure_healthy()?;
         self.uart.configure(bus, baud)
     }
