@@ -14,7 +14,7 @@
 
 use labwired_config::{DeviceDescriptor, PartPack};
 
-use crate::peripherals::components::primitive_wasm_block as wasm_block;
+use crate::peripherals::components::declarative_wasm_block as wasm_block;
 use crate::{SimResult, SimulationError};
 
 fn error(message: impl Into<String>) -> SimulationError {

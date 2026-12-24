@@ -10,7 +10,7 @@ use crate::cosim::{CosimSignalValue, CosimSignals};
 use crate::flex_i2c::{apply_inputs, bind_inputs, InputBinding};
 use crate::peripherals::components::declarative_i2c::owned_channels;
 use crate::peripherals::components::declarative_uart::DeclarativeUartDevice;
-use crate::peripherals::components::primitive_wasm_block as wasm_block;
+use crate::peripherals::components::declarative_wasm_block as wasm_block;
 use crate::peripherals::device::UartStreamDevice;
 use crate::{SimResult, SimulationError};
 use labwired_config::{FlexUartBus, FlexUartDevice};

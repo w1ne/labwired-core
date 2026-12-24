@@ -11,7 +11,7 @@
 //! record of a bus is its list of transfers.
 
 use crate::cosim::{CosimSignalValue, CosimSignals};
-use crate::peripherals::components::{build_i2c_device, primitive_wasm_block as wasm_block};
+use crate::peripherals::components::{build_i2c_device, declarative_wasm_block as wasm_block};
 use crate::peripherals::device::I2cDevice;
 use crate::sim_input::SimInput;
 use crate::{SimResult, SimulationError};

@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! The sandbox a [`super::primitive_wasm_block`] module runs in: its limits,
+//! The sandbox a [`super::declarative_wasm_block`] module runs in: its limits,
 //! the check of its hash, and the three functions it may import.
 
 use std::collections::VecDeque;

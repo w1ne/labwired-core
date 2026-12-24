@@ -14,7 +14,7 @@ use crate::cosim::CosimSignals;
 use crate::flex_i2c::{apply_inputs, bind_inputs, FlexBusInputSummary, InputBinding};
 use crate::peripherals::components::declarative_i2c::owned_channels;
 use crate::peripherals::components::declarative_spi::GenericSpiDevice;
-use crate::peripherals::components::primitive_wasm_block as wasm_block;
+use crate::peripherals::components::declarative_wasm_block as wasm_block;
 use crate::peripherals::device::SpiDevice;
 use crate::{SimResult, SimulationError};
 use labwired_config::{DeviceDescriptor, FlexSpiBus, FlexSpiDevice};

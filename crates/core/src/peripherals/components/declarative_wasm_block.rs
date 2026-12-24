@@ -8,7 +8,7 @@
 //! model. `docs/part-packs.md` ("Parts that are code") documents the functions
 //! a module exports and imports.
 //!
-//! The module is untrusted ([`super::primitive_wasm_sandbox`]): it sees no
+//! The module is untrusted ([`super::declarative_wasm_sandbox`]): it sees no
 //! clock, random source, file or network, and its size, memory and the work of
 //! each call are limited. Its first failure is permanent and names the part.
 
@@ -19,7 +19,7 @@ use labwired_config::DeviceDescriptor;
 use wasmi::{Store, TypedFunc, WasmParams, WasmResults};
 
 use super::declarative_i2c::owned_channels;
-use super::primitive_wasm_sandbox::{decode, describe, export, start, Host, FUEL_PER_CALL};
+use super::declarative_wasm_sandbox::{decode, describe, export, start, Host, FUEL_PER_CALL};
 use crate::inspect::{Artifact, InspectOpts};
 use crate::peripherals::device::{I2cDevice, SpiDevice, UartStreamDevice};
 use crate::sim_input::{InputChannel, SimInput, SimInputError};
