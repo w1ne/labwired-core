@@ -14,24 +14,34 @@
   "target_triple": "thumbv6m-none-eabi",
   "script": "examples/renode-onboarding/stk3200-smoke.yaml",
   "system": "configs/systems/onboarding/stk3200.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "2ee5f32c0664addc2555f7842e42554a1e23465a4930342a71998b022ab8472b",
+    "files": [
+      "configs/chips/onboarding/efm32zg222.yaml",
+      "configs/chips/onboarding/stk3200.yaml",
+      "configs/systems/onboarding/stk3200.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T19:02:53Z",
-  "finished_at_utc": "2026-11-19T19:02:55Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1214,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:34Z",
+  "finished_at_utc": "2026-12-24T01:49:44Z",
+  "elapsed_seconds": 11,
+  "elapsed_ms": 10305,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.345,
-    "build_firmware": 0.313,
-    "run_smoke": 0.507
+    "build_cli": 0.664,
+    "build_firmware": 6.88,
+    "run_smoke": 2.631
   },
   "stages_ms": {
-    "build_cli": 345,
-    "build_firmware": 313,
-    "run_smoke": 507
+    "build_cli": 664,
+    "build_firmware": 6880,
+    "run_smoke": 2631
   }
 }

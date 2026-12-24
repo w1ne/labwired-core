@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/arduino_uno_r4_minima-smoke.yaml",
   "system": "configs/systems/onboarding/arduino_uno_r4_minima.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "0aa76ea27a267c06c702559f0ddb9a0d04c20791e2c553598ade05c964d289e0",
+    "files": [
+      "configs/chips/onboarding/arduino_uno_r4_minima.yaml",
+      "configs/systems/onboarding/arduino_uno_r4_minima.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:59:08Z",
-  "finished_at_utc": "2026-11-19T19:01:38Z",
-  "elapsed_seconds": 150,
-  "elapsed_ms": 149953,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:19Z",
+  "finished_at_utc": "2026-12-24T01:48:22Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3635,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 148.426,
-    "build_firmware": 1.098,
-    "run_smoke": 0.386
+    "build_cli": 0.317,
+    "build_firmware": 1.58,
+    "run_smoke": 1.639
   },
   "stages_ms": {
-    "build_cli": 148426,
-    "build_firmware": 1098,
-    "run_smoke": 386
+    "build_cli": 317,
+    "build_firmware": 1580,
+    "run_smoke": 1639
   }
 }

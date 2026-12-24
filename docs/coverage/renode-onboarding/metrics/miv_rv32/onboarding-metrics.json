@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 100000,
+    "instructions": 98013,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,24 +14,33 @@
   "target_triple": "riscv32im-unknown-none-elf",
   "script": "examples/renode-onboarding/miv_rv32-smoke.yaml",
   "system": "configs/systems/onboarding/miv_rv32.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "6afa4ca8e3d86511778dfff9d9f1685ee81ebd71238277714768d069ed0d49c3",
+    "files": [
+      "configs/chips/onboarding/miv_rv32.yaml",
+      "configs/systems/onboarding/miv_rv32.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:55:44Z",
-  "finished_at_utc": "2026-11-19T17:55:46Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1520,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:33Z",
+  "finished_at_utc": "2026-12-24T01:47:37Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3516,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.44,
-    "build_firmware": 0.261,
-    "run_smoke": 0.774
+    "build_cli": 0.883,
+    "build_firmware": 0.383,
+    "run_smoke": 2.123
   },
   "stages_ms": {
-    "build_cli": 440,
-    "build_firmware": 261,
-    "run_smoke": 774
+    "build_cli": 883,
+    "build_firmware": 383,
+    "run_smoke": 2123
   }
 }

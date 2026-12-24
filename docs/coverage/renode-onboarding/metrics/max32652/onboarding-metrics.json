@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 100785,
+    "instructions": 100000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/max32652-smoke.yaml",
   "system": "configs/systems/onboarding/max32652.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "c187c3195515bce3e16baf7eb968ad64345f7e231b9f7c8161b9d4ab248b11c7",
+    "files": [
+      "configs/chips/onboarding/max32652.yaml",
+      "configs/systems/onboarding/max32652.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:55:19Z",
-  "finished_at_utc": "2026-11-19T17:55:22Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2605,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:03Z",
+  "finished_at_utc": "2026-12-24T01:48:10Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6358,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.959,
-    "build_firmware": 1.194,
-    "run_smoke": 0.414
+    "build_cli": 0.68,
+    "build_firmware": 2.734,
+    "run_smoke": 2.809
   },
   "stages_ms": {
-    "build_cli": 959,
-    "build_firmware": 1194,
-    "run_smoke": 414
+    "build_cli": 680,
+    "build_firmware": 2734,
+    "run_smoke": 2809
   }
 }

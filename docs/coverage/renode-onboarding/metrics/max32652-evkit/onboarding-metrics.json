@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 100785,
+    "instructions": 100000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,24 +14,34 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/max32652-evkit-smoke.yaml",
   "system": "configs/systems/onboarding/max32652-evkit.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "35bd6c87e39e485176831cd2d5d72c737484d43862598ba95910b4d2f7759ba8",
+    "files": [
+      "configs/chips/onboarding/max32652-evkit.yaml",
+      "configs/chips/onboarding/max32652.yaml",
+      "configs/systems/onboarding/max32652-evkit.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:55:14Z",
-  "finished_at_utc": "2026-11-19T17:55:19Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4762,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:10Z",
+  "finished_at_utc": "2026-12-24T01:48:12Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2784,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 2.359,
-    "build_firmware": 1.035,
-    "run_smoke": 1.318
+    "build_cli": 0.619,
+    "build_firmware": 0.185,
+    "run_smoke": 1.856
   },
   "stages_ms": {
-    "build_cli": 2359,
-    "build_firmware": 1035,
-    "run_smoke": 1318
+    "build_cli": 619,
+    "build_firmware": 185,
+    "run_smoke": 1856
   }
 }

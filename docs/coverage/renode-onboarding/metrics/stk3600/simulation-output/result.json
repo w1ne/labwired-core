@@ -109,13 +109,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "4aebdcd947020bc29a904a227c04334b527ef51592ab0e91a6bfb3ead7d7505a",
+  "firmware_hash": "0102587bcfa0e262d14fb473ad260ff77c5299b755501dbb5daf7ab5104a5ec5",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-efm32lg995-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/stk3600.yaml",
@@ -229,6 +233,13 @@
         "artifacts": []
       },
       {
+        "name": "adc0",
+        "kind": "native",
+        "base": 1073750016,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -239,6 +250,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

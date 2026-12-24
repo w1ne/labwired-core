@@ -14,24 +14,33 @@
   "target_triple": "riscv32imc-unknown-none-elf",
   "script": "examples/renode-onboarding/vegaboard_ri5cy-smoke.yaml",
   "system": "configs/systems/onboarding/vegaboard_ri5cy.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "786062907cc27e64ab6e5c3570475694867274c3eaea9091848ce5d68d688ad6",
+    "files": [
+      "configs/chips/onboarding/vegaboard_ri5cy.yaml",
+      "configs/systems/onboarding/vegaboard_ri5cy.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:35Z",
-  "finished_at_utc": "2026-11-19T18:00:40Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4718,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:19Z",
+  "finished_at_utc": "2026-12-24T01:48:27Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7664,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 2.603,
-    "build_firmware": 0.775,
-    "run_smoke": 1.279
+    "build_cli": 0.388,
+    "build_firmware": 2.921,
+    "run_smoke": 4.19
   },
   "stages_ms": {
-    "build_cli": 2603,
-    "build_firmware": 775,
-    "run_smoke": 1279
+    "build_cli": 388,
+    "build_firmware": 2921,
+    "run_smoke": 4190
   }
 }

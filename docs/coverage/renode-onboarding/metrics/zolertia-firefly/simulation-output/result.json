@@ -106,13 +106,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 2097152,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "5df9e9bfd11e9ef860ca19b8d3e6f5060be37c3e4e6d438209174b5e8ac0bf35",
+  "firmware_hash": "1292e7319f4ec01779e35c6cd4611dcc18431c757fcfc5e908e5f5ba78931ea0",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7m-none-eabi/release/firmware-zolertia-firefly-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/zolertia-firefly.yaml",

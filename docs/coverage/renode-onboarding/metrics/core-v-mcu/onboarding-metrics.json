@@ -14,24 +14,33 @@
   "target_triple": "riscv32imc-unknown-none-elf",
   "script": "examples/renode-onboarding/core-v-mcu-smoke.yaml",
   "system": "configs/systems/onboarding/core-v-mcu.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "6c39da8cc41957e4961ece8d81d04daa814d191fbb837062646bab6529171150",
+    "files": [
+      "configs/chips/onboarding/core-v-mcu.yaml",
+      "configs/systems/onboarding/core-v-mcu.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:37:44Z",
-  "finished_at_utc": "2026-11-19T17:37:45Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1268,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:46Z",
+  "finished_at_utc": "2026-12-24T01:47:49Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3157,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.533,
-    "build_firmware": 0.235,
-    "run_smoke": 0.454
+    "build_cli": 0.405,
+    "build_firmware": 0.362,
+    "run_smoke": 2.257
   },
   "stages_ms": {
-    "build_cli": 533,
-    "build_firmware": 235,
-    "run_smoke": 454
+    "build_cli": 405,
+    "build_firmware": 362,
+    "run_smoke": 2257
   }
 }

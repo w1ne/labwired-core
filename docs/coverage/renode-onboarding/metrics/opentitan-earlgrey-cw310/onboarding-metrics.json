@@ -14,24 +14,33 @@
   "target_triple": "riscv32imc-unknown-none-elf",
   "script": "examples/renode-onboarding/opentitan-earlgrey-cw310-smoke.yaml",
   "system": "configs/systems/onboarding/opentitan-earlgrey-cw310.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "6ae956667eb0941b04f3b84deb16ebd3587bc3a762458274c7a8ea48d9bd543c",
+    "files": [
+      "configs/chips/onboarding/opentitan-earlgrey-cw310.yaml",
+      "configs/systems/onboarding/opentitan-earlgrey-cw310.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:25Z",
-  "finished_at_utc": "2026-11-19T17:56:26Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1559,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:16Z",
+  "finished_at_utc": "2026-12-24T01:48:19Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2897,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.431,
-    "build_firmware": 0.503,
-    "run_smoke": 0.535
+    "build_cli": 0.501,
+    "build_firmware": 0.645,
+    "run_smoke": 1.635
   },
   "stages_ms": {
-    "build_cli": 431,
-    "build_firmware": 503,
-    "run_smoke": 535
+    "build_cli": 501,
+    "build_firmware": 645,
+    "run_smoke": 1635
   }
 }

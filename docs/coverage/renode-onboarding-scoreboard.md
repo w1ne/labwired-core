@@ -12,14 +12,14 @@
 - pass_observable_assertions: `231/231`
 - pass_stop_reason_only: `0/231`
 - pass_depth_unknown: `0/231`
-- pass_claimed_peripherals_total: `1828`
+- pass_claimed_peripherals_total: `1833`
 - pass_claimed_peripherals_median: `5`
-- pass_descriptor_unchanged: `92/231`
-- pass_descriptor_changed: `139/231`
+- pass_descriptor_unchanged: `231/231`
+- pass_descriptor_changed: `0/231`
 - pass_descriptor_drift_unknown: `0/231`
-- pass_descriptor_drift_from_git_history: `139/231`
-- median_elapsed_ms: `2791`
-- median_elapsed_seconds: `2.791`
+- pass_descriptor_drift_from_git_history: `0/231`
+- median_elapsed_ms: `3794`
+- median_elapsed_seconds: `3.794`
 - threshold_seconds: `3600`
 - threshold_met: `231/231`
 
@@ -27,43 +27,43 @@
 
 | Target | Status | Run Attempted | Booted | Smoke Passed | Elapsed (ms) | Elapsed (s) | Threshold Met | Smoke Depth | Claimed | Checks | Zero Windows | Descriptor Drift | Failure Stage | Hint | Signature |
 |---|---|---|---|---|---:|---:|---|---|---:|---|---|---|---|---|---|
-| `A2_CV32E40P` | `pass` | `True` | `yes` | `yes` | `7053` | `7.053` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `a20` | `pass` | `True` | `yes` | `yes` | `859329` | `859.329` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `A2_CV32E40P` | `pass` | `True` | `yes` | `yes` | `3995` | `3.995` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `a20` | `pass` | `True` | `yes` | `yes` | `276974` | `276.974` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `acrn_x86_64` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `2` | n/a | 1: `hpet:hpet` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no x86-64 CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
-| `alif_ae822fa0e5597bs0` | `pass` | `True` | `yes` | `yes` | `1009` | `1.009` | `True` | `observable` | `8` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `ambiq-apollo4` | `pass` | `True` | `yes` | `yes` | `1828` | `1.828` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `andes_ae350_n25` | `pass` | `True` | `yes` | `yes` | `1366` | `1.366` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `alif_ae822fa0e5597bs0` | `pass` | `True` | `yes` | `yes` | `2058` | `2.058` | `True` | `observable` | `8` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `ambiq-apollo4` | `pass` | `True` | `yes` | `yes` | `3359` | `3.359` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `andes_ae350_n25` | `pass` | `True` | `yes` | `yes` | `3286` | `3.286` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `arduino_101-shield` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `10` | n/a | 7: `led:led`, `button:button`, `lm74:ti_lm74`, `spi0:stub`, `spi1:stub`, `pwm:stub`, `scss:stub` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no IA-32 (Intel Quark) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `arduino_nano_33_ble` | `pass` | `True` | `yes` | `yes` | `3012` | `3.012` | `True` | `observable` | `51` | `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `arduino_uno_r4_minima` | `pass` | `True` | `yes` | `yes` | `149953` | `149.953` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `arty_litex_vexriscv` | `pass` | `True` | `yes` | `yes` | `5026` | `5.026` | `True` | `observable` | `4` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `arduino_uno_r4_minima` | `pass` | `True` | `yes` | `yes` | `3635` | `3.635` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `arty_litex_vexriscv` | `pass` | `True` | `yes` | `yes` | `19361` | `19.361` | `True` | `observable` | `4` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `arvsom` | `pass` | `True` | `yes` | `yes` | `9126` | `9.126` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `at91rm9200` | `pass` | `True` | `yes` | `yes` | `6230` | `6.23` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `atsamd21j17d-aft` | `pass` | `True` | `yes` | `yes` | `4351` | `4.351` | `True` | `observable` | `15` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `atsamd51g19a` | `pass` | `True` | `yes` | `yes` | `782` | `0.782` | `True` | `observable` | `6` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `beaglev-fire` | `pass` | `True` | `yes` | `yes` | `810` | `0.81` | `True` | `observable` | `8` | `uart_contains`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `beaglev_starlight` | `pass` | `True` | `yes` | `yes` | `4987` | `4.987` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4116a` | `pass` | `True` | `yes` | `yes` | `4920` | `4.92` | `True` | `observable` | `5` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4117a` | `pass` | `True` | `yes` | `yes` | `4567` | `4.567` | `True` | `observable` | `5` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4118a` | `pass` | `True` | `yes` | `yes` | `2427` | `2.427` | `True` | `observable` | `5` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4120a` | `pass` | `True` | `yes` | `yes` | `3071` | `3.071` | `True` | `observable` | `5` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4121a` | `pass` | `True` | `yes` | `yes` | `990` | `0.99` | `True` | `observable` | `5` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4162a` | `pass` | `True` | `yes` | `yes` | `1111` | `1.111` | `True` | `observable` | `13` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4186c` | `pass` | `True` | `yes` | `yes` | `925` | `0.925` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `brd4402a` | `pass` | `True` | `yes` | `yes` | `1257` | `1.257` | `True` | `observable` | `6` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `beaglev-fire` | `pass` | `True` | `yes` | `yes` | `3536` | `3.536` | `True` | `observable` | `8` | `uart_contains`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `beaglev_starlight` | `pass` | `True` | `yes` | `yes` | `6110` | `6.11` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4116a` | `pass` | `True` | `yes` | `yes` | `9214` | `9.214` | `True` | `observable` | `5` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4117a` | `pass` | `True` | `yes` | `yes` | `2852` | `2.852` | `True` | `observable` | `5` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4118a` | `pass` | `True` | `yes` | `yes` | `2945` | `2.945` | `True` | `observable` | `5` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4120a` | `pass` | `True` | `yes` | `yes` | `3639` | `3.639` | `True` | `observable` | `5` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4121a` | `pass` | `True` | `yes` | `yes` | `4950` | `4.95` | `True` | `observable` | `5` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4162a` | `pass` | `True` | `yes` | `yes` | `8947` | `8.947` | `True` | `observable` | `13` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4186c` | `pass` | `True` | `yes` | `yes` | `4500` | `4.5` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `brd4402a` | `pass` | `True` | `yes` | `yes` | `6442` | `6.442` | `True` | `observable` | `6` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `cc2538` | `pass` | `True` | `yes` | `yes` | `14173` | `14.173` | `True` | `observable` | `24` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `colibri-vf61` | `pass` | `True` | `yes` | `yes` | `3945` | `3.945` | `True` | `observable` | `8` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `core-v-mcu` | `pass` | `True` | `yes` | `yes` | `1268` | `1.268` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-a53-gicv2` | `pass` | `True` | `yes` | `yes` | `1949` | `1.949` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-a53-gicv3` | `pass` | `True` | `yes` | `yes` | `1254` | `1.254` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-a53-gicv3_smp` | `pass` | `True` | `yes` | `yes` | `1030` | `1.03` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-a78` | `pass` | `True` | `yes` | `yes` | `930` | `0.93` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-r52` | `pass` | `True` | `yes` | `yes` | `932129` | `932.129` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-r52_smp` | `pass` | `True` | `yes` | `yes` | `781` | `0.781` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-r52_smp_4` | `pass` | `True` | `yes` | `yes` | `752` | `0.752` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex_a53_console` | `pass` | `True` | `yes` | `yes` | `3014` | `3.014` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex_a53_virtio` | `pass` | `True` | `yes` | `yes` | `895` | `0.895` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `crosslink-nx-evn` | `pass` | `True` | `yes` | `yes` | `1544` | `1.544` | `True` | `observable` | `3` | `memory_value`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `core-v-mcu` | `pass` | `True` | `yes` | `yes` | `3157` | `3.157` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-a53-gicv2` | `pass` | `True` | `yes` | `yes` | `2956` | `2.956` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-a53-gicv3` | `pass` | `True` | `yes` | `yes` | `2903` | `2.903` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-a53-gicv3_smp` | `pass` | `True` | `yes` | `yes` | `3539` | `3.539` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-a78` | `pass` | `True` | `yes` | `yes` | `3359` | `3.359` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-r52` | `pass` | `True` | `yes` | `yes` | `258693` | `258.693` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-r52_smp` | `pass` | `True` | `yes` | `yes` | `565` | `0.565` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-r52_smp_4` | `pass` | `True` | `yes` | `yes` | `605` | `0.605` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex_a53_console` | `pass` | `True` | `yes` | `yes` | `4220` | `4.22` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex_a53_virtio` | `pass` | `True` | `yes` | `yes` | `2527` | `2.527` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `crosslink-nx-evn` | `pass` | `True` | `yes` | `yes` | `5829` | `5.829` | `True` | `observable` | `3` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `efm32g210` | `pass` | `True` | `yes` | `yes` | `1988` | `1.988` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `efm32g222` | `pass` | `True` | `yes` | `yes` | `14177` | `14.177` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `efm32g232` | `pass` | `True` | `yes` | `yes` | `2969` | `2.969` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
@@ -81,89 +81,89 @@
 | `efm32tg840` | `pass` | `True` | `yes` | `yes` | `7189` | `7.189` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `efm32wg995` | `pass` | `True` | `yes` | `yes` | `5631` | `5.631` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `efm32zg222` | `pass` | `True` | `yes` | `yes` | `2696` | `2.696` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `efr32mg1` | `pass` | `True` | `yes` | `yes` | `5402` | `5.402` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efr32mg12` | `pass` | `True` | `yes` | `yes` | `4119` | `4.119` | `True` | `observable` | `13` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `efr32mg1` | `pass` | `True` | `yes` | `yes` | `3477` | `3.477` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efr32mg12` | `pass` | `True` | `yes` | `yes` | `3829` | `3.829` | `True` | `observable` | `13` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `efr32mg13` | `pass` | `True` | `yes` | `yes` | `5936` | `5.936` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `efr32mg24` | `pass` | `True` | `yes` | `yes` | `1489` | `1.489` | `True` | `observable` | `7` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efr32mg26` | `pass` | `True` | `yes` | `yes` | `3149` | `3.149` | `True` | `observable` | `5` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `efr32xg22` | `pass` | `True` | `yes` | `yes` | `2728` | `2.728` | `True` | `observable` | `6` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `egis_et171` | `pass` | `True` | `yes` | `yes` | `1139` | `1.139` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `eos-s3` | `pass` | `True` | `yes` | `yes` | `1059` | `1.059` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `eos-s3-qomu` | `pass` | `True` | `yes` | `yes` | `1908` | `1.908` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `eos-s3-quickfeather` | `pass` | `True` | `yes` | `yes` | `2018` | `2.018` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `ezr32hg320` | `pass` | `True` | `yes` | `yes` | `3234` | `3.234` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `ezr32lg330` | `pass` | `True` | `yes` | `yes` | `4470` | `4.47` | `True` | `observable` | `15` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `ezr32wg330` | `pass` | `True` | `yes` | `yes` | `1438` | `1.438` | `True` | `observable` | `15` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `efr32mg24` | `pass` | `True` | `yes` | `yes` | `3772` | `3.772` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efr32mg26` | `pass` | `True` | `yes` | `yes` | `5754` | `5.754` | `True` | `observable` | `5` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `efr32xg22` | `pass` | `True` | `yes` | `yes` | `3936` | `3.936` | `True` | `observable` | `6` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `egis_et171` | `pass` | `True` | `yes` | `yes` | `5884` | `5.884` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `eos-s3` | `pass` | `True` | `yes` | `yes` | `5258` | `5.258` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `eos-s3-qomu` | `pass` | `True` | `yes` | `yes` | `3631` | `3.631` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `eos-s3-quickfeather` | `pass` | `True` | `yes` | `yes` | `3381` | `3.381` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `ezr32hg320` | `pass` | `True` | `yes` | `yes` | `8981` | `8.981` | `True` | `observable` | `11` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `ezr32lg330` | `pass` | `True` | `yes` | `yes` | `6857` | `6.857` | `True` | `observable` | `15` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `ezr32wg330` | `pass` | `True` | `yes` | `yes` | `3071` | `3.071` | `True` | `observable` | `15` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `focaltech_ft9001` | `pass` | `True` | `yes` | `yes` | `8341` | `8.341` | `True` | `observable` | `5` | `uart_regex`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `fomu` | `pass` | `True` | `yes` | `yes` | `1325` | `1.325` | `True` | `observable` | `1` | `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `fsl_lx2160ardb` | `pass` | `True` | `yes` | `yes` | `1190` | `1.19` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `fomu` | `pass` | `True` | `yes` | `yes` | `3789` | `3.789` | `True` | `observable` | `1` | `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `fsl_lx2160ardb` | `pass` | `True` | `yes` | `yes` | `2955` | `2.955` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `gr712rc` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `16` | n/a | 8: `ftmctrl:gaisler_faulttolerantmemorycontroller`, `gptimer:stub`, `grtimer:stub`, `greth:gaislereth`, `phy:ethernetphysicallayer`, `ahbInfo:gaislerahbplugandplayinfo`, `apb1Controller:gaislerapbcontroller`, `apb2Controller:gaislerapbcontroller` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no SPARC V8 (LEON3FT) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `gr716` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `9` | n/a | 1: `timer0:stub` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no SPARC V8 (LEON3FT) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `gr716-devboard` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `13` | n/a | 5: `switch0:button`, `switch1:button`, `switch2:button`, `switch3:button`, `timer0:stub` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no SPARC V8 (LEON3FT) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
-| `ice40up5k-mdp-evn` | `pass` | `True` | `yes` | `yes` | `2448` | `2.448` | `True` | `observable` | `1` | `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `ice40up5k-mdp-evn` | `pass` | `True` | `yes` | `yes` | `3360` | `3.36` | `True` | `observable` | `1` | `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `imxrt1064` | `pass` | `True` | `yes` | `yes` | `3265` | `3.265` | `True` | `observable` | `5` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `imxrt500` | `pass` | `True` | `yes` | `yes` | `4302` | `4.302` | `True` | `observable` | `7` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `kendryte_k210` | `pass` | `True` | `yes` | `yes` | `3848` | `3.848` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `leon3` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `9` | n/a | 7: `ahbInfo:gaislerahbplugandplayinfo`, `apbController:gaislerapbcontroller`, `esaMemController:esamemorycontroller`, `timer:stub`, `eth:gaislereth`, `phy:ethernetphysicallayer`, `led:led` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no SPARC V8 (LEON3) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `litex_common` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `1` | n/a | 1: `phy:ethernetphysicallayer` | `n/a` | `not_configured` | Measure the concrete LiteX platforms that include it instead. | Shared LiteX include with no CPU of its own; it is not a runnable platform. |
-| `litex_ibex` | `pass` | `True` | `yes` | `yes` | `1021` | `1.021` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `litex_ibex` | `pass` | `True` | `yes` | `yes` | `6064` | `6.064` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `litex_linux_vexriscv_sdcard` | `pass` | `True` | `yes` | `yes` | `21927` | `21.927` | `True` | `observable` | `1` | `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `litex_microwatt` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `2` | n/a | 1: `timer0:stub` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no OpenPOWER (Microwatt) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
-| `litex_minerva` | `pass` | `True` | `yes` | `yes` | `1144` | `1.144` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `litex_nexys_video_vexriscv_linux` | `pass` | `True` | `yes` | `yes` | `2383` | `2.383` | `True` | `observable` | `2` | `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `litex_picorv32` | `pass` | `True` | `yes` | `yes` | `1906` | `1.906` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `litex_tock` | `pass` | `True` | `yes` | `yes` | `984` | `0.984` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `litex_vexriscv` | `pass` | `True` | `yes` | `yes` | `2134` | `2.134` | `True` | `observable` | `3` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `litex_vexriscv_linux` | `pass` | `True` | `yes` | `yes` | `2059` | `2.059` | `True` | `observable` | `2` | `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `litex_vexriscv_micropython` | `pass` | `True` | `yes` | `yes` | `2876` | `2.876` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `litex_minerva` | `pass` | `True` | `yes` | `yes` | `9126` | `9.126` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `litex_nexys_video_vexriscv_linux` | `pass` | `True` | `yes` | `yes` | `7265` | `7.265` | `True` | `observable` | `2` | `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `litex_picorv32` | `pass` | `True` | `yes` | `yes` | `8133` | `8.133` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `litex_tock` | `pass` | `True` | `yes` | `yes` | `5538` | `5.538` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `litex_vexriscv` | `pass` | `True` | `yes` | `yes` | `7802` | `7.802` | `True` | `observable` | `3` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `litex_vexriscv_linux` | `pass` | `True` | `yes` | `yes` | `5799` | `5.799` | `True` | `observable` | `2` | `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `litex_vexriscv_micropython` | `pass` | `True` | `yes` | `yes` | `5986` | `5.986` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `litex_vexriscv_smp` | `pass` | `True` | `yes` | `yes` | `5344` | `5.344` | `True` | `observable` | `1` | `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `litex_vexriscv_tftp` | `pass` | `True` | `yes` | `yes` | `2370` | `2.37` | `True` | `observable` | `2` | `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `litex_vexriscv_verilated_cfu` | `pass` | `True` | `yes` | `yes` | `2341` | `2.341` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `litex_vexriscv_tftp` | `pass` | `True` | `yes` | `yes` | `9526` | `9.526` | `True` | `observable` | `2` | `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `litex_vexriscv_verilated_cfu` | `pass` | `True` | `yes` | `yes` | `6632` | `6.632` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `litex_vexriscv_verilated_liteuart` | `pass` | `True` | `yes` | `yes` | `4652` | `4.652` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `litex_vexriscv_zephyr` | `pass` | `True` | `yes` | `yes` | `1949` | `1.949` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `litex_vexriscv_zephyr` | `pass` | `True` | `yes` | `yes` | `4454` | `4.454` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `litex_zephyr_vexriscv_i2s` | `pass` | `True` | `yes` | `yes` | `3658` | `3.658` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `lpc2294` | `pass` | `True` | `yes` | `yes` | `992` | `0.992` | `True` | `observable` | `11` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `lpc2294` | `pass` | `True` | `yes` | `yes` | `747` | `0.747` | `True` | `observable` | `11` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `mars_zx3` | `pass` | `True` | `yes` | `yes` | `6955` | `6.955` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `max32652` | `pass` | `True` | `yes` | `yes` | `2605` | `2.605` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `max32652-evkit` | `pass` | `True` | `yes` | `yes` | `4762` | `4.762` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `max32652` | `pass` | `True` | `yes` | `yes` | `6358` | `6.358` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `max32652-evkit` | `pass` | `True` | `yes` | `yes` | `2784` | `2.784` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `microwatt` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `1` | n/a | 1: `uart:stub` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no OpenPOWER (Microwatt) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `mimxrt1064_evk` | `pass` | `True` | `yes` | `yes` | `4806` | `4.806` | `True` | `observable` | `5` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `mimxrt700_evk` | `pass` | `True` | `yes` | `yes` | `7658` | `7.658` | `True` | `observable` | `3` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `mimxrt798s` | `pass` | `True` | `yes` | `yes` | `2366` | `2.366` | `True` | `observable` | `3` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `miv` | `pass` | `True` | `yes` | `yes` | `1753` | `1.753` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `miv-board` | `pass` | `True` | `yes` | `yes` | `2671` | `2.671` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `miv-board-additional-uarts` | `pass` | `True` | `yes` | `yes` | `1551` | `1.551` | `True` | `observable` | `7` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `miv_rv32` | `pass` | `True` | `yes` | `yes` | `1520` | `1.52` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `miv` | `pass` | `True` | `yes` | `yes` | `3226` | `3.226` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `miv-board` | `pass` | `True` | `yes` | `yes` | `5907` | `5.907` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `miv-board-additional-uarts` | `pass` | `True` | `yes` | `yes` | `5853` | `5.853` | `True` | `observable` | `7` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `miv_rv32` | `pass` | `True` | `yes` | `yes` | `3516` | `3.516` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `mpc5567` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `5` | n/a | 3: `fec:fastethernetcontroller`, `emios:emios`, `fmpllSynsr:pythonperipheral` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no PowerPC e200z6 CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
-| `mpfs-icicle-kit` | `pass` | `True` | `yes` | `yes` | `804` | `0.804` | `True` | `observable` | `8` | `uart_contains`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `mpfs-icicle-kit` | `pass` | `True` | `yes` | `yes` | `4458` | `4.458` | `True` | `observable` | `8` | `uart_contains`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `msp430f2619` | `pass` | `True` | `yes` | `yes` | `710` | `0.71` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `mspsim-msp430f149` | `pass` | `True` | `yes` | `yes` | `1358` | `1.358` | `True` | `observable` | `6` | `uart_ordered`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `mspsim-msp430f1611` | `pass` | `True` | `yes` | `yes` | `3923` | `3.923` | `True` | `observable` | `6` | `uart_ordered`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `mspsim-msp430f2617` | `pass` | `True` | `yes` | `yes` | `766` | `0.766` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `mspsim-msp430f5437` | `pass` | `True` | `yes` | `yes` | `186380` | `186.38` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `murax_vexriscv` | `pass` | `True` | `yes` | `yes` | `3037` | `3.037` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `murax_vexriscv_verilated_uart` | `pass` | `True` | `yes` | `yes` | `2455` | `2.455` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `mspsim-msp430f149` | `pass` | `True` | `yes` | `yes` | `3738` | `3.738` | `True` | `observable` | `6` | `uart_ordered`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `mspsim-msp430f1611` | `pass` | `True` | `yes` | `yes` | `3399` | `3.399` | `True` | `observable` | `6` | `uart_ordered`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `mspsim-msp430f2617` | `pass` | `True` | `yes` | `yes` | `3587` | `3.587` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `mspsim-msp430f5437` | `pass` | `True` | `yes` | `yes` | `3741` | `3.741` | `True` | `observable` | `7` | `uart_ordered`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `murax_vexriscv` | `pass` | `True` | `yes` | `yes` | `6292` | `6.292` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `murax_vexriscv_verilated_uart` | `pass` | `True` | `yes` | `yes` | `2605` | `2.605` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `nrf52840` | `pass` | `True` | `yes` | `yes` | `3734` | `3.734` | `True` | `observable` | `51` | `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `nrf52840dk_nrf52840` | `pass` | `True` | `yes` | `yes` | `235918` | `235.918` | `True` | `observable` | `51` | `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `nrf52840dk_nrf52840` | `pass` | `True` | `yes` | `yes` | `7898` | `7.898` | `True` | `observable` | `51` | `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `nucleo_f767zi` | `pass` | `True` | `yes` | `yes` | `34238` | `34.238` | `True` | `observable` | `53` | `uart_regex`, `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `nucleo_h753zi` | `pass` | `True` | `yes` | `yes` | `3157` | `3.157` | `True` | `observable` | `8` | `uart_regex`, `uart_contains`, `uart_ordered`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `nucleo_wba52cg` | `pass` | `True` | `yes` | `yes` | `2536` | `2.536` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `nuvoton_npcx9` | `pass` | `True` | `yes` | `yes` | `6074` | `6.074` | `True` | `observable` | `47` | `uart_contains`, `fidelity_clean` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `nuvoton_npcx9m6fb_evb` | `pass` | `True` | `yes` | `yes` | `2303` | `2.303` | `True` | `observable` | `47` | `uart_contains`, `fidelity_clean` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `nxp-frdm-imx8mplus` | `pass` | `True` | `yes` | `yes` | `765` | `0.765` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `nuvoton_npcx9` | `pass` | `True` | `yes` | `yes` | `3675` | `3.675` | `True` | `observable` | `47` | `uart_contains`, `fidelity_clean` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `nuvoton_npcx9m6fb_evb` | `pass` | `True` | `yes` | `yes` | `3050` | `3.05` | `True` | `observable` | `47` | `uart_contains`, `fidelity_clean` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `nxp-frdm-imx8mplus` | `pass` | `True` | `yes` | `yes` | `3465` | `3.465` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `nxp-k6xf` | `pass` | `True` | `yes` | `yes` | `4105` | `4.105` | `True` | `observable` | `9` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `nxp-mimx8ml` | `pass` | `True` | `yes` | `yes` | `960` | `0.96` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `nxp-s32k388` | `pass` | `True` | `yes` | `yes` | `1538` | `1.538` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `nxp-s32k388evb` | `pass` | `True` | `yes` | `yes` | `1902` | `1.902` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `opentitan-earlgrey` | `pass` | `True` | `yes` | `yes` | `1218` | `1.218` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `opentitan-earlgrey-cw310` | `pass` | `True` | `yes` | `yes` | `1559` | `1.559` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `picosoc` | `pass` | `True` | `yes` | `yes` | `1717` | `1.717` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `polarfire-soc` | `pass` | `True` | `yes` | `yes` | `1227` | `1.227` | `True` | `observable` | `8` | `uart_contains`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `nxp-mimx8ml` | `pass` | `True` | `yes` | `yes` | `2299` | `2.299` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `nxp-s32k388` | `pass` | `True` | `yes` | `yes` | `6358` | `6.358` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `nxp-s32k388evb` | `pass` | `True` | `yes` | `yes` | `4178` | `4.178` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `opentitan-earlgrey` | `pass` | `True` | `yes` | `yes` | `3201` | `3.201` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `opentitan-earlgrey-cw310` | `pass` | `True` | `yes` | `yes` | `2897` | `2.897` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `picosoc` | `pass` | `True` | `yes` | `yes` | `5670` | `5.67` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `polarfire-soc` | `pass` | `True` | `yes` | `yes` | `3600` | `3.6` | `True` | `observable` | `8` | `uart_contains`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `quark-c1000` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `7` | n/a | 4: `spi0:stub`, `spi1:stub`, `pwm:stub`, `scss:stub` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no IA-32 (Intel Quark) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `quark_c1000-cc2520` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `11` | n/a | 8: `led:led`, `button:button`, `radio:cc2520`, `lm74:ti_lm74`, `spi0:stub`, `spi1:stub`, `pwm:stub`, `scss:stub` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no IA-32 (Intel Quark) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
-| `ramn` | `pass` | `True` | `yes` | `yes` | `2963` | `2.963` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `ramn` | `pass` | `True` | `yes` | `yes` | `4899` | `4.899` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-ck_ra6m5` | `pass` | `True` | `yes` | `yes` | `4089` | `4.089` | `True` | `observable` | `7` | `memory_value`, `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `renesas-da14592` | `pass` | `True` | `yes` | `yes` | `1920` | `1.92` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `renesas-da14592` | `pass` | `True` | `yes` | `yes` | `4814` | `4.814` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-ek_ra2e1` | `pass` | `True` | `yes` | `yes` | `4305` | `4.305` | `True` | `observable` | `5` | `memory_value`, `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-ek_ra8m1` | `pass` | `True` | `yes` | `yes` | `1767` | `1.767` | `True` | `observable` | `10` | `uart_contains`, `memory_value`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-r7fa2e1a9` | `pass` | `True` | `yes` | `yes` | `2791` | `2.791` | `True` | `observable` | `4` | `memory_value`, `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
@@ -171,10 +171,10 @@
 | `renesas-r7fa4m1a` | `pass` | `True` | `yes` | `yes` | `2350` | `2.35` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-r7fa6m5b` | `pass` | `True` | `yes` | `yes` | `1227` | `1.227` | `True` | `observable` | `9` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-r7fa8m1a` | `pass` | `True` | `yes` | `yes` | `2516` | `2.516` | `True` | `observable` | `6` | `memory_value`, `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `renesas-rz_t2m_rsk` | `pass` | `True` | `yes` | `yes` | `3808` | `3.808` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `renesas-rz_t2m_rsk` | `pass` | `True` | `yes` | `yes` | `790` | `0.79` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas_rz_g2l` | `pass` | `True` | `yes` | `yes` | `3046` | `3.046` | `True` | `observable` | `5` | `uart_regex`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `renesas_rz_t2m` | `pass` | `True` | `yes` | `yes` | `4916` | `4.916` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `ri5cy` | `pass` | `True` | `yes` | `yes` | `2531` | `2.531` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `renesas_rz_t2m` | `pass` | `True` | `yes` | `yes` | `582` | `0.582` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `ri5cy` | `pass` | `True` | `yes` | `yes` | `6605` | `6.605` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `riscv_verilated_uartlite` | `pass` | `True` | `yes` | `yes` | `2958` | `2.958` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `riscv_virt` | `pass` | `True` | `yes` | `yes` | `7392` | `7.392` | `True` | `observable` | `1` | `uart_contains`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `s32k118` | `pass` | `True` | `yes` | `yes` | `2220` | `2.22` | `True` | `observable` | `7` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
@@ -183,51 +183,51 @@
 | `sam4s8b` | `pass` | `True` | `yes` | `yes` | `4107` | `4.107` | `True` | `observable` | `14` | `uart_ordered`, `memory_value`, `fidelity_clean` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `sam4s_xplained` | `pass` | `True` | `yes` | `yes` | `8736` | `8.736` | `True` | `observable` | `15` | `uart_ordered`, `gpio_edges`, `memory_value`, `fidelity_clean` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `sam_e70` | `pass` | `True` | `yes` | `yes` | `5975` | `5.975` | `True` | `observable` | `22` | `uart_ordered`, `uart_contains`, `memory_value`, `fidelity_clean` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `sifive-fe310` | `pass` | `True` | `yes` | `yes` | `3191` | `3.191` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `sifive-fu540` | `pass` | `True` | `yes` | `yes` | `2299` | `2.299` | `True` | `observable` | `1` | `uart_contains`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `sifive-fu740` | `pass` | `True` | `yes` | `yes` | `1032` | `1.032` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-at90usb162` | `pass` | `True` | `yes` | `yes` | `943` | `0.943` | `True` | `observable` | `1` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega128` | `pass` | `True` | `yes` | `yes` | `925` | `0.925` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega1280` | `pass` | `True` | `yes` | `yes` | `1862` | `1.862` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega1281` | `pass` | `True` | `yes` | `yes` | `2427` | `2.427` | `True` | `observable` | `4` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega1284p` | `pass` | `True` | `yes` | `yes` | `1402` | `1.402` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega128rfa1` | `pass` | `True` | `yes` | `yes` | `1183` | `1.183` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega128rfr2` | `pass` | `True` | `yes` | `yes` | `1417` | `1.417` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega16` | `pass` | `True` | `yes` | `yes` | `757` | `0.757` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega164` | `pass` | `True` | `yes` | `yes` | `764` | `0.764` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega168` | `pass` | `True` | `yes` | `yes` | `743` | `0.743` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega169p` | `pass` | `True` | `yes` | `yes` | `777` | `0.777` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega16m1` | `pass` | `True` | `yes` | `yes` | `828` | `0.828` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega2560` | `pass` | `True` | `yes` | `yes` | `4600` | `4.6` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega32` | `pass` | `True` | `yes` | `yes` | `4803` | `4.803` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega324` | `pass` | `True` | `yes` | `yes` | `4454` | `4.454` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega328` | `pass` | `True` | `yes` | `yes` | `3299` | `3.299` | `True` | `observable` | `4` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega328pb` | `pass` | `True` | `yes` | `yes` | `911` | `0.911` | `True` | `observable` | `4` | `uart_contains`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega32u4` | `pass` | `True` | `yes` | `yes` | `1143` | `1.143` | `True` | `observable` | `1` | `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega48` | `pass` | `True` | `yes` | `yes` | `928` | `0.928` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega644` | `pass` | `True` | `yes` | `yes` | `1006` | `1.006` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega64m1` | `pass` | `True` | `yes` | `yes` | `959` | `0.959` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega8` | `pass` | `True` | `yes` | `yes` | `2834` | `2.834` | `True` | `observable` | `4` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-atmega88` | `pass` | `True` | `yes` | `yes` | `1713` | `1.713` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny13` | `pass` | `True` | `yes` | `yes` | `2217` | `2.217` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny1634` | `pass` | `True` | `yes` | `yes` | `1670` | `1.67` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny2313` | `pass` | `True` | `yes` | `yes` | `2088` | `2.088` | `True` | `observable` | `2` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny2313a` | `pass` | `True` | `yes` | `yes` | `804` | `0.804` | `True` | `observable` | `2` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny24` | `pass` | `True` | `yes` | `yes` | `771` | `0.771` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny25` | `pass` | `True` | `yes` | `yes` | `840` | `0.84` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny4313` | `pass` | `True` | `yes` | `yes` | `853` | `0.853` | `True` | `observable` | `2` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny44` | `pass` | `True` | `yes` | `yes` | `781` | `0.781` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny45` | `pass` | `True` | `yes` | `yes` | `1386` | `1.386` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny84` | `pass` | `True` | `yes` | `yes` | `771` | `0.771` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `simavr-attiny85` | `pass` | `True` | `yes` | `yes` | `821` | `0.821` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `sltb001a` | `pass` | `True` | `yes` | `yes` | `2790` | `2.79` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `sltb004a` | `pass` | `True` | `yes` | `yes` | `1391` | `1.391` | `True` | `observable` | `13` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `slwstk6220a` | `pass` | `True` | `yes` | `yes` | `1539` | `1.539` | `True` | `observable` | `15` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `starfive-jh7100` | `pass` | `True` | `yes` | `yes` | `2109` | `2.109` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stk3200` | `pass` | `True` | `yes` | `yes` | `1214` | `1.214` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stk3600` | `pass` | `True` | `yes` | `yes` | `1490` | `1.49` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stk3700` | `pass` | `True` | `yes` | `yes` | `2923` | `2.923` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `stk3800` | `pass` | `True` | `yes` | `yes` | `3757` | `3.757` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `sifive-fe310` | `pass` | `True` | `yes` | `yes` | `3377` | `3.377` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `sifive-fu540` | `pass` | `True` | `yes` | `yes` | `6748` | `6.748` | `True` | `observable` | `1` | `uart_contains`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `sifive-fu740` | `pass` | `True` | `yes` | `yes` | `7171` | `7.171` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-at90usb162` | `pass` | `True` | `yes` | `yes` | `3223` | `3.223` | `True` | `observable` | `1` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega128` | `pass` | `True` | `yes` | `yes` | `3069` | `3.069` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega1280` | `pass` | `True` | `yes` | `yes` | `3958` | `3.958` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega1281` | `pass` | `True` | `yes` | `yes` | `3794` | `3.794` | `True` | `observable` | `4` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega1284p` | `pass` | `True` | `yes` | `yes` | `3638` | `3.638` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega128rfa1` | `pass` | `True` | `yes` | `yes` | `4784` | `4.784` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega128rfr2` | `pass` | `True` | `yes` | `yes` | `4438` | `4.438` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega16` | `pass` | `True` | `yes` | `yes` | `4599` | `4.599` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega164` | `pass` | `True` | `yes` | `yes` | `4593` | `4.593` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega168` | `pass` | `True` | `yes` | `yes` | `3643` | `3.643` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega169p` | `pass` | `True` | `yes` | `yes` | `3372` | `3.372` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega16m1` | `pass` | `True` | `yes` | `yes` | `3350` | `3.35` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega2560` | `pass` | `True` | `yes` | `yes` | `5517` | `5.517` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega32` | `pass` | `True` | `yes` | `yes` | `3580` | `3.58` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega324` | `pass` | `True` | `yes` | `yes` | `3567` | `3.567` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega328` | `pass` | `True` | `yes` | `yes` | `3573` | `3.573` | `True` | `observable` | `4` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega328pb` | `pass` | `True` | `yes` | `yes` | `1161` | `1.161` | `True` | `observable` | `4` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega32u4` | `pass` | `True` | `yes` | `yes` | `3101` | `3.101` | `True` | `observable` | `2` | `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega48` | `pass` | `True` | `yes` | `yes` | `2795` | `2.795` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega644` | `pass` | `True` | `yes` | `yes` | `2772` | `2.772` | `True` | `observable` | `3` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega64m1` | `pass` | `True` | `yes` | `yes` | `2545` | `2.545` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega8` | `pass` | `True` | `yes` | `yes` | `2955` | `2.955` | `True` | `observable` | `4` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-atmega88` | `pass` | `True` | `yes` | `yes` | `2584` | `2.584` | `True` | `observable` | `5` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny13` | `pass` | `True` | `yes` | `yes` | `2790` | `2.79` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny1634` | `pass` | `True` | `yes` | `yes` | `2744` | `2.744` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny2313` | `pass` | `True` | `yes` | `yes` | `3073` | `3.073` | `True` | `observable` | `2` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny2313a` | `pass` | `True` | `yes` | `yes` | `2669` | `2.669` | `True` | `observable` | `2` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny24` | `pass` | `True` | `yes` | `yes` | `2859` | `2.859` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny25` | `pass` | `True` | `yes` | `yes` | `2860` | `2.86` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny4313` | `pass` | `True` | `yes` | `yes` | `3015` | `3.015` | `True` | `observable` | `2` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny44` | `pass` | `True` | `yes` | `yes` | `2588` | `2.588` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny45` | `pass` | `True` | `yes` | `yes` | `2776` | `2.776` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny84` | `pass` | `True` | `yes` | `yes` | `2756` | `2.756` | `True` | `observable` | `3` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `simavr-attiny85` | `pass` | `True` | `yes` | `yes` | `2913` | `2.913` | `True` | `observable` | `2` | `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `sltb001a` | `pass` | `True` | `yes` | `yes` | `2740` | `2.74` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `sltb004a` | `pass` | `True` | `yes` | `yes` | `2953` | `2.953` | `True` | `observable` | `13` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `slwstk6220a` | `pass` | `True` | `yes` | `yes` | `6883` | `6.883` | `True` | `observable` | `15` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `starfive-jh7100` | `pass` | `True` | `yes` | `yes` | `3643` | `3.643` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stk3200` | `pass` | `True` | `yes` | `yes` | `10305` | `10.305` | `True` | `observable` | `10` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stk3600` | `pass` | `True` | `yes` | `yes` | `6753` | `6.753` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stk3700` | `pass` | `True` | `yes` | `yes` | `7329` | `7.329` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `stk3800` | `pass` | `True` | `yes` | `yes` | `6820` | `6.82` | `True` | `observable` | `16` | `uart_contains`, `uart_ordered`, `gpio_edges`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32f042` | `pass` | `True` | `yes` | `yes` | `2235` | `2.235` | `True` | `observable` | `21` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32f072` | `pass` | `True` | `yes` | `yes` | `8201` | `8.201` | `True` | `observable` | `29` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `stm32f072b_discovery` | `pass` | `True` | `yes` | `yes` | `3038` | `3.038` | `True` | `observable` | `29` | `uart_contains`, `uart_ordered`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
@@ -254,21 +254,21 @@
 | `stm32wba52` | `pass` | `True` | `yes` | `yes` | `5484` | `5.484` | `True` | `observable` | `5` | `uart_contains`, `uart_ordered`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `tegra2` | `pass` | `True` | `yes` | `yes` | `2875` | `2.875` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `tegra3` | `pass` | `True` | `yes` | `yes` | `3561` | `3.561` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `tock_veer_el2_sim` | `pass` | `True` | `yes` | `yes` | `1213` | `1.213` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `tock_veer_el2_sim` | `pass` | `True` | `yes` | `yes` | `9945` | `9.945` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `up_squared_x86_64` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `3` | n/a | 2: `hpet:hpet`, `pci:pythonperipheral` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no x86-64 CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
 | `ut32m0r500` | `pass` | `True` | `yes` | `yes` | `5731` | `5.731` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges`, `fidelity_clean` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `vegaboard_ri5cy` | `pass` | `True` | `yes` | `yes` | `4718` | `4.718` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `verilated_ibex` | `pass` | `True` | `yes` | `yes` | `1955` | `1.955` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `vegaboard_ri5cy` | `pass` | `True` | `yes` | `yes` | `7664` | `7.664` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `verilated_ibex` | `pass` | `True` | `yes` | `yes` | `3398` | `3.398` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `versatile` | `pass` | `True` | `yes` | `yes` | `3298` | `3.298` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `vexpress` | `pass` | `True` | `yes` | `yes` | `3144` | `3.144` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `vybrid` | `pass` | `True` | `yes` | `yes` | `3716` | `3.716` | `True` | `observable` | `8` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `x86` | `not_run` | `False` | `n/a` | `n/a` | `0` | `0.0` | `n/a` | `n/a` | `2` | n/a | 1: `hpet:hpet` | `n/a` | `not_configured` | Add a real CPU core for this ISA before adding a smoke; never run it as a Cortex-M. | The engine has no IA-32 (x86) CPU core; the chip declares `arch: unknown` and is refused. No firmware run was attempted. |
-| `xtensa-sample-controller` | `pass` | `True` | `yes` | `yes` | `5448` | `5.448` | `True` | `observable` | `0` | `memory_value` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `xtensa-sample-controller` | `pass` | `True` | `yes` | `yes` | `3352` | `3.352` | `True` | `observable` | `0` | `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `zedboard` | `pass` | `True` | `yes` | `yes` | `4403` | `4.403` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `zolertia-firefly` | `pass` | `True` | `yes` | `yes` | `4562` | `4.562` | `True` | `observable` | `24` | `uart_contains`, `memory_value`, `gpio_edges`, `fidelity_clean` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `zolertia-firefly` | `pass` | `True` | `yes` | `yes` | `6388` | `6.388` | `True` | `observable` | `24` | `uart_contains`, `memory_value`, `gpio_edges`, `fidelity_clean` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `zynq-7000` | `pass` | `True` | `yes` | `yes` | `7303` | `7.303` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `zynqmp` | `pass` | `True` | `yes` | `yes` | `851` | `0.851` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `zynqmp-zcu102-revA` | `pass` | `True` | `yes` | `yes` | `4692` | `4.692` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `zynqmp-zcu102-revB` | `pass` | `True` | `yes` | `yes` | `1621` | `1.621` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `zynqmp-zcu104` | `pass` | `True` | `yes` | `yes` | `2078` | `2.078` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `zynqmp-zcu106-vcu` | `pass` | `True` | `yes` | `yes` | `2162` | `2.162` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `zynqmp` | `pass` | `True` | `yes` | `yes` | `3166` | `3.166` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `zynqmp-zcu102-revA` | `pass` | `True` | `yes` | `yes` | `3127` | `3.127` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `zynqmp-zcu102-revB` | `pass` | `True` | `yes` | `yes` | `2876` | `2.876` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `zynqmp-zcu104` | `pass` | `True` | `yes` | `yes` | `2674` | `2.674` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `zynqmp-zcu106-vcu` | `pass` | `True` | `yes` | `yes` | `2793` | `2.793` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |

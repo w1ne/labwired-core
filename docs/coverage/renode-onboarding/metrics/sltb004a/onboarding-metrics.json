@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/sltb004a-smoke.yaml",
   "system": "configs/systems/onboarding/sltb004a.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "50ae74242dd95e32fbabfae4425f82a3a1e1e2d4d09ebce1dfbd883cbe6b2bfb",
+    "files": [
+      "configs/chips/onboarding/sltb004a.yaml",
+      "configs/systems/onboarding/sltb004a.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T19:02:46Z",
-  "finished_at_utc": "2026-11-19T19:02:48Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1391,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:46Z",
+  "finished_at_utc": "2026-12-24T01:47:49Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2953,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.56,
-    "build_firmware": 0.334,
-    "run_smoke": 0.437
+    "build_cli": 0.478,
+    "build_firmware": 0.271,
+    "run_smoke": 2.083
   },
   "stages_ms": {
-    "build_cli": 560,
-    "build_firmware": 334,
-    "run_smoke": 437
+    "build_cli": 478,
+    "build_firmware": 271,
+    "run_smoke": 2083
   }
 }

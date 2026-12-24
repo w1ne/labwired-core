@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/nxp-s32k388evb-smoke.yaml",
   "system": "configs/systems/onboarding/nxp-s32k388evb.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "2852cbc3e5007b89d24258c96d8138cd4076da1a759ebeac2c354a4e545f7f03",
+    "files": [
+      "configs/chips/onboarding/nxp-s32k388evb.yaml",
+      "configs/systems/onboarding/nxp-s32k388evb.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:23Z",
-  "finished_at_utc": "2026-11-19T17:56:25Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1902,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:54Z",
+  "finished_at_utc": "2026-12-24T01:48:58Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4178,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.487,
+    "build_cli": 0.577,
     "build_firmware": null,
-    "run_smoke": 1.363
+    "run_smoke": 3.518
   },
   "stages_ms": {
-    "build_cli": 487,
+    "build_cli": 577,
     "build_firmware": null,
-    "run_smoke": 1363
+    "run_smoke": 3518
   },
   "prebuilt_firmware": "tests/fixtures/s32k388-evb-smoke.elf"
 }

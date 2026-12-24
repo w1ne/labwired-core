@@ -168,7 +168,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "18d58b8c0649a3b2181a500e1db05d2097f6b700a0d48e56521e066a617cadf2",
+  "firmware_hash": "c2f18a329abc9829a66bc465fab0860f50ead2246b4f4b94e9c3c128d086dec2",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-andes-ae350-n25-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/crosslink-nx-evn.yaml",

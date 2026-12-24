@@ -117,9 +117,23 @@
         "artifacts": []
       },
       {
+        "name": "portc",
+        "kind": "native",
+        "base": 65587,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "usart0",
         "kind": "native",
         "base": 65728,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "adc",
+        "kind": "native",
+        "base": 66048,
         "registers": [],
         "artifacts": []
       }

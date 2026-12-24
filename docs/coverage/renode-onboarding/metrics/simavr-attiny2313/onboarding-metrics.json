@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-attiny2313-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-attiny2313.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "45fb344accaa309ebffbc4cf8220bf004727bb48e540160c19871e9b9666d80d",
+    "files": [
+      "configs/chips/onboarding/simavr-attiny2313.yaml",
+      "configs/systems/onboarding/simavr-attiny2313.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:42Z",
-  "finished_at_utc": "2026-11-19T17:58:44Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2088,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:28Z",
+  "finished_at_utc": "2026-12-24T01:49:31Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3073,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.437,
+    "build_cli": 0.328,
     "build_firmware": null,
-    "run_smoke": 0.614
+    "run_smoke": 2.624
   },
   "stages_ms": {
-    "build_cli": 1437,
+    "build_cli": 328,
     "build_firmware": null,
-    "run_smoke": 614
+    "run_smoke": 2624
   },
   "prebuilt_firmware": "tests/fixtures/avr/attiny2313-io-smoke.elf"
 }

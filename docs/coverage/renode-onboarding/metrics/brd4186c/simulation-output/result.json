@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 403470,
-  "cycles": 210000,
-  "instructions": 403470,
+  "steps_executed": 400000,
+  "cycles": 400000,
+  "instructions": 400000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -13,7 +13,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 403470
+      "value": 400000
     }
   },
   "limits": {
@@ -36,7 +36,30 @@
     },
     {
       "assertion": {
-        "uart_contains": "gpio ip=7 mode=1 set=1 din_hi=1 tgl=1 din_lo=1 set2=1 clr=1 ok"
+        "uart_contains": "cmu lock=1 dropped=1 gated=1 unlock=1 keyro=1 clken=1 ok"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "txens=1 clkdiv=1 rxoff=1 rxens=1 loop=1 clearrx=1 rxdis=1 ok"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "uart_contains": "gpio mode=1 set=1 din_hi=1 tgl=1 din_lo=1 set2=1 clr=1 dis=1 wand=1 ok"
+      },
+      "passed": true
+    },
+    {
+      "assertion": {
+        "memory_value": {
+          "address": 1073987584,
+          "expected_value": 3,
+          "mask": null,
+          "size": null
+        }
       },
       "passed": true
     },
@@ -66,27 +89,31 @@
     "type": "arm",
     "registers": [
       10,
-      1,
+      1074118680,
       0,
-      2147483648,
+      2214592512,
       1,
       1,
       1,
       537133040,
       1,
       1,
-      1074118680,
-      0,
-      134223793,
+      3,
+      32,
+      134223826,
       537133000,
-      1074118680,
-      134222254
+      134222937,
+      134222944
     ],
-    "pc": 134222254,
+    "pc": 134222944,
     "xpsr": 16777216,
     "primask": false,
     "pending_exceptions": 0,
     "pending_exceptions_hi": [
+      0,
+      0,
+      0,
+      0,
       0,
       0,
       0
@@ -95,7 +122,7 @@
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "20f445a3f9b7b50c2217231b06bae983e5ac6712041af6b61d3778cd95d894c2",
+  "firmware_hash": "40c8694dd1090ef624aeb46f9d43644a428a871559fe8dfe769ef661620fdd99",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-efr32mg24-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/brd4186c.yaml",
@@ -146,6 +173,13 @@
         "artifacts": []
       },
       {
+        "name": "iadc0",
+        "kind": "native",
+        "base": 1224753152,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -156,6 +190,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },
@@ -194,7 +235,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 210000,
+    "now_cycle": 400000,
     "channels": [
       {
         "ch": 0,
@@ -204,19 +245,27 @@
         "initial": 0,
         "transitions": [
           {
-            "cycle": 336,
+            "cycle": 1714,
             "value": 1
           },
           {
-            "cycle": 340,
+            "cycle": 1718,
             "value": 0
           },
           {
-            "cycle": 343,
+            "cycle": 1721,
             "value": 1
           },
           {
-            "cycle": 345,
+            "cycle": 1724,
+            "value": 0
+          },
+          {
+            "cycle": 1735,
+            "value": 1
+          },
+          {
+            "cycle": 1738,
             "value": 0
           }
         ],
@@ -224,28 +273,36 @@
         "initial_state": "z",
         "states": [
           {
-            "cycle": 333,
+            "cycle": 1711,
             "state": "0"
           },
           {
-            "cycle": 336,
+            "cycle": 1714,
             "state": "1"
           },
           {
-            "cycle": 340,
+            "cycle": 1718,
             "state": "0"
           },
           {
-            "cycle": 343,
+            "cycle": 1721,
             "state": "1"
           },
           {
-            "cycle": 345,
+            "cycle": 1724,
+            "state": "0"
+          },
+          {
+            "cycle": 1730,
+            "state": "z"
+          },
+          {
+            "cycle": 1738,
             "state": "0"
           }
         ],
         "mode": "output",
-        "edge_count": 4
+        "edge_count": 6
       }
     ]
   },
@@ -271,7 +328,19 @@
         "end_cycle": 10000
       },
       {
-        "text": "gpio ip=7 mode=1 set=1 din_hi=1 tgl=1 din_lo=1 set2=1 clr=1 ok",
+        "text": "cmu lock=1 dropped=1 gated=1 unlock=1 keyro=1 clken=1 ok",
+        "cycle_lo": 0,
+        "cycle": 10000,
+        "end_cycle": 10000
+      },
+      {
+        "text": "usart<> txens=1 clkdiv=1 rxoff=1 rxens=1 loop=1 clearrx=1 rxdis=1 ok",
+        "cycle_lo": 0,
+        "cycle": 10000,
+        "end_cycle": 10000
+      },
+      {
+        "text": "gpio mode=1 set=1 din_hi=1 tgl=1 din_lo=1 set2=1 clr=1 dis=1 wand=1 ok",
         "cycle_lo": 0,
         "cycle": 10000,
         "end_cycle": 10000
@@ -287,10 +356,10 @@
   },
   "footprint": {
     "method": "elf_section_totals_v1",
-    "text_bytes": 6068,
+    "text_bytes": 6100,
     "data_bytes": 0,
     "bss_bytes": 4,
-    "flash_used_bytes": 6068,
+    "flash_used_bytes": 6100,
     "ram_static_bytes": 4,
     "flash_total_bytes": 1564672,
     "ram_total_bytes": 262144,
@@ -317,23 +386,23 @@
     "heap_top": 537133056
   },
   "metrics": {
-    "cycles": 210000,
-    "instructions": 403470,
-    "steps_executed": 403470,
-    "memory_reads": 3882,
-    "memory_writes": 162,
-    "peripheral_accesses": 576,
+    "cycles": 400000,
+    "instructions": 400000,
+    "steps_executed": 400000,
+    "memory_reads": 4313,
+    "memory_writes": 268,
+    "peripheral_accesses": 882,
     "exceptions": 0,
     "pc_samples": [
       {
-        "pc": 134222254,
-        "count": 781,
+        "pc": 134222944,
+        "count": 1523,
         "symbol": "core::core_arch::arm_shared::hints::__yield"
       },
       {
-        "pc": 134221012,
+        "pc": 134222260,
         "count": 39,
-        "symbol": "core::sync::atomic::atomic_load"
+        "symbol": "firmware_efr32mg24_smoke::__cortex_m_rt_main"
       }
     ]
   }

@@ -135,7 +135,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "dba3743d423deb43b98483cdac60dab1363122d275504b507cedc3f8c2556475",
+  "firmware_hash": "a6c97ac0f69eba3c25fce56f7cfa4f42e72ff76c70565a1850da0748ad908972",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32imc-unknown-none-elf/release/firmware-tock-veer-el2-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/tock_veer_el2_sim.yaml",

@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 100000,
+    "instructions": 220000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega1284p-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega1284p.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "99ba499fff4ec3315f8d69deafaa7e46404990ad9fc107a4031b648bac5c05a5",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega1284p.yaml",
+      "configs/systems/onboarding/simavr-atmega1284p.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:57:58Z",
-  "finished_at_utc": "2026-11-19T17:57:59Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1402,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:06Z",
+  "finished_at_utc": "2026-12-24T01:49:10Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3638,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.023,
+    "build_cli": 1.522,
     "build_firmware": null,
-    "run_smoke": 0.336
+    "run_smoke": 2.022
   },
   "stages_ms": {
-    "build_cli": 1023,
+    "build_cli": 1522,
     "build_firmware": null,
-    "run_smoke": 336
+    "run_smoke": 2022
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega1284p-io-smoke.elf"
 }

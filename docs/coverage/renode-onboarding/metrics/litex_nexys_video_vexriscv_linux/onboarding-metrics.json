@@ -14,24 +14,33 @@
   "target_triple": "riscv32im-unknown-none-elf",
   "script": "examples/renode-onboarding/litex_nexys_video_vexriscv_linux-smoke.yaml",
   "system": "configs/systems/onboarding/litex_nexys_video_vexriscv_linux.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "a5e4fc13e589c08ff42ba35d3b6e211d1f3cfeb434219d850a872336eb62bdbf",
+    "files": [
+      "configs/chips/onboarding/litex_nexys_video_vexriscv_linux.yaml",
+      "configs/systems/onboarding/litex_nexys_video_vexriscv_linux.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:44Z",
-  "finished_at_utc": "2026-11-19T17:54:47Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2383,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:00Z",
+  "finished_at_utc": "2026-12-24T01:48:07Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7265,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.44,
-    "build_firmware": 0.376,
-    "run_smoke": 1.531
+    "build_cli": 0.51,
+    "build_firmware": 2.729,
+    "run_smoke": 3.908
   },
   "stages_ms": {
-    "build_cli": 440,
-    "build_firmware": 376,
-    "run_smoke": 1531
+    "build_cli": 510,
+    "build_firmware": 2729,
+    "run_smoke": 3908
   }
 }

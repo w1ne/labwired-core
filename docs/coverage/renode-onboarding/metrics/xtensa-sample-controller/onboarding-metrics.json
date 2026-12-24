@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/xtensa-sample-controller-cpu-smoke.yaml",
   "system": "configs/systems/onboarding/xtensa-sample-controller.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "ea6f98069cf185d9602d0b32d68da5c4482b1221419db480a84310df9a00dd26",
+    "files": [
+      "configs/chips/onboarding/xtensa-sample-controller.yaml",
+      "configs/systems/onboarding/xtensa-sample-controller.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T18:00:45Z",
-  "finished_at_utc": "2026-11-19T18:00:51Z",
-  "elapsed_seconds": 6,
-  "elapsed_ms": 5448,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:44Z",
+  "finished_at_utc": "2026-12-24T01:49:48Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3352,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 3.837,
+    "build_cli": 0.286,
     "build_firmware": null,
-    "run_smoke": 1.547
+    "run_smoke": 2.948
   },
   "stages_ms": {
-    "build_cli": 3837,
+    "build_cli": 286,
     "build_firmware": null,
-    "run_smoke": 1547
+    "run_smoke": 2948
   },
   "prebuilt_firmware": "tests/fixtures/xtensa-sample-controller-cpu-smoke.elf"
 }

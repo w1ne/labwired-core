@@ -14,24 +14,33 @@
   "target_triple": "riscv32im-unknown-none-elf",
   "script": "examples/renode-onboarding/crosslink-nx-evn-smoke.yaml",
   "system": "configs/systems/onboarding/crosslink-nx-evn.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "3c8b8c3ff63ae5d8d0dc3ed4bf1c2528ea79989f68ce02c9e91baeffae7f09d5",
+    "files": [
+      "configs/chips/onboarding/crosslink-nx-evn.yaml",
+      "configs/systems/onboarding/crosslink-nx-evn.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:53:30Z",
-  "finished_at_utc": "2026-11-19T17:53:31Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1544,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:21Z",
+  "finished_at_utc": "2026-12-24T01:47:27Z",
+  "elapsed_seconds": 6,
+  "elapsed_ms": 5829,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.402,
-    "build_firmware": 0.559,
-    "run_smoke": 0.507
+    "build_cli": 0.448,
+    "build_firmware": 3.275,
+    "run_smoke": 1.996
   },
   "stages_ms": {
-    "build_cli": 402,
-    "build_firmware": 559,
-    "run_smoke": 507
+    "build_cli": 448,
+    "build_firmware": 3275,
+    "run_smoke": 1996
   }
 }

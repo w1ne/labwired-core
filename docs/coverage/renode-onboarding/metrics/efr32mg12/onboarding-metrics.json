@@ -14,24 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/efr32mg12-smoke.yaml",
   "system": "configs/systems/onboarding/efr32mg12.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "83df5857ba111acff6f6f269a41fc45acea22badc6483d49af01219dcb46b31b",
+    "files": [
+      "configs/chips/onboarding/efr32mg12.yaml",
+      "configs/systems/onboarding/efr32mg12.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T19:01:57Z",
-  "finished_at_utc": "2026-11-19T19:02:01Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4119,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:42Z",
+  "finished_at_utc": "2026-12-24T01:47:46Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3829,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.842,
-    "build_firmware": 1.591,
-    "run_smoke": 1.646
+    "build_cli": 0.297,
+    "build_firmware": 0.641,
+    "run_smoke": 2.772
   },
   "stages_ms": {
-    "build_cli": 842,
-    "build_firmware": 1591,
-    "run_smoke": 1646
+    "build_cli": 297,
+    "build_firmware": 641,
+    "run_smoke": 2772
   }
 }

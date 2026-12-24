@@ -118,7 +118,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "ebe24afd2383570196985b546720e118b99abbb094e3bcc6c5b515268d10a2ca",
+  "firmware_hash": "bed8cbb515902798ecb0fdd1f3762c22a08617f51ae83ce3bf4bd52118621914",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-litex-vexriscv-tftp-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/litex_vexriscv_tftp.yaml",
