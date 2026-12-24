@@ -1250,7 +1250,19 @@ impl GenericI2cDevice {
                 continue;
             }
             if matches!(self.dr_state[i], DataReadyState::Ready) {
-                self.dr_state[i] = DataReadyState::Idle;
+                // Start bits still set: a free-running part measures again.
+                let rule = &self.data_ready[i];
+                let stored = self
+                    .reg_values
+                    .get(&rule.start_register)
+                    .copied()
+                    .unwrap_or(0);
+                self.dr_state[i] = if rule_started(rule, stored) {
+                    self.dr_required[i] = required_reads(rule, stored);
+                    DataReadyState::Converting(self.elapsed_us.saturating_add(rule.conversion_us))
+                } else {
+                    DataReadyState::Idle
+                };
             }
         }
     }
@@ -5206,6 +5218,29 @@ metadata:
   inputs:
     - { key: distance, label: "Distance", unit: mm, min: 0, max: 2000, default: 200 }
 "#;
+
+    /// Back-to-back ranging (0x02) measures again after each acknowledge; a
+    /// single shot (0x01) and a stopped sensor do not.
+    #[test]
+    fn vl53l0x_ranges_back_to_back_until_stopped() {
+        let yaml = include_str!("../../../../../configs/devices/vl53l0x.yaml");
+        let samples = |mode: u8| {
+            let mut d = GenericI2cDevice::from_yaml(yaml, 0).unwrap();
+            d.advance_time_us(1);
+            write8(&mut d, 0x00, mode);
+            (0..3)
+                .map(|_| {
+                    d.advance_time_us(33_000);
+                    let ready = read8(&mut d, 0x13) & 0x07;
+                    write8(&mut d, 0x0B, 0x01);
+                    assert_eq!(read8(&mut d, 0x13) & 0x07, 0, "the acknowledge clears it");
+                    ready
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(samples(0x02), [4, 4, 4]);
+        assert_eq!(samples(0x01), [4, 0, 0]);
+    }
 
     /// `start_value` starts on a field VALUE, including all-zero: here MD[1]
     /// clear means measuring (the LSM303AGR magnetometer's CFG_REG_A_M shape).

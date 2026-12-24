@@ -260,7 +260,10 @@ behavior:
       # out. Drivers that merely test `status & 0x07 != 0` are unaffected.
       - name: range
         start_register: SYSRANGE_START
-        start_mask: 0x01
+        # Bit 1 is back-to-back mode (VL53L0X_REG_SYSRANGE_MODE_BACKTOBACK): it
+        # stays set, so each acknowledge starts the next measurement. The timed
+        # mode (0x04) needs an inter-measurement period this model does not have.
+        start_mask: 0x03
         ready_register: RESULT_INTERRUPT_STATUS
         ready_mask: 0x04
         conversion_us: 33000
