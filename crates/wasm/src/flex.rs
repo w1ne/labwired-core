@@ -250,6 +250,12 @@ impl WasmFlexRuntime {
         self.checked(id)
     }
 
+    /// Set the SCK frequency and SPI mode of the bus's next transfers.
+    pub fn spi_configure(&mut self, bus: u32, hz: u32, mode: u32) -> Result<(), JsValue> {
+        let result = self.runtime.spi_configure(bus, hz, mode);
+        self.checked(result)
+    }
+
     /// One SPI transfer as the bus controller: select `cs`, exchange `mosi`
     /// byte for byte, release `cs`. Returns the transfer (`selected`, `miso`,
     /// `duration_ns`) and advances virtual time by its `duration_ns`. A chip
