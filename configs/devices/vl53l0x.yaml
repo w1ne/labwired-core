@@ -107,6 +107,9 @@ behavior:
       # reference measurement. An undeclared address would hand back 0x00 and
       # silently rewrite the driver's own cached sequence to "no steps".
       - { name: SYSTEM_SEQUENCE_CONFIG, addr: 0x01, page: 0x00, width: 1, endian: be, access: rw, reset: 0x00 }
+      # Timed-mode period. Drivers scale it by OSC_CALIBRATE_VAL (0xF8); that
+      # reads 0 here, for which they write plain milliseconds.
+      - { name: SYSTEM_INTERMEASUREMENT_PERIOD, addr: 0x04, page: 0x00, width: 4, endian: be, access: rw, reset: 0x00 }
       # Interrupt source select. StaticInit programs 0x04 = NEW_SAMPLE_READY
       # (VL53L0X_REG_SYSTEM_INTERRUPT_GPIO_NEW_SAMPLE_READY), and that is the
       # value `VL53L0X_GetMeasurementDataReady` compares RESULT_INTERRUPT_STATUS
@@ -261,9 +264,10 @@ behavior:
       - name: range
         start_register: SYSRANGE_START
         # Bit 1 is back-to-back mode (VL53L0X_REG_SYSRANGE_MODE_BACKTOBACK): it
-        # stays set, so each acknowledge starts the next measurement. The timed
-        # mode (0x04) needs an inter-measurement period this model does not have.
-        start_mask: 0x03
+        # stays set, so each acknowledge starts the next measurement. Bit 2 is
+        # timed mode: the same, at the programmed period.
+        start_mask: 0x07
+        period: { register: SYSTEM_INTERMEASUREMENT_PERIOD, mode_mask: 0x04, unit_us: 1000 }
         ready_register: RESULT_INTERRUPT_STATUS
         ready_mask: 0x04
         conversion_us: 33000
