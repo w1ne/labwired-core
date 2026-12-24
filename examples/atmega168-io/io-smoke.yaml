@@ -1,0 +1,14 @@
+# ATmega168 I/O smoke on the exact chip profile: polled USART0 banner and PB5 edges.
+# Firmware: tests/fixtures/avr/megax8-io-smoke.c.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/avr/atmega168-io-smoke.elf"
+  system: "../../configs/systems/atmega168.yaml"
+limits:
+  # Timed USART0 at UBRR0=103 needs 16,640 clocks for each byte.
+  max_steps: 330000
+assertions:
+  - uart_contains: "M168 IO bits=7F"
+  - gpio_edges:
+      pin: "portb:5"
+      min_edges: 2

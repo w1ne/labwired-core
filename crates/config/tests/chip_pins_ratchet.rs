@@ -71,6 +71,8 @@ const PARSE_FALLBACK_CHIPS: &[&str] = &[
     "esp32s3-feather-4m",
     "esp32s3",
     "esp32s3-zero",
+    // The S31 profile uses the same GPIO<n> labels; no `pins:` map yet.
+    "esp32s31",
     // The LiteX VexRiscv SoC models a UART and a timer and no GPIO bank, so
     // there are no pads to read, by parse or by map.
     "litex-vexriscv",
@@ -102,7 +104,6 @@ const PARSE_FALLBACK_CHIPS: &[&str] = &[
     // this part specifically because it is the first nRF with FOUR ports: P3.04
     // resolves to gpio3 bit 4, and the chip declares gpio3.
     "nrf54lm20a",
-    "rp2350",
     "stm32f103",
     "stm32f401",
     "stm32f401cdu6",

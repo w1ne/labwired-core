@@ -61,7 +61,10 @@ class WorkflowControls(unittest.TestCase):
         ])
         self.assertIn("always()", aggregate["if"])
         self.assertIn("draft-light", aggregate["name"])
-        self.assertIn("ready_for_review", ci.get("on", ci.get(True))["pull_request"]["types"])
+        # Nightly on main since 2026-12-20; fast-gate.yml is the only PR check.
+        triggers = ci.get("on", ci.get(True))
+        self.assertIn("schedule", triggers)
+        self.assertNotIn("pull_request", triggers)
         step = aggregate["steps"][0]
         self.assertEqual(step["env"]["PERF_RESULT"], "${{ needs.pr-performance.result }}")
         self.assertEqual(step["env"]["NGSPICE_RESULT"], "${{ needs.pr-ngspice-differential.result }}")
@@ -70,7 +73,7 @@ class WorkflowControls(unittest.TestCase):
         self.assertEqual(
             " ".join(ngspice["if"].split()),
             "!(github.event_name == 'pull_request' && github.event.pull_request.draft) && "
-            "(github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')",
+            "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')",
         )
         self.assertTrue(any(
             "apt-get install -y --no-install-recommends ngspice libngspice0" in item.get("run", "")

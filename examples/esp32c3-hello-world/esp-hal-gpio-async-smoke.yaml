@@ -6,7 +6,8 @@ inputs:
   firmware: ../../tests/fixtures/esp32c3-esp-hal-gpio-async.elf
   system: ../../configs/systems/esp32c3-devkit.yaml
 limits:
-  max_steps: 3000000
+  # The core sleeps between edges, and sleep cycles count toward max_steps.
+  max_steps: 10000000
 assertions:
   - uart_contains: "LW-C3 gpio-async boot"
   - uart_contains: "LW-C3 gpio-async PASS"

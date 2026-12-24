@@ -1,0 +1,14 @@
+# ATmega1284P I/O smoke on the exact chip profile: polled USART0 banner and PA0 edges.
+# Firmware: tests/fixtures/avr/mega164-io-smoke.c.
+schema_version: "1.0"
+inputs:
+  firmware: "../../tests/fixtures/avr/atmega1284p-io-smoke.elf"
+  system: "../../configs/systems/atmega1284p.yaml"
+limits:
+  # Timed USART0 at UBRR0=103 needs 16,640 clocks for each byte.
+  max_steps: 330000
+assertions:
+  - uart_contains: "M1284P IO bits=7F"
+  - gpio_edges:
+      pin: "porta:0"
+      min_edges: 2
