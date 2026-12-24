@@ -274,8 +274,12 @@ impl WasmFlexRuntime {
             include_bytes,
             ..Default::default()
         };
-        self.runtime
-            .device_artifacts(&opts)
+        let mut artifacts = self.runtime.device_artifacts(&opts);
+        for artifact in &mut artifacts {
+            // A frame's `generation` is a 64-bit hash, past what JS can hold.
+            artifact.meta = crate::inspect::js_safe_meta(&artifact.meta);
+        }
+        artifacts
             .serialize(&serde_wasm_bindgen::Serializer::json_compatible())
             .map_err(js_error)
     }
