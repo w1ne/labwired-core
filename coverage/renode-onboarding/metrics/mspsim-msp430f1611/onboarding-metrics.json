@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 399999,
+    "instructions": 399994,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/msp430f1611-uart-smoke.yaml",
   "system": "configs/systems/onboarding/mspsim-msp430f1611.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "316fd5246bbf001431f102e4e7719a9b6fd048e37e97ab91be1ddff3051a9bd3",
+    "files": [
+      "configs/chips/onboarding/mspsim-msp430f1611.yaml",
+      "configs/systems/onboarding/mspsim-msp430f1611.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T23:08:20Z",
-  "finished_at_utc": "2026-11-19T23:08:24Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:44Z",
+  "finished_at_utc": "2026-12-24T01:48:48Z",
   "elapsed_seconds": 4,
-  "elapsed_ms": 3923,
+  "elapsed_ms": 3399,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 3.422,
+    "build_cli": 1.086,
     "build_firmware": null,
-    "run_smoke": 0.465
+    "run_smoke": 2.198
   },
   "stages_ms": {
-    "build_cli": 3422,
+    "build_cli": 1086,
     "build_firmware": null,
-    "run_smoke": 465
+    "run_smoke": 2198
   },
   "prebuilt_firmware": "tests/fixtures/msp430f1611-uart-smoke.elf"
 }

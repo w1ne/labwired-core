@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega2560-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega2560.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "e5737a105cb9abc95f20b68dcbe12ed1bd06d59bd42abd151deeee8feca8b406",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega2560.yaml",
+      "configs/systems/onboarding/simavr-atmega2560.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:08Z",
-  "finished_at_utc": "2026-11-19T17:58:12Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4600,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:15Z",
+  "finished_at_utc": "2026-12-24T01:49:21Z",
+  "elapsed_seconds": 6,
+  "elapsed_ms": 5517,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.864,
+    "build_cli": 0.783,
     "build_firmware": null,
-    "run_smoke": 2.686
+    "run_smoke": 4.64
   },
   "stages_ms": {
-    "build_cli": 1864,
+    "build_cli": 783,
     "build_firmware": null,
-    "run_smoke": 2686
+    "run_smoke": 4640
   },
   "prebuilt_firmware": "tests/fixtures/avr/arduino-mega-2560-io.elf"
 }

@@ -157,7 +157,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "fdc94938d6637e88422bf12da4f13115b53fbc022ab18b5c80044ff75f391117",
+  "firmware_hash": "c2a5ece320d9a85acc7771f12f5b58dab116e6fd587ccd828c082d80b1064064",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-andes-ae350-n25-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/andes_ae350_n25.yaml",

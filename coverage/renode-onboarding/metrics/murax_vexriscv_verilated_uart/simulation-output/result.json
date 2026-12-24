@@ -119,7 +119,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "8420308e87372775da519bbd66c25a212d302573978589bfdf57ff1eadbdf88f",
+  "firmware_hash": "93efec92bee20b9ee8a7eb74a95d2a8aa011a5f47b57ce48c47bc8038252ca91",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-murax-vexriscv-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/murax_vexriscv_verilated_uart.yaml",

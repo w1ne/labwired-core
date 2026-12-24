@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-at90usb162-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-at90usb162.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "b59dc5ed76c30a0f1467d3505b8944e40357e2b03eb15bb90db30896908e19bb",
+    "files": [
+      "configs/chips/onboarding/simavr-at90usb162.yaml",
+      "configs/systems/onboarding/simavr-at90usb162.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:57:51Z",
-  "finished_at_utc": "2026-11-19T17:57:52Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 943,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:03Z",
+  "finished_at_utc": "2026-12-24T01:49:06Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3223,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.548,
+    "build_cli": 0.635,
     "build_firmware": null,
-    "run_smoke": 0.355
+    "run_smoke": 2.499
   },
   "stages_ms": {
-    "build_cli": 548,
+    "build_cli": 635,
     "build_firmware": null,
-    "run_smoke": 355
+    "run_smoke": 2499
   },
   "prebuilt_firmware": "tests/fixtures/avr/at90usb162-io-smoke.elf"
 }

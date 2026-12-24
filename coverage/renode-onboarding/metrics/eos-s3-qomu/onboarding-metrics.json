@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 604635,
+    "instructions": 600000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,24 +14,34 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/eos-s3-qomu-smoke.yaml",
   "system": "configs/systems/onboarding/eos-s3-qomu.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "3bd4ba8f7a3377453f95704a95617d18dad92e72a6a1318b976029f5121c77a0",
+    "files": [
+      "configs/chips/onboarding/eos-s3-qomu.yaml",
+      "configs/chips/onboarding/eos-s3.yaml",
+      "configs/systems/onboarding/eos-s3-qomu.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:14Z",
-  "finished_at_utc": "2026-11-19T17:54:16Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1908,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:42Z",
+  "finished_at_utc": "2026-12-24T01:47:46Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3631,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.357,
-    "build_firmware": 0.315,
-    "run_smoke": 1.188
+    "build_cli": 0.267,
+    "build_firmware": 0.713,
+    "run_smoke": 2.529
   },
   "stages_ms": {
-    "build_cli": 357,
-    "build_firmware": 315,
-    "run_smoke": 1188
+    "build_cli": 267,
+    "build_firmware": 713,
+    "run_smoke": 2529
   }
 }

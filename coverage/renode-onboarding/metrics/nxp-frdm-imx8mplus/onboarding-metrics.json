@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/nxp-frdm-imx8mplus-mxcuart-smoke.yaml",
   "system": "configs/systems/onboarding/nxp-frdm-imx8mplus.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "96a9e68a581fe636b0c7b1008cc9e842aa2fe4151b69ad5f136903bed0897fe1",
+    "files": [
+      "configs/chips/onboarding/nxp-frdm-imx8mplus.yaml",
+      "configs/systems/onboarding/nxp-frdm-imx8mplus.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:18Z",
-  "finished_at_utc": "2026-11-19T17:56:19Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 765,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:50Z",
+  "finished_at_utc": "2026-12-24T01:48:54Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3465,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.356,
+    "build_cli": 0.427,
     "build_firmware": null,
-    "run_smoke": 0.363
+    "run_smoke": 2.959
   },
   "stages_ms": {
-    "build_cli": 356,
+    "build_cli": 427,
     "build_firmware": null,
-    "run_smoke": 363
+    "run_smoke": 2959
   },
   "prebuilt_firmware": "tests/fixtures/imx8mp-a53-uart4-smoke.elf"
 }

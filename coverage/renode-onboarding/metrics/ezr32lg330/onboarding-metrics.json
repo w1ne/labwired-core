@@ -14,24 +14,33 @@
   "target_triple": "thumbv7m-none-eabi",
   "script": "examples/renode-onboarding/ezr32lg330-smoke.yaml",
   "system": "configs/systems/onboarding/ezr32lg330.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "2ca7cb563e6a50c692deb5e704b4578439b9b4a16865a45cb4e05e685c3255d2",
+    "files": [
+      "configs/chips/onboarding/ezr32lg330.yaml",
+      "configs/systems/onboarding/ezr32lg330.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T19:02:16Z",
-  "finished_at_utc": "2026-11-19T19:02:21Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4470,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:53Z",
+  "finished_at_utc": "2026-12-24T01:48:00Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6857,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.433,
-    "build_firmware": 0.496,
-    "run_smoke": 2.486
+    "build_cli": 0.425,
+    "build_firmware": 3.555,
+    "run_smoke": 2.761
   },
   "stages_ms": {
-    "build_cli": 1433,
-    "build_firmware": 496,
-    "run_smoke": 2486
+    "build_cli": 425,
+    "build_firmware": 3555,
+    "run_smoke": 2761
   }
 }

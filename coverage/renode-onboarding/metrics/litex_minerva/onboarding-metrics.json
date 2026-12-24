@@ -14,24 +14,33 @@
   "target_triple": "riscv32i-unknown-none-elf",
   "script": "examples/renode-onboarding/litex_minerva-smoke.yaml",
   "system": "configs/systems/onboarding/litex_minerva.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "284fe1fbfe71c61840bb8dd458a6b5a926fbd7bad15375a6bc155185179cc752",
+    "files": [
+      "configs/chips/onboarding/litex_minerva.yaml",
+      "configs/systems/onboarding/litex_minerva.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:43Z",
-  "finished_at_utc": "2026-11-19T17:54:44Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1144,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:35Z",
+  "finished_at_utc": "2026-12-24T01:48:44Z",
+  "elapsed_seconds": 10,
+  "elapsed_ms": 9126,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.34,
-    "build_firmware": 0.339,
-    "run_smoke": 0.422
+    "build_cli": 1.089,
+    "build_firmware": 4.944,
+    "run_smoke": 2.969
   },
   "stages_ms": {
-    "build_cli": 340,
-    "build_firmware": 339,
-    "run_smoke": 422
+    "build_cli": 1089,
+    "build_firmware": 4944,
+    "run_smoke": 2969
   }
 }

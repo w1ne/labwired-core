@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega88-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega88.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "da85f23ed0e9bab82850b5c77492b4b30e26cdad6e9b2c86bfb7a3082a632dcc",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega88.yaml",
+      "configs/systems/onboarding/simavr-atmega88.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:35Z",
-  "finished_at_utc": "2026-11-19T17:58:36Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1713,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:25Z",
+  "finished_at_utc": "2026-12-24T01:49:28Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2584,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.579,
+    "build_cli": 0.478,
     "build_firmware": null,
-    "run_smoke": 1.099
+    "run_smoke": 2.003
   },
   "stages_ms": {
-    "build_cli": 579,
+    "build_cli": 478,
     "build_firmware": null,
-    "run_smoke": 1099
+    "run_smoke": 2003
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega88-io-smoke.elf"
 }

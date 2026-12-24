@@ -14,24 +14,33 @@
   "target_triple": "riscv64imac-unknown-none-elf",
   "script": "examples/renode-onboarding/sifive-fu540-smoke.yaml",
   "system": "configs/systems/onboarding/sifive-fu540.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "440f1f1891cf08d2c84694ba1b398c5a6309c4b4590fc89c56941cdc0c806f16",
+    "files": [
+      "configs/chips/onboarding/sifive-fu540.yaml",
+      "configs/systems/onboarding/sifive-fu540.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:57:47Z",
-  "finished_at_utc": "2026-11-19T17:57:50Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2299,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:00Z",
+  "finished_at_utc": "2026-12-24T01:49:06Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6748,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.064,
-    "build_firmware": 0.604,
-    "run_smoke": 0.594
+    "build_cli": 0.954,
+    "build_firmware": 3.017,
+    "run_smoke": 2.664
   },
   "stages_ms": {
-    "build_cli": 1064,
-    "build_firmware": 604,
-    "run_smoke": 594
+    "build_cli": 954,
+    "build_firmware": 3017,
+    "run_smoke": 2664
   }
 }

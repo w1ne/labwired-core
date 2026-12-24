@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 604635,
+    "instructions": 600000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,24 +14,34 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/eos-s3-quickfeather-smoke.yaml",
   "system": "configs/systems/onboarding/eos-s3-quickfeather.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "f2421152dfddcc04b9a5526dee542c353c9dedef993ff6abd9577cbf7fecd115",
+    "files": [
+      "configs/chips/onboarding/eos-s3-quickfeather.yaml",
+      "configs/chips/onboarding/eos-s3.yaml",
+      "configs/systems/onboarding/eos-s3-quickfeather.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:16Z",
-  "finished_at_utc": "2026-11-19T17:54:18Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2018,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:46Z",
+  "finished_at_utc": "2026-12-24T01:47:49Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3381,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.375,
-    "build_firmware": 1.133,
-    "run_smoke": 0.465
+    "build_cli": 0.384,
+    "build_firmware": 0.2,
+    "run_smoke": 2.663
   },
   "stages_ms": {
-    "build_cli": 375,
-    "build_firmware": 1133,
-    "run_smoke": 465
+    "build_cli": 384,
+    "build_firmware": 200,
+    "run_smoke": 2663
   }
 }

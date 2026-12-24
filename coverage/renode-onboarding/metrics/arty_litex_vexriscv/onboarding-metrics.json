@@ -14,24 +14,33 @@
   "target_triple": "riscv32im-unknown-none-elf",
   "script": "examples/renode-onboarding/arty_litex_vexriscv-smoke.yaml",
   "system": "configs/systems/onboarding/arty_litex_vexriscv.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "238aac87b97e8cff5219f590b87f51841b088d724f9f004dad3e5b3e4d0ed3d2",
+    "files": [
+      "configs/chips/onboarding/arty_litex_vexriscv.yaml",
+      "configs/systems/onboarding/arty_litex_vexriscv.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:36:54Z",
-  "finished_at_utc": "2026-11-19T17:37:00Z",
-  "elapsed_seconds": 6,
-  "elapsed_ms": 5026,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:19Z",
+  "finished_at_utc": "2026-12-24T01:48:38Z",
+  "elapsed_seconds": 20,
+  "elapsed_ms": 19361,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.136,
-    "build_firmware": 0.414,
-    "run_smoke": 3.438
+    "build_cli": 0.458,
+    "build_firmware": 3.298,
+    "run_smoke": 15.499
   },
   "stages_ms": {
-    "build_cli": 1136,
-    "build_firmware": 414,
-    "run_smoke": 3438
+    "build_cli": 458,
+    "build_firmware": 3298,
+    "run_smoke": 15499
   }
 }

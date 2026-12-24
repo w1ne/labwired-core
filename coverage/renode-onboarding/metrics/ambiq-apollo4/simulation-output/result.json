@@ -89,13 +89,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 98304,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "399cc93abfaeed2379050cbb0c8b8715ef69e69409465f418c107025d96181ef",
+  "firmware_hash": "43a4a866b7ce805fd3d2b468dc298903821bfbaa45a43f8b0bd4dfae1e5afb20",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-apollo4p-evb-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/ambiq-apollo4.yaml",

@@ -14,24 +14,33 @@
   "target_triple": "riscv32imac-unknown-none-elf",
   "script": "examples/renode-onboarding/litex_tock-smoke.yaml",
   "system": "configs/systems/onboarding/litex_tock.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "4c7f798f40aa9593728cd5473f8f6cfb1b6fa4b3fc0454e53be14ef4d0a508d4",
+    "files": [
+      "configs/chips/onboarding/litex_tock.yaml",
+      "configs/systems/onboarding/litex_tock.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:49Z",
-  "finished_at_utc": "2026-11-19T17:54:50Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 984,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:38Z",
+  "finished_at_utc": "2026-12-24T01:48:44Z",
+  "elapsed_seconds": 6,
+  "elapsed_ms": 5538,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.334,
-    "build_firmware": 0.242,
-    "run_smoke": 0.37
+    "build_cli": 0.446,
+    "build_firmware": 2.906,
+    "run_smoke": 2.079
   },
   "stages_ms": {
-    "build_cli": 334,
-    "build_firmware": 242,
-    "run_smoke": 370
+    "build_cli": 446,
+    "build_firmware": 2906,
+    "run_smoke": 2079
   }
 }

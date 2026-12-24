@@ -14,24 +14,33 @@
   "target_triple": "riscv32im-unknown-none-elf",
   "script": "examples/renode-onboarding/fomu-smoke.yaml",
   "system": "configs/systems/onboarding/fomu.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "498f55195071712e2825d5cf434cf7b04f89a8743442070f9965ca85306da583",
+    "files": [
+      "configs/chips/onboarding/fomu.yaml",
+      "configs/systems/onboarding/fomu.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:27Z",
-  "finished_at_utc": "2026-11-19T17:54:28Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1325,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:56Z",
+  "finished_at_utc": "2026-12-24T01:48:00Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3789,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.447,
-    "build_firmware": 0.383,
-    "run_smoke": 0.446
+    "build_cli": 0.425,
+    "build_firmware": 1.396,
+    "run_smoke": 1.866
   },
   "stages_ms": {
-    "build_cli": 447,
-    "build_firmware": 383,
-    "run_smoke": 446
+    "build_cli": 425,
+    "build_firmware": 1396,
+    "run_smoke": 1866
   }
 }

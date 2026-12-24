@@ -3,7 +3,7 @@
   "status": "pass",
   "steps_executed": 400000,
   "cycles": 400000,
-  "instructions": 400000,
+  "instructions": 393134,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -145,7 +145,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "5009b347c83086653e02acb409580cd25b3d44e424fee9d247393ce0f9bbe5cf",
+  "firmware_hash": "68b82b41a24172c91bc74f00877bc66b20896b8df515af76149bf3db61ff64d8",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32im-unknown-none-elf/release/firmware-sifive-fe310-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/sifive-fe310.yaml",
@@ -190,19 +190,19 @@
         "pin": 19,
         "transitions": [
           {
-            "cycle": 57463,
+            "cycle": 57459,
             "value": 0
           },
           {
-            "cycle": 57472,
+            "cycle": 57468,
             "value": 1
           },
           {
-            "cycle": 57476,
+            "cycle": 57472,
             "value": 0
           },
           {
-            "cycle": 57479,
+            "cycle": 57475,
             "value": 1
           }
         ],
@@ -210,19 +210,19 @@
         "initial_state": "z",
         "states": [
           {
-            "cycle": 57465,
+            "cycle": 57461,
             "state": "0"
           },
           {
-            "cycle": 57472,
+            "cycle": 57468,
             "state": "1"
           },
           {
-            "cycle": 57476,
+            "cycle": 57472,
             "state": "0"
           },
           {
-            "cycle": 57479,
+            "cycle": 57475,
             "state": "1"
           }
         ],
@@ -290,63 +290,63 @@
       },
       {
         "text": "clint mtip mcause=80000007 count=00000001 armed_low=1 wfi_wake=1 disarmed=1 ok",
-        "cycle_lo": 41694,
-        "cycle": 41695,
-        "end_cycle": 42168
+        "cycle_lo": 41690,
+        "cycle": 41691,
+        "end_cycle": 42164
       },
       {
         "text": "clint msip mcause=80000003 count=00000001 mepc_next=1 cleared=1 ok",
-        "cycle_lo": 42231,
-        "cycle": 42232,
-        "end_cycle": 42642
+        "cycle_lo": 42227,
+        "cycle": 42228,
+        "end_cycle": 42638
       },
       {
         "text": "clint msip masked pending=1 released=1 traps=00000000 ok",
-        "cycle_lo": 42657,
-        "cycle": 42658,
-        "end_cycle": 42987
+        "cycle_lo": 42653,
+        "cycle": 42654,
+        "end_cycle": 42983
       },
       {
         "text": "plic uart0 ip=00000001 pending=1 disabled_low=1 meip=1 threshold_masks=1 unmasked=1 prio_warl=1 traps=00000000 ok",
-        "cycle_lo": 43044,
-        "cycle": 43045,
-        "end_cycle": 43714
+        "cycle_lo": 43040,
+        "cycle": 43041,
+        "end_cycle": 43710
       },
       {
         "text": "plic uart0 mcause=8000000b count=00000001 claim=00000003 ie_cleared=1 pending_clear=1 reclaim=00000000 meip_low=1 ok",
-        "cycle_lo": 43783,
-        "cycle": 43784,
-        "end_cycle": 44526
+        "cycle_lo": 43779,
+        "cycle": 43780,
+        "end_cycle": 44522
       },
       {
         "text": "plic uart0 level claim=00000003 repend=1 claim2=00000003 low_no_repend=1 reclaim=00000000 ok",
-        "cycle_lo": 49566,
-        "cycle": 49567,
-        "end_cycle": 50141
+        "cycle_lo": 49562,
+        "cycle": 49563,
+        "end_cycle": 50137
       },
       {
         "text": "gpio irq rise early=0 rise_ip=00000004 fall_ip=00000000 pending=1 disabled_low=1 meip=1 high_relatch=1 traps=00000000 ok",
-        "cycle_lo": 51405,
-        "cycle": 51406,
-        "end_cycle": 52141
+        "cycle_lo": 51401,
+        "cycle": 51402,
+        "end_cycle": 52137
       },
       {
         "text": "gpio irq rise mcause=8000000b count=00000001 claim=0000000a rise_ip=00000000 repended=0 reclaim=00000000 meip_low=1 ok",
-        "cycle_lo": 53416,
-        "cycle": 53417,
-        "end_cycle": 54205
+        "cycle_lo": 53412,
+        "cycle": 53413,
+        "end_cycle": 54201
       },
       {
         "text": "gpio irq fall rise_quiet=1 fall_ip=80000000 meip=1 claim=00000027 claimed_clear=1 meip_low=1 reclaim=00000000 traps=00000000 ok",
-        "cycle_lo": 56660,
-        "cycle": 56661,
-        "end_cycle": 57462
+        "cycle_lo": 56656,
+        "cycle": 56657,
+        "end_cycle": 57458
       },
       {
         "text": "gpio=PASS input_en=00080000 output_en=00080000 output_val=00080000 input_val=00080000",
-        "cycle_lo": 57489,
-        "cycle": 57490,
-        "end_cycle": 58074
+        "cycle_lo": 57485,
+        "cycle": 57486,
+        "end_cycle": 58070
       }
     ],
     "dropped_lines": 0
@@ -374,9 +374,9 @@
   },
   "metrics": {
     "cycles": 400000,
-    "instructions": 400000,
+    "instructions": 393134,
     "steps_executed": 400000,
-    "memory_reads": 1421,
+    "memory_reads": 48,
     "memory_writes": 80,
     "peripheral_accesses": 2912,
     "exceptions": 0,
@@ -402,39 +402,24 @@
         "symbol": "firmware_sifive_fe310_smoke::clint_rate_probe"
       },
       {
+        "pc": 536882132,
+        "count": 27,
+        "symbol": "firmware_sifive_fe310_smoke::clint_mtip_probe"
+      },
+      {
         "pc": 536880424,
         "count": 6,
         "symbol": "firmware_sifive_fe310_smoke::clint_rate_probe"
       },
       {
-        "pc": 536882132,
-        "count": 6,
-        "symbol": "firmware_sifive_fe310_smoke::clint_mtip_probe"
-      },
-      {
-        "pc": 536882136,
-        "count": 6,
-        "symbol": "firmware_sifive_fe310_smoke::clint_mtip_probe"
-      },
-      {
-        "pc": 536882128,
-        "count": 5,
-        "symbol": "firmware_sifive_fe310_smoke::clint_mtip_probe"
-      },
-      {
-        "pc": 536882140,
-        "count": 5,
-        "symbol": "firmware_sifive_fe310_smoke::clint_mtip_probe"
-      },
-      {
-        "pc": 536882144,
-        "count": 5,
-        "symbol": "firmware_sifive_fe310_smoke::clint_mtip_probe"
-      },
-      {
         "pc": 536890736,
         "count": 4,
         "symbol": "<core::ops::range::Range<T> as core::iter::range::RangeIteratorImpl>::spec_next"
+      },
+      {
+        "pc": 536890740,
+        "count": 4,
+        "symbol": "core::ptr::read_volatile"
       },
       {
         "pc": 536890744,
@@ -452,14 +437,29 @@
         "symbol": "firmware_sifive_fe310_smoke::wait_bit"
       },
       {
-        "pc": 536890740,
-        "count": 3,
-        "symbol": "core::ptr::read_volatile"
+        "pc": 536892484,
+        "count": 2,
+        "symbol": "firmware_sifive_fe310_smoke::wait_bit"
       },
       {
-        "pc": 536892476,
+        "pc": 536892492,
         "count": 2,
-        "symbol": "<core::ops::range::Range<T> as core::iter::range::RangeIteratorImpl>::spec_next"
+        "symbol": "firmware_sifive_fe310_smoke::wait_bit"
+      },
+      {
+        "pc": 536894932,
+        "count": 2,
+        "symbol": "firmware_sifive_fe310_smoke::wait_bit"
+      },
+      {
+        "pc": 536894948,
+        "count": 2,
+        "symbol": "<u32>::unchecked_add"
+      },
+      {
+        "pc": 536896868,
+        "count": 2,
+        "symbol": "firmware_sifive_fe310_smoke::wait_bit"
       }
     ]
   }

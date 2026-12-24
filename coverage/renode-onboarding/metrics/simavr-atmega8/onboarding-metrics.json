@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega8-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega8.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "5b14f714972b98051a820df0d20e7b6864cd518a5810e2df2d91c55ea48a18f5",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega8.yaml",
+      "configs/systems/onboarding/simavr-atmega8.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:32Z",
-  "finished_at_utc": "2026-11-19T17:58:35Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:25Z",
+  "finished_at_utc": "2026-12-24T01:49:28Z",
   "elapsed_seconds": 3,
-  "elapsed_ms": 2834,
+  "elapsed_ms": 2955,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.532,
+    "build_cli": 0.287,
     "build_firmware": null,
-    "run_smoke": 1.256
+    "run_smoke": 2.544
   },
   "stages_ms": {
-    "build_cli": 1532,
+    "build_cli": 287,
     "build_firmware": null,
-    "run_smoke": 1256
+    "run_smoke": 2544
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega8-io-smoke.elf"
 }

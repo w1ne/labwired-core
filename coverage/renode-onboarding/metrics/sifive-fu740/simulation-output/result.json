@@ -134,7 +134,7 @@
     "plic": null,
     "reservation": null
   },
-  "firmware_hash": "cbfbef332882af6d2107bd8af0d4072770df6792059a656a76530306bc224077",
+  "firmware_hash": "9d7d69fac86db8cfa94258ead4c705e83ae82aee9c3d5dcede6c058f5cfb6405",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv64imac-unknown-none-elf/release/firmware-sifive-fu740-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/sifive-fu740.yaml",

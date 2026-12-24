@@ -122,7 +122,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "2a1d9f415d5d293c7fd05d92ab0ae985f56b03a38aec332f0d7e52fd64934265",
+  "firmware_hash": "9ed5a054a622f1d3f6fc1bf50763916f416b6dbca2ee3eb1d498b9bf0d45e9b0",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32imc-unknown-none-elf/release/firmware-opentitan-earlgrey-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/opentitan-earlgrey-cw310.yaml",

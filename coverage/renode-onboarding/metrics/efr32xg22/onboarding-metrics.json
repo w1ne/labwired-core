@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 403595,
+    "instructions": 400000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/efr32xg22-smoke.yaml",
   "system": "configs/systems/onboarding/efr32xg22.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "d04bb34469c471af1d50433b8293ddebd906f13a07f273534b9462a775688b0c",
+    "files": [
+      "configs/chips/onboarding/efr32xg22.yaml",
+      "configs/systems/onboarding/efr32xg22.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:10Z",
-  "finished_at_utc": "2026-11-19T17:54:13Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2728,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:56Z",
+  "finished_at_utc": "2026-12-24T01:48:00Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3936,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 1.605,
-    "build_firmware": 0.568,
-    "run_smoke": 0.5
+    "build_cli": 0.294,
+    "build_firmware": 0.909,
+    "run_smoke": 2.619
   },
   "stages_ms": {
-    "build_cli": 1605,
-    "build_firmware": 568,
-    "run_smoke": 500
+    "build_cli": 294,
+    "build_firmware": 909,
+    "run_smoke": 2619
   }
 }

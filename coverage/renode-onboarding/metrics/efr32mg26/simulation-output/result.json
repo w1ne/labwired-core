@@ -53,7 +53,7 @@
       10,
       1,
       0,
-      2147483648,
+      2214592512,
       1074413592,
       1,
       1,
@@ -74,13 +74,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": true
   },
-  "firmware_hash": "acb5fb72597622b98c7da5f13edccef8d6bb02bf8450ef88e066a3eb3cf845eb",
+  "firmware_hash": "cd921ee796e6861517dc51ac4cda77ac9020da49da7c93025ebabc7ed5244daf",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv8m.main-none-eabi/release/firmware-efr32mg26-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/efr32mg26.yaml",
@@ -117,6 +121,13 @@
         "artifacts": []
       },
       {
+        "name": "iadc0",
+        "kind": "native",
+        "base": 1224753152,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scb",
         "kind": "native",
         "base": 3758157056,
@@ -127,6 +138,13 @@
         "name": "nvic",
         "kind": "native",
         "base": 3758153984,
+        "registers": [],
+        "artifacts": []
+      },
+      {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
         "registers": [],
         "artifacts": []
       },

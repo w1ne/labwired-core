@@ -292,7 +292,7 @@
     },
     "reservation": null
   },
-  "firmware_hash": "4357553dc2c9fcb7d27b1bc99af7ecad913801c1262b1a99877ee160711f15bb",
+  "firmware_hash": "7bc867289b8756a5621acdd3c8318514fd0b20308feb13ca0bc9f681823ab75a",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv64imac-unknown-none-elf/release/firmware-sifive-fu540-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/sifive-fu540.yaml",

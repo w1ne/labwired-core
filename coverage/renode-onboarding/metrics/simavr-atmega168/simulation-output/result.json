@@ -1,23 +1,23 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 100000,
-  "cycles": 172644,
-  "instructions": 100000,
+  "steps_executed": 220000,
+  "cycles": 370882,
+  "instructions": 220000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
     "triggered_limit": {
       "name": "max_steps",
-      "value": 100000
+      "value": 220000
     },
     "observed": {
       "name": "steps_executed",
-      "value": 100000
+      "value": 220000
     }
   },
   "limits": {
-    "max_steps": 100000,
+    "max_steps": 220000,
     "max_cycles": null,
     "max_uart_bytes": null,
     "no_progress_steps": null,
@@ -88,7 +88,7 @@
       0,
       0,
       0,
-      9,
+      135,
       0,
       35,
       1,
@@ -97,11 +97,11 @@
       34,
       1
     ],
-    "pc": 368,
+    "pc": 376,
     "sp": 1273,
-    "sreg": 1
+    "sreg": 21
   },
-  "firmware_hash": "3f30e665c0bf1398d42a9dacdd16de3aaf4377b6b2134e24e9366b47245ea879",
+  "firmware_hash": "9b8ee9f62502c31cddddd3c004849e20aa9e1ff276b74c7a6365bdd7cc2e6f6f",
   "config": {
     "firmware": "examples/renode-onboarding/../../tests/fixtures/avr/atmega168-io-smoke.elf",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/simavr-atmega168.yaml",
@@ -136,6 +136,13 @@
         "base": 65728,
         "registers": [],
         "artifacts": []
+      },
+      {
+        "name": "adc",
+        "kind": "native",
+        "base": 65584,
+        "registers": [],
+        "artifacts": []
       }
     ],
     "devices": []
@@ -151,7 +158,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 172644,
+    "now_cycle": 370882,
     "channels": [
       {
         "ch": 0,
@@ -169,187 +176,131 @@
             "value": 0
           },
           {
-            "cycle": 789,
+            "cycle": 250041,
             "value": 1
           },
           {
-            "cycle": 4604,
+            "cycle": 253856,
             "value": 0
           },
           {
-            "cycle": 8419,
+            "cycle": 257671,
             "value": 1
           },
           {
-            "cycle": 12234,
+            "cycle": 261486,
             "value": 0
           },
           {
-            "cycle": 16049,
+            "cycle": 265301,
             "value": 1
           },
           {
-            "cycle": 19864,
+            "cycle": 269116,
             "value": 0
           },
           {
-            "cycle": 23679,
+            "cycle": 272931,
             "value": 1
           },
           {
-            "cycle": 27494,
+            "cycle": 276746,
             "value": 0
           },
           {
-            "cycle": 31309,
+            "cycle": 280561,
             "value": 1
           },
           {
-            "cycle": 35124,
+            "cycle": 284376,
             "value": 0
           },
           {
-            "cycle": 38939,
+            "cycle": 288191,
             "value": 1
           },
           {
-            "cycle": 42754,
+            "cycle": 292006,
             "value": 0
           },
           {
-            "cycle": 46569,
+            "cycle": 295821,
             "value": 1
           },
           {
-            "cycle": 50384,
+            "cycle": 299636,
             "value": 0
           },
           {
-            "cycle": 54199,
+            "cycle": 303451,
             "value": 1
           },
           {
-            "cycle": 58014,
+            "cycle": 307266,
             "value": 0
           },
           {
-            "cycle": 61829,
+            "cycle": 311081,
             "value": 1
           },
           {
-            "cycle": 65644,
+            "cycle": 314896,
             "value": 0
           },
           {
-            "cycle": 69459,
+            "cycle": 318711,
             "value": 1
           },
           {
-            "cycle": 73274,
+            "cycle": 322526,
             "value": 0
           },
           {
-            "cycle": 77089,
+            "cycle": 326341,
             "value": 1
           },
           {
-            "cycle": 80904,
+            "cycle": 330156,
             "value": 0
           },
           {
-            "cycle": 84719,
+            "cycle": 333971,
             "value": 1
           },
           {
-            "cycle": 88534,
+            "cycle": 337786,
             "value": 0
           },
           {
-            "cycle": 92349,
+            "cycle": 341601,
             "value": 1
           },
           {
-            "cycle": 96164,
+            "cycle": 345416,
             "value": 0
           },
           {
-            "cycle": 99979,
+            "cycle": 349231,
             "value": 1
           },
           {
-            "cycle": 103794,
+            "cycle": 353046,
             "value": 0
           },
           {
-            "cycle": 107609,
+            "cycle": 356861,
             "value": 1
           },
           {
-            "cycle": 111424,
+            "cycle": 360676,
             "value": 0
           },
           {
-            "cycle": 115239,
+            "cycle": 364491,
             "value": 1
           },
           {
-            "cycle": 119054,
-            "value": 0
-          },
-          {
-            "cycle": 122869,
-            "value": 1
-          },
-          {
-            "cycle": 126684,
-            "value": 0
-          },
-          {
-            "cycle": 130499,
-            "value": 1
-          },
-          {
-            "cycle": 134314,
-            "value": 0
-          },
-          {
-            "cycle": 138129,
-            "value": 1
-          },
-          {
-            "cycle": 141944,
-            "value": 0
-          },
-          {
-            "cycle": 145759,
-            "value": 1
-          },
-          {
-            "cycle": 149574,
-            "value": 0
-          },
-          {
-            "cycle": 153389,
-            "value": 1
-          },
-          {
-            "cycle": 157204,
-            "value": 0
-          },
-          {
-            "cycle": 161019,
-            "value": 1
-          },
-          {
-            "cycle": 164834,
-            "value": 0
-          },
-          {
-            "cycle": 168649,
-            "value": 1
-          },
-          {
-            "cycle": 172464,
+            "cycle": 368306,
             "value": 0
           }
         ],
@@ -369,192 +320,136 @@
             "state": "0"
           },
           {
-            "cycle": 789,
+            "cycle": 250041,
             "state": "1"
           },
           {
-            "cycle": 4604,
+            "cycle": 253856,
             "state": "0"
           },
           {
-            "cycle": 8419,
+            "cycle": 257671,
             "state": "1"
           },
           {
-            "cycle": 12234,
+            "cycle": 261486,
             "state": "0"
           },
           {
-            "cycle": 16049,
+            "cycle": 265301,
             "state": "1"
           },
           {
-            "cycle": 19864,
+            "cycle": 269116,
             "state": "0"
           },
           {
-            "cycle": 23679,
+            "cycle": 272931,
             "state": "1"
           },
           {
-            "cycle": 27494,
+            "cycle": 276746,
             "state": "0"
           },
           {
-            "cycle": 31309,
+            "cycle": 280561,
             "state": "1"
           },
           {
-            "cycle": 35124,
+            "cycle": 284376,
             "state": "0"
           },
           {
-            "cycle": 38939,
+            "cycle": 288191,
             "state": "1"
           },
           {
-            "cycle": 42754,
+            "cycle": 292006,
             "state": "0"
           },
           {
-            "cycle": 46569,
+            "cycle": 295821,
             "state": "1"
           },
           {
-            "cycle": 50384,
+            "cycle": 299636,
             "state": "0"
           },
           {
-            "cycle": 54199,
+            "cycle": 303451,
             "state": "1"
           },
           {
-            "cycle": 58014,
+            "cycle": 307266,
             "state": "0"
           },
           {
-            "cycle": 61829,
+            "cycle": 311081,
             "state": "1"
           },
           {
-            "cycle": 65644,
+            "cycle": 314896,
             "state": "0"
           },
           {
-            "cycle": 69459,
+            "cycle": 318711,
             "state": "1"
           },
           {
-            "cycle": 73274,
+            "cycle": 322526,
             "state": "0"
           },
           {
-            "cycle": 77089,
+            "cycle": 326341,
             "state": "1"
           },
           {
-            "cycle": 80904,
+            "cycle": 330156,
             "state": "0"
           },
           {
-            "cycle": 84719,
+            "cycle": 333971,
             "state": "1"
           },
           {
-            "cycle": 88534,
+            "cycle": 337786,
             "state": "0"
           },
           {
-            "cycle": 92349,
+            "cycle": 341601,
             "state": "1"
           },
           {
-            "cycle": 96164,
+            "cycle": 345416,
             "state": "0"
           },
           {
-            "cycle": 99979,
+            "cycle": 349231,
             "state": "1"
           },
           {
-            "cycle": 103794,
+            "cycle": 353046,
             "state": "0"
           },
           {
-            "cycle": 107609,
+            "cycle": 356861,
             "state": "1"
           },
           {
-            "cycle": 111424,
+            "cycle": 360676,
             "state": "0"
           },
           {
-            "cycle": 115239,
+            "cycle": 364491,
             "state": "1"
           },
           {
-            "cycle": 119054,
-            "state": "0"
-          },
-          {
-            "cycle": 122869,
-            "state": "1"
-          },
-          {
-            "cycle": 126684,
-            "state": "0"
-          },
-          {
-            "cycle": 130499,
-            "state": "1"
-          },
-          {
-            "cycle": 134314,
-            "state": "0"
-          },
-          {
-            "cycle": 138129,
-            "state": "1"
-          },
-          {
-            "cycle": 141944,
-            "state": "0"
-          },
-          {
-            "cycle": 145759,
-            "state": "1"
-          },
-          {
-            "cycle": 149574,
-            "state": "0"
-          },
-          {
-            "cycle": 153389,
-            "state": "1"
-          },
-          {
-            "cycle": 157204,
-            "state": "0"
-          },
-          {
-            "cycle": 161019,
-            "state": "1"
-          },
-          {
-            "cycle": 164834,
-            "state": "0"
-          },
-          {
-            "cycle": 168649,
-            "state": "1"
-          },
-          {
-            "cycle": 172464,
+            "cycle": 368306,
             "state": "0"
           }
         ],
         "mode": "output",
-        "edge_count": 48
+        "edge_count": 34
       }
     ]
   },
@@ -575,23 +470,23 @@
     "lines": [
       {
         "text": "M168 IO bits=7F",
-        "cycle_lo": 0,
-        "cycle": 17282,
-        "end_cycle": 17282
+        "cycle_lo": 16669,
+        "cycle": 33339,
+        "end_cycle": 284570
       }
     ],
     "dropped_lines": 0
   },
   "footprint": {
     "method": "elf_section_totals_v1",
-    "text_bytes": 400,
+    "text_bytes": 404,
     "data_bytes": 34,
     "bss_bytes": 1,
-    "flash_used_bytes": 434,
+    "flash_used_bytes": 438,
     "ram_static_bytes": 35,
     "flash_total_bytes": 16384,
     "ram_total_bytes": 1024,
-    "flash_used_pct": 2.65,
+    "flash_used_pct": 2.67,
     "ram_static_pct": 3.42,
     "notes": [
       "section_sum_not_bin_image",
@@ -604,25 +499,33 @@
     "heap_method": "unsupported"
   },
   "metrics": {
-    "cycles": 172644,
-    "instructions": 100000,
-    "steps_executed": 100000,
+    "cycles": 370882,
+    "instructions": 220000,
+    "steps_executed": 220000,
     "memory_reads": 0,
-    "memory_writes": 18203,
-    "peripheral_accesses": 110,
+    "memory_writes": 12810,
+    "peripheral_accesses": 220116,
     "exceptions": 0,
     "pc_samples": [
       {
-        "pc": 378,
+        "pc": 166,
         "count": 195
+      },
+      {
+        "pc": 170,
+        "count": 195
+      },
+      {
+        "pc": 376,
+        "count": 157
+      },
+      {
+        "pc": 172,
+        "count": 156
       },
       {
         "pc": 366,
         "count": 156
-      },
-      {
-        "pc": 368,
-        "count": 39
       }
     ]
   }

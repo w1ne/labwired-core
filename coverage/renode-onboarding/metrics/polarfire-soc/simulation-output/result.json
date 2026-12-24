@@ -2,7 +2,7 @@
   "result_schema_version": "1.0",
   "status": "pass",
   "steps_executed": 100000,
-  "cycles": 105481,
+  "cycles": 100000,
   "instructions": 100000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
@@ -186,7 +186,7 @@
     "mepc": 2147483904,
     "mcause": 9223372036854775819,
     "mtval": 0,
-    "mcycle": 105481,
+    "mcycle": 100000,
     "minstret": 4519,
     "pmpcfg": [
       0,
@@ -228,9 +228,9 @@
       "base": 33554432,
       "msip": false,
       "mtimecmp": 18446744073709551615,
-      "mtime": 175,
+      "mtime": 166,
       "divider": 600,
-      "residue": 481
+      "residue": 400
     },
     "plic": {
       "base": 201326592,
@@ -670,7 +670,7 @@
     "heap_method": "unsupported"
   },
   "metrics": {
-    "cycles": 105481,
+    "cycles": 100000,
     "instructions": 100000,
     "steps_executed": 100000,
     "memory_reads": 7982,

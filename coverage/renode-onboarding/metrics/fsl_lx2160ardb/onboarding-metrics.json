@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/fsl_lx2160ardb-a72-uart-smoke.yaml",
   "system": "configs/systems/onboarding/fsl_lx2160ardb.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "0a403c803fc007930d174266b01c501e1f90941f50d17e1b5d19fd4af17f8a87",
+    "files": [
+      "configs/chips/onboarding/fsl_lx2160ardb.yaml",
+      "configs/systems/onboarding/fsl_lx2160ardb.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:54:28Z",
-  "finished_at_utc": "2026-11-19T17:54:29Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1190,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:32Z",
+  "finished_at_utc": "2026-12-24T01:48:35Z",
+  "elapsed_seconds": 3,
+  "elapsed_ms": 2955,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.504,
+    "build_cli": 1.256,
     "build_firmware": null,
-    "run_smoke": 0.561
+    "run_smoke": 1.604
   },
   "stages_ms": {
-    "build_cli": 504,
+    "build_cli": 1256,
     "build_firmware": null,
-    "run_smoke": 561
+    "run_smoke": 1604
   },
   "prebuilt_firmware": "tests/fixtures/lx2160a-a72-uart-smoke.elf"
 }

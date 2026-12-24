@@ -14,24 +14,33 @@
   "target_triple": "riscv64imac-unknown-none-elf",
   "script": "examples/renode-onboarding/sifive-fu740-smoke.yaml",
   "system": "configs/systems/onboarding/sifive-fu740.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "5b0acc219d7ac9231714c0dce1479d382a6f3c0dc61cc6147ce2098e6fe4bd7a",
+    "files": [
+      "configs/chips/onboarding/sifive-fu740.yaml",
+      "configs/systems/onboarding/sifive-fu740.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:57:50Z",
-  "finished_at_utc": "2026-11-19T17:57:51Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1032,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:03Z",
+  "finished_at_utc": "2026-12-24T01:49:10Z",
+  "elapsed_seconds": 8,
+  "elapsed_ms": 7171,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.372,
-    "build_firmware": 0.278,
-    "run_smoke": 0.335
+    "build_cli": 0.588,
+    "build_firmware": 2.809,
+    "run_smoke": 3.661
   },
   "stages_ms": {
-    "build_cli": 372,
-    "build_firmware": 278,
-    "run_smoke": 335
+    "build_cli": 588,
+    "build_firmware": 2809,
+    "run_smoke": 3661
   }
 }

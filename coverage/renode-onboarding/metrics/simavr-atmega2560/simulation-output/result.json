@@ -140,6 +140,13 @@
         "artifacts": []
       },
       {
+        "name": "portk",
+        "kind": "native",
+        "base": 65798,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "usart0",
         "kind": "native",
         "base": 65728,

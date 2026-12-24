@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/brd4116a-smoke.yaml",
   "system": "configs/systems/onboarding/brd4116a.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "5c3a45c232cb4496d5c8d0f3702eb15635ccbeae83f43382d60cd132b53b7c98",
+    "files": [
+      "configs/chips/onboarding/brd4116a.yaml",
+      "configs/systems/onboarding/brd4116a.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:37:18Z",
-  "finished_at_utc": "2026-11-19T17:37:23Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4920,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:18Z",
+  "finished_at_utc": "2026-12-24T01:47:27Z",
+  "elapsed_seconds": 10,
+  "elapsed_ms": 9214,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 3.68,
-    "build_firmware": 0.701,
-    "run_smoke": 0.494
+    "build_cli": 0.731,
+    "build_firmware": 5.775,
+    "run_smoke": 2.591
   },
   "stages_ms": {
-    "build_cli": 3680,
-    "build_firmware": 701,
-    "run_smoke": 494
+    "build_cli": 731,
+    "build_firmware": 5775,
+    "run_smoke": 2591
   }
 }

@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/cortex_a53_console-pl011-smoke.yaml",
   "system": "configs/systems/onboarding/cortex_a53_console.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "633b221539d19df6723afa85facc5219f14cdb17298320fdf8996dfadee61f41",
+    "files": [
+      "configs/chips/onboarding/cortex_a53_console.yaml",
+      "configs/systems/onboarding/cortex_a53_console.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:53:26Z",
-  "finished_at_utc": "2026-11-19T17:53:29Z",
-  "elapsed_seconds": 4,
-  "elapsed_ms": 3014,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:27Z",
+  "finished_at_utc": "2026-12-24T01:48:31Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4220,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 2.551,
+    "build_cli": 1.017,
     "build_firmware": null,
-    "run_smoke": 0.403
+    "run_smoke": 3.111
   },
   "stages_ms": {
-    "build_cli": 2551,
+    "build_cli": 1017,
     "build_firmware": null,
-    "run_smoke": 403
+    "run_smoke": 3111
   },
   "prebuilt_firmware": "tests/fixtures/virt-a53-pl011-smoke.elf"
 }

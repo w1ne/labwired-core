@@ -14,24 +14,33 @@
   "target_triple": "riscv32imc-unknown-none-elf",
   "script": "examples/renode-onboarding/picosoc-smoke.yaml",
   "system": "configs/systems/onboarding/picosoc.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "f533b8c612ca8d2f7402f41719e1c4ddfe14866fd88d6ccae3cbcf5c9cf571f8",
+    "files": [
+      "configs/chips/onboarding/picosoc.yaml",
+      "configs/systems/onboarding/picosoc.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:28Z",
-  "finished_at_utc": "2026-11-19T17:56:29Z",
-  "elapsed_seconds": 2,
-  "elapsed_ms": 1717,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:54Z",
+  "finished_at_utc": "2026-12-24T01:49:00Z",
+  "elapsed_seconds": 6,
+  "elapsed_ms": 5670,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.567,
-    "build_firmware": 0.442,
-    "run_smoke": 0.661
+    "build_cli": 0.558,
+    "build_firmware": 1.827,
+    "run_smoke": 3.166
   },
   "stages_ms": {
-    "build_cli": 567,
-    "build_firmware": 442,
-    "run_smoke": 661
+    "build_cli": 558,
+    "build_firmware": 1827,
+    "run_smoke": 3166
   }
 }

@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega16m1-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega16m1.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "b464d93744a0d8b4738ba40af05374a86eef0b05047075837f9b9894a20cc4a9",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega16m1.yaml",
+      "configs/systems/onboarding/simavr-atmega16m1.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:07Z",
-  "finished_at_utc": "2026-11-19T17:58:08Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 828,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:15Z",
+  "finished_at_utc": "2026-12-24T01:49:19Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3350,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.366,
+    "build_cli": 0.866,
     "build_firmware": null,
-    "run_smoke": 0.419
+    "run_smoke": 2.387
   },
   "stages_ms": {
-    "build_cli": 366,
+    "build_cli": 866,
     "build_firmware": null,
-    "run_smoke": 419
+    "run_smoke": 2387
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega16m1-io-smoke.elf"
 }

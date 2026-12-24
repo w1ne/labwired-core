@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 160173,
+    "instructions": 100000000,
     "stop_reason": "max_cycles"
   },
   "smoke_passed": true,
@@ -14,26 +14,33 @@
   "target_triple": "thumbv7em-none-eabi",
   "script": "examples/renode-onboarding/nuvoton_npcx9-smoke.yaml",
   "system": "configs/systems/onboarding/nuvoton_npcx9.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "ce2942f2672c61a834c1e6db32f06f5bd7fdb87df8c45cd0ec078c184fcf6d00",
+    "files": [
+      "configs/chips/onboarding/nuvoton_npcx9.yaml",
+      "configs/systems/onboarding/nuvoton_npcx9.yaml"
+    ]
+  },
   "profile": "release",
   "cli_source": "source-build",
   "cli_artifact_sha256": null,
-  "started_at_utc": "2026-12-07T11:47:27Z",
-  "finished_at_utc": "2026-12-07T11:47:33Z",
-  "elapsed_seconds": 7,
-  "elapsed_ms": 6074,
+  "started_at_utc": "2026-12-24T01:52:02Z",
+  "finished_at_utc": "2026-12-24T01:52:05Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3675,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.458,
-    "build_firmware": 1.29,
-    "run_smoke": 4.283
+    "build_cli": 0.568,
+    "build_firmware": 0.213,
+    "run_smoke": 2.746
   },
   "stages_ms": {
-    "build_cli": 458,
-    "build_firmware": 1290,
-    "run_smoke": 4283
+    "build_cli": 568,
+    "build_firmware": 213,
+    "run_smoke": 2746
   }
 }

@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega328pb-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega328pb.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "4f90f9961c3304512340685903d9a67c35a7a8e76ec66ba6c7873307957202bf",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega328pb.yaml",
+      "configs/systems/onboarding/simavr-atmega328pb.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:26Z",
-  "finished_at_utc": "2026-11-19T17:58:27Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 911,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:21Z",
+  "finished_at_utc": "2026-12-24T01:49:22Z",
+  "elapsed_seconds": 2,
+  "elapsed_ms": 1161,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.408,
+    "build_cli": 0.221,
     "build_firmware": null,
-    "run_smoke": 0.46
+    "run_smoke": 0.856
   },
   "stages_ms": {
-    "build_cli": 408,
+    "build_cli": 221,
     "build_firmware": null,
-    "run_smoke": 460
+    "run_smoke": 856
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega328pb-usart1.elf"
 }

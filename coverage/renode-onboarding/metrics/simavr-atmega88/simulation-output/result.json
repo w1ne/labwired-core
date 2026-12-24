@@ -136,6 +136,13 @@
         "base": 65728,
         "registers": [],
         "artifacts": []
+      },
+      {
+        "name": "adc",
+        "kind": "native",
+        "base": 65584,
+        "registers": [],
+        "artifacts": []
       }
     ],
     "devices": []

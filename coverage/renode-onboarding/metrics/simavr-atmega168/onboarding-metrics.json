@@ -6,7 +6,7 @@
   "booted": true,
   "boot_evidence": {
     "result_path": "simulation-output/result.json",
-    "instructions": 100000,
+    "instructions": 220000,
     "stop_reason": "max_steps"
   },
   "smoke_passed": true,
@@ -14,25 +14,34 @@
   "target_triple": null,
   "script": "examples/renode-onboarding/simavr-atmega168-smoke.yaml",
   "system": "configs/systems/onboarding/simavr-atmega168.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "8ed4880304db215993ca315eb31d34e0f4cf58e007827a97746a163f5ce93a2e",
+    "files": [
+      "configs/chips/onboarding/simavr-atmega168.yaml",
+      "configs/systems/onboarding/simavr-atmega168.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:58:05Z",
-  "finished_at_utc": "2026-11-19T17:58:06Z",
-  "elapsed_seconds": 1,
-  "elapsed_ms": 743,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:49:15Z",
+  "finished_at_utc": "2026-12-24T01:49:19Z",
+  "elapsed_seconds": 4,
+  "elapsed_ms": 3643,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.33,
+    "build_cli": 0.594,
     "build_firmware": null,
-    "run_smoke": 0.377
+    "run_smoke": 2.947
   },
   "stages_ms": {
-    "build_cli": 330,
+    "build_cli": 594,
     "build_firmware": null,
-    "run_smoke": 377
+    "run_smoke": 2947
   },
   "prebuilt_firmware": "tests/fixtures/avr/atmega168-io-smoke.elf"
 }

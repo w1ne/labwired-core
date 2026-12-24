@@ -14,24 +14,33 @@
   "target_triple": "riscv32im-unknown-none-elf",
   "script": "examples/renode-onboarding/murax_vexriscv_verilated_uart-smoke.yaml",
   "system": "configs/systems/onboarding/murax_vexriscv_verilated_uart.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "2a03c3857424e2e0ad7376a32be1ca5b7745befa1c28840844a9ab11d3aa6e4b",
+    "files": [
+      "configs/chips/onboarding/murax_vexriscv_verilated_uart.yaml",
+      "configs/systems/onboarding/murax_vexriscv_verilated_uart.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:55:51Z",
-  "finished_at_utc": "2026-11-19T17:55:53Z",
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:10Z",
+  "finished_at_utc": "2026-12-24T01:48:12Z",
   "elapsed_seconds": 3,
-  "elapsed_ms": 2455,
+  "elapsed_ms": 2605,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.839,
-    "build_firmware": 1.083,
-    "run_smoke": 0.49
+    "build_cli": 0.74,
+    "build_firmware": 0.175,
+    "run_smoke": 1.594
   },
   "stages_ms": {
-    "build_cli": 839,
-    "build_firmware": 1083,
-    "run_smoke": 490
+    "build_cli": 740,
+    "build_firmware": 175,
+    "run_smoke": 1594
   }
 }

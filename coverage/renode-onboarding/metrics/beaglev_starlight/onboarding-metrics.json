@@ -14,24 +14,33 @@
   "target_triple": "riscv64imac-unknown-none-elf",
   "script": "examples/renode-onboarding/beaglev_starlight-smoke.yaml",
   "system": "configs/systems/onboarding/beaglev_starlight.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "29a494554b80f4ced8cbc869d493b3b26044a1cdce001afcb253830b4b785890",
+    "files": [
+      "configs/chips/onboarding/beaglev_starlight.yaml",
+      "configs/systems/onboarding/beaglev_starlight.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:37:13Z",
-  "finished_at_utc": "2026-11-19T17:37:18Z",
-  "elapsed_seconds": 5,
-  "elapsed_ms": 4987,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:47:43Z",
+  "finished_at_utc": "2026-12-24T01:47:49Z",
+  "elapsed_seconds": 7,
+  "elapsed_ms": 6110,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.322,
-    "build_firmware": 0.431,
-    "run_smoke": 4.191
+    "build_cli": 0.393,
+    "build_firmware": 2.954,
+    "run_smoke": 2.653
   },
   "stages_ms": {
-    "build_cli": 322,
-    "build_firmware": 431,
-    "run_smoke": 4191
+    "build_cli": 393,
+    "build_firmware": 2954,
+    "run_smoke": 2653
   }
 }

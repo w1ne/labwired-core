@@ -14,24 +14,33 @@
   "target_triple": "thumbv8m.main-none-eabi",
   "script": "examples/renode-onboarding/ramn-smoke.yaml",
   "system": "configs/systems/onboarding/ramn.yaml",
+  "descriptor_fingerprint": {
+    "sha256": "c8717b2b8ee7ca39a06b074850cf3fdbbc2bd703ad92f1389f8da529774a3b09",
+    "files": [
+      "configs/chips/onboarding/ramn.yaml",
+      "configs/systems/onboarding/ramn.yaml"
+    ]
+  },
   "profile": "release",
-  "started_at_utc": "2026-11-19T17:56:31Z",
-  "finished_at_utc": "2026-11-19T17:56:34Z",
-  "elapsed_seconds": 3,
-  "elapsed_ms": 2963,
+  "cli_source": "source-build",
+  "cli_artifact_sha256": null,
+  "started_at_utc": "2026-12-24T01:48:58Z",
+  "finished_at_utc": "2026-12-24T01:49:03Z",
+  "elapsed_seconds": 5,
+  "elapsed_ms": 4899,
   "failure_stage": "",
   "first_error_signature": "",
   "failure_hint": "",
   "threshold_seconds": 3600,
   "threshold_met": true,
   "stages_seconds": {
-    "build_cli": 0.539,
-    "build_firmware": 1.27,
-    "run_smoke": 1.074
+    "build_cli": 0.724,
+    "build_firmware": 1.518,
+    "run_smoke": 2.549
   },
   "stages_ms": {
-    "build_cli": 539,
-    "build_firmware": 1270,
-    "run_smoke": 1074
+    "build_cli": 724,
+    "build_firmware": 1518,
+    "run_smoke": 2549
   }
 }

@@ -124,7 +124,7 @@
       "tcontrol": 0
     }
   },
-  "firmware_hash": "a490f89ec33e9b4faeba3b525c16123c3700f1680fe3e51b6f610184e077330a",
+  "firmware_hash": "ad0c55a9174c267ceb69f3bd07940a4efed301ef8faf96e0dba30de9a1a7b9e9",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/riscv32imc-unknown-none-elf/release/firmware-litex-picorv32-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/litex_picorv32.yaml",

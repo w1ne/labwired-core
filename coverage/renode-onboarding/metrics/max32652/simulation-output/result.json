@@ -1,9 +1,9 @@
 {
   "result_schema_version": "1.0",
   "status": "pass",
-  "steps_executed": 100785,
-  "cycles": 50790,
-  "instructions": 100785,
+  "steps_executed": 100000,
+  "cycles": 100000,
+  "instructions": 100000,
   "stop_reason": "max_steps",
   "stop_reason_details": {
     "triggered_stop_condition": "max_steps",
@@ -13,7 +13,7 @@
     },
     "observed": {
       "name": "steps_executed",
-      "value": 100785
+      "value": 100000
     }
   },
   "limits": {
@@ -106,13 +106,17 @@
     "pending_exceptions_hi": [
       0,
       0,
+      0,
+      0,
+      0,
+      0,
       0
     ],
     "vtor": 0,
     "waiting_for_event": false,
     "event_register": false
   },
-  "firmware_hash": "3a1ec8200b950e1d5d75c85b4b4b722e463de30df05a19e1955ba8fff3c455b0",
+  "firmware_hash": "13bb973f15b532b2b7e9ff5f938250fbf3c78916caf7cabc68e969bb5edc196a",
   "config": {
     "firmware": "examples/renode-onboarding/../../target/thumbv7em-none-eabi/release/firmware-max32652-smoke",
     "system": "examples/renode-onboarding/../../configs/systems/onboarding/max32652.yaml",
@@ -184,6 +188,13 @@
         "artifacts": []
       },
       {
+        "name": "systick",
+        "kind": "native",
+        "base": 3758153744,
+        "registers": [],
+        "artifacts": []
+      },
+      {
         "name": "scs_debug",
         "kind": "native",
         "base": 3758157308,
@@ -218,7 +229,7 @@
   ],
   "logic_edges": {
     "dropped": 0,
-    "now_cycle": 50790,
+    "now_cycle": 100000,
     "channels": [
       {
         "ch": 0,
@@ -379,9 +390,9 @@
     "heap_top": 537915392
   },
   "metrics": {
-    "cycles": 50790,
-    "instructions": 100785,
-    "steps_executed": 100785,
+    "cycles": 100000,
+    "instructions": 100000,
+    "steps_executed": 100000,
     "memory_reads": 947,
     "memory_writes": 14,
     "peripheral_accesses": 232,
@@ -389,7 +400,7 @@
     "pc_samples": [
       {
         "pc": 268440972,
-        "count": 198,
+        "count": 390,
         "symbol": "core::core_arch::arm_shared::hints::__yield"
       }
     ]
