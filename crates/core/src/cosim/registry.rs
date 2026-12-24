@@ -787,7 +787,7 @@ mod sleep_tests {
             signals.insert("pad".into(), CosimSignalValue::Bool(false));
             runner.prime_routed_with_signals(&mut signals).unwrap();
             let (mut seen, mut boundaries) = (Vec::new(), 0);
-            for (index, until) in [300u64, 1000, 1001, 6500, 6999, 7000, 7001, 20_000]
+            for (index, until) in [300u64, 1000, 2500, 6500, 6999, 7000, 9100, 20_000]
                 .into_iter()
                 .enumerate()
             {
@@ -807,6 +807,6 @@ mod sleep_tests {
         let (slept, few) = run(false);
         let (stepped, all) = run(true);
         assert_eq!(slept, stepped);
-        assert!(slept.len() > 3 && few < all, "{few} of {all} boundaries");
+        assert!(slept.len() > 6 && few < all, "{few} of {all} boundaries");
     }
 }
