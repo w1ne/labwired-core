@@ -11,7 +11,7 @@ claimed. The catalog entry is marked `verified: false`.
 The previous October report is retained as history, but is invalid as R52
 evidence: it ran a Thumb Cortex-M fixture because the descriptor omitted its
 core and fell through to the Cortex-M default. See the
-[historical fallback report](../coverage/renode-onboarding/attempt-history/cortex-r52_smp_4/2026-10-18-arm-fallback-report.md).
+[historical fallback report](https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/cortex-r52_smp_4/2026-10-18-arm-fallback-report.md).
 
 ## Blocker and scope
 

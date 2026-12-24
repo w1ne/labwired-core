@@ -1,3 +1,0 @@
-MIV RV32 SMOKE
-cpu=rv32im uart=coreuart
-mul=00000143

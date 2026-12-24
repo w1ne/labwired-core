@@ -67,7 +67,7 @@ cycles). The run took **400,000 instructions** and passed 10/10 checks:
 
 Negative control: the same firmware with the stimuli removed passes 8/10. The
 press count stays 0 and LED2 has no edges
-(`docs/coverage/renode-onboarding/attempt-history/renesas-ek_ra2e1/2026-11-08-no-press-negative-control/`).
+([`docs/coverage/renode-onboarding/attempt-history/renesas-ek_ra2e1/2026-11-08-no-press-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/renesas-ek_ra2e1/2026-11-08-no-press-negative-control)).
 
 The exact system manifest is `configs/systems/onboarding/renesas-ek_ra2e1.yaml`
 and the smoke script is `examples/renode-onboarding/renesas-ek_ra2e1-smoke.yaml`.

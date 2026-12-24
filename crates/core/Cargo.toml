@@ -223,11 +223,6 @@ required-features = ["qemu-arm"]
 # Adding a new `#![cfg(feature = ...)]` test file without a block here fails
 # `crates/core/src/tests/no_vacuous_test_targets.rs`.
 
-# #![cfg(feature = "event-scheduler")]
-[[test]]
-name = "bench_walk_free_kw41z"
-required-features = ["event-scheduler"]
-
 [[test]]
 name = "esp32_classic_ahb_fifo_wakes_uart"
 required-features = ["event-scheduler"]

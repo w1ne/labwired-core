@@ -617,7 +617,7 @@ fn edge_sampling_does_not_change_frame_wire_time() {
     assert_eq!(cycles(true), cycles(false), "8 bits x 2^(BR+1) either way");
 }
 
-/// Cost SHAPE, not wall clock (that lives in `tests::bench_spi_engine`):
+/// Cost SHAPE, not wall clock:
 /// neither path may consult the device more than once per frame. A
 /// per-bit device call would be the obvious way to make edge sampling
 /// eat CPU, and this fails the moment one appears.

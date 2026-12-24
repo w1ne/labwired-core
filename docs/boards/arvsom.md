@@ -24,9 +24,9 @@ halves, the UART text and the stop reason (4/4).
 
 Negative control: with UART0 removed from the profile the same firmware stops
 with a memory violation at `0x11870014` (UART0 LSR) and fails 2/4 checks
-(`attempt-history/arvsom/2026-11-08-uart0-negative-control/`). The earlier
+([`attempt-history/arvsom/2026-11-08-uart0-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/arvsom/2026-11-08-uart0-negative-control)). The earlier
 CPU-only measurement is kept in
-`attempt-history/arvsom/2026-11-08-before-uart0-smoke/`.
+[`attempt-history/arvsom/2026-11-08-before-uart0-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/arvsom/2026-11-08-before-uart0-smoke).
 
 This is evidence for the asserted instruction, DDR window and UART TX path on
 the bounded profile; it is not validation of the full SoC, Linux boot, Renode,

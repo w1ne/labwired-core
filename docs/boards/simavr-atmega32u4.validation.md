@@ -9,7 +9,7 @@ are not part of this result.
 The first attempt faulted during startup at `0xAFF`: the AVR core had selected
 ATmega328P geometry for this imported name. Added distinct ATmega32U4 memory
 geometry to the existing AVR8 execution path; the original failed run remains
-in [`attempt-history`](../coverage/renode-onboarding/attempt-history/simavr-atmega32u4/initial-stack-boundary/).
+in [`attempt-history`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/simavr-atmega32u4/initial-stack-boundary).
 
 The run assumes an ideal power rail; power-on and brown-out behavior are outside
 this measurement. Evidence, including build/run logs, the result, JUnit

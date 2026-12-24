@@ -19,7 +19,7 @@ not boot Linux or access the SD card.
 
 Evidence: [`metrics/litex_linux_vexriscv_sdcard/`](../coverage/renode-onboarding/metrics/litex_linux_vexriscv_sdcard/).
 The first passing run used a 256 MiB linker stack reservation and is retained
-under [`attempt-history/`](../coverage/renode-onboarding/attempt-history/litex_linux_vexriscv_sdcard/2026-11-06-initial-256m-linker-window/); the final measurement uses a 32 KiB link window.
+under [`attempt-history/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/litex_linux_vexriscv_sdcard/2026-11-06-initial-256m-linker-window); the final measurement uses a 32 KiB link window.
 
 The run output records two unmapped reads at `0x0` and `0x4` with first PC `0x0`.
 They did not block the UART assertions, but remain part of the recorded fidelity

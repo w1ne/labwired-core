@@ -17,7 +17,7 @@ The imported board descriptor remains `verified: false`. Renode's [platform file
   and the generated [Renode onboarding scoreboard](../coverage/renode-onboarding-scoreboard.md).
 
 The first run is preserved at
-`docs/coverage/renode-onboarding/attempt-history/xtensa-sample-controller/2026-11-08-esp32-rom-thunk-overlay/`:
+[`docs/coverage/renode-onboarding/attempt-history/xtensa-sample-controller/2026-11-08-esp32-rom-thunk-overlay/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/xtensa-sample-controller/2026-11-08-esp32-rom-thunk-overlay):
 `labwired test` built every Xtensa chip as an ESP32, so the ESP32 ROM-thunk
 bank (`BREAK 1,14`, reads `0x41E0`) shadowed `instram0`; the CPU checks that
 need no RAM passed (a4 = `0x5A5C0033`) but the RAM checks failed (1/3).

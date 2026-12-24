@@ -1,12 +1,7 @@
-"""Publish a search-focused docs sitemap without losing engineering evidence.
+"""Publish a docs sitemap with real revision dates.
 
 MkDocs assigns the build day to *every* page. That is not a content revision;
 we replace it only with the most recent committed change to the source file.
-
-The Renode attempt-history tree is public, linkable engineering provenance, not
-1,000 separate user-facing guides. It remains served and indexable through
-normal links, but is omitted from the discovery sitemap. The public Renode
-scoreboard, supported boards, tutorials and all other docs stay in the sitemap.
 """
 
 import os
@@ -20,7 +15,6 @@ SITEMAP_NS = 'http://www.sitemaps.org/schemas/sitemap/0.9'
 Q_URL = f'{{{SITEMAP_NS}}}url'
 Q_LOC = f'{{{SITEMAP_NS}}}loc'
 Q_LASTMOD = f'{{{SITEMAP_NS}}}lastmod'
-ARCHIVED_ATTEMPTS = 'coverage/renode-onboarding/attempt-history/'
 ET.register_namespace('', SITEMAP_NS)
 
 
@@ -64,23 +58,16 @@ def _source_for_url(url: str, site_url: str, docs_dir: Path, prefix: str) -> str
 
 
 def _rewrite_sitemap(sitemap: Path, *, site_url: str,
-                     docs_dir: Path | None, revision_dates: dict[str, str]) -> tuple[int, int, int]:
+                     docs_dir: Path | None, revision_dates: dict[str, str]) -> tuple[int, int]:
     root = ET.parse(sitemap).getroot()
     if root.tag != f'{{{SITEMAP_NS}}}urlset':
         raise ValueError(f'Unexpected sitemap root: {root.tag}')
-    count_kept = count_archived = count_dated = 0
+    count_kept = count_dated = 0
     docs_prefix = docs_dir.name if docs_dir else 'docs'
     for entry in list(root.findall(Q_URL)):
         location = entry.findtext(Q_LOC)
         if not location:
             raise ValueError('Sitemap URL is missing loc')
-        parsed = urlsplit(location)
-        site = urlsplit(site_url)
-        relative = unquote(parsed.path[len(site.path.rstrip('/')):]).lstrip('/')
-        if parsed.netloc == site.netloc and relative.startswith(ARCHIVED_ATTEMPTS):
-            root.remove(entry)
-            count_archived += 1
-            continue
         count_kept += 1
         # Ignore MkDocs's fabricated build-time timestamp. Only use the date
         # of a committed source file that produced this exact URL.
@@ -101,11 +88,11 @@ def _rewrite_sitemap(sitemap: Path, *, site_url: str,
         os.replace(temp_path, sitemap)
     finally:
         Path(temp_path).unlink(missing_ok=True)
-    return count_kept, count_archived, count_dated
+    return count_kept, count_dated
 
 
 def on_post_build(config, **kwargs):
-    """Preserve page availability and avoid indexing noisy historical runs."""
+    """Replace build-day lastmod values with committed revision dates."""
     sitemap = Path(config['site_dir']) / 'sitemap.xml'
     docs_dir_raw = config.get('docs_dir')
     config_path = config.get('config_file_path')
@@ -120,8 +107,8 @@ def on_post_build(config, **kwargs):
             # Missing history must never turn into fake build-day lastmod.
             print(f'Docs sitemap: no verified source revisions ({error})')
             docs_dir = None
-    kept, archived, dated = _rewrite_sitemap(
+    kept, dated = _rewrite_sitemap(
         sitemap, site_url=config.get('site_url', 'https://docs.labwired.com/'),
         docs_dir=docs_dir, revision_dates=revision_dates,
     )
-    print(f'Docs sitemap: {kept} user-facing URLs, {archived} historical attempts omitted, {dated} verified source dates')
+    print(f'Docs sitemap: {kept} URLs, {dated} verified source dates')

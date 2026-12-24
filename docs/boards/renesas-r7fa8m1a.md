@@ -57,7 +57,7 @@ MSTPCRB `0x7FFFFFFF`, the UART banner, at least 4 edges on `port6:0`, and
 
 With SCI0 removed from the descriptor, the same firmware takes a precise
 BusFault (BFAR `0x40358008`) on its first SCI0 access and passes 4/8
-(`docs/coverage/renode-onboarding/attempt-history/renesas-r7fa8m1a/2026-11-08-sci0-negative-control/`).
+([`docs/coverage/renode-onboarding/attempt-history/renesas-r7fa8m1a/2026-11-08-sci0-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/renesas-r7fa8m1a/2026-11-08-sci0-negative-control)).
 
 The exact system manifest is `configs/systems/onboarding/renesas-r7fa8m1a.yaml`
 and the smoke script is `examples/renode-onboarding/renesas-r7fa8m1a-smoke.yaml`.

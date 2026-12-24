@@ -51,7 +51,7 @@ Renode's `zolertia-firefly.repl` declares no LEDs or button.
 
 ## Negative controls
 
-Under `docs/coverage/renode-onboarding/attempt-history/zolertia-firefly/`:
+Under [`docs/coverage/renode-onboarding/attempt-history/zolertia-firefly/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/zolertia-firefly):
 
 - `2026-11-09-negative-control-old-descriptor`: the previous descriptor
   (CPU, memory, UART0 only). BusFault at 0x400D2028 (SYS_CTRL), 1/7.

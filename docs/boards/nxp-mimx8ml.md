@@ -32,4 +32,4 @@ validation, a hosted `labwired_verify` verdict, Renode execution, validation
 of other peripherals, reset-vector boot, or hardware confirmation. The
 whole-platform onboarding descriptor remains `verified: false`.
 
-Evidence: [onboarding metrics](../coverage/renode-onboarding/metrics/nxp-mimx8ml/onboarding-metrics.json), [JUnit assertions](../coverage/renode-onboarding/metrics/nxp-mimx8ml/simulation-output/junit.xml), [simulation result](../coverage/renode-onboarding/metrics/nxp-mimx8ml/simulation-output/result.json), [run log](../coverage/renode-onboarding/metrics/nxp-mimx8ml/logs/run_smoke.log).
+Evidence: [onboarding metrics](../coverage/renode-onboarding/metrics/nxp-mimx8ml/onboarding-metrics.json), [JUnit assertions](https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/metrics/nxp-mimx8ml/simulation-output/junit.xml), [simulation result](../coverage/renode-onboarding/metrics/nxp-mimx8ml/simulation-output/result.json), [run log](../coverage/renode-onboarding/metrics/nxp-mimx8ml/logs/run_smoke.log).

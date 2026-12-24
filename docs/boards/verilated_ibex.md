@@ -34,10 +34,10 @@ STM32 CCMR1 (+0x18), which reads the 1 back. The descriptor now uses
 readback, and the `value` latch, which the STM32 model fails
 (`timer=pending_kept`, `load=00000220`, `value=00000000`). The earlier
 measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/verilated_ibex/2026-11-08-before-litex-timer-model/`.
+[`docs/coverage/renode-onboarding/attempt-history/verilated_ibex/2026-11-08-before-litex-timer-model/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/verilated_ibex/2026-11-08-before-litex-timer-model).
 The fallback was demonstrated on the shared firmware through `litex_ibex`,
 whose chip profile was identical:
-`docs/coverage/renode-onboarding/attempt-history/litex_ibex/2026-11-08-stm32-timer-fallback-exposed/`.
+[`docs/coverage/renode-onboarding/attempt-history/litex_ibex/2026-11-08-stm32-timer-fallback-exposed/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/litex_ibex/2026-11-08-stm32-timer-fallback-exposed).
 
 ## Profile boundary
 

@@ -28,10 +28,10 @@ which uses `csr_data_width = 8`. Renode maps no UART for this board.
   [Renode onboarding scoreboard](../coverage/renode-onboarding-scoreboard.md).
 
 The earlier CPU/RAM-only measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/fomu/2026-11-08-before-timer0-smoke/`.
+[`docs/coverage/renode-onboarding/attempt-history/fomu/2026-11-08-before-timer0-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/fomu/2026-11-08-before-timer0-smoke).
 A negative control with `timer0` removed fails 1/5 with a memory access
 violation at `en` (0x60002820):
-`docs/coverage/renode-onboarding/attempt-history/fomu/2026-11-08-timer0-negative-control/`.
+[`docs/coverage/renode-onboarding/attempt-history/fomu/2026-11-08-timer0-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/fomu/2026-11-08-timer0-negative-control).
 
 ## Profile boundary
 

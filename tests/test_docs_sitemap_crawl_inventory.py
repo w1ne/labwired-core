@@ -1,4 +1,4 @@
-"""Sitemap should prefer user-facing docs over one-off CI run archives."""
+"""Sitemap dates come from committed revisions, not the build day."""
 
 import os
 from pathlib import Path
@@ -14,12 +14,11 @@ SITEMAP = '''<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://docs.labwired.com/agent/mcp/</loc><lastmod>2026-12-01</lastmod></url>
   <url><loc>https://docs.labwired.com/coverage/renode-onboarding-scoreboard/</loc><lastmod>2026-12-01</lastmod></url>
-  <url><loc>https://docs.labwired.com/coverage/renode-onboarding/attempt-history/chip/failed-run/</loc><lastmod>2026-12-01</lastmod></url>
 </urlset>'''
 
 
 class SitemapCrawlInventoryTests(unittest.TestCase):
-    def test_sitemap_preserves_guides_and_real_dates_but_omits_attempt_archive(self):
+    def test_sitemap_keeps_guides_with_real_dates(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / 'sitemap.xml'
             docs = Path(tmp) / 'docs'
@@ -31,7 +30,7 @@ class SitemapCrawlInventoryTests(unittest.TestCase):
             dates = {'docs/agent/mcp.md': '2026-11-16',
                      'docs/coverage/renode-onboarding-scoreboard.md': '2026-11-28'}
             self.assertEqual(_rewrite_sitemap(path, site_url='https://docs.labwired.com/',
-                                              docs_dir=docs, revision_dates=dates), (2, 1, 2))
+                                              docs_dir=docs, revision_dates=dates), (2, 2))
             root = ET.parse(path).getroot()
             ns = {'sm': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
             urls = root.findall('sm:url', ns)
@@ -43,7 +42,7 @@ class SitemapCrawlInventoryTests(unittest.TestCase):
                              ['2026-11-16', '2026-11-28'])
             first = path.read_bytes()
             self.assertEqual(_rewrite_sitemap(path, site_url='https://docs.labwired.com/',
-                                              docs_dir=docs, revision_dates=dates), (2, 0, 2))
+                                              docs_dir=docs, revision_dates=dates), (2, 2))
             self.assertEqual(path.read_bytes(), first)
 
     def test_git_source_revisions_track_last_content_commit_not_build_day(self):

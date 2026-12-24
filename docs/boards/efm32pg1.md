@@ -20,7 +20,7 @@ snapshot are recorded under
 [`docs/coverage/renode-onboarding/metrics/efm32pg1/`](../coverage/renode-onboarding/metrics/efm32pg1/).
 The initial wrong-address firmware attempt, which faulted at unmapped MMIO and
 emitted no UART bytes, is preserved under
-[`docs/coverage/renode-onboarding/attempt-history/efm32pg1/`](../coverage/renode-onboarding/attempt-history/efm32pg1/).
+[`docs/coverage/renode-onboarding/attempt-history/efm32pg1/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/efm32pg1).
 The full imported inventory is summarized in the
 [`Renode onboarding scoreboard`](../coverage/renode-onboarding-scoreboard.md).
 

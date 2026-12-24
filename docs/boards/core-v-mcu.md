@@ -16,8 +16,8 @@ The imported board descriptor remains `verified: false`. Renode's [platform file
   [Renode onboarding scoreboard](../coverage/renode-onboarding-scoreboard.md).
 
 The earlier CPU/RAM-only measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/core-v-mcu/2026-11-08-before-stdout-smoke/`.
-A negative control with `stdout` removed fails 1/5 with a memory access violation at 0x1A10FF80: `docs/coverage/renode-onboarding/attempt-history/core-v-mcu/2026-11-08-stdout-negative-control/`.
+[`docs/coverage/renode-onboarding/attempt-history/core-v-mcu/2026-11-08-before-stdout-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/core-v-mcu/2026-11-08-before-stdout-smoke).
+A negative control with `stdout` removed fails 1/5 with a memory access violation at 0x1A10FF80: [`docs/coverage/renode-onboarding/attempt-history/core-v-mcu/2026-11-08-stdout-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/core-v-mcu/2026-11-08-stdout-negative-control).
 
 ## Profile boundary
 

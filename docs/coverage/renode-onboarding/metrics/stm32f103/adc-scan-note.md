@@ -77,11 +77,11 @@ circular-reload path; it does not measure sample timing or long-duration ADC
 throughput. Reload is sampled at each transfer-complete boundary while CONT
 is still running; a later CNDTR read can reflect the next in-flight group.
 The initial final-count assertion failure is preserved under
-`docs/coverage/renode-onboarding/attempt-history/stm32f103/2026-11-18-continuous-circular-reload-missing/`.
+[`docs/coverage/renode-onboarding/attempt-history/stm32f103/2026-11-18-continuous-circular-reload-missing/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/stm32f103/2026-11-18-continuous-circular-reload-missing).
 
 The two earlier failed integration attempts for repeated NVIC pending during
 the CPU-serviced scan remain under
-`docs/coverage/renode-onboarding/attempt-history/stm32f103/`. The passing
+[`docs/coverage/renode-onboarding/attempt-history/stm32f103/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/stm32f103). The passing
 smoke claims the group-end ADC pending bit only. It does not exercise
 long-duration continuous ADC operation, larger DMA buffer sizes, other DMA
 routes, or physical hardware behavior. Register behavior follows ST RM0008 Rev 21

@@ -25,4 +25,4 @@ Negative control: the same ELF on the previous CPU-only chip profile
 (`peripherals: []`) fails 0/2 with a memory violation at `0x30a60094`
 (USR1).
 
-Evidence: [onboarding metrics](../coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/onboarding-metrics.json), [simulation result](../coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/simulation-output/result.json), [JUnit assertions](../coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/simulation-output/junit.xml), [run log](../coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/logs/run_smoke.log).
+Evidence: [onboarding metrics](../coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/onboarding-metrics.json), [simulation result](../coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/simulation-output/result.json), [JUnit assertions](https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/simulation-output/junit.xml), [run log](../coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/logs/run_smoke.log).

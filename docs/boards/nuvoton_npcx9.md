@@ -229,36 +229,36 @@ DEV_CTL4 / SWRST_CTL4 Python peripherals, and the other Renode NPCX blocks.
 
 ## Negative controls
 
-- [`attempt-history/nuvoton_npcx9/2026-11-15-negative-control-head-descriptor/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-15-negative-control-head-descriptor/):
+- [`attempt-history/nuvoton_npcx9/2026-11-15-negative-control-head-descriptor/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-15-negative-control-head-descriptor):
   without the ITIM windows; BusFault at 0x400B0001 (ITPRE), FAIL 2/3.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-gpio-unmapped/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-gpio-unmapped/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-gpio-unmapped/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-gpio-unmapped):
   without the GPIO ports; BusFault at 0x40081002 (GPIO0 PDIR), FAIL 3/4.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart2-4-unmapped/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart2-4-unmapped/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart2-4-unmapped/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart2-4-unmapped):
   previous descriptor without UART2..4 and without the injections (the CLI
   rejects injections to an unknown id); BusFault at 0x400E2004 (UART2
   UICTRL), FAIL 4/8.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-uart-injection/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-uart-injection/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-uart-injection/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-uart-injection):
   descriptor and firmware of that round, no RX injection; `uarts tbe=3 rx=0
   drained=3 isolated=1 FAIL`, FAIL 7/8.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart-irq-unwired/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart-irq-unwired/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart-irq-unwired/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart-irq-unwired):
   same CLI and firmware (SHA-256 `317a070b…`), previous descriptor without
   the UART `irq` lines; `uart irq fts=4 txp=0 txrel=4 frs=3 rx=0 hits=0
   drained=0 FAIL`, FAIL 8/9. The FIFO registers read correctly; only the
   NVIC wiring is missing.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-mtc/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-mtc/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-mtc/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-mtc):
   same CLI and firmware (SHA-256 `85e272a6…`), previous descriptor without
   the `mtc` entry; BusFault at 0x400B7000 (TTC), FAIL 9/10.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-twd/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-twd/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-twd/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-twd):
   same CLI and firmware (SHA-256 `197d3e2f…`), previous descriptor without
   the `twd` entry; BusFault at 0x400D8006 (T0CSR read at entry), FAIL 0/12.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-cdcg/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-cdcg/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-cdcg/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-cdcg):
   same CLI and firmware (SHA-256 `54805aef…`), previous descriptor without
   the `hfcg` / `lfcg` entries; BusFault at 0x400B5006 (HFCGN write), FAIL
   10/13.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-memory-windows/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-memory-windows/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-memory-windows/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-memory-windows):
   same CLI and firmware (SHA-256 `4e7b49d9…`), previous descriptor without
   `memory_regions`; BusFault at 0x10058000 (code_ram write), FAIL 11/15.
-- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-spip/`](../coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-spip/):
+- [`attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-spip/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-spip):
   same CLI and firmware (SHA-256 `31a428ef…`), previous descriptor without
   `spip`; BusFault at 0x400D2002 (SPIP CTL1 read), FAIL 12/16.
 

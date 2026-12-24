@@ -57,7 +57,7 @@ UART and GPIO interrupts are not modelled, so no NVIC lines are declared.
 ## Negative controls
 
 Under
-[`attempt-history/renesas-da14592/`](../coverage/renode-onboarding/attempt-history/renesas-da14592/):
+[`attempt-history/renesas-da14592/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/renesas-da14592):
 
 - old descriptor (UART0 only, no mirrors): BusFault at 0x00800100 (SRAM
   low view), 1/6. The UART1 and GPIO accesses before it did not fault,
