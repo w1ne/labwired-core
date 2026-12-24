@@ -1,0 +1,13 @@
+{
+  "name": "labwired",
+  "version": "0.2.0",
+  "description": "Build real hardware with your AI agent: design the circuit, run the real firmware, route the PCB, check the 3D case and export manufacturing files.",
+  "author": { "name": "LabWired", "url": "https://labwired.com" },
+  "homepage": "https://labwired.com/mcp.html",
+  "repository": "https://github.com/w1ne/labwired-core",
+  "license": "MIT",
+  "logo": "icon.png",
+  "keywords": ["labwired", "mcp", "electronics", "circuit", "firmware", "simulation", "pcb", "embedded", "esp32", "stm32", "kicad", "bom"],
+  "skills": "./skills/",
+  "mcpServers": { "labwired": { "url": "https://api.labwired.com/mcp" } }
+}

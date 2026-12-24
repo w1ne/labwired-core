@@ -1,0 +1,7 @@
+{
+  "name": "labwired",
+  "owner": { "name": "LabWired", "url": "https://labwired.com" },
+  "plugins": [
+    { "name": "labwired", "source": "./plugins/labwired", "description": "Build real hardware with your AI agent: circuit, firmware, PCB and 3D case, verified." }
+  ]
+}
