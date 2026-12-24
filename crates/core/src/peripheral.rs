@@ -1172,6 +1172,13 @@ pub trait Peripheral: std::fmt::Debug + Send {
         None
     }
 
+    /// The cycle from which this peripheral still owes a watched pad edges: the
+    /// start of a transfer it publishes only once it has finished. A streaming
+    /// logic read stops there, so edges are handed out in time order.
+    fn unpublished_pad_edges_from(&self) -> Option<u64> {
+        None
+    }
+
     /// Bus-aware tick hook for peripherals that need to read or write the
     /// bus themselves (e.g. Easy DMA on RADIO). Default no-op.
     fn tick_with_bus(&mut self, _bus: &mut dyn Bus) {}

@@ -37,10 +37,8 @@
 //! programmed bit rate and the chip-select framing are all real, so an
 //! independent decoder recovers exactly the words the model shifted.
 //!
-//! What it cannot show is anything the word-level model never had: MISO (nothing
-//! in the engine drives it — the RP2040 model has no attached devices and reads
-//! back `0x00`, so MISO is NOT one of the published lines and NOT routed to a
-//! pad), slave-side wait states, bus contention, or rise-time shape.
+//! What it cannot show is anything the word-level model never had: slave-side
+//! wait states, bus contention, or rise-time shape.
 //!
 //! Chip-select framing follows the RP2040 datasheet §4.4.3 ("Motorola SPI
 //! Format"), which states the two continuous-transfer rules explicitly and
@@ -147,6 +145,8 @@ pub struct SpiNarrator {
     /// `spi*_ss_n` to the SSP (`SPI.begin(true)` in arduino-pico does exactly
     /// that); the route simply is not live while firmware keeps the pad on SIO.
     csn_line: Option<usize>,
+    /// The line an attached device answers on, when one does.
+    miso_line: Option<usize>,
     /// Relative cursor: where the next frame begins.
     cursor: u64,
     /// Whether chip select is currently held low. Only ever true BETWEEN frames
@@ -178,11 +178,18 @@ impl SpiNarrator {
             sck_line,
             mosi_line,
             csn_line,
+            miso_line: None,
             cursor: 0,
             cs_held: false,
             cs_release_at: 0,
             plan: WavePlan::new(idle, bit_time),
         }
+    }
+
+    /// Also narrate the selected device's answer on `miso_line`.
+    pub fn with_miso(mut self, miso_line: usize) -> Self {
+        self.miso_line = Some(miso_line);
+        self
     }
 
     /// One frame: chip select asserted, `bits` of `word` clocked out MSB-first,
@@ -207,6 +214,12 @@ impl SpiNarrator {
     /// Both cases give an SCK period of exactly `bit_time`, so measuring the
     /// trace returns the rate CPSDVSR/SCR program.
     pub fn frame(&mut self, word: u16, framing: SpiFraming) {
+        self.frame_duplex(word, None, framing);
+    }
+
+    /// [`frame`](Self::frame) plus the word a selected device returned, which
+    /// moves with MOSI. `None`: nothing drives MISO, so it does not move.
+    pub fn frame_duplex(&mut self, word: u16, miso: Option<u16>, framing: SpiFraming) {
         let bit = self.plan.bit_time();
         let half = bit / 2;
         let bits = framing.bits.clamp(4, 16);
@@ -232,6 +245,9 @@ impl SpiNarrator {
         for index in (0..bits).rev() {
             // MSB-first: index counts down from bits-1.
             let level = (word >> index) & 1 != 0;
+            if let (Some(line), Some(miso)) = (self.miso_line, miso) {
+                self.plan.edge(line, (miso >> index) & 1 != 0, t);
+            }
             if framing.cpha {
                 // Leading edge shifts; the trailing edge is the sampling edge.
                 // Two lines moving at one instant is fine — the capture layer
@@ -322,7 +338,13 @@ impl SpiNarrator {
         self.plan.emit_between(lines, not_before, end_cycle)
     }
 
-    /// Publish with the first edge at `start_cycle` (unit-test shape).
+    /// Publish at `start_cycle` with a held chip select left low, because the
+    /// next word of the same `SPH = 1` burst follows immediately.
+    pub fn emit_held_at(self, lines: &PadLines, start_cycle: u64) {
+        self.plan.emit_starting_at(lines, start_cycle);
+    }
+
+    /// Publish with the first edge at `start_cycle`.
     pub fn emit_starting_at(mut self, lines: &PadLines, start_cycle: u64) {
         self.close_burst();
         self.plan.emit_starting_at(lines, start_cycle);

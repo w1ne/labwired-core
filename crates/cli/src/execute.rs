@@ -772,7 +772,7 @@ pub(crate) fn execute_test_loop<C: labwired_core::Cpu>(
             && ctx.machine.logic_retained_edges()
                 >= labwired_core::logic_capture::LOGIC_RING_CAPACITY / 2
         {
-            let batch = ctx.machine.logic_read_edges(logic_accumulator.cursor());
+            let batch = ctx.machine.logic_stream_edges(logic_accumulator.cursor());
             logic_accumulator.absorb(batch);
         }
         crate::log_ts::refresh_cycles(ctx.machine.total_cycles);

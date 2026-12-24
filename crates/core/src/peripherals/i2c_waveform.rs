@@ -124,6 +124,25 @@ impl I2cNarrator {
         }
     }
 
+    /// Continue on a wire in its current state: between two bytes of one
+    /// transaction SCL rests low.
+    pub fn resume(scl_line: usize, sda_line: usize, bit_time: u64, lines: &PadLines) -> Self {
+        let mut wave = Self::new(scl_line, sda_line, bit_time);
+        let mut levels = vec![true; scl_line.max(sda_line) + 1];
+        levels[scl_line] = lines.level(scl_line);
+        levels[sda_line] = lines.level(sda_line);
+        wave.plan = WavePlan::new(&levels, bit_time);
+        wave
+    }
+
+    /// How long SDA holds after SCL falls. SDA may only move while SCL is low;
+    /// moving both in one cycle leaves their order to the reader, and SDA read
+    /// first is a false START or STOP.
+    #[inline]
+    fn hold(&self) -> u64 {
+        self.half() / 2
+    }
+
     /// Half an SCL period — the offset from the start of a bit period to its
     /// rising (sampling) edge.
     #[inline]
@@ -160,7 +179,7 @@ impl I2cNarrator {
         let half = self.half();
         if !self.sda() {
             // Repeated start: release SDA during the low phase, then clock high.
-            self.edge(self.sda_line, true, self.cursor);
+            self.edge(self.sda_line, true, self.cursor + self.hold());
         }
         if !self.scl() {
             self.edge(self.scl_line, true, self.cursor + half);
@@ -174,7 +193,7 @@ impl I2cNarrator {
     /// One 9-bit frame: `byte` MSB-first, then the ACK slot (`acked` pulls SDA
     /// low, a NACK leaves it released high).
     ///
-    /// Within each bit period SDA is driven at the start, while SCL is low, and
+    /// Within each bit period SDA is driven early in the SCL low phase and
     /// SCL rises at the half-period — so data is stable across every rising
     /// edge, which is the property that makes the trace decodable.
     pub fn frame(&mut self, byte: u8, acked: bool) {
@@ -188,7 +207,7 @@ impl I2cNarrator {
     fn bit_period(&mut self, level: bool) {
         let half = self.half();
         let start = self.cursor;
-        self.edge(self.sda_line, level, start);
+        self.edge(self.sda_line, level, start + self.hold());
         self.edge(self.scl_line, true, start + half);
         self.edge(self.scl_line, false, start + self.bit_time());
         self.cursor = start + self.bit_time();
@@ -199,7 +218,7 @@ impl I2cNarrator {
     pub fn stop(&mut self) {
         let half = self.half();
         // SDA must be low going into a STOP for the rising edge to be visible.
-        self.edge(self.sda_line, false, self.cursor);
+        self.edge(self.sda_line, false, self.cursor + self.hold());
         self.edge(self.scl_line, true, self.cursor + half);
         self.edge(self.sda_line, true, self.cursor + self.bit_time());
         self.cursor += self.bit_time() + half;

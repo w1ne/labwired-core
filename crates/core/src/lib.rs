@@ -988,6 +988,21 @@ impl<C: Cpu> Machine<C> {
         self.logic_capture.read_edges(cursor)
     }
 
+    /// [`logic_read_edges`](Self::logic_read_edges) for a reader that keeps
+    /// reading while the machine runs: edges from the start of a watched
+    /// transfer still on the wire onwards come with a later read, so
+    /// consecutive reads are in time order.
+    pub fn logic_stream_edges(&mut self, cursor: u64) -> logic_capture::LogicEdgeBatch {
+        let horizon = self
+            .bus
+            .peripherals
+            .iter()
+            .filter_map(|p| p.dev.unpublished_pad_edges_from())
+            .min()
+            .unwrap_or(u64::MAX);
+        self.logic_capture.read_edges_before(cursor, horizon)
+    }
+
     /// Edges retained in the logic ring and not yet acknowledged by a read.
     pub fn logic_retained_edges(&self) -> usize {
         self.logic_capture.retained_edges()

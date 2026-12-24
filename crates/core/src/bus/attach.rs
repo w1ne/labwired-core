@@ -1278,15 +1278,8 @@ impl SystemBus {
     /// mis-assigns half the board. The group is also truncated at the top: GP28
     /// is `spi1_rx` and GP29 is `spi1_ss_n`, with no sclk/tx above GP27.
     ///
-    /// SCK / MOSI / CSn ONLY. The SVD also names eight `spi*_rx` pads (GP0, 4,
-    /// 8, 12, 16, 20, 24, 28) and binding them was tempting and wrong: nothing
-    /// in the engine drives MISO — `Rp2040Spi` has no attached devices and
-    /// clocks in the idle level `0x00` — so a routed RX pad would report a
-    /// confident constant level, including while an attached flash or display
-    /// was supposedly answering. That is worse than the SIO-latch fallback it
-    /// would replace, because it looks authoritative. Same call as
-    /// [`Self::wire_rp2040_uart_pads`]'s TX-only rationale. RX joins the table
-    /// when something drives it, not before.
+    /// The RX pads are inputs: they show what a selected attached device
+    /// answered once one has, and what is outside the pad until then.
     ///
     /// CSn IS bound, because the SSP really does drive it whenever firmware
     /// hands the pad over — arduino-pico's `SPIClassRP2040::begin(true)` calls

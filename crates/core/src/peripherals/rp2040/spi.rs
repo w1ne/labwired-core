@@ -36,7 +36,7 @@
 
 use crate::peripherals::pad_lines::PadLines;
 use crate::peripherals::spi::SpiDevice;
-use crate::peripherals::spi_waveform::{NarrationFit, SpiFraming, SpiNarrator};
+use crate::peripherals::spi_waveform::{SpiFraming, SpiNarrator};
 use crate::{CycleClock, Peripheral, PeripheralTickResult, SimResult};
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -76,34 +76,34 @@ const SR_BSY: u32 = 1 << 4; // busy
 // PL022 FIFOs are 8 entries deep.
 const FIFO_DEPTH: usize = 8;
 
-/// The pad lines this controller DRIVES, in the order a lab probes them.
-///
-/// MISO is deliberately absent. Nothing in the engine drives it — this model
-/// has no attached devices at all and clocks in the idle level `0x00` (see the
-/// module doc) — so a published MISO line would report a confident constant
-/// level, and a pad bound to it would look authoritative while carrying
-/// nothing. Same rule that keeps `wire_rp2040_uart_pads` TX-only. MISO joins
-/// this list when something drives it, not before.
+/// The pad lines this controller drives, in the order a lab probes them.
 pub(crate) const SPI_LINES: &[&str] = &["SCK", "MOSI", "CSn"];
 pub(crate) const LINE_SCK: usize = 0;
 pub(crate) const LINE_MOSI: usize = 1;
 pub(crate) const LINE_CSN: usize = 2;
-/// The lines on a world `gpio_net` (`spi_net`): the three above plus RX
-/// (`SSPRXD`), the one line this controller only ever reads. It is MISO for
-/// a master and MOSI for a slave, and is driven by the chip at the other
-/// end, so it is named only on a net, where something does drive it.
+/// Every line of the wire: the three above plus RX (`SSPRXD`), the one this
+/// controller only reads. It is MISO for a master and MOSI for a slave. It
+/// moves only when something drives it: a selected attached device, or the
+/// chip at the other end of a world `gpio_net` (`spi_net`).
 pub(crate) const SPI_NET_LINES: &[&str] = &["SCK", "MOSI", "CSn", "RX"];
 pub(crate) const LINE_RX: usize = 3;
 
-/// Words a narration may hold waiting for the wire before it is published
-/// anyway, compressed.
-///
-/// A firmware that outruns the programmed bit rate forever would otherwise
-/// buffer forever and the trace would stay empty — the one outcome worse than a
-/// compressed one. 256 is far deeper than the PL022's 8-entry TX FIFO, so a
-/// burst reaches this only when the firmware is genuinely shifting faster than
-/// the wire it programmed can carry.
-const WIRE_BURST_CAP: usize = 256;
+/// One word crossing the wire. The device exchange happens at the `SSPDR`
+/// write; everything firmware or a probe can see of it happens at these cycles.
+struct WireWord {
+    mosi: u16,
+    /// What a selected device answered; `None` when nothing drove MISO.
+    miso: Option<u16>,
+    /// The received word, until it enters the RX FIFO at `ready`.
+    rx: Option<u16>,
+    framing: SpiFraming,
+    bit_time: u64,
+    start: u64,
+    /// Last bit captured.
+    ready: u64,
+    /// Frame slot over: chip select released, the next word may start.
+    end: u64,
+}
 
 pub struct Rp2040Spi {
     cr0: u32,
@@ -123,23 +123,11 @@ pub struct Rp2040Spi {
     /// output latch. `None` — the common case, no lab routed the pads — costs
     /// one branch per transfer and publishes nothing.
     lines: Option<Arc<PadLines>>,
-    /// Words shifted since the last narration flush, with the framing SSPCR0
-    /// held AT THE MOMENT each was written. Carried per word rather than read
-    /// back at flush time so a firmware that reprograms DSS/SPO/SPH mid-burst
-    /// still narrates each frame the way it actually went out.
-    wire_words: Vec<(u16, SpiFraming)>,
-    /// Bit period the buffered burst is being narrated at, captured on the
-    /// first word of the burst. A rate change mid-burst force-flushes what is
-    /// held rather than repainting it at the new rate.
-    wire_bit_time: u64,
-    /// Cycle the last narration ran to — the floor the next one may not reach
-    /// back past, or two bursts splice into frames neither transfer sent.
-    wave_cursor: u64,
+    /// Words written to `SSPDR` that are still on, or waiting for, the wire.
+    wire: RefCell<VecDeque<WireWord>>,
     /// Bus cycle clock, attached by the registration choke (`add_peripheral` /
-    /// `push_peripheral`). Present ⇒ this model knows "now" and can hold a
-    /// burst until the wire has had time to carry it. `None` (hand-built test
-    /// buses) publishes nothing, which is the honest answer: with no clock
-    /// there is no cycle axis to place a waveform on.
+    /// `push_peripheral`). `None` (hand-built test buses): no time axis, so a
+    /// word completes inside the `SSPDR` write.
     clock: Option<CycleClock>,
     /// Monotonic token so a stale in-flight wakeup from a superseded arm is
     /// ignored.
@@ -157,7 +145,7 @@ impl std::fmt::Debug for Rp2040Spi {
             .field("cr0", &self.cr0)
             .field("cr1", &self.cr1)
             .field("cpsr", &self.cpsr)
-            .field("buffered_words", &self.wire_words.len())
+            .field("wire_words", &self.wire.borrow().len())
             .finish()
     }
 }
@@ -178,9 +166,7 @@ impl Rp2040Spi {
             attached_devices: Vec::new(),
             gpio_cs: Vec::new(),
             lines: None,
-            wire_words: Vec::new(),
-            wire_bit_time: 0,
-            wave_cursor: 0,
+            wire: RefCell::new(VecDeque::new()),
             clock: None,
             arm_seq: 0,
             scheduled: false,
@@ -201,9 +187,19 @@ impl Rp2040Spi {
     }
 
     fn status(&self) -> u32 {
-        // TX path drains immediately, so TX is always empty / not full and the
-        // engine is never busy (SR_BSY is never asserted).
-        let mut sr = SR_TFE | SR_TNF;
+        self.settle();
+        let now = self.net_now();
+        let mut sr = 0;
+        let waiting = self.tx_waiting(now);
+        if waiting == 0 {
+            sr |= SR_TFE;
+        }
+        if waiting < FIFO_DEPTH {
+            sr |= SR_TNF;
+        }
+        if !self.wire.borrow().is_empty() {
+            sr |= SR_BSY;
+        }
         let rx = self.rx_fifo.borrow();
         if !rx.is_empty() {
             sr |= SR_RNE;
@@ -211,12 +207,12 @@ impl Rp2040Spi {
         if rx.len() >= FIFO_DEPTH {
             sr |= SR_RFF;
         }
-        let _ = SR_BSY;
         sr
     }
 
     /// Pop the head of the receive FIFO (the `SSPDR` read port).
     fn pop_dr(&self) -> u32 {
+        self.settle();
         self.rx_fifo.borrow_mut().pop_front().unwrap_or(0) as u32
     }
 
@@ -283,113 +279,87 @@ impl Rp2040Spi {
         (ticks >= 2).then_some(ticks)
     }
 
-    /// Queue a shifted word for narration. Buffered, not published — see
-    /// [`Rp2040Spi::wire_flush`]. No routed pads or no programmed prescaler ⇒
-    /// nothing to narrate, and the call costs one branch.
-    fn wire_push(&mut self, word: u16) {
-        if self.lines.is_none() {
-            return;
-        }
-        let Some(bit_time) = self.bit_time_cycles() else {
+    /// Words still in the TX FIFO: written, not yet started.
+    fn tx_waiting(&self, now: u64) -> usize {
+        self.wire.borrow().iter().filter(|w| w.start > now).count()
+    }
+
+    /// Put an exchanged word on the wire, after any word already there. With no
+    /// clock or no programmed prescaler there is no bit time, and the word
+    /// completes at once with no waveform.
+    fn shift_out(&mut self, mosi: u16, miso: Option<u16>, rx: u16) {
+        let (Some(clock), Some(bit_time)) = (&self.clock, self.bit_time_cycles()) else {
+            Self::receive(&mut self.rx_fifo.borrow_mut(), rx);
             return;
         };
-        // A rate change mid-burst: publish what is held at the rate it was
-        // shifted at, THEN start a new burst. Repainting the held words at the
-        // new rate would report a bit period no transfer ever used.
-        if !self.wire_words.is_empty() && bit_time != self.wire_bit_time {
-            self.wire_flush(true);
-        }
-        if self.wire_words.is_empty() {
-            self.wire_bit_time = bit_time;
-        }
         let framing = self.framing();
-        self.wire_words.push((word, framing));
+        let wire = self.wire.get_mut();
+        let start = wire.back().map_or(0, |w| w.end).max(clock.now());
+        wire.push_back(WireWord {
+            mosi,
+            miso,
+            rx: Some(rx),
+            framing,
+            bit_time,
+            start,
+            ready: start + bit_time / 2 + u64::from(framing.bits) * bit_time,
+            end: start + framing.frame_bits() * bit_time,
+        });
     }
 
-    /// Cycles until the buffered burst has had its wire time — 0 when it is due
-    /// now, when nothing is buffered, or when the burst has hit the cap and
-    /// must be published compressed rather than held any longer.
-    ///
-    /// This is both the pacing test and the scheduler deadline, computed the
-    /// ONE way, so a wakeup can never land before the burst is publishable (a
-    /// wasted wakeup) or after it (a late trace).
-    fn wire_ready_in(&self) -> u64 {
-        if self.wire_words.is_empty() || self.wire_words.len() >= WIRE_BURST_CAP {
-            return 0;
+    /// A full RX FIFO loses the word, as on silicon.
+    fn receive(fifo: &mut VecDeque<u16>, word: u16) {
+        if fifo.len() < FIFO_DEPTH {
+            fifo.push_back(word);
         }
-        let Some(clock) = &self.clock else {
-            return 0;
-        };
-        let duration: u64 = self
-            .wire_words
-            .iter()
-            .map(|(_, framing)| framing.frame_bits() * self.wire_bit_time)
-            .sum();
-        self.wave_cursor
-            .saturating_add(duration)
-            .saturating_sub(clock.now())
     }
 
-    /// Publish the buffered words onto the routed pads, once the wire has had
-    /// time to carry them.
-    ///
-    /// The word-level model shifts a frame inside the `SSPDR` write and reports
-    /// TX permanently empty, so pico-sdk's `spi_write_blocking` hands this model
-    /// a whole buffer within a few dozen cycles. The WIRE cannot do that — eight
-    /// bytes at the 1 MHz arduino-pico default take ~10 000 cycles at
-    /// `clk_sys = 125 MHz` — and the capture layer (`LogicTap::push_at` →
-    /// `LogicCapture::ingest_push`) only accepts stamps in the PAST and keeps a
-    /// single level per channel per cycle. There is simply nowhere to put a
-    /// frame that has not yet had time to cross.
-    ///
-    /// So the burst accumulates and is narrated as one waveform ending at the
-    /// present cycle, exactly as the I²C and UART narrators publish. Holding the
-    /// flush until `now` has passed the burst's wire time is what makes the
-    /// common case EXACT: the trace then carries every frame at the rate
-    /// CPSDVSR/SCR program, which is what the FIFO would really have drained.
-    ///
-    /// `force` publishes regardless — the cap path, and the rate-change path.
-    /// The burst is then compressed: the words stay readable, the timebase does
-    /// not.
-    fn wire_flush(&mut self, force: bool) {
-        if self.wire_words.is_empty() {
+    /// Bring the wire up to the present: received words enter the RX FIFO, and
+    /// finished words are published to the pads at the cycles they occupied.
+    /// Takes `&self` because firmware polls the result through register reads.
+    fn settle(&self) {
+        let mut wire = self.wire.borrow_mut();
+        if wire.is_empty() || self.net_mode() {
             return;
         }
-        let (Some(lines), Some(clock)) = (self.lines.clone(), self.clock.clone()) else {
-            self.wire_words.clear();
+        let now = self.net_now();
+        for word in wire.iter_mut().take_while(|w| w.ready <= now) {
+            if let Some(rx) = word.rx.take() {
+                Self::receive(&mut self.rx_fifo.borrow_mut(), rx);
+            }
+        }
+        while wire.front().is_some_and(|w| w.end <= now) {
+            let Some(word) = wire.pop_front() else { break };
+            let followed = wire.front().is_some_and(|next| next.start == word.end);
+            self.narrate(&word, followed);
+        }
+    }
+
+    fn narrate(&self, word: &WireWord, followed: bool) {
+        let Some(lines) = &self.lines else {
             return;
         };
-        let now = clock.now();
-        if !force && self.wire_ready_in() > 0 {
-            return;
+        let idle = [
+            lines.level(LINE_SCK),
+            lines.level(LINE_MOSI),
+            lines.level(LINE_CSN),
+            lines.wire_level(LINE_RX),
+        ];
+        let mut wave =
+            SpiNarrator::with_lines(LINE_SCK, LINE_MOSI, Some(LINE_CSN), &idle, word.bit_time)
+                .with_miso(LINE_RX);
+        wave.frame_duplex(word.mosi, word.miso, word.framing);
+        if followed {
+            wave.emit_held_at(lines, word.start);
+        } else {
+            wave.emit_starting_at(lines, word.start);
         }
-        let mut narrator = SpiNarrator::with_lines(
-            LINE_SCK,
-            LINE_MOSI,
-            Some(LINE_CSN),
-            &[
-                lines.level(LINE_SCK),
-                lines.level(LINE_MOSI),
-                lines.level(LINE_CSN),
-            ],
-            self.wire_bit_time,
-        );
-        for &(word, framing) in &self.wire_words {
-            narrator.frame(word, framing);
-        }
-        if let NarrationFit::LevelsOnly { .. } =
-            narrator.emit_between(&lines, self.wave_cursor, now)
-        {
-            // Fewer cycles exist than the waveform has transitions, so nothing
-            // was drawn. Keep the words and the cursor: `now` only grows, so a
-            // later wakeup will have the room. Clearing here would delete
-            // frames that really crossed the bus and advance the cursor past
-            // cycles nothing ever painted — silent, unrecoverable loss, and the
-            // reason `emit_between` is `#[must_use]`.
-            return;
-        }
-        self.wave_cursor = now;
-        self.wire_words.clear();
+    }
+
+    /// Cycles until the last word on the wire is finished.
+    fn wire_done_in(&self) -> Option<u64> {
+        let end = self.wire.borrow().back()?.end;
+        Some(end.saturating_sub(self.net_now()))
     }
 }
 
@@ -496,9 +466,7 @@ impl Peripheral for Rp2040Spi {
     /// `SystemBus::derive_walk_deletable` is all-or-nothing, so one forcing model
     /// drops the walk-deletion for the whole bus, including the majority of labs
     /// that never route an SPI pad. The chain below costs wakeups only while a
-    /// burst is genuinely buffered — which requires BOTH routed pads and a
-    /// programmed prescaler — and it arms at the exact cycle the wire finishes
-    /// (`wire_ready_in`), so an eight-byte burst costs ONE wakeup, not 10 000.
+    /// word is on a routed wire, and it arms at the cycle the last one ends.
     ///
     /// `derive_walk_deletable` is `uses_scheduler() || !needs_legacy_walk()`, so
     /// this claim leaves RP2040 walk-deletion exactly where it was.
@@ -515,15 +483,18 @@ impl Peripheral for Rp2040Spi {
         if self.net_mode() {
             return self.net_take_events();
         }
-        // Only arm while a burst is actually held, and only once per chain.
-        if self.wire_words.is_empty() || self.scheduled {
+        // One chain, armed only while routed pads have a waveform to come.
+        // Register reads settle the wire themselves.
+        if self.lines.is_none() || self.scheduled {
             return Vec::new();
         }
+        let Some(delay) = self.wire_done_in() else {
+            return Vec::new();
+        };
         self.arm_seq = self.arm_seq.wrapping_add(1);
         self.scheduled = true;
-        // `collect_scheduled_events` converts this to `current_cycle + 1 + delay`,
-        // so delay 0 is "the cycle the walk's next tick would have serviced it".
-        vec![(self.wire_ready_in(), self.arm_seq)]
+        // `collect_scheduled_events` adds one cycle.
+        vec![(delay.saturating_sub(1), self.arm_seq)]
     }
 
     fn on_event(
@@ -539,14 +510,11 @@ impl Peripheral for Rp2040Spi {
             // Stale token from a superseded arm; the live chain owns publication.
             return crate::sched::EventResult::default();
         }
-        self.wire_flush(self.wire_words.len() >= WIRE_BURST_CAP);
-        // A flush that reported LevelsOnly keeps its words; `wire_ready_in` is
-        // then 0, so `max(1)` retries on the next cycle and converges as the run
-        // grows. A successful flush leaves nothing and the chain stops.
-        let pending = !self.wire_words.is_empty();
-        self.scheduled = pending;
+        self.settle();
+        let next = self.wire_done_in();
+        self.scheduled = next.is_some();
         crate::sched::EventResult {
-            reschedule_delay: pending.then(|| self.wire_ready_in().max(1)),
+            reschedule_delay: next.map(|delay| delay.max(1)),
             ..Default::default()
         }
     }
@@ -563,8 +531,13 @@ impl Peripheral for Rp2040Spi {
             self.net_tick();
             return PeripheralTickResult::default();
         }
-        self.wire_flush(self.wire_words.len() >= WIRE_BURST_CAP);
+        self.settle();
         PeripheralTickResult::default()
+    }
+
+    fn unpublished_pad_edges_from(&self) -> Option<u64> {
+        self.lines.as_ref().filter(|lines| lines.watched())?;
+        self.wire.borrow().front().map(|w| w.start)
     }
 
     fn attach_cycle_clock(&mut self, clock: CycleClock) {
@@ -604,7 +577,15 @@ impl Peripheral for Rp2040Spi {
             return Ok(());
         }
         match offset {
-            SSPCR0 => self.cr0 = value & CR0_MASK,
+            SSPCR0 => {
+                self.settle();
+                self.cr0 = value & CR0_MASK;
+                // An idle SCK rests at SPO from this write on, not from the
+                // next frame: that edge would fall inside its chip select.
+                if let (Some(lines), true) = (&self.lines, self.wire.borrow().is_empty()) {
+                    lines.set_line(LINE_SCK, value & CR0_SPO != 0);
+                }
+            }
             SSPCR1 => self.cr1 = value,
             SSPCPSR => self.cpsr = value & CPSR_MASK,
             // Full duplex: every enabled write clocks a word into the RX FIFO.
@@ -613,6 +594,11 @@ impl Peripheral for Rp2040Spi {
             // the undefined/idle MISO level (`0x00`) — see the module doc
             // comment for why this must still happen.
             SSPDR if self.enabled() => {
+                self.settle();
+                if self.tx_waiting(self.net_now()) >= FIFO_DEPTH {
+                    return Ok(()); // a write to a full TX FIFO is lost
+                }
+                let mut driven = None;
                 let word = (value & 0xffff) as u16;
                 let mosi = (word & 0xFF) as u8;
                 let rx_word = if self.loopback() {
@@ -625,23 +611,18 @@ impl Peripheral for Rp2040Spi {
                             continue;
                         }
                         let resp = dev.transfer(mosi);
-                        if selected && resp != 0 {
-                            miso = resp;
+                        if selected {
+                            if resp != 0 {
+                                miso = resp;
+                            }
+                            driven = Some(u16::from(miso));
                         }
                     }
                     u16::from(miso)
                 } else {
                     0
                 };
-                {
-                    let mut rx = self.rx_fifo.borrow_mut();
-                    if rx.len() < FIFO_DEPTH {
-                        rx.push_back(rx_word);
-                    }
-                }
-                // The word went out on the wire whether or not the RX FIFO had
-                // room for what came back, so narrate it outside the FIFO guard.
-                self.wire_push(word);
+                self.shift_out(word, driven, rx_word);
             }
             _ => {
                 crate::census_reg!("rp2040.spi:Rp2040Spi", offset, "write");
@@ -781,37 +762,34 @@ mod tests {
         for byte in 0..64u32 {
             spi.write_u32(SSPDR, byte).unwrap();
         }
-        assert!(spi.wire_words.is_empty());
+        assert!(spi.wire.borrow().is_empty());
         assert!(spi.take_scheduled_events().is_empty());
     }
 
     #[test]
-    fn a_burst_is_held_until_the_wire_has_had_time_and_then_published_once() {
-        use crate::CycleClock;
+    fn a_word_is_busy_then_received_then_published_at_its_wire_time() {
         let clock = CycleClock::default();
         let mut spi = Rp2040Spi::new();
         spi.attach_cycle_clock(clock.clone());
         let lines = spi.pad_lines_arc();
+        lines.merge_tap(Some(Default::default()), &[], &[vec![0]]);
         spi.write_u32(SSPCPSR, 2).unwrap();
         spi.write_u32(SSPCR0, (62 << CR0_SCR_SHIFT) | 0x07).unwrap();
-        spi.write_u32(SSPCR1, CR1_SSE).unwrap();
+        spi.write_u32(SSPCR1, CR1_SSE | CR1_LBM).unwrap();
 
         clock.publish(1_000_000);
-        spi.wave_cursor = 1_000_000;
         spi.write_u32(SSPDR, 0xA5).unwrap();
-        // 8 bits + 2 framing periods, at 126 cycles a bit = 1260 cycles.
-        assert_eq!(spi.wire_ready_in(), 1_260);
-        spi.tick();
-        assert_eq!(spi.wire_words.len(), 1, "not yet carried, so not published");
-
+        let sr = |spi: &Rp2040Spi| spi.read_u32(SSPSR).unwrap() & (SR_BSY | SR_RNE);
+        assert_eq!(sr(&spi), SR_BSY, "still shifting, nothing received");
+        // Half a period of setup and 8 bits of 126 cycles.
+        clock.publish(1_000_000 + 63 + 8 * 126);
+        assert_eq!(sr(&spi), SR_BSY | SR_RNE);
+        assert_eq!(spi.unpublished_pad_edges_from(), Some(1_000_000));
         clock.publish(1_000_000 + 1_260);
-        assert_eq!(spi.wire_ready_in(), 0);
-        spi.tick();
-        assert!(spi.wire_words.is_empty(), "published exactly once");
-        assert!(
-            lines.level(LINE_CSN),
-            "chip select released after the frame"
-        );
+        assert_eq!(sr(&spi), SR_RNE);
+        assert_eq!(spi.unpublished_pad_edges_from(), None);
+        assert!(lines.level(LINE_MOSI), "0xA5 ends on a one");
+        assert_eq!(spi.read_u32(SSPDR).unwrap(), 0xA5);
     }
 }
 

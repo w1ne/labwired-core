@@ -26,7 +26,7 @@
 //! Splitting it this way is what lets a new protocol be a new narrator rather
 //! than a second copy of the anchoring rules.
 
-use super::pad_lines::PadLines;
+use super::pad_lines::{LineDrive, PadLines};
 
 /// How well a narration fitted the cycles available to it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,7 +162,12 @@ impl WavePlan {
     /// as the push tap expects.
     pub fn emit_starting_at(self, lines: &PadLines, start_cycle: u64) {
         for edge in &self.edges {
-            lines.set_line_at(edge.line, edge.level, start_cycle + edge.at);
+            let at = start_cycle + edge.at;
+            if lines.mode(edge.line) == LineDrive::Input {
+                lines.set_input_at(edge.line, edge.level, at);
+            } else {
+                lines.set_line_at(edge.line, edge.level, at);
+            }
         }
     }
 
@@ -202,12 +207,18 @@ impl WavePlan {
         let floor = end_cycle - instants;
         let mut previous_at = None;
         let mut previous_cycle = floor;
+        let mut remaining = instants;
         for edge in &self.edges {
             let cycle = if previous_at == Some(edge.at) {
                 previous_cycle
             } else {
                 let scaled = floor + mul_div(edge.at, instants, span);
-                let next = scaled.max(previous_cycle.saturating_add(1));
+                // Leave a cycle for every instant still to come, or a dense
+                // stretch pushes the last edges past the window's end.
+                remaining -= 1;
+                let next = scaled
+                    .max(previous_cycle.saturating_add(1))
+                    .min(end_cycle - remaining);
                 previous_at = Some(edge.at);
                 previous_cycle = next;
                 next

@@ -2940,6 +2940,12 @@ impl Uart {
         }
     }
 
+    /// The present cycle. A burst owns the wire from its first character on:
+    /// a start bit cannot precede the write that caused it.
+    fn wire_now(&self) -> u64 {
+        self.stream_clock.as_ref().map_or(0, crate::CycleClock::now)
+    }
+
     /// Queue a transmitted character for narration. Buffered, not published —
     /// see [`Uart::wire_flush`]. No routed pads or no programmed baud rate ⇒
     /// nothing to narrate, and the call costs one branch.
@@ -2951,6 +2957,9 @@ impl Uart {
             return;
         }
         if self.lines.is_some() && self.bit_time_cycles().is_some() {
+            if self.wire_chars.is_empty() {
+                self.wave_cursor = self.wave_cursor.max(self.wire_now());
+            }
             self.wire_chars.push(byte);
         }
     }
@@ -2969,6 +2978,9 @@ impl Uart {
         if self.lines.is_some() && self.bit_time_cycles().is_some() {
             if self.wire_rx_chars.len() >= WIRE_BURST_CAP {
                 return;
+            }
+            if self.wire_rx_chars.is_empty() {
+                self.wave_cursor_rx = self.wave_cursor_rx.max(self.wire_now());
             }
             self.wire_rx_chars.push(byte);
         }
@@ -3726,6 +3738,13 @@ impl crate::Peripheral for Uart {
         } else {
             None
         }
+    }
+
+    fn unpublished_pad_edges_from(&self) -> Option<u64> {
+        self.lines.as_ref().filter(|lines| lines.watched())?;
+        let tx = (!self.wire_chars.is_empty()).then_some(self.wave_cursor);
+        let rx = (!self.wire_rx_chars.is_empty()).then_some(self.wave_cursor_rx);
+        tx.into_iter().chain(rx).min()
     }
 
     /// Opt in to interval-paced RX-stream service. See `on_event` and the

@@ -77,6 +77,8 @@ struct Command {
 struct InFlight {
     cmd: Command,
     device: Option<usize>,
+    /// Cycle its first bit period opened.
+    start: u64,
     due: u64,
 }
 
@@ -92,8 +94,6 @@ pub struct Rp2040I2c {
     /// Wire levels published to FUNCSEL-routed SCL/SDA pads, so a logic
     /// analyzer clipped to this bus measures a waveform instead of a flat line.
     lines: Option<std::sync::Arc<crate::peripherals::pad_lines::PadLines>>,
-    /// Frames of the transfer in flight, narrated as one transaction at STOP.
-    wire_frames: Vec<(u8, bool)>,
     /// Address and direction held across commands without STOP.
     transfer: Option<(u8, bool)>,
     tx: VecDeque<Command>,
@@ -161,34 +161,32 @@ impl Rp2040I2c {
         u64::from(h + l)
     }
 
-    /// Record a frame this transfer put on the wire (published at STOP).
-    fn wire_push(&mut self, byte: u8, acked: bool) {
-        if self.lines.is_some() {
-            self.wire_frames.push((byte, acked));
-        }
-    }
-
-    /// Publish the completed transfer's waveform onto the routed pads. See
-    /// [`crate::peripherals::i2c_waveform`] for what a narrated waveform does
-    /// and does not model. Anchor narration to the completion cycle.
-    fn wire_flush(&mut self) {
+    /// Put one finished command on the routed pads, at the cycles it occupied.
+    /// See [`crate::peripherals::i2c_waveform`] for what a narrated waveform
+    /// does and does not model. No programmed SCL rate, no waveform.
+    fn narrate(
+        &self,
+        start: u64,
+        address: Option<(u8, bool)>,
+        data: Option<(u8, bool)>,
+        stop: bool,
+    ) {
         use crate::peripherals::i2c_waveform::I2cNarrator;
-        let Some(lines) = self.lines.clone() else {
-            self.wire_frames.clear();
+        let (Some(lines), period @ 1..) = (&self.lines, self.scl_period()) else {
             return;
         };
-        if self.wire_frames.is_empty() {
-            return;
-        }
-        let mut wave = I2cNarrator::new(LINE_SCL, LINE_SDA, self.scl_period().max(16));
-        wave.start();
-        for &(byte, acked) in &self.wire_frames {
+        let mut wave = I2cNarrator::resume(LINE_SCL, LINE_SDA, period, lines);
+        if let Some((byte, acked)) = address {
+            wave.start();
             wave.frame(byte, acked);
         }
-        wave.stop();
-        self.wire_frames.clear();
-        let now = lines.tap_clock().unwrap_or(0);
-        let _fit = wave.emit_ending_at(&lines, now);
+        if let Some((byte, acked)) = data {
+            wave.frame(byte, acked);
+        }
+        if stop {
+            wave.stop();
+        }
+        wave.emit_starting_at(lines, start);
     }
 
     pub(crate) fn push_slave(&mut self, device: Box<dyn I2cDevice>) {
@@ -252,30 +250,38 @@ impl Rp2040I2c {
 
     fn launch(&mut self, cmd: Command, now: u64) {
         let device = self.device_for(cmd.addr);
-        // Nine clocks per frame including ACK. An address NACK skips data.
-        let frames = if self.needs_address(cmd) && device.is_some() {
-            2
-        } else {
-            1
-        };
+        // Bit periods on the wire: nine per frame including ACK, one for START
+        // (two when repeated: SDA is released first), two for STOP and the bus
+        // free time after it. An address NACK skips data and forces STOP.
+        let mut bits = if device.is_some() { 9 } else { 0 };
+        if self.needs_address(cmd) {
+            bits += 9 + if self.transfer.is_some() { 2 } else { 1 };
+        }
+        if device.is_none() || cmd.value & DATA_CMD_STOP != 0 {
+            bits += 2;
+        }
         self.set_raw(INTR_ACTIVITY);
         self.active = Some(InFlight {
             cmd,
             device,
-            due: now + frames * 9 * self.scl_period(),
+            start: now,
+            due: now + bits * self.scl_period(),
         });
     }
 
     fn advance_to(&mut self, now: u64) {
         // Carry overshoot into the next byte on batched ticks.
         while self.active.as_ref().is_some_and(|a| a.due <= now) {
-            let InFlight { cmd, device, due } = self.active.take().unwrap();
+            let InFlight {
+                cmd,
+                device,
+                start: opened,
+                due,
+            } = self.active.take().unwrap();
             let read = cmd.value & DATA_CMD_READ != 0;
             let stop = cmd.value & DATA_CMD_STOP != 0;
             let start = self.needs_address(cmd);
-            if start {
-                self.wire_push((cmd.addr << 1) | u8::from(read), device.is_some());
-            }
+            let address = start.then_some(((cmd.addr << 1) | u8::from(read), device.is_some()));
             let Some(idx) = device else {
                 // A NACK forces STOP even on a no-stop SDK write.
                 self.set_raw(INTR_TX_ABRT | INTR_STOP_DET);
@@ -283,7 +289,7 @@ impl Rp2040I2c {
                 self.tx.clear();
                 self.rx.get_mut().clear();
                 self.transfer = None;
-                self.wire_flush();
+                self.narrate(opened, address, None, true);
                 break;
             };
             let dev = self.attached_devices[idx].get_mut();
@@ -292,23 +298,23 @@ impl Rp2040I2c {
                 dev.start();
                 self.transfer = Some((cmd.addr, read));
             }
-            if read {
+            let data = if read {
                 let byte = dev.read();
                 if self.rx.get_mut().len() < FIFO_DEPTH {
                     self.rx.get_mut().push_back(byte);
                 } else {
                     self.set_raw(net::INTR_RX_OVER);
                 }
-                self.wire_push(byte, !stop);
+                (byte, !stop)
             } else {
                 dev.write(cmd.value as u8);
-                self.wire_push(cmd.value as u8, true);
-            }
+                (cmd.value as u8, true)
+            };
+            self.narrate(opened, address, Some(data), stop);
             if stop {
                 self.attached_devices[idx].get_mut().stop();
                 self.transfer = None;
                 self.set_raw(INTR_STOP_DET);
-                self.wire_flush();
             }
             if let Some(next) = self.tx.pop_front() {
                 self.launch(next, due);
@@ -358,6 +364,11 @@ impl Peripheral for Rp2040I2c {
 
     fn wire_input_edge(&mut self, line: usize, level: bool, cycle: u64) -> bool {
         self.net_edge(line, level, cycle)
+    }
+
+    fn unpublished_pad_edges_from(&self) -> Option<u64> {
+        self.lines.as_ref().filter(|lines| lines.watched())?;
+        self.active.as_ref().map(|a| a.start)
     }
 
     fn attach_cycle_clock(&mut self, clock: crate::CycleClock) {
@@ -549,7 +560,11 @@ impl Peripheral for Rp2040I2c {
                     self.transfer = None;
                     self.tx.clear();
                     self.rx.get_mut().clear();
-                    self.wire_frames.clear();
+                    // Disabling the block releases the bus.
+                    if let Some(lines) = self.lines.as_ref().filter(|l| !l.any_on_net()) {
+                        lines.set_line(LINE_SCL, true);
+                        lines.set_line(LINE_SDA, true);
+                    }
                 }
             }
             IC_DATA_CMD => {
@@ -711,12 +726,13 @@ mod tests {
             .unwrap();
         assert_eq!(i2c.read_u32(IC_TXFLR).unwrap(), 1);
         assert_eq!(i2c.read_u32(IC_STATUS).unwrap() & STATUS_TFE, 0);
-        assert!(!i2c.tick_elapsed(18 * 313 - 1).irq);
+        // START, address and data; then data, STOP and bus free.
+        assert!(!i2c.tick_elapsed(19 * 313 - 1).irq);
         assert_eq!(i2c.read_u32(IC_RXFLR).unwrap(), 0);
         assert!(!i2c.tick().irq);
         assert_eq!(i2c.read_u32(IC_RXFLR).unwrap(), 1);
         assert_eq!(i2c.read_u32(IC_TXFLR).unwrap(), 0);
-        assert!(!i2c.tick_elapsed(9 * 313 - 1).irq);
+        assert!(!i2c.tick_elapsed(11 * 313 - 1).irq);
         assert_eq!(i2c.read_u32(IC_RAW_INTR_STAT).unwrap() & INTR_TX_EMPTY, 0);
         assert!(i2c.tick().irq);
         assert_ne!(i2c.read_u32(IC_RAW_INTR_STAT).unwrap() & INTR_TX_EMPTY, 0);

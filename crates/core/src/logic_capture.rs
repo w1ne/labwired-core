@@ -993,6 +993,9 @@ pub struct LogicCapture {
     /// exclusive upper bound of the cursor space; the oldest retained edge has
     /// sequence `next_seq - ring.len()`.
     next_seq: u64,
+    /// Every edge below this sequence has been handed to a reader, so nothing
+    /// may be inserted before it.
+    read_seq: u64,
     dropped: u64,
     /// The four-state ring, on its own sequence space (see [`Self::read_states`]).
     states: VecDeque<LogicStateEdge>,
@@ -1069,6 +1072,7 @@ impl LogicCapture {
         self.any_push = self.channels.iter().any(|c| c.push);
         self.ring.clear();
         self.next_seq = 0;
+        self.read_seq = 0;
         self.dropped = 0;
         self.states.clear();
         self.state_next_seq = 0;
@@ -1304,12 +1308,17 @@ impl LogicCapture {
         if let Some(count) = self.counts.get_mut(edge.ch as usize) {
             *count += 1;
         }
+        // Time order, then channel order. A controller that publishes a
+        // finished transfer stamps edges in the past, so an edge may belong
+        // before ones already here, but never before one a reader has.
+        let unread = (self.next_seq - self.read_seq) as usize;
         let at = self.ring.len()
             - self
                 .ring
                 .iter()
                 .rev()
-                .take_while(|e| e.cycle == edge.cycle && e.ch > edge.ch)
+                .take(unread)
+                .take_while(|e| (e.cycle, e.ch) > (edge.cycle, edge.ch))
                 .count();
         self.ring.insert(at, edge);
         self.next_seq += 1;
@@ -1322,6 +1331,13 @@ impl LogicCapture {
     /// recorded edge. Edges lost to capacity overflow are silently skipped —
     /// `dropped` reflects that loss.
     pub fn read_edges(&mut self, cursor: u64) -> LogicEdgeBatch {
+        self.read_edges_before(cursor, u64::MAX)
+    }
+
+    /// [`read_edges`](Self::read_edges), holding back edges at or after cycle
+    /// `horizon`: a transfer still on the wire will publish edges from there,
+    /// and a reader is owed them in time order.
+    pub fn read_edges_before(&mut self, cursor: u64, horizon: u64) -> LogicEdgeBatch {
         let retained_base = self.next_seq - self.ring.len() as u64;
         let acknowledge_to = cursor.max(retained_base).min(self.next_seq);
         let acknowledged = (acknowledge_to - retained_base) as usize;
@@ -1330,9 +1346,17 @@ impl LogicCapture {
         let base = self.next_seq - self.ring.len() as u64;
         let start = cursor.max(base).min(self.next_seq);
         let skip = (start - base) as usize;
-        let edges = self.ring.iter().skip(skip).copied().collect();
+        let edges: Vec<LogicEdge> = self
+            .ring
+            .iter()
+            .skip(skip)
+            .take_while(|e| e.cycle < horizon)
+            .copied()
+            .collect();
+        let cursor = start + edges.len() as u64;
+        self.read_seq = self.read_seq.max(cursor);
         LogicEdgeBatch {
-            cursor: self.next_seq,
+            cursor,
             dropped: self.dropped,
             edges,
         }
