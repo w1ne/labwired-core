@@ -170,6 +170,12 @@ pub trait CosimAdapter: Send {
         Ok(())
     }
 
+    /// Whether a step with the inputs of the last one changes nothing, at any
+    /// later time. The runner skips such steps.
+    fn acts_on_input_change_only(&self) -> bool {
+        false
+    }
+
     /// Adopt the runner's shared analog-sample ring, naming this model's
     /// channels `<channel_prefix><name>`.
     ///

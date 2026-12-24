@@ -224,6 +224,8 @@ pub struct CosimRunnerModel {
     config: CosimModelConfig,
     adapter: Box<dyn CosimAdapter>,
     next_step_ns: u64,
+    /// No step is due until an input differs from `inputs_buf`.
+    asleep: bool,
     /// `(model input name, store path)`, resolved once from the manifest map.
     in_routes: Vec<(String, String)>,
     /// `(model output name, store path)`, sorted by model output name so the
@@ -253,6 +255,7 @@ impl CosimRunnerModel {
             config,
             adapter,
             next_step_ns,
+            asleep: false,
             in_routes,
             out_routes,
             inputs_buf: CosimSignals::new(),
@@ -275,6 +278,24 @@ impl CosimRunnerModel {
                     self.inputs_buf.remove(model_signal.as_str());
                 }
             }
+        }
+    }
+
+    /// Resume a sleeping model whose routed signals changed at `now_ns`, at its
+    /// first step boundary after that: the one that would have seen the change.
+    fn wake(&mut self, now_ns: u64, signals: &CosimSignals) {
+        let changed = |(name, path): &(String, String)| {
+            self.inputs_buf.get(name.as_str()) != signals.get(path.as_str())
+        };
+        let overwritten = |(name, path): &(String, String)| {
+            self.outputs_buf.get(name.as_str()) != signals.get(path.as_str())
+        };
+        if self.asleep
+            && (self.in_routes.iter().any(changed) || self.out_routes.iter().any(overwritten))
+        {
+            self.asleep = false;
+            let missed = (now_ns + self.config.step_ns).saturating_sub(self.next_step_ns);
+            self.next_step_ns += missed / self.config.step_ns * self.config.step_ns;
         }
     }
 
@@ -321,6 +342,8 @@ pub struct CosimRunner {
     record_routed: bool,
     /// Indices of the models due at the boundary being stepped.
     due_scratch: Vec<usize>,
+    /// End of the last routed step.
+    stepped_to_ns: u64,
 }
 
 impl CosimRunner {
@@ -341,6 +364,7 @@ impl CosimRunner {
             analog_trace,
             record_routed: true,
             due_scratch: Vec::new(),
+            stepped_to_ns: 0,
         }
     }
 
@@ -612,6 +636,9 @@ impl CosimRunner {
         time_ns: u64,
         inputs: CosimSignals,
     ) -> SimResult<Vec<CosimModelStep>> {
+        for model in &mut self.models {
+            model.asleep = false;
+        }
         let mut results = Vec::new();
         while let Some(step_time) = next_due_time(&self.models, time_ns) {
             let mut due = Vec::new();
@@ -654,6 +681,10 @@ impl CosimRunner {
     ) -> SimResult<Vec<CosimRoutedModelStep>> {
         let mut results = Vec::new();
         let mut due = std::mem::take(&mut self.due_scratch);
+        // The caller moved the store at the time it last stepped to.
+        for model in &mut self.models {
+            model.wake(self.stepped_to_ns, signals);
+        }
         let outcome = (|| {
             while let Some(step_time) = next_due_time(&self.models, time_ns) {
                 due_models_at(&self.models, step_time, &mut due);
@@ -673,6 +704,7 @@ impl CosimRunner {
                     } = model;
                     adapter.step_into(step_time, dt_ns, inputs_buf, outputs_buf)?;
                     model.next_step_ns = next;
+                    model.asleep = !self.record_routed && model.adapter.acts_on_input_change_only();
                 }
                 for &index in &due {
                     let model = &self.models[index];
@@ -684,9 +716,13 @@ impl CosimRunner {
                     }
                 }
                 observe(step_time, signals);
+                for model in &mut self.models {
+                    model.wake(step_time, signals);
+                }
             }
             Ok(())
         })();
+        self.stepped_to_ns = time_ns;
         self.due_scratch = due;
         outcome.map(|()| results)
     }
@@ -695,6 +731,7 @@ impl CosimRunner {
 fn next_due_time(models: &[CosimRunnerModel], time_ns: u64) -> Option<u64> {
     models
         .iter()
+        .filter(|model| !model.asleep)
         .map(|model| model.next_step_ns)
         .filter(|&time| time <= time_ns)
         .min()
@@ -702,12 +739,9 @@ fn next_due_time(models: &[CosimRunnerModel], time_ns: u64) -> Option<u64> {
 
 fn due_models_at(models: &[CosimRunnerModel], time_ns: u64, due: &mut Vec<usize>) {
     due.clear();
-    due.extend(
-        models
-            .iter()
-            .enumerate()
-            .filter_map(|(index, model)| (model.next_step_ns == time_ns).then_some(index)),
-    );
+    due.extend(models.iter().enumerate().filter_map(|(index, model)| {
+        (!model.asleep && model.next_step_ns == time_ns).then_some(index)
+    }));
 }
 
 fn next_model_time(model: &CosimRunnerModel) -> SimResult<u64> {
@@ -723,4 +757,56 @@ fn next_model_time(model: &CosimRunnerModel) -> SimResult<u64> {
         .ok_or_else(|| {
             SimulationError::Other(format!("co-sim model {} time overflow", model.config.id))
         })
+}
+
+#[cfg(test)]
+mod sleep_tests {
+    use super::*;
+
+    /// A chain of behaviour models sleeping between input changes answers as
+    /// the same chain stepped at every boundary (`record_routed` disables sleep).
+    #[test]
+    fn a_sleeping_model_answers_at_the_boundary_that_would_have_seen_the_change() {
+        let run = |record: bool| {
+            let model = |id: &str, step: u64, input: &str| {
+                let yaml = format!(
+                    "{{id: {id}, adapter: behavior, step_ns: {step}, inputs: {{a: {input}}}, outputs: {{on: {id}.on}}, \
+                     config: {{behavior: {{primitive: gpio_device, states: [s], outputs: [on], pin_defaults: {{on: true}}, \
+                     rules: [{{on: {{input: a}}, do: [{{pin: on, level: 'input(a) == 0'}}]}}]}}}}}}"
+                );
+                let config: CosimModelConfig = serde_yaml::from_str(&yaml).unwrap();
+                let adapter = crate::cosim::build_cosim_adapter(&config).unwrap();
+                CosimRunnerModel::new(config, adapter)
+            };
+            let mut runner = CosimRunner::new(vec![
+                model("late", 700, "first.on"),
+                model("first", 1000, "pad"),
+            ]);
+            runner.set_record_routed(record);
+            let mut signals = CosimSignals::new();
+            signals.insert("pad".into(), CosimSignalValue::Bool(false));
+            runner.prime_routed_with_signals(&mut signals).unwrap();
+            let (mut seen, mut boundaries) = (Vec::new(), 0);
+            for (index, until) in [300u64, 1000, 1001, 6500, 6999, 7000, 7001, 20_000]
+                .into_iter()
+                .enumerate()
+            {
+                runner
+                    .step_until_with_signals_observed(until, &mut signals, |time, signals| {
+                        boundaries += 1;
+                        let now = (signals["first.on"].clone(), signals["late.on"].clone());
+                        if seen.last().map(|(_, last)| last) != Some(&now) {
+                            seen.push((time, now));
+                        }
+                    })
+                    .unwrap();
+                signals.insert("pad".into(), CosimSignalValue::Bool(index % 2 == 0));
+            }
+            (seen, boundaries)
+        };
+        let (slept, few) = run(false);
+        let (stepped, all) = run(true);
+        assert_eq!(slept, stepped);
+        assert!(slept.len() > 3 && few < all, "{few} of {all} boundaries");
+    }
 }

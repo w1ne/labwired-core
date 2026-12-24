@@ -421,6 +421,8 @@ pub struct Solver {
     pivots: Vec<usize>,
     cached_stamp: Option<Stamp>,
     settled: bool,
+    /// The stamp of the last nonlinear step, which `settled` speaks for.
+    settled_stamp: Option<Stamp>,
 
     /// The next internal step must not trust the stored derivatives: a source
     /// or switch changed, or the state was just set by the operating point.
@@ -609,6 +611,7 @@ impl Solver {
             pivots: vec![0; unknowns],
             cached_stamp: None,
             settled: false,
+            settled_stamp: None,
             restart: true,
         };
         solver.solve_operating_point()?;
@@ -1196,6 +1199,32 @@ impl Solver {
             .copy_from_slice(&self.saved_slew_limit_point);
     }
 
+    /// Whether the step just solved ended anywhere but where it started. One
+    /// that did not repeats bit for bit until an input or the step changes.
+    fn newton_moved(&self) -> bool {
+        let same = |now: &[f64], then: &[f64]| {
+            now.iter()
+                .zip(then)
+                .all(|(now, then)| now.to_bits() == then.to_bits())
+        };
+        let (nodes, branches) = self.solution.split_at(self.nodes);
+        !(same(nodes, &self.node_v)
+            && same(branches, &self.branch_i)
+            && same(&self.diode_vj, &self.saved_diode_vj)
+            && same(&self.bjt_vbe, &self.saved_bjt_vbe)
+            && same(&self.bjt_vbc, &self.saved_bjt_vbc)
+            && same(&self.mos_vgs, &self.saved_mos_vgs)
+            && same(&self.mos_vds, &self.saved_mos_vds)
+            && same(&self.mos_vbd, &self.saved_mos_vbd)
+            && same(&self.mos_vbs, &self.saved_mos_vbs)
+            && same(&self.jfet_vgs, &self.saved_jfet_vgs)
+            && same(&self.jfet_vgd, &self.saved_jfet_vgd)
+            && same(&self.jfet_vds, &self.saved_jfet_vds)
+            && self.sink_point == self.saved_sink_point
+            && self.output_limit_point == self.saved_output_limit_point
+            && self.slew_limit_point == self.saved_slew_limit_point)
+    }
+
     /// One step of exactly `h`, no retry.
     fn step(&mut self, h: f64) -> Result<(), AnalogError> {
         let time = self.time + h;
@@ -1209,10 +1238,18 @@ impl Solver {
             self.integration
         };
         let stamp = Stamp::Transient(h, rule);
+        let mut moved = false;
         if self.nonlinear {
+            if self.settled && !self.restart && self.settled_stamp == Some(stamp) {
+                self.time = time;
+                self.step_index += 1;
+                return Ok(());
+            }
             // Every device stamp moves with the solution, so there is nothing
             // to cache between iterations, let alone between steps.
             self.newton(stamp, Some(self.step_index), time)?;
+            self.settled_stamp = Some(stamp);
+            moved = self.newton_moved();
         } else if self.cached_stamp == Some(stamp) {
             if self.settled && !self.restart {
                 self.time = time;
@@ -1229,7 +1266,7 @@ impl Solver {
             self.solve();
         }
         self.restart = false;
-        self.settled = true;
+        self.settled = !moved;
 
         for index in 0..self.circuit.capacitors.len() {
             let capacitor = &self.circuit.capacitors[index];
@@ -3459,6 +3496,7 @@ mod cache_tests {
             for netlist in [
                 "V1 in 0 DC 5\nR1 in out 1000\nC1 out 0 1u\n",
                 "V1 in 0 DC 5\nR1 in out 1000\nR2 out 0 1000\n",
+                "V1 in 0 DC 5\nR1 in out 1000\nD1 out 0 DLED\nC1 out 0 1u\n.model DLED D(IS=1e-20 N=1.8)\n",
             ] {
                 let circuit = parse_netlist(netlist).unwrap();
                 let mut solver = Solver::new(circuit, rule).unwrap();
