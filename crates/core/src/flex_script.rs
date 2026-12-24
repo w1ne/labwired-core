@@ -612,6 +612,23 @@ fn execute(
         .and_then(|linker| {
             linker.func_wrap(
                 "labwired",
+                "spi_configure",
+                |mut caller: Caller<'_, Host>,
+                 bus: i32,
+                 hz: i32,
+                 mode: i32|
+                 -> Result<(), wasmi::Error> {
+                    let host = caller.data_mut();
+                    let result = host
+                        .runtime
+                        .spi_configure(bus as u32, hz as u32, mode as u32);
+                    host.model(result)
+                },
+            )
+        })
+        .and_then(|linker| {
+            linker.func_wrap(
+                "labwired",
                 "console_available",
                 |mut caller: Caller<'_, Host>| -> Result<i32, wasmi::Error> {
                     let host = caller.data_mut();

@@ -191,6 +191,7 @@ struct Device {
 
 struct Bus {
     frequency_hz: u32,
+    pads: Option<labwired_config::FlexI2cPads>,
     devices: Vec<Device>,
     /// Exact transfer counts by (address, acknowledged).
     counts: BTreeMap<(u8, bool), u64>,
@@ -305,6 +306,7 @@ impl I2cBuses {
             });
             buses.push(Bus {
                 frequency_hz: config.frequency_hz,
+                pads: config.pads.clone(),
                 devices,
                 counts: BTreeMap::new(),
             });
@@ -402,6 +404,7 @@ impl I2cBuses {
         address: u32,
         write: &[u8],
         read_len: usize,
+        levels: &mut crate::flex_pads::PadQueue,
     ) -> SimResult<FlexI2cTransfer> {
         let bus = self
             .buses
@@ -477,6 +480,10 @@ impl I2cBuses {
             write: if ack { write.to_vec() } else { Vec::new() },
             read,
         };
+        if let Some(pads) = &bus.pads {
+            let clock = bus.frequency_hz;
+            crate::flex_pads::i2c(levels, pads, clock, time_ns, &transfer, !write_phase);
+        }
         *bus.counts.entry((address, ack)).or_default() += 1;
         if self.ring.len() == TRANSFER_RING_CAPACITY {
             self.ring.pop_front();

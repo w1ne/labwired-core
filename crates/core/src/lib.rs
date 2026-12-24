@@ -24,6 +24,7 @@ pub mod flex_console;
 #[cfg(feature = "flex-script")]
 pub mod flex_host;
 pub mod flex_i2c;
+mod flex_pads;
 pub mod flex_parts;
 #[cfg(test)]
 mod flex_parts_tests;

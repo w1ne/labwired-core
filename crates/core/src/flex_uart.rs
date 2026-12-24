@@ -56,6 +56,7 @@ struct Bus {
     name: String,
     baud_rate: u32,
     direction_signal: Option<String>,
+    tx_signal: Option<String>,
     devices: Vec<Device>,
     rx: VecDeque<u8>,
     remainder_ns: u64,
@@ -198,6 +199,7 @@ impl UartBuses {
                 name: config.name.clone(),
                 baud_rate: config.baud_rate,
                 direction_signal: config.direction_signal.clone(),
+                tx_signal: config.tx_signal.clone(),
                 devices,
                 rx: VecDeque::new(),
                 remainder_ns: 0,
@@ -264,11 +266,15 @@ impl UartBuses {
             .ok_or_else(|| error(format!("unknown UART bus '{name}'")))
     }
 
-    pub(crate) fn configure(&self, id: u32, baud: u32) -> SimResult<()> {
+    pub(crate) fn configure(&mut self, id: u32, baud: u32) -> SimResult<()> {
         let bus = self
             .buses
-            .get(id as usize)
+            .get_mut(id as usize)
             .ok_or_else(|| error("unknown UART bus"))?;
+        // Only a device can disagree with the firmware's rate.
+        if bus.devices.is_empty() && baud > 0 {
+            bus.baud_rate = baud;
+        }
         if baud != bus.baud_rate {
             return Err(error(format!(
                 "UART '{}' configured at {baud}; model declares {}",
@@ -323,6 +329,7 @@ impl UartBuses {
         byte: u8,
         time_ns: u64,
         signals: &CosimSignals,
+        levels: &mut crate::flex_pads::PadQueue,
     ) -> SimResult<()> {
         let bus = self
             .buses
@@ -336,6 +343,9 @@ impl UartBuses {
         }
         for device in &mut bus.devices {
             device.model.on_tx_byte(byte);
+        }
+        if let Some(tx) = &bus.tx_signal {
+            crate::flex_pads::uart(levels, tx, bus.baud_rate, time_ns, byte);
         }
         self.record(FlexUartByte {
             bus: id,

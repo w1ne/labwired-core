@@ -310,6 +310,11 @@ impl CosimAdapter for BehaviorAdapter {
             })
     }
 
+    /// Every rule here is triggered by an input; the subset has no timers.
+    fn acts_on_input_change_only(&self) -> bool {
+        self.initialized
+    }
+
     fn input_initial_value(&self, name: &str) -> Option<CosimSignalValue> {
         self.inputs
             .iter()
