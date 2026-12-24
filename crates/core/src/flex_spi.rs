@@ -319,6 +319,13 @@ impl SpiBuses {
         }
     }
 
+    /// Record the frames whose chip select is still low as the run ends.
+    pub(crate) fn close_frames(&mut self) {
+        for bus_id in 0..self.buses.len() {
+            self.close_frame(bus_id);
+        }
+    }
+
     fn close_frame(&mut self, bus_id: usize) {
         if let Some(frame) = self.buses[bus_id].open.take() {
             self.record(frame);
@@ -381,11 +388,13 @@ impl SpiBuses {
         let bit_ns = |bits: u64| bits * 1_000_000_000 / frequency_hz;
         let bits = 8 * mosi.len() as u64;
         let clock = (bus.frequency_hz, bus.mode);
-        let held = cs == FLEX_SPI_CS_HELD;
-        let device = bus
-            .devices
-            .iter()
-            .position(|device| if held { device.held } else { device.cs == cs });
+        let by_pad = cs == FLEX_SPI_CS_HELD;
+        let device =
+            bus.devices
+                .iter()
+                .position(|device| if by_pad { device.held } else { device.cs == cs });
+        // Naming a chip whose pad is already low must not release it.
+        let held = device.map_or(by_pad, |index| bus.devices[index].held);
         let mut miso = Vec::new();
         if let Some(index) = device {
             // The device exchanges each byte at its last SCK edge, when the
@@ -443,7 +452,7 @@ impl SpiBuses {
             }
             open => *open = Some(transfer.clone()),
         }
-        // A select tied low for the whole run still reports its bytes.
+        // A select tied low never closes its frame, so a long one is recorded in parts.
         let full = |frame: &FlexSpiTransfer| frame.mosi.len() >= FLEX_SPI_MAX_TRANSFER_BYTES;
         if bus.open.as_ref().is_some_and(full) {
             self.close_frame(bus_id as usize);

@@ -7,6 +7,7 @@ use crate::plugin::PartPackRegistry;
 use crate::{SimResult, SimulationError};
 use labwired_config::{CosimAdapter as ManifestCosimAdapter, CosimModelConfig};
 use serde_yaml::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub fn build_cosim_adapter(config: &CosimModelConfig) -> SimResult<Box<dyn CosimAdapter>> {
@@ -226,6 +227,8 @@ pub struct CosimRunnerModel {
     next_step_ns: u64,
     /// No step is due until an input differs from `inputs_buf`.
     asleep: bool,
+    /// Another model writes one of these outputs, so each step may restore it.
+    contested: bool,
     /// `(model input name, store path)`, resolved once from the manifest map.
     in_routes: Vec<(String, String)>,
     /// `(model output name, store path)`, sorted by model output name so the
@@ -256,6 +259,7 @@ impl CosimRunnerModel {
             adapter,
             next_step_ns,
             asleep: false,
+            contested: false,
             in_routes,
             out_routes,
             inputs_buf: CosimSignals::new(),
@@ -355,9 +359,14 @@ impl CosimRunner {
         // cannot be computed by whoever wires the probe: the playground names a
         // scope channel `circuit.v_<net>` from the canvas alone, and adding a
         // second circuit must not rename the first one's channels under it.
+        let mut writers = BTreeMap::<String, usize>::new();
+        for (_, path) in models.iter().flat_map(|model| &model.out_routes) {
+            *writers.entry(path.clone()).or_default() += 1;
+        }
         for model in &mut models {
             let prefix = format!("{}.", model.config.id);
             model.adapter.attach_analog_trace(&handle, &prefix);
+            model.contested = model.out_routes.iter().any(|(_, path)| writers[path] > 1);
         }
         Self {
             models,
@@ -704,7 +713,9 @@ impl CosimRunner {
                     } = model;
                     adapter.step_into(step_time, dt_ns, inputs_buf, outputs_buf)?;
                     model.next_step_ns = next;
-                    model.asleep = !self.record_routed && model.adapter.acts_on_input_change_only();
+                    model.asleep = !self.record_routed
+                        && !model.contested
+                        && model.adapter.acts_on_input_change_only();
                 }
                 for &index in &due {
                     let model = &self.models[index];
