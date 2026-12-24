@@ -55,6 +55,13 @@ pub mod mlx90640;
 pub(crate) mod mux_fixture;
 pub mod nau88l21;
 pub mod ov3660;
+#[cfg_attr(
+    not(feature = "flex-script"),
+    path = "primitive_wasm_block_unavailable.rs"
+)]
+pub(crate) mod primitive_wasm_block;
+#[cfg(feature = "flex-script")]
+mod primitive_wasm_sandbox;
 pub mod rc522;
 pub mod rule_machine;
 pub mod shm_i2c;

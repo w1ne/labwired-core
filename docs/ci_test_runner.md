@@ -405,7 +405,8 @@ co-simulation model's `config.device_type` or a sink `type` that names a pack
 is modelled from the pack, before the catalog; replacing a catalog part needs
 `overrides:`. A generated part model (an `i2c_device`, `spi_device`,
 `display`, `analog_source`, `gpio_device`, `onewire_device` or `led_strip`
-pack) runs with no engine code. Packs are inline: a Flex manifest has no
+pack) runs with no engine code. A part that needs code carries it in the pack
+([`wasm_block`](part-packs.md#parts-that-are-code)). Packs are inline: a Flex manifest has no
 `path:` entries.
 
 ```yaml

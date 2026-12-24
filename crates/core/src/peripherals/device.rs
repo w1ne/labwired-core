@@ -87,6 +87,13 @@ pub trait I2cSlaveHost {
 }
 
 pub trait I2cDevice: Send {
+    /// Why this model can no longer answer, naming the part. `None`: healthy.
+    /// The bus calls return plain bytes, so a model that failed inside one
+    /// reports it here and the runtime stops the run.
+    fn fault(&self) -> Option<&str> {
+        None
+    }
+
     /// Full protocol/device state for a mid-flight runtime resume. Unknown
     /// models decline instead of pretending their mutable state is empty.
     /// Decorators must opt in explicitly: a wrapper can own mutable supply
@@ -360,6 +367,13 @@ impl SpiCsOutputs {
 /// correct for single-device labs (MAX31855 alone).  CS-aware routing is noted
 /// as a Phase 2 follow-up.
 pub trait SpiDevice: Send {
+    /// Why this model can no longer answer, naming the part. `None`: healthy.
+    /// The bus calls return plain bytes, so a model that failed inside one
+    /// reports it here and the runtime stops the run.
+    fn fault(&self) -> Option<&str> {
+        None
+    }
+
     /// Explicit capability for a generic routed supply gate. The model must
     /// reset its volatile state on cutoff/restore and expose its actual power
     /// state. Unimplemented devices refuse routed power at attachment.
@@ -673,6 +687,19 @@ pub fn inject_remote_into(
 
 /// A device that emits bytes through the UART's RX path (e.g. a GPS module).
 pub trait UartStreamDevice: Send {
+    /// Why this model can no longer answer, naming the part. `None`: healthy.
+    /// The bus calls return plain bytes, so a model that failed inside one
+    /// reports it here and the runtime stops the run.
+    fn fault(&self) -> Option<&str> {
+        None
+    }
+
+    /// The current value of an integer variable this model lets a manifest
+    /// observe. `None`: it has no such variable.
+    fn observed(&self, _name: &str) -> Option<i64> {
+        None
+    }
+
     /// Epoch for a dedicated stream; a change invalidates delivered host RX.
     fn stream_generation(&self) -> Option<u64> {
         None

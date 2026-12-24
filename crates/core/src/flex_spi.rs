@@ -14,9 +14,10 @@ use crate::cosim::CosimSignals;
 use crate::flex_i2c::{apply_inputs, bind_inputs, FlexBusInputSummary, InputBinding};
 use crate::peripherals::components::declarative_i2c::owned_channels;
 use crate::peripherals::components::declarative_spi::GenericSpiDevice;
+use crate::peripherals::components::primitive_wasm_block as wasm_block;
 use crate::peripherals::device::SpiDevice;
 use crate::{SimResult, SimulationError};
-use labwired_config::{DeviceDescriptor, FlexSpiBus};
+use labwired_config::{DeviceDescriptor, FlexSpiBus, FlexSpiDevice};
 use serde::Serialize;
 use std::collections::{BTreeMap, VecDeque};
 
@@ -120,12 +121,17 @@ fn error(message: impl Into<String>) -> SimulationError {
 /// need an MCU controller and are not reachable here.
 fn build_model(
     path: &str,
-    device_type: &str,
-    cs: u32,
-    config: &BTreeMap<String, serde_yaml::Value>,
+    device: &FlexSpiDevice,
     parts: &[labwired_config::PartPack],
 ) -> SimResult<Box<dyn SpiDevice>> {
+    let (device_type, config) = (device.device_type.as_str(), &device.config);
     // A manifest part pack claims its type before the catalog.
+    if let Some(pack) = crate::flex_parts::pack(parts, device_type)
+        .filter(|pack| pack.behavior.primitive == wasm_block::PRIMITIVE)
+    {
+        return wasm_block::spi(pack, &device.id, config)
+            .map_err(|cause| error(format!("{path}: {cause:#}")));
+    }
     let descriptor = crate::flex_parts::descriptor(parts, device_type)
         .map_err(|cause| error(format!("{path}: type '{device_type}': {cause}")))?
         .filter(|descriptor: &DeviceDescriptor| descriptor.behavior.primitive == "spi_device")
@@ -135,7 +141,8 @@ fn build_model(
             ))
         })?;
     let channels = owned_channels(&descriptor);
-    let mut model = GenericSpiDevice::from_descriptor(&descriptor, format!("cs{cs}"), channels)
+    let cs_label = format!("cs{}", device.cs);
+    let mut model = GenericSpiDevice::from_descriptor(&descriptor, cs_label, channels)
         .map_err(|cause| error(format!("{path}: {cause:#}")))?;
     // The same `config:` seeding the kit attach does.
     model.seed_from_config(|key| config.get(key).and_then(serde_yaml::Value::as_f64));
@@ -158,8 +165,7 @@ impl SpiBuses {
             let mut device_summaries = Vec::with_capacity(config.devices.len());
             for device in &config.devices {
                 let path = format!("SPI device '{}'", device.id);
-                let mut model =
-                    build_model(&path, &device.device_type, device.cs, &device.config, parts)?;
+                let mut model = build_model(&path, device, parts)?;
                 let (inputs, input_summaries) = bind_inputs(
                     &path,
                     &device.id,
@@ -205,6 +211,14 @@ impl SpiBuses {
 
     pub(crate) fn summaries(&self) -> &[FlexSpiBusSummary] {
         &self.summaries
+    }
+
+    /// Why a device model can no longer answer, if one cannot.
+    pub(crate) fn fault(&self) -> Option<&str> {
+        self.buses
+            .iter()
+            .flat_map(|bus| &bus.devices)
+            .find_map(|device| device.model.fault())
     }
 
     /// What every device holds, as inspect artifacts named by device id.

@@ -896,6 +896,10 @@ impl DeclarativeUartDevice {
 }
 
 impl UartStreamDevice for DeclarativeUartDevice {
+    fn observed(&self, name: &str) -> Option<i64> {
+        self.machine.has_var(name).then(|| self.machine.var(name))
+    }
+
     fn paced_by_device(&self) -> bool {
         self.paced
     }

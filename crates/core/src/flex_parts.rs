@@ -14,6 +14,7 @@
 
 use labwired_config::{DeviceDescriptor, PartPack};
 
+use crate::peripherals::components::primitive_wasm_block as wasm_block;
 use crate::{SimResult, SimulationError};
 
 fn error(message: impl Into<String>) -> SimulationError {
@@ -31,6 +32,7 @@ const FLEX_PRIMITIVES: &[&str] = &[
     "gpio_device",
     "onewire_device",
     "led_strip",
+    wasm_block::PRIMITIVE,
 ];
 
 /// Check every pack of a Flex manifest before anything is built: the
@@ -47,6 +49,7 @@ pub(crate) fn validate(parts: &[PartPack]) -> SimResult<()> {
                 "led_strip" => {
                     crate::peripherals::components::declarative_led_strip::validate_descriptor(pack)
                 }
+                wasm_block::PRIMITIVE => wasm_block::validate_descriptor(pack),
                 _ if FLEX_PRIMITIVES.contains(&primitive) => {
                     crate::bus::part_pack::validate_runtime_descriptor(pack)
                 }
