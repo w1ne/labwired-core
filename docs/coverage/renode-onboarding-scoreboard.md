@@ -14,12 +14,12 @@
 - pass_depth_unknown: `0/231`
 - pass_claimed_peripherals_total: `1833`
 - pass_claimed_peripherals_median: `5`
-- pass_descriptor_unchanged: `225/231`
-- pass_descriptor_changed: `6/231`
+- pass_descriptor_unchanged: `231/231`
+- pass_descriptor_changed: `0/231`
 - pass_descriptor_drift_unknown: `0/231`
-- pass_descriptor_drift_from_git_history: `6/231`
-- median_elapsed_ms: `3829`
-- median_elapsed_seconds: `3.829`
+- pass_descriptor_drift_from_git_history: `0/231`
+- median_elapsed_ms: `3794`
+- median_elapsed_seconds: `3.794`
 - threshold_seconds: `3600`
 - threshold_met: `231/231`
 
@@ -58,9 +58,9 @@
 | `cortex-a53-gicv3` | `pass` | `True` | `yes` | `yes` | `2903` | `2.903` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `cortex-a53-gicv3_smp` | `pass` | `True` | `yes` | `yes` | `3539` | `3.539` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `cortex-a78` | `pass` | `True` | `yes` | `yes` | `3359` | `3.359` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `cortex-r52` | `pass` | `True` | `yes` | `yes` | `932129` | `932.129` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-r52_smp` | `pass` | `True` | `yes` | `yes` | `781` | `0.781` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
-| `cortex-r52_smp_4` | `pass` | `True` | `yes` | `yes` | `752` | `0.752` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `cortex-r52` | `pass` | `True` | `yes` | `yes` | `258693` | `258.693` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-r52_smp` | `pass` | `True` | `yes` | `yes` | `565` | `0.565` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
+| `cortex-r52_smp_4` | `pass` | `True` | `yes` | `yes` | `605` | `0.605` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `cortex_a53_console` | `pass` | `True` | `yes` | `yes` | `4220` | `4.22` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `cortex_a53_virtio` | `pass` | `True` | `yes` | `yes` | `2527` | `2.527` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `crosslink-nx-evn` | `pass` | `True` | `yes` | `yes` | `5829` | `5.829` | `True` | `observable` | `3` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
@@ -122,7 +122,7 @@
 | `litex_vexriscv_verilated_liteuart` | `pass` | `True` | `yes` | `yes` | `4652` | `4.652` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `litex_vexriscv_zephyr` | `pass` | `True` | `yes` | `yes` | `4454` | `4.454` | `True` | `observable` | `2` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `litex_zephyr_vexriscv_i2s` | `pass` | `True` | `yes` | `yes` | `3658` | `3.658` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `lpc2294` | `pass` | `True` | `yes` | `yes` | `992` | `0.992` | `True` | `observable` | `11` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `lpc2294` | `pass` | `True` | `yes` | `yes` | `747` | `0.747` | `True` | `observable` | `11` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `mars_zx3` | `pass` | `True` | `yes` | `yes` | `6955` | `6.955` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `max32652` | `pass` | `True` | `yes` | `yes` | `6358` | `6.358` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `max32652-evkit` | `pass` | `True` | `yes` | `yes` | `2784` | `2.784` | `True` | `observable` | `7` | `uart_contains`, `memory_value`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
@@ -171,9 +171,9 @@
 | `renesas-r7fa4m1a` | `pass` | `True` | `yes` | `yes` | `2350` | `2.35` | `True` | `observable` | `8` | `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-r7fa6m5b` | `pass` | `True` | `yes` | `yes` | `1227` | `1.227` | `True` | `observable` | `9` | `uart_contains`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas-r7fa8m1a` | `pass` | `True` | `yes` | `yes` | `2516` | `2.516` | `True` | `observable` | `6` | `memory_value`, `uart_contains`, `gpio_edges` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `renesas-rz_t2m_rsk` | `pass` | `True` | `yes` | `yes` | `3808` | `3.808` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `renesas-rz_t2m_rsk` | `pass` | `True` | `yes` | `yes` | `790` | `0.79` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `renesas_rz_g2l` | `pass` | `True` | `yes` | `yes` | `3046` | `3.046` | `True` | `observable` | `5` | `uart_regex`, `uart_ordered`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |
-| `renesas_rz_t2m` | `pass` | `True` | `yes` | `yes` | `4916` | `4.916` | `True` | `observable` | `1` | `uart_contains` | 0 | `changed (git)` | `n/a` | n/a | n/a |
+| `renesas_rz_t2m` | `pass` | `True` | `yes` | `yes` | `582` | `0.582` | `True` | `observable` | `1` | `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `ri5cy` | `pass` | `True` | `yes` | `yes` | `6605` | `6.605` | `True` | `observable` | `1` | `uart_contains`, `uart_ordered` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `riscv_verilated_uartlite` | `pass` | `True` | `yes` | `yes` | `2958` | `2.958` | `True` | `observable` | `1` | `memory_value`, `uart_contains` | 0 | `unchanged` | `n/a` | n/a | n/a |
 | `riscv_virt` | `pass` | `True` | `yes` | `yes` | `7392` | `7.392` | `True` | `observable` | `1` | `uart_contains`, `memory_value` | 0 | `unchanged` | `n/a` | n/a | n/a |

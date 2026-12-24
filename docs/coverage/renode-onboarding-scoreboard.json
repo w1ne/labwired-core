@@ -13,12 +13,12 @@
     "pass_depth_unknown": 0,
     "pass_claimed_peripherals_total": 1833,
     "pass_claimed_peripherals_median": 5,
-    "pass_descriptor_unchanged": 225,
-    "pass_descriptor_changed": 6,
+    "pass_descriptor_unchanged": 231,
+    "pass_descriptor_changed": 0,
     "pass_descriptor_drift_unknown": 0,
-    "pass_descriptor_drift_from_git_history": 6,
-    "median_elapsed_ms": 3829,
-    "median_elapsed_seconds": 3.829,
+    "pass_descriptor_drift_from_git_history": 0,
+    "median_elapsed_ms": 3794,
+    "median_elapsed_seconds": 3.794,
     "threshold_seconds": 3600,
     "threshold_met": 231,
     "descriptors_present": 245,
@@ -1794,25 +1794,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/cortex-r52-uart-smoke.yaml",
       "system": "configs/systems/onboarding/cortex-r52.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "c58d29fdd228a83b969ca8297923d7ff62ae6e909d79dc79652bd8a76b6f2f77",
+        "files": [
+          "configs/chips/onboarding/cortex-r52.yaml",
+          "configs/systems/onboarding/cortex-r52.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:37:52Z",
-      "finished_at_utc": "2026-11-19T17:53:24Z",
-      "elapsed_seconds": 933,
-      "elapsed_ms": 932129,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-24T02:02:29Z",
+      "finished_at_utc": "2026-12-24T02:06:47Z",
+      "elapsed_seconds": 259,
+      "elapsed_ms": 258693,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 928.752,
+        "build_cli": 253.145,
         "build_firmware": null,
-        "run_smoke": 3.336
+        "run_smoke": 5.512
       },
       "stages_ms": {
-        "build_cli": 928752,
+        "build_cli": 253145,
         "build_firmware": null,
-        "run_smoke": 3336
+        "run_smoke": 5512
       },
       "prebuilt_firmware": "tests/fixtures/cortex-r52-uart-smoke.elf",
       "_artifact_path": "cortex-r52",
@@ -1823,8 +1832,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "cortex-r52_smp",
@@ -1842,25 +1851,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/cortex-r52_smp-r52-uart-smoke.yaml",
       "system": "configs/systems/onboarding/cortex-r52_smp.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "46657826bc21e8046bcf6e003eae43ea6bc690fd7aa06d11265dcdb6fa081ed7",
+        "files": [
+          "configs/chips/onboarding/cortex-r52_smp.yaml",
+          "configs/systems/onboarding/cortex-r52_smp.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:24Z",
-      "finished_at_utc": "2026-11-19T17:53:25Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-24T02:07:06Z",
+      "finished_at_utc": "2026-12-24T02:07:06Z",
       "elapsed_seconds": 1,
-      "elapsed_ms": 781,
+      "elapsed_ms": 565,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.39,
+        "build_cli": 0.259,
         "build_firmware": null,
-        "run_smoke": 0.35
+        "run_smoke": 0.269
       },
       "stages_ms": {
-        "build_cli": 390,
+        "build_cli": 259,
         "build_firmware": null,
-        "run_smoke": 350
+        "run_smoke": 269
       },
       "prebuilt_firmware": "tests/fixtures/cortex-r52-uart-smoke.elf",
       "_artifact_path": "cortex-r52_smp",
@@ -1871,8 +1889,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "cortex-r52_smp_4",
@@ -1890,25 +1908,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/cortex-r52_smp_4-r52-uart-smoke.yaml",
       "system": "configs/systems/onboarding/cortex-r52_smp_4.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "769c5f1a38871612c74d51cc8b7cb778b297770c0301206a65d207517a5d30b2",
+        "files": [
+          "configs/chips/onboarding/cortex-r52_smp_4.yaml",
+          "configs/systems/onboarding/cortex-r52_smp_4.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:53:25Z",
-      "finished_at_utc": "2026-11-19T17:53:26Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-24T02:07:09Z",
+      "finished_at_utc": "2026-12-24T02:07:09Z",
       "elapsed_seconds": 1,
-      "elapsed_ms": 752,
+      "elapsed_ms": 605,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.365,
+        "build_cli": 0.274,
         "build_firmware": null,
-        "run_smoke": 0.35
+        "run_smoke": 0.287
       },
       "stages_ms": {
-        "build_cli": 365,
+        "build_cli": 274,
         "build_firmware": null,
-        "run_smoke": 350
+        "run_smoke": 287
       },
       "prebuilt_firmware": "tests/fixtures/cortex-r52-uart-smoke.elf",
       "_artifact_path": "cortex-r52_smp_4",
@@ -1919,8 +1946,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "cortex_a53_console",
@@ -5383,25 +5410,36 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/lpc2294-arm7-uart-smoke.yaml",
       "system": "configs/systems/onboarding/lpc2294.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "a9b24f5f98fdd707f6d4520bc497c31cea84b87f022b7a5442f8ef2d45ba2daa",
+        "files": [
+          "configs/chips/onboarding/lpc2294.yaml",
+          "configs/peripherals/lpc2294/pinsel.yaml",
+          "configs/peripherals/lpc2294/scb.yaml",
+          "configs/systems/onboarding/lpc2294.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:55:10Z",
-      "finished_at_utc": "2026-11-19T17:55:11Z",
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-24T02:07:12Z",
+      "finished_at_utc": "2026-12-24T02:07:13Z",
       "elapsed_seconds": 1,
-      "elapsed_ms": 992,
+      "elapsed_ms": 747,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 0.334,
+        "build_cli": 0.294,
         "build_firmware": null,
-        "run_smoke": 0.621
+        "run_smoke": 0.417
       },
       "stages_ms": {
-        "build_cli": 334,
+        "build_cli": 294,
         "build_firmware": null,
-        "run_smoke": 621
+        "run_smoke": 417
       },
       "prebuilt_firmware": "tests/fixtures/lpc2294-arm7-uart-smoke.elf",
       "_artifact_path": "lpc2294",
@@ -5412,8 +5450,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "mars_zx3",
@@ -8164,25 +8202,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/renesas-rz_t2m_rsk-r52-sci-smoke.yaml",
       "system": "configs/systems/onboarding/renesas-rz_t2m_rsk.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "8e923de81746fc04840317b28e30b68fefeef03080965e33e95413940bc550af",
+        "files": [
+          "configs/chips/onboarding/renesas-rz_t2m_rsk.yaml",
+          "configs/systems/onboarding/renesas-rz_t2m_rsk.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:56:58Z",
-      "finished_at_utc": "2026-11-19T17:57:02Z",
-      "elapsed_seconds": 4,
-      "elapsed_ms": 3808,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-24T02:07:15Z",
+      "finished_at_utc": "2026-12-24T02:07:16Z",
+      "elapsed_seconds": 1,
+      "elapsed_ms": 790,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.406,
+        "build_cli": 0.472,
         "build_firmware": null,
-        "run_smoke": 2.361
+        "run_smoke": 0.275
       },
       "stages_ms": {
-        "build_cli": 1406,
+        "build_cli": 472,
         "build_firmware": null,
-        "run_smoke": 2361
+        "run_smoke": 275
       },
       "prebuilt_firmware": "tests/fixtures/rz-t2m-r52-sci-smoke.elf",
       "_artifact_path": "renesas-rz_t2m_rsk",
@@ -8193,8 +8240,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "renesas_rz_g2l",
@@ -8271,25 +8318,34 @@
       "target_triple": null,
       "script": "examples/renode-onboarding/renesas_rz_t2m-r52-sci-smoke.yaml",
       "system": "configs/systems/onboarding/renesas_rz_t2m.yaml",
+      "descriptor_fingerprint": {
+        "sha256": "f46788cd9dc59a1d26d215abed37da913dc2b62171ded2e88d8007208c0027d3",
+        "files": [
+          "configs/chips/onboarding/renesas_rz_t2m.yaml",
+          "configs/systems/onboarding/renesas_rz_t2m.yaml"
+        ]
+      },
       "profile": "release",
-      "started_at_utc": "2026-11-19T17:57:05Z",
-      "finished_at_utc": "2026-11-19T17:57:10Z",
-      "elapsed_seconds": 5,
-      "elapsed_ms": 4916,
+      "cli_source": "source-build",
+      "cli_artifact_sha256": null,
+      "started_at_utc": "2026-12-24T02:07:19Z",
+      "finished_at_utc": "2026-12-24T02:07:19Z",
+      "elapsed_seconds": 1,
+      "elapsed_ms": 582,
       "failure_stage": "",
       "first_error_signature": "",
       "failure_hint": "",
       "threshold_seconds": 3600,
       "threshold_met": true,
       "stages_seconds": {
-        "build_cli": 1.753,
+        "build_cli": 0.279,
         "build_firmware": null,
-        "run_smoke": 3.122
+        "run_smoke": 0.267
       },
       "stages_ms": {
-        "build_cli": 1753,
+        "build_cli": 279,
         "build_firmware": null,
-        "run_smoke": 3122
+        "run_smoke": 267
       },
       "prebuilt_firmware": "tests/fixtures/rz-t2m-r52-sci-smoke.elf",
       "_artifact_path": "renesas_rz_t2m",
@@ -8300,8 +8356,8 @@
         "expected_stop_reason"
       ],
       "smoke_depth": "observable",
-      "descriptor_drift": "changed",
-      "descriptor_drift_basis": "git"
+      "descriptor_drift": "unchanged",
+      "descriptor_drift_basis": "sha256"
     },
     {
       "target_id": "ri5cy",
