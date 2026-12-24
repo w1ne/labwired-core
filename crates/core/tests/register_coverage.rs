@@ -409,6 +409,8 @@ fn measure_chip(name: &str, yaml: &str, svd: &str) -> (usize, usize, usize, usiz
 //   67 storage echoes (events, setup/status, DMA AMOUNT, unsupported ISO
 //   and suspend controls). USBD gained 5 and other peripherals gained 29.
 //   Keep the active USBD probe: a disabled block hides 47 more registers.
+//   Then 965 -> 964: TEMP.TEMP (0x4000C508) is a read-only result and no
+//   longer echoes a write.
 
 /// CI gate: per-chip register-modeling coverage may never regress.
 ///

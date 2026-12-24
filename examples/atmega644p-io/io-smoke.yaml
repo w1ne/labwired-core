@@ -1,0 +1,23 @@
+# ATmega644P I/O smoke on the exact chip profile. The firmware sends 'R', then
+# needs INT2 (PB2), PCINT31 (PD7), a USART1 byte and three Timer1 compares before
+# it sends 'K'. A wrong interrupt route sends the observed route instead.
+# Firmware: tests/fixtures/avr/mega-timer1-parity.c.
+schema_version: "1.2"
+inputs:
+  firmware: "../../tests/fixtures/avr/atmega644p-parity.elf"
+  system: "./system.yaml"
+limits:
+  max_steps: 60000
+stimuli:
+  - target: { component: "int2", channel: "pressed" }
+    trigger: !after_cycles { cycles: 5000 }
+    value: 1.0
+  - target: { component: "pcint31", channel: "pressed" }
+    trigger: !after_cycles { cycles: 5000 }
+    value: 1.0
+uart_injections:
+  - uart: "usart1"
+    bytes: "9"
+    trigger: !after_cycles { cycles: 6000 }
+assertions:
+  - uart_contains: "RK"

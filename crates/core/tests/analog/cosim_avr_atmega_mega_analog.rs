@@ -146,6 +146,18 @@ const PORT_F_PADS: [(&str, u8); 8] = [
     ("PF7", 7),
 ];
 
+/// Atmel-42719C pin configurations: the ATmega1284P carries ADC0..7 on Port A.
+const PORT_A_PADS: [(&str, u8); 8] = [
+    ("PA0", 0),
+    ("PA1", 1),
+    ("PA2", 2),
+    ("PA3", 3),
+    ("PA4", 4),
+    ("PA5", 5),
+    ("PA6", 6),
+    ("PA7", 7),
+];
+
 /// The 100-pin package adds ADC8..15 on Port K.
 const PORT_F_K_PADS: [(&str, u8); 16] = [
     ("PF0", 0),
@@ -455,6 +467,21 @@ fn simavr_atmega2560_ntc_and_diode_reach_adc1_and_mux5_adc10_end_to_end() {
         pads: &PORT_F_K_PADS,
         ntc: ("PF1", 1),
         diode: ("PK2", 10),
+        idle: 2,
+    });
+}
+
+/// The ATmega1284P has its analog inputs on Port A, not Port F. The NTC sits
+/// on PA1 (ADC1) and the diode on PA6 (ADC6), clear of the PA0 status LED.
+#[test]
+fn atmega1284p_ntc_and_diode_reach_port_a_adc1_and_adc6_end_to_end() {
+    assert_decks_reach_the_adc(&MegaProfile {
+        system: "configs/systems/atmega1284p.yaml",
+        deck: MEGA64_DECK_1281,
+        first_io: "status_led",
+        pads: &PORT_A_PADS,
+        ntc: ("PA1", 1),
+        diode: ("PA6", 6),
         idle: 2,
     });
 }

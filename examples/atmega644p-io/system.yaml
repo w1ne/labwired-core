@@ -1,0 +1,16 @@
+name: atmega644p-io
+chip: ../../configs/chips/atmega644p.yaml
+debug_uart: usart0
+board_io:
+  - id: int2
+    kind: button
+    peripheral: portb
+    pin: 2
+    signal: input
+    active_high: true
+  - id: pcint31
+    kind: button
+    peripheral: portd
+    pin: 7
+    signal: input
+    active_high: true

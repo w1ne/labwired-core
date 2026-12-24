@@ -103,6 +103,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@1.95.0
+        with:
+          targets: riscv32i-unknown-none-elf,riscv32im-unknown-none-elf,riscv32imac-unknown-none-elf,riscv32imc-unknown-none-elf,riscv64imac-unknown-none-elf,thumbv6m-none-eabi,thumbv7em-none-eabi,thumbv7em-none-eabihf,thumbv7m-none-eabi,thumbv8m.base-none-eabi,thumbv8m.main-none-eabi
 
       - name: Cache dependencies
         uses: Swatinem/rust-cache@v2
@@ -145,6 +147,16 @@ jobs:
         run: |
           set -eo pipefail
           LABWIRED_BIN="$PWD/target/native-system/labwired" ./scripts/example_smokes.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # example_smokes.sh skips a row whose ELF is not on disk. Build those
+      # firmware crates here, so a red Renode row cannot stay "UNCOVERED". Runs
+      # after a red example too, so one failure does not hide the other.
+      - name: Run Renode onboarding rows built from firmware crates
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          LABWIRED_BIN="$PWD/target/native-system/labwired" python3 scripts/ci/renode_parity_built_rows.py | tee -a "$GITHUB_STEP_SUMMARY"
 
       # The decoded-output e2e checks: assert the FDCAN UDS trace (what the web
       # logic analyzer shows) and the Leo air-quality verdicts are real.
