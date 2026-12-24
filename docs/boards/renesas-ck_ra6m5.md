@@ -72,7 +72,7 @@ checks:
 
 Negative control: the same firmware with the stimuli removed passes 9/11. The
 press count stays 0 and the green LED has no edges
-(`docs/coverage/renode-onboarding/attempt-history/renesas-ck_ra6m5/2026-11-08-no-press-negative-control/`).
+([`docs/coverage/renode-onboarding/attempt-history/renesas-ck_ra6m5/2026-11-08-no-press-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/renesas-ck_ra6m5/2026-11-08-no-press-negative-control)).
 
 The exact system manifest is `configs/systems/onboarding/renesas-ck_ra6m5.yaml`
 and the smoke script is `examples/renode-onboarding/renesas-ck_ra6m5-smoke.yaml`.

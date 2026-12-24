@@ -19,10 +19,10 @@ CPU0/flexcomm0 profile.
   logs, UART output, JUnit, result, and snapshot).
 
 The earlier CPU/memory-only measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/mimxrt798s/2026-11-08-before-lp-flexcomm-smoke/`.
+[`docs/coverage/renode-onboarding/attempt-history/mimxrt798s/2026-11-08-before-lp-flexcomm-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/mimxrt798s/2026-11-08-before-lp-flexcomm-smoke).
 A negative control with `flexcomm0` removed fails 2/5 with a precise BusFault
 at BFAR 0x40110FF8:
-`docs/coverage/renode-onboarding/attempt-history/mimxrt798s/2026-11-08-flexcomm0-negative-control/`.
+[`docs/coverage/renode-onboarding/attempt-history/mimxrt798s/2026-11-08-flexcomm0-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/mimxrt798s/2026-11-08-flexcomm0-negative-control).
 
 ## Profile boundary
 

@@ -15,9 +15,9 @@ The imported board descriptor remains `verified: false`. Renode's [platform file
   [Renode onboarding scoreboard](../coverage/renode-onboarding-scoreboard.md).
 
 The earlier CPU/RAM-only measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/tock_veer_el2_sim/2026-11-08-before-htif-smoke/`.
+[`docs/coverage/renode-onboarding/attempt-history/tock_veer_el2_sim/2026-11-08-before-htif-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/tock_veer_el2_sim/2026-11-08-before-htif-smoke).
 The failed review run before the HTIF window was mapped is preserved at
-`docs/coverage/renode-onboarding/attempt-history/tock_veer_el2_sim/2026-11-08-unmapped-htif-write/`.
+[`docs/coverage/renode-onboarding/attempt-history/tock_veer_el2_sim/2026-11-08-unmapped-htif-write/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/tock_veer_el2_sim/2026-11-08-unmapped-htif-write).
 
 ## Profile boundary
 

@@ -38,7 +38,6 @@ mod keypad_scan_directions;
 mod led_strip_system_configs;
 mod logic_analyzer_f1_rp2040_pad_visibility;
 mod logic_analyzer_lab_pad_visibility;
-mod logic_capture_bench;
 mod logic_capture_late_drive;
 mod logic_gate_74series;
 mod logic_wire_channels_cross_family;

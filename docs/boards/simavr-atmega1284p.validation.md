@@ -57,7 +57,7 @@ and buffered compare writes. The analog comparator and SPM
 slots are mapped without event sources. No SPI or TWI device exchange is
 claimed.
 
-The [original startup failure](../coverage/renode-onboarding/attempt-history/simavr-atmega1284p/initial-stack-boundary/)
+The [original startup failure](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/simavr-atmega1284p/initial-stack-boundary)
 and [earlier onboarding measurements](../coverage/renode-onboarding/metrics/simavr-atmega1284p/)
 document the history of the imported profile. The firmware tests above
 exercise the current core.

@@ -21,7 +21,7 @@ snapshot are recorded under
 [`docs/coverage/renode-onboarding/metrics/efm32pg12/`](../coverage/renode-onboarding/metrics/efm32pg12/).
 The initial malformed test-script attempt, which executed no instructions, is
 preserved under
-[`docs/coverage/renode-onboarding/attempt-history/efm32pg12/`](../coverage/renode-onboarding/attempt-history/efm32pg12/).
+[`docs/coverage/renode-onboarding/attempt-history/efm32pg12/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/efm32pg12).
 The full imported inventory is summarized in the
 [`Renode onboarding scoreboard`](../coverage/renode-onboarding-scoreboard.md).
 

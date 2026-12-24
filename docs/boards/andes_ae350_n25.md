@@ -19,10 +19,10 @@ imported Andes AE350 N25 system and its CPU/DRAM/uart1 profile.
   (build/run logs, UART output, JUnit, result, and snapshot).
 
 The earlier CPU/memory-only measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/andes_ae350_n25/2026-11-08-before-uart1-smoke/`.
+[`docs/coverage/renode-onboarding/attempt-history/andes_ae350_n25/2026-11-08-before-uart1-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/andes_ae350_n25/2026-11-08-before-uart1-smoke).
 A negative control with `uart1` removed fails 1/6 with a memory access
 violation at the LCR (0xF030002C):
-`docs/coverage/renode-onboarding/attempt-history/andes_ae350_n25/2026-11-08-uart1-negative-control/`.
+[`docs/coverage/renode-onboarding/attempt-history/andes_ae350_n25/2026-11-08-uart1-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/andes_ae350_n25/2026-11-08-uart1-negative-control).
 
 ## Profile boundary
 

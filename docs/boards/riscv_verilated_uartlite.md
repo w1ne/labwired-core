@@ -24,10 +24,10 @@ in antmicro/renode-verilator-integration.
   [Renode onboarding scoreboard](../coverage/renode-onboarding-scoreboard.md).
 
 The earlier CPU/RAM-only measurement is preserved at
-`docs/coverage/renode-onboarding/attempt-history/riscv_verilated_uartlite/2026-11-08-before-uart-smoke/`.
+[`docs/coverage/renode-onboarding/attempt-history/riscv_verilated_uartlite/2026-11-08-before-uart-smoke/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/riscv_verilated_uartlite/2026-11-08-before-uart-smoke).
 A negative control with `uart` removed fails 1/6 with a memory access
 violation at CTRL (0x70000008):
-`docs/coverage/renode-onboarding/attempt-history/riscv_verilated_uartlite/2026-11-08-uart-negative-control/`.
+[`docs/coverage/renode-onboarding/attempt-history/riscv_verilated_uartlite/2026-11-08-uart-negative-control/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/riscv_verilated_uartlite/2026-11-08-uart-negative-control).
 
 ## Profile boundary
 

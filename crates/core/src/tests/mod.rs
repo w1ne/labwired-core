@@ -63,8 +63,6 @@ pub mod logic_capture_differential;
 #[cfg(test)]
 pub mod riscv_cycle_counter_pulse_in;
 
-#[cfg(test)]
-pub mod bench_spi_engine;
 pub mod esp32_i2c_waveform;
 pub mod esp32_ledc_waveform;
 pub mod esp32_pcnt_inputs;

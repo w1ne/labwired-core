@@ -19,7 +19,7 @@ CPU0/flexcomm0 profile.
 
 The first LP_FLEXCOMM smoke attempt booted but failed two assertions because it
 read ISTAT after queueing the banner, while TX was busy. That run is preserved
-at `docs/coverage/renode-onboarding/attempt-history/mimxrt700_evk/2026-11-08-first-lp-flexcomm-run-failed-assertion/`;
+at [`docs/coverage/renode-onboarding/attempt-history/mimxrt700_evk/2026-11-08-first-lp-flexcomm-run-failed-assertion/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/mimxrt700_evk/2026-11-08-first-lp-flexcomm-run-failed-assertion);
 the firmware now samples the idle-TX status before sending the banner.
 
 ## Profile boundary

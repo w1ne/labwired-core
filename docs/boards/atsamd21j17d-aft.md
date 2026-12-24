@@ -34,7 +34,7 @@ MODE0 (COMP0 = 3 with MATCHCLR: CMP0 and OVF together, counter restarted) and
 MODE1 (PER = 4: CMP0, CMP1, then OVF). The summary word is now `0x5D21003F`.
 With the `rtc` window removed, the same firmware bus-faults at `0x40001400`
 and passes 2/5
-(`attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-rtc/`).
+([`attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-rtc/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-rtc)).
 
 Round 377 (TC model):
 
@@ -48,14 +48,14 @@ RETRIGGER, STOP) and SERCOM1/SERCOM3 (CTRLA readback, DRE, TXC, TXC W1C);
 at least 4 edges on the PA17 LED; the summary word `0x5D21001F` at
 `0x20002000`; and the `max_steps` stop reason. With TC4/TC6 removed from the
 chip, the same firmware bus-faults at `0x42003000` and passes 2/5
-(`attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-tc/`).
+([`attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-tc/`](https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-tc)).
 
 Evidence files:
 
 - [Onboarding metrics](../coverage/renode-onboarding/metrics/atsamd21j17d-aft/onboarding-metrics.json)
 - [Simulator result](../coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/result.json)
 - [UART output](../coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/uart.log)
-- [JUnit report](../coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/junit.xml)
+- [JUnit report](https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/junit.xml)
 
 This establishes a local LabWired CLI run and the listed smoke assertions. It
 does not establish complete peripheral coverage, full Renode parity, or

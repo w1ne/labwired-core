@@ -2,9 +2,9 @@
   "_about": "Committed test-FUNCTION counts per target. Regenerate with scripts/ci/rust-suite-baseline.py --write. Read that file's preconditions before comparing numbers taken on different hosts.",
   "profile": "debug",
   "totals": {
-    "targets": 271,
-    "tests": 4978,
-    "ignored": 66
+    "targets": 268,
+    "tests": 4975,
+    "ignored": 63
   },
   "targets": [
     {
@@ -477,14 +477,6 @@
       "kind": "test",
       "tests": 3,
       "ignored": 0,
-      "release_only": false
-    },
-    {
-      "package": "labwired-core",
-      "target": "bench_walk_free_kw41z",
-      "kind": "test",
-      "tests": 1,
-      "ignored": 1,
       "release_only": false
     },
     {
@@ -1125,14 +1117,6 @@
       "kind": "test",
       "tests": 11,
       "ignored": 0,
-      "release_only": false
-    },
-    {
-      "package": "labwired-core",
-      "target": "logic_capture_bench",
-      "kind": "test",
-      "tests": 1,
-      "ignored": 1,
       "release_only": false
     },
     {
@@ -1861,14 +1845,6 @@
       "kind": "test",
       "tests": 1,
       "ignored": 0,
-      "release_only": false
-    },
-    {
-      "package": "labwired-hw-oracle",
-      "target": "foreign_firmware_probe",
-      "kind": "test",
-      "tests": 1,
-      "ignored": 1,
       "release_only": false
     },
     {

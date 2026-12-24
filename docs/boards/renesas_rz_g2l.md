@@ -31,7 +31,7 @@ hardware confirmation.
 
 The earlier generated import validation used the broad fallback memory map and
 faulted on a stack write at `0x2001ffe0`. Its complete report is preserved under
-[`attempt-history`](../coverage/renode-onboarding/attempt-history/renesas_rz_g2l/2026-10-18-generated-import-validation/onboarding-summary.md).
+[`attempt-history`](https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/renesas_rz_g2l/2026-10-18-generated-import-validation/onboarding-summary.md).
 It is not counted as a current onboarding run.
 
 Current evidence is under
