@@ -1244,6 +1244,9 @@ pub struct DataReady {
     pub ready_mask: u32,
     /// Datasheet conversion time in microseconds.
     pub conversion_us: u64,
+    /// A sampling period the firmware programs, for parts with a timed mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<DataReadyPeriod>,
     /// Registers whose read clears the status bit. Empty ⇒ the bit stays set
     /// once the conversion completes.
     #[serde(default)]
@@ -1273,6 +1276,16 @@ pub struct DataReady {
     /// would be a guess about which encoding a given part uses.
     #[serde(default)]
     pub clear_on_write: Vec<String>,
+}
+
+/// Timed sampling: while any `mode_mask` bit of the start register is set, the
+/// next result takes `register * unit_us`, and never less than `conversion_us`.
+/// It counts from the start or the acknowledge that restarts the conversion.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct DataReadyPeriod {
+    pub register: String,
+    pub mode_mask: u32,
+    pub unit_us: u64,
 }
 
 /// One result in an all-enabled-result acknowledgement group.

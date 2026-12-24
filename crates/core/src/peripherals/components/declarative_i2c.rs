@@ -102,6 +102,16 @@ fn rule_selected(rule: &DataReady, stored: u32) -> bool {
     }
 }
 
+/// Time from a start to its result, given the start register's value.
+fn conversion_us(rule: &DataReady, stored: u32, registers: &HashMap<String, u32>) -> u64 {
+    let period = rule.period.as_ref().filter(|p| stored & p.mode_mask != 0);
+    period.map_or(rule.conversion_us, |p| {
+        let count = registers.get(&p.register).copied().unwrap_or(0);
+        rule.conversion_us
+            .max(u64::from(count).saturating_mul(p.unit_us))
+    })
+}
+
 fn required_reads(rule: &DataReady, stored: u32) -> u32 {
     rule.clear_on_read_all
         .iter()
@@ -835,9 +845,12 @@ impl GenericI2cDevice {
                 if rule_started(rule, stored) {
                     self.dr_reads[i] = 0;
                     self.dr_required[i] = required_reads(rule, stored);
-                    self.dr_state[i] = DataReadyState::Converting(
-                        self.elapsed_us.saturating_add(rule.conversion_us),
-                    );
+                    self.dr_state[i] =
+                        DataReadyState::Converting(self.elapsed_us.saturating_add(conversion_us(
+                            rule,
+                            stored,
+                            &self.reg_values,
+                        )));
                 } else if !rule.clear_on_read_all.is_empty() && rule_selected(rule, stored) {
                     // A selected new conversion with zero enabled results is
                     // empty, not a retained completed result from the old set.
@@ -887,7 +900,11 @@ impl GenericI2cDevice {
             self.dr_reads[i] = 0;
             self.dr_state[i] = if rule_started(rule, stored) {
                 self.dr_required[i] = required_reads(rule, stored);
-                DataReadyState::Converting(self.elapsed_us.saturating_add(rule.conversion_us))
+                DataReadyState::Converting(self.elapsed_us.saturating_add(conversion_us(
+                    rule,
+                    stored,
+                    &self.reg_values,
+                )))
             } else {
                 DataReadyState::Idle
             };
@@ -1259,7 +1276,11 @@ impl GenericI2cDevice {
                     .unwrap_or(0);
                 self.dr_state[i] = if rule_started(rule, stored) {
                     self.dr_required[i] = required_reads(rule, stored);
-                    DataReadyState::Converting(self.elapsed_us.saturating_add(rule.conversion_us))
+                    DataReadyState::Converting(self.elapsed_us.saturating_add(conversion_us(
+                        rule,
+                        stored,
+                        &self.reg_values,
+                    )))
                 } else {
                     DataReadyState::Idle
                 };
@@ -3090,6 +3111,15 @@ fn validate_spec(spec: &I2cSpec) -> Result<()> {
                 bail!(
                     "data_ready '{}' clear_on_read '{name}' is not a declared register",
                     dr.name
+                );
+            }
+        }
+        if let Some(period) = &dr.period {
+            if !spec.registers.iter().any(|r| r.name == period.register) {
+                bail!(
+                    "data_ready '{}' period register '{}' is not a declared register",
+                    dr.name,
+                    period.register
                 );
             }
         }
@@ -5240,6 +5270,16 @@ metadata:
         };
         assert_eq!(samples(0x02), [4, 4, 4]);
         assert_eq!(samples(0x01), [4, 0, 0]);
+        // Timed mode (0x04) waits the programmed 100 ms, not one conversion.
+        let mut d = GenericI2cDevice::from_yaml(yaml, 0).unwrap();
+        d.advance_time_us(1);
+        write8(&mut d, 0x07, 100);
+        write8(&mut d, 0x00, 0x04);
+        let ready = [33_000, 67_000].map(|us| {
+            d.advance_time_us(us);
+            read8(&mut d, 0x13) & 0x07
+        });
+        assert_eq!(ready, [0, 4]);
     }
 
     /// `start_value` starts on a field VALUE, including all-zero: here MD[1]
