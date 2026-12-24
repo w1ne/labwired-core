@@ -2,13 +2,13 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.w1ne/labwired",
   "title": "LabWired",
-  "description": "Design circuits, simulate and verify embedded firmware, and lay out PCBs with AI agents.",
+  "description": "Build real hardware with your AI agent: circuit, firmware, PCB and 3D case, verified.",
   "repository": {
     "url": "https://github.com/w1ne/labwired-core",
     "source": "github"
   },
   "websiteUrl": "https://labwired.com/mcp.html",
-  "version": "0.1.0",
+  "version": "0.27.0",
   "remotes": [
     {
       "type": "streamable-http",
