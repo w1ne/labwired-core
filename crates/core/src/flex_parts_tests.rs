@@ -621,6 +621,10 @@ mod fixture {
         include_bytes!("../../wasm/tests/fixtures/flex-generated-parts/firmware.wasm");
 
     fn run(script: &str) -> crate::flex_script::FlexTestResult {
+        run_on(script, SYSTEM, FIRMWARE)
+    }
+
+    fn run_on(script: &str, system: &str, firmware: &[u8]) -> crate::flex_script::FlexTestResult {
         let script: FlexTestScript = serde_yaml::from_str(script).unwrap();
         script.validate().unwrap();
         let config = FlexResultConfig {
@@ -631,7 +635,7 @@ mod fixture {
             sequence: script.steps(),
             limits: script.limits.clone(),
         };
-        run_script(&script, config, SYSTEM, FIRMWARE).result
+        run_script(&script, config, system, firmware).result
     }
 
     fn assert_pass(result: &crate::flex_script::FlexTestResult) {
@@ -682,5 +686,80 @@ mod fixture {
                 .replace("equals: \"1850\"", "equals: \"1851\"");
         let result = run(&script);
         assert_eq!(result.status, "fail");
+    }
+
+    // ── A part that is code: a radio that joins 50 ms after the request ─────
+
+    const RADIO: &str = r#"(module
+        (import "lw" "output" (func $output (param i32 i64)))
+        (memory (export "memory") 1) (func (export "lw_reset"))
+        (global $state (mut i32) (i32.const 0)) (global $left (mut i32) (i32.const 0))
+        (func $set (param i32) (global.set $state (local.get 0))
+            (call $output (i32.const 0) (i64.extend_i32_u (local.get 0))))
+        (func (export "lw_i2c_write") (param i32)
+            (global.set $left (i32.const 50000)) (call $set (i32.const 1)))
+        (func (export "lw_i2c_read") (result i32) (global.get $state))
+        (func (export "lw_advance_us") (param i32)
+            (global.set $left (i32.sub (global.get $left) (local.get 0)))
+            (if (i32.and (global.get $state) (i32.le_s (global.get $left) (i32.const 0)))
+                (then (call $set (i32.const 2))))))"#;
+
+    /// Request the join, then read the state every 10 ms until it is 2
+    /// (accepted). The result is the number of waits.
+    const JOIN: &str = r#"(module
+        (import "labwired" "advance_ns" (func $wait (param i32)))
+        (import "labwired" "i2c_transfer" (func $i2c (param i32 i32 i32 i32 i32 i32) (result i32)))
+        (memory (export "memory") 1) (data (i32.const 0) "\01")
+        (func $radio (param $bus i32) (param $write i32) (param $read i32)
+            (drop (call $i2c (local.get $bus) (i32.const 0x42) (i32.const 0) (local.get $write)
+                (i32.const 8) (local.get $read))))
+        (func (export "run") (param $bus i32) (result i32) (local $waits i32)
+            (call $radio (local.get $bus) (i32.const 1) (i32.const 0))
+            (loop $poll
+                (call $radio (local.get $bus) (i32.const 0) (i32.const 1))
+                (if (i32.ne (i32.load8_u (i32.const 8)) (i32.const 2)) (then
+                    (call $wait (i32.const 10000000))
+                    (local.set $waits (i32.add (local.get $waits) (i32.const 1))) (br $poll))))
+            (local.get $waits)))"#;
+
+    fn join(radio: &str, sha256: Option<&str>) -> crate::flex_script::FlexTestResult {
+        let firmware = wat::parse_str(JOIN).unwrap();
+        let module = wat::parse_str(radio).unwrap();
+        let hash = format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(&module));
+        let system = format!(
+            r#"{{ schema_version: 1, name: radio, ports: [], cosim_models: [], parts: [{{ schema: labwired.part/v1,
+            type: "gen:radio", behavior: {{ primitive: wasm_block, outputs: [STATE],
+            wasm: {{ i2c_address: 0x42, sha256: "{}", module: "{}" }} }} }}],
+            i2c_buses: [{{ name: i2c0, frequency_hz: 100000, devices: [{{ id: radio, type: "gen:radio" }}] }}] }}"#,
+            sha256.unwrap_or(&hash),
+            labwired_config::base64::encode(&module)
+        );
+        let script = r#"{ schema_version: "1.0", inputs: { flex: s.yaml, firmware: f.wasm },
+            entry: { export: run, args: [{ bus: i2c0 }] }, assertions: [{ entry_result: { equals: 5 } },
+                { device_state: { device: radio, key: outputs, equals: { STATE: 2 } } }],
+            limits: { max_steps: 100000, max_time_ns: 1000000000 } }"#;
+        run_on(script, &system, &firmware)
+    }
+
+    #[test]
+    fn firmware_joins_a_coded_radio_only_after_its_join_time() {
+        assert_pass(&join(RADIO, None));
+    }
+
+    #[test]
+    fn a_coded_part_that_fails_stops_the_run_and_is_named() {
+        let request = "(global.set $left (i32.const 50000))";
+        let trap = &RADIO.replace(request, "(unreachable)");
+        let endless = &RADIO.replace(request, "(loop $l (br $l))");
+        for (radio, sha256, expected) in [
+            (trap.as_str(), None, "part 'radio' (gen:radio) failed"),
+            (endless, None, "within the work limit of one call"),
+            (RADIO, Some("00"), "'gen:radio': the module's sha256 is"),
+        ] {
+            let result = join(radio, sha256);
+            let message = result.message.unwrap_or_default();
+            assert_eq!(result.status, "error", "{message}");
+            assert!(message.contains(expected), "{message}");
+        }
     }
 }

@@ -11,7 +11,7 @@
 //! record of a bus is its list of transfers.
 
 use crate::cosim::{CosimSignalValue, CosimSignals};
-use crate::peripherals::components::build_i2c_device;
+use crate::peripherals::components::{build_i2c_device, declarative_wasm_block as wasm_block};
 use crate::peripherals::device::I2cDevice;
 use crate::sim_input::SimInput;
 use crate::{SimResult, SimulationError};
@@ -239,6 +239,10 @@ impl I2cBuses {
                     .collect();
                 // A manifest part pack claims its type before the catalog.
                 let built = match crate::flex_parts::pack(parts, &device.device_type) {
+                    Some(pack) if pack.behavior.primitive == wasm_block::PRIMITIVE => {
+                        wasm_block::i2c(pack, &device.id, &device.config)
+                            .map_err(|cause| error(format!("{path}: {cause:#}")))?
+                    }
                     Some(pack) => crate::peripherals::components::i2c_factory::build_i2c_device_from_descriptor(
                         pack,
                         Some(&device.id),
@@ -317,6 +321,14 @@ impl I2cBuses {
 
     pub(crate) fn summaries(&self) -> &[FlexI2cBusSummary] {
         &self.summaries
+    }
+
+    /// Why a device model can no longer answer, if one cannot.
+    pub(crate) fn fault(&self) -> Option<&str> {
+        self.buses
+            .iter()
+            .flat_map(|bus| &bus.devices)
+            .find_map(|device| device.model.fault())
     }
 
     /// What every device holds, as inspect artifacts named by device id.

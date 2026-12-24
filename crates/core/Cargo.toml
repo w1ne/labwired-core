@@ -176,6 +176,7 @@ labwired-loader = { path = "../loader" }
 svd-ingestor = { path = "../svd-ingestor" }
 svd-parser = "0.14"
 jpeg-decoder = { version = "0.3", default-features = false }
+wat = "1.0"
 
 [[test]]
 name = "qemu_arm_core"

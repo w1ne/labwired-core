@@ -113,9 +113,61 @@ A Flex manifest (`labwired test` with `inputs.flex`) carries the same `parts:`
 list, inline. Flex resolves a bus device, a co-simulation model's
 `config.device_type` and a sink against it before the catalog, with the same
 `overrides:` rule. Flex runs the `i2c_device`, `spi_device`, `display`,
-`analog_source`, `gpio_device`, `onewire_device` and `led_strip` primitives;
-a pack of any other primitive is refused by name. See
+`analog_source`, `analog_resistance`, `gpio_device`, `onewire_device`,
+`led_strip`, `uart_device` and `wasm_block` primitives; a pack of any other
+primitive is refused by name. See
 [the Flex test runner](ci_test_runner.md#part-packs-and-listen-only-devices).
+
+### Parts that are code
+
+Most parts are data. A part whose behaviour needs real code (a radio module, a
+bus controller, a motor driver) can carry it as a small WebAssembly module: the
+`wasm_block` primitive. It goes on a Flex `i2c_buses`, `spi_buses` or
+`uart_buses` entry like any other part. The command line and the browser run
+the same implementation. The detailed microcontroller path refuses the
+primitive by name.
+
+```yaml
+parts:
+  - schema: labwired.part/v1
+    type: "gen:radio"
+    metadata:
+      inputs:                # lw_input channels 0, 1, ... in this order
+        - { key: signal_dbm, label: Signal, unit: dBm, min: -140, max: 0, default: -60 }
+    behavior:
+      primitive: wasm_block
+      outputs: [JOINED]      # lw.output channels 0, 1, ... in this order
+      wasm:
+        i2c_address: 0x42    # I2C only; config.i2c_address overrides it
+        sha256: "<hash of the decoded module, lowercase hexadecimal>"
+        module: "<the module in base64>"
+```
+
+| The module exports | When it is called |
+| --- | --- |
+| `memory` | Required. |
+| `lw_reset()` | Required. Once, before any other call. |
+| `lw_advance_us(us: i32)` | Required. Simulated time passed: 1 to 1000 µs in one call. Add the values up; the split of a wait is not fixed. |
+| `lw_i2c_write(byte: i32)` | The controller wrote a byte. |
+| `lw_i2c_read() -> i32` | The controller reads a byte (0 to 255). |
+| `lw_spi(byte: i32) -> i32` | One byte in each direction. |
+| `lw_uart_rx(byte: i32)` | The controller sent a byte. |
+| `lw_end()` | Optional. The I2C STOP, or the release of the SPI chip select. |
+| `lw_input(channel: i32, value: f64)` | An input changed. Also called after `lw_reset` for each input with a default or a `config:` value. Required if the part declares inputs. |
+
+| The module may import | Effect |
+| --- | --- |
+| `lw.uart_tx(byte: i32)` | Queue a byte (at most 4096) for the UART. Bytes leave at the bus's baud rate, 10 bits each. |
+| `lw.output(channel: i32, value: i64)` | Set an output. A UART device's `outputs:` can publish it as a signal. |
+| `lw.log(pointer: i32, length: i32)` | Keep a line of text, at most 256 bytes. |
+
+A module that imports anything else does not load, so it has no clock, random
+source, file or network. A part must have a function for the bus it is on. Its
+device state is `outputs` and `log` (the last 16 lines).
+
+Limits: 256 KiB module, 4 MiB memory, and 1,000,000 instructions for one call.
+A wrong hash refuses the manifest. A trap, a call over its limit or a returned
+value that is not a byte stops the run with an error that names the part.
 
 ## Resolution order
 

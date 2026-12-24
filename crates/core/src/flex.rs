@@ -510,7 +510,7 @@ impl FlexRuntime {
         let sinks = Sinks::new(&manifest.sinks, &manifest.parts, &signals)?;
         let digital = DigitalCapture::new(&signals, &manifest.ports)?;
         let console = manifest.console.as_ref().map(Console::new);
-        let runtime = Self {
+        let mut runtime = Self {
             manifest,
             manifest_sha256: format!("{:x}", Sha256::digest(yaml.as_bytes())),
             source_pins,
@@ -526,6 +526,7 @@ impl FlexRuntime {
             time_ns: 0,
             failure: None,
         };
+        runtime.check_devices()?;
         runtime.validate_observations()?;
         Ok(runtime)
     }
@@ -589,6 +590,7 @@ impl FlexRuntime {
         let mut artifacts = self.sinks.artifacts(opts);
         artifacts.extend(self.i2c.artifacts(opts));
         artifacts.extend(self.spi.artifacts(opts));
+        artifacts.extend(self.uart.artifacts(opts));
         artifacts.extend(self.runner.model_artifacts());
         artifacts
     }
@@ -610,6 +612,20 @@ impl FlexRuntime {
             return Err(error(format!("Flex runtime stopped: {failure}")));
         }
         Ok(())
+    }
+
+    /// Stop the run when a bus device reports that it failed in a call that
+    /// can only return bytes.
+    fn check_devices(&mut self) -> SimResult<()> {
+        let fault = self
+            .i2c
+            .fault()
+            .or_else(|| self.spi.fault())
+            .or_else(|| self.uart.fault());
+        self.failure = fault.map(str::to_owned);
+        self.failure
+            .clone()
+            .map_or(Ok(()), |fault| Err(error(fault)))
     }
 
     fn port(&self, id: u32, access: FlexPortAccess) -> SimResult<&FlexPort> {
@@ -755,7 +771,7 @@ impl FlexRuntime {
             self.sinks.service(target);
         }
         self.time_ns = target;
-        Ok(())
+        self.check_devices()
     }
 
     /// [`Self::advance_ns`] in pieces that each fit the per-call work
@@ -810,7 +826,7 @@ impl FlexRuntime {
         self.ensure_healthy()?;
         self.uart.write(bus, byte, self.time_ns, &self.signals)?;
         self.uart.publish(&mut self.signals);
-        Ok(())
+        self.check_devices()
     }
 
     pub fn uart_available(&self, bus: u32) -> SimResult<usize> {
@@ -845,8 +861,11 @@ impl FlexRuntime {
         read_len: usize,
     ) -> SimResult<FlexI2cTransfer> {
         self.ensure_healthy()?;
-        self.i2c
-            .transfer(bus_id, self.time_ns, address, write, read_len)
+        let transfer = self
+            .i2c
+            .transfer(bus_id, self.time_ns, address, write, read_len)?;
+        self.check_devices()?;
+        Ok(transfer)
     }
 
     /// Exact number of transfers on a bus since the start, optionally of one
@@ -894,7 +913,9 @@ impl FlexRuntime {
         mosi: &[u8],
     ) -> SimResult<FlexSpiTransfer> {
         self.ensure_healthy()?;
-        self.spi.transfer(bus_id, self.time_ns, cs, mosi)
+        let transfer = self.spi.transfer(bus_id, self.time_ns, cs, mosi)?;
+        self.check_devices()?;
+        Ok(transfer)
     }
 
     /// Exact number of transfers on a bus since the start, optionally of one
