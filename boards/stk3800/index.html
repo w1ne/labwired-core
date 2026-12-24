@@ -4887,8 +4887,8 @@
 <li>Smoke assertions: UART0 emitted <code>STK3800 EFM32WG995 UART0 smoke</code>; expected stop reason was <code>max_steps</code></li>
 </ul>
 <p>The imported profile retains only execution memory and the modeled UART0 path exercised by this smoke. Its generated GPIO, buttons, I2C, timers, other UARTs, LEUARTs, bit-band, and Python peripheral declarations are omitted and are not covered by this result.</p>
-<p>The first attempt used the wrong UART base and faulted on an unmapped write; the full run evidence is retained under <a href="../coverage/renode-onboarding/attempt-history/stk3800/attempt-01/">attempt 01</a>. The descriptor was corrected to Renode's UART0 base before this passing result.</p>
-<p>Evidence: <a href="../../coverage/renode-onboarding/metrics/stk3800/onboarding-metrics.json">metrics</a>, <a href="../../coverage/renode-onboarding/metrics/stk3800/simulation-output/result.json">simulator result</a>, <a href="../../coverage/renode-onboarding/metrics/stk3800/simulation-output/junit.xml">JUnit assertions</a>, and <a href="../../coverage/renode-onboarding/metrics/stk3800/logs/run_smoke.log">run log</a>.</p>
+<p>The first attempt used the wrong UART base and faulted on an unmapped write; the full run evidence is retained under <a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/stk3800/attempt-01">attempt 01</a>. The descriptor was corrected to Renode's UART0 base before this passing result.</p>
+<p>Evidence: <a href="../../coverage/renode-onboarding/metrics/stk3800/onboarding-metrics.json">metrics</a>, <a href="../../coverage/renode-onboarding/metrics/stk3800/simulation-output/result.json">simulator result</a>, <a href="https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/metrics/stk3800/simulation-output/junit.xml">JUnit assertions</a>, and <a href="../../coverage/renode-onboarding/metrics/stk3800/logs/run_smoke.log">run log</a>.</p>
 <p>This is repository CLI simulation evidence, not hardware confirmation or a hosted <code>labwired_verify</code> verdict.</p>
 
 

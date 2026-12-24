@@ -4953,11 +4953,11 @@ ctrl=00080000</code>, <code>ptd pddr=00000009 set=00000001 clr=00000000 tog=0000
 word <code>0x5118000F</code> at <code>0x20000004</code>, and <code>max_steps</code>.</p>
 <p>With LPUART0 removed from the descriptor, the same firmware faults on its first
 LPUART0 access and passes 2/6
-(<code>docs/coverage/renode-onboarding/attempt-history/s32k118/2026-11-08-lpuart0-negative-control/</code>).
+(<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/s32k118/2026-11-08-lpuart0-negative-control"><code>docs/coverage/renode-onboarding/attempt-history/s32k118/2026-11-08-lpuart0-negative-control/</code></a>).
 The first attempt without a declared <code>cpu_hz</code> timed the LPUART against the
 600 MHz i.MX RT default clock and fit only 38 characters into the step budget;
 it is preserved in
-<code>attempt-history/s32k118/2026-11-08-lpuart-default-600mhz-timebase/</code>.</p>
+<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/s32k118/2026-11-08-lpuart-default-600mhz-timebase"><code>attempt-history/s32k118/2026-11-08-lpuart-default-600mhz-timebase/</code></a>.</p>
 <p>The exact system manifest is <code>configs/systems/onboarding/s32k118.yaml</code> and the
 smoke script is <code>examples/renode-onboarding/s32k118-smoke.yaml</code>. Per-target
 metrics, JUnit, UART output, simulator result, snapshot and logs are under

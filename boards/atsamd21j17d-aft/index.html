@@ -4928,7 +4928,7 @@ MODE0 (COMP0 = 3 with MATCHCLR: CMP0 and OVF together, counter restarted) and
 MODE1 (PER = 4: CMP0, CMP1, then OVF). The summary word is now <code>0x5D21003F</code>.
 With the <code>rtc</code> window removed, the same firmware bus-faults at <code>0x40001400</code>
 and passes 2/5
-(<code>attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-rtc/</code>).</p>
+(<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-rtc"><code>attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-rtc/</code></a>).</p>
 <p>Round 377 (TC model):</p>
 <p>On 2026-11-08 (Round 377), <code>firmware-samd21-j17d-smoke</code> ran against
 <a href="../../configs/systems/onboarding/atsamd21j17d-aft.yaml"><code>configs/systems/onboarding/atsamd21j17d-aft.yaml</code></a>
@@ -4940,13 +4940,13 @@ RETRIGGER, STOP) and SERCOM1/SERCOM3 (CTRLA readback, DRE, TXC, TXC W1C);
 at least 4 edges on the PA17 LED; the summary word <code>0x5D21001F</code> at
 <code>0x20002000</code>; and the <code>max_steps</code> stop reason. With TC4/TC6 removed from the
 chip, the same firmware bus-faults at <code>0x42003000</code> and passes 2/5
-(<code>attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-tc/</code>).</p>
+(<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-tc"><code>attempt-history/atsamd21j17d-aft/2026-11-08-negative-control-no-tc/</code></a>).</p>
 <p>Evidence files:</p>
 <ul>
 <li><a href="../../coverage/renode-onboarding/metrics/atsamd21j17d-aft/onboarding-metrics.json">Onboarding metrics</a></li>
 <li><a href="../../coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/result.json">Simulator result</a></li>
 <li><a href="../../coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/uart.log">UART output</a></li>
-<li><a href="../../coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/junit.xml">JUnit report</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/metrics/atsamd21j17d-aft/simulation-output/junit.xml">JUnit report</a></li>
 </ul>
 <p>This establishes a local LabWired CLI run and the listed smoke assertions. It
 does not establish complete peripheral coverage, full Renode parity, or

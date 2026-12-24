@@ -130,9 +130,6 @@
          <loc>https://docs.labwired.com/onboarding-candidates/</loc>
          <lastmod>2026-11-14</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/ordered-metadata-migration/</loc>
-         <lastmod>2026-10-13</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/part-packs/</loc>
          <lastmod>2026-12-04</lastmod></url>
     <url>
@@ -203,7 +200,7 @@
          </url>
     <url>
          <loc>https://docs.labwired.com/boards/A2_CV32E40P/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/FIRMWARE_EXERCISE_MATRIX/</loc>
          <lastmod>2026-12-18</lastmod></url>
@@ -215,7 +212,7 @@
          <lastmod>2026-08-06</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/a20/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/acrn_x86_64/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -239,7 +236,7 @@
          <lastmod>2026-10-30</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/andes_ae350_n25/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/apollo4p-evb/</loc>
          <lastmod>2026-10-31</lastmod></url>
@@ -269,13 +266,13 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/arvsom/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/at32f421g8u7/</loc>
          <lastmod>2026-11-19</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/at91rm9200/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/atmega1281/</loc>
          <lastmod>2026-10-27</lastmod></url>
@@ -293,7 +290,7 @@
          <lastmod>2026-11-25</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/atsamd21j17d-aft/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/atsamd51g19a/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -353,7 +350,7 @@
          <lastmod>2026-11-07</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/core-v-mcu/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/cortex-a53-gicv2/</loc>
          <lastmod>2026-11-07</lastmod></url>
@@ -368,13 +365,13 @@
          <lastmod>2026-11-07</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/cortex-r52/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/cortex-r52_smp/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/cortex-r52_smp_4/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/cortex_a53_console/</loc>
          <lastmod>2026-11-07</lastmod></url>
@@ -392,7 +389,7 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/efm32g222/</loc>
-         <lastmod>2026-11-04</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/efm32g232/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -425,16 +422,16 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/efm32pg1/</loc>
-         <lastmod>2026-11-04</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/efm32pg12/</loc>
-         <lastmod>2026-11-04</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/efm32tg840/</loc>
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/efm32wg995/</loc>
-         <lastmod>2026-11-04</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/efm32zg222/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -458,7 +455,7 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/egis_et171/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/ek-ra6m5/</loc>
          <lastmod>2026-11-06</lastmod></url>
@@ -476,7 +473,7 @@
          <lastmod>2026-11-16</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/eos-s3/</loc>
-         <lastmod>2026-11-16</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/esp32/</loc>
          <lastmod>2026-11-17</lastmod></url>
@@ -515,7 +512,7 @@
          <lastmod>2026-11-06</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/fomu/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/frdm-k64f/</loc>
          <lastmod>2026-12-06</lastmod></url>
@@ -533,7 +530,7 @@
          <lastmod>2026-11-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/ice40up5k-mdp-evn/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/imxrt1064/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -557,10 +554,10 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/litex_ibex/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/litex_linux_vexriscv_sdcard/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/litex_microwatt/</loc>
          <lastmod>2026-11-08</lastmod></url>
@@ -569,7 +566,7 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/litex_nexys_video_vexriscv_linux/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/litex_picorv32/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -605,7 +602,7 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/lpc2294/</loc>
-         <lastmod>2026-11-09</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/luckfox-pico-mini-a/</loc>
          <lastmod>2026-11-18</lastmod></url>
@@ -617,7 +614,7 @@
          <lastmod>2026-11-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/max32652/</loc>
-         <lastmod>2026-11-09</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/metro-m4/</loc>
          <lastmod>2026-10-17</lastmod></url>
@@ -641,10 +638,10 @@
          <lastmod>2026-10-30</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/mimxrt700_evk/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/mimxrt798s/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/miv-board-additional-uarts/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -704,7 +701,7 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nrf5340/</loc>
-         <lastmod>2026-12-05</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nrf54l05/</loc>
          <lastmod>2026-11-13</lastmod></url>
@@ -743,19 +740,19 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nuvoton_npcx9/</loc>
-         <lastmod>2026-11-17</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nuvoton_npcx9m6fb_evb/</loc>
          <lastmod>2026-11-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nxp-frdm-imx8mplus/</loc>
-         <lastmod>2026-11-07</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nxp-k6xf/</loc>
          <lastmod>2026-10-30</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nxp-mimx8ml/</loc>
-         <lastmod>2026-11-07</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/nxp-s32k388/</loc>
          <lastmod>2026-10-30</lastmod></url>
@@ -776,7 +773,7 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/polarfire-soc/</loc>
-         <lastmod>2026-11-05</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/pybadge-native/</loc>
          <lastmod>2026-10-17</lastmod></url>
@@ -797,25 +794,25 @@
          <lastmod>2026-10-30</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/ramn/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-ck_ra6m5/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-da14592/</loc>
-         <lastmod>2026-11-09</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-ek_ra2e1/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-ek_ra8m1/</loc>
          <lastmod>2026-10-30</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-r7fa2e1a9/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-r7fa2l1a/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-r7fa4m1a/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -824,13 +821,13 @@
          <lastmod>2026-10-30</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-r7fa8m1a/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas-rz_t2m_rsk/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas_rz_g2l/</loc>
-         <lastmod>2026-11-07</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/renesas_rz_t2m/</loc>
          <lastmod>2026-11-06</lastmod></url>
@@ -839,7 +836,7 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/riscv_verilated_uartlite/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/riscv_virt/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -854,7 +851,7 @@
          <lastmod>2026-11-17</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/s32k118/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/s32k388-evb/</loc>
          <lastmod>2026-10-30</lastmod></url>
@@ -911,7 +908,7 @@
          <lastmod>2026-12-05</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega1284p.validation/</loc>
-         <lastmod>2026-12-17</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega128rfa1.validation/</loc>
          <lastmod>2026-11-08</lastmod></url>
@@ -944,7 +941,7 @@
          <lastmod>2026-12-05</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega32u4.validation/</loc>
-         <lastmod>2026-11-06</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/simavr-atmega48.validation/</loc>
          <lastmod>2026-12-05</lastmod></url>
@@ -1010,16 +1007,16 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/stk3200/</loc>
-         <lastmod>2026-11-05</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/stk3600/</loc>
-         <lastmod>2026-11-05</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/stk3700/</loc>
-         <lastmod>2026-11-05</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/stk3800/</loc>
-         <lastmod>2026-11-05</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/stm32f042/</loc>
          <lastmod>2026-10-18</lastmod></url>
@@ -1142,7 +1139,7 @@
          <lastmod>2026-11-14</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/stm32w108/</loc>
-         <lastmod>2026-11-23</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/stm32wb55/</loc>
          <lastmod>2026-07-28</lastmod></url>
@@ -1163,13 +1160,13 @@
          <lastmod>2026-11-06</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/tock_veer_el2_sim/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/up_squared_x86_64/</loc>
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/ut32m0r500/</loc>
-         <lastmod>2026-11-09</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/vegaboard-ri5cy/</loc>
          <lastmod>2026-10-23</lastmod></url>
@@ -1178,7 +1175,7 @@
          <lastmod>2026-11-03</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/verilated_ibex/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/versatile/</loc>
          <lastmod>2026-11-06</lastmod></url>
@@ -1193,13 +1190,13 @@
          <lastmod>2026-10-18</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/xtensa-sample-controller/</loc>
-         <lastmod>2026-11-08</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/zedboard/</loc>
          <lastmod>2026-11-06</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/zolertia-firefly/</loc>
-         <lastmod>2026-11-09</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/boards/zynq-7000/</loc>
          <lastmod>2026-11-06</lastmod></url>
@@ -1241,7 +1238,7 @@
          <lastmod>2026-11-13</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/model-ratings/</loc>
-         <lastmod>2026-12-18</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding-scoreboard/</loc>
          <lastmod>2026-12-09</lastmod></url>
@@ -1838,7 +1835,7 @@
          <lastmod>2026-12-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f103/adc-scan-note/</loc>
-         <lastmod>2026-11-19</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f103/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
@@ -1960,15 +1957,6 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/zynqmp-zcu106-vcu/onboarding-summary/</loc>
          <lastmod>2026-11-19</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/engineering/avr-layout-cost/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/fork-mergeback-2026-11-10/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/fork-port-map-2026-11-10/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/engineering/microbit-lsm303agr/</loc>
          <lastmod>2026-10-05</lastmod></url>
     <url>
@@ -1978,98 +1966,14 @@
          <loc>https://docs.labwired.com/engineering/riscv-jit-side-exit-tick-contract/</loc>
          <lastmod>2026-09-15</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/engineering/samd-critical-section-interface/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-dmac-byte-foundation/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-heap-alignment-diagnostic/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-long-gap-diagnostic/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-permissive-runtime-lanes/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-public-heap-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-core-reset-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-spi-cancel-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-spi-error-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-spi-lease-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-spi-lifetime-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-spi-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-spi-stale-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-real-spi-timeout-qualification/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-runtime-replacement-plan/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-selected-irq-preprocessing/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-sercom-split-irq/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd-timer-adversary-guest/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/engineering/samd51-board-models/</loc>
          <lastmod>2026-10-27</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/samd51-zflash-manual-storage/</loc>
-         <lastmod>2026-10-25</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/engineering/sota-bar/</loc>
          <lastmod>2026-09-15</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/engineering/st7735-address-range-controls/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/st7735-codal-sam-binding/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/st7735-color-foundation/</loc>
-         <lastmod>2026-12-05</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/st7735-orientation-controls/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/st7735-production-next-lanes/</loc>
-         <lastmod>2026-10-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/st7735-rectangular-controls/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/st7735-retention-controls/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/engineering/test_harness/</loc>
          <lastmod>2026-11-22</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/mergeback/cortex-m-wfi/</loc>
-         <lastmod>2026-11-12</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/engineering/mergeback/sensor-signals/</loc>
-         <lastmod>2026-11-14</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/evidence/bmi270-interrupt-binding-20261112/</loc>
          <lastmod>2026-11-12</lastmod></url>
@@ -2302,31 +2206,13 @@
          <loc>https://docs.labwired.com/performance/2026-09-17-bus-scheduler-pass/</loc>
          <lastmod>2026-09-17</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/performance/2026-09-18-bus-scheduler-pass-2/</loc>
-         <lastmod>2026-09-18</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/performance/2026-09-18-nrf54-realtime/</loc>
-         <lastmod>2026-09-19</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/performance/2026-09-18-xtensa-batched/</loc>
          <lastmod>2026-09-18</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/performance/2026-09-22-esp32s3-reset-held-batching/</loc>
-         <lastmod>2026-09-23</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/performance/2026-09-22-riscv-mapped-flash-fetch-window/</loc>
-         <lastmod>2026-09-23</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/performance/2026-09-24-xtensa-step-loop-plan/</loc>
          <lastmod>2026-09-25</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/performance/2026-09-26-all-chip-realtime/</loc>
-         <lastmod>2026-09-30</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/performance/2026-09-26-avr-inc-rjmp-coalescing/</loc>
-         <lastmod>2026-09-30</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/performance/2026-09-26-store-loop-coalescing/</loc>
          <lastmod>2026-09-30</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/performance/2026-09-27-workload-benchmarks/</loc>
@@ -2337,48 +2223,6 @@
     <url>
          <loc>https://docs.labwired.com/performance/riscv-spin-recovery/</loc>
          <lastmod>2026-09-20</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/qa/2026-10-16-core-test-trim-triage/</loc>
-         <lastmod>2026-12-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-07-st7735-pxt-direct/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-08-st7735-pxt-caller/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-11-samd-irq-preprocessing/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-11-samd-paired-irq/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-11-samd-real-timer/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-12-samd-dmac-byte/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-12-samd-real-timer-refusals/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-12-samd-sercom-split-irq/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-12-samd-timer-integration/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-13-samd-sercom4-tx/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-13-samd-spi-bus/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-13-samd-spi-endpoint/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-10-13-samd-tx-completion/</loc>
-         </url>
     <url>
          <loc>https://docs.labwired.com/receipts/2026-11-08-esp32s2-arduino-matrix/PORT-TO-MAIN-2026-11-15/</loc>
          <lastmod>2026-11-15</lastmod></url>
@@ -2413,38 +2257,8 @@
          <loc>https://docs.labwired.com/releases/v0.27.0/</loc>
          <lastmod>2026-12-15</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-09-18-model-resolution-lifetimes/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-09-18-nrf54-realtime/</loc>
-         <lastmod>2026-09-19</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-10-12-arm-system-backend/</loc>
-         <lastmod>2026-10-12</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-10-12-rv1103-basket-linux/</loc>
-         <lastmod>2026-10-13</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-10-12-rv1103-linux-boot/</loc>
-         <lastmod>2026-11-14</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-10-18-cortex-m-loop-traces/</loc>
-         <lastmod>2026-10-18</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-10-27-model-catalog-publisher/</loc>
-         <lastmod>2026-10-28</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/plans/2026-11-17-loop-skip-instruction-accounting/</loc>
-         <lastmod>2026-11-17</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/specs/2026-10-12-rv1103-linux-platform-design/</loc>
-         <lastmod>2026-10-12</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/superpowers/specs/2026-11-17-loop-skip-instruction-accounting-design/</loc>
-         <lastmod>2026-11-17</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/testing/IGNORED_TESTS/</loc>
-         <lastmod>2026-12-17</lastmod></url>
+         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/testing/RUST_SUITE_BASELINE/</loc>
          <lastmod>2026-09-14</lastmod></url>

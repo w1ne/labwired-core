@@ -4962,7 +4962,7 @@ both.</p>
 readback <code>0x44</code> at <code>0x2008000C</code>, the UART banner, and <code>max_steps</code>.</p>
 <p>With SC1 removed from the descriptor, the same firmware takes a precise
 BusFault (BFAR <code>0x4000C854</code>) on its first SC1 access and passes 1/4
-(<code>docs/coverage/renode-onboarding/attempt-history/stm32w108/2026-11-08-sc1-negative-control/</code>).</p>
+(<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/stm32w108/2026-11-08-sc1-negative-control"><code>docs/coverage/renode-onboarding/attempt-history/stm32w108/2026-11-08-sc1-negative-control/</code></a>).</p>
 <p>The exact system manifest is <code>configs/systems/onboarding/stm32w108.yaml</code>
 and the smoke script is <code>examples/renode-onboarding/stm32w108-boot-smoke.yaml</code>.
 Per-target metrics, JUnit, UART output, simulator result, snapshot and logs are

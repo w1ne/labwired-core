@@ -4931,10 +4931,10 @@ ROM at <code>0x70000000</code>, flash at <code>0x80000000</code> (1 MiB), and an
 </ul>
 <p>The earlier CPU/SRAM-only measurement (2026-11-06 configuration, zero
 peripheral accesses) is preserved at
-<code>docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-before-uart0-smoke/</code>.
+<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-before-uart0-smoke"><code>docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-before-uart0-smoke/</code></a>.
 A negative control with <code>uart0</code> removed fails 1/6 with a memory access
 violation at the LCR (0xF020002C):
-<code>docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-uart0-negative-control/</code>.</p>
+<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-uart0-negative-control"><code>docs/coverage/renode-onboarding/attempt-history/egis_et171/2026-11-08-uart0-negative-control/</code></a>.</p>
 <h2 id="profile-boundary">Profile boundary</h2>
 <p>The LabWired onboarding profile selects the generic <code>rv32im</code> CPU path,
 384 KiB of SRAM, the sourced 1 MiB flash window, and <code>uart0</code>. <code>uart0</code> uses

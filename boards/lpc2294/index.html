@@ -5036,12 +5036,12 @@ mode, external match pins, CAN1-4, I2C, SPI, ADC, RTC, watchdog, PWM, the
 external memory controller (BCFG) and external memory windows.</p>
 <h2 id="negative-controls">Negative controls</h2>
 <ul>
-<li><a href="../coverage/renode-onboarding/attempt-history/lpc2294/2026-11-09-negative-control-old-descriptor/"><code>attempt-history/lpc2294/2026-11-09-negative-control-old-descriptor/</code></a>:
+<li><a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/lpc2294/2026-11-09-negative-control-old-descriptor"><code>attempt-history/lpc2294/2026-11-09-negative-control-old-descriptor/</code></a>:
   this firmware on the old descriptor fails at step 0 (no memory at 0x0).</li>
-<li><a href="../coverage/renode-onboarding/attempt-history/lpc2294/2026-11-09-negative-control-no-gpio-ports/"><code>attempt-history/lpc2294/2026-11-09-negative-control-no-gpio-ports/</code></a>:
+<li><a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/lpc2294/2026-11-09-negative-control-no-gpio-ports"><code>attempt-history/lpc2294/2026-11-09-negative-control-no-gpio-ports/</code></a>:
   without the GPIO ports, checks 1-4 pass and check 5 stops on a memory
   access violation at IO1DIR (0xE0028018).</li>
-<li><a href="../coverage/renode-onboarding/attempt-history/lpc2294/2026-11-09-timers-first-run-failed/"><code>attempt-history/lpc2294/2026-11-09-timers-first-run-failed/</code></a>:
+<li><a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/lpc2294/2026-11-09-timers-first-run-failed"><code>attempt-history/lpc2294/2026-11-09-timers-first-run-failed/</code></a>:
   the first Timer0/Timer1 IRQ fixture failed because its exception handler
   clobbered the interrupted wait loop's registers; the corrected IRQ-stack
   fixture passed.</li>
@@ -5049,7 +5049,7 @@ external memory controller (BCFG) and external memory windows.</p>
 <h2 id="superseded-measurements">Superseded measurements</h2>
 <ul>
 <li>2026-11-06 CPU-only loop at 0x08000000:
-  <a href="../coverage/renode-onboarding/attempt-history/lpc2294/2026-11-06-arm7-cpu-only/"><code>attempt-history/lpc2294/2026-11-06-arm7-cpu-only/</code></a>.</li>
+  <a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/lpc2294/2026-11-06-arm7-cpu-only"><code>attempt-history/lpc2294/2026-11-06-arm7-cpu-only/</code></a>.</li>
 <li>Offset-zero UART0 TX sink at 0x08000000 (<code>LPC2294_UART0_TX_OK</code>): replaced
   by this measurement; the old files are in git history before this change.</li>
 </ul>

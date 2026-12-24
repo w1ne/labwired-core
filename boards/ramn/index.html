@@ -4959,7 +4959,7 @@ The idle <code>ISR</code> reads <code>0x006000C0</code> (REACK | TEACK | TXE | T
 describes.</p>
 <p>With LPUART1 removed from the descriptor, the same firmware takes a precise
 BusFault (BFAR <code>0x4000800C</code>) on its first LPUART1 access and passes 2/6
-(<code>docs/coverage/renode-onboarding/attempt-history/ramn/2026-11-08-lpuart1-negative-control/</code>).</p>
+(<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/ramn/2026-11-08-lpuart1-negative-control"><code>docs/coverage/renode-onboarding/attempt-history/ramn/2026-11-08-lpuart1-negative-control/</code></a>).</p>
 <p>The exact system manifest is <code>configs/systems/onboarding/ramn.yaml</code> and the
 smoke script is <code>examples/renode-onboarding/ramn-smoke.yaml</code>. Per-target
 metrics, JUnit, UART output, simulator result, snapshot and logs are under

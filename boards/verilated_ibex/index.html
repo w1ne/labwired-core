@@ -4952,10 +4952,10 @@ STM32 CCMR1 (+0x18), which reads the 1 back. The descriptor now uses
 readback, and the <code>value</code> latch, which the STM32 model fails
 (<code>timer=pending_kept</code>, <code>load=00000220</code>, <code>value=00000000</code>). The earlier
 measurement is preserved at
-<code>docs/coverage/renode-onboarding/attempt-history/verilated_ibex/2026-11-08-before-litex-timer-model/</code>.
+<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/verilated_ibex/2026-11-08-before-litex-timer-model"><code>docs/coverage/renode-onboarding/attempt-history/verilated_ibex/2026-11-08-before-litex-timer-model/</code></a>.
 The fallback was demonstrated on the shared firmware through <code>litex_ibex</code>,
 whose chip profile was identical:
-<code>docs/coverage/renode-onboarding/attempt-history/litex_ibex/2026-11-08-stm32-timer-fallback-exposed/</code>.</p>
+<a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/litex_ibex/2026-11-08-stm32-timer-fallback-exposed"><code>docs/coverage/renode-onboarding/attempt-history/litex_ibex/2026-11-08-stm32-timer-fallback-exposed/</code></a>.</p>
 <h2 id="profile-boundary">Profile boundary</h2>
 <p>LabWired runs this firmware on its own RV32IMC interpreter. It does <strong>not</strong>
 model Renode's co-simulated Verilated Ibex RTL; the result says the SoC map
