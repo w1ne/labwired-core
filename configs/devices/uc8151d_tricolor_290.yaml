@@ -65,6 +65,9 @@ behavior:
       units: { col: bytes, row: pixels }
     dc: { source: pin, pin_role: dc, command_level: 0, unwired: data }
     addressing: { modes: [horizontal], default: horizontal }
+    # GxEPD2 raises CS after every command byte, so arguments and plane data
+    # arrive under a new CS assert. Closing the stream there drops the picture.
+    cs_select: keeps_stream
     supply_gated: true
     # Busy-LOW part: the line rests HIGH. The inverse of ssd1680_tricolor_290.
     busy: { config_key: busy_pin, idle_level: true }
