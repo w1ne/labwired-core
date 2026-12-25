@@ -258,6 +258,33 @@ mod rp2040_uart_waveform_tests {
         );
     }
 
+    /// A print longer than the burst cap reaches the pad before the wire could
+    /// have carried it, but still at the programmed baud.
+    #[test]
+    fn a_print_past_the_burst_cap_keeps_the_programmed_rate() {
+        const FAST_BIT: u64 = 32;
+        let mut machine = machine();
+        configure(&mut machine, TX_PIN);
+        machine.bus.write_u32(UART0_BASE + UARTIBRD, 2).unwrap();
+        machine.bus.write_u32(UART0_BASE + UARTFBRD, 0).unwrap();
+        let sio_idx = machine.bus.find_peripheral_index_by_name("sio").unwrap();
+        machine.logic_watch(&[Some(LogicSource::pad(sio_idx, TX_PIN))]);
+        let text: Vec<u8> = (0..300u32).map(|i| b'0' + (i % 64) as u8).collect();
+        for _ in 0..text.len() as u64 * 11 * FAST_BIT {
+            machine.step().unwrap();
+        }
+        for &byte in &text {
+            machine
+                .bus
+                .write_u32(UART0_BASE + UARTDR, u32::from(byte))
+                .unwrap();
+        }
+        for _ in 0..64 {
+            machine.step().unwrap();
+        }
+        assert_eq!(decode(&machine.logic_read_edges(0).edges, FAST_BIT), text);
+    }
+
     #[test]
     fn a_second_message_lands_after_the_first_and_not_over_it() {
         // Firmware prints more than once. Each burst is narrated separately, so

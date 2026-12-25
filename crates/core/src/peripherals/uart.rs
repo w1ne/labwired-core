@@ -1294,6 +1294,10 @@ pub struct Uart {
     /// back past. See [`Uart::wire_flush`].
     #[serde(skip)]
     wave_cursor: u64,
+    /// Cycle the first of [`Self::wire_chars`] was written: a start bit cannot
+    /// precede the write that caused it.
+    #[serde(skip)]
+    wire_start: u64,
     /// Characters a PEER really drove into this UART's RX path since the last
     /// narration flush — the RX twin of [`Self::wire_chars`].
     ///
@@ -1312,6 +1316,9 @@ pub struct Uart {
     /// over the cycles it really occupied.
     #[serde(skip)]
     wave_cursor_rx: u64,
+    /// [`Self::wire_start`] for the RX line.
+    #[serde(skip)]
+    wire_start_rx: u64,
     /// Timed mode: this USART is one end of a timed network link (see
     /// `uart/timed.rs`). `None` for every other use, which keeps the
     /// instant-TX, unbounded-RX behaviour those rely on.
@@ -1456,8 +1463,10 @@ impl Uart {
             lines: Some(Arc::new(PadLines::new(UART_LINES, &[true, true]))),
             wire_chars: Vec::new(),
             wave_cursor: 0,
+            wire_start: 0,
             wire_rx_chars: Vec::new(),
             wave_cursor_rx: 0,
+            wire_start_rx: 0,
             timed: None,
             rs485: None,
             tiol112: None,
@@ -2940,8 +2949,7 @@ impl Uart {
         }
     }
 
-    /// The present cycle. A burst owns the wire from its first character on:
-    /// a start bit cannot precede the write that caused it.
+    /// The present cycle.
     fn wire_now(&self) -> u64 {
         self.stream_clock.as_ref().map_or(0, crate::CycleClock::now)
     }
@@ -2958,7 +2966,7 @@ impl Uart {
         }
         if self.lines.is_some() && self.bit_time_cycles().is_some() {
             if self.wire_chars.is_empty() {
-                self.wave_cursor = self.wave_cursor.max(self.wire_now());
+                self.wire_start = self.wave_cursor.max(self.wire_now());
             }
             self.wire_chars.push(byte);
         }
@@ -2980,7 +2988,7 @@ impl Uart {
                 return;
             }
             if self.wire_rx_chars.is_empty() {
-                self.wave_cursor_rx = self.wave_cursor_rx.max(self.wire_now());
+                self.wire_start_rx = self.wave_cursor_rx.max(self.wire_now());
             }
             self.wire_rx_chars.push(byte);
         }
@@ -3012,13 +3020,20 @@ impl Uart {
     fn wire_flush(&mut self, force: bool) {
         if !self.wire_chars.is_empty() {
             let chars = std::mem::take(&mut self.wire_chars);
-            let (held, cursor) = self.narrate_line(LINE_TX, chars, self.wave_cursor, force);
+            let (held, cursor) =
+                self.narrate_line(LINE_TX, chars, self.wire_start, self.wave_cursor, force);
             self.wire_chars = held;
             self.wave_cursor = cursor;
         }
         if !self.wire_rx_chars.is_empty() {
             let chars = std::mem::take(&mut self.wire_rx_chars);
-            let (held, cursor) = self.narrate_line(LINE_RX, chars, self.wave_cursor_rx, force);
+            let (held, cursor) = self.narrate_line(
+                LINE_RX,
+                chars,
+                self.wire_start_rx,
+                self.wave_cursor_rx,
+                force,
+            );
             self.wire_rx_chars = held;
             self.wave_cursor_rx = cursor;
         }
@@ -3035,6 +3050,7 @@ impl Uart {
         &self,
         line: usize,
         chars: Vec<u8>,
+        start: u64,
         cursor: u64,
         force: bool,
     ) -> (Vec<u8>, u64) {
@@ -3051,7 +3067,7 @@ impl Uart {
         // wakeup for the whole wire time of a burst — allocates nothing.
         let now = clock.now();
         let duration = chars.len() as u64 * UartFraming::default().frame_bits() * bit_time;
-        if !force && now < cursor.saturating_add(duration) {
+        if !force && now < start.saturating_add(duration) {
             return (chars, cursor);
         }
         let mut narrator = UartNarrator::with_lines(
@@ -3062,7 +3078,10 @@ impl Uart {
         for &byte in &chars {
             narrator.frame(byte, UartFraming::default());
         }
-        if let NarrationFit::LevelsOnly { .. } = narrator.emit_between(&lines, cursor, now) {
+        // A forced burst has not had its wire time since `start`. Reaching back
+        // over the idle wire before it keeps the programmed rate.
+        let floor = if force { cursor } else { start };
+        if let NarrationFit::LevelsOnly { .. } = narrator.emit_between(&lines, floor, now) {
             // Not enough cycles exist to hold even one per transition, so
             // nothing was drawn. Keep the characters and the cursor: `now` only
             // grows, so a later wakeup will have the room. Clearing here would
@@ -3742,8 +3761,8 @@ impl crate::Peripheral for Uart {
 
     fn unpublished_pad_edges_from(&self) -> Option<u64> {
         self.lines.as_ref().filter(|lines| lines.watched())?;
-        let tx = (!self.wire_chars.is_empty()).then_some(self.wave_cursor);
-        let rx = (!self.wire_rx_chars.is_empty()).then_some(self.wave_cursor_rx);
+        let tx = (!self.wire_chars.is_empty()).then_some(self.wire_start);
+        let rx = (!self.wire_rx_chars.is_empty()).then_some(self.wire_start_rx);
         tx.into_iter().chain(rx).min()
     }
 
