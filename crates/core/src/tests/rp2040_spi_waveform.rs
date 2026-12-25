@@ -566,6 +566,10 @@ mod rp2040_spi_waveform_tests {
                 }
             }
             assert_eq!(frames, expected);
+            // A probe clipped on afterwards reads the same wire: the last bit
+            // of 0xE5 is still on MISO.
+            let level = machine.logic_watch(&[Some(LogicSource::pad(sio, 16))]);
+            assert_eq!(level, vec![Some(cs_low)]);
         }
     }
 
