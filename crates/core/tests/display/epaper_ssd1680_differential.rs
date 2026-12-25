@@ -35,16 +35,21 @@ fn panel() -> GenericDisplay {
     dev
 }
 
-/// One opcode, D/C low.
+/// One opcode, D/C low, in its own CS frame: GxEPD2 raises CS after every
+/// command byte, so whatever follows it arrives under a new CS assert.
 fn command_byte(dev: &mut GenericDisplay, byte: u8) {
     dev.set_dc_level(false);
+    dev.cs_select();
     dev.transfer(byte);
+    dev.cs_release();
 }
 
 /// One parameter or pixel byte, D/C high.
 fn data_byte(dev: &mut GenericDisplay, byte: u8) {
     dev.set_dc_level(true);
+    dev.cs_select();
     dev.transfer(byte);
+    dev.cs_release();
 }
 
 fn black_plane(dev: &GenericDisplay) -> Vec<u8> {
