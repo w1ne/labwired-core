@@ -429,21 +429,41 @@ fn sh1107_reports_ink_matching_what_was_written() {
 /// separates "RAM was written" from "the image is on the glass".
 #[test]
 fn epaper_reports_ink_and_whether_it_reached_the_glass() {
-    use labwired_core::peripherals::components::ssd1680_tricolor_290;
+    use labwired_core::peripherals::components::{ssd1680_tricolor_290, GenericDisplay};
 
     const INKED_BYTES: usize = 12;
 
+    // D/C is wired, as on every real panel: with it unwired the model has to
+    // guess, and a plane shorter than its window would take 0x20 as a pixel.
     let mut dev = ssd1680_tricolor_290("PA4");
+    dev.set_dc_pin("PB0");
+    dev.set_dc_source(0x4001_0C0C, 0);
+    let send = |dev: &mut GenericDisplay, opcode: u8, data: &[u8]| {
+        dev.cs_select();
+        dev.set_dc_level(false);
+        dev.transfer(opcode);
+        dev.set_dc_level(true);
+        for &b in data {
+            dev.transfer(b);
+        }
+        dev.cs_release();
+    };
     // GxEPD2_290_C90c::_InitDisplay(), trimmed to what sets the RAM window.
-    let init: &[u8] = &[
-        0x12, 0x01, 0x27, 0x01, 0x00, 0x11, 0x03, 0x3C, 0x05, 0x18, 0x80, 0x21, 0x00, 0x80, 0x44,
-        0x00, 0x0F, 0x45, 0x00, 0x00, 0x27, 0x01, 0x4E, 0x00, 0x4F, 0x00, 0x00,
+    let init: &[(u8, &[u8])] = &[
+        (0x12, &[]),
+        (0x01, &[0x27, 0x01, 0x00]),
+        (0x11, &[0x03]),
+        (0x3C, &[0x05]),
+        (0x18, &[0x80]),
+        (0x21, &[0x00, 0x80]),
+        (0x44, &[0x00, 0x0F]),
+        (0x45, &[0x00, 0x00, 0x27, 0x01]),
+        (0x4E, &[0x00]),
+        (0x4F, &[0x00, 0x00]),
     ];
-    dev.cs_select();
-    for &b in init {
-        dev.transfer(b);
+    for &(opcode, data) in init {
+        send(&mut dev, opcode, data);
     }
-    dev.cs_release();
 
     let before = dev.artifacts("panel", &InspectOpts::default());
     assert_eq!(
@@ -452,17 +472,10 @@ fn epaper_reports_ink_and_whether_it_reached_the_glass() {
     );
 
     // Write the black plane: 0x00 bytes are ink under this panel's convention.
-    dev.cs_select();
-    dev.transfer(0x24);
-    for _ in 0..INKED_BYTES {
-        dev.transfer(0x00);
-    }
-    dev.cs_release();
+    send(&mut dev, 0x24, &[0x00; INKED_BYTES]);
 
     // Master activation — this is what puts the image on the glass.
-    dev.cs_select();
-    dev.transfer(0x20);
-    dev.cs_release();
+    send(&mut dev, 0x20, &[]);
 
     let arts = dev.artifacts("panel", &InspectOpts::default());
     let art = arts
