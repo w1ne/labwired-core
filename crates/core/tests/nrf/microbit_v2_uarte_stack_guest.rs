@@ -3,6 +3,7 @@
 use labwired_config::{ChipDescriptor, SystemManifest};
 use labwired_core::bus::SystemBus;
 use labwired_core::cpu::CortexM;
+use labwired_core::cycle_clock::event_scheduler_enabled;
 use labwired_core::system::cortex_m::configure_cortex_m;
 use labwired_core::{Bus, DebugControl, Machine};
 use sha2::{Digest, Sha256};
@@ -55,6 +56,7 @@ fn compiled_guest_retains_serial_after_return_and_stack_reuse() {
     // additionally exercises 64. Refuse empty or unrecognised test selections.
     let intervals: &[u32] = match std::env::var("LABWIRED_UARTE_STACK_INTERVALS").as_deref() {
         Ok("1") => &[1],
+        Err(std::env::VarError::NotPresent) if !event_scheduler_enabled() => &[1],
         Ok("1,64") | Err(std::env::VarError::NotPresent) => &[1, 64],
         other => panic!("invalid UARTE guest interval selection: {other:?}"),
     };
