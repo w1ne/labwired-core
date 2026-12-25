@@ -320,6 +320,7 @@ impl SpiBuses {
     }
 
     /// Record the frames whose chip select is still low as the run ends.
+    #[cfg(any(test, feature = "flex-script"))]
     pub(crate) fn close_frames(&mut self) {
         for bus_id in 0..self.buses.len() {
             self.close_frame(bus_id);

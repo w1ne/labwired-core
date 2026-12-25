@@ -979,6 +979,7 @@ impl FlexRuntime {
     }
 
     /// Record the SPI frames whose chip select is still low as the run ends.
+    #[cfg(any(test, feature = "flex-script"))]
     pub(crate) fn close_spi_frames(&mut self) {
         self.spi.close_frames();
     }
