@@ -20,6 +20,7 @@ const SMOKE_LESS_ALLOWLIST: &[&str] = &[
     "mpfs095t", // #1711: PolarFire SoC Discovery: stock Zephyr in firmware_survival.rs
     "pic32mz2048efm144", // #1711: Curiosity PIC32MZ EF: stock NuttX (curiosity_pic32mz_nuttx.rs)
     "xck26-rpu", // #1711: KV260 Cortex-R5F: stock Zephyr (kv260_r5_zephyr.rs)
+    "esp32s31", // ESP-Mosaico: Espressif BSP button_led_test on the rev0 ROM (esp32s31_mosaico.rs); both are vendor files kept out of the repo, so that test skips in CI
 ];
 
 #[test]
