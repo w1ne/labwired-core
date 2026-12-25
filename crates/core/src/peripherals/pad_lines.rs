@@ -321,6 +321,23 @@ impl PadLines {
         cell.swap(code, Ordering::Relaxed) != code
     }
 
+    /// `true` while a logic-analyzer channel watches any line of this wire.
+    pub fn watched(&self) -> bool {
+        self.tap
+            .lock()
+            .is_ok_and(|state| state.channels.iter().any(|line| !line.is_empty()))
+    }
+
+    /// Record what an attached device put on an input line at a known past
+    /// cycle, and report the pad edge there.
+    pub fn set_input_at(&self, line: usize, level: bool, cycle: u64) {
+        let was = self.wire_level(line);
+        self.set_input(line, level);
+        if was != level {
+            self.report_at(&[(line, level)], Some(cycle));
+        }
+    }
+
     /// The level the WIRE carries as this peripheral sees it at its pad:
     /// the outside level when one is known, else its own output.
     pub fn wire_level(&self, line: usize) -> bool {

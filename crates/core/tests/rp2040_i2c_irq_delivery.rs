@@ -186,8 +186,9 @@ fn timed_address_nack_flushes_queue_and_pends_stop() {
     bus.write_u32(I2C0 + 0x10, 0xaa).unwrap();
     bus.write_u32(I2C0 + 0x10, 0xbb).unwrap();
 
-    // Address and NACK consume nine SCL periods. Neither command asks for STOP.
-    machine.advance(AdvanceRequest::run(Some(11_000))).unwrap();
+    // START, nine address/NACK clocks, then the STOP a NACK forces and its bus
+    // free time: 12 SCL periods of 1250 cycles. Neither command asks for STOP.
+    machine.advance(AdvanceRequest::run(Some(14_750))).unwrap();
     assert_eq!(machine.bus.read_u32(I2C0 + 0x80).unwrap(), 0);
     assert_eq!(ispr0(&machine.bus) & (1 << I2C0_IRQ), 0);
     machine.advance(AdvanceRequest::run(Some(512))).unwrap();

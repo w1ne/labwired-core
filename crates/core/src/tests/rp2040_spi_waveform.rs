@@ -131,11 +131,8 @@ mod rp2040_spi_waveform_tests {
     /// Shift the words, then let the engine run long enough for the wire to have
     /// carried them.
     ///
-    /// The second half is not scaffolding — it is the point. This model shifts a
-    /// whole buffer within a few cycles because TX always reports empty, but the
-    /// wire needs ten bit periods per frame. The narration waits for that time
-    /// to pass before publishing, so a test that read the trace immediately
-    /// would be reading a bus that has not physically finished clocking.
+    /// The wire needs ten bit periods per frame, and a frame is published once
+    /// it has finished.
     fn shift(machine: &mut Machine<crate::cpu::CortexM>, base: u64, words: &[u16]) {
         for &word in words {
             machine
@@ -498,86 +495,82 @@ mod rp2040_spi_waveform_tests {
         );
     }
 
-    // ── Gate 8b: the narration floor, on the path where it is load-bearing ───
+    // ── Gate 8b: GPIO chip select, clock and MISO agree in time ──────────────
+    /// Firmware that drives CSn from SIO, polls BSY and raises CSn. From pad
+    /// edges alone, framed on that CSn, both directions must decode. With CSn
+    /// held high the clock still runs but nothing is framed and MISO is flat.
     #[test]
-    fn a_forced_narration_never_repaints_cycles_an_earlier_one_owns() {
-        // ⚠️ The sequential-burst gate above does NOT pin the floor, and that is
-        // worth stating rather than assuming: a PACED flush only fires once
-        // `now` has reached `wave_cursor + duration`, so `available` is exactly
-        // the burst's duration and therefore always ≥ its span. `emit_between`
-        // and `emit_ending_at` then anchor identically and the floor is
-        // unobservable. Dropping it stayed green there.
-        //
-        // The floor decides the FORCED flush — a burst published before the wire
-        // could carry it. Here a mid-burst prescaler change forces one out with
-        // only a few hundred cycles of room for a ~2400-cycle waveform. With the
-        // floor it compresses into the cycles it owns; without it, it reaches
-        // back across everything the previous burst already painted and splices
-        // the two into frames neither transfer sent.
-        let mut machine = machine();
-        configure(&mut machine, SPI0_BASE, MODE0);
-        watch_driven(&mut machine);
-        for _ in 0..20_000 {
-            machine.step().unwrap();
+    fn a_gpio_chip_select_frames_the_clock_and_the_devices_answer() {
+        struct Imu;
+        impl crate::peripherals::spi::SpiDevice for Imu {
+            fn transfer(&mut self, mosi: u8) -> u8 {
+                if mosi == 0x80 {
+                    0x00
+                } else {
+                    0xE5
+                }
+            }
+            fn cs_pin(&self) -> &str {
+                "GP17"
+            }
         }
-        // Burst A, stepped only far enough to publish. Using `shift` here would
-        // ALSO advance past the second burst's whole wire time, leaving room
-        // the floor is not needed for — which is exactly how the first version
-        // of this gate was vacuous.
-        for word in [0x11u32, 0x22] {
-            machine.bus.write_u32(SPI0_BASE + SSPDR, word).unwrap();
-        }
-        for _ in 0..32 {
-            machine.step().unwrap();
-        }
+        const CS: u32 = 1 << 17;
+        for (cs_low, expected) in [(true, vec![(0x8000u32, 0x00E5u32, 16u32)]), (false, vec![])] {
+            let mut machine = machine();
+            machine
+                .bus
+                .pin_map
+                .insert("GP17".into(), ("sio".into(), 17));
+            machine
+                .bus
+                .attach_spi_device("spi0", Box::new(Imu))
+                .unwrap();
+            configure(&mut machine, SPI0_BASE, MODE0);
+            let w = |m: &mut Machine<_>, addr, v| m.bus.write_u32(addr, v).unwrap();
+            w(&mut machine, IO_BANK0_BASE + ctrl_offset(16), GPIO_FUNC_SPI);
+            w(&mut machine, SIO_BASE + 0x14, CS);
+            w(&mut machine, SIO_BASE + 0x24, CS);
+            let sio = machine.bus.find_peripheral_index_by_name("sio").unwrap();
+            // MISO, CSn, SCK, MOSI.
+            machine.logic_watch(&[16, 17, 2, 3].map(|p| Some(LogicSource::pad(sio, p))));
+            let step = |m: &mut Machine<_>, n| (0..n).for_each(|_| m.step().unwrap());
+            step(&mut machine, 500);
+            if cs_low {
+                w(&mut machine, SIO_BASE + 0x18, CS);
+            }
+            step(&mut machine, 10);
+            for word in [0x80, 0x00] {
+                w(&mut machine, SPI0_BASE + SSPDR, word);
+                while machine.bus.read_u32(SPI0_BASE + 0x0C).unwrap() & (1 << 4) != 0 {
+                    machine.step().unwrap();
+                }
+            }
+            w(&mut machine, SIO_BASE + 0x14, CS);
+            step(&mut machine, 10);
 
-        let before: Vec<(u64, u32, bool)> = machine
-            .logic_read_edges(0)
-            .edges
-            .iter()
-            .map(|e| (e.cycle, e.ch, e.value))
-            .collect();
-        assert!(!before.is_empty(), "the first burst must have painted");
-        let boundary = before.iter().map(|&(cycle, _, _)| cycle).max().unwrap();
-
-        // A short window — far less than the second burst's ~2400-cycle wire
-        // time, but comfortably more than its ~36 distinct transitions, so the
-        // honest answer is a COMPRESSED waveform rather than levels-only.
-        for _ in 0..200 {
-            machine.step().unwrap();
+            let edges = machine.logic_read_edges(0).edges;
+            assert!(edges.windows(2).all(|e| e[0].cycle <= e[1].cycle));
+            assert_eq!(edges.iter().filter(|e| e.ch == 2 && e.value).count(), 16);
+            assert_eq!(edges.iter().any(|e| e.ch == 0), cs_low, "MISO moves");
+            let (mut miso, mut mosi, mut frame, mut frames) = (0, 0, None, vec![]);
+            for e in &edges {
+                match (e.ch, e.value) {
+                    (0, v) => miso = u32::from(v),
+                    (3, v) => mosi = u32::from(v),
+                    (1, false) => frame = Some((0, 0, 0)),
+                    (1, true) => frames.extend(frame.take()),
+                    (2, true) => {
+                        frame = frame.map(|(o, i, n)| (o << 1 | mosi, i << 1 | miso, n + 1));
+                    }
+                    _ => {}
+                }
+            }
+            assert_eq!(frames, expected);
+            // A probe clipped on afterwards reads the same wire: the last bit
+            // of 0xE5 is still on MISO.
+            let level = machine.logic_watch(&[Some(LogicSource::pad(sio, 16))]);
+            assert_eq!(level, vec![Some(cs_low)]);
         }
-        for word in [0x33u32, 0x44] {
-            machine.bus.write_u32(SPI0_BASE + SSPDR, word).unwrap();
-        }
-        // Reprogramming the prescaler mid-burst forces what is held out at the
-        // rate it was actually shifted at.
-        machine.bus.write_u32(SPI0_BASE + SSPCPSR, 4).unwrap();
-        machine.bus.write_u32(SPI0_BASE + SSPDR, 0x55).unwrap();
-        for _ in 0..64 {
-            machine.step().unwrap();
-        }
-
-        let after: Vec<(u64, u32, bool)> = machine
-            .logic_read_edges(0)
-            .edges
-            .iter()
-            .map(|e| (e.cycle, e.ch, e.value))
-            .collect();
-        assert!(
-            after.len() > before.len(),
-            "the forced burst must still leave a trace, or the check below is \
-             satisfied by nothing happening at all",
-        );
-        let below: Vec<(u64, u32, bool)> = after
-            .iter()
-            .copied()
-            .filter(|&(cycle, _, _)| cycle <= boundary)
-            .collect();
-        assert_eq!(
-            below, before,
-            "a forced narration reached back into cycles the previous burst \
-             already owns, inventing transitions that never happened",
-        );
     }
 
     // ── Gate 9: the register read-back a RMW driver depends on ───────────────

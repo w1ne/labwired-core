@@ -419,8 +419,11 @@ impl Rp2040Sio {
         // the shared routing seam is what makes an RP2040 bus measurable.
         if let Some((cell, line)) = self.pad_routes.active_line(pin, |p| self.pad_function(p)) {
             // A line the peripheral does not drive (an input) reads what is
-            // outside the pad.
+            // outside the pad: an attached device's answer when there is one.
             if !cell.drives(line) {
+                if let Some(level) = cell.input(line) {
+                    return Some(level);
+                }
                 return Some(self.gpio_in() & (1u32 << pin) != 0);
             }
             return Some(cell.level(line));

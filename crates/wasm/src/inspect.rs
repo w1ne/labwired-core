@@ -615,7 +615,7 @@ impl WasmSimulator {
         let Some(machine) = self.machine.as_mut() else {
             return JsValue::NULL;
         };
-        let batch = machine.logic_read_edges(cursor as u64);
+        let batch = machine.logic_stream_edges(cursor as u64);
         let edges: Vec<serde_json::Value> = batch
             .edges
             .iter()

@@ -39,8 +39,10 @@ mod rp2040_i2c_waveform_tests {
     /// Pico default I²C pins: GP4 = I2C0 SDA, GP5 = I2C0 SCL.
     const SDA_PIN: u8 = 4;
     const SCL_PIN: u8 = 5;
-    const CH_SCL: u32 = 0;
-    const CH_SDA: u32 = 1;
+    /// SDA is watched first, as pin order gives on the default pads: SDA moving
+    /// in the cycle SCL falls would then read as a START or STOP.
+    const CH_SDA: u32 = 0;
+    const CH_SCL: u32 = 1;
 
     const SLAVE_ADDR: u8 = 0x3C;
 
@@ -161,8 +163,8 @@ mod rp2040_i2c_waveform_tests {
 
         let sio_idx = machine.bus.find_peripheral_index_by_name("sio").unwrap();
         let initial = machine.logic_watch(&[
-            Some(LogicSource::pad(sio_idx, SCL_PIN)),
             Some(LogicSource::pad(sio_idx, SDA_PIN)),
+            Some(LogicSource::pad(sio_idx, SCL_PIN)),
         ]);
         assert_eq!(
             initial,
@@ -215,8 +217,8 @@ mod rp2040_i2c_waveform_tests {
         configure(&mut machine);
         let sio_idx = machine.bus.find_peripheral_index_by_name("sio").unwrap();
         machine.logic_watch(&[
-            Some(LogicSource::pad(sio_idx, SCL_PIN)),
             Some(LogicSource::pad(sio_idx, SDA_PIN)),
+            Some(LogicSource::pad(sio_idx, SCL_PIN)),
         ]);
         write_transfer(&mut machine, &[0x00]);
 

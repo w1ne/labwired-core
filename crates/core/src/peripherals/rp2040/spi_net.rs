@@ -99,7 +99,7 @@ impl Rp2040Spi {
         self.lines.as_deref().is_some_and(PadLines::any_on_net)
     }
 
-    fn net_now(&self) -> u64 {
+    pub(super) fn net_now(&self) -> u64 {
         self.clock.as_ref().map_or(0, crate::CycleClock::now)
     }
 

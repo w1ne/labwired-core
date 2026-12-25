@@ -424,6 +424,31 @@ mod logic_capture_tests {
         assert_eq!(second.dropped, 0, "acknowledged edges must not overflow");
     }
 
+    /// Edges held back for a transfer still on the wire never cost the reader
+    /// one, and a long hold gives way before the ring fills.
+    #[test]
+    fn withheld_edges_are_never_lost() {
+        let mut cap = LogicCapture::new();
+        cap.install(&[Some(LogicSource::pad(0, 0))], &[Some(false)], &[false]);
+        let held = LOGIC_RING_CAPACITY as u64 / 4;
+        let mut cycle = 0;
+        let mut run = |cap: &mut LogicCapture, edges: u64| {
+            for _ in 0..edges {
+                cycle += 1;
+                cap.sample(cycle, |_| Some(cycle % 2 == 1));
+            }
+        };
+        run(&mut cap, held);
+        assert!(cap.read_edges_before(0, 1).edges.is_empty(), "held back");
+        run(&mut cap, LOGIC_RING_CAPACITY as u64);
+        let batch = cap.read_edges_before(0, 1);
+        assert_eq!(batch.dropped, 0);
+        assert_eq!(batch.edges.len() as u64, held + LOGIC_RING_CAPACITY as u64);
+        run(&mut cap, held);
+        let next = cap.read_edges(batch.cursor);
+        assert_eq!((next.edges.len() as u64, next.dropped), (held, 0));
+    }
+
     /// A pad that reads back as unknown (`None`) records no edges for that
     /// channel, even across many samples.
     #[test]
