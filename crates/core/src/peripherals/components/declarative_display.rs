@@ -2508,9 +2508,9 @@ impl SpiDevice for GenericDisplay {
     }
 
     /// What CS↓ does to a half-open stream is `cs_select:` in the descriptor,
-    /// not a house rule: the ST7789 treats CS as the transaction boundary,
-    /// while the ILI9341 lets a RAMWR pixel stream survive a deselect because a
-    /// driver that chunks a large blit releases CS between bursts.
+    /// not a house rule: `closes_stream` treats CS as the
+    /// transaction boundary, `keeps_stream` resumes the open command, which is
+    /// what the ST7789 and ILI9341 data sheets specify.
     fn cs_select(&mut self) {
         self.selected = true;
         if self.spec.cs_select == DisplayCsSelect::KeepsStream {
@@ -3564,9 +3564,9 @@ mod tests {
     }
 
     #[test]
-    fn display_command_default_cs_boundary_still_discards_incomplete_parameters() {
+    fn display_command_closing_cs_boundary_discards_incomplete_parameters() {
         let mut display = long_parameter_display(128).unwrap();
-        assert_eq!(display.spec.cs_select, DisplayCsSelect::ClosesStream);
+        display.spec.cs_select = DisplayCsSelect::ClosesStream;
         display.command_byte(0x2d);
         for _ in 0..127 {
             display.data_byte(0xa5);
@@ -3790,8 +3790,26 @@ mod tests {
         );
     }
 
+    /// ST7789V section 8.6: a sketch that raises CS after the opcode and after
+    /// every byte still paints. The closing variant is the failing control.
+    #[test]
+    fn st7789_paints_when_cs_toggles_between_every_byte() {
+        let yaml = labwired_config::embedded_device_yaml("st7789-170x320").expect("embedded");
+        let painted = |yaml: &str| {
+            let descriptor = DeviceDescriptor::from_yaml(yaml).unwrap();
+            let mut panel = GenericDisplay::from_descriptor(&descriptor).unwrap();
+            serial_command(&mut panel, 0x2a, &[0, 0, 0, 1]);
+            serial_command(&mut panel, 0x2b, &[0, 0, 0, 0]);
+            serial_command(&mut panel, 0x2c, &[0xf8, 0x00, 0x07, 0xe0]);
+            panel.framebuffer()[..4].to_vec()
+        };
+        assert_eq!(painted(yaml), [0xf8, 0x00, 0x07, 0xe0]);
+        let closing = yaml.replace("cs_select: keeps_stream", "cs_select: closes_stream");
+        assert_eq!(painted(&closing), [0; 4], "failing control");
+    }
+
     /// The negative control for `cs_select`. The ILI9341 declares
-    /// `keeps_stream`; flipping it to the ST7789's `closes_stream` must DROP
+    /// `keeps_stream`; flipping it to `closes_stream` must DROP
     /// the pixels a chunked blit sends after releasing CS.
     #[test]
     fn cs_select_closes_stream_drops_a_resumed_blit() {
