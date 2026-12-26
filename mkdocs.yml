@@ -4,6 +4,9 @@ site_url: https://docs.labwired.com/
 repo_url: https://github.com/w1ne/labwired-core
 repo_name: w1ne/labwired-core
 
+extra:
+  posthog_key: !ENV [VITE_POSTHOG_KEY, ""]
+
 theme:
   name: material
   custom_dir: overrides
