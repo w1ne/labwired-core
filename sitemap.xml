@@ -122,7 +122,7 @@
          <lastmod>2026-08-27</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/limits/</loc>
-         <lastmod>2026-11-10</lastmod></url>
+         <lastmod>2026-12-26</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/llms/</loc>
          <lastmod>2026-08-06</lastmod></url>
@@ -2256,6 +2256,9 @@
     <url>
          <loc>https://docs.labwired.com/releases/v0.27.0/</loc>
          <lastmod>2026-12-15</lastmod></url>
+    <url>
+         <loc>https://docs.labwired.com/releases/v0.28.0/</loc>
+         <lastmod>2026-12-26</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/testing/IGNORED_TESTS/</loc>
          <lastmod>2026-12-24</lastmod></url>

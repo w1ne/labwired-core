@@ -5060,6 +5060,10 @@ are rejected, so the list below is exhaustive.</p>
 <p>Cycles are not steps: a step that hits a wait-stated peripheral costs more than
 one cycle, so <code>max_cycles</code> has to be set from a cycle budget, not scaled off
 <code>max_steps</code>.</p>
+<p>Sleep uses the step budget. When the core waits for an interrupt, the simulator
+skips to the next event, and the skipped cycles count toward <code>max_steps</code>. If a
+test must end on <code>max_cycles</code>, set <code>max_steps</code> above <code>max_cycles</code>. v0.27.0 and
+earlier did not count skipped sleep.</p>
 <p><code>result.json</code> reports this same machine clock in <code>cycles</code>, <code>metrics.cycles</code>,
 and the observed value of a <code>max_cycles</code> stop. The final atomic instruction or
 peripheral operation can end after the requested boundary. If both the step
