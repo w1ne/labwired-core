@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block extrahead %}
+  {% if config.extra.posthog_key %}<meta name="referrer" content="no-referrer">{% endif %}
   {%- set page_title = page.title ~ " - " ~ config.site_name if page and page.title and not page.is_homepage else config.site_name -%}
   {%- set page_description = page.meta.description if page and page.meta and page.meta.description else config.site_description -%}
   {%- set social_image = config.site_url ~ "assets/brand/social-preview.png" -%}
@@ -18,4 +19,23 @@
   <meta name="twitter:title" content="{{ page_title }}">
   <meta name="twitter:description" content="{{ page_description }}">
   <meta name="twitter:image" content="{{ social_image }}">
+{% endblock %}
+
+{% block scripts %}
+  {{ super() }}
+  {% if config.extra.posthog_key %}
+  <script>
+    // The landing build publishes one shared entry for both sites.
+    if (location.hostname === 'docs.labwired.com' && self === top &&
+        navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
+      addEventListener('load', () => {
+        if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return;
+        import('https://labwired.com/docs-posthog.js').then(({ startDocs }) =>
+          startDocs(window, {{ config.extra.posthog_key | tojson }},
+            {{ nav.pages | map(attribute='url') | list | tojson }})
+        ).catch(() => {});
+      }, { once: true });
+    }
+  </script>
+  {% endif %}
 {% endblock %}
