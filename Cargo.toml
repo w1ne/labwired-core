@@ -278,7 +278,7 @@ exclude = [
 default-members = ["crates/cli", "crates/core", "crates/core/physics", "crates/dap", "crates/loader", "crates/labwired-fuzz"]
 
 [workspace.package]
-version = "0.27.0"
+version = "0.28.0"
 edition = "2021"
 authors = ["Andrii Shylenko"]
 license = "MIT"
