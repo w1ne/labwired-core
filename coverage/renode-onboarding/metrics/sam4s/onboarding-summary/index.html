@@ -56,7 +56,8 @@
       
 
     
-    <meta property="og:type" content="website">
+    
+  <meta name="referrer" content="no-referrer"><meta property="og:type" content="website">
   <meta property="og:site_name" content="LabWired docs">
   <meta property="og:title" content="Onboarding Smoke: sam4s - LabWired docs">
   <meta property="og:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
@@ -4951,10 +4952,27 @@
       <script id="__config" type="application/json">{"annotate": null, "base": "../../../../..", "features": ["navigation.instant", "navigation.tracking", "navigation.sections", "navigation.expand", "navigation.top", "toc.follow", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../../../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
+  
       <script src="../../../../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../../../../assets/chip-list.js"></script>
       
     
+  
+  <script>
+    // The landing build publishes one shared entry for both sites.
+    if (location.hostname === 'docs.labwired.com' && self === top &&
+        navigator.doNotTrack !== '1' && !navigator.globalPrivacyControl) {
+      addEventListener('load', () => {
+        if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return;
+        import('https://labwired.com/docs-posthog.js').then(({ startDocs }) =>
+          startDocs(window, "phc_mhg7Wkg2pWqTdM2B5sr2ECftD5Gc3VUoKzJHFFS6Ktns",
+            ["", "fidelity/", "architecture/", "golden_reference/", "agent/mcp/", "agent/tools/", "agent/first-run/", "agents/", "tutorials/playground/", "getting_started_firmware/", "examples/i2c_sensor_example/", "examples/dma_exti_example/", "examples/integrated_test_walkthrough/", "howto/onboard-hardware/", "howto/onboard-part/", "board_onboarding_playbook/", "target_support_rubric/", "howto/multi-node/", "howto/timed-uart-network/", "howto/gpio-nets/", "howto/segger-rtt/", "howto/firmware-coverage/", "ci_integration/", "peripherals/", "hardware_interaction_guide/", "vscode_debugging/", "gdb_integration/", "troubleshooting/", "debugging/", "platformio_integration/", "cosimulation_plugins/", "integration-templates/", "howto/extend/add-a-peripheral/", "howto/extend/python-device/", "howto/extend/add-a-board/", "howto/extend/hooks/", "configuration_reference/", "declarative_registers/", "cli_reference/", "python-sdk/", "ci_test_runner/", "reference_client_flows/", "isa_coverage/", "schema_compatibility/", "catalog_validation/", "target_support_rubric/", "boards/arduino-uno/", "boards/esp32c3/", "boards/esp32c6-devkitc/", "boards/esp32s3/", "boards/nrf52840/", "boards/microbit-v1/", "boards/microbit-v2/", "boards/seeed-xiao-nrf52840-sense/", "boards/rp2040/", "boards/rp2350/", "boards/rp2350-zero/", "boards/stm32f103/", "boards/stm32f401/", "boards/stm32f405/", "boards/stm32f407/", "boards/stm32f411/", "boards/stm32f767/", "boards/nucleo-l476rg/", "boards/nucleo-l073rz/", "boards/nucleo-g071rb/", "boards/stm32g0b1re/", "boards/stm32h563/", "boards/stm32h735/", "boards/stm32u575/", "boards/nucleo-u545re/", "boards/stm32wba52/", "boards/nrf52832/", "boards/nrf5340/", "boards/nrf54l15/", "boards/atsamd21g18a/", "boards/atsamd21-variants/", "parts/", "parts/mcp9808/", "parts/mma8451q/", "parts/mpu6050/", "parts/bmp280/", "parts/ssd1306/", "parts/lcd1602/", "parts/apa102/", "parts/servo/", "parts/button/", "parts/limit-switch/", "parts/joystick/", "parts/acs712/", "parts/buzzer/", "parts/seven-segment/", "parts/segment-display-mux/", "parts/led-matrix-mux/", "parts/74hc4051/", "parts/max485/", "parts/tiol112/", "parts/xy-md02/", "parts/sht40/", "parts/bme680/", "parts/icm42688/", "parts/icm20948/", "parts/sgp40/", "parts/tsl2591/", "parts/dht20/", "parts/pmsa003i/", "parts/ina226/", "parts/st7735/", "parts/gc9a01/", "parts/ssd1309/", "parts/ina260/", "parts/ina3221/", "parts/mpu9250/", "parts/ens160/", "parts/mcp23017/", "parts/pcf8575/", "parts/ads1015/", "parts/uln2803/", "parts/rfm95/", "parts/sx1276/", "parts/sx1262/", "parts/sk6812/", "parts/mcp3008/", "parts/ads1256/", "parts/bmi160/", "parts/bmm150/", "parts/veml6075/", "parts/ht16k33/", "parts/tm1638/", "release_strategy/", "RELEASE_DETERMINISM/", "labwired_audit_protocol/", "coverage_scoreboard/", "coverage/chips/", "coverage/chip-conformance/", "coverage/tier1-scoreboard/", "coverage/arduino-scoreboard/", "coverage/zephyr-scoreboard/", "engineering/test_harness/", "limits/", "demos/", "case_study_stm32/", "architecture_overview/", "simulation_protocol/"])
+        ).catch(() => {});
+      }, { once: true });
+    }
+  </script>
+  
+
   </body>
 </html>
