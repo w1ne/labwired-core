@@ -17,6 +17,8 @@ Run unmodified ARM, RISC-V, and Xtensa firmware against modeled silicon, circuit
 
 > **`ERC 0/0` · `DRC 0/0` · `4/4 firmware checks` · `19,033/19,033 SPI transfers matched vs physical silicon` · `193–403 Minsn/s RV32 block cache`**
 
+**Dream it. Build it.** [Watch the ESP32-C3 clock build](https://www.youtube.com/watch?v=lPgxUwlobAc) · [Run the clock in your browser](https://app.labwired.com/?lab=esp32c3-oled-lab&run=1&utm_source=github&utm_medium=readme&utm_campaign=dream-clock)
+
 ## Try in your browser — zero login, click Run
 
 Every link below boots real compiled firmware directly in WebAssembly with **no account or install required**:
