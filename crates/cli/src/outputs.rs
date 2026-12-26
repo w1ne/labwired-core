@@ -6,6 +6,33 @@
 
 use crate::*;
 
+// Analog waveforms and logic edges produce millions of JSON tokens. A syscall
+// per token can exhaust the hosted deadline after the simulation has finished.
+fn write_result(writer: impl std::io::Write, value: &impl serde::Serialize) -> std::io::Result<()> {
+    let mut buffer = std::io::BufWriter::new(writer);
+    serde_json::to_writer_pretty(&mut buffer, value)?;
+    std::io::Write::flush(&mut buffer)
+}
+
+#[test]
+fn waveform_json_batches_writes_without_losing_points() {
+    struct Sink(Vec<u8>, usize);
+    impl std::io::Write for Sink {
+        fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+            self.1 += 1;
+            self.0.write(data)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let points = vec![(100_000, 1.25); 4096];
+    let mut sink = Sink(vec![], 0);
+    write_result(&mut sink, &points).unwrap();
+    assert_eq!(sink.0, serde_json::to_vec_pretty(&points).unwrap());
+    assert!(sink.1 < 100, "{} writes", sink.1);
+}
+
 #[allow(clippy::too_many_arguments, clippy::if_same_then_else)]
 pub(crate) fn write_outputs<C: labwired_core::Cpu>(
     args: &TestArgs,
@@ -182,7 +209,7 @@ pub(crate) fn write_outputs<C: labwired_core::Cpu>(
             let result_path = output_dir.join("result.json");
             match std::fs::File::create(&result_path) {
                 Ok(f) => {
-                    if let Err(e) = serde_json::to_writer_pretty(f, &result) {
+                    if let Err(e) = write_result(f, &result) {
                         error!("Failed to write result.json: {}", e);
                     }
                 }
@@ -552,7 +579,7 @@ pub(crate) fn write_config_error_outputs(
             let result_path = output_dir.join("result.json");
             match std::fs::File::create(&result_path) {
                 Ok(f) => {
-                    if let Err(e) = serde_json::to_writer_pretty(f, &result) {
+                    if let Err(e) = write_result(f, &result) {
                         error!("Failed to write result.json: {}", e);
                     }
                 }
