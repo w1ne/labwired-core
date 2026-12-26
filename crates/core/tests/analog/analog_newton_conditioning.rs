@@ -98,3 +98,43 @@ fn dead_time_transition_keeps_nanoampere_kcl_at_high_common_mode() {
         }
     }
 }
+
+#[test]
+fn open_driver_leakage_and_driven_leds_conserve_current() {
+    // The two junctions settle at different rates. Both must stay converged
+    // while the open switches supply only picoamps through the series resistors.
+    let deck = "D1 a 0 green
+D2 b 0 red
+R1 p a 330
+R2 q b 330
+.model green D (IS=2.126e-18 N=2 RS=13.42)
+.model red D (IS=3.799e-18 N=2 RS=6.416)
+V1 x 0 dc 0
+S1 x p en1 ron=25 roff=1e12
+V2 y 0 dc 0
+S2 y q en2 ron=25 roff=1e12";
+    let mut solver = Solver::new(parse_netlist(deck).unwrap(), Integration::BackwardEuler).unwrap();
+    for i in 0..2 {
+        solver.set_voltage_source(i, 3.3);
+    }
+    for closed in [false, true, false] {
+        for i in 0..2 {
+            solver.set_switch(i, closed);
+        }
+        solver.advance(1e-5).unwrap();
+        for (i, node) in ["a", "b"].into_iter().enumerate() {
+            let current = solver.diode_current(i);
+            let resistance = if closed { 25.0 } else { 1e12 };
+            let expected = (3.3 - voltage(&solver, node)) / (resistance + 330.0);
+            assert!(
+                (current - expected).abs() < 1e-15,
+                "{current} vs {expected}"
+            );
+            if closed {
+                assert!((0.003..0.005).contains(&current));
+            } else {
+                assert!((1e-12..3.3e-12).contains(&current));
+            }
+        }
+    }
+}

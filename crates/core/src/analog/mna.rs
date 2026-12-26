@@ -2197,6 +2197,29 @@ impl Solver {
     /// damped one, not a Newton step, so accepting one would report an answer
     /// the equations do not satisfy.
     fn newton(&mut self, stamp: Stamp, step: Option<u64>, time: f64) -> Result<(), AnalogError> {
+        let fixed = matches!(stamp, Stamp::Transient(..));
+        let result = self.newton_pass(stamp, step, time, fixed);
+        // After a large input change, roundoff in a fixed-origin solve can
+        // swamp picoamp leakage on weakly driven nodes. Retry around the
+        // latest iterate only when there are no linear storage histories
+        // to protect. Keep the same device laws and convergence checks.
+        if fixed
+            && self.cap_v.is_empty()
+            && self.ind_i.is_empty()
+            && matches!(result, Err(AnalogError::NoConvergence { .. }))
+        {
+            return self.newton_pass(stamp, step, time, false);
+        }
+        result
+    }
+
+    fn newton_pass(
+        &mut self,
+        stamp: Stamp,
+        step: Option<u64>,
+        time: f64,
+        fixed: bool,
+    ) -> Result<(), AnalogError> {
         let dim = self.dim();
         self.cached_stamp = None;
         self.settled = false;
@@ -2210,7 +2233,7 @@ impl Solver {
         // tiny history differences are formed, which can move a near-zero
         // floating neutral indefinitely. The accepted transient state also
         // includes explicit capacitor/inductor initial conditions.
-        if matches!(stamp, Stamp::Transient(..)) {
+        if fixed {
             self.newton_origin[..self.nodes].copy_from_slice(&self.node_v);
             self.newton_origin[self.nodes..].copy_from_slice(&self.branch_i);
         }
@@ -2218,7 +2241,7 @@ impl Solver {
             // OP has no reactive history difference to preserve. Recenter
             // there so ideal-source voltage constraints lose their last ulp
             // of absolute-solve error before capacitor history is initialized.
-            if matches!(stamp, Stamp::OperatingPoint) {
+            if !fixed {
                 self.newton_origin.copy_from_slice(&self.solution);
             }
             self.centered_newton = true;
