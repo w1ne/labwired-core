@@ -17,7 +17,9 @@ Run unmodified ARM, RISC-V, and Xtensa firmware against modeled silicon, circuit
 
 > **`ERC 0/0` · `DRC 0/0` · `4/4 firmware checks` · `19,033/19,033 SPI transfers matched vs physical silicon` · `193–403 Minsn/s RV32 block cache`**
 
-**Dream it. Build it.** [Watch the 28-second LabWired video on LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7542275382193074176/)
+![LabWired in motion: a walking hexapod, robot arm, circuit board and synthesizer](docs/assets/demos/dream-it-build-it.webp)
+
+[Watch with sound on LinkedIn](https://www.linkedin.com/feed/update/urn:li:activity:7542275382193074176/)
 
 ## Try in your browser — zero login, click Run
 
