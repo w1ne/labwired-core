@@ -18,7 +18,8 @@ mod analog {
 
     fn build(netlist: &str) -> Solver {
         let circuit = parse_netlist(netlist).unwrap_or_else(|error| panic!("{error}"));
-        Solver::new(circuit, Integration::BackwardEuler).unwrap_or_else(|error| panic!("{error}"))
+        Solver::new(circuit, Integration::BackwardEuler)
+            .unwrap_or_else(|error| panic!("{error}\nNetlist:\n{netlist}"))
     }
 
     fn v(solver: &Solver, node: &str) -> f64 {
@@ -1130,15 +1131,16 @@ mod analog {
         );
     }
 
-    /// In dropout the output is the input less VDO (plus one clamp drop, a
-    /// few millivolts), not the set point.
+    /// In dropout the exact headroom, less ROUT times load current, sets the
+    /// output. No diode drop shifts the zero-input or dropout boundary.
     #[test]
     fn ldo_in_dropout_follows_the_input_less_its_dropout() {
         let solver = build("Vin in 0 dc 4.0\nRl out 0 330\nXU1 in out 0 AMS1117-3.3\n");
         let out = v(&solver, "out");
+        let expected = (4.0 - 1.1) / (1.0 + (1e-3 / 0.8) / 330.0);
         assert!(
-            out > 4.0 - 1.1 && out < 4.0 - 1.1 + 0.015,
-            "AMS1117-3.3 at 4.0 V in should sit ~2.9 V, got {out}"
+            (out - expected).abs() < 1e-8,
+            "AMS1117-3.3 dropout: {out} vs {expected}"
         );
     }
 
@@ -1184,6 +1186,174 @@ mod analog {
             (current - 2.1).abs() < 0.01,
             "LM7805 into 1 Ω must current-limit at 2.1 A, got {current} A"
         );
+    }
+
+    /// These are model-domain cases, not a claim that physical ICs all have
+    /// zero reverse leakage. The averaged model must not generate a negative
+    /// supply rail or take capacitor energy back through its ideal source.
+    #[test]
+    fn regulator_zero_input_and_headroom_boundary_are_exact() {
+        for reference in [0.0, 2.5, -3.0] {
+            for vin in [0.0, 0.05, 0.1, 0.100001] {
+                for kind in ["LDO", "BUCK"] {
+                    let solver = build(&format!(
+                        "Vref ref 0 {reference}\nVin in ref {vin}\nRl out ref 1k\n\
+                         Xreg in out ref R\n.model R {kind}(VOUT=5 VDO=0.1 ROUT=0.01 ILIM=3 IQ=0.001)\n"
+                    ));
+                    let output = v(&solver, "out") - reference;
+                    let expected = f64::max(vin - 0.1, 0.0) / (1.0 + 0.01 / 1e3);
+                    assert!(
+                        (output - expected).abs() < 1e-10,
+                        "{kind} {vin}: {output} vs {expected}"
+                    );
+                    assert!(source_current(&solver, "Vin").abs() < 1e-8);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn regulator_fixed_and_adjustable_outputs_do_not_sink_an_external_supply() {
+        for reference in [0.0, 2.5] {
+            for vin in [0.0, 12.0] {
+                for adjustable in [false, true] {
+                    let declaration = if adjustable {
+                        "Xreg in out ref fb R\nRtop out fb 5250\nRbot fb ref 1000\n.model R BUCK(VREF=0.8 AOL=10000 VDO=0.1 ROUT=0.01 ILIM=3 IQ=0.001)"
+                    } else {
+                        "Xreg in out ref R\n.model R BUCK(VOUT=5 VDO=0.1 ROUT=0.01 ILIM=3 IQ=0.001)"
+                    };
+                    let solver = build(&format!(
+                        "Vref ref 0 {reference}\nVin in ref {vin}\nVexternal out ref 7\nRl out ref 50\n{declaration}\n"
+                    ));
+                    assert!((v(&solver, "out") - reference - 7.0).abs() < 1e-10);
+                    assert!(source_current(&solver, "Xreg#eo").abs() < 1e-10);
+                    let input = -source_current(&solver, "Vin");
+                    assert!(input >= -1e-12, "input cannot export power: {input}");
+                    if vin == 0.0 {
+                        assert!(input.abs() < 1e-12, "off-state IQ must be zero: {input}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn regulator_charged_capacitor_power_cut_matches_external_rc_and_recovers() {
+        for reference in [0.0, 2.5] {
+            for adjustable in [false, true] {
+                let declaration = if adjustable {
+                    "Xreg in out ref fb R\nRtop out fb 5250\nRbot fb ref 1000\n.model R BUCK(VREF=0.8 AOL=10000 VDO=0.1 ROUT=0.01 ILIM=3 IQ=0.001)"
+                } else {
+                    "Xreg in out ref R\n.model R BUCK(VOUT=5 VDO=0.1 ROUT=0.01 ILIM=3 IQ=0.001)"
+                };
+                let mut solver = build(&format!(
+                    "Vref ref 0 {reference}\nVin in ref 12\nRl out ref 50\nCrail out ref 470u\n{declaration}\n"
+                ));
+                let before = v(&solver, "out") - reference;
+                assert!((before - 5.0).abs() < 0.01);
+                let input = solver.voltage_source_index("Vin").unwrap();
+                solver.set_voltage_source(input, 0.0);
+                let h = 1e-4;
+                let conductance = 1.0 / 50.0 + if adjustable { 1.0 / 6250.0 } else { 0.0 };
+                let ratio = 1.0 / (1.0 + h * conductance / 470e-6);
+                let mut upper = before;
+                let mut lower = before;
+                let exact_ratio = libm::exp(-h * conductance / 470e-6);
+                for _ in 0..500 {
+                    solver.advance(h).unwrap();
+                    upper *= ratio;
+                    lower *= exact_ratio;
+                    let output = v(&solver, "out") - reference;
+                    // advance may bisect a difficult Newton step. For any
+                    // BE subdivision, passive RC decay lies between exact
+                    // exp(-t/RC) and the uncut BE trajectory.
+                    assert!(output >= lower - 1e-8 && output <= upper + 1e-8,
+                        "RC ref={reference}, adjustable={adjustable}: {output} outside [{lower}, {upper}]");
+                    assert!(source_current(&solver, "Xreg#eo").abs() < 1e-9);
+                    assert!(source_current(&solver, "Vin").abs() < 1e-9);
+                }
+                solver.set_voltage_source(input, 12.0);
+                for _ in 0..50 {
+                    solver.advance(h).unwrap_or_else(|error| {
+                        panic!("recovery ref={reference}, adjustable={adjustable}: {error}")
+                    });
+                    let output = v(&solver, "out") - reference;
+                    assert!((0.0..5.01).contains(&output));
+                    assert!(source_current(&solver, "Xreg#eo") <= 1e-9);
+                }
+                assert!((v(&solver, "out") - reference - before).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn lm317_moving_adjust_pin_blocks_reverse_current_and_survives_power_cut() {
+        for base in [0.0, 2.5] {
+            let network = format!(
+                "Vbase base 0 {base}\nRtop out adj 240\nRbot adj base 720\n\
+                 Rload out base 50\nXreg in out adj LM317\n"
+            );
+            let off = build(&format!("{network}Vin in base 0\n"));
+            assert!((v(&off, "out") - base).abs() < 1e-10);
+            assert!((v(&off, "adj") - base).abs() < 1e-10);
+            assert!(source_current(&off, "Vin").abs() < 1e-10);
+            for input in [0.0, 12.0] {
+                let backdriven =
+                    build(&format!("{network}Vin in base {input}\nVback out base 7\n"));
+                assert!(source_current(&backdriven, "Xreg#eo").abs() < 1e-10);
+                let current = -source_current(&backdriven, "Vin");
+                assert!(current >= -1e-10);
+                if input == 0.0 {
+                    assert!(current.abs() < 1e-10, "IADJ at zero input: {current}");
+                    assert!((v(&backdriven, "adj") - base - 5.25).abs() < 1e-10);
+                }
+            }
+            let mut solver = build(&format!("{network}Vin in base 12\nCout out base 470u\n"));
+            let before = v(&solver, "out") - base;
+            assert!((before - 5.0).abs() < 0.1);
+            let input = solver.voltage_source_index("Vin").unwrap();
+            solver.set_voltage_source(input, 0.0);
+            let h = 1e-4;
+            let ratio = 1.0 / (1.0 + h * (1.0 / 50.0 + 1.0 / 960.0) / 470e-6);
+            let mut upper = before;
+            let mut lower = before;
+            let exact_ratio = libm::exp(-h * (1.0 / 50.0 + 1.0 / 960.0) / 470e-6);
+            for _ in 0..500 {
+                solver.advance(h).unwrap();
+                upper *= ratio;
+                lower *= exact_ratio;
+                let output = v(&solver, "out") - base;
+                assert!(output >= lower - 1e-8 && output <= upper + 1e-8);
+                assert!((v(&solver, "adj") - base - 0.75 * output).abs() < 1e-8);
+                assert!(source_current(&solver, "Xreg#eo").abs() < 1e-9);
+                assert!(source_current(&solver, "Vin").abs() < 1e-9);
+            }
+            solver.set_voltage_source(input, 12.0);
+            for _ in 0..50 {
+                solver.advance(h).unwrap();
+            }
+            assert!((v(&solver, "out") - base - before).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn regulator_no_load_idle_and_short_have_finite_source_only_solutions() {
+        for load in [1e12, 100.0, 1e-3] {
+            let solver = build(&format!(
+                "Vin in 0 12\nRl out 0 {load}\nXreg in out 0 R\n\
+                 .model R BUCK(VOUT=5 VDO=0.1 ROUT=0.01 ILIM=3 IQ=0.001)\n"
+            ));
+            let output = v(&solver, "out");
+            let output_current = -source_current(&solver, "Xreg#eo");
+            assert!(output.is_finite() && output >= 0.0);
+            assert!((0.0..3.01).contains(&output_current));
+            if load == 1e-3 {
+                assert!((output_current - 3.0).abs() < 0.01);
+            } else {
+                assert!((output - 5.0).abs() < 0.01);
+            }
+            assert!(-source_current(&solver, "Vin") >= 0.0);
+        }
     }
 
     #[test]
