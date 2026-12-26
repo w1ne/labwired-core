@@ -29,6 +29,11 @@ Cycles are not steps: a step that hits a wait-stated peripheral costs more than
 one cycle, so `max_cycles` has to be set from a cycle budget, not scaled off
 `max_steps`.
 
+Sleep uses the step budget. When the core waits for an interrupt, the simulator
+skips to the next event, and the skipped cycles count toward `max_steps`. If a
+test must end on `max_cycles`, set `max_steps` above `max_cycles`. v0.27.0 and
+earlier did not count skipped sleep.
+
 `result.json` reports this same machine clock in `cycles`, `metrics.cycles`,
 and the observed value of a `max_cycles` stop. The final atomic instruction or
 peripheral operation can end after the requested boundary. If both the step

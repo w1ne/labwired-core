@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-26
+
+See the [release notes](docs/releases/v0.28.0.md) for installation and migration.
+
+### Added
+- ESP32-S31 (`esp32s31`): two RV32 harts with CLIC and dual interrupt
+  matrices, Zba/Zbb/Zbs, Zcb, Zcmp and RV32F. The
+  [ESP-Mosaico example](examples/esp32s31-mosaico-button-led/README.md) boots
+  Espressif's unmodified button and LED app. The ROM and app ELFs are supplied
+  by the user. Radio and PIE execution are not modeled (#2596, #2598, #2599,
+  #2600).
+- ATmega168, ATmega644P and ATmega1284P chip descriptors, on extended classic
+  AVR peripherals (#2591, #2593).
+- nRF54L15 firmware can transmit legacy BLE 1M advertising through the secure
+  RADIO. Reception, connections, 2M and Coded PHY are not modeled (#2615).
+- A World can run several classic ESP32 nodes with `profile: arduino-esp32`
+  (#2594). DAC voltages propagate to other nodes (#2585). Environment results
+  include `world_signals`, with timed GPIO transitions and motor observations
+  (#2584, #2587).
+- A part pack can carry its behavior as a WebAssembly module with the
+  [`wasm_block`](docs/part-packs.md#parts-that-are-code) primitive on Flex I2C,
+  SPI and UART buses (#2635). Only the I2C path has its own tests.
+- Flex SPI buses accept a chip-select pad (`cs_signal`). Buses can name their
+  pads, so transfers appear as SCK/MOSI/MISO, SDA/SCL or TX levels in the
+  digital trace (#2639, #2640).
+- `supply_mv` rescales ratiometric Flex analog parts, and
+  `WasmFlexRuntime.device_artifacts` exposes display pixels to the browser
+  (#2627, #2630).
+- `result.json` records hobby servo pulses in `analog_series` as
+  `servo.<id>.pulse_us` (#2626).
+- ARM semihosting `SYS_EXIT_EXTENDED` ends native and browser runs with the
+  firmware's exit code (#2621).
+- `labwired_core::telemetry` defines one frame format for logic, analog and
+  serial observations. See the [contract](docs/telemetry-contract.md) (#2618,
+  #2619).
+- VL53L0X supports back-to-back and timed ranging (#2636, #2638).
+
+### Changed
+- **Skipped sleep cycles now count toward `max_steps`.** A script whose firmware
+  sleeps can stop earlier than on v0.27.0. If it ends on `max_cycles`, set
+  `max_steps` above `max_cycles` (#2604).
+- Sleeping ARM, RISC-V and Xtensa cores skip to the next event (#2604).
+  GPIO devices that only use timers are serviced at their deadlines (#2608).
+- ESP32-C3 ADC conversions use the selected attenuation. Raw counts at 0, 2.5
+  and 6 dB change. Raw counts at 12 dB, the Arduino default, do not (#2629).
+- A World rejects a UART cross-link that shares a port with a timed UART
+  network. Rust callers that build UART link records with struct literals must
+  add four new fields (#2586).
+
+### Removed
+- 7,810 repository files: old run logs, finished plans and unused scripts. They
+  remain available in the v0.27.0 tag (#2633).
+
+### Fixed
+- nRF52 EGU, TIMER, TEMP, RTC, SAADC, GPIO, SPI chip select and legacy UART
+  receive wake; the SAMD SPI clock; AVR software SPI chip-select release; and
+  Cortex-M `SYSRESETREQ` readback and `ICSR.RETTOBASE`. Most of these fixes
+  come from CrispStrobe and Oussama Kallel (#2621).
+- RP2040 and RP2350 route a GPIO chip select to SPI devices (#2620). RP2040 I2C
+  follows the SCL rate (#2610), and USB CDC requests reach the interface the
+  device declares (#2617). RP2350 SPI and I2C edges appear on the pads at the
+  cycles they occupy (#2641).
+- Classic ESP32 Arduino sketches that call `WiFi.softAP()` reach `setup()`
+  output (#2616). Wi-Fi radio traffic is not modeled.
+- ESP32-C3 `analogReadMilliVolts` returns calibrated values at every
+  attenuation (#2629). C3 boot snapshots keep SHA state (#2611).
+- Serial sensors on ESP UARTs accept stimulus inputs, and an unconnected data
+  pin no longer passes bytes (#2625).
+- ST7789 and tri-color e-paper displays keep their data when firmware raises
+  chip select between bytes (#2642, #2645). WS2812 strips show a frame when
+  every LED has its data (#2597).
+- STM32 inputs no longer follow a stale output latch (#2612). Analog inputs
+  keep the divider gain (#2613).
+- A Flex device input at its default value is no longer treated as a drive. An
+  INA219 with both inputs bound now reports the applied current (#2624).
+
 ## [0.27.0] - 2026-12-15
 
 See the [release notes](docs/releases/v0.27.0.md) for installation and migration.
