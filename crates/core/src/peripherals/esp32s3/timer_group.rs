@@ -16,12 +16,13 @@
 //!
 //! ## Clocking
 //!
-//! Each timer is clocked from APB_CLK (80 MHz) through a 16-bit prescaler
-//! (`Tx CONFIG` bits[28:13]). The simulator's `tick()` is one CPU cycle; at
-//! the default 240 MHz CPU clock that is `CPU/APB = 3` sim ticks per APB
-//! cycle. The counter therefore advances by 1 every `divider * (CPU/APB)`
-//! sim ticks, tracked with a per-timer accumulator. Note the silicon quirk:
-//! a divider field of **0 means 65536** (TRM §13.2.1).
+//! Each timer is clocked from APB_CLK (80 MHz), or from XTAL_CLK (40 MHz) when
+//! `USE_XTAL` is set, through a 16-bit prescaler (`Tx CONFIG` bits[28:13]).
+//! The simulator's `tick()` is one CPU cycle; at the default 240 MHz CPU clock
+//! that is `CPU/APB = 3` sim ticks per APB cycle. The counter therefore
+//! advances by 1 every `divider * (CPU/APB)` sim ticks (twice that from XTAL),
+//! tracked with a per-timer accumulator. Note the silicon quirks: a divider
+//! field of **0 means 65536**, and both **1 and 2 mean 2** (TRM §13.2.1).
 //!
 //! ## Register layout (ESP32-S3 TRM §13.4; verified against
 //! `soc/esp32s3/register/soc/timer_group_reg.h`)
@@ -97,9 +98,7 @@ const CONFIG_AUTORELOAD_BIT: u32 = 1 << 29;
 const CONFIG_DIVIDER_SHIFT: u32 = 13;
 const CONFIG_DIVIDER_MASK: u32 = 0xFFFF; // 16-bit field at bits[28:13]
 const CONFIG_ALARM_EN_BIT: u32 = 1 << 10;
-/// USE_XTAL clock-source select. Round-tripped via CONFIG but the sim always
-/// clocks from APB; documented here for register fidelity.
-#[allow(dead_code)]
+/// USE_XTAL clock-source select: XTAL_CLK (40 MHz) instead of APB_CLK (80 MHz).
 const CONFIG_USE_XTAL_BIT: u32 = 1 << 9;
 
 /// The 64-bit counter only carries 54 significant bits on silicon (HI is 22
@@ -204,14 +203,27 @@ impl TimerState {
         self.config & CONFIG_ALARM_EN_BIT != 0
     }
 
-    /// Effective prescaler. The 16-bit field encodes 1..65535 directly, with
-    /// the value **0 meaning 65536** (TRM §13.2.1).
+    /// CPU cycles for one count. XTAL_CLK runs at half the rate of APB_CLK.
+    fn cpu_per_count(&self, cpu_per_apb: u64) -> u64 {
+        let apb_per_source = if self.config & CONFIG_USE_XTAL_BIT != 0 {
+            2
+        } else {
+            1
+        };
+        self.divider()
+            .saturating_mul(cpu_per_apb)
+            .saturating_mul(apb_per_source)
+            .max(1)
+    }
+
+    /// Effective prescaler. The 16-bit field encodes 2..65535 directly. The
+    /// value **0 means 65536** and **1 means 2** (TRM §13.2.1).
     fn divider(&self) -> u64 {
         let d = (self.config >> CONFIG_DIVIDER_SHIFT) & CONFIG_DIVIDER_MASK;
-        if d == 0 {
-            65536
-        } else {
-            d as u64
+        match d {
+            0 => 65536,
+            1 => 2,
+            d => d as u64,
         }
     }
 }
@@ -483,7 +495,7 @@ impl Esp32s3TimerGroup {
             return;
         }
         timer.accum += cpu_ticks;
-        let cpu_per_count = timer.divider().saturating_mul(cpu_per_apb).max(1);
+        let cpu_per_count = timer.cpu_per_count(cpu_per_apb);
         if timer.accum < cpu_per_count {
             return;
         }
@@ -533,7 +545,7 @@ impl Esp32s3TimerGroup {
         if !timer.enabled() || !timer.alarm_en() || timer.edge_latched {
             return None;
         }
-        let cpu_per_count = timer.divider().saturating_mul(cpu_per_apb).max(1);
+        let cpu_per_count = timer.cpu_per_count(cpu_per_apb);
         let counts_needed = if timer.increasing() {
             // Already at/past target without edge latch — saturating_sub → 0 (fire ASAP).
             timer.alarm.saturating_sub(timer.counter)
@@ -725,7 +737,7 @@ mod tests {
         assert_eq!(tg.t0.config & CONFIG_EN_BIT, 0);
         assert!(tg.t0.increasing());
         assert!(tg.t0.autoreload());
-        assert_eq!(tg.t0.divider(), 1);
+        assert_eq!(tg.t0.divider(), 2, "a field of 1 divides by 2");
         // WDT unlocked at reset; stage0 hold default.
         assert!(tg.wdt_unlocked());
         assert_eq!(tg.read_word(0x50), WDT_STG0_HOLD_DEFAULT);
@@ -735,15 +747,15 @@ mod tests {
     fn counter_advances_at_divider_rate() {
         let mut tg = new_timg0();
         // 240 MHz CPU / 80 MHz APB = 3 sim ticks per APB cycle.
-        // Divider 1 → 1 count per 3 ticks.
-        enable_t0(&mut tg, 1);
-        for _ in 0..30 {
+        // Divider 3 → 1 count per (3*3)=9 ticks.
+        enable_t0(&mut tg, 3);
+        for _ in 0..90 {
             tg.tick();
         }
         // Snapshot to read.
         tg.write_word(0x0C, 0);
         let lo = tg.read_word(0x04);
-        assert_eq!(lo, 10, "30 sim ticks / (div1 * 3) = 10 counts");
+        assert_eq!(lo, 10, "90 sim ticks / (div3 * 3) = 10 counts");
     }
 
     #[test]
@@ -756,6 +768,36 @@ mod tests {
         }
         tg.write_word(0x0C, 0);
         assert_eq!(tg.read_word(0x04), 10, "60 / (2*3) = 10 counts");
+    }
+
+    #[test]
+    fn divider_one_counts_like_divider_two() {
+        for divider in [1, 2] {
+            let mut tg = new_timg0();
+            enable_t0(&mut tg, divider);
+            for _ in 0..60 {
+                tg.tick();
+            }
+            tg.write_word(0x0C, 0);
+            assert_eq!(tg.read_word(0x04), 10, "field {divider}: 60 / (2*3)");
+        }
+    }
+
+    #[test]
+    fn use_xtal_halves_the_rate_and_doubles_the_alarm_delay() {
+        let mut tg = new_timg0();
+        tg.write_word(0x10, 10); // T0ALARMLO = 10
+        let cfg = CONFIG_EN_BIT
+            | CONFIG_INCREASE_BIT
+            | CONFIG_ALARM_EN_BIT
+            | CONFIG_USE_XTAL_BIT
+            | (2 << CONFIG_DIVIDER_SHIFT);
+        tg.write_word(0x00, cfg);
+        tg.write_word(0x70, INT_T0_BIT);
+        // 40 MHz / 2 = 20 MHz: one count per 12 CPU cycles at 240 MHz.
+        assert_eq!(tg.next_alarm_delay_cycles(), Some(120));
+        let fired = (1..=200).find(|_| tg.tick().explicit_irqs.is_some());
+        assert_eq!(fired, Some(120), "alarm at count 10");
     }
 
     #[test]
@@ -780,7 +822,7 @@ mod tests {
     fn update_latch_then_lo_hi_read_returns_snapshot() {
         let mut tg = new_timg0();
         enable_t0(&mut tg, 1);
-        for _ in 0..30 {
+        for _ in 0..60 {
             tg.tick();
         }
         // Before UPDATE, LO/HI read the (stale) snapshot = 0.
@@ -790,7 +832,7 @@ mod tests {
         assert_eq!(tg.read_word(0x04), 10);
         assert_eq!(tg.read_word(0x08), 0, "high word still 0 for small counts");
         // Advancing further does not change the latch until the next UPDATE.
-        for _ in 0..30 {
+        for _ in 0..60 {
             tg.tick();
         }
         assert_eq!(tg.read_word(0x04), 10, "latch frozen until next UPDATE");
@@ -854,7 +896,7 @@ mod tests {
     #[test]
     fn alarm_fires_and_emits_source() {
         let mut tg = new_timg0();
-        // Alarm at count 5, up-counter, divider 1, alarm_en, NO autoreload.
+        // Alarm at count 5, up-counter, divider 2, alarm_en, NO autoreload.
         tg.write_word(0x10, 5); // T0ALARMLO = 5
         tg.write_word(0x14, 0); // T0ALARMHI = 0
         let cfg =
@@ -862,8 +904,8 @@ mod tests {
         tg.write_word(0x00, cfg);
         tg.write_word(0x70, INT_T0_BIT); // INT_ENA T0
 
-        // count 5 needs 5 * (div1 * 3) = 15 sim ticks.
-        for _ in 0..14 {
+        // count 5 needs 5 * (div2 * 3) = 30 sim ticks.
+        for _ in 0..29 {
             let r = tg.tick();
             assert!(
                 r.explicit_irqs.as_ref().is_none_or(|v| v.is_empty()),
@@ -905,7 +947,7 @@ mod tests {
     #[test]
     fn autoreload_reschedules_alarm() {
         let mut tg = new_timg0();
-        // LOAD value 0, alarm at 4, autoreload on, divider 1.
+        // LOAD value 0, alarm at 4, autoreload on, divider 2.
         tg.write_word(0x10, 4); // alarm = 4
         let cfg = CONFIG_EN_BIT
             | CONFIG_INCREASE_BIT
@@ -915,7 +957,7 @@ mod tests {
         tg.write_word(0x00, cfg);
         tg.write_word(0x70, INT_T0_BIT);
 
-        // First fire at count 4 → 12 sim ticks.
+        // First fire at count 4 → 24 sim ticks.
         let mut first = None;
         for cycle in 0..50 {
             if tg.tick().explicit_irqs.is_some() {
@@ -923,9 +965,9 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(first, Some(12));
+        assert_eq!(first, Some(24));
         // On autoreload the counter was reset to load(0). Clear pending then
-        // confirm it re-fires another ~12 ticks later.
+        // confirm it re-fires another ~24 ticks later.
         tg.write_word(0x7C, INT_T0_BIT); // INT_CLR
         assert!(!tg.t0.pending);
         let mut second = None;
@@ -937,7 +979,7 @@ mod tests {
         }
         assert_eq!(
             second,
-            Some(12),
+            Some(24),
             "autoreloaded alarm re-fires one period later"
         );
     }
@@ -1032,16 +1074,16 @@ mod tests {
     #[test]
     fn down_counter_alarm_fires_on_underflow_target() {
         let mut tg = new_timg0();
-        // Load 10, count down, alarm at 5, divider 1.
+        // Load 10, count down, alarm at 5, divider 2.
         tg.write_word(0x18, 10); // LOADLO = 10
         tg.write_word(0x20, 1); // LOAD → counter = 10
         tg.write_word(0x10, 5); // alarm = 5
-                                // EN | (INCREASE cleared = down) | ALARM_EN | div1.
+                                // EN | (INCREASE cleared = down) | ALARM_EN | div2.
         let cfg = CONFIG_EN_BIT | CONFIG_ALARM_EN_BIT | (1 << CONFIG_DIVIDER_SHIFT);
         tg.write_word(0x00, cfg);
         tg.write_word(0x70, INT_T0_BIT);
         assert!(!tg.t0.increasing());
-        // Count 10 → 5 is 5 decrements = 15 sim ticks.
+        // Count 10 → 5 is 5 decrements = 30 sim ticks.
         let mut fired = None;
         for cycle in 0..60 {
             if tg.tick().explicit_irqs.is_some() {
@@ -1049,6 +1091,6 @@ mod tests {
                 break;
             }
         }
-        assert_eq!(fired, Some(15), "down-counter alarm fires at target");
+        assert_eq!(fired, Some(30), "down-counter alarm fires at target");
     }
 }
