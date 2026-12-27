@@ -1465,17 +1465,8 @@ jobs:
           PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 \
             cargo clippy $scope --all-targets -- -D warnings
 
-      # Before the --lib run, not just before the fixture suites below. The
-      # playground secure-boot repro in crates/wasm builds
-      # firmware-nrf52840-secure-boot on demand for thumbv7em, and it is a
-      # #[cfg(test)] module in src/, so `--workspace --lib` runs it. With the
-      # target added ten lines further down, those three tests died on
-      # "secure-boot firmware build failed" and took main red.
-      - name: Install ARM target for firmware builds under test
-        run: rustup target add thumbv7em-none-eabi
-
-      - name: Unit tests (no fixtures)
-        run: cargo test --workspace --lib
+      # The core-full (workspace) job runs every workspace library test.
+      # Do not run the same unit suite again here.
 
       # Fixture-backed firmware regression suites. firmware_survival loads
       # committed ELFs and asserts byte-exact UART traces against real silicon;
@@ -1933,18 +1924,11 @@ jobs:
             exit 1
           fi
 
+      # Run each target once. --no-fail-fast executes remaining targets even
+      # if a previous target fails, including the scheduler IRQ suites.
       - name: Feature tests — jit + event-scheduler
         if: matrix.suite == 'features'
-        run: cargo test -p labwired-core --features jit,event-scheduler
-
-      # Reuse the JIT build above. A second JIT build in core-integrity
-      # exhausted its 90-minute budget in run 49648455934. Run the focused
-      # IRQ checks even if another test in this configuration failed.
-      - name: Feature gate — scheduler IRQ delivery (jit + event-scheduler)
-        if: ${{ !cancelled() && matrix.suite == 'features' }}
-        run: >
-          cargo test -p labwired-core --features jit,event-scheduler --lib --test esp32s3_walk_differential --test esp32c3_walk_differential --test stm32_timer_walk_differential --test stm32_dma_walk_differential --test kw41z_walk_free_differential --test efr32mg26_walk_differential --test nrf52_timer_walk_differential --test nrf52_easydma_tick512_fidelity --test nrf52840_timer_machine_gate --test nrf54l15_grtc_walk_differential --test rp2040_timer_machine_gate --test rp2040_i2c_irq_delivery --test stm32f103_dma_walk_differential --test systick_walk_differential --test board_batch_width --test cortex_m_jit_nrf_differential &&
-          cargo test -p labwired-core --features jit,event-scheduler --test esp -- intmatrix_alarm:: esp32_classic_walk_differential::
+        run: cargo test -p labwired-core --features jit,event-scheduler --no-fail-fast
 
       - name: Tier-1 matrix + ratchet (release)
         if: matrix.suite == 'release'
