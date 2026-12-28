@@ -585,10 +585,7 @@ impl CosimRunner {
     /// rather than CPU pads. Every model sees its producers' actual initial
     /// outputs. Algebraic feedback requires an explicit initialization model;
     /// it must not silently become a missing-input zero.
-    pub fn prime_routed_with_signals(
-        &mut self,
-        signals: &mut CosimSignals,
-    ) -> SimResult<()> {
+    pub fn prime_routed_with_signals(&mut self, signals: &mut CosimSignals) -> SimResult<()> {
         let mut initialized = vec![false; self.models.len()];
         let mut remaining = initialized.len();
         while remaining > 0 {
