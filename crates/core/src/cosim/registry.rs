@@ -478,7 +478,7 @@ impl CosimRunner {
 
     /// Check numeric routes against the receiving adapter's known units.
     /// Boolean-to-voltage conversion remains an explicit adapter capability.
-    pub(crate) fn validate_numeric_input_units(
+    pub fn validate_numeric_input_units(
         &self,
         signals: &CosimSignals,
         units: &std::collections::BTreeMap<String, String>,
@@ -585,10 +585,7 @@ impl CosimRunner {
     /// rather than CPU pads. Every model sees its producers' actual initial
     /// outputs. Algebraic feedback requires an explicit initialization model;
     /// it must not silently become a missing-input zero.
-    pub(crate) fn prime_routed_with_signals(
-        &mut self,
-        signals: &mut CosimSignals,
-    ) -> SimResult<()> {
+    pub fn prime_routed_with_signals(&mut self, signals: &mut CosimSignals) -> SimResult<()> {
         let mut initialized = vec![false; self.models.len()];
         let mut remaining = initialized.len();
         while remaining > 0 {

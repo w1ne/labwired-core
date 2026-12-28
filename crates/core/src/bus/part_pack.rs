@@ -122,6 +122,7 @@ pub(crate) fn validate_manifest(manifest: &SystemManifest) -> Result<()> {
 
 /// Validate one pack against the primitive that will eventually interpret it,
 /// without constructing a runtime kit.
+#[cfg(test)]
 pub(crate) fn validate_runtime_descriptor(pack: &DeviceDescriptor) -> Result<()> {
     validate_runtime_descriptor_with_packs(pack, &[])
 }

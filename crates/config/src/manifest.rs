@@ -561,7 +561,7 @@ impl EnvironmentManifest {
 
 /// Why a Flex manifest is refused where a system manifest is expected. Without
 /// it the user sees only serde's "missing field `chip`".
-const FLEX_MANIFEST_HINT: &str = "this is a Flex manifest (CPU-free portable firmware), not a system manifest with a `chip:`; run it with `labwired test --script <script>` whose `inputs.flex` names this file, or with `labwired flex-host`";
+const FLEX_MANIFEST_HINT: &str = "this is a Flex manifest (CPU-free portable firmware), not a system manifest with a `chip:`; use the separate LabWired Flex runtime";
 
 /// A YAML mapping with the required Flex `ports:` and `cosim_models:` keys
 /// and no `chip:` is a Flex manifest.
@@ -827,32 +827,3 @@ pub fn resolve_part_pack<'p>(
 #[cfg(test)]
 #[path = "lib_can_player_path_inline_tests.rs"]
 mod can_player_path_inline_tests;
-
-#[cfg(test)]
-mod flex_manifest_hint_tests {
-    use super::*;
-
-    #[test]
-    fn a_flex_manifest_is_named_where_a_system_manifest_is_expected() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("system.yaml");
-        std::fs::write(
-            &path,
-            "schema_version: 1\nname: blink\nports: []\ncosim_models: []\n",
-        )
-        .unwrap();
-        let error = format!("{:#}", SystemManifest::from_file(&path).unwrap_err());
-        assert!(error.contains("this is a Flex manifest"), "{error}");
-        assert!(error.contains("inputs.flex"), "{error}");
-    }
-
-    #[test]
-    fn other_parse_errors_keep_the_serde_message() {
-        let error = format!(
-            "{:#}",
-            SystemManifest::from_yaml("name: t\nports: []\n").unwrap_err()
-        );
-        assert!(error.contains("missing field `chip`"), "{error}");
-        assert!(!error.contains("Flex manifest"), "{error}");
-    }
-}

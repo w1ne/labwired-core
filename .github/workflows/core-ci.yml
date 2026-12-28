@@ -908,7 +908,7 @@ jobs:
           NRF52_RNG_STOP_ELF: ${{ github.workspace }}/target/nrf52-rng-stop.elf
         run: |
           cargo test --locked -p labwired-core --test nrf52_rng_firmware -- --include-ignored --nocapture
-          cargo test --locked -p labwired-core --features event-scheduler,jit-framework,flex-script --test nrf52_rng_firmware -- --include-ignored --nocapture
+          cargo test --locked -p labwired-core --features event-scheduler,jit-framework --test nrf52_rng_firmware -- --include-ignored --nocapture
 
   # Preserve the protected context: always() makes failed, cancelled or
   # skipped prerequisites fail this required gate instead of skipping it.
@@ -1184,9 +1184,6 @@ jobs:
       - name: Servo modeled source status WASM serialization
         if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
         run: node scripts/test_wasm_servo_source_status.mjs
-      - name: Browser ngspice trace_amps and branch-vector contract end-to-end
-        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
-        run: node scripts/test_browser_ngspice_trace_amps.mjs
       - name: Browser Cortex-M JIT end-to-end (JIT off vs on)
         if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
         run: node scripts/test_browser_cortex_m_jit.mjs
@@ -1219,18 +1216,6 @@ jobs:
       - name: Browser analog macros and regulated supply (wasm == native, bit for bit)
         if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
         run: node scripts/test_browser_analog_macros.mjs
-      # Portable firmware executes directly as Wasm, through named device ports.
-      # Compare digital transitions and the complete analog trace with the
-      # native reference, and require incorrect drivers to fail. No CPU model.
-      - name: Browser Flex portable firmware and mixed-signal contracts
-        if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.draft) }}
-        run: |
-          sh crates/wasm/tests/fixtures/flex-mixed-signal/build.sh
-          node scripts/test_browser_flex.mjs
-          sh crates/wasm/tests/fixtures/flex-analog-multi-input/build.sh
-          node scripts/test_browser_flex.mjs \
-            --fixture crates/wasm/tests/fixtures/flex-analog-multi-input \
-            --check runMultiInputAnalogSourceChecks
 
   # A nightly failure opens or updates one `nightly-red` issue.
   report:

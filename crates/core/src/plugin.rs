@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use anyhow::{Context, Result};
-use labwired_config::{DeviceDescriptor, FlexManifest, PartPack, PeripheralConfig, SystemManifest};
+use labwired_config::{DeviceDescriptor, PartPack, PeripheralConfig, SystemManifest};
 
 use crate::bus::bus_trace::BusTrace;
 use crate::peripherals::chip_map::ChipMap;
@@ -179,17 +179,6 @@ impl PartPackRegistry {
         manifest
             .validate_parts()
             .context("plugin part packs conflict with the system manifest")?;
-        self.inline_macro_model_references(&mut manifest.cosim_models)?;
-        Ok(())
-    }
-
-    /// Add plugin packs to a Flex manifest's ordinary `parts:` list and run
-    /// the same Flex primitive and built-in shadow checks as inline packs.
-    pub fn add_to_flex_manifest(&self, manifest: &mut FlexManifest) -> Result<()> {
-        self.validate_and_warn_shadows()?;
-        manifest.parts.extend(self.part_pack_entries());
-        crate::flex_parts::validate(&manifest.parts)
-            .map_err(|error| anyhow::anyhow!("plugin part packs: {error}"))?;
         self.inline_macro_model_references(&mut manifest.cosim_models)?;
         Ok(())
     }
