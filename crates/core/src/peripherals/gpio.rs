@@ -4321,9 +4321,12 @@ impl crate::Peripheral for GpioPort {
     }
 
     fn gpio_pin_is_released(&self, pin: u8) -> bool {
-        // MODER input disconnects the output driver without clearing ODR.
-        matches!(self.family, GpioFamily::Stm32V2(_))
-            && pin < 16
+        // F1 CRL/CRH and V2 MODER disconnect the driver in input mode
+        // without clearing ODR. Open-drain masters release the line this way.
+        matches!(
+            self.register_layout(),
+            GpioRegisterLayout::Stm32F1 | GpioRegisterLayout::Stm32V2
+        ) && pin < 16
             && self.pad_mode(pin) == Some(GpioMode::Input)
     }
 
