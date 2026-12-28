@@ -1689,9 +1689,13 @@ board_io: []
     let mut bus = bus;
     // STM32F103 GPIOA starts clock-gated; firmware must enable IOPAEN.
     bus.write_u32(0x4002_1018, 1 << 2).unwrap();
+    // PA0-PA3 push-pull outputs, PA4-PA7 inputs with a pull (up, by the high
+    // half of ODR below). After reset all are inputs, which drive no row.
+    bus.write_u32(0x4001_0800, 0x8888_2222).unwrap();
     bus.set_input(Some("pad"), "key", 9.0).unwrap();
     for row in 0..4 {
-        bus.write_u32(0x4001_080c, 0b1111 & !(1 << row)).unwrap();
+        bus.write_u32(0x4001_080c, 0b1111_0000 | (0b1111 & !(1 << row)))
+            .unwrap();
         let cols = (bus.read_u32(0x4001_0808).unwrap() >> 4) & 15;
         assert_eq!(cols, if row == 2 { 13 } else { 15 });
     }
