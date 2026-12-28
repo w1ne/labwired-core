@@ -10,7 +10,6 @@ mod behavior;
 mod external_process;
 mod gpio_device;
 mod onewire_device;
-pub(crate) use behavior::{build_part_adapter, catalog_descriptor};
 mod registry;
 pub mod routing;
 pub mod shm;

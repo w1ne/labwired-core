@@ -199,34 +199,6 @@ checks it. This covers one deck shape and its manifest routing on two register
 families — the STM32F401 12-bit map and the CH32V003 10-bit map — not every
 board that shares it.
 
-### Pinning the circuit a Flex run solved
-
-A Flex manifest's `manifest_sha256` covers the manifest bytes. It cannot cover
-an external netlist, so `run_report()` carries one `source` pin per model whose
-adapter loaded such a source:
-
-```json
-"source": {
-  "kind": "spice_netlist",
-  "origin": "file",
-  "bytes": 231,
-  "sha256": "…",
-  "path": "./rc.cir"
-}
-```
-
-- `origin: file`: an `adapter: ngspice` netlist named by `model:` and read by
-  the native host. `path` is the manifest's declared path.
-- `origin: inline`: an `adapter: analog` `netlist_text`. The digest names the
-  exact text the solver parsed. With `solver: ngspice`, on either host, it names
-  the translated deck that ngspice received.
-- A model with no external source reports no pin. The browser ngspice host also
-  reports none: the page supplies the netlist text, not the runtime, so the
-  runtime does not claim a digest it did not compute.
-
-Editing the netlist changes `source.sha256` while `manifest_sha256` stays the
-same. Record both to reproduce a run.
-
 ## Shared analog in a multi-controller world
 
 An environment can own one inline `adapter: analog` model with instance-qualified
@@ -997,113 +969,13 @@ either host starts from the netlist's DC values as in-core does. A separate DC
 starts at 0 V. The browser's history/sample budgets are
 browser memory guards and are not applied natively.
 
-**Flex in the browser.** `WasmFlexRuntime::new_from_yaml_with_ngspice_callback`
-builds Flex models through the same browser adapter factory as
-`WasmSimulator` (`WasmFlexRuntime::new_from_yaml` refuses `adapter: ngspice`
-because it has no callback). Its first exchange is the `(0, 0)` priming step.
-The app exchange of `w1ne/labwired#3897` (head `1ba5b33f6`, merged to the
-app's main branch as `590744b4d2` on 2026-11-21) answers that step:
-`prepareBrowserFlexNgspiceModels` prepares the Flex models, and `createBrowserNgspiceExchange` stops the netlist's own
-`.tran` early in the first interval and reports its first stored point, as the
-native host does. The app exchange at `325616353` rejects the priming step
-(`received an invalid simulation time`).
-
-**Flex test scripts with ngspice.** A `labwired test` Flex script runs on the
-same runner on both hosts. `labwired_core::flex_script::run_script` keeps the
-default native factory; `run_script_with_factory` takes the factory that
-`FlexRuntime::from_yaml_with_factory` takes. In the browser,
-`WasmFlexTestRun::run_with_ngspice_callback(script_name, script_yaml,
-manifest_yaml, firmware, callback)` runs the script with the browser adapter
-factory, so `adapter: ngspice` models exchange each boundary with `callback`.
-`WasmFlexTestRun::run` takes no callback and uses the same browser factory, so
-it refuses an `adapter: ngspice` model with `co-sim model <id> needs an ngspice
-callback` (`config_error`), as `WasmFlexRuntime::new_from_yaml` does; it never
-falls through to the native host. Failures stay in the result, never a
-fabricated pass:
-
-- a model that fails while the models are built (for example, the solver
-  refuses a source element) gives `stop_reason: config_error` with no
-  firmware step;
-- a callback that throws, returns text that is not JSON, or omits a declared
-  output at a boundary gives `status: error`, `stop_reason: model_error` and
-  the adapter's message;
-- a `callback` that is not a function is an error of the call itself.
-
-Each ngspice boundary is synchronized with the firmware as for any Flex
-model: the firmware's `advance_ns` runs the models to each boundary in order.
-With `input_sampling: previous_boundary`, a port the firmware writes reaches
-the circuit at the next boundary.
-
-The worked fixture is `crates/wasm/tests/fixtures/flex-mixed-signal`:
-`system-ngspice.yaml` is `system.yaml` with the RC solved by ngspice
-(`rc.cir`, 10 kΩ / 100 nF, `.tran 1u 10m 0 1u uic`), driven by the same
-`control` behavior rule block. `ngspice-enable.yaml` (firmware mode 0) and
-`ngspice-disabled.yaml` (mode 1, the wrong command) run the committed
-`firmware.wasm`. `labwired test --script` resolves a relative `model:` from the
-directory of the Flex manifest (`inputs.flex`), so `model: ./rc.cir` works from
-any working directory. `FlexRuntime::from_yaml` has no base directory and
-resolves it from the process working directory, so the core test substitutes an
-absolute path. The browser host receives the netlist text under the name
-`./rc.cir`. The scripts are not named
-`test-*.yaml`, because the CLI matrix and
-the browser script receipt run every `test-*.yaml` without a solver host. The
-in-core analog fixture and its scripts are unchanged; ngspice is opt-in per
-model and does not replace `adapter: analog`.
-
-Expected response: the drive written at 1 µs is latched at the 25 µs boundary,
-so v(t) = 3.3 V · (1 − e^−(t − 25 µs)/1 ms). It crosses the firmware threshold
-(0.632 · 3.3 V = 2.0856 V) at 1024.67 µs, so the firmware returns 1025 at the
-1025 µs sample. The in-core backward-Euler engine on `system.yaml` lags this
-curve and returns 1050 (`test-enable.yaml`). Native measurement on 2026-11-23
-(libngspice 42): `entry_result` 1025, 2.055265 V at 1000 µs and 2.085998 V at
-1025 µs (analytic 2.055265 V and 2.085998 V), worst deviation 1.86e-7 V over 42
-scope samples (tolerance 1e-5 V; the scope stores `f32`). Mode 1 keeps every
-sample at exactly 0 V and returns 0 at 4 ms. Native tests:
-`LABWIRED_REQUIRE_NGSPICE=1 cargo test -p labwired-core --features flex-script
---test cosim cosim_ngspice::` (14 pass), and
-`LABWIRED_REQUIRE_NGSPICE=1 cargo test -p labwired-cli --test cosim_pin_routing`
-(9 pass), which runs `labwired test --script` on `ngspice-enable.yaml`
-(`entry_result` 1025) and `ngspice-disabled.yaml` (`entry_result` 0) from a
-working directory outside the fixture.
-
-**Browser execution check.** `scripts/test_browser_ngspice.mjs` runs both
-browser constructors and `WasmFlexTestRun::run_with_ngspice_callback` in
-headless Chrome with the web build of this crate, a real ngspice WASM build and
-the host's exchange module (all named by environment variables; a missing one
-is an error, not a skip). The Flex test cases prepare their models with the
-host's `prepareBrowserFlexNgspiceModels`; no case mocks the solver. Measured on
-2026-11-23 (Chrome 156.0.8078.79, ngspice-47 WASM, app exchange bundled from
-`w1ne/labwired#3897` head `1ba5b33f6`, merged as `590744b4d2`), 11 of 11 cases
-pass:
-
-- machine: the F401 firmware-driven LDR settles to 0.548914 V (100 lx) and
-  2.751073 V (1 lx); a missing source element stops the run;
-  `take_runtime_snapshot` is refused;
-- Flex runtime (models from `prepareBrowserFlexNgspiceModels(flexYaml,
-  { './ldr.cir': netlist })`): the LDR divider gives 0.548914 V bright and
-  2.751073 V dark;
-- Flex test, mode 0: `status: pass`, `entry_result` 1025, 2.055265 V at
-  1000 µs and 2.085998 V at 1025 µs, worst deviation from the analytic curve
-  1.86e-7 V over 42 samples (tolerance 1e-5 V), the same values as native;
-- Flex test, mode 1: `status: pass`, `entry_result` 0, every one of 161
-  samples at 0 V;
-- a callback that throws, omits `v_out`, or returns text that is not JSON at
-  the 39th boundary: `model_error` at 950 µs with the adapter's message; a
-  callback that is not a function is refused; `WasmFlexTestRun::run` without a
-  callback gives `config_error` with `co-sim model rc needs an ngspice
-  callback`.
-
-The app has no production Flex caller of these helpers yet; this check
-exercises the helpers directly.
-
 **Not supported on either host:** snapshot/restore of solver state. It is
 refused, not approximated, through
 `labwired_core::cosim::ngspice::runtime_snapshot_refusal`: the browser's
 `take_runtime_snapshot` / `apply_runtime_snapshot` return the reason, and
 native `labwired test --capture-app-entry` / `--resume-snapshot` with an
-ngspice model exit with the config error before any solver starts. Browser
-Flex (`WasmFlexRuntime`, `WasmFlexTestRun`) has no snapshot API at all, so a
-Flex run with ngspice cannot be saved or resumed; it runs from t = 0 each time. Multi-node
+ngspice model exit with the config error before any solver starts.
+Multi-node
 worlds and `transport: shm` are not supported either. Worked example and tests:
 [`examples/cosim-ngspice-ldr`](../examples/cosim-ngspice-ldr/README.md),
 `cargo test -p labwired-core --test cosim cosim_ngspice::`.

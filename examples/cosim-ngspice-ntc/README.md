@@ -28,21 +28,3 @@ temperature outside it stops the run:
 `cosim_ngspice::a_thermistor_deck_matches_the_in_core_curve_within_its_range`
 is the differential evidence: the same beta curve as the in-core `thermistors`
 entry agrees at 10, 25 and 60 °C, and both engines refuse 61 °C.
-`cosim_ngspice::flex_ntc_divider_runs_on_native_ngspice` runs this manifest
-through `FlexRuntime`, checks the named port and the oscilloscope channel, and
-checks the range stop.
-
-Native requirements: `python3` and libngspice (`apt install libngspice0`).
-The browser runs a Flex ngspice model through
-`WasmFlexRuntime::new_from_yaml_with_ngspice_callback` with the netlist text
-supplied by the caller; this example is a native proof until the app supplies
-that callback for a Flex project.
-
-Tests (skip without libngspice; `LABWIRED_REQUIRE_NGSPICE=1` makes that a
-failure):
-
-    cargo test -p labwired-core --features flex-script --test cosim cosim_ngspice::
-
-`model:` resolution: `FlexRuntime::from_yaml` resolves it from the process
-working directory; `FlexRuntime::from_yaml_with_base` and
-`labwired test --script` resolve it from the Flex manifest's directory.

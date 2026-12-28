@@ -17,7 +17,7 @@ arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -Os -nostdlib -Wl,--build-id=none -DNE
 export NRF52_RNG_POSITIVE_ELF="$PWD/target/nrf52-rng-positive.elf"
 export NRF52_RNG_STOP_ELF="$PWD/target/nrf52-rng-stop.elf"
 cargo test --locked -p labwired-core --test nrf52_rng_firmware -- --include-ignored --nocapture
-cargo test --locked -p labwired-core --features event-scheduler,jit-framework,flex-script --test nrf52_rng_firmware -- --include-ignored --nocapture
+cargo test --locked -p labwired-core --features event-scheduler,jit-framework --test nrf52_rng_firmware -- --include-ignored --nocapture
 ```
 
 Both commands assert the positive result `0x600dcafe` and that the STOP control fails the overwrite criterion specifically with `0xbad00003`. A boot failure, timeout, or any other result fails the harness. The firmware writes its result at RAM address `0x2003ff00`. The other tests compare stepped and batched peripheral time and exercise the VALRDY-to-STOP shortcut. The PR CI job builds both ELFs and runs both configurations.

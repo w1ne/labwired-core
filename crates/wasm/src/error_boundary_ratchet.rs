@@ -43,8 +43,6 @@ const SOURCES: &[(&str, &str)] = &[
     ("cosim_tests.rs", include_str!("cosim_tests.rs")),
     ("debug_writes.rs", include_str!("debug_writes.rs")),
     ("fidelity_surface.rs", include_str!("fidelity_surface.rs")),
-    ("flex.rs", include_str!("flex.rs")),
-    ("flex_tests.rs", include_str!("flex_tests.rs")),
     ("inputs.rs", include_str!("inputs.rs")),
     ("inspect.rs", include_str!("inspect.rs")),
     ("install.rs", include_str!("install.rs")),
@@ -448,13 +446,13 @@ mod tests {
 
     #[test]
     fn source_coverage_negative_control_rejects_an_omitted_file() {
-        let on_disk = BTreeSet::from(["flex.rs"]);
+        let on_disk = BTreeSet::from(["untracked.rs"]);
         let listed = BTreeSet::new();
         let excepted = BTreeSet::new();
 
         assert_eq!(
             uncovered_source_files(&on_disk, &listed, &excepted),
-            vec!["flex.rs"],
+            vec!["untracked.rs"],
             "a crate source omitted from both inventories must remain visible to the ratchet"
         );
     }

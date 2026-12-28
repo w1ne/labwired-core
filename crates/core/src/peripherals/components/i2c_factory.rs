@@ -330,7 +330,7 @@ fn build_declarative_i2c_device(
 
 /// [`build_i2c_device`] for a part described by `descriptor` rather than
 /// found by type: a manifest part pack.
-pub(crate) fn build_i2c_device_from_descriptor(
+pub fn build_i2c_device_from_descriptor(
     descriptor: &labwired_config::DeviceDescriptor,
     id: Option<&str>,
     config: &HashMap<String, serde_yaml::Value>,
