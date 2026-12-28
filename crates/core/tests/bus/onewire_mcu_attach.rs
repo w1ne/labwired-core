@@ -229,3 +229,40 @@ fn a_part_pack_onewire_device_attaches_on_the_gpio_path() {
     assert_eq!(rom[1], 0xAB);
     assert_eq!(rom[7], crc8(&rom[..7]));
 }
+
+#[test]
+fn f103_direction_only_reset_releases_pb0_with_odr_low() {
+    use labwired_config::{ChipDescriptor, SystemManifest};
+
+    let configs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs");
+    let mut manifest =
+        SystemManifest::from_file(&configs.join("systems/stm32f103-bare.yaml")).unwrap();
+    let chip = ChipDescriptor::from_file(&configs.join("chips/stm32f103.yaml")).unwrap();
+    assert_eq!(chip.cpu_hz, 72_000_000);
+    let mut probe = placed("probe", "ds18b20", &[("dq_pin", "PB0".into())]);
+    probe.connection = "gpio".into();
+    manifest.external_devices.push(probe);
+    let mut bus = labwired_core::bus::SystemBus::from_config(&chip, &manifest).unwrap();
+    bus.write_u32(0x4002_1018, 1 << 3).unwrap(); // RCC_APB2ENR.IOPBEN
+    let mut m = Machine::new(IdleCpu::default(), bus);
+    const CRL: u64 = 0x4001_0C00;
+    let input = m.bus.read_u32(CRL).unwrap();
+    assert_eq!(input & 0xf, 4); // floating input
+    run(&mut m, 72 * 1000);
+    assert!(pad(&mut m, "PB0"), "released bus must idle high");
+
+    // OneWire drives zero by enabling the output and releases by switching
+    // back to input. ODR stays zero throughout both edges.
+    for low_us in [60, 480] {
+        m.bus.write_u32(CRL, (input & !0xf) | 3).unwrap();
+        run(&mut m, 72 * low_us);
+        assert!(!pad(&mut m, "PB0"));
+        m.bus.write_u32(CRL, input).unwrap();
+        run(&mut m, 72 * 10);
+        assert!(pad(&mut m, "PB0"), "released before the presence window");
+        run(&mut m, 72 * 60);
+        assert_eq!(!pad(&mut m, "PB0"), low_us == 480, "low for {low_us} us");
+        run(&mut m, 72 * 410);
+        assert!(pad(&mut m, "PB0"), "line must recover after presence");
+    }
+}
