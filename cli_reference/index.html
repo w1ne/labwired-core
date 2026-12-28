@@ -1805,10 +1805,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#flex-host" class="md-nav__link">
+  <a href="#portable-firmware" class="md-nav__link">
     <span class="md-ellipsis">
       
-        flex-host
+        Portable firmware
       
     </span>
   </a>
@@ -5447,10 +5447,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#flex-host" class="md-nav__link">
+  <a href="#portable-firmware" class="md-nav__link">
     <span class="md-ellipsis">
       
-        flex-host
+        Portable firmware
       
     </span>
   </a>
@@ -6172,37 +6172,8 @@
 </tbody>
 </table>
 <p>Plus the <a href="#global-options">global flags</a>, including <code>-t/--trace</code> (saved to <code>trace.json</code>) and <code>--vcd</code>.</p>
-<h3 id="flex-host"><code>flex-host</code></h3>
-<p>Requires v0.27.0 or later. Use this command when a host program drives a Flex model through standard input.
-Send one JSON request per line. The CLI records the host program name and hash.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>labwired<span class="w"> </span>flex-host<span class="w"> </span>--flex<span class="w"> </span>system.yaml<span class="w"> </span>--program<span class="w"> </span>host.py<span class="w"> </span>--output-dir<span class="w"> </span>out<span class="w"> </span>&lt;<span class="w"> </span>requests.jsonl
-</span></code></pre></div>
-<table>
-<thead>
-<tr>
-<th style="text-align: left;">Option</th>
-<th style="text-align: left;">Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td style="text-align: left;"><code>--flex &lt;PATH&gt;</code></td>
-<td style="text-align: left;">Select the Flex manifest. Required.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>--program &lt;PATH&gt;</code></td>
-<td style="text-align: left;">Identify the host program for the result. Required.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>--output-dir &lt;PATH&gt;</code></td>
-<td style="text-align: left;">Write <code>result.json</code>, <code>console.log</code> and <code>flex-trace.json</code> here. Required.</td>
-</tr>
-<tr>
-<td style="text-align: left;"><code>--assertions &lt;PATH&gt;</code></td>
-<td style="text-align: left;">Check a YAML list of Flex assertions.</td>
-</tr>
-</tbody>
-</table>
+<h3 id="portable-firmware">Portable firmware</h3>
+<p>CPU-free firmware scripts and the JSON host protocol run in LabWired Flex. Core accepts target firmware and environment test scripts.</p>
 <h3 id="coverage"><code>coverage</code></h3>
 <p>Report ESP32-S3 register-level peripheral coverage against the SVD: every register is probed behaviourally (read/write sentinel) and classified Modelled / Indeterminate / Unmodelled. Prints a human-readable table.</p>
 <table>

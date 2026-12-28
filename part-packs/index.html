@@ -4926,18 +4926,7 @@
     </span>
   </a>
   
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#packs-on-the-flex-path" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Packs on the Flex path
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Packs on the Flex path">
+    <nav class="md-nav" aria-label="Connecting a pack">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
@@ -5805,15 +5794,6 @@ file and replaces the entry with its contents, exactly as it already does for a
 <code>can-player</code>'s <code>path:</code>. The simulation core never sees a <code>path:</code> — it has no
 filesystem in wasm, and a contract that only works on one of our three runtimes
 is not a contract.</p>
-<h2 id="packs-on-the-flex-path">Packs on the Flex path</h2>
-<p>A Flex manifest (<code>labwired test</code> with <code>inputs.flex</code>) carries the same <code>parts:</code>
-list, inline. Flex resolves a bus device, a co-simulation model's
-<code>config.device_type</code> and a sink against it before the catalog, with the same
-<code>overrides:</code> rule. Flex runs the <code>i2c_device</code>, <code>spi_device</code>, <code>display</code>,
-<code>analog_source</code>, <code>analog_resistance</code>, <code>gpio_device</code>, <code>onewire_device</code>,
-<code>led_strip</code>, <code>uart_device</code> and <code>wasm_block</code> primitives; a pack of any other
-primitive is refused by name. See
-<a href="../ci_test_runner/#part-packs-and-listen-only-devices">the Flex test runner</a>.</p>
 <h3 id="parts-that-are-code">Parts that are code</h3>
 <p>Most parts are data. A part whose behaviour needs real code (a radio module, a
 bus controller, a motor driver) can carry it as a small WebAssembly module: the
