@@ -1258,19 +1258,7 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/alif_ae822fa0e5597bs0/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/ambiq-apollo4/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/andes_ae350_n25/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/arduino_nano_33_ble/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/arduino_uno_r4_minima/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/arty_litex_vexriscv/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/arvsom/onboarding-summary/</loc>
@@ -1281,39 +1269,6 @@
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/atsamd21j17d-aft/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/atsamd51g19a/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/beaglev-fire/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/beaglev_starlight/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4116a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4117a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4118a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4120a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4121a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4162a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4186c/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/brd4402a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/cc2538/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
@@ -1354,13 +1309,7 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/crosslink-nx-evn/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32g210/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32g222/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32g232/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32g842/onboarding-summary/</loc>
@@ -1375,53 +1324,14 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32gg995/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32hg350/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32jg1/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32jg12/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32lg942/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32lg995/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32pg1/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32pg12/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32tg840/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32wg995/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efm32zg222/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efr32mg1/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efr32mg12/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efr32mg13/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efr32mg24/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efr32mg26/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/efr32xg22/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/egis_et171/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
@@ -1433,15 +1343,6 @@
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/eos-s3-quickfeather/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/ezr32hg320/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/ezr32lg330/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/ezr32wg330/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/focaltech_ft9001/onboarding-summary/</loc>
@@ -1456,65 +1357,17 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/ice40up5k-mdp-evn/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/imxrt1064/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/imxrt1064/attempts/initial-import/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/imxrt1064/attempts/missing-ccm-model/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/imxrt500/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/kendryte_k210/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_ibex/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_linux_vexriscv_sdcard/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_minerva/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_nexys_video_vexriscv_linux/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_picorv32/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_tock/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv_linux/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv_micropython/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv_smp/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv_tftp/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv_verilated_cfu/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv_verilated_liteuart/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_vexriscv_zephyr/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/litex_zephyr_vexriscv_i2s/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/lpc2294/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
@@ -1528,64 +1381,22 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/max32652-evkit/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mimxrt1064_evk/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mimxrt700_evk/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mimxrt798s/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/miv/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/miv-board/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/miv-board-additional-uarts/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/miv_rv32/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mpfs-icicle-kit/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/msp430f2619/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mspsim-msp430f149/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mspsim-msp430f1611/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mspsim-msp430f2617/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/mspsim-msp430f5437/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/murax_vexriscv/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/murax_vexriscv_verilated_uart/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nrf52840/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nrf52840dk_nrf52840/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nucleo_f767zi/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nucleo_h753zi/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nucleo_wba52cg/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nuvoton_npcx9/onboarding-summary/</loc>
@@ -1597,25 +1408,7 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nxp-frdm-imx8mplus/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nxp-k6xf/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nxp-mimx8ml/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nxp-s32k388/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/nxp-s32k388evb/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/opentitan-earlgrey/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/opentitan-earlgrey-cw310/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/picosoc/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/polarfire-soc/onboarding-summary/</loc>
@@ -1633,19 +1426,10 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas-ek_ra2e1/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas-ek_ra8m1/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas-r7fa2e1a9/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas-r7fa2l1a/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas-r7fa4m1a/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas-r7fa6m5b/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas-r7fa8m1a/onboarding-summary/</loc>
@@ -1660,41 +1444,11 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/renesas_rz_t2m/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/ri5cy/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/riscv_verilated_uartlite/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/riscv_virt/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/s32k118/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sam4s/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sam4s16c/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sam4s8b/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sam4s_xplained/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sam_e70/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sifive-fe310/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sifive-fu540/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sifive-fu740/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/simavr-at90usb162/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
@@ -1739,12 +1493,6 @@
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/simavr-atmega324/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/simavr-atmega328/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/simavr-atmega328pb/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/simavr-atmega32u4/onboarding-summary/</loc>
@@ -1798,18 +1546,6 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/simavr-attiny85/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sltb001a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/sltb004a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/slwstk6220a/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/starfive-jh7100/onboarding-summary/</loc>
-         <lastmod>2026-12-24</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stk3200/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
@@ -1822,12 +1558,6 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stk3800/onboarding-summary/</loc>
          <lastmod>2026-12-24</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f042/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f072/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f072b_discovery/onboarding-summary/</loc>
          <lastmod>2026-12-08</lastmod></url>
     <url>
@@ -1837,67 +1567,7 @@
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f103/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f4/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f401cdu6-blackpill/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f412/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f429/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f4_discovery/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f4_discovery-kit/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f746/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f777/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32f7_discovery-bb/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32h7/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32h743/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32h747/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32h747-disco/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32h753/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32l071/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32l072/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32l151/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32l151/attempts/initial-invalid-size/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32l552/onboarding-summary/</loc>
-         <lastmod>2026-12-08</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32w108/onboarding-summary/</loc>
-         <lastmod>2026-12-09</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/stm32wba52/onboarding-summary/</loc>
          <lastmod>2026-12-09</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/coverage/renode-onboarding/metrics/tegra2/onboarding-summary/</loc>
@@ -1971,18 +1641,6 @@
     <url>
          <loc>https://docs.labwired.com/engineering/test_harness/</loc>
          <lastmod>2026-11-22</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/evidence/bmi270-interrupt-binding-20261112/</loc>
-         <lastmod>2026-11-12</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/evidence/device-supply-rails-20261112/</loc>
-         <lastmod>2026-11-12</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/evidence/efr32-input-snapshot-20261112/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/evidence/motor-parity-reference-20261112/</loc>
-         </url>
     <url>
          <loc>https://docs.labwired.com/examples/dma_exti_example/</loc>
          <lastmod>2026-02-16</lastmod></url>
@@ -2221,19 +1879,7 @@
          <loc>https://docs.labwired.com/performance/riscv-spin-recovery/</loc>
          <lastmod>2026-09-20</lastmod></url>
     <url>
-         <loc>https://docs.labwired.com/receipts/2026-11-08-esp32s2-arduino-matrix/PORT-TO-MAIN-2026-11-15/</loc>
-         <lastmod>2026-11-15</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-11-08-esp32s2-arduino-matrix/arduino-matrix-2026-11-08/</loc>
-         <lastmod>2026-11-15</lastmod></url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-11-08-esp32s2-arduino-matrix/main-port-scoreboard-2026-11-15/</loc>
-         <lastmod>2026-11-15</lastmod></url>
-    <url>
          <loc>https://docs.labwired.com/receipts/2026-11-09-esp32-deep-sleep/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-11-09-esp32-preferences-nvs/</loc>
          </url>
     <url>
          <loc>https://docs.labwired.com/receipts/2026-11-25-ch32v003-spi1/</loc>
@@ -2243,9 +1889,6 @@
          </url>
     <url>
          <loc>https://docs.labwired.com/receipts/2026-11-26-esp32-classic-mwdt/</loc>
-         </url>
-    <url>
-         <loc>https://docs.labwired.com/receipts/2026-11-26-esp32-task-wdt-core1/</loc>
          </url>
     <url>
          <loc>https://docs.labwired.com/releases/v0.26.0/</loc>
