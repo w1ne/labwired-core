@@ -121,7 +121,7 @@ This page covers the public models. For every chip we model — public and priva
 | atmega2561 | **L1** | ✓ | 11 | — | — | avr_atmega2561::atmega2561_boots_and_prints |
 | atmega4809 | **L1** | ✓ | 21 | — | — | avr_nano_every_bme280::nano_every_wire_reads_compensated_bme280_values |
 | atmega32u4 | **L0** | ✓ | 8 | — | — | — |
-| mimxrt1062-teensy41 | **L0** | ✓ | 49 | — | — | — |
+| mimxrt1062-teensy41 | **L0** | ✓ | 54 | — | — | — |
 | atmega1284p | **L1** | ✓ | 9 | — | — | avr_atmega1284p::atmega1284p_firmware_echoes_usart1_after_three_timer3_compares |
 | atmega644p | **L1** | ✓ | 9 | — | — | avr_mega_timer1::atmega644p_usart1_echo_after_int2_pcint3_and_timer1 |
 | atmega168 | **L1** | ✓ | 7 | — | — | avr_mega_timer1::atmega168_usart_echo_after_int0_pcint1_and_timer1 |
