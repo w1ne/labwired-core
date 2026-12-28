@@ -121,6 +121,30 @@ register/FIFO level. Radio/BLE blocks are firmware-blob-driven: either model the
 controller registers against captures, or thunk the API/ROM call and route the data
 plane through the in-sim `SimNet`; record which strategy per chip in its board doc.
 
+### When the target board has no accessible debug port
+
+A board-specific SWD/JTAG capture is not a prerequisite for contributing a
+useful model. Keep the existing oracle contract and distinguish evidence:
+
+- A debug-capable board with the same MCU and applicable silicon revision
+  (for example the NXP MIMXRT1060-EVKB for Teensy 4.1's RT1062) can supply
+  register-level evidence. Record the actual part, revision, probe firmware,
+  clock/reset/pin configuration, and capture provenance. Board-specific
+  clocking, boot and pin behavior are separate claims.
+- On the target, a firmware checkpoint dump over serial/USB or observed
+  output is valid evidence for the values and behavior actually measured.
+  It is not a PC trace and does not establish unmeasured timing.
+- If hardware is unavailable, focused simulator tests and a documented
+  residual are acceptable for a **SIM-DERIVED** contribution. Do not mark the
+  peripheral silicon-validated until an appropriate physical comparison passes.
+
+For Cortex-M register comparisons, reuse
+[`l476_mmio_diff.rs`](../crates/hw-oracle/tests/l476_mmio_diff.rs): masked
+register cases, simulator-only execution, and a separately gated hardware
+test. No additional replay framework is required. Capture only the specific
+behavior/clock configuration under test, rather than an unrelated board-wide
+trace.
+
 ## 5. Standards
 
 - **Determinism** is non-negotiable: identical inputs + instruction count ⇒
@@ -139,7 +163,7 @@ plane through the in-sim `SimNet`; record which strategy per chip in its board d
 1. Builds for the target(s); `cargo fmt` / `clippy` clean.
 2. Survival/parity test added and green (§4.4).
 3. Oracle diff against a committed capture clean, or residual documented in the
-   board's `VALIDATION.md`.
+   board's `VALIDATION.md`; unmeasured behavior stays SIM-DERIVED, never silicon-validated.
 4. Relevant CI green: `core-ci.yml`, `core-onboarding-smoke.yml`, the per-arch
    `core-board-ci-fixture-*.yml`, `core-unsupported-audit.yml`,
    `core-validate-hw-targets.yml`.

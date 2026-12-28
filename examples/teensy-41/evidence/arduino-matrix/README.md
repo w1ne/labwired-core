@@ -51,5 +51,6 @@ See the header of `configs/chips/mimxrt1062-teensy41.yaml`. Stubbed (reads
 QuadTimer1-4, eFlexPWM1-4, and the CoreDebug block at 0xE000_EDF0
 (ResetHandler2 sets DEMCR.TRCENA; main maps the real block only under an
 SWD attach, so without the stub that store is a BusFault). FlexRAM is a fixed 512 KB ITCM + 512 KB DTCM, not
-the GPR17 bank split. Unmapped (faults): LPSPI, FlexCAN, eDMA, ENET, SDHC,
-SAI, the second USB port and everything else not listed.
+the GPR17 bank split. Unmapped (faults): LPSPI, FlexCAN, ENET, SDHC,
+the second USB port and everything else not listed. (eDMA + DMAMUX and
+SAI1-3 were mapped after this row was measured; no matrix cell uses them.)

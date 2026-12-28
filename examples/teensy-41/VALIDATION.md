@@ -54,3 +54,23 @@ cargo run -q -p labwired-cli -- \
   --max-steps 32 \
   --json
 ```
+
+## 7) RT1062 audio and peripheral evidence
+
+The RT1062 configuration maps the existing eDMA and SAI1–3 models, with
+declarative DMAMUX CHCFG storage. The existing PIT model is also mapped.
+
+Run the simulation-only mapping and audio DMA regression:
+
+```bash
+cargo test -p labwired-core --test bus imxrt_teensy41_audio_map
+```
+
+**SIM-DERIVED:** no physical capture is attached for these mappings.
+DMAMUX periodic PIT triggering, SPDIF RX/TX, board-specific audio PLL timing,
+and LPUART RS-485 direction gating are not validated by these tests.
+A [MIMXRT1060-EVKB](https://mcuxpresso.nxp.com/mcuxsdk/latest/boards/RT/evkbmimxrt1060/index.html)
+with applicable RT1062 silicon revision may provide peripheral-register
+evidence; record exact part/revision, clock/reset/pin setup and probe firmware.
+The Teensy's own USB checkpoint output can evidence observed behavior but
+not a missing PC trace. See [the modeling guide](../../docs/peripherals.md#when-the-target-board-has-no-accessible-debug-port).

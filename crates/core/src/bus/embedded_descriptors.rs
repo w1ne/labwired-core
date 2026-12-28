@@ -214,6 +214,7 @@ static DESCRIPTORS: &[(&str, &[u8])] = &[
         "esp32s3/usb_device.yaml",
         packed!("esp32s3/usb_device.yaml"),
     ),
+    ("mimxrt1062/dmamux.yaml", packed!("mimxrt1062/dmamux.yaml")),
     ("mk64f12/osc.yaml", packed!("mk64f12/osc.yaml")),
     ("mk64f12/pmc.yaml", packed!("mk64f12/pmc.yaml")),
     ("mk64f12/sysmpu.yaml", packed!("mk64f12/sysmpu.yaml")),
