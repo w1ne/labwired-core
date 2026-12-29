@@ -1,7 +1,7 @@
 # Bounded STM32H747I-DISCO profile for the imported Cortex-M7 register smoke.
 # The MCU has Cortex-M7 and Cortex-M4 cores, 2 MiB flash, and 1 MiB total RAM
 # (ST UM2411 / DS12930). This profile runs only M7 and maps only the 128 KiB
-# DTCM window and H7 RCC, GPIOA/B/D, USART3, TIM2 and ADC1 surfaces exercised
+# DTCM window and H7 RCC, PWR, GPIOA/B/D, USART3, TIM2 and ADC1 surfaces exercised
 # by the smoke. Other cores and peripherals from the Renode import are omitted.
 name: stm32h747-disco
 arch: arm
@@ -13,6 +13,12 @@ ram:
   base: 0x20000000
   size: 128KiB
 peripherals:
+  # CubeH7 ExitRun0Mode selects the supply through PWR_CR3 before SystemInit.
+  - id: pwr
+    type: pwr
+    base_address: 0x58024800
+    size: 1KB
+    config: { profile: h7 }
   - id: rcc
     type: rcc
     base_address: 0x58024400

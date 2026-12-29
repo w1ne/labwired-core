@@ -1,5 +1,5 @@
 # Bounded execution profile for the imported generic STM32H747 descriptor.
-# Exercise only the Cortex-M7, a bounded flash/DTCM window, H7 RCC, GPIOA/B/D,
+# Exercise only the Cortex-M7, a bounded flash/DTCM window, H7 RCC, PWR, GPIOA/B/D,
 # USART3, TIM2, and the bounded ADC1 input path asserted by the exact-import
 # firmware smoke. Other imported peripheral claims and the H747's second core
 # are intentionally omitted.
@@ -13,6 +13,12 @@ ram:
   base: 0x20000000
   size: 128KiB
 peripherals:
+  # CubeH7 ExitRun0Mode selects the supply through PWR_CR3 before SystemInit.
+  - id: pwr
+    type: pwr
+    base_address: 0x58024800
+    size: 1KB
+    config: { profile: h7 }
   - id: rcc
     type: rcc
     base_address: 0x58024400

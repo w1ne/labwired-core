@@ -88,3 +88,20 @@ fn h747_boot_c2_releases_only_the_peer_and_survives_cpu_reset() {
     assert_eq!(pair.cm7.bus.read_u32(0x3800_0000).unwrap(), 42);
     assert!(pair.step().unwrap());
 }
+
+#[test]
+fn h747_cube_direct_smps_startup() {
+    use labwired_config::{ChipDescriptor, SystemManifest};
+    for part in ["stm32h747", "stm32h747-disco"] {
+        let path = crate::common::root(&format!("configs/systems/onboarding/{part}.yaml"));
+        let board = SystemManifest::from_file(&path).unwrap();
+        let chip = ChipDescriptor::from_file(path.parent().unwrap().join(&board.chip)).unwrap();
+        let mut bus = SystemBus::from_config(&chip, &board).unwrap();
+        let cr3 = 0x5802_480c;
+        let supply = bus.read_u32(cr3).unwrap();
+        assert_eq!(supply & 6, 6);
+        bus.write_u32(cr3, (supply & !2) | 4).unwrap();
+        assert_eq!(bus.read_u32(cr3).unwrap() & 6, 4);
+        assert_ne!(bus.read_u32(0x5802_4804).unwrap() & (1 << 13), 0);
+    }
+}
