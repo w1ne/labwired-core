@@ -9,7 +9,6 @@ cannot parse. This circuit therefore needs ngspice.
 |---|---|
 | `ldr.cir` | The netlist. `Vsup` is the divider supply, `Vlux` is the light level (1 V = 1 lx). |
 | `system.yaml` | NUCLEO-F401RE: blink firmware drives PA5 into `Vsup`, `ui.ldr.lux` sets the light, the node goes to PA0. |
-| `flex-ldr.yaml` | CPU-free Flex: `enable` and `light` write ports, `ldr_volts` (V) and `dark` (threshold 1.65 V) read ports. |
 
 Expected settled node voltage: 0.548914 V at 100 lx, 2.751086 V at 1 lx.
 

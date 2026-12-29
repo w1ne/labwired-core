@@ -215,14 +215,12 @@ pub(crate) fn adapter(
     }))
 }
 
-/// The browser adapter factory shared by `WasmSimulator` and the Flex entry
-/// points (`WasmFlexRuntime`, `WasmFlexTestRun`): `adapter: ngspice`, and
+/// The browser adapter factory for `WasmSimulator`: `adapter: ngspice`, and
 /// `adapter: analog` with `config.solver: ngspice` (translated as on the
 /// native host), go to the host callback; every other adapter goes to the
 /// generic core factory.
 /// `WasmSimulator` checks its models with [`crate::cosim::check_browser_models`]
-/// first; the Flex entry points do not call it and have only the Flex
-/// manifest checks. The ngspice callback reads no path: the host page
+/// first. The ngspice callback reads no path: the host page
 /// supplies the netlist text.
 pub(crate) fn browser_adapter(
     config: &labwired_config::CosimModelConfig,
