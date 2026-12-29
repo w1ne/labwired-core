@@ -4924,8 +4924,7 @@ and is superseded.</p>
 <p>The exact imported system ran the committed AArch64 fixture
 (<code>tests/fixtures/lx2160a-a72-uart-smoke.elf</code>, built by
 <a href="../../scripts/build_lx2160a_a72_uart_smoke.sh"><code>scripts/build_lx2160a_a72_uart_smoke.sh</code></a>).
-It sets <code>UARTCR.UARTEN|TXE</code>, polls <code>UARTFR.TXFF</code>, writes <code>LX2160A A72 UART
-SMOKE</code> to <code>UARTDR</code>, then spins in an integer loop. The smoke asserts the
+It sets <code>UARTCR.UARTEN|TXE</code>, polls <code>UARTFR.TXFF</code>, writes <code>LX2160A A72 UART SMOKE</code> to <code>UARTDR</code>, then spins in an integer loop. The smoke asserts the
 banner in the captured UART output and the bounded <code>max_steps</code> stop after
 100,000 instructions. With the UART removed from the descriptor the same
 fixture faults on its first UART access (<code>0x021C0030</code>, 0/2 checks), so the

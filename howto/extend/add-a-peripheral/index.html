@@ -5366,8 +5366,7 @@ assertion can also read a register (or any memory-mapped word) directly:</p>
 </span><span id="__span-5-20"><a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a><span class="w">      </span><span class="nt">size</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">32</span>
 </span><span id="__span-5-21"><a id="__codelineno-5-21" name="__codelineno-5-21" href="#__codelineno-5-21"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">expected_stop_reason</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">max_steps</span>
 </span></code></pre></div>
-<p>Run it (with an installed CLI, <code>labwired test --script /tmp/apc/script.yaml
---no-uart-stdout</code>):</p>
+<p>Run it (with an installed CLI, <code>labwired test --script /tmp/apc/script.yaml --no-uart-stdout</code>):</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>cargo<span class="w"> </span>run<span class="w"> </span>-p<span class="w"> </span>labwired-cli<span class="w"> </span>--<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>/tmp/apc/script.yaml<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--no-uart-stdout<span class="w"> </span>--output-dir<span class="w"> </span>/tmp/apc/out
 </span></code></pre></div>
@@ -5381,11 +5380,8 @@ assertion can also read a register (or any memory-mapped word) directly:</p>
 zeros would also "load":</p>
 <ul>
 <li>Remove the CMU enable store from the firmware and rebuild. The same script
-  fails: <code>Memory assertion failed at 0x20000008 (size 32): expected 0x3, got
-  0x0 (mask 0x3)</code> — the clock gate drops the accesses, as documented.</li>
-<li><code>out/result.json</code> ends with the block in <code>inspect.peripherals</code> (<code>kind:
-  "declarative"</code>) and decodes the final word: <code>MSC_STATUS.value: 2</code>, <code>DONE =
-  1</code>, <code>BUSY = 0</code>.</li>
+  fails: <code>Memory assertion failed at 0x20000008 (size 32): expected 0x3, got 0x0 (mask 0x3)</code> — the clock gate drops the accesses, as documented.</li>
+<li><code>out/result.json</code> ends with the block in <code>inspect.peripherals</code> (<code>kind: "declarative"</code>) and decodes the final word: <code>MSC_STATUS.value: 2</code>, <code>DONE = 1</code>, <code>BUSY = 0</code>.</li>
 </ul>
 <p>The test script schema (limits, assertions, <code>memory_value</code> details) is in
 <a href="../../../ci_test_runner/">CI Test Runner</a>.</p>

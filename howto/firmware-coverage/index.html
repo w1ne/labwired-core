@@ -5227,8 +5227,7 @@ from the repository root, or pass <code>--source-root</code> so GitLab can find 
    set.</li>
 <li><strong>List every branch.</strong> After the run, LabWired decodes the ELF and lists
    every conditional branch with its target and fall-through address: Thumb
-   <code>B&lt;cond&gt;</code> (16 and 32 bit), <code>CBZ</code>, <code>CBNZ</code>; RISC-V <code>BEQ BNE BLT BGE BLTU
-   BGEU C.BEQZ C.BNEZ</code>. It walks every function symbol, every code region
+   <code>B&lt;cond&gt;</code> (16 and 32 bit), <code>CBZ</code>, <code>CBNZ</code>; RISC-V <code>BEQ BNE BLT BGE BLTU BGEU C.BEQZ C.BNEZ</code>. It walks every function symbol, every code region
    the ELF's mapping symbols mark (<code>$t</code>, <code>$x</code>, skipping <code>$d</code> literal pools),
    and every DWARF line-table sequence, so hand-written assembly with line
    info is included.</li>

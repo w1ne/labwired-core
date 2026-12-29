@@ -5724,8 +5724,7 @@ The named peripheral must exist, must be an ADC, and must have the channel. A
 model reports its channel count from its own register layout: 0..=18 for the
 STM32 F1/F4 and L4/H5/F7/G0 blocks, 0..=19 for the H7. A failing route is a
 startup error that names the path, the peripheral and the valid range, e.g.
-<code>co-sim path 'adc.adc1.99_volts': ADC 'adc1' has channels 0..=18; there is no
-channel 99</code>. Without this check the ADC model would drop a channel it does not
+<code>co-sim path 'adc.adc1.99_volts': ADC 'adc1' has channels 0..=18; there is no channel 99</code>. Without this check the ADC model would drop a channel it does not
 have, and the route would write nothing for the whole run.</p>
 <p>Paths outside this grammar — <code>control.enable</code>, <code>plant.output.voltage</code> — stay
 plain signal-store keys routed between models, exactly as before.</p>
@@ -5757,8 +5756,7 @@ DS40002061B Table 30-1), <code>stm32f103</code> (3.3 V, 0.35 / 0.65, DS5319 Tabl
 0.3 / 0.7, DS10086 Table 54, DS8626 Table 48, DS10314 Table 53). Each
 descriptor cites its table. On any other chip, volts routed to a pin fail when
 the session is built, naming the missing key:
-<code>co-sim path 'board.gpio_in.pd2' is driven with volts, but the chip descriptor
-declares no `gpio_input_thresholds` …</code>. An <code>adapter: analog</code> model's outputs are
+<code>co-sim path 'board.gpio_in.pd2' is driven with volts, but the chip descriptor declares no `gpio_input_thresholds` …</code>. An <code>adapter: analog</code> model's outputs are
 always volts, so that check happens before the first step; a model whose value
 type is only known at run time gets the same error when the first number
 arrives.</p>
@@ -5805,9 +5803,7 @@ pass.</p>
 <p><code>labwired test</code> and the browser engine build a <code>CosimSession</code> when, and only
 when, the manifest declares <code>cosim_models</code>. A manifest without them runs the
 identical loop it ran before this existed.</p>
-<p>Both advance the machine through the session: <code>CosimSession::advance(machine,
-request)</code> is one lockstep step, and <code>CosimSession::advance_budget(machine,
-request)</code> repeats it until the request's own fuel or cycle budget is spent.
+<p>Both advance the machine through the session: <code>CosimSession::advance(machine, request)</code> is one lockstep step, and <code>CosimSession::advance_budget(machine, request)</code> repeats it until the request's own fuel or cycle budget is spent.
 <code>labwired test</code> calls <code>advance</code> once per loop iteration; <code>WasmSimulator</code>'s
 <code>step</code>, <code>step_single</code>, <code>step_batch</code>, <code>step_batch_profile</code> and
 <code>step_with_esp32_aids</code> call <code>advance_budget</code>, so <code>step_batch(n)</code> still runs <code>n</code>

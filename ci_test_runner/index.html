@@ -5882,8 +5882,7 @@ uses the environment arm; its <code>nodes</code> list can be empty when the mani
 could not be resolved. That includes explicit <code>config_overrides</code> (including
 <code>{}</code> and <code>null</code>), a chip without an explicit Cortex-M core, an ARM ELF without
 a valid Thumb reset vector, and unknown, mistyped, or invalid interconnect
-configuration; these produce <code>status: "error"</code> with <code>stop_reason:
-"config_error"</code> without changing the result-union arm.</p>
+configuration; these produce <code>status: "error"</code> with <code>stop_reason: "config_error"</code> without changing the result-union arm.</p>
 <h3 id="uart_lines-optional"><code>uart_lines</code> (optional)</h3>
 <p>A single-machine run whose firmware printed anything over the UART capture
 also carries <code>uart_lines</code>: every line of <code>uart.log</code>, in order, stamped on the

@@ -5173,8 +5173,7 @@ be reached yet — the firmware dies in boot:</p>
 <li><strong>fast-boot, no ROM image:</strong> runs 196,613 instructions of IDF C startup, then PC
   slides off the end of the zero-filled ROM region at <code>0x40060000</code> (it <em>called</em> a
   C3 ROM function and there was nothing there).</li>
-<li><strong>fast-boot, real ROM dumped from silicon</strong> (<code>openocd dump_image 0x40000000
-  0x60000</code> → <code>LABWIRED_ESP32C3_ROM</code>, <code>0x3FF00000 0x20000</code> → <code>_ROM_DATA</code>): crashes
+<li><strong>fast-boot, real ROM dumped from silicon</strong> (<code>openocd dump_image 0x40000000 0x60000</code> → <code>LABWIRED_ESP32C3_ROM</code>, <code>0x3FF00000 0x20000</code> → <code>_ROM_DATA</code>): crashes
   at step ~6596 inside <code>rom_i2c_writeReg_Mask</code>:</li>
 </ul>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>40039234: lw a5, 1464(a5)   # a5 = *(0x3fcdf5b8)  = rom_phyFuns  (DRAM global)

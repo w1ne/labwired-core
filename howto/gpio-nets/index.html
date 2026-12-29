@@ -5437,8 +5437,7 @@ for the two machines alone. With idle fast-forward on there is no fair
 that is not there. The ESP32-C6 world (<code>env-esp32c6.yaml</code>, 2 ms, instruction
 counts) costs what its C6 costs: <code>run_until_ps</code> is 1.01x the two machines
 alone (1.04x before), <code>step_all</code> 1.09x (1.11x).</p>
-<p>(<code>cargo test --release -p labwired-core --features event-scheduler --test
-world_multichip -- --ignored --nocapture gpio_net_speed</code> prints the wall
+<p>(<code>cargo test --release -p labwired-core --features event-scheduler --test world_multichip -- --ignored --nocapture gpio_net_speed</code> prints the wall
 times and how many pieces the scheduler cut the run into;
 <code>GPIO_NET_BENCH_ENV=env-esp32c6.yaml</code> and <code>GPIO_NET_BENCH_FF=1</code> pick the
 other cases.)</p>
@@ -6040,9 +6039,7 @@ FIFO port's TX FIFO is at or below half full) and the SPI is enabled;
 request is held until the <code>DR</code> write (TX) or read (RX) that answers it, so
 the DMA moves one item per free slot or received frame. The request reaches
 the DMA channel the chip's routing registers select: the F1's fixed channels
-and the L4's <code>CSELR</code> (<code>type: dma</code>, <code>config.requests: { spi1_tx: 3, spi1_rx:
-[2, 1] }</code>), the F4's <code>SxCR.CHSEL</code> (<code>type: stm32f4_dma</code>, <code>config.requests: {
-spi1_tx: [[3, 3], [5, 3]] }</code>, stream and channel), and on the G0 the
+and the L4's <code>CSELR</code> (<code>type: dma</code>, <code>config.requests: { spi1_tx: 3, spi1_rx: [2, 1] }</code>), the F4's <code>SxCR.CHSEL</code> (<code>type: stm32f4_dma</code>, <code>config.requests: { spi1_tx: [[3, 3], [5, 3]] }</code>, stream and channel), and on the G0 the
 DMAMUX (<code>type: dmamux</code>, <code>DMAMUX_CxCR.DMAREQ_ID</code>, channel x feeding DMA1
 channel x + 1). The G071, F103, F401, F407 and L476 chip files declare their
 SPI routes. Each DMA item is one access at its programmed width, so a

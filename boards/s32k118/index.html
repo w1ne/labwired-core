@@ -4948,8 +4948,7 @@ Before the final report it waits for <code>STAT.TC</code>, then toggles PTD0 as 
 heartbeat. Because PCC and PORT are not modelled, it skips <code>PCC_LPUART0</code> and
 <code>PORTD_PCR0</code>; silicon firmware must program both.</p>
 <p>It ran <strong>2,000,000 instructions</strong> and passed 6/6 checks: the UART banner and
-the ordered readback lines (<code>verid=04010003 param=00000202 baud=0f00001a
-ctrl=00080000</code>, <code>ptd pddr=00000009 set=00000001 clr=00000000 tog=00000009</code>,
+the ordered readback lines (<code>verid=04010003 param=00000202 baud=0f00001a ctrl=00080000</code>, <code>ptd pddr=00000009 set=00000001 clr=00000000 tog=00000009</code>,
 <code>pass=0f</code>), at least 3 PTD0 edges, the MULS word at <code>0x20000000</code> and the pass
 word <code>0x5118000F</code> at <code>0x20000004</code>, and <code>max_steps</code>.</p>
 <p>With LPUART0 removed from the descriptor, the same firmware faults on its first

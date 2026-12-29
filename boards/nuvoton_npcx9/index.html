@@ -5257,12 +5257,10 @@ DEV_CTL4 / SWRST_CTL4 Python peripherals, and the other Renode NPCX blocks.</p>
   rejects injections to an unknown id); BusFault at 0x400E2004 (UART2
   UICTRL), FAIL 4/8.</li>
 <li><a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-uart-injection"><code>attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-uart-injection/</code></a>:
-  descriptor and firmware of that round, no RX injection; <code>uarts tbe=3 rx=0
-  drained=3 isolated=1 FAIL</code>, FAIL 7/8.</li>
+  descriptor and firmware of that round, no RX injection; <code>uarts tbe=3 rx=0 drained=3 isolated=1 FAIL</code>, FAIL 7/8.</li>
 <li><a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart-irq-unwired"><code>attempt-history/nuvoton_npcx9/2026-11-16-negative-control-uart-irq-unwired/</code></a>:
   same CLI and firmware (SHA-256 <code>317a070b…</code>), previous descriptor without
-  the UART <code>irq</code> lines; <code>uart irq fts=4 txp=0 txrel=4 frs=3 rx=0 hits=0
-  drained=0 FAIL</code>, FAIL 8/9. The FIFO registers read correctly; only the
+  the UART <code>irq</code> lines; <code>uart irq fts=4 txp=0 txrel=4 frs=3 rx=0 hits=0 drained=0 FAIL</code>, FAIL 8/9. The FIFO registers read correctly; only the
   NVIC wiring is missing.</li>
 <li><a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-mtc"><code>attempt-history/nuvoton_npcx9/2026-11-16-negative-control-no-mtc/</code></a>:
   same CLI and firmware (SHA-256 <code>85e272a6…</code>), previous descriptor without

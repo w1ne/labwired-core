@@ -4950,8 +4950,7 @@ capture from silicon confirms or corrects it.</p>
   returned 0.</li>
 <li>Hardware recipe (NUCLEO-F401RE and NUCLEO-F103RB, BME280 breakout at 0x76,
   SDA=D14/PB9, SCL=D15/PB8, 4.7 k pull-ups):</li>
-<li>Build and flash <code>tests/fixtures/stm32duino-bme280/main.ino</code> (<code>pio run -e
-     f401</code> / <code>-e f103</code>). Capture USART2 (ST-LINK VCP) at 115200.</li>
+<li>Build and flash <code>tests/fixtures/stm32duino-bme280/main.ino</code> (<code>pio run -e f401</code> / <code>-e f103</code>). Capture USART2 (ST-LINK VCP) at 115200.</li>
 <li>Expect <code>reg 0x88 len 2 end=0 got=2</code>, <code>len 3 got=3</code>, <code>len 6 got=6</code>, the
      6-byte line starting with the 2- and 3-byte lines' bytes, <code>BME280 ok</code> and
      a temperature line. Compare the calibration bytes with the sim's.</li>

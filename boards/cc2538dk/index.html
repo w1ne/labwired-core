@@ -5179,8 +5179,7 @@ this does not exercise PKA arithmetic or ECC. There is no silicon capture:
 <h2 id="boot-path">Boot path</h2>
 <p><strong>Through the ROM, or fast boot.</strong> On reset the core fetches the ROM's own
 vectors at <code>0x0</code>. The clean-room ROM then does what SWRU333A §2.2 describes:
-it checks the CCA in the top flash page (<code>Image Valid</code> = 0, <code>Application
-Entry Point</code> in flash and 0x80-aligned), sets VTOR to that vector table, loads
+it checks the CCA in the top flash page (<code>Image Valid</code> = 0, <code>Application Entry Point</code> in flash and 0x80-aligned), sets VTOR to that vector table, loads
 SP and branches to its reset handler. With no valid image it parks in WFI
 (the real ROM runs its serial boot loader). Contiki-NG links its table at
 <code>0x0020_2000</code> and boots this way; its <code>reset_handler</code> copies <code>.data</code> and

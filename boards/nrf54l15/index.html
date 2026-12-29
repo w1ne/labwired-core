@@ -5382,8 +5382,7 @@ the pin after booting the real ELF, rather than trusting the banner, and why
 <code>nrf54l_gpio_offsets.rs</code> pins down the compacted register map against the
 constant-shift control that drops <code>PIN_CNF</code>.</p>
 <p>The same class of bug was found and fixed in <code>configs/chips/nrf5340.yaml</code> during
-this onboarding — see commit <code>fix(nrf5340): GPIO peripheral bases were 0x500
-too high</code> — and shaped <code>configs/chips/nrf54lm20a.yaml</code>, whose P1/P3 are only
+this onboarding — see commit <code>fix(nrf5340): GPIO peripheral bases were 0x500 too high</code> — and shaped <code>configs/chips/nrf54lm20a.yaml</code>, whose P1/P3 are only
 <code>0x400</code> apart so a back-offset window would overlap its neighbour.</p>
 <h2 id="board-io-nrf54l15-dk">Board I/O (nRF54L15-DK)</h2>
 <p>From the Zephyr board devicetree

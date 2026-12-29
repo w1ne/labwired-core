@@ -4975,18 +4975,18 @@ not an inline manifest.</p>
 answers <code>0x00</code>), prints <code>raw=0x0</code> and <code>CH32V003_SPI_FAIL</code>. The pass token
 therefore requires a real slave answer, not merely a transfer that returned.</p>
 <h2 id="evidence">Evidence</h2>
-<div class="language-text highlight"><pre><span></span><code>cargo test -p labwired-core --test vendor \
-    'ch32v003_compiled_firmware::' -- --test-threads=1
-# 36 passed; 0 failed
-# full output: cargo-test.log
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>cargo test -p labwired-core --test vendor \
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    'ch32v003_compiled_firmware::' -- --test-threads=1
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a># 36 passed; 0 failed
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a># full output: cargo-test.log
+</span></code></pre></div>
 <p>Rebuild of the guest:</p>
-<div class="language-text highlight"><pre><span></span><code>cd tests/fixtures/ch32v003f4p6-arduino-openwch-spi
-pio run
-~/.platformio/packages/toolchain-riscv/bin/riscv-wch-elf-objcopy \
-    --strip-debug .pio/build/sim/firmware.elf \
-    ../ch32v003f4p6-arduino-openwch-spi.elf
-</code></pre></div>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>cd tests/fixtures/ch32v003f4p6-arduino-openwch-spi
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>pio run
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>~/.platformio/packages/toolchain-riscv/bin/riscv-wch-elf-objcopy \
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    --strip-debug .pio/build/sim/firmware.elf \
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    ../ch32v003f4p6-arduino-openwch-spi.elf
+</span></code></pre></div>
 <h2 id="coverage-and-limits">Coverage and limits</h2>
 <p>Modelled: SPI1 at <code>0x40013000</code> (APB2PCENR bit 12, <code>SPI1_IRQn</code> 33) on the STM32
 F1 register layout: <code>CTLR1</code>, <code>CTLR2</code>, <code>STATR</code>, <code>DATAR</code>, plus the CRCR/RCRCR/

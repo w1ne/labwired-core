@@ -6442,8 +6442,7 @@ its own in <code>for_each_bus_resident_device</code>. A DESCRIPTOR fills that se
 <p><code>on: { pin: X, edge: … }</code> is raised once per pad that moved. That is exactly
 right for a part clocked on ONE line, and it cannot express a part framed by
 two.</p>
-<p>⚠️ <strong>A single MMIO store can move several pads at once.</strong> <code>BSRR = (1&lt;&lt;8) |
-(1&lt;&lt;(9+16))</code> sets CLK and clears DIO in one instruction. Decomposed into two
+<p>⚠️ <strong>A single MMIO store can move several pads at once.</strong> <code>BSRR = (1&lt;&lt;8) | (1&lt;&lt;(9+16))</code> sets CLK and clears DIO in one instruction. Decomposed into two
 sequential edge events, whichever fires first is decided against a STALE level
 for the other line — and a TM1637 START is <em>"DIO fell <strong>while CLK was high</strong>"</em>,
 a condition over both pads. A store that moved both would either synthesise a

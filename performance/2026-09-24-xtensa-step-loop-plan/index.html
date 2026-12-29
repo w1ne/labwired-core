@@ -5222,8 +5222,7 @@ w1ne/labwired-core. Those numbers were not re-taken on this tree.</p>
   <code>xtensa_lx7.rs</code>.</li>
 </ul>
 <h2 id="what-the-fixture-is-and-what-it-is-not">What the fixture is, and what it is not</h2>
-<p><code>crates/firmware-perf-spin-xtensa</code> is <code>acc = acc.wrapping_add(1);
-black_box(acc)</code> — about four guest instructions per iteration, <strong>one of
+<p><code>crates/firmware-perf-spin-xtensa</code> is <code>acc = acc.wrapping_add(1); black_box(acc)</code> — about four guest instructions per iteration, <strong>one of
 which is a 32-bit store to the stack</strong> (<code>black_box</code> spills <code>acc</code>), and <strong>no
 loads</strong>. It is a fine instrument for per-instruction overhead. It is a poor
 proxy for the mix of real firmware, which has 20–30% loads/stores, IRQs,
@@ -5538,8 +5537,7 @@ below is what holds it.</p>
 <h2 id="correctness-oracle-the-bar-each-step-must-hold">Correctness oracle (the bar each step must hold)</h2>
 <p>The one the 2026-09-18 batched work set (<code>2026-09-18-xtensa-batched.md</code>):
 <strong>stdout sha256 and bus-trace sha256 identical, step vs batched, at 5M and
-40M steps</strong> on <code>tests/fixtures/tier1/esp32s3-flash.bin</code> (<code>--rom-boot
---allow-sim-error</code>), plus <code>esp32s3_doom_frame_oracle</code>,
+40M steps</strong> on <code>tests/fixtures/tier1/esp32s3-flash.bin</code> (<code>--rom-boot --allow-sim-error</code>), plus <code>esp32s3_doom_frame_oracle</code>,
 <code>esp32s3_irq_cache_differential</code>, <code>esp32s3_walk_differential</code> and the
 C3/classic walk differentials. Each step below also has to show the
 <strong>before/after</strong> hashes identical on both paths. That is a stronger claim

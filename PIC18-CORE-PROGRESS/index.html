@@ -5293,8 +5293,7 @@ SDCC-built firmware image.</p>
 <h2 id="next-missing-pieces">Next missing pieces</h2>
 <ol>
 <li><strong>Loader / firmware toolchain.</strong> SDCC 4.4.0 + gputils HEX output is
-   wrapped byte for byte in an <code>EM_MCHP_PIC</code> ELF (<code>examples/pic18f4520/
-   firmware/hex2elf.py</code>) and loads through the <code>PT_LOAD</code> byte-address path,
+   wrapped byte for byte in an <code>EM_MCHP_PIC</code> ELF (<code>examples/pic18f4520/ firmware/hex2elf.py</code>) and loads through the <code>PT_LOAD</code> byte-address path,
    CONFIG words included. A native XC8 ELF still needs verifying against a
    pinned XC8 release.</li>
 <li><strong>Interrupts.</strong> The basic controller is in: vectors <code>0x0008</code>/<code>0x0018</code>,
@@ -5324,8 +5323,7 @@ SDCC-built firmware image.</p>
    more parts whose SFR map is identical to the PIC18F4520's for every
    register and bit the model implements (checked per part against the
    SDCC 4.4.0 device headers; flash from the gputils linker scripts, split
-   from SDCC <code>pic16devices.txt</code>; <code>scripts/pic18/check_sfr_map.py
-   --check-table</code> re-verifies every row given a local SDCC 4.4.0 and
+   from SDCC <code>pic16devices.txt</code>; <code>scripts/pic18/check_sfr_map.py --check-table</code> re-verifies every row given a local SDCC 4.4.0 and
    gputils 1.4.0; neither is vendored, so CI does not run it). A table row is geometry only: a part
    still needs its own descriptor and a firmware run before it counts as
    supported, and support must not be inferred from a family label.

@@ -4999,11 +4999,9 @@ Remaining: an IP/DHCP responder that turns captured TX into injected RX replies
 so the STA gets an IP and exchanges app traffic.</p>
 <h2 id="bidirectional-summary-implemented-in-esp32c3wifi_mac-cli-bridge">Bidirectional summary (implemented in <code>esp32c3::wifi_mac</code> + cli bridge)</h2>
 <ul>
-<li><strong>RX inject</strong> (<code>queue_rx_frame</code>): write <code>[48-byte rx-control header][802.11
-  frame]</code> into an owner-held lldesc RX descriptor, set the lldesc (owner=0,
+<li><strong>RX inject</strong> (<code>queue_rx_frame</code>): write <code>[48-byte rx-control header][802.11 frame]</code> into an owner-held lldesc RX descriptor, set the lldesc (owner=0,
   eof=1, length=total), set RX event <code>0x01004000</code>, raise MAC IRQ (matrix src 0).
-  Header must have <strong>word@0 bit28</strong> (matched-vif), word@4 = <code>0x08000000 |
-  len&lt;&lt;8</code>, byte44=rssi, byte45=rate.</li>
+  Header must have <strong>word@0 bit28</strong> (matched-vif), word@4 = <code>0x08000000 | len&lt;&lt;8</code>, byte44=rssi, byte45=rate.</li>
 <li><strong>TX capture</strong> (<code>take_tx_frames</code>): on a write of <code>0xC000_0000</code> to per-AC PLCP0
   <code>0x60033D08-AC*8</code>, follow the low-20-bit pointer → TX lldesc → word1 = frame
   buffer (DRAM), read the 802.11 frame, then signal TX-complete (per-queue done
@@ -5068,10 +5066,8 @@ brings WiFi up and starts a scan:</p>
   <code>0x6003_3c64</code> ← <code>0x3fc00000</code>, zeroed), <code>0x6003_3d04</code>, <code>0x6003_3084</code>.</li>
 </ul>
 <p><strong>RX descriptor is an ESP <code>lldesc_t</code></strong> (CONFIRMED by tracing the driver's reads
-of an injected descriptor): word0 = <code>size[11:0] | length[23:12] | offset[28:24]
-| sosf[29] | eof[30] | owner[31]</code>. Empty/HW-owned reads <code>0x80640640</code>
-(owner=1, length=size=1600). On RX completion HW writes <code>owner=0, eof=1,
-length=actual-rx-bytes, size preserved</code> (e.g. <code>0x40140640</code> for a 320-byte
+of an injected descriptor): word0 = <code>size[11:0] | length[23:12] | offset[28:24] | sosf[29] | eof[30] | owner[31]</code>. Empty/HW-owned reads <code>0x80640640</code>
+(owner=1, length=size=1600). On RX completion HW writes <code>owner=0, eof=1, length=actual-rx-bytes, size preserved</code> (e.g. <code>0x40140640</code> for a 320-byte
 frame). <strong>VALIDATED end-to-end:</strong> with that writeback, the real driver's RX
 callback follows word1 (buffer ptr) and reads the injected frame bytes out of
 the buffer, then recycles the descriptor (<code>owner</code> re-set to <code>0xc0140640</code>). The

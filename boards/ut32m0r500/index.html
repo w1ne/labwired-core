@@ -5002,8 +5002,7 @@ the Nordic GPIOTE pass in the bus.</p>
 the pad level on output pins too (Renode returns 0 there; the Arm CMSDK
 GPIO samples the pin), and the MASKLOWBYTE/MASKHIGHBYTE arrays are modelled
 (Renode tags them; app note §3.5.2 describes them). A level-type interrupt
-latches when a pad changes, as in Renode. Combined IRQ is <code>INTSTATUS &amp;
-INTEN</code>; the smoke checks the GPIO2 combined output through NVIC. GPIO1's
+latches when a pad changes, as in Renode. Combined IRQ is <code>INTSTATUS &amp; INTEN</code>; the smoke checks the GPIO2 combined output through NVIC. GPIO1's
 optional dedicated per-pin IRQ outputs (NVIC 5..12) are not declared or
 claimed.</p>
 <p>The SP804 implementation follows Arm DDI 0271D. This smoke checks timeout
