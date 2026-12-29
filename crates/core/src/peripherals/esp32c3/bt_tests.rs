@@ -458,15 +458,11 @@ fn scheduled_event_delivers_the_comparator_without_a_walk() {
 /// A flat byte-addressed memory standing in for the C3's data RAM, so the
 /// radio engine can be driven without a whole `Machine`.
 #[derive(Default)]
-// Fixture for the event-scheduler tests only; dead without the feature.
-#[cfg(feature = "event-scheduler")]
 struct RamBus {
     ram: std::collections::HashMap<u64, u8>,
     cfg: crate::SimulationConfig,
 }
 
-// Fixture for the event-scheduler tests only; dead without the feature.
-#[cfg(feature = "event-scheduler")]
 impl RamBus {
     fn put(&mut self, addr: u64, bytes: &[u8]) {
         for (i, b) in bytes.iter().enumerate() {
@@ -479,8 +475,10 @@ impl RamBus {
     }
 }
 
-#[cfg(feature = "event-scheduler")]
 impl crate::Bus for RamBus {
+    fn admits_ram_only_dma_extent(&self, start: u64, len: u64) -> bool {
+        start >= 0x2000_0000 && start.saturating_add(len) <= 0x2001_0000
+    }
     fn read_u8(&self, addr: u64) -> SimResult<u8> {
         Ok(*self.ram.get(&addr).unwrap_or(&0))
     }
@@ -502,17 +500,12 @@ impl crate::Bus for RamBus {
 /// Base CPU address the fixture maps exchange memory at — the same
 /// `0x3FC0_0000` data-RAM window `r_emi_get_mem_addr_by_offset` resolves
 /// into. Offset chosen to match the live part's `0x3FCA_5C94`.
-// Fixture for the event-scheduler tests only; dead without the feature.
-#[cfg(feature = "event-scheduler")]
 const FIXTURE_EM_BASE: u64 = 0x3FCA_5C94;
 
 /// Program a base register that maps the 1 KiB exchange-memory bucket
 /// starting at `em_off` to `cpu_addr`, in the exact encoding
 /// `r_emi_get_mem_addr_by_offset` decodes:
 /// bits[31:18] = `em_off >> 2`, bits[17:0] = `cpu_addr >> 2`.
-// Only the event-scheduler tests stage a programmed event; without the
-// feature this helper has no caller and clippy is right to say so.
-#[cfg(feature = "event-scheduler")]
 fn em_base_reg(em_off: u32, cpu_addr: u64) -> u32 {
     ((em_off >> 2) << 18) | (((cpu_addr as u32) & EM_RAM_ADDR_MASK) >> 2)
 }
@@ -524,9 +517,6 @@ fn em_base_reg(em_off: u32, cpu_addr: u64) -> u32 {
 /// Every byte here is a value read off board `38:44:be:42:f5:58` on
 /// 2026-08-02 (silicon capture), except the start time, which is set to
 /// the caller's `start_clkn` so the test can drive the schedule.
-// Only the event-scheduler tests stage a programmed event; without the
-// feature this helper has no caller and clippy is right to say so.
-#[cfg(feature = "event-scheduler")]
 fn stage_advertising_event(bt: &mut Esp32c3Bt, bus: &mut RamBus, start_clkn: u32) {
     // Exchange-memory windows. Laid out non-contiguously on purpose: the
     // live part's allocator packs them (EM 0x400 lands only 0x158 bytes
@@ -591,7 +581,6 @@ fn stage_advertising_event(bt: &mut Esp32c3Bt, bus: &mut RamBus, start_clkn: u32
 /// advertises AND scans has two, with different control-structure indices,
 /// and getting the receive path to deliver into the right one is exactly
 /// what these tests are about.
-#[cfg(feature = "event-scheduler")]
 fn stage_scan_event(
     bt: &mut Esp32c3Bt,
     bus: &mut RamBus,
@@ -1461,4 +1450,72 @@ fn a_controller_built_after_a_restart_skips_the_previous_runs_backlog() {
             .is_none(),
         "and therefore sees none of the previous run's traffic",
     );
+}
+
+#[test]
+fn nordic_easydma_and_c3_exchange_primary_advertisements() {
+    use crate::peripherals::nrf52::radio::{Nrf52Radio, VirtualAirBus};
+    let air = BleAirBus::new();
+    let mut bt = advertising_part(&CycleClock::default());
+    bt.attach_ble_air(air.clone());
+    let mut bus = RamBus::default();
+    stage_advertising_event(&mut bt, &mut bus, 0);
+    let (desc, rx) = stage_scan_event(&mut bt, &mut bus, 1, 1, 0);
+
+    let mut radio = Nrf52Radio::with_air(VirtualAirBus::new());
+    let clock = CycleClock::default();
+    radio.attach_cpu_hz(64_000_000);
+    radio.attach_cycle_clock(clock.clone());
+    assert!(radio.attach_ble_air(air.clone()));
+    // Channel 39, standard advertising access address, CRC and whitening.
+    let ram = 0x20000000;
+    for (offset, value) in [
+        (0x504, ram),
+        (0x508, 80),
+        (0x510, 3),
+        (0x514, 0x108),
+        (0x518, 0x02030025),
+        (0x51c, 0x89bed600),
+        (0x524, 0x8e),
+        (0x530, 1),
+        (0x534, 0x103),
+        (0x538, 0x65b),
+        (0x53c, 0x555555),
+        (0x554, 0x67),
+        (0x200, 1),
+    ] {
+        radio.write_u32(offset, value).unwrap();
+    }
+    // A packet already in progress when RX starts must be missed.
+    bt.transmit_event_at(&mut bus, 0, 0).unwrap();
+    clock.publish(64);
+    radio.write_u32(4, 1).unwrap();
+    radio.tick();
+    let pdu = bt.transmit_event_at(&mut bus, 0, 300_000).unwrap();
+    clock.publish(64 * 499);
+    radio.tick_with_bus(&mut bus);
+    assert_eq!(bus.u16_at(ram.into()), 0);
+    clock.publish(64 * 500);
+    radio.tick_with_bus(&mut bus);
+    radio.tick();
+    assert_eq!(radio.read_u32(0x10c).unwrap(), 1);
+    assert_eq!(radio.read_u32(0x400).unwrap(), 1);
+    for (i, b) in pdu.iter().enumerate() {
+        assert_eq!(bus.ram[&(u64::from(ram) + i as u64)], *b);
+    }
+
+    // Advertise a different PDU back to the C3 scan descriptor.
+    bus.put(ram.into(), &[0x42, 6, 6, 5, 4, 3, 2, 1]);
+    clock.publish(64 * 800);
+    radio.write_u32(0, 1).unwrap();
+    radio.tick();
+    radio.tick_with_bus(&mut bus);
+    let f = air
+        .receive_window(39, 0x8e89bed6, 800_000, 800_000, bt.node_id)
+        .unwrap();
+    assert_eq!(f.end_ns(), Some(928_000));
+    assert!(bt.receive_event(&mut bus, 1, 160_000));
+    assert_eq!(bus.u16_at(desc + u64::from(RXD_HEADER)), 0x0642);
+    assert_eq!(bus.u16_at(rx), 0x0506);
+    assert_eq!(bus.u16_at(rx + 4), 0x0102);
 }

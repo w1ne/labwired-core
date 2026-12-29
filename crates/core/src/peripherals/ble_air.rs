@@ -16,10 +16,10 @@
 //! RivieraWaves RW-BLE core is a *PDU* machine — firmware never sees a
 //! whitened buffer, it stages a BLE PDU in exchange memory and the core does
 //! the PHY. Forcing one frame type over both would mean inventing a bit layout
-//! for whichever side did not measure it. A bridge between the two (BLE
-//! channel index ↔ nRF `FREQUENCY`, access address ↔ `BASE0`/`PREFIX0`) is a
-//! follow-up, and is the reason the frame here carries the access address and
-//! CRC init explicitly rather than folding them into the bytes.
+//! for whichever side did not measure it. Explicit World BLE links bridge
+//! Nordic primary LE 1M advertising at the EasyDMA boundary, before TX
+//! whitening and after RX address selection. Other Nordic formats and
+//! ordinary lab RF links stay on the raw bus.
 //!
 //! ## Faithfully modelled
 //!
@@ -209,15 +209,25 @@ impl BleAirBus {
         to_ns: u64,
         listener: u64,
     ) -> Option<BleAirFrame> {
+        self.earliest(channel, |f| {
+            f.access_address == access_address
+                && f.source != listener
+                && f.air_ns.is_some_and(|t| t >= from_ns && t <= to_ns)
+        })
+    }
+
+    /// Borrow queued frames while filtering so a polling receiver need
+    /// not allocate a packet on every cycle before the final bit arrives.
+    pub(crate) fn earliest(
+        &self,
+        channel: u8,
+        accepts: impl Fn(&BleAirFrame) -> bool,
+    ) -> Option<BleAirFrame> {
         let air = self.inner.lock().ok()?;
         air.channels
             .get(&channel)?
             .iter()
-            .filter(|f| {
-                f.access_address == access_address
-                    && f.source != listener
-                    && f.air_ns.is_some_and(|t| t >= from_ns && t <= to_ns)
-            })
+            .filter(|f| accepts(f))
             .min_by_key(|f| (f.air_ns, f.seq))
             .cloned()
     }
