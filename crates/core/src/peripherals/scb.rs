@@ -91,6 +91,8 @@ pub const CFSR_MMFSR_DACCVIOL: u32 = 1 << 1;
 pub const CFSR_MMFSR_MMARVALID: u32 = 1 << 7;
 /// `SHCSR.BUSFAULTENA`, bit 17 (ARMv7-M ARM B3.2.13).
 pub const SHCSR_BUSFAULTENA: u32 = 1 << 17;
+/// Instruction bus error. BFAR is unchanged for a failed fetch.
+pub const CFSR_BFSR_IBUSERR: u32 = 1 << 8;
 /// `CFSR.BFSR.PRECISERR` — BFSR bit 1, i.e. CFSR bit 9 (B3.2.15).
 pub const CFSR_BFSR_PRECISERR: u32 = 1 << 9;
 /// `CFSR.BFSR.BFARVALID` — BFSR bit 7, i.e. CFSR bit 15 (B3.2.15).

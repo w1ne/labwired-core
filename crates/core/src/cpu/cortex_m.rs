@@ -9,9 +9,10 @@ use crate::decoder::arm::{decode_thumb_16, decode_thumb_32, Instruction};
 use crate::fault_verdict::{FaultCapture, FaultEntry, FaultRegs, LockupEntry, StackedFrame};
 use crate::peripherals::armv8m_mpu::{CTRL_HFNMIENA, PERM_EXEC, PERM_READ, PERM_WRITE};
 use crate::peripherals::scb::{
-    ScbFaultState, CFSR_BFSR_BFARVALID, CFSR_BFSR_PRECISERR, CFSR_MMFSR_DACCVIOL,
-    CFSR_MMFSR_IACCVIOL, CFSR_MMFSR_MMARVALID, CFSR_UFSR_DIVBYZERO, CFSR_UFSR_NOCP,
-    CFSR_UFSR_UNDEFINSTR, HFSR_FORCED, SHCSR_BUSFAULTENA, SHCSR_MEMFAULTENA, SHCSR_USGFAULTENA,
+    ScbFaultState, CFSR_BFSR_BFARVALID, CFSR_BFSR_IBUSERR, CFSR_BFSR_PRECISERR,
+    CFSR_MMFSR_DACCVIOL, CFSR_MMFSR_IACCVIOL, CFSR_MMFSR_MMARVALID, CFSR_UFSR_DIVBYZERO,
+    CFSR_UFSR_NOCP, CFSR_UFSR_UNDEFINSTR, HFSR_FORCED, SHCSR_BUSFAULTENA, SHCSR_MEMFAULTENA,
+    SHCSR_USGFAULTENA,
 };
 use crate::{Bus, Cpu, SimResult, SimulationConfig, SimulationError, SimulationObserver};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -235,19 +236,13 @@ pub struct CortexM {
     /// Shared with an `armv8m_mpu` block: the PMSAv8 region file TT reports
     /// from. `None`: TT reports no MPU region.
     pub mpu_v8: Option<Arc<crate::peripherals::armv8m_mpu::MpuV8State>>,
-    /// Address of the data-side access that just raised
-    /// `SimulationError::MemoryViolation`, latched by [`CortexM::load`] /
-    /// [`CortexM::store`] so `step_internal` can tell a **data** fault (which
-    /// ARMv7-M turns into a precise BusFault) from an instruction-fetch fault,
-    /// an exception-entry stacking fault or a vector-table read fault — all of
-    /// which are different contracts and stay on the abort path.
-    ///
-    /// Only ever written on the error path, so a clean step costs nothing.
-    pending_data_fault: Option<u32>,
+    /// Only actual instruction or data transfers latch BusFault. Stacking,
+    /// vector-table and speculative reads have separate contracts.
+    pending_bus_fault: Option<AccessCause>,
     /// Set when the Armv8-M MPU denied an access (`mpu_allows`), so
     /// `step_internal` raises MemManage instead of BusFault. Only ever
     /// written on the error path.
-    pending_mem_manage: Option<MemManageCause>,
+    pending_mem_manage: Option<AccessCause>,
     /// Two data spans (e.g. flash constants and SRAM) and one fetch span, reused while
     /// the address stays in its span and the MPU generation and privilege are
     /// unchanged. Derived state: never snapshotted.
@@ -258,7 +253,7 @@ pub struct CortexM {
     /// `step_internal` can raise UsageFault instead of returning the bare
     /// `DecodeError`.
     ///
-    /// Separate from `pending_data_fault` because the two escalate differently:
+    /// Separate from `pending_bus_fault` because the two escalate differently:
     /// a data fault names an address and targets BusFault, an undefined
     /// instruction names none and targets UsageFault. Only ever written on the
     /// error path.
@@ -409,7 +404,7 @@ impl Default for CortexM {
             fp_ctx: None,
             cpacr: None,
             mpu_v8: None,
-            pending_data_fault: None,
+            pending_bus_fault: None,
             pending_mem_manage: None,
             mpu_data_span: MpuSpanCache::default(),
             mpu_previous_data: MpuSpanCache::default(),
@@ -687,12 +682,12 @@ pub fn vfp_fma(a_bits: u32, b_bits: u32, c_bits: u32, neg_a: bool, neg_c: bool, 
     }
 }
 
-/// Why the MPU refused an access (MMFSR, ARMv7-M ARM B3.2.15).
+/// Access type shared by MemManage and BusFault (ARMv7-M ARM B3.2.15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum MemManageCause {
-    /// DACCVIOL + MMARVALID, MMFAR = the address.
+enum AccessCause {
+    /// A data fault also records its address.
     Data(u32),
-    /// IACCVIOL: an instruction fetch from an execute-never address.
+    /// An instruction fetch leaves the address register unchanged.
     Fetch,
 }
 
@@ -3925,9 +3920,9 @@ impl CortexM {
     /// the run continued green.
     ///
     /// On top of that contract it **latches the faulting address** in
-    /// `pending_data_fault`, which is what lets `step_internal` tell a precise
+    /// `pending_bus_fault`, which is what lets `step_internal` tell a precise
     /// *data-access* fault — the one ARMv7-M B1.5.14 turns into a BusFault —
-    /// apart from an instruction-fetch fault, an exception-entry stacking fault
+    /// apart from a fetch failure. An exception-entry stacking fault
     /// or a vector-table read fault. Those are different architectural
     /// contracts with different status bits, and they stay on the abort path;
     /// see [`CortexM::bus_load`].
@@ -3938,7 +3933,7 @@ impl CortexM {
         }
         match Self::bus_load(bus, addr, width) {
             Err(SimulationError::MemoryViolation(a)) => {
-                self.pending_data_fault = Some(a as u32);
+                self.pending_bus_fault = Some(AccessCause::Data(a as u32));
                 Err(SimulationError::MemoryViolation(a))
             }
             other => other,
@@ -3961,7 +3956,7 @@ impl CortexM {
         }
         match Self::bus_store(bus, addr, width, value) {
             Err(SimulationError::MemoryViolation(a)) => {
-                self.pending_data_fault = Some(a as u32);
+                self.pending_bus_fault = Some(AccessCause::Data(a as u32));
                 Err(SimulationError::MemoryViolation(a))
             }
             Ok(()) => {
@@ -4097,11 +4092,12 @@ impl CortexM {
         self.exception_priority(exc) >= 0
     }
 
-    /// ARMv7-M B1.5.14 escalation for a **precise data-access fault**.
+    /// ARMv7-M B1.5.14 escalation for a failed instruction fetch or precise data access.
     ///
     /// Records the fault in the status registers firmware actually reads, then
     /// decides between BusFault and HardFault:
     ///
+    /// * Instruction fetch sets IBUSERR only. The next two items apply to data.
     /// * `CFSR.BFSR.PRECISERR` (B3.2.15) — the access was synchronous with the
     ///   instruction, so the stacked PC is the faulting instruction.
     /// * `CFSR.BFSR.BFARVALID` + `BFAR` (B3.2.15 / B3.2.17) — BFAR holds the
@@ -4119,14 +4115,18 @@ impl CortexM {
     /// LOCKUP (B1.5.15), which this model does not have; the caller then leaves
     /// the original `Err` to stop the run, rather than pending an exception that
     /// can never dispatch and spinning on the faulting instruction forever.
-    fn escalate_precise_data_fault(&mut self, addr: u32) -> bool {
+    fn escalate_bus_fault(&mut self, cause: AccessCause) -> bool {
         let Some(faults) = self.faults.clone() else {
             return false;
         };
-        faults
-            .cfsr
-            .fetch_or(CFSR_BFSR_PRECISERR | CFSR_BFSR_BFARVALID, Ordering::Relaxed);
-        faults.bfar.store(addr, Ordering::Relaxed);
+        let bits = match cause {
+            AccessCause::Fetch => CFSR_BFSR_IBUSERR,
+            AccessCause::Data(addr) => {
+                faults.bfar.store(addr, Ordering::Relaxed);
+                CFSR_BFSR_PRECISERR | CFSR_BFSR_BFARVALID
+            }
+        };
+        faults.cfsr.fetch_or(bits, Ordering::Relaxed);
 
         let busfault_enabled = faults.shcsr.load(Ordering::Relaxed) & SHCSR_BUSFAULTENA != 0;
         let exec_prio = self.execution_priority();
@@ -4142,10 +4142,7 @@ impl CortexM {
             return false; // LOCKUP — see the doc comment.
         }
         if trace_exc_enabled() {
-            eprintln!(
-                "EXC fault addr=0x{:08X} -> exc={} pc=0x{:08X}",
-                addr, target, self.pc
-            );
+            eprintln!("EXC fault {cause:?} -> exc={} pc=0x{:08X}", target, self.pc);
         }
         if self.vector_catch_halts(crate::peripherals::scs_debug::DEMCR_VC_BUSERR, target) {
             return true;
@@ -4238,9 +4235,9 @@ impl CortexM {
     #[cold]
     fn latch_mpu_denial(&mut self, addr: u32) -> SimulationError {
         if crate::peripherals::armv8m_mpu::is_ppb(addr) {
-            self.pending_data_fault = Some(addr);
+            self.pending_bus_fault = Some(AccessCause::Data(addr));
         } else {
-            self.pending_mem_manage = Some(MemManageCause::Data(addr));
+            self.pending_mem_manage = Some(AccessCause::Data(addr));
         }
         SimulationError::MemoryViolation(u64::from(addr))
     }
@@ -4255,7 +4252,7 @@ impl CortexM {
 
     /// ARMv7-M B1.5.14 escalation for an access the **MPU denied**.
     ///
-    /// Same shape as [`CortexM::escalate_precise_data_fault`], with MemManage
+    /// Same shape as [`CortexM::escalate_bus_fault`], with MemManage
     /// (exception 4, enabled by `SHCSR.MEMFAULTENA`) in place of BusFault:
     ///
     /// * data access: `CFSR.MMFSR.DACCVIOL` + `MMARVALID`, `MMFAR` = address;
@@ -4263,19 +4260,19 @@ impl CortexM {
     ///
     /// The stacked PC is the faulting instruction either way. Returns `false`
     /// for LOCKUP (B1.5.15).
-    fn escalate_mem_manage(&mut self, cause: MemManageCause) -> bool {
+    fn escalate_mem_manage(&mut self, cause: AccessCause) -> bool {
         let Some(faults) = self.faults.clone() else {
             return false;
         };
         match cause {
-            MemManageCause::Data(addr) => {
+            AccessCause::Data(addr) => {
                 faults.cfsr.fetch_or(
                     CFSR_MMFSR_DACCVIOL | CFSR_MMFSR_MMARVALID,
                     Ordering::Relaxed,
                 );
                 faults.mmfar.store(addr, Ordering::Relaxed);
             }
-            MemManageCause::Fetch => {
+            AccessCause::Fetch => {
                 faults.cfsr.fetch_or(CFSR_MMFSR_IACCVIOL, Ordering::Relaxed);
             }
         }
@@ -4305,7 +4302,7 @@ impl CortexM {
 
     /// ARMv7-M B1.5.14 escalation for an **undefined instruction**.
     ///
-    /// Same shape as [`CortexM::escalate_precise_data_fault`], with UsageFault
+    /// Same shape as [`CortexM::escalate_bus_fault`], with UsageFault
     /// in place of BusFault and no fault address — UFSR has no companion to
     /// BFAR:
     ///
@@ -4359,7 +4356,7 @@ impl CortexM {
     /// One instruction, with ARMv7-M fault escalation layered over
     /// [`CortexM::step_execute`].
     ///
-    /// A precise data-access fault leaves the PC on the faulting instruction and
+    /// A synchronous bus fault leaves the PC on the faulting instruction and
     /// returns `Ok(())`: the exception is pended here and *dispatched* by the
     /// next `step_execute`, whose entry block stacks a frame whose return
     /// address is the faulting instruction — which is what B1.5.6 requires for a
@@ -4367,7 +4364,7 @@ impl CortexM {
     ///
     /// With fault modelling off (the `LABWIRED_CORTEXM_FAULTS` opt-out) this is
     /// `step_execute` verbatim:
-    /// `pending_data_fault` is only ever written on the error path, and the
+    /// `pending_bus_fault` is only ever written on the error path, and the
     /// `Err` is returned unchanged.
     #[inline(always)]
     fn step_internal<B: Bus + ?Sized>(
@@ -4383,14 +4380,14 @@ impl CortexM {
                 let undef = std::mem::take(&mut self.pending_undef_instruction);
                 let div0 = std::mem::take(&mut self.pending_div0);
                 let nocp = std::mem::take(&mut self.pending_nocp);
-                let data = self.pending_data_fault.take();
+                let bus_fault = self.pending_bus_fault.take();
                 let mpu = self.pending_mem_manage.take();
                 if !self.faults_enabled() {
                     return Err(e);
                 }
-                let escalated = match (data, undef, div0, nocp) {
+                let escalated = match (bus_fault, undef, div0, nocp) {
                     _ if mpu.is_some() => mpu.map(|cause| self.escalate_mem_manage(cause)),
-                    (Some(addr), _, _, _) => Some(self.escalate_precise_data_fault(addr)),
+                    (Some(cause), _, _, _) => Some(self.escalate_bus_fault(cause)),
                     // An undefined instruction escalates to UsageFault, or to
                     // HardFault when UsageFault is not enabled. Escalation
                     // failing means LOCKUP on silicon, so the `Err` stands and
@@ -4703,7 +4700,7 @@ impl CortexM {
         // An MPU-denied fetch (XN region, or no region for unprivileged code)
         // faults before decode, whether or not the decode is cached.
         if self.mpu_v8.is_some() && !self.mpu_allows(self.pc & !1, PERM_EXEC, true) {
-            self.pending_mem_manage = Some(MemManageCause::Fetch);
+            self.pending_mem_manage = Some(AccessCause::Fetch);
             return Err(SimulationError::MemoryViolation(u64::from(self.pc)));
         }
         // Fetch/Decode with optional Cache
@@ -4721,11 +4718,20 @@ impl CortexM {
             (e.instruction, e.opcode, e.pc_increment as u32, e.cycles)
         } else {
             let fetch_pc = self.pc & !1;
-            let h1 = bus.read_u16(fetch_pc as u64)?;
+            // Only architectural fetches can raise IBUSERR. A fault on the
+            // second halfword still stacks the start of the Thumb instruction.
+            let mut fetch = |address: u32| {
+                bus.read_u16(u64::from(address)).inspect_err(|error| {
+                    if matches!(error, SimulationError::MemoryViolation(_)) {
+                        self.pending_bus_fault = Some(AccessCause::Fetch);
+                    }
+                })
+            };
+            let h1 = fetch(fetch_pc)?;
             let is_32bit = (h1 & 0xE000) == 0xE000 && (h1 & 0x1800) != 0;
 
             let (instr, op, pincr, cyc) = if is_32bit {
-                let h2 = bus.read_u16(fetch_pc.wrapping_add(2) as u64)?;
+                let h2 = fetch(fetch_pc.wrapping_add(2))?;
                 let instr = decode_thumb_32(h1, h2);
                 let op = ((h1 as u32) << 16) | h2 as u32;
                 (instr, op, 4, 2)
