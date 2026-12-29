@@ -1647,15 +1647,13 @@ chip: "../chips/esp32c3.yaml"
                 .as_any_mut()
                 .and_then(|any| any.downcast_mut::<Esp32c3Gpio>())
                 .expect("C3 GPIO model");
-            assert_eq!(
-                gpio.read_gpio_input(4),
-                Some(true),
-                "the cold IO_MUX FUN_WPU bit releases a floating GPIO4"
-            );
-            assert_eq!(gpio.read_gpio_pad(4), Some(true));
+            assert_eq!(gpio.read_gpio_input(4), Some(false));
+            assert_eq!(gpio.read_gpio_pad(4), Some(false));
+            assert_eq!(gpio.read_gpio_input(9), Some(true));
+            assert_eq!(gpio.read_gpio_pad(9), Some(true));
         }
 
-        assert_eq!(bus.read_u32(IO_MUX_GPIO4).unwrap(), 0x0000_0b00);
+        assert_eq!(bus.read_u32(IO_MUX_GPIO4).unwrap(), 0x0000_0a00);
         bus.write_u32(IO_MUX_GPIO4, 0x0000_1a02)
             .expect("emulate Arduino pinMode(GPIO4, INPUT)");
 
@@ -1959,10 +1957,11 @@ chip: "../chips/esp32c3.yaml"
             SystemBus::from_config(&chip, &manifest).expect("construct fresh C3 bus");
         let resumed_cpu = crate::system::riscv::configure_riscv(&mut resumed_bus);
         let mut resumed = crate::Machine::new(resumed_cpu, resumed_bus);
+        resumed.bus.write_u32(IO_MUX_GPIO4, 0x1b02).unwrap();
         assert_ne!(
             resumed.bus.read_u32(GPIO_IN).unwrap() & (1 << 4),
             0,
-            "fresh C3 IO_MUX starts with its descriptor FUN_WPU reset"
+            "explicit pull-up raises GPIO4 before snapshot restore"
         );
 
         resumed
