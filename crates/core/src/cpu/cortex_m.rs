@@ -4356,11 +4356,10 @@ impl CortexM {
     /// One instruction, with ARMv7-M fault escalation layered over
     /// [`CortexM::step_execute`].
     ///
-    /// A synchronous bus fault leaves the PC on the faulting instruction and
-    /// returns `Ok(())`: the exception is pended here and *dispatched* by the
-    /// next `step_execute`, whose entry block stacks a frame whose return
-    /// address is the faulting instruction — which is what B1.5.6 requires for a
-    /// synchronous fault.
+    /// On a synchronous bus fault the stacked return PC identifies the
+    /// faulting instruction (ARMv7-M B1.5.6). An instruction fetch fault
+    /// enters the handler here. A precise data fault stays pending until
+    /// the next step. Debug vector catch can halt before stacking.
     ///
     /// With fault modelling off (the `LABWIRED_CORTEXM_FAULTS` opt-out) this is
     /// `step_execute` verbatim:
@@ -4399,6 +4398,12 @@ impl CortexM {
                     (None, false, false, false) => None,
                 };
                 match escalated {
+                    // A faulting fetch retires no instruction. A debugger step must
+                    // land on the handler, unless vector catch halted us first.
+                    Some(true) if bus_fault == Some(AccessCause::Fetch) && !self.debug_halted() => {
+                        self.enter_pending_exception(bus)?;
+                        Ok(())
+                    }
                     Some(true) => Ok(()),
                     Some(false) => {
                         // LOCKUP: record it for the fault verdict, then stop.
@@ -4417,52 +4422,11 @@ impl CortexM {
         }
     }
 
-    #[inline(always)]
-    fn step_execute<B: Bus + ?Sized>(
-        &mut self,
-        bus: &mut B,
-        _observers: &[Arc<dyn SimulationObserver>],
-        config: &SimulationConfig,
-    ) -> SimResult<()> {
-        if self.debug_halted() {
-            return Ok(());
-        }
-        // A single-cycle reference run must honor WFE too. Sleeping cycles
-        // advance devices without fetching another instruction. Acceleration
-        // only coalesces these same cycles up to the next scheduler deadline.
-        if self.waiting_for_event {
-            if !self.wfe_wake_pending() {
-                return Ok(());
-            }
-            self.waiting_for_event = false;
-            self.consume_event();
-        }
-        // A short window (or disabled acceleration) must not retire the
-        // resume instruction until the same wake condition as a skip.
-        if self.sleeping {
-            if !self.wfi_wake_pending() {
-                return Ok(());
-            }
-            self.set_core_sleeping(false);
-        }
-        // Check for pending exceptions before executing instruction.
-        // Use real ARMv7-M priority dispatch: pick the highest-priority
-        // pending exception (smallest numeric priority value), and only
-        // take it if its priority is strictly higher than the currently
-        // active exception's. This is the dispatch path that makes
-        // FreeRTOS PendSV-driven context switches behave correctly —
-        // PendSV at priority 0xFF only runs when no other ISR is active.
-        //
-        // Ask "is anything pending at all" FIRST. `highest_priority_pending`
-        // walks the pending bitmap through a slice iterator and consults
-        // `exception_priority` per set bit; with nothing pending — every
-        // instruction of every firmware that is not currently taking an
-        // interrupt — it does all of that to return `None`. Measured at 60
-        // Ir per instruction on nrf52840, ~26 % of the whole per-step cost
-        // (docs/performance/2026-09-17-bus-scheduler-pass.md). The guard is
-        // behaviour-preserving by construction: with no bit set the old
-        // `unwrap_or(0)` produced `exception_num == 0`, and the `&& exception_num
-        // != 0` arm below already made the whole block dead.
+    /// Return true on exception entry, without retiring the first handler
+    /// instruction. Both ordinary dispatch and synchronous fault delivery
+    /// use the same priority, masking and stacking logic.
+    #[inline(never)]
+    fn enter_pending_exception<B: Bus + ?Sized>(&mut self, bus: &mut B) -> SimResult<bool> {
         // ICSR.PENDSTCLR clears a pending SysTick in the SCB. Keep the CPU's
         // arbitration bitmap in step with that live, architecturally visible
         // state so a cleared exception cannot still be taken from a stale bit.
@@ -4472,11 +4436,7 @@ impl CortexM {
         if !self.pendsv_pending_live.load(Ordering::Relaxed) {
             self.pending_exceptions[0] &= !(1 << 14);
         }
-        let exception_num = if self.any_exception_pending() {
-            self.highest_priority_pending().unwrap_or(0)
-        } else {
-            0
-        };
+        let exception_num = self.highest_priority_pending().unwrap_or(0);
         if exception_num != 0 && !self.masked_by_primask(exception_num) {
             let take_prio = self.exception_group_priority(exception_num);
             let active_prio = self.exception_group_priority(self.active_exception);
@@ -4691,11 +4651,47 @@ impl CortexM {
                         exception_num, self.pc, frame_ptr, stacked_lr, stacked_pc
                     );
 
-                    return Ok(());
+                    return Ok(true);
                 } // end else (NVIC ISPR still set — take the exception)
             }
             // Can't take this exception right now (lower priority than active).
             // Fall through and execute the current instruction normally.
+        }
+        Ok(false)
+    }
+
+    #[inline(always)]
+    fn step_execute<B: Bus + ?Sized>(
+        &mut self,
+        bus: &mut B,
+        _observers: &[Arc<dyn SimulationObserver>],
+        config: &SimulationConfig,
+    ) -> SimResult<()> {
+        if self.debug_halted() {
+            return Ok(());
+        }
+        // A single-cycle reference run must honor WFE too. Sleeping cycles
+        // advance devices without fetching another instruction. Acceleration
+        // only coalesces these same cycles up to the next scheduler deadline.
+        if self.waiting_for_event {
+            if !self.wfe_wake_pending() {
+                return Ok(());
+            }
+            self.waiting_for_event = false;
+            self.consume_event();
+        }
+        // A short window (or disabled acceleration) must not retire the
+        // resume instruction until the same wake condition as a skip.
+        if self.sleeping {
+            if !self.wfi_wake_pending() {
+                return Ok(());
+            }
+            self.set_core_sleeping(false);
+        }
+        // Avoid the SCB reads and priority scan on the common empty bitmap.
+        // See docs/performance/2026-09-17-bus-scheduler-pass.md.
+        if self.any_exception_pending() && self.enter_pending_exception(bus)? {
+            return Ok(());
         }
         // An MPU-denied fetch (XN region, or no region for unprivileged code)
         // faults before decode, whether or not the decode is cached.
