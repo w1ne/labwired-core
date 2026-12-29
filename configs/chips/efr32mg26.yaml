@@ -104,6 +104,8 @@ reset_vector_offset: 0x8000
 # `+0x1000` is SET and `+0x2000` is CLR. Naming the family is what keeps a
 # "clock enable" from decoding as a clock disable.
 atomic_register_aliases: "efr32s2"
+# CMSIS CMU_NS_BASE 0x50008000 and CMU_S_BASE 0x40008000 share registers.
+ns_alias_offset: "-0x1000_0000"
 # The flash INFORMATION block's user-data page — RM section 6.3 Table 6.1 p.60:
 # "Information N/A 0x0FE00000 ... User Data (UD) 1 kB". This is where a project
 # puts anything it wants to survive a reset, and it is the page MSC writes.

@@ -229,3 +229,19 @@ fn the_two_families_disagree_and_the_table_says_how() {
         assert_eq!(flavour.op_for_index(0), None);
     }
 }
+
+#[test]
+fn series2_nonsecure_clock_aliases_share_the_mapped_cmu() {
+    for chip in ["efr32mg24", "efr32mg26"] {
+        let mut bus = bus_for(chip);
+        let ns = CMU_CLKEN0 + 0x1000_0000;
+        bus.write_u32(ns + SET, CLKEN0_GPIO).unwrap();
+        assert_ne!(bus.read_u32(CMU_CLKEN0).unwrap() & CLKEN0_GPIO, 0);
+        bus.write_u32(CMU_CLKEN0 + CLR, CLKEN0_GPIO).unwrap();
+        assert_eq!(bus.read_u32(ns).unwrap() & CLKEN0_GPIO, 0);
+        assert_eq!(
+            bus.read_u32(0x5000_8280).unwrap(),
+            bus.read_u32(0x4000_8280).unwrap()
+        );
+    }
+}

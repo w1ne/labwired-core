@@ -34,6 +34,8 @@ flash:
 
 reset_vector_offset: 0x8000
 atomic_register_aliases: "efr32s2"
+# CMSIS CMU_NS_BASE 0x50008000 and CMU_S_BASE 0x40008000 share registers.
+ns_alias_offset: "-0x1000_0000"
 
 memory_regions:
   - name: "userdata"
