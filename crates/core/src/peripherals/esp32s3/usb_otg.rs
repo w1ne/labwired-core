@@ -346,7 +346,7 @@ impl std::fmt::Debug for Dwc2Device {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "Esp32s3UsbOtg(src={}, gintsts=0x{:08x}, gintmsk=0x{:08x}, phase={:?})",
+            "Dwc2Device(src={}, gintsts=0x{:08x}, gintmsk=0x{:08x}, phase={:?})",
             self.source_id,
             self.gintsts_view(),
             self.gintmsk,
@@ -384,6 +384,10 @@ fn ep_mps(ep: usize, ctl: u32) -> usize {
 }
 
 impl Dwc2Device {
+    fn scheduler_mode(&self) -> bool {
+        cfg!(feature = "event-scheduler") && self.clock.is_some()
+    }
+
     /// Construct the OTG core. `source_id` is the interrupt-matrix source the
     /// core asserts (the integrator passes `ETS_USB_INTR_SOURCE = 38`).
     pub fn new(source_id: u32) -> Self {
@@ -1373,11 +1377,11 @@ impl Peripheral for Dwc2Device {
     }
 
     fn uses_scheduler(&self) -> bool {
-        cfg!(feature = "event-scheduler") && self.clock.is_some()
+        self.scheduler_mode()
     }
 
     fn needs_legacy_walk(&self) -> bool {
-        !self.uses_scheduler()
+        !self.scheduler_mode()
     }
 
     fn attach_cycle_clock(&mut self, clock: CycleClock) {
