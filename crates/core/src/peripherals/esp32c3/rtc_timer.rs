@@ -75,6 +75,8 @@ const TIME_UPDATE: u64 = 0x0C; // bit31 = latch request
 const TIME_LOW: u64 = 0x10;
 const TIME_HIGH: u64 = 0x14;
 const TIME_UPDATE_BIT: u32 = 1 << 31;
+const RESET_STATE: u64 = 0x38;
+const RESET_CAUSE_PROCPU: u32 = 0x3f; // bits [5:0]
 
 /// ESP32-C3 CPU clock the internal counter is anchored to (the cycle base the
 /// bus `CycleClock` publishes). Used as the denominator when scaling the
@@ -227,6 +229,17 @@ impl Esp32c3RtcTimer {
 }
 
 impl Peripheral for Esp32c3RtcTimer {
+    /// The boot ROM prints this as `rst:0x1 (POWERON)` or `rst:0xf (BROWNOUT_RST)`.
+    fn on_supply_reset(&mut self, cause: crate::power::SupplyResetCause) {
+        let code = match cause {
+            crate::power::SupplyResetCause::PowerOn => 1,
+            crate::power::SupplyResetCause::BrownOut => 15,
+        };
+        if let Some(word) = self.regs.get_mut((RESET_STATE / 4) as usize) {
+            *word = (*word & !RESET_CAUSE_PROCPU) | code;
+        }
+    }
+
     fn read(&self, offset: u64) -> SimResult<u8> {
         let w = self.read_u32(offset & !3)?;
         Ok((w >> ((offset & 3) * 8)) as u8)
@@ -367,6 +380,18 @@ mod tests {
         let lo = t.read_u32(TIME_LOW).unwrap() as u64;
         let hi = t.read_u32(TIME_HIGH).unwrap() as u64;
         lo | (hi << 32)
+    }
+
+    #[test]
+    fn a_supply_reset_leaves_its_cause_for_the_boot_rom() {
+        use crate::power::SupplyResetCause;
+        let mut t = Esp32c3RtcTimer::new();
+        Esp32c3RtcTimer::new_sized(0x20).on_supply_reset(SupplyResetCause::BrownOut);
+        t.write_u32(RESET_STATE, 0x3000).unwrap();
+        t.on_supply_reset(SupplyResetCause::BrownOut);
+        assert_eq!(t.read_u32(RESET_STATE).unwrap(), 0x300f);
+        t.on_supply_reset(SupplyResetCause::PowerOn);
+        assert_eq!(t.read_u32(RESET_STATE).unwrap(), 0x3001);
     }
 
     #[test]

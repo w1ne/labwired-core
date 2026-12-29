@@ -6898,3 +6898,29 @@ fn idle_wfi_keeps_resume_instruction_until_masked_wake() {
         assert_eq!((m.cpu.pc, m.cpu.r0, m.total_cycles), (4, 7, 13));
     }
 }
+
+#[test]
+fn mpu_alternating_data_spans_track_permissions_and_region_file() {
+    use crate::peripherals::armv8m_mpu::{Armv8mMpu, PERM_READ, PERM_WRITE};
+    let mut cpu = CortexM::new();
+    let mut mpu = Armv8mMpu::new(8);
+    mpu.write_u32(0x04, 5).unwrap(); // privileged background
+    cpu.set_shared_mpu_v8(mpu.armv8m_mpu_state().unwrap());
+    let ram = 0x2000_0000;
+    assert!(cpu.mpu_allows(ram, PERM_WRITE, false));
+    assert!(cpu.mpu_allows(0, PERM_READ, false));
+    assert!(cpu.mpu_allows(ram, PERM_WRITE, false));
+    // Same generation, different region file, no background.
+    let mut strict = Armv8mMpu::new(8);
+    strict.write_u32(0x04, 1).unwrap();
+    cpu.set_shared_mpu_v8(strict.armv8m_mpu_state().unwrap());
+    assert!(!cpu.mpu_allows(ram, PERM_WRITE, false));
+    assert!(!cpu.mpu_allows(0, PERM_READ, false));
+    strict.write_u32(0x0C, ram | 4).unwrap(); // privileged read only
+    strict.write_u32(0x10, ram | 1).unwrap();
+    assert!(cpu.mpu_allows(ram, PERM_READ, false));
+    assert!(!cpu.mpu_allows(0, PERM_READ, false));
+    assert!(!cpu.mpu_allows(ram, PERM_WRITE, false));
+    cpu.control = 1;
+    assert!(!cpu.mpu_allows(ram, PERM_READ, false));
+}

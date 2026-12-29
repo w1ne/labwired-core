@@ -2946,11 +2946,18 @@ impl XtensaLx7 {
                 continue;
             };
             recognized = Some((
-                head_pc, base_reg, store_imm, copy_reg, copy_imm, add_reg, addend, prefix,
+                [head_pc, copy_pc, add_pc, jump_pc],
+                base_reg,
+                store_imm,
+                copy_reg,
+                copy_imm,
+                add_reg,
+                addend,
+                prefix,
             ));
             break;
         }
-        let Some((head_pc, base_reg, store_imm, copy_reg, copy_imm, add_reg, addend, prefix)) =
+        let Some((phases, base_reg, store_imm, copy_reg, copy_imm, add_reg, addend, prefix)) =
             recognized
         else {
             return Ok(0);
@@ -2961,32 +2968,37 @@ impl XtensaLx7 {
 
         let base = self.regs.read_logical(base_reg);
         let addr = base.wrapping_add(store_imm);
-        let iterations = (budget - prefix) / 4;
-        let retired = prefix + iterations * 4;
-        let prefix_adds = u32::from(prefix == 2 || prefix == 3);
+        let remaining = budget - prefix;
+        let iterations = remaining / 4;
+        let tail = remaining % 4;
+        let prefix_adds = u32::from(prefix >= 2);
+        // After the complete iterations, a partial iteration can still
+        // store, copy and increment, in that order. Include it in the
+        // coalesced window so a rotated batch does not enter the interpreter
+        // to repeat the address check and issue a second real write.
+        let stores = iterations + u32::from(tail != 0);
+        let adds = prefix_adds + iterations + u32::from(tail == 3);
         let initial = self.regs.read_logical(add_reg);
         let final_store =
-            initial.wrapping_add(addend.wrapping_mul((prefix_adds + iterations - 1) as i32) as u32);
+            initial.wrapping_add(addend.wrapping_mul((prefix_adds + stores - 1) as i32) as u32);
         // One real write preserves routing and the final backing value; the
-        // bus accounts for the otherwise elided plain-memory accesses. It
-        // also decides whether coalescing applies at all (observers, winning
-        // route is plain memory) -- a capability, not a downcast to
-        // `SystemBus`. A refusal has written nothing.
-        if !bus.commit_plain_memory_store_spin(addr, final_store, u64::from(iterations - 1))? {
+        // bus accounts for the otherwise elided plain-memory accesses. A
+        // refusal has written nothing.
+        if !bus.commit_plain_memory_store_spin(addr, final_store, u64::from(stores - 1))? {
             return Ok(0);
         }
         self.regs.write_logical(
             add_reg,
-            initial.wrapping_add(addend.wrapping_mul((prefix_adds + iterations) as i32) as u32),
+            initial.wrapping_add(addend.wrapping_mul(adds as i32) as u32),
         );
         self.regs
             .write_logical(copy_reg, base.wrapping_add(copy_imm as u32));
-        self.pc = head_pc;
+        self.pc = phases[tail as usize];
         self.branched = false;
         let ccount = self.sr.read(CCOUNT);
-        self.sr.write(CCOUNT, ccount.wrapping_add(retired));
+        self.sr.write(CCOUNT, ccount.wrapping_add(budget));
         self.bus_irq_memo = None;
-        Ok(retired)
+        Ok(budget)
     }
 }
 
@@ -4024,7 +4036,7 @@ mod store_spin_tests {
     fn store_spin_matches_interpreter_from_every_phase() {
         let config = crate::SimulationConfig::default();
         for phase in 0..4 {
-            for budget in [8, 9, 31, 64, 511] {
+            for budget in [8, 9, 10, 11, 31, 64, 511, 1024] {
                 let (mut fast, mut fast_bus) = fixture();
                 let (mut reference, mut reference_bus) = fixture();
                 for _ in 0..phase {
@@ -4034,8 +4046,8 @@ mod store_spin_tests {
                 fast_bus.take_access_counts();
                 reference_bus.take_access_counts();
                 let retired = fast.try_store_spin_window(&mut fast_bus, budget).unwrap();
-                assert!(retired > 0, "phase={phase} budget={budget}");
-                for _ in 0..retired {
+                assert_eq!(retired, budget, "phase={phase} budget={budget}");
+                for _ in 0..budget {
                     reference.step(&mut reference_bus, &[], &config).unwrap();
                 }
                 assert_eq!(
