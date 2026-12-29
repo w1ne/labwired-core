@@ -1,0 +1,4 @@
+name: stm32l052r8h6-smoke
+chip: ../../configs/chips/stm32l052r8h6.yaml
+cpu_hz: 2097152
+external_devices: []

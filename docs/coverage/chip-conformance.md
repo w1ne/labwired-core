@@ -108,6 +108,7 @@ This page covers the public models. For every chip we model — public and priva
 | stm32l073 | **L2** | ✓ | 42 | 54/54 (100%) | 6 | firmware_survival::test_nucleo_l073rz_smoke_survival |
 | stm32l432kc | **L0** | ✓ | 42 | — | — | — |
 | stm32l031k6 | **L0** | ✓ | 18 | — | — | — |
+| stm32l052r8h6 | **L0** | ✓ | 3 | — | — | — |
 | stm32l475vet6 | **L0** | ✓ | 3 | — | — | — |
 | stm32l476 | **L1** | ✓ | 59 | — | — | firmware_survival::test_nucleo_l476rg_demo_survival |
 | stm32wb55 | **L1** | ✓ | 22 | — | — | firmware_survival::test_stm32wb55_zephyr_survival |

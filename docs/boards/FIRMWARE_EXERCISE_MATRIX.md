@@ -42,6 +42,10 @@ Each chip's Tier-1 fixture is **real firmware** that drives these peripheral cla
 
 What the rubric grid does not cover: real sensor/protocol behavior over a bus (ideally through an unmodified driver decoding sensor values), register-level firmware checks, chip-specific advanced peripherals, and shims (hardcoded stubs or declarative register files with no engine behind them). From `validation/firmware_exercise.yaml`.
 
+### `stm32l052r8h6`
+
+_Bare STM32L052R8H6. The local examples/stm32l052r8h6-smoke/io-smoke.yaml checks the last SRAM word, PA5 output latch and USART2 banner. No CI firmware lane, silicon comparison or beyond-rubric peripherals._
+
 ### `stm32l475vet6`
 
 _Bare STM32L475VET6. The local examples/stm32l475vet6-smoke/io-smoke.yaml checks a USART2 banner after RCC and GPIOA setup. No CI firmware lane, silicon comparison or beyond-rubric peripherals._

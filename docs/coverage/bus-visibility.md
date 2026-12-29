@@ -345,6 +345,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | stm32h750zbt6 | — | — | ✓ |
 | stm32h753zi | ✓ | ✓ | ✓ |
 | stm32l031k6 | ✓ | ✓ | ✓ |
+| stm32l052r8h6 | — | — | ✓ |
 | stm32l073 | ✓ | ✓ | ✓ |
 | stm32l432kc | ✓ | ✓ | ✓ |
 | stm32l475vet6 | — | — | ✓ |

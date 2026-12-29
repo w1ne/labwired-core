@@ -1,0 +1,22 @@
+{
+  "id": "stm32l052r8h6",
+  "in_boards": false,
+  "uart": {
+    "state": "shallow",
+    "file": "examples/stm32l052r8h6-smoke/io-smoke.yaml",
+    "test": "STM32L052R8H6_OK",
+    "signal": "The raw-register firmware emits STM32L052R8H6_OK on USART2.",
+    "gap": "Local smoke only. No CI lane runs this firmware.",
+    "lane": "none"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI instance is modeled.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "No I2C instance is modeled.",
+    "lane": "none"
+  }
+}
