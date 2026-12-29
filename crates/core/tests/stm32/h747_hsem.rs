@@ -90,7 +90,7 @@ fn h747_boot_c2_releases_only_the_peer_and_survives_cpu_reset() {
 }
 
 #[test]
-fn h747_cube_direct_smps_startup() {
+fn h747_cube_system_init() {
     use labwired_config::{ChipDescriptor, SystemManifest};
     for part in ["stm32h747", "stm32h747-disco"] {
         let path = crate::common::root(&format!("configs/systems/onboarding/{part}.yaml"));
@@ -103,6 +103,18 @@ fn h747_cube_direct_smps_startup() {
         bus.write_u32(cr3, (supply & !2) | 4).unwrap();
         assert_eq!(bus.read_u32(cr3).unwrap() & 6, 4);
         assert_ne!(bus.read_u32(0x5802_4804).unwrap() & (1 << 13), 0);
+        let id = bus.read_u32(0x5c00_1000).unwrap();
+        assert_eq!(id & 0xfff, 0x450);
+        assert_eq!(id >> 16, 0x2003);
+        bus.write_u32(0x5200_4000, 0x30d2).unwrap();
+        assert_eq!(bus.read_u32(0x5200_4000).unwrap(), 0x30d2);
+        assert!(bus.write_u32(0x5200_4000, 0x30d3).is_err());
+        labwired_core::system::cortex_m::configure_cortex_m(&mut bus);
+        bus.write_u32(0xe000_ef50, 0).unwrap();
+        bus.write_u32(0xe000_ed84, 0).unwrap();
+        let ccsidr = bus.read_u32(0xe000_ed80).unwrap();
+        assert_eq!((ccsidr >> 13) & 0x7fff, 127); // 128 D-cache sets
+        assert_eq!((ccsidr >> 3) & 0x3ff, 3); // four ways
     }
 }
 
