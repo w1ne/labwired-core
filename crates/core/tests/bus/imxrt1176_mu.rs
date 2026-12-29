@@ -173,3 +173,20 @@ fn imxrt1176_mu_pair_shares_read_only_ocotp_configuration() {
     assert_eq!(a.read_u32(0x40ca_c904).unwrap(), 0);
     assert_eq!(b.read_u32(0x40ca_d0f0).unwrap(), 42);
 }
+
+#[test]
+fn imxrt1176_mu_pair_bias_ready_tracks_supply() {
+    use labwired_core::{cpu::CortexM, system::rt1176::Rt1176Pair, Machine};
+    let core = || Machine::new(CortexM::new(), SystemBus::new());
+    let mut p = Rt1176Pair::new(core(), core());
+    let reg = 0x40c8_4560;
+    for (request, status) in [
+        (0x0600_0000, 0),
+        (0x0100_0000, 0x0100_0000),
+        (0x0100_0400, 0x0500_0400),
+        (0, 0),
+    ] {
+        p.cm7.bus.write_u32(reg, request).unwrap();
+        assert_eq!(p.cm4.bus.read_u32(reg).unwrap(), status);
+    }
+}
