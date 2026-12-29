@@ -56,6 +56,8 @@
 //! Not modelled at all: timing of the transfer (a frame is atomic), channel
 //! hopping, encryption, and any form of medium arbitration.
 
+mod pcap;
+
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 

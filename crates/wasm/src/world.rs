@@ -530,6 +530,15 @@ impl WasmWorld {
             .map_err(|error| JsValue::from_str(&format!("BLE centrals: {error}")))
     }
 
+    /// Timed BLE transmissions in Wireshark PCAP format, oldest first.
+    pub fn ble_air_pcap(&self) -> Result<Vec<u8>, JsValue> {
+        self.world
+            .ble_air()
+            .ok_or_else(|| JsValue::from_str("world has no BLE air"))?
+            .pcap()
+            .map_err(JsValue::from_str)
+    }
+
     /// The world's BLE air, most recent first (at most 200 frames), each
     /// decoded: advertising, LL control, empty PDUs and ATT operations.
     pub fn ble_air_trace(&self) -> Result<JsValue, JsValue> {
