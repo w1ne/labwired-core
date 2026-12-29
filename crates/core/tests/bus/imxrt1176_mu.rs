@@ -266,3 +266,18 @@ fn imxrt1176_mu_pair_system_pll_divider_edges() {
     a.write_u32(base + 16, 0).unwrap();
     assert_eq!(b.read_u32(base + 48).unwrap(), reset);
 }
+
+#[test]
+fn imxrt1176_mu_pair_shared_clock_routes() {
+    use labwired_core::{cpu::CortexM, system::rt1176::Rt1176Pair, Machine};
+    let core = || Machine::new(CortexM::new(), SystemBus::new());
+    let mut p = Rt1176Pair::new(core(), core());
+    let (a, b) = (&mut p.cm7.bus, &mut p.cm4.bus);
+    let gpr = 0x400e_4000;
+    assert_eq!(a.read_u32(gpr).unwrap(), 0x18);
+    a.write_u32(gpr + 20, 0xffff_0004).unwrap();
+    b.write_u32(gpr + 108, 3).unwrap();
+    assert_eq!(b.read_u32(gpr + 20).unwrap(), 4);
+    assert_eq!(a.read_u32(gpr + 108).unwrap(), 1);
+    assert_eq!(a.read_u32(gpr + 104).unwrap(), 0);
+}
