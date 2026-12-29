@@ -7,6 +7,7 @@ use crate::Bus;
 
 #[derive(Default, Debug)]
 pub(super) struct Pool {
+    pub conv: super::pointwise::Pointwise,
     pub fields: [u16; 32],
     pub kernel: [u16; 8],
     pub layout: [u32; 31],
@@ -20,6 +21,7 @@ pub(super) struct Pool {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Op {
     Pool,
+    Conv,
     Mul,
     Add,
     Sub,
@@ -44,6 +46,13 @@ struct Window {
 }
 
 impl Pool {
+    pub fn load_weights(&mut self, bus: &dyn Bus, bases: &[u64; 8]) -> Result<(), u32> {
+        let result = self.conv.load(bus, bases, self.fields[0x13] + 1);
+        if result.is_err() {
+            self.work = None;
+        }
+        result
+    }
     pub fn start(&mut self, bases: &[u64; 8], op: Op) -> Result<(), u32> {
         let f = &self.fields;
         let k = &self.kernel;
@@ -61,8 +70,9 @@ impl Pool {
             || f[7] != 0
             || f[5] > 1
             || f[0x14] != (f[5] | (u16::from(scaled) << 8))
-            || (!scaled && f[9] != f[0x18])
-            || f[4] != f[0x13]
+            || (op == Op::Conv && (f[4] >= 32 || f[0x13] >= 8 || k[0..3] != [0; 3]))
+            || (op != Op::Conv && !scaled && f[9] != f[0x18])
+            || (op != Op::Conv && f[4] != f[0x13])
             || f[0x11] != f[0x1a]
             || f[0x12] != f[0x1b]
             || (op == Op::Pool && k[2] & !3 != 0)
@@ -93,7 +103,7 @@ impl Pool {
             op,
             src: base(0, f[15])?,
             dst: base(16, f[31])?,
-            rhs: if op == Op::Pool {
+            rhs: if matches!(op, Op::Pool | Op::Conv) {
                 0
             } else {
                 let r = &self.second;
@@ -156,7 +166,7 @@ impl Pool {
                 Ok(a)
             }
         };
-        let a = addr(w.src, 0, w.x * sx + w.dx, w.y * sy + w.dy, w.c)?;
+        let src = |c| addr(w.src, 0, w.x * sx + w.dx, w.y * sy + w.dy, c);
         let read = |a| {
             let v = bus.read_u8(a).map_err(|_| BUS_ERROR)?;
             Ok::<_, u32>(if self.fields[5] == 1 {
@@ -165,12 +175,18 @@ impl Pool {
                 v as i32
             })
         };
-        let lhs = read(a)?;
+        let lhs = || read(src(w.c)?);
         w.peak = match w.op {
-            Op::Pool => w.peak.max(lhs),
+            Op::Conv => self
+                .conv
+                .dot(w.c, u32::from(self.fields[4]) + 1, |i| {
+                    Ok(read(src(i)?)? - i32::from(self.fields[9] as i16))
+                })?
+                .saturating_add(i32::from(self.fields[0x18] as i16)),
+            Op::Pool => w.peak.max(lhs()?),
             Op::Mul | Op::Add | Op::Sub => {
                 let rhs = read(addr(w.rhs, 24, w.x, w.y, w.c)?)?;
-                let a = i64::from(lhs) - i64::from(self.fields[9] as i16);
+                let a = i64::from(lhs()?) - i64::from(self.fields[9] as i16);
                 let b = i64::from(rhs) - i64::from(self.second[9] as i16);
                 let acc = if w.op == Op::Mul {
                     a * b
@@ -181,8 +197,8 @@ impl Pool {
                 requantize(acc, self.scale, self.shift)
                     .saturating_add(i32::from(self.fields[0x18] as i16))
             }
-            Op::Min => lhs.min(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
-            Op::Max => lhs.max(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
+            Op::Min => lhs()?.min(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
+            Op::Max => lhs()?.max(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
         };
         w.dx += 1;
         if w.dx > kw {
@@ -217,7 +233,7 @@ impl Pool {
 
 // The high multiply rounds ties toward positive infinity. The second
 // divide rounds ties away from zero (Vela fp_math, TFL mode).
-fn requantize(acc: i64, scale: u32, shift: u16) -> i32 {
+pub(super) fn requantize(acc: i64, scale: u32, shift: u16) -> i32 {
     let product = i128::from(acc) * i128::from(scale);
     let mut value = (product + (1i128 << 30)) >> 31;
     if shift > 31 {

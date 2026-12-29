@@ -5,9 +5,10 @@
 //! against Renode ARM_EthosU55 (renode-infrastructure c822309f, MIT).
 //! One command or DMA word per bus tick, no performance model. Only
 //! 32-bit bus addresses and aligned external transfers are supported.
-//! Untiled max pooling, min/max and scaled 8-bit MUL/ADD/SUB are supported. Other commands and internal
+//! Depth-first 1x1 convolution (one block), untiled max pooling, min/max and scaled 8-bit MUL/ADD/SUB are supported. Other commands and internal
 //! SRAM accesses report a parse error.
 
+mod pointwise;
 mod pool;
 
 use crate::{Bus, Peripheral, SimResult};
@@ -97,6 +98,15 @@ impl EthosU55 {
                     self.status = (self.status & !RUN) | END;
                 }
             }
+            0x002 if arg == 0 => {
+                self.pool.start(&self.bases, pool::Op::Conv)?;
+                self.pool.load_weights(bus, &self.bases)?;
+            }
+            0x117 => self.pool.conv.block_depth_m1 = arg,
+            0x128 | 0x129 => self.pool.conv.regions[(cmd & 1) as usize] = arg,
+            0x4020..=0x4023 if arg == 0 => {
+                self.pool.conv.streams[(cmd & 3) as usize] = self.fetch(bus)?
+            }
             0x005 if arg == 0 => self.pool.start(&self.bases, pool::Op::Pool)?,
             0x006 if arg == 0 => self.pool.start(&self.bases, pool::Op::Mul)?,
             0x006 if arg == 1 => self.pool.start(&self.bases, pool::Op::Add)?,
@@ -126,7 +136,7 @@ impl EthosU55 {
             | 0x11f => self.pool.fields[(cmd & 31) as usize] = arg,
             0x120..=0x122 | 0x125..=0x127 => self.pool.kernel[(cmd & 7) as usize] = arg,
             // Block and internal buffer scheduling do not affect the untiled result.
-            0x10d | 0x115..=0x117 | 0x124 | 0x12d | 0x12f => {}
+            0x10d | 0x115..=0x116 | 0x124 | 0x12d | 0x12f => {}
             0x4000..=0x4006 | 0x4010..=0x4016 if arg == 0 => {
                 self.pool.layout[(cmd & 31) as usize] = self.fetch(bus)?
             }
