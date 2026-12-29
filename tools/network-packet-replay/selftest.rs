@@ -58,6 +58,10 @@ pub fn self_test() {
             duplicate_deliveries: 1
         }
     );
+    let summary = crate::outcome::report(lost_ack, None, ack_retry);
+    assert_eq!(summary["events_processed"], 4);
+    assert_eq!(summary["sensors_by_unique_deliveries"], json!({"1": 1}));
+    assert_eq!(summary["p99_latency_ms"], data_end as f64 / 1e6);
     let lost_data = Config {
         key: "data-loss",
         fault_start_ns: 0,
