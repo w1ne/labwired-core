@@ -185,3 +185,18 @@ fn h747_d2_ready_tracks_deep_wfe_and_peer_wake() {
         assert_ne!(pair.cm7.bus.read_u32(cr).unwrap() & (1 << 15), 0);
     }
 }
+
+#[test]
+fn h747_compensation_ready_follows_enable() {
+    use labwired_core::{peripherals::syscfg::H747Syscfg, Peripheral};
+    let mut cfg = H747Syscfg::default();
+    cfg.write_u32(0x2c, u32::MAX).unwrap();
+    assert_eq!(cfg.read_u32(0x2c).unwrap(), 1);
+    cfg.write_u32(0x20, 0x100).unwrap();
+    assert_eq!(cfg.read_u32(0x20).unwrap(), 0);
+    cfg.write_u32(0x20, 1).unwrap();
+    assert_eq!(cfg.read_u32(0x20).unwrap(), 0x101);
+    cfg.write_u32(0x20, 0).unwrap();
+    assert_eq!(cfg.read_u32(0x20).unwrap(), 0);
+    assert!(cfg.read_u32(0x24).is_err());
+}

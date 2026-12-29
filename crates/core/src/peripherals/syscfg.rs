@@ -20,6 +20,51 @@
 use crate::{Peripheral, SimResult};
 use std::any::Any;
 
+/// STM32H747 clock startup (RM0399). The compensation cell settles
+/// immediately on enable. ODEN is a selector, not a voltage model.
+#[derive(Debug, Default)]
+pub struct H747Syscfg {
+    compensation: u32,
+    overdrive: u8,
+}
+
+impl Peripheral for H747Syscfg {
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        match offset {
+            0x20..=0x23 => {
+                let ready = (self.compensation & 1) << 8;
+                Ok((self.compensation | ready).to_le_bytes()[offset as usize & 3])
+            }
+            0x2c => Ok(self.overdrive),
+            0x2d..=0x2f => Ok(0),
+            _ => Err(crate::SimulationError::MemoryViolation(
+                0x5800_0400 + offset,
+            )),
+        }
+    }
+
+    fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
+        match offset {
+            0x20 => self.compensation = (self.compensation & !3) | u32::from(value & 3),
+            0x22 => self.compensation = (self.compensation & 3) | (u32::from(value & 1) << 16),
+            0x2c => self.overdrive = value & 1,
+            0x21 | 0x23 | 0x2d..=0x2f => {}
+            _ => {
+                return Err(crate::SimulationError::MemoryViolation(
+                    0x5800_0400 + offset,
+                ))
+            }
+        }
+        Ok(())
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}
+
 /// The port index (0 = A, by letter) the 4-bit `EXTICRx` field of `line`
 /// selects, through the family's code→port table `ports` (code `n` selects
 /// `ports[n]`). A code past the table selects no port — `Some(u8::MAX)`,

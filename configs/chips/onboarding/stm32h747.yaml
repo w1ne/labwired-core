@@ -37,6 +37,17 @@ peripherals:
     base_address: 0xE000EF50
     size: 48
     config: { icache_kb: 16, dcache_kb: 16 }
+  # SystemClock_Config uses SYSCFG CCCSR/PWRCR and FLASH_ACR only.
+  - id: syscfg
+    type: syscfg
+    base_address: 0x58000400
+    size: 48
+    config: { profile: stm32h747 }
+  - id: flash_acr
+    type: flash
+    base_address: 0x52002000
+    size: 4B
+    config: { profile: stm32h7_boot }
   - id: rcc
     type: rcc
     base_address: 0x58024400
