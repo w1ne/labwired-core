@@ -80,6 +80,28 @@ pub enum HostStep {
     },
 }
 
+/// Result of a single host-initiated control, bulk or interrupt transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferError {
+    Stall,
+    Timeout,
+    Overflow,
+    Disconnected,
+    Busy,
+    Invalid,
+}
+
+/// A device controller with an attached, interactive USB host.
+pub trait UsbHostPort {
+    fn host_log(&self) -> &UsbHostLog;
+    /// The built-in host has finished its script and can accept one transaction.
+    fn host_ready(&self) -> bool;
+    /// Submit one control, bulk or interrupt transfer after enumeration.
+    fn submit_transfer(&mut self, step: HostStep) -> Result<(), TransferError>;
+    /// Poll between machine steps. Each result can be consumed once.
+    fn poll_transfer(&mut self) -> Option<Result<Vec<u8>, TransferError>>;
+}
+
 /// What the host observed.
 #[derive(Debug, Default, Clone)]
 pub struct UsbHostLog {

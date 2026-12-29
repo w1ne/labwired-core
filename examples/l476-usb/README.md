@@ -37,3 +37,32 @@ host_steps:
 This example uses FIFO device mode and shortened bus delays. No hardware
 or OS USB access is required. It does not test USB/IP, host mode, USB
 DMA, isochronous scheduling, physical timing or class certification.
+
+## Local USB/IP test
+
+Build the ELF above. From the repository root, start the native example.
+
+```sh
+cargo run --locked -p labwired-core --example usbip -- examples/l476-usb/build/composite.elf 3240
+```
+
+In a second terminal, list the exported interfaces with Linux usbip and
+exercise a single import using Python 3. No kernel module is needed for this test.
+
+```sh
+usbip --tcp-port 3240 list -r 127.0.0.1
+python3 examples/l476-usb/check_usbip.py 3240
+```
+
+The example binds IPv4 loopback only. Use port 0 to select a free port,
+then use the printed port for both commands. Any local user can connect.
+The firmware runs during initial enumeration and on each request. It pauses
+while waiting for the client. The fixture checks STALL recovery, the full
+configuration, the report descriptor, CDC setup, a binary echo and HID input.
+
+This is a synchronous subset of [USB/IP 1.1.1](https://docs.kernel.org/usb/usbip_protocol.html).
+It serves one imported session after device discovery. It accepts control,
+bulk and interrupt transfers up to 65,535 bytes with a 500,000-step budget per
+request. There is no isochronous support, concurrent queue or in-flight
+cancellation. The example exits on disconnect or a 30-second socket read
+timeout. Kernel attachment and general OS driver support remain unverified.
