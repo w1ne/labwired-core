@@ -238,6 +238,7 @@ fn two_cell_rf(inter_cell: Option<i16>, channels: [u32; 2], csma: Option<CsmaCa>
         router_radio: radio,
         cell_channels: channels.to_vec(),
         cell_clock_ppm: None,
+        burst_size: None,
         intra_cell_loss_db: 60,
         sensor_to_sensor_loss_db: Some(60),
         inter_cell_loss_db: vec![vec![None, inter_cell], vec![inter_cell, None]],
@@ -269,6 +270,14 @@ fn rf_self_test() -> u32 {
     let isolated = run(base, Some(&two_cell_rf(None, [11, 11], None)));
     assert_eq!(isolated.counts, ideal.counts);
     assert_eq!(isolated.replay_digest, ideal.replay_digest);
+    // In each isolated cell the first pair collides. The third sensor
+    // keeps its slot and gets an ACK in both rounds.
+    let mut burst = two_cell_rf(None, [11, 11], None);
+    burst.burst_size = Some(2);
+    let grouped = run(Config { sensors: 6, ..base }, Some(&burst));
+    assert_eq!(grouped.counts.generated, 12);
+    assert_eq!(grouped.counts.delivered_unique, 4);
+    assert_eq!(grouped.counts.acknowledged, 4);
     // 2. Equal-power cross-cell overlap without CSMA: every frame collides.
     let collided = run(base, Some(&two_cell_rf(Some(60), [11, 11], None)));
     assert_eq!(collided.counts.attempts, 8);

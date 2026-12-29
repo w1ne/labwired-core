@@ -69,6 +69,12 @@ fn main() {
             eprintln!("invalid rf config {path}: {e}");
             std::process::exit(2);
         });
+        if let Some(size) = rf.burst_size {
+            if size == 0 || size > c.sensors / c.routers {
+                eprintln!("burst_size must be between 1 and the number of sensors per cell");
+                std::process::exit(2);
+            }
+        }
         if let Err(e) = rf.validate(c.routers) {
             eprintln!("invalid rf config {path}: {e}");
             std::process::exit(2);

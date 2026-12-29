@@ -280,3 +280,13 @@ and retry delays stay on the global clock. Omitting the array keeps the
 original schedule. A run is rejected if the maximum accumulated skew plus
 the worst-case exchange consumes a half-slot. This preserves the report
 count and reserved retry windows. The offset is constant throughout the run.
+
+### Synchronized reporting bursts
+
+Set `burst_size` in the RF JSON to group consecutive sensors within each
+cell. Each group releases its reports at the first member's scheduled time.
+For example, 100 sensors across 25 cells and `"burst_size": 4` release
+all 100 reports together when cell clocks agree. A final partial group
+keeps its first slot. Omit the field or use 1 for the original schedule.
+The maximum is the sensor count per cell. Reporting cadence and offered
+load stay constant. Channel access can still spread actual transmissions.
