@@ -295,3 +295,12 @@ The shared RF replay budgets a data frame and an ACK per simultaneous
 sender across cells, with a minimum depth of 256 and a maximum of 2,048.
 These are retention limits, not delivery guarantees. The driver rejects
 runs with pending evictions. Native radio queues keep their existing limits.
+
+### Router receive outage
+
+Add `"router_outage": {"cell": 0, "start_ns": 3600000000000, "end_ns": 7200000000000}`
+to the RF JSON to disable router 0 reception and automatic ACKs during
+the second hour. The interval includes its start and excludes its end.
+Sensors keep transmitting. Other routers sharing the channel keep listening.
+The original receive filter resumes at the end. This models radio availability
+only. It does not simulate reboot, association or backlog recovery.

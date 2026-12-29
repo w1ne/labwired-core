@@ -89,6 +89,12 @@ impl Media {
                 let router_filter = radio_filter(0xFFFF_0000 + id as u64, channel, true, true);
                 air.set_filter(router, &router_filter);
                 if let Some(rf) = rf {
+                    if let Some(window) = rf.router_outage.filter(|w| w.cell == id) {
+                        let mut offline = router_filter.clone();
+                        offline.listening = false;
+                        air.set_filter_at(router, &offline, window.start_ns);
+                        air.set_filter_at(router, &router_filter, window.end_ns);
+                    }
                     air.set_radio_phy(router, rf.router_radio).unwrap();
                     air.set_radio_group(router, router_group(id)).unwrap();
                 }
