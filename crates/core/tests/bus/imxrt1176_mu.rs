@@ -190,3 +190,24 @@ fn imxrt1176_mu_pair_bias_ready_tracks_supply() {
         assert_eq!(p.cm4.bus.read_u32(reg).unwrap(), status);
     }
 }
+
+#[test]
+fn imxrt1176_mu_pair_oscillator_transactions() {
+    use labwired_core::{cpu::CortexM, system::rt1176::Rt1176Pair, Machine};
+    let core = || Machine::new(CortexM::new(), SystemBus::new());
+    let mut p = Rt1176Pair::new(core(), core());
+    let (a, b) = (&mut p.cm7.bus, &mut p.cm4.bus);
+    let ai = 0x40c8_4920;
+    a.write_u32(ai + 16, 3).unwrap();
+    a.write_u32(ai, 0x130).unwrap();
+    assert_eq!(b.read_u32(ai).unwrap(), 0x330);
+    a.write_u32(ai + 16, 1).unwrap();
+    a.write_u32(ai, 0x13c).unwrap();
+    a.write_u32(ai, 0x3c).unwrap();
+    a.write_u32(ai, 0x10130).unwrap();
+    assert_eq!(b.read_u32(ai + 32).unwrap(), 2);
+    a.write_u32(0x40c8_4020, 16).unwrap();
+    assert_eq!(b.read_u32(0x40c8_4020).unwrap(), 0x4000_0010);
+    a.write_u32(0x40c8_4020, 0x4000_0000).unwrap();
+    assert_eq!(b.read_u32(0x40c8_4020).unwrap(), 0);
+}

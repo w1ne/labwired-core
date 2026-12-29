@@ -6,6 +6,7 @@
 //! slice plus cache and watchdog startup controls are modeled. No ROM image copy, clock timing or domain resets.
 
 mod io;
+mod oscillator;
 pub use io::connect_io;
 
 use crate::{cpu::CortexM, peripherals::imxrt::mu::connect_rt1176, Machine, Peripheral, SimResult};
@@ -126,6 +127,7 @@ pub struct Rt1176Pair {
 impl Rt1176Pair {
     pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> Self {
         connect_rt1176(&mut cm7.bus, &mut cm4.bus);
+        oscillator::attach(&mut cm7.bus, &mut cm4.bus);
         let state = Arc::new(State {
             // LPSR analog, digital 2, digital and bias controls. Reset values
             // from NXP MIMXRT1176_cm7.xml, mcux-soc-svd a7d2076d.
