@@ -5881,14 +5881,6 @@ internal junction voltage with the same device law as the solver. It includes
 <code>RS</code>, configured reverse breakdown, and <code>GMIN</code>; reverse current is negative.
 Diode observations add no MNA branch unknown and do not make a diode a valid
 <code>F</code>/<code>H</code> control branch. Unknown or unsupported probes fail at construction.</p>
-<p>CPU-free Flex uses this same adapter and probe parser with an inline
-<code>netlist_text</code> and explicit <code>input_sampling: previous_boundary</code>. Its optional
-<code>config.trace</code> accepts at most 16 distinct, nonempty, trimmed expression
-strings. They add read-only oscilloscope channels, named
-<code>&lt;model id&gt;.&lt;expression&gt;</code>, to the existing analog trace and series APIs. They
-do not add routed outputs or firmware ports. The adapter rejects unknown
-nodes and unsupported current targets before the run starts. Flex keeps the
-default trace buffer depth; <code>trace_samples</code> is not an admitted Flex key.</p>
 <h3 id="netlist-subset">Netlist subset</h3>
 <table>
 <thead>
@@ -6299,8 +6291,8 @@ at <code>time_ns</code>. <code>current_boundary</code> (the default) holds the i
 boundary over the whole interval. <code>previous_boundary</code> holds the inputs latched
 at the previous boundary, as the analog adapter's mode of the same name does:
 an input written in the middle of an interval reaches the circuit at the next
-boundary, never before the write. Use it for Flex firmware tests. It needs the
-<code>(time_ns = 0, dt_ns = 0)</code> initialization step first; Flex sends that step. A
+boundary, never before the write. This mode requires a
+<code>(time_ns = 0, dt_ns = 0)</code> initialization step first. A
 machine co-simulation session (<code>CosimSession</code>, native or <code>WasmSimulator</code>) does
 not send it, so it refuses <code>previous_boundary</code> before any adapter starts, and
 <code>labwired validate</code> reports it for a machine manifest. The
@@ -6323,8 +6315,7 @@ each boundary: on ngspice-42, <code>stop when time = t</code> alone stepped past
 <p>Confinement of the native host:</p>
 <ul>
 <li><code>model:</code> must be a relative path that resolves inside the manifest
-  directory (the Flex file's or the system manifest's directory;
-  <code>FlexRuntime::from_yaml_with_base</code> takes it explicitly). An absolute path, a
+  directory. An absolute path, a
   <code>..</code> path that leaves the directory, and a symlink to a file outside it are
   refused before any process starts.</li>
 <li>The netlist may not contain <code>.control</code> / <code>.endc</code> (a control block can run
@@ -6343,10 +6334,9 @@ each boundary: on ngspice-42, <code>stop when time = t</code> alone stepped past
 <p>A standalone Python caller of <code>BridgeCircuit</code> may pass <code>"netlist_path"</code>
 instead of <code>"netlist"</code>; the same directive check applies.</p>
 <p>Native differences from the browser runtime, both deliberate: routes are not
-limited to <code>board.*</code> / <code>ui.*</code> paths (a CPU-free Flex manifest uses flat
-signal names), and <code>threshold</code> is accepted on any output (it stays required
+limited to <code>board.*</code> / <code>ui.*</code> paths, and <code>threshold</code> is accepted on any output (it stays required
 for <code>board.gpio_in</code>). The runner's <code>(time_ns = 0, dt_ns = 0)</code> initialization
-step (Flex primes its outputs with it) is answered natively by starting the
+step is answered natively by starting the
 netlist's own <code>.tran</code> with the initial inputs and reporting its first stored
 point, so the next boundary continues from the reported state. Without <code>uic</code>
 that point is the t = 0 operating point, and the host also takes the first
