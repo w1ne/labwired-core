@@ -128,6 +128,16 @@ impl Rt1176Pair {
     pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> Self {
         connect_rt1176(&mut cm7.bus, &mut cm4.bus);
         oscillator::attach(&mut cm7.bus, &mut cm4.bus);
+        let roots = Arc::new(std::array::from_fn(|_| AtomicU32::new(0)));
+        for bus in [&mut cm7.bus, &mut cm4.bus] {
+            bus.replace_or_add_peripheral_at(
+                "ccm_roots",
+                0x40cc_0000,
+                79 * 0x80,
+                None,
+                Box::new(ClockRoots(roots.clone())),
+            );
+        }
         let state = Arc::new(State {
             // LPSR analog, digital 2, digital and bias controls. Reset values
             // from NXP MIMXRT1176_cm7.xml, mcux-soc-svd a7d2076d.
@@ -312,6 +322,58 @@ impl Peripheral for Shadows {
     }
     fn write(&mut self, _: u64, _: u8) -> SimResult<()> {
         Ok(())
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}
+
+// MIMXRT1176_cm7.h CCM.CLOCK_ROOT. Only direct software control.
+// STATUS0 reflects the selected root immediately. No rate or PLL timing.
+#[derive(Debug)]
+struct ClockRoots(Arc<[AtomicU32; 79]>);
+
+impl Peripheral for ClockRoots {
+    fn read_u32(&self, offset: u64) -> SimResult<u32> {
+        Ok(match offset % 0x80 {
+            0 | 4 | 8 | 12 | 0x20 => self.0[(offset / 0x80) as usize].load(SeqCst),
+            _ => 0,
+        })
+    }
+    fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
+        const CONTROL: u32 = 0x0100_07ff;
+        let root = &self.0[(offset / 0x80) as usize];
+        let value = value & CONTROL;
+        match offset % 0x80 {
+            0 => root.store(value, SeqCst),
+            4 => {
+                root.fetch_or(value, SeqCst);
+            }
+            8 => {
+                root.fetch_and(!value, SeqCst);
+            }
+            12 => {
+                root.fetch_xor(value, SeqCst);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        Ok(self.read_u32(offset & !3)?.to_le_bytes()[offset as usize & 3])
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
+        let shift = (offset & 3) * 8;
+        let word = offset & !3;
+        let keep = if word & 0x7f == 0 {
+            self.read_u32(word)? & !(0xff << shift)
+        } else {
+            0
+        };
+        self.write_u32(word, keep | (u32::from(value) << shift))
     }
     fn needs_legacy_walk(&self) -> bool {
         false
