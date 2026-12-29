@@ -5,6 +5,9 @@
 //! release bit, vector fields, SRC scratch registers and M4 core reset
 //! slice plus cache and watchdog startup controls are modeled. No ROM image copy, clock timing or domain resets.
 
+mod io;
+pub use io::connect_io;
+
 use crate::{cpu::CortexM, peripherals::imxrt::mu::connect_rt1176, Machine, Peripheral, SimResult};
 use std::sync::{
     atomic::{AtomicU32, Ordering::SeqCst},

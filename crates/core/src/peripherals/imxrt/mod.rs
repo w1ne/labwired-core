@@ -26,6 +26,7 @@ pub mod edma;
 pub mod flexio;
 pub mod flexspi;
 pub mod gpt;
+pub(crate) mod lpcg;
 pub mod lpi2c;
 pub mod lpuart;
 pub mod mu;
