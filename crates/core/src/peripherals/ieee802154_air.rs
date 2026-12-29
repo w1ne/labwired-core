@@ -537,6 +537,7 @@ struct Air {
     rx_since: Vec<u64>,
     rx_history: Vec<Vec<(u64, RxFilter)>>,
     snapshot_listeners: bool,
+    burst_depth: Option<usize>,
     listeners: BTreeMap<u32, BTreeSet<usize>>,
     frames: VecDeque<PendingFrame>,
     // Sorted endpoint IDs preserve the old ACK insertion order. Radios that
@@ -634,7 +635,7 @@ impl Air {
         pending.ack_parent = ack_parent;
         self.frames.push_back(pending);
         self.newest_start_ns = self.newest_start_ns.max(start_ns);
-        while self.frames.len() > AIR_DEPTH {
+        while self.frames.len() > self.burst_depth.unwrap_or(AIR_DEPTH) {
             if let Some(old) = self.frames.pop_front() {
                 // Even a consumed frame may still decide a later SFD in its
                 // overlap chain. Dropping it makes that replay incomplete.
@@ -1421,7 +1422,7 @@ impl Air {
     fn keep_resolved(&mut self, key: AckKey, request: AckRequest) {
         self.resolved_max_end = self.resolved_max_end.max(request.frame.end_ns);
         self.resolved.insert(key, request);
-        while self.resolved.len() > AIR_DEPTH {
+        while self.resolved.len() > self.burst_depth.unwrap_or(AIR_DEPTH) {
             self.forget_first_resolved();
         }
     }
@@ -1626,9 +1627,17 @@ impl Ieee802154AirBus {
     /// This mode must not be used to claim native asynchronous RX fidelity.
     /// The default constructor retains the native integration's legacy mode.
     pub fn with_listening_snapshot() -> Self {
+        Self::with_snapshot_burst(0)
+    }
+
+    /// Snapshot mode with room for one data frame and ACK per simultaneous
+    /// sender. Limit retained frames and ACK decisions to 2048 each. Larger
+    /// bursts still report evictions rather than allocating without bound.
+    pub fn with_snapshot_burst(senders: usize) -> Self {
         Self {
             inner: Arc::new(Mutex::new(Air {
                 snapshot_listeners: true,
+                burst_depth: Some(senders.saturating_mul(2).clamp(AIR_DEPTH, 2048)),
                 ..Air::default()
             })),
         }
@@ -1923,7 +1932,7 @@ impl Ieee802154AirBus {
             );
             // Bounded like the frame queue: a burst of ACK requests before
             // any time query drops the earliest undecided one, reported.
-            while air.unresolved.len() > AIR_DEPTH {
+            while air.unresolved.len() > air.burst_depth.unwrap_or(AIR_DEPTH) {
                 air.unresolved.pop_first();
                 air.pending_evictions += 1;
             }
@@ -2622,6 +2631,18 @@ mod tests {
         air.set_filter(receiver, &f);
         end = air.transmit(sender, 0x0B, unicast(dst, src, 10, true), end + 1_000_000);
         assert!(air.take_received(sender, 0, end + 1_000_000).is_empty());
+    }
+
+    #[test]
+    fn snapshot_burst_retains_data_and_ack_capacity_then_reports_overflow() {
+        let air = Ieee802154AirBus::with_snapshot_burst(150);
+        let id = air.register().unwrap();
+        for _ in 0..300 {
+            air.transmit(id, 11, with_fcs(vec![2, 0, 0]), 0);
+        }
+        assert_eq!(air.pending_evictions(), 0);
+        air.transmit(id, 11, with_fcs(vec![2, 0, 0]), 0);
+        assert_eq!(air.pending_evictions(), 1);
     }
 
     #[test]

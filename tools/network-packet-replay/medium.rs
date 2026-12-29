@@ -61,7 +61,8 @@ impl Media {
         // RF mode: one shared medium, so cells interfere only through declared
         // group path loss. Ideal mode: one isolated medium per cell, unchanged.
         let shared = rf.map(|rf| {
-            let air = Ieee802154AirBus::with_listening_snapshot();
+            let senders = rf.burst_size.unwrap_or(1) * c.routers;
+            let air = Ieee802154AirBus::with_snapshot_burst(senders);
             air.enable_link_budget(rf.capture_margin_db).unwrap();
             for &channel in &blackout.channels {
                 air.add_interference_window(channel, c.fault_start_ns, c.fault_end_ns)
