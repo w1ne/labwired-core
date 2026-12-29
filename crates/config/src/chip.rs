@@ -1134,7 +1134,21 @@ pub(crate) fn validate_environment_interconnect_config(
             }
         }
         "ble_air" => {
-            reject_unknown_interconnect_config_keys(index, kind, &interconnect.config, &[])?;
+            reject_unknown_interconnect_config_keys(
+                index,
+                kind,
+                &interconnect.config,
+                &["drop_collisions"],
+            )?;
+            if interconnect
+                .config
+                .get("drop_collisions")
+                .is_some_and(|v| !v.is_bool())
+            {
+                anyhow::bail!(
+                    "interconnects[{index}]: ble_air config.drop_collisions must be a boolean"
+                );
+            }
             if interconnect.nodes.is_empty() {
                 anyhow::bail!("ble_air: requires at least one node");
             }

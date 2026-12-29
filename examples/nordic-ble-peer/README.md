@@ -17,4 +17,17 @@ against the Nordic RAM values. The control listens on channel 37 and
 must miss the first transmission during the same 300 ms simulation.
 
 This exercises primary advertising and scanning in shared virtual time.
-It does not measure RF sensitivity, interference or connection behavior.
+It does not measure RF sensitivity or connection behavior.
+
+## Co-channel interference
+
+Run `node scripts/ci/wasm-ble-gatt-smoke.mjs target/wasm-node --nordic --collision`
+to add a second, synchronized Nordic responder. Both responses must appear
+in the transmit capture. Neither may reach the C3 scan callback.
+
+Set `config: { drop_collisions: true }` on the world's `ble_air` link to
+discard overlapping timed transmissions from different radios on the
+same channel. The interval ends at the last bit at 1 Mbit/s. Packets may
+touch without overlapping. The default remains lossless. The model uses
+the existing 64-frame channel history and cannot revoke a packet a receiver
+already consumed. It has no signal strength, capture or adjacent-channel model.
