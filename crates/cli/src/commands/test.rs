@@ -264,29 +264,15 @@ fn try_esp32s3_rom_boot_opts(
     system: Option<&labwired_config::ResolvedSystem>,
 ) -> anyhow::Result<labwired_core::system::xtensa::Esp32s3Opts> {
     use labwired_core::system::xtensa::Esp32s3Opts;
-    let base = match system {
-        Some(system) => match system.chip() {
-            Ok(chip) => Esp32s3Opts::try_for_system(&chip, &system.manifest)?,
-            Err(_) => {
-                if let Some(hz) = system.manifest.cpu_hz {
-                    Esp32s3Opts {
-                        cpu_clock_hz: labwired_core::system::xtensa::validate_esp32s3_cpu_hz(hz)?,
-                        ..Esp32s3Opts::default()
-                    }
-                } else {
-                    Esp32s3Opts::default()
-                }
-            }
-        },
-        None => Esp32s3Opts::default(),
-    };
-    Ok(Esp32s3Opts {
+    let mut opts = Esp32s3Opts {
         real_reset_boot: true,
-        flash_size: system
-            .map(esp32s3_rom_boot_flash_size)
-            .unwrap_or(base.flash_size),
-        ..base
-    })
+        ..Esp32s3Opts::default()
+    };
+    if let Some(system) = system {
+        opts.flash_size = esp32s3_rom_boot_flash_size(system);
+        opts = opts.try_with_system(system.chip().ok().as_ref(), &system.manifest)?;
+    }
+    Ok(opts)
 }
 
 #[cfg(test)]
@@ -364,7 +350,7 @@ fn run_s3_rom_boot_no_elf(
     let mut bus = labwired_core::bus::SystemBus::new();
     let opts = match try_esp32s3_rom_boot_opts(Some(system)) {
         Ok(opts) => opts,
-        Err(e) => return fail(format!("Invalid ESP32-S3 clock configuration: {e:#}")),
+        Err(e) => return fail(format!("Invalid ESP32-S3 configuration: {e:#}")),
     };
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     if let Ok(chip) = system.chip() {
@@ -1535,7 +1521,7 @@ pub(crate) fn run_test(
                     let opts = match try_esp32s3_rom_boot_opts(resolved_system.as_ref()) {
                         Ok(opts) => opts,
                         Err(e) => {
-                            let msg = format!("Invalid ESP32-S3 clock configuration: {e:#}");
+                            let msg = format!("Invalid ESP32-S3 configuration: {e:#}");
                             error!("{}", msg);
                             write_config_error_outputs(
                                 &args,
@@ -1623,21 +1609,12 @@ pub(crate) fn run_test(
                     // a bare fixture never does.
                     let factory_layout =
                         resolve_esp_partitions_bin(std::path::Path::new(&firmware_path)).is_some();
-                    let opts_res = match resolved_xtensa_chip.as_ref() {
-                        Some(chip) => Esp32s3Opts::try_for_system(chip, manifest),
-                        None => match manifest.cpu_hz {
-                            Some(hz) => labwired_core::system::xtensa::validate_esp32s3_cpu_hz(hz)
-                                .map(|cpu_clock_hz| Esp32s3Opts {
-                                    cpu_clock_hz,
-                                    ..Esp32s3Opts::default()
-                                }),
-                            None => Ok(Esp32s3Opts::default()),
-                        },
-                    };
+                    let opts_res = Esp32s3Opts::default()
+                        .try_with_system(resolved_xtensa_chip.as_ref(), manifest);
                     let opts = match opts_res {
                         Ok(opts) => opts,
                         Err(e) => {
-                            let msg = format!("Invalid ESP32-S3 clock configuration: {e:#}");
+                            let msg = format!("Invalid ESP32-S3 configuration: {e:#}");
                             error!("{}", msg);
                             write_config_error_outputs(
                                 &args,
@@ -1824,7 +1801,7 @@ pub(crate) fn run_test(
                     // aborts. Seed the descriptor with the configured flash size.
                     labwired_core::boot::esp32s3::seed_esp32s3_rom_flashchip(
                         &mut bus,
-                        4 * 1024 * 1024,
+                        opts.flash_size,
                     );
                     // Arduino dual-core: `system_early_init` calls
                     // `ets_set_appcpu_boot_addr(call_start_cpu1)` then spins on
@@ -3355,6 +3332,53 @@ pub(crate) fn run_test(
 #[cfg(test)]
 mod esp32s3_rom_boot_tests {
     use super::*;
+
+    #[test]
+    fn s3_module_memory_matches_flash_and_cs1_probes() {
+        use labwired_core::system::xtensa::{configure_xtensa_esp32s3, Esp32s3Opts};
+        use labwired_core::Bus;
+
+        for (name, fast_mib, rom_mib, vendor) in
+            [("esp32s3", 4, 16, 0x0d), ("esp32-s3-wroom-1-n8", 8, 8, 0)]
+        {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../configs/systems/{name}.yaml"));
+            let system = labwired_config::ResolvedSystem::from_manifest_file(&path).unwrap();
+            let fast =
+                Esp32s3Opts::try_for_system(&system.chip().unwrap(), &system.manifest).unwrap();
+            let rom = esp32s3_rom_boot_opts(Some(&system));
+            for (opts, mib) in [(fast, fast_mib), (rom, rom_mib)] {
+                let mut bus = labwired_core::bus::SystemBus::new();
+                let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
+                let bytes: usize = mib << 20;
+                assert_eq!(wiring.icache_backing.lock().unwrap().len(), bytes);
+                assert_eq!(wiring.dcache_backing.lock().unwrap().len(), bytes);
+
+                if !opts.real_reset_boot {
+                    labwired_core::boot::esp32s3::seed_esp32s3_rom_flashchip(
+                        &mut bus,
+                        opts.flash_size,
+                    );
+                    let chip = u64::from(bus.read_u32(0x3fce_ffe4).unwrap());
+                    assert_eq!(bus.read_u32(chip + 4).unwrap(), bytes as u32);
+                    assert_eq!(bus.read_u32(chip).unwrap() >> 16, bytes.ilog2());
+                }
+
+                // SPIMEM1 CS0 JEDEC RDID, then CS1 octal MR0/MR1 vendor probe.
+                const SPI: u64 = 0x6000_2000;
+                bus.write_u32(SPI + 0x34, 2).unwrap();
+                bus.write_u32(SPI + 0x20, 0x7000_009f).unwrap();
+                bus.write_u32(SPI + 0x28, 23).unwrap();
+                bus.write_u32(SPI, 1 << 18).unwrap();
+                assert_eq!(bus.read_u32(SPI + 0x58).unwrap() >> 16, bytes.ilog2());
+                bus.write_u32(SPI + 0x34, 1).unwrap();
+                bus.write_u32(SPI + 0x20, 0xf000_4040).unwrap();
+                bus.write_u32(SPI + 0x28, 15).unwrap();
+                bus.write_u32(SPI, 1 << 18).unwrap();
+                assert_eq!((bus.read_u32(SPI + 0x58).unwrap() >> 8) & 0xff, vendor);
+            }
+        }
+    }
 
     #[test]
     fn s3_rom_boot_releases_and_executes_app_cpu_on_the_hardware_edge() {

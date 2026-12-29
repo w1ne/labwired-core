@@ -128,7 +128,7 @@ const MIN_PART_BYTES: usize = 4 * 1024 * 1024;
 /// ⚠️ This controller is shared: `boot/esp32c3_rom.rs` registers the same model
 /// for the C3's SPIMEM0/1 because the two chips share the register layout. A
 /// change here is a change to every ESP32 chip in the workspace.
-fn part_capacity_byte(backing_len: usize) -> u32 {
+pub(crate) fn part_capacity_byte(backing_len: usize) -> u32 {
     let part = backing_len.max(MIN_PART_BYTES).next_power_of_two() as u64;
     // 4 MiB -> 0x16, 8 MiB -> 0x17, 16 MiB -> 0x18.
     (63 - part.leading_zeros() as u64) as u32

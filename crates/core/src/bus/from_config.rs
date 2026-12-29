@@ -134,19 +134,17 @@ pub fn merged_peripheral_configs(
     merged
 }
 
-/// The board's `memory_overrides:`. One key is read: `reset_vector_offset`,
-/// the offset from the flash base of the vector table reset enters, for a
-/// board whose resident bootloader hands over to an application image (the
-/// Arduino Nano 33 BLE's sits at 0x10000). It replaces
-/// [`ChipDescriptor::reset_vector_offset`]. Any other key is ignored with a
-/// warning, as before this key existed: manifests in the field carry keys
-/// such as `flash` that the engine never read.
+/// A resident bootloader can shift the application's vector table.
+/// ESP32-S3 memory sizes are handled separately by Esp32s3Opts.
 fn manifest_reset_vector_offset(manifest: &SystemManifest) -> anyhow::Result<Option<u64>> {
     let mut offset = None;
     for (key, value) in &manifest.memory_overrides {
+        if matches!(key.as_str(), "flash_size" | "psram_size") {
+            continue;
+        }
         if key != "reset_vector_offset" {
             tracing::warn!(
-                "memory_overrides: key `{key}` is not read by the engine (known: reset_vector_offset)"
+                "memory_overrides: key `{key}` is not read by the engine (known: reset_vector_offset, flash_size, psram_size)"
             );
             continue;
         }

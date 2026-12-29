@@ -1041,51 +1041,30 @@ pub(crate) fn run_firmware(
     let chip_desc = labwired_config::ChipDescriptor::from_file(args.chip_path()).ok();
     // `--rom-boot` runs the real ROM from reset, which programs the flash MMU;
     // select the MMU XIP model for it. Fast-boot uses identity per-window XIP.
-    let base_opts = match (chip_desc.as_ref(), parsed_system.as_ref()) {
-        (Some(chip), Some((_, manifest))) => match Esp32s3Opts::try_for_system(chip, manifest) {
+    let mut opts = Esp32s3Opts {
+        real_reset_boot: args.rom_boot,
+        ..Esp32s3Opts::default()
+    };
+    if let Some(chip) = &chip_desc {
+        opts.flash_size = chip.flash.size as u32;
+    }
+    if let Some((_, manifest)) = &parsed_system {
+        opts = match opts.try_with_system(chip_desc.as_ref(), manifest) {
             Ok(opts) => opts,
             Err(e) => {
-                eprintln!("error: invalid ESP32-S3 clock configuration: {e:#}");
+                eprintln!("error: invalid ESP32-S3 configuration: {e:#}");
                 return ExitCode::from(EXIT_CONFIG_ERROR);
             }
-        },
-        (Some(chip), None) => match Esp32s3Opts::try_for_chip(chip) {
-            Ok(opts) => opts,
+        };
+    } else if let Some(chip) = &chip_desc {
+        opts.cpu_clock_hz = match Esp32s3Opts::try_for_chip(chip) {
+            Ok(base) => base.cpu_clock_hz,
             Err(e) => {
                 eprintln!("error: invalid ESP32-S3 chip clock configuration: {e:#}");
                 return ExitCode::from(EXIT_CONFIG_ERROR);
             }
-        },
-        (None, Some((_, manifest))) => match manifest.cpu_hz {
-            Some(hz) => match labwired_core::system::xtensa::validate_esp32s3_cpu_hz(hz) {
-                Ok(cpu_clock_hz) => Esp32s3Opts {
-                    cpu_clock_hz,
-                    ..Esp32s3Opts::default()
-                },
-                Err(e) => {
-                    eprintln!("error: invalid ESP32-S3 manifest clock configuration: {e:#}");
-                    return ExitCode::from(EXIT_CONFIG_ERROR);
-                }
-            },
-            None => Esp32s3Opts::default(),
-        },
-        (None, None) => Esp32s3Opts::default(),
-    };
-    let opts = Esp32s3Opts {
-        real_reset_boot: args.rom_boot,
-        // Size the flash backing from the chip descriptor, not the 4 MiB
-        // default: an N16R8 image puts data partitions well past 4 MiB (a WAD
-        // at 0x410000, say), and a short backing truncates them to 0xFF with no
-        // error — the partition table still reads fine, so it looks like a
-        // corrupt asset rather than a too-small model.
-        flash_size: chip_desc
-            .as_ref()
-            .map(|c| c.flash.size as u32)
-            .unwrap_or(base_opts.flash_size),
-        // Same rule for the core clock: `manifest.cpu_hz` → `chip.cpu_hz` is
-        // the one home, clocking both SYSTIMER and `bus.cpu_hz`.
-        ..base_opts
-    };
+        };
+    }
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     if let Some(chip) = chip_desc.as_ref() {
         bus.attach_chip_io_levels(chip);

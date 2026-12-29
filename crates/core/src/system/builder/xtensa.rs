@@ -296,14 +296,11 @@ fn build_esp32s3_flash(
             drom: drom.clone(),
         }),
         flash_image: Some(flash.to_vec()),
-        // Size the backing from the CHIP descriptor, never from the image's own
-        // byte count: the model publishes it as the JEDEC capacity, and
-        // esp_flash refuses to boot when that disagrees with the image header.
+        // Use the descriptor/image fallback unless the module specifies capacity.
         flash_size: esp32s3_flash_backing_size(chip.flash.size, flash.len()),
-        // Core clock from the manifest override or chip descriptor: both the
-        // SYSTIMER/TIMG dividers and `bus.cpu_hz` derive from this.
-        ..Esp32s3Opts::try_for_system(chip, manifest)?
-    };
+        ..Esp32s3Opts::default()
+    }
+    .try_with_system(Some(chip), manifest)?;
     let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
     bus.attach_chip_io_levels(chip);
     if wiring.boot_mode != Esp32s3BootMode::Faithful {

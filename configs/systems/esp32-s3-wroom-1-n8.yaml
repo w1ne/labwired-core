@@ -1,0 +1,8 @@
+# Bare module, Espressif ESP32-S3-WROOM-1 series comparison table.
+# https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf
+name: esp32-s3-wroom-1-n8
+chip: ../chips/esp32s3.yaml
+memory_overrides:
+  flash_size: "8192KB"
+  psram_size: "0"
+external_devices: []
