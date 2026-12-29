@@ -211,3 +211,19 @@ fn imxrt1176_mu_pair_oscillator_transactions() {
     a.write_u32(0x40c8_4020, 0x4000_0000).unwrap();
     assert_eq!(b.read_u32(0x40c8_4020).unwrap(), 0);
 }
+
+#[test]
+fn imxrt1176_mu_pair_clock_root_aliases() {
+    use labwired_core::{cpu::CortexM, system::rt1176::Rt1176Pair, Machine};
+    let core = || Machine::new(CortexM::new(), SystemBus::new());
+    let mut p = Rt1176Pair::new(core(), core());
+    let (a, b) = (&mut p.cm7.bus, &mut p.cm4.bus);
+    let r = 0x40cc_0000 + 78 * 0x80;
+    a.write_u32(r, 0xffff_f306).unwrap();
+    b.write_u32(r + 8, 1 << 24).unwrap();
+    a.write_u32(r + 12, 0x500).unwrap();
+    b.write_u32(r + 4, 0x100).unwrap();
+    a.write_u32(r + 0x20, 0).unwrap();
+    assert_eq!(b.read_u32(r + 0x20).unwrap(), 0x706);
+    assert_eq!(a.read_u32(r - 0x80).unwrap(), 0);
+}
