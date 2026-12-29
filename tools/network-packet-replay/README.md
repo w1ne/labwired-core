@@ -304,3 +304,12 @@ the second hour. The interval includes its start and excludes its end.
 Sensors keep transmitting. Other routers sharing the channel keep listening.
 The original receive filter resumes at the end. This models radio availability
 only. It does not simulate reboot, association or backlog recovery.
+
+### Temporary link loss
+
+Use `"link_window": {"sensor": 0, "start_ns": 3600000000000, "end_ns": 7200000000000, "loss_db": 120}`
+to model one sensor moving behind an obstruction during the second hour.
+This replaces the loss in both directions on its own router link. Each
+frame, including an ACK, samples loss at its first bit in the half-open
+interval. The previous loss applies again at the end. The caller supplies
+the loss. Position, handover and effects on other links are outside this model.

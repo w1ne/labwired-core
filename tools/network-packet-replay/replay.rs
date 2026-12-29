@@ -69,6 +69,12 @@ fn main() {
             eprintln!("invalid rf config {path}: {e}");
             std::process::exit(2);
         });
+        if let Some(w) = rf.link_window {
+            if w.sensor >= c.sensors || w.start_ns >= w.end_ns || w.end_ns > c.duration_ns || w.loss_db < 0 {
+                eprintln!("link_window needs a sensor, a nonempty interval inside the run and non-negative loss");
+                std::process::exit(2);
+            }
+        }
         if let Some(window) = rf.router_outage {
             if window.cell >= c.routers
                 || window.start_ns >= window.end_ns

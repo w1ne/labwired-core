@@ -68,6 +68,16 @@ pub struct RouterOutage {
     pub end_ns: u64,
 }
 
+/// A temporary reciprocal path loss between one sensor and its router.
+#[derive(Deserialize, serde::Serialize, Clone, Copy, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct LinkWindow {
+    pub sensor: usize,
+    pub start_ns: u64,
+    pub end_ns: u64,
+    pub loss_db: i16,
+}
+
 /// Opt-in RF medium. Every value is a caller input with stated provenance;
 /// the replay supplies no default calibration.
 #[derive(Deserialize, Clone, Debug)]
@@ -84,6 +94,7 @@ pub struct RfConfig {
     /// Adjacent sensors per cell releasing a sample at the same local deadline.
     pub burst_size: Option<usize>,
     pub router_outage: Option<RouterOutage>,
+    pub link_window: Option<LinkWindow>,
     /// Sensor <-> own router, both directions.
     pub intra_cell_loss_db: i16,
     /// Between two sensors of one cell; `null` makes them hidden terminals.
