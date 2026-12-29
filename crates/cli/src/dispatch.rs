@@ -72,6 +72,9 @@ pub(crate) struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub(crate) enum Commands {
+    /// Decode CAN replay frames to JSON lines with physical signal values and units.
+    CanDecode(commands::can_decode::CanDecode),
+
     /// Deterministic, CI-friendly runner mode driven by a test script (YAML).
     Test(TestArgs),
 
@@ -246,6 +249,13 @@ pub fn run_with_plugins_and_part_packs(
         .init();
 
     match cli.command {
+        Some(Commands::CanDecode(args)) => match commands::can_decode::run(args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("can-decode: {e}");
+                ExitCode::FAILURE
+            }
+        },
         Some(Commands::Chips) => {
             for name in labwired_config::BUILTIN_CHIP_NAMES {
                 println!("{name}");

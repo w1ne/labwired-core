@@ -510,6 +510,28 @@ impl WasmSimulator {
     }
 }
 
+/// Parse once per database, then decode payloads from the CAN trace as they arrive.
+#[wasm_bindgen]
+pub struct CanDbcDecoder {
+    dbc: labwired_core::network::dbc::Dbc,
+}
+
+#[wasm_bindgen]
+impl CanDbcDecoder {
+    #[wasm_bindgen(constructor)]
+    pub fn new(source: &str) -> Result<CanDbcDecoder, JsValue> {
+        let dbc = labwired_core::network::dbc::Dbc::parse(source).map_err(JsValue::from)?;
+        Ok(Self { dbc })
+    }
+
+    /// Data frames only. The caller retains the original timestamps and raw bytes.
+    pub fn decode(&self, id: u32, extended: bool, data: &[u8]) -> Result<JsValue, JsValue> {
+        let value = self.dbc.decode(id, extended, data).map_err(JsValue::from)?;
+        serde::Serialize::serialize(&value, &serde_wasm_bindgen::Serializer::json_compatible())
+            .map_err(|e| JsValue::from_str(&e.to_string()))
+    }
+}
+
 #[cfg(test)]
 mod uds_evidence_through_the_playground_path {
     //! The browser's UDS report, driven through the entry points the
