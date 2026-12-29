@@ -22,7 +22,8 @@ const PAD_COUNT: usize = 22;
 const PIN_CTRL_RESET: u32 = 0x07ff;
 const PAD_RESET: u32 = 0x0000_0b00;
 const DATE_RESET: u32 = 0x0200_6050;
-const FUN_WPU: u32 = 1 << 8;
+pub(crate) const FUN_WPD: u32 = 1 << 7;
+pub(crate) const FUN_WPU: u32 = 1 << 8;
 /// `FUN_IE` — the pad's input buffer enable, bit 9.
 pub(crate) const FUN_IE: u32 = 1 << 9;
 
