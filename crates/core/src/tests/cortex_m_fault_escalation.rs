@@ -133,6 +133,41 @@ mod tests {
         machine
     }
 
+    #[test]
+    fn instruction_bus_fault_preserves_pc_and_does_not_write_bfar() {
+        for (pc, enabled) in [(UNMAPPED, true), (UNMAPPED, false), (0x000f_fffe, true)] {
+            let mut m = faulting_machine(true);
+            if pc != UNMAPPED {
+                m.bus.write_u16(u64::from(pc), 0xf000).unwrap();
+                assert!(m.bus.read_u16(u64::from(pc + 2)).is_err());
+            }
+            if enabled {
+                m.bus.write_u32(SHCSR, SHCSR_BUSFAULTENA).unwrap();
+            }
+            let handler = if enabled {
+                BUSFAULT_HANDLER
+            } else {
+                HARDFAULT_HANDLER
+            };
+            m.bus.write_u16(u64::from(handler), 0xbf00).unwrap(); // NOP
+            m.cpu.set_pc(pc);
+            m.step().unwrap();
+            assert_eq!(m.cpu.get_pc(), pc);
+            assert_eq!(m.bus.read_u32(CFSR).unwrap(), 1 << 8);
+            assert_eq!(m.bus.read_u32(BFAR).unwrap(), 0);
+            assert_eq!(
+                m.bus.read_u32(HFSR).unwrap(),
+                if enabled { 0 } else { HFSR_FORCED }
+            );
+            m.step().unwrap();
+            assert_eq!(m.cpu.get_pc(), handler);
+            assert_eq!(m.bus.read_u32(u64::from(STACK_TOP - 8)).unwrap(), pc);
+        }
+        let mut m = faulting_machine(false);
+        m.cpu.set_pc(UNMAPPED);
+        assert!(matches!(m.step(), Err(SimulationError::MemoryViolation(_))));
+    }
+
     /// Step until the PC leaves `CODE`, or `budget` steps elapse. Returns the
     /// number of steps taken. Any `Err` fails the test loudly — the entire point
     /// of escalation is that the run does not die.
@@ -710,7 +745,7 @@ mod tests {
     // -------------------------------------------------------------------------
 
     /// Every guard above faults on an `LDR`. `CortexM::load` and
-    /// `CortexM::store` latch `pending_data_fault` independently, so a `store`
+    /// `CortexM::store` latch `pending_bus_fault` independently, so a `store`
     /// that propagated its `Err` without latching would keep the whole store
     /// half of the instruction set on the abort path — every guard here would
     /// still be green, and firmware writing to a bad address would still stop

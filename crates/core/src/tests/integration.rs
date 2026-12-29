@@ -453,7 +453,9 @@ pub mod integration_tests {
             clock_gate: None,
         });
 
-        // Force instruction fetch to fail with a memory violation.
+        // Exercise an unhandled host error. Enabled fault delivery would
+        // instead pend a guest BusFault and complete the step.
+        machine.cpu.set_faults_enabled(false);
         machine.cpu.pc = 0xDEAD_BEEF;
         let step = machine.step();
 

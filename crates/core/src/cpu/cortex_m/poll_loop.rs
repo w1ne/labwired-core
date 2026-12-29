@@ -499,7 +499,7 @@ impl CortexM {
             || self.it_state != 0
             || self.fault_entry.is_some()
             || self.lockup.is_some()
-            || self.pending_data_fault.is_some()
+            || self.pending_bus_fault.is_some()
             || self.pending_mem_manage.is_some()
             || self.pending_undef_instruction
             || self.pending_div0
@@ -524,7 +524,7 @@ impl CortexM {
                 || self.active_exception != before.active_exception
                 || self.fault_entry.is_some()
                 || self.lockup.is_some()
-                || self.pending_data_fault.is_some()
+                || self.pending_bus_fault.is_some()
                 || self.pending_mem_manage.is_some()
                 || self.pending_undef_instruction
                 || self.pending_div0
@@ -544,7 +544,7 @@ impl CortexM {
         // way out; none of that happened, so clear it.
         self.fault_entry = None;
         self.lockup = None;
-        self.pending_data_fault = None;
+        self.pending_bus_fault = None;
         self.pending_mem_manage = None;
         self.pending_undef_instruction = false;
         self.pending_div0 = false;
