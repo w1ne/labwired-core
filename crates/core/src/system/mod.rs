@@ -15,6 +15,7 @@ pub mod node;
 pub mod riscv;
 pub mod riscv_smp;
 pub mod rx;
+pub mod stm32h747;
 pub mod wifi;
 pub mod xtensa;
 
