@@ -6,9 +6,9 @@ Espressif board variant. The live guide marks the unsuffixed DevKitM-1 SKU EOL,
 so this profile is specifically for the **ESP32-C3-DevKitM-1-N4X**.
 
 The profile fast-loads a bare RISC-V ELF into the 4 MiB flash window, writes a
-marker through UART0, and sends a red WS2812 frame through GPIO8. The attached
-NeoPixel model must decode one lit red pixel. Espressif's board guide maps the
-onboard addressable RGB LED to GPIO8.
+marker through UART0, and sends two WS2812 frames through GPIO8. The attached
+NeoPixel model must decode one red pixel followed by an off frame.
+Espressif's board guide maps the onboard addressable RGB LED to GPIO8.
 
 UART0 capture goes directly to the simulator host console. The smoke does not
 claim the physical USB-to-UART bridge, the C3 mask-ROM/bootloader path, or
@@ -38,8 +38,8 @@ examples/esp32c3-devkitm-1-n4x/ci/test.sh
 ```
 
 The smoke expects UART marker `C3_N4X_RGB_OK`, observes GPIO8 transitions, and
-requires the WS2812 observer to decode a single red pixel. The committed output
-is under [`evidence/`](evidence/).
+requires the WS2812 observer to decode red then off (GRB `00 FF 00` then
+`00 00 00`). The committed output is under [`evidence/`](evidence/).
 
 ## Copy-paste Arduino example
 
