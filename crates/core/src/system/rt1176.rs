@@ -3,7 +3,7 @@
 //! i.MX RT1176 M7-first boot using preloaded images. Register addresses
 //! and masks from NXP MIMXRT1176_cm7.h, MIMXRT1176_cm4.h and fsl_soc_src.h. M4
 //! release bit, vector fields, SRC scratch registers and M4 core reset
-//! slice plus cache startup controls are modeled. No ROM image copy, clock timing or domain resets.
+//! slice plus cache and watchdog startup controls are modeled. No ROM image copy, clock timing or domain resets.
 
 use crate::{cpu::CortexM, peripherals::imxrt::mu::connect_rt1176, Machine, Peripheral, SimResult};
 use std::sync::{
@@ -14,6 +14,7 @@ use std::sync::{
 #[derive(Default, Debug)]
 struct State {
     vtor: AtomicU32,
+    wcr: [AtomicU32; 2],
     usb_cache: AtomicU32,
     lmem: [AtomicU32; 2],
     release: AtomicU32,
@@ -49,6 +50,8 @@ impl Window {
     fn field(&self, offset: u64) -> (&AtomicU32, u32, u32) {
         let s = &self.0;
         match self.1 + (offset & !3) {
+            0x4003_0000 => (&s.wcr[0], 0xffff, 0),
+            0x4003_4000 => (&s.wcr[1], 0xffff, 0),
             GPR28 => (&s.usb_cache, 1 << 13, 0),
             // Ideal coherent memory. LMEM invalidation completes immediately,
             // leaving ENWRBUF and ENCACHE while GO reads clear.
@@ -104,7 +107,25 @@ pub struct Rt1176Pair {
 impl Rt1176Pair {
     pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> Self {
         connect_rt1176(&mut cm7.bus, &mut cm4.bus);
-        let state = Arc::new(State::default());
+        let state = Arc::new(State {
+            wcr: [AtomicU32::new(0x30), AtomicU32::new(0x30)],
+            ..State::default()
+        });
+        for (name, addr) in [("rtwdog3", 0x4003_8000), ("rtwdog4", 0x40c1_0000)] {
+            let regs = Arc::new(std::sync::Mutex::new(RtConfig {
+                cs: 0x2180,
+                timeout: 0x7d00,
+            }));
+            for bus in [&mut cm7.bus, &mut cm4.bus] {
+                bus.replace_or_add_peripheral_at(
+                    name,
+                    addr,
+                    12,
+                    None,
+                    Box::new(RtWatchdog(regs.clone())),
+                );
+            }
+        }
         for (name, addr) in [("lmem_pc", PCCCR), ("lmem_ps", PSCCR)] {
             cm4.bus.replace_or_add_peripheral_at(
                 name,
@@ -116,6 +137,8 @@ impl Rt1176Pair {
         }
         for bus in [&mut cm7.bus, &mut cm4.bus] {
             for (name, addr, size) in [
+                ("wdog1_wcr", 0x4003_0000, 2),
+                ("wdog2_wcr", 0x4003_4000, 2),
                 ("iomuxc_gpr28", GPR28, 4),
                 ("cm4_vtor", GPR, 8),
                 ("src_scr", SRC, 4),
@@ -165,4 +188,58 @@ pub fn connect_rpmsg_ram(
     cm4: &mut crate::bus::SystemBus,
 ) -> anyhow::Result<()> {
     super::shared_ram::connect(cm7, cm4, "rpmsg_ram", 0x202c_0000, 0x2000)
+}
+
+// RT1176 SystemInit uses the 32-bit command mode. Reset values from
+// NXP mcux-soc-svd a7d2076d, MIMXRT1176_cm7.xml. Configuration only:
+// no countdown, refresh, reconfiguration time limit or reset generation.
+#[derive(Debug)]
+struct RtConfig {
+    cs: u32,
+    timeout: u32,
+}
+
+#[derive(Debug)]
+struct RtWatchdog(Arc<std::sync::Mutex<RtConfig>>);
+
+impl Peripheral for RtWatchdog {
+    fn read_u32(&self, offset: u64) -> SimResult<u32> {
+        let r = self.0.lock().unwrap();
+        Ok(match offset {
+            0 => r.cs,
+            8 => r.timeout,
+            _ => 0,
+        })
+    }
+    fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
+        const UPDATE: u32 = 1 << 5;
+        const RCS: u32 = 1 << 10;
+        const ULK: u32 = 1 << 11;
+        const CMD32EN: u32 = 1 << 13;
+        let mut r = self.0.lock().unwrap();
+        match offset {
+            4 if value == 0xd928_c520
+                && r.cs & CMD32EN != 0
+                && (r.cs & RCS == 0 || r.cs & UPDATE != 0) =>
+            {
+                r.cs = (r.cs & !RCS) | ULK;
+            }
+            8 if r.cs & ULK != 0 => r.timeout = value,
+            0 if r.cs & ULK != 0 => r.cs = (value & 0xb3ff) | RCS,
+            _ => {}
+        }
+        Ok(())
+    }
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        Ok(self.read_u32(offset & !3)?.to_le_bytes()[offset as usize & 3])
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn write(&mut self, _: u64, _: u8) -> SimResult<()> {
+        Ok(())
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
 }
