@@ -1846,6 +1846,12 @@ impl SystemBus {
         }
     }
 
+    fn first_pad_peripheral_mut<T: 'static>(&mut self) -> Option<&mut T> {
+        self.peripherals
+            .iter_mut()
+            .find_map(|p| p.dev.as_any_mut()?.downcast_mut::<T>())
+    }
+
     /// Wire S3 IO_MUX per-pad controls into S3 GPIO after both models have
     /// been constructed — the S3 counterpart of
     /// [`Self::wire_esp32c3_pad_controls`]. The IO_MUX owns the shared
@@ -1858,19 +1864,10 @@ impl SystemBus {
         controls_of: fn(&mut M) -> C,
         bind: fn(&mut G, C),
     ) {
-        let Some(controls) = self
-            .peripherals
-            .iter_mut()
-            .find_map(|p| p.dev.as_any_mut()?.downcast_mut::<M>())
-            .map(controls_of)
-        else {
+        let Some(controls) = self.first_pad_peripheral_mut::<M>().map(controls_of) else {
             return;
         };
-        if let Some(gpio) = self
-            .peripherals
-            .iter_mut()
-            .find_map(|p| p.dev.as_any_mut()?.downcast_mut::<G>())
-        {
+        if let Some(gpio) = self.first_pad_peripheral_mut::<G>() {
             bind(gpio, controls);
         }
     }
