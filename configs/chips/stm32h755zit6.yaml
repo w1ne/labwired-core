@@ -1,0 +1,58 @@
+# Experimental bare STM32H755ZIT6, Cortex-M7 ELF only. No second core or synchronization.
+# https://www.st.com/en/microcontrollers-microprocessors/stm32h755zi.html
+# DS12919 Rev 3 §8, tables 2, 8, 9, 120: LQFP144 (20 mm square, 0.5 mm pitch),
+# PA2 pin 39 USART2_TX AF7, PA5 pin 44. Only these GPIO bits are exposed.
+# https://www.st.com/resource/en/datasheet/stm32h755zi.pdf
+# RM0399 Rev 4 tables 6, 18, §§9.5.10, 9.7, 12.4, 51.8. CPU1 can use the
+# common AHB2/4 and APB1L enables (tables 72, 73, 75). No C1-specific aliases.
+# Reset HSI /1, D1CPRE/HPRE/D2PPRE1 /1, USART234578SEL=0 (PCLK1).
+# https://www.st.com/resource/en/reference_manual/dm00176879-stm32h745-755-and-stm32h747-757-advanced-arm-based-32-bit-mcus-stmicroelectronics.pdf
+# ST CMSIS (Apache-2.0), memory map, RCC bits, USART2_IRQn and USART fields:
+# https://github.com/STMicroelectronics/cmsis-device-h7/blob/693f8f0a37e7396b234e177f7570b818de0f45bd/Include/stm32h755xx.h
+# SHA256 9202369ec335a1fc2d9d9d4e66d2e99c5564c27528c73ec3596097e066457eeb
+# Flat storage only. No ECC, bank swap, retention, power domains or timing fidelity.
+name: stm32h755zit6
+arch: arm
+core: cortex-m7
+cpu_hz: 480_000_000  # Maximum. Smoke uses reset HSI64.
+package: LQFP144
+pin_count: 144
+flash: { base: 0x08000000, size: 2MiB }
+flash_boot_alias: false  # ITCM occupies address zero.
+ram: { base: 0x20000000, size: 128KiB }  # DTCM
+memory_regions:
+  - { name: itcm, base: 0x00000000, size: 64KiB }
+  - { name: axi_sram, base: 0x24000000, size: 512KiB }
+  - { name: sram1, base: 0x30000000, size: 128KiB }
+  - { name: sram2, base: 0x30020000, size: 128KiB }
+  - { name: sram3, base: 0x30040000, size: 32KiB }
+  - { name: sram4, base: 0x38000000, size: 64KiB }
+  - { name: backup_sram, base: 0x38800000, size: 4KiB }
+
+pins:
+  PA2: { gpio: gpioa, bit: 2 }
+  PA5: { gpio: gpioa, bit: 5 }
+
+peripherals:
+  - id: rcc
+    type: rcc
+    base_address: 0x58024400
+    size: 1KB
+    config: { profile: h7 }
+  - id: gpioa
+    type: gpio
+    base_address: 0x58020000
+    size: 1KB
+    config:
+      profile: stm32v2
+      reset_moder: 0xABFFFFFF
+      reset_ospeedr: 0x0C000000
+      reset_pupdr: 0x64000000
+    clock: { reg: ahb4enr, bit: 0 }
+  - id: usart2
+    type: uart
+    base_address: 0x40004400
+    size: 1KB
+    irq: 38
+    config: { profile: stm32v2 }
+    clock: { reg: apb1lenr, bit: 17 }

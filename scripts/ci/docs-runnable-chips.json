@@ -465,6 +465,10 @@
       "how": "needs-build",
       "why": "Build examples/stm32h750zbt6-smoke/firmware/build.sh for the bare-chip USART2 smoke."
     },
+    "stm32h755zit6": {
+      "how": "needs-build",
+      "why": "Build examples/stm32h755zit6-smoke/firmware/build.sh for the bare-chip USART2 smoke."
+    },
     "stm32l052r8h6": {
       "how": "needs-build",
       "why": "Build examples/stm32l052r8h6-smoke/firmware/build.sh for the bare-chip USART2 smoke."
