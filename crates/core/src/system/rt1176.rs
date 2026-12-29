@@ -17,6 +17,7 @@ use std::sync::{
 #[derive(Default, Debug)]
 struct State {
     vtor: AtomicU32,
+    pmu: [AtomicU32; 5],
     wcr: [AtomicU32; 2],
     usb_cache: AtomicU32,
     lmem: [AtomicU32; 2],
@@ -49,12 +50,21 @@ pub fn install_cm7_cache(bus: &mut crate::bus::SystemBus) {
     );
 }
 
+const BIAS_CTRL2: u64 = 0x40c8_4560;
+const WB_EN: u32 = 1 << 24;
+const WB_OK: u32 = 1 << 26;
+
 impl Window {
     fn field(&self, offset: u64) -> (&AtomicU32, u32, u32) {
         let s = &self.0;
         match self.1 + (offset & !3) {
             0x4003_0000 => (&s.wcr[0], 0xffff, 0),
             0x4003_4000 => (&s.wcr[1], 0xffff, 0),
+            0x40c8_4510 => (&s.pmu[0], u32::MAX, 0),
+            0x40c8_4520 => (&s.pmu[1], u32::MAX, 0),
+            0x40c8_4530 => (&s.pmu[2], u32::MAX, 0),
+            0x40c8_4550 => (&s.pmu[3], u32::MAX, 0),
+            BIAS_CTRL2 => (&s.pmu[4], !(WB_OK | (1 << 25)), 0),
             GPR28 => (&s.usb_cache, 1 << 13, 0),
             // Ideal coherent memory. LMEM invalidation completes immediately,
             // leaving ENWRBUF and ENCACHE while GO reads clear.
@@ -74,7 +84,13 @@ impl Window {
 impl Peripheral for Window {
     fn read_u32(&self, offset: u64) -> SimResult<u32> {
         let (reg, mask, shift) = self.field(offset);
-        Ok((reg.load(SeqCst) >> shift) & mask)
+        let value = (reg.load(SeqCst) >> shift) & mask;
+        // Ideal bias supply. No settling time or test output. The SDK
+        // selects a well with WB_PWR_SW_EN_1P8 before polling WB_OK.
+        if self.1 == BIAS_CTRL2 && value & WB_EN != 0 && value & 0x1c00 != 0 {
+            return Ok(value | WB_OK);
+        }
+        Ok(value)
     }
     fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
         let (reg, mask, shift) = self.field(offset);
@@ -111,6 +127,9 @@ impl Rt1176Pair {
     pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> Self {
         connect_rt1176(&mut cm7.bus, &mut cm4.bus);
         let state = Arc::new(State {
+            // LPSR analog, digital 2, digital and bias controls. Reset values
+            // from NXP MIMXRT1176_cm7.xml, mcux-soc-svd a7d2076d.
+            pmu: [0x108, 2, 0x0130_1c05, 0, 0].map(AtomicU32::new),
             wcr: [AtomicU32::new(0x30), AtomicU32::new(0x30)],
             ..State::default()
         });
@@ -140,6 +159,11 @@ impl Rt1176Pair {
         }
         for bus in [&mut cm7.bus, &mut cm4.bus] {
             for (name, addr, size) in [
+                ("lpsr_ana", 0x40c8_4510, 4),
+                ("lpsr_dig2", 0x40c8_4520, 4),
+                ("lpsr_dig", 0x40c8_4530, 4),
+                ("bias_ctrl", 0x40c8_4550, 4),
+                ("bias_ctrl2", BIAS_CTRL2, 4),
                 ("wdog1_wcr", 0x4003_0000, 2),
                 ("wdog2_wcr", 0x4003_4000, 2),
                 ("iomuxc_gpr28", GPR28, 4),
