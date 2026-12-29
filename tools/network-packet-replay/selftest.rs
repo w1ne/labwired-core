@@ -239,6 +239,7 @@ fn two_cell_rf(inter_cell: Option<i16>, channels: [u32; 2], csma: Option<CsmaCa>
         cell_channels: channels.to_vec(),
         cell_clock_ppm: None,
         burst_size: None,
+        router_outage: None,
         intra_cell_loss_db: 60,
         sensor_to_sensor_loss_db: Some(60),
         inter_cell_loss_db: vec![vec![None, inter_cell], vec![inter_cell, None]],
@@ -270,6 +271,18 @@ fn rf_self_test() -> u32 {
     let isolated = run(base, Some(&two_cell_rf(None, [11, 11], None)));
     assert_eq!(isolated.counts, ideal.counts);
     assert_eq!(isolated.replay_digest, ideal.replay_digest);
+    // Silence one router for round one. Its co-channel peer stays up.
+    let mut muted = two_cell_rf(None, [11, 11], None);
+    muted.router_outage = Some(crate::scenario::RouterOutage {
+        cell: 0,
+        start_ns: 0,
+        end_ns: base.period_ns,
+    });
+    let restored = run(base, Some(&muted));
+    assert_eq!(restored.counts.attempts, 8);
+    assert_eq!(restored.cells[0].counts.delivered_unique, 2);
+    assert_eq!(restored.cells[1].counts.delivered_unique, 4);
+    assert_eq!(restored.counts.acknowledged, 6);
     // In each isolated cell the first pair collides. The third sensor
     // keeps its slot and gets an ACK in both rounds.
     let mut burst = two_cell_rf(None, [11, 11], None);

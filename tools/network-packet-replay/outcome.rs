@@ -225,6 +225,9 @@ pub fn report(c: Config, rf: Option<&RfConfig>, out: Outcome) -> Value {
         } else {
             "paired fixed slots; data sent at the slot without CCA; no MAC frame retries"
         }));
+        if let Some(window) = rf.router_outage {
+            scenario.insert("router_outage".into(), json!(window));
+        }
         if let Some(size) = rf.burst_size {
             scenario.insert("burst_size".into(), json!(size));
         }

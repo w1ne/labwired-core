@@ -69,6 +69,17 @@ fn main() {
             eprintln!("invalid rf config {path}: {e}");
             std::process::exit(2);
         });
+        if let Some(window) = rf.router_outage {
+            if window.cell >= c.routers
+                || window.start_ns >= window.end_ns
+                || window.end_ns > c.duration_ns
+            {
+                eprintln!(
+                    "router_outage needs a valid cell and a nonempty interval inside the run"
+                );
+                std::process::exit(2);
+            }
+        }
         if let Some(size) = rf.burst_size {
             if size == 0 || size > c.sensors / c.routers {
                 eprintln!("burst_size must be between 1 and the number of sensors per cell");
