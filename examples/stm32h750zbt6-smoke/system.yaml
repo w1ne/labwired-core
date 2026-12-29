@@ -1,0 +1,4 @@
+name: stm32h750zbt6-smoke
+chip: ../../configs/chips/stm32h750zbt6.yaml
+cpu_hz: 64000000
+external_devices: []

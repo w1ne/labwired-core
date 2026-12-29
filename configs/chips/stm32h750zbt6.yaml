@@ -1,0 +1,54 @@
+# Experimental bare STM32H750ZBT6 (DigiKey 11591186), active LQFP144.
+# https://www.st.com/en/microcontrollers-microprocessors/stm32h750zb.html
+# DS12556 Rev 8, memory and pin tables (PA2 pin 36, USART2_TX AF7), RM0433.
+# https://www.st.com/resource/en/datasheet/stm32h750zb.pdf
+# Keil.STM32H7xx_DFP.pdsc 4.1.4-dev maps STM32H750ZBTx under STM32H750
+# to CMSIS/SVD/STM32H750.svd v2.3 (STMicroelectronics 2024, Apache-2.0).
+# https://github.com/Open-CMSIS-Pack/STM32H7xx_DFP/tree/058af2e871a1ee2f203459f8780c02741079ba5a
+# SVD SHA256 2d63e2ab1fd2b00d8653ecb070ad511f519ed9dc5b5d5d183a44caae03e762d9
+# Simulation only. RAM has no ECC, retention or power-domain behavior.
+name: stm32h750zbt6
+arch: arm
+core: cortex-m7
+cpu_hz: 480_000_000  # Maximum. Smoke uses reset HSI64.
+package: LQFP144
+pin_count: 144
+flash: { base: 0x08000000, size: 128KiB }
+flash_boot_alias: false  # ITCM occupies address zero.
+ram: { base: 0x20000000, size: 128KiB }  # DTCM
+memory_regions:
+  - { name: itcm, base: 0x00000000, size: 64KiB }
+  - { name: axi_sram, base: 0x24000000, size: 512KiB }
+  - { name: sram1, base: 0x30000000, size: 128KiB }
+  - { name: sram2, base: 0x30020000, size: 128KiB }
+  - { name: sram3, base: 0x30040000, size: 32KiB }
+  - { name: sram4, base: 0x38000000, size: 64KiB }
+  - { name: backup_sram, base: 0x38800000, size: 4KiB }
+
+pins:
+  PA2: { gpio: gpioa, bit: 2 }
+  PA5: { gpio: gpioa, bit: 5 }
+
+peripherals:
+  - id: rcc
+    type: rcc
+    base_address: 0x58024400
+    size: 1KB
+    config: { profile: h7 }
+  - id: gpioa
+    type: gpio
+    base_address: 0x58020000
+    size: 1KB
+    config:
+      profile: stm32v2
+      reset_moder: 0xABFFFFFF
+      reset_ospeedr: 0x0C000000
+      reset_pupdr: 0x12100000
+    clock: { reg: ahb4enr, bit: 0 }
+  - id: usart2
+    type: uart
+    base_address: 0x40004400
+    size: 1KB
+    irq: 38
+    config: { profile: stm32v2 }
+    clock: { reg: apb1lenr, bit: 17 }

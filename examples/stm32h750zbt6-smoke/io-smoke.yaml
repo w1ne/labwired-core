@@ -1,0 +1,19 @@
+schema_version: "1.2"
+inputs: { firmware: "../../target/stm32h750zbt6.elf", system: "./system.yaml" }
+limits: { max_steps: 5000 }
+assertions:
+  - uart_contains: "STM32H750ZBT6_OK"
+  - memory_value: { address: 0x0000fffc, expected_value: 0x7501 }
+  - memory_value: { address: 0x20000000, expected_value: 0x7502 }
+  - memory_value: { address: 0x2407fffc, expected_value: 0x7503 }
+  - memory_value: { address: 0x3001fffc, expected_value: 0x7504 }
+  - memory_value: { address: 0x3003fffc, expected_value: 0x7505 }
+  - memory_value: { address: 0x30047ffc, expected_value: 0x7506 }
+  - memory_value: { address: 0x3800fffc, expected_value: 0x7507 }
+  - memory_value: { address: 0x580244dc, mask: 0xe0000000, expected_value: 0xe0000000 }
+  - memory_value: { address: 0x580244e0, mask: 1, expected_value: 1 }
+  - memory_value: { address: 0x580244e8, mask: 0x20000, expected_value: 0x20000 }
+  - memory_value: { address: 0x58020000, mask: 0xc30, expected_value: 0x420 }
+  - memory_value: { address: 0x58020020, mask: 0xf00, expected_value: 0x700 }
+  - memory_value: { address: 0x58020014, mask: 0x20, expected_value: 0x20 }
+  - expected_stop_reason: max_steps
