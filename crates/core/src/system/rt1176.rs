@@ -20,6 +20,7 @@ struct State {
     vtor: AtomicU32,
     pmu: [AtomicU32; 5],
     wcr: [AtomicU32; 2],
+    clock_routes: [AtomicU32; 13],
     usb_cache: AtomicU32,
     lmem: [AtomicU32; 2],
     release: AtomicU32,
@@ -66,6 +67,17 @@ impl Window {
             0x40c8_4530 => (&s.pmu[2], u32::MAX, 0),
             0x40c8_4550 => (&s.pmu[3], u32::MAX, 0),
             BIAS_CTRL2 => (&s.pmu[4], !(WB_OK | (1 << 25)), 0),
+            // MIMXRT1176 IOMUXC_GPR0..6 and 22..27. Share the mux
+            // selections only. No domain write protection or signal timing.
+            0x400e_4000..=0x400e_4018 => {
+                let i = (offset / 4) as usize;
+                let mask = [0x1ff, 0x103, 0x303, 0x7ff, 0xf, 0x1f, 0xff][i];
+                (&s.clock_routes[i], mask, 0)
+            }
+            0x400e_4058..=0x400e_406c => {
+                let i = (offset / 4) as usize;
+                (&s.clock_routes[7 + i], [1, 7, 3, 1, 1, 1][i], 0)
+            }
             GPR28 => (&s.usb_cache, 1 << 13, 0),
             // Ideal coherent memory. LMEM invalidation completes immediately,
             // leaving ENWRBUF and ENCACHE while GO reads clear.
@@ -142,6 +154,7 @@ impl Rt1176Pair {
             // LPSR analog, digital 2, digital and bias controls. Reset values
             // from NXP MIMXRT1176_cm7.xml, mcux-soc-svd a7d2076d.
             pmu: [0x108, 2, 0x0130_1c05, 0, 0].map(AtomicU32::new),
+            clock_routes: std::array::from_fn(|i| AtomicU32::new(if i == 0 { 0x18 } else { 0 })),
             wcr: [AtomicU32::new(0x30), AtomicU32::new(0x30)],
             ..State::default()
         });
@@ -178,6 +191,8 @@ impl Rt1176Pair {
                 ("bias_ctrl2", BIAS_CTRL2, 4),
                 ("wdog1_wcr", 0x4003_0000, 2),
                 ("wdog2_wcr", 0x4003_4000, 2),
+                ("iomuxc_gpr0_6", 0x400e_4000, 28),
+                ("iomuxc_gpr22_27", 0x400e_4058, 24),
                 ("iomuxc_gpr28", GPR28, 4),
                 ("cm4_vtor", GPR, 8),
                 ("src_scr", SRC, 4),
