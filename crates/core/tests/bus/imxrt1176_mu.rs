@@ -62,3 +62,17 @@ fn imxrt1176_mu_boot_and_m4_slice_reset() {
     assert_eq!(p.cm4.bus.read_u32(0x40c0_4060).unwrap(), 42);
     assert_eq!(p.cm7.bus.read_u32(0x40c0_4284).unwrap(), 0);
 }
+
+#[test]
+fn imxrt1176_mu_shared_data_window() {
+    use labwired_core::system::rt1176::connect_rpmsg_ram;
+    let (mut a, mut b) = (SystemBus::new(), SystemBus::new());
+    connect_rpmsg_ram(&mut a, &mut b).unwrap();
+    let base = 0x202c_0000;
+    a.write_u32(base, 0x1234).unwrap();
+    b.write_u32(base + 0x1ffc, 0xabcd).unwrap();
+    assert!(connect_rpmsg_ram(&mut a, &mut b).is_err());
+    assert_eq!(b.read_u32(base).unwrap(), 0x1234);
+    assert_eq!(a.read_u32(base + 0x1ffc).unwrap(), 0xabcd);
+    assert_eq!(b.peek_byte(base + 0x2000), None);
+}
