@@ -1,0 +1,19 @@
+{
+  "id": "mps4-corstone320",
+  "in_boards": false,
+  "uart": {
+    "state": "none",
+    "gap": "No UART instance is modeled.",
+    "lane": "none"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI instance is modeled.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "No I2C instance is modeled.",
+    "lane": "none"
+  }
+}
