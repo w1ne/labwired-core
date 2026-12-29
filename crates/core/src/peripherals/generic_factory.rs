@@ -550,6 +550,7 @@ pub const MODEL_TYPES: &[&str] = &[
     // NXP i.MX RT CCM / IOMUXC.
     "imx_ccm",
     "imx_iomuxc",
+    "ethos_u55",
     // NXP i.MX RT10xx first-class models (peripherals/imxrt).
     "imxrt_ccm",
     "imxrt_anadig",
@@ -3675,6 +3676,7 @@ pub fn try_build(
                 get("xip_size", 16 << 20) as usize,
             ))
         }
+        "ethos_u55" => Box::new(crate::peripherals::ethos_u55::EthosU55::default()),
         "imxrt_lpuart" => {
             // LPUART functional clock (after CCM UART_CLK_SEL/PODF).
             let clk = p_cfg

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# MPS3 Corstone-300 AN547, bounded to the M55 TCM aliases and U55.
+# Layout from Zephyr boards/arm/mps3/mps3_corstone300_an547.dts.
+# The flash slot loads ITCM. No secure aliases, TrustZone, Helium,
+# external SRAM, board peripherals or accelerator timing.
+name: mps3-an547
+arch: arm
+core: cortex-m55
+flash:
+  base: 0
+  size: 524288B
+ram:
+  base: 0x20000000
+  size: 524288B
+peripherals:
+  - id: ethosu0
+    type: ethos_u55
+    base_address: 0x48102000
+    size: 4KB
+    irq: 56

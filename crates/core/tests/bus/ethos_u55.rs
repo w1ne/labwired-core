@@ -8,17 +8,14 @@ use std::sync::{atomic::Ordering::SeqCst, Arc};
 
 #[test]
 fn ethos_u55_external_dma_stop_and_bad_stream() {
-    let mut b = SystemBus::new();
+    use labwired_config::{ChipDescriptor, SystemManifest};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs");
+    let chip = ChipDescriptor::from_file(root.join("chips/mps3-an547.yaml")).unwrap();
+    let system = SystemManifest::from_file(root.join("systems/mps3-an547.yaml")).unwrap();
+    let mut b = SystemBus::from_config(&chip, &system).unwrap();
     let nvic = Arc::new(NvicState::default());
     b.nvic = Some(nvic.clone());
     let base = 0x4810_2000;
-    b.add_peripheral(
-        "ethosu",
-        base,
-        0x1000,
-        Some(56),
-        Box::new(EthosU55::default()),
-    );
     let q = b.ram.base_addr;
     // Source and destination use different base pointers and offsets.
     let commands = [
