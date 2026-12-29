@@ -883,6 +883,12 @@
   },
   {
     "buses": [
+      "UART"
+    ],
+    "name": "stm32l052r8h6"
+  },
+  {
+    "buses": [
       "I2C",
       "SPI",
       "UART"

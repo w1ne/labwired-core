@@ -703,6 +703,13 @@
     "behavior": false,
     "excluded": 0,
     "level": 0,
+    "name": "stm32l052r8h6",
+    "reg_match": 0
+  },
+  {
+    "behavior": false,
+    "excluded": 0,
+    "level": 0,
     "name": "stm32l475vet6",
     "reg_match": 0
   },

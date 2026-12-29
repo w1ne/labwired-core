@@ -1,0 +1,41 @@
+# STM32L052R8H6, TFBGA64. Experimental bare-chip subset, no silicon oracle.
+# ST DS10182 Rev 10, ordering information, memory map and tables 16-17:
+# https://www.st.com/resource/en/datasheet/stm32l052r8.pdf
+# ST RM0376 Rev 7, reset MSI, RCC (7.3.12, 7.3.15), GPIO and USART:
+# https://www.st.com/resource/en/reference_manual/DM00108281.pdf
+# Bases, IRQ, register offsets and bits checked against ST CMSIS (Apache-2.0):
+# https://github.com/STMicroelectronics/cmsis-device-l0/blob/master/Include/stm32l052xx.h
+# SHA256 e2db0c0e51a928d39b937be87197cd3a728b07c5224f6db1d1fe1ddc51a4ce75
+# Only the smoke pads are named. EEPROM, USB and other blocks are omitted.
+# Register and UART log checks do not validate pin waveforms, timing or IRQs.
+name: stm32l052r8h6
+arch: arm
+core: cortex-m0+
+registers_count: 200
+cpu_hz: 32_000_000  # Maximum. The smoke uses nominal reset MSI.
+flash: { base: 0x08000000, size: 64KB }
+ram: { base: 0x20000000, size: 8KB }
+
+pins:
+  PA2: { gpio: gpioa, bit: 2 }  # F3, USART2_TX AF4
+  PA5: { gpio: gpioa, bit: 5 }  # F4, output
+
+peripherals:
+  - id: rcc
+    type: rcc
+    base_address: 0x40021000
+    size: 1KB
+    config: { profile: stm32l0 }
+  - id: gpioa
+    type: gpio
+    base_address: 0x50000000
+    size: 1KB
+    config: { profile: stm32v2 }
+    clock: { reg: iopenr, bit: 0 }
+  - id: uart2
+    type: uart
+    base_address: 0x40004400
+    size: 1KB
+    irq: 28
+    config: { profile: stm32v2 }
+    clock: { reg: apb1enr, bit: 17 }

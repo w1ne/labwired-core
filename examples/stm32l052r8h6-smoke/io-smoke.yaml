@@ -1,0 +1,17 @@
+schema_version: "1.2"
+inputs:
+  firmware: "../../target/stm32l052r8h6.elf"
+  system: "./system.yaml"
+limits:
+  max_steps: 150000
+assertions:
+  - uart_contains: "STM32L052R8H6_OK"
+  - memory_value: { address: 0x20001ffc, expected_value: 0x0528 }
+  - memory_value: { address: 0x4002102c, mask: 0x1, expected_value: 0x1 }
+  - memory_value: { address: 0x40021038, mask: 0x20000, expected_value: 0x20000 }
+  - memory_value: { address: 0x50000000, mask: 0xc30, expected_value: 0x420 }
+  - memory_value: { address: 0x50000020, mask: 0xf00, expected_value: 0x400 }
+  - memory_value: { address: 0x50000014, mask: 0x20, expected_value: 0x20 }
+  - memory_value: { address: 0x40004400, mask: 0x9, expected_value: 0x9 }
+  - memory_value: { address: 0x4000440c, expected_value: 218 }
+  - expected_stop_reason: max_steps
