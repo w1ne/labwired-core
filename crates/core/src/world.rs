@@ -2953,6 +2953,7 @@ impl World {
         }
 
         let mut analog = Vec::new();
+        let mut ble_collisions = None;
         for ic in &manifest.interconnects {
             match ic.r#type.as_str() {
                 "uart_cross_link" => {
@@ -3063,6 +3064,20 @@ impl World {
                 }
                 "ble_air" => {
                     world.attach_ble_nodes(&ic.nodes).context("ble_air")?;
+                    if let Some(drop) = ic.config.get("drop_collisions").and_then(|v| v.as_bool()) {
+                        if ble_collisions
+                            .replace(drop)
+                            .is_some_and(|prev| prev != drop)
+                        {
+                            anyhow::bail!("conflicting drop_collisions settings on shared BLE air");
+                        }
+                        if drop {
+                            world
+                                .ble_air()
+                                .context("missing BLE air")?
+                                .enable_collision_loss();
+                        }
+                    }
                 }
                 "ble_central" => {
                     world.attach_ble_nodes(&ic.nodes).context("ble_central")?;

@@ -54,15 +54,9 @@ function checkCapture(world) {
 if (process.argv.includes('--nordic')) {
   const miss = process.argv.includes('--miss');
   const board = 'nrf52840-dk';
-  const world = WasmWorld.new_from_resolved(`
-schema_version: "1.0"
-name: nordic-c3
-nodes:
-  - { id: c3, system: esp32c3-devkit.yaml, firmware: c3.bin }
-  - { id: nrf, system: ${board}.yaml, firmware: peer.elf }
-interconnects:
-  - { type: ble_air, nodes: [c3, nrf] }
-`, [
+  const collide = process.argv.includes('--collision');
+  if (collide && miss) throw new Error('choose either --collision or --miss');
+  const nodes = [
     { id: 'c3', system_yaml: systemYaml, chip_yaml: chipYaml, firmware: flash('esp32c3-ble-node-flash') },
     {
       id: 'nrf',
@@ -70,7 +64,19 @@ interconnects:
       chip_yaml: readFileSync(resolve(root, 'configs/chips/nrf52840.yaml'), 'utf8'),
       firmware: Array.from(read(`examples/nordic-ble-peer/build/peer-${miss ? 37 : 39}.elf`)),
     },
-  ]);
+  ];
+  // Two identical radios respond at the same virtual instant on every channel.
+  if (collide) nodes.push({ ...nodes[1], id: 'twin' });
+  const world = WasmWorld.new_from_resolved(JSON.stringify({
+    schema_version: '1.0',
+    name: 'nordic-c3',
+    nodes: nodes.map(({ id }) => ({
+      id, system: id + '.yaml', firmware: id === 'c3' ? 'c3.bin' : 'peer.elf',
+    })),
+    interconnects: [{
+      type: 'ble_air', nodes: nodes.map(n => n.id), config: { drop_collisions: collide },
+    }],
+  }), nodes);
   let serial = '';
   const start = Date.now();
   for (let i = 0; i < 240; i++) {
@@ -80,7 +86,15 @@ interconnects:
   const air = world.ble_air_trace().reverse(); // Inspect transmissions in time order.
   const ram = Buffer.from(world.read_memory('nrf', 0x20001000, 12));
   if (air[0]?.channel !== 39) throw new Error('missing C3 advertisement');
-  if (miss) {
+  if (collide) {
+    if (ram.readUInt32LE() !== 0x600d || air.length < 3 || serial.includes('PEER tag='))
+      throw new Error('expected overlapping Nordic replies and no C3 reception');
+    for (let i = 1; i < air.length; i += 2) {
+      const a = air[i], b = air[i + 1];
+      if (!b || a.air_ns !== b.air_ns || a.source === b.source || a.channel !== b.channel)
+        throw new Error('expected simultaneous transmissions from distinct Nordic nodes');
+    }
+  } else if (miss) {
     if (ram.readUInt32LE() !== 1 || air.length !== 1 || serial.includes('PEER tag='))
       throw new Error('unexpected off-channel delivery');
   } else {
@@ -92,7 +106,7 @@ interconnects:
       throw new Error('missing or incorrect Nordic response');
   }
   checkCapture(world);
-  console.log(`PASS Nordic miss=${miss} frames=${air.length} sim_ns=${world.time_ns()} wall_ms=${Date.now() - start}`);
+  console.log(`PASS Nordic collision=${collide} miss=${miss} frames=${air.length} sim_ns=${world.time_ns()} wall_ms=${Date.now() - start}`);
   world.free();
   process.exit(0);
 }
