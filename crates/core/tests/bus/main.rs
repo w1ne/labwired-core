@@ -34,6 +34,7 @@ mod i2c_clock_stretch_wrappers;
 mod i2c_component;
 mod i2c_factory_kit_coverage;
 mod i2c_mux_tca9548a;
+mod imxrt1176_mu;
 mod imxrt_teensy41_audio_map;
 mod onewire_mcu_attach;
 mod part_pack_contract;
