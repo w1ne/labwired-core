@@ -14,6 +14,10 @@ fn imxrt1176_mu_transfer_and_peer_irq() {
     connect_rt1176(&mut a, &mut b);
     let (tx, rx) = (0x40c4_8000, 0x40c4_c000);
     assert_eq!(a.read_u32(tx + 0x20).unwrap(), 0xf0_0000);
+    b.write_u32(rx + 0x24, (1 << 27) | 0xf).unwrap();
+    assert_eq!(a.read_u32(tx + 0x20).unwrap(), 0xf0_0007);
+    assert_eq!(b.read_u32(rx + 0x24).unwrap(), (1 << 27) | 7);
+    assert_eq!(b.read_u32(rx + 0x20).unwrap(), 0xf0_0000);
     b.write_u32(rx + 0x24, 1 << 27).unwrap();
     a.write_u32(tx + 12, 0).unwrap();
     b.tick_peripherals_fully();
