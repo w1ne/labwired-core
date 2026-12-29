@@ -68,3 +68,28 @@ fn analog_supply_voltage_is_from_actual_mna_solver_not_input_echo() {
     let filtered = solver.node_voltage(node);
     assert!(filtered > 1.0 && filtered < before, "filtered: {filtered}");
 }
+
+#[test]
+fn soft_reset_restores_defaults_and_requires_spi_reselection() {
+    let mut d = dev();
+    d.cs_select();
+    d.cs_release();
+    assert_eq!(read(&mut d, 0x0d, 1), [1]);
+    write(&mut d, 0x1a, 0x89);
+    write(&mut d, 0x7e, 0xb0); // FIFO flush must not reset configuration.
+    assert_eq!(read(&mut d, 0x1a, 1), [0x89]);
+    assert_eq!(read(&mut d, 0x0d, 1), [0]);
+    write(&mut d, 0x7e, 0xb6);
+    d.advance_time_us(999);
+    d.cs_select();
+    assert_eq!(d.transfer(0x80), 0xff);
+    d.cs_release();
+    d.advance_time_us(1);
+    d.cs_select();
+    assert_eq!(d.transfer(0x80), 0xff);
+    d.cs_release();
+    assert_eq!(read(&mut d, 0, 1), [0x90]);
+    assert_eq!(read(&mut d, 0x1a, 1), [0x49]);
+    assert_eq!(read(&mut d, 0x0d, 1), [1]);
+    assert_eq!(read(&mut d, 0x0d, 1), [0]);
+}

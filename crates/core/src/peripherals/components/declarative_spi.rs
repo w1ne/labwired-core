@@ -35,6 +35,7 @@ pub struct GenericSpiDevice {
     /// Daisy-chain position: 0 = closest to MOSI (first DIN). Higher = farther.
     chain_index: u32,
     framing: SpiFraming,
+    reset_command: Option<labwired_config::SpiResetCommand>,
     registers: Vec<RegisterSpec>,
     /// Declared `timers:` and `register_file:`, kept so a power-on reset can
     /// rebuild the chip's initial state through [`ChipState::initial`], the same
@@ -211,6 +212,15 @@ pub(crate) fn validate_descriptor(descriptor: &DeviceDescriptor) -> Result<()> {
         .context("declarative spi device is missing behavior.spi")?;
     if let Some(power) = &descriptor.behavior.power {
         power.validate()?;
+    }
+    if let Some(cmd) = &spec.reset_command {
+        if !spec.registers.iter().any(|r| {
+            r.name == cmd.register
+                && r.access == RegisterAccess::Rw
+                && 32 - cmd.value.leading_zeros() <= 8 * u32::from(r.width)
+        }) {
+            bail!("SPI reset_command requires a writable register and a value that fits");
+        }
     }
     if spec.registers.is_empty() && spec.register_file.is_none() {
         // ⚠️ ONE exception, and it is a shape rather than a loophole: a part
@@ -434,6 +444,7 @@ impl GenericSpiDevice {
             cs_pin,
             chain_index: 0,
             framing: spec.framing.clone(),
+            reset_command: spec.reset_command.clone(),
             registers: spec.registers.clone(),
             timer_specs: descriptor.behavior.timers.clone(),
             file_spec: spec.register_file.clone(),
@@ -1395,6 +1406,14 @@ impl GenericSpiDevice {
                         && self.write_acc.len() == reg.width as usize =>
                 {
                     let written = unpack(&self.write_acc, reg.endian);
+                    if self
+                        .reset_command
+                        .as_ref()
+                        .is_some_and(|cmd| cmd.register == reg.name && cmd.value == written)
+                    {
+                        self.power_on_reset();
+                        return 0;
+                    }
                     // `write_mask` (shared with the I²C engine) keeps the bits
                     // silicon owns; absent ⇒ the whole word is replaced. What
                     // the writable bits then DO is `on_write` — a plain store
