@@ -78,6 +78,7 @@ const FLASH_SE: u32 = 1 << 24; // sector erase
 const FLASH_PP: u32 = 1 << 25; // page program
 const FLASH_WRSR: u32 = 1 << 26; // write status register
 const FLASH_RDSR: u32 = 1 << 27; // read status register
+const FLASH_RDID: u32 = 1 << 28; // read JEDEC ID
 const FLASH_WRDI: u32 = 1 << 29; // write disable
 const FLASH_WREN: u32 = 1 << 30; // write enable
 
@@ -246,11 +247,13 @@ impl SpiMemFlash {
         out
     }
 
-    /// Launch whichever command bit is set in CMD. The generic `USR` command
-    /// reads its opcode from USER2 and may return data in the W buffer; the
-    /// dedicated command bits (RES/WRDI/WREN/DP/…) have no data phase the boot
-    /// path consumes — they just need to complete. In all cases the command
-    /// trigger auto-clears so the firmware's `CMD == 0` poll exits.
+    fn read_jedec_id(&mut self) {
+        // Both command paths must report the same part size to the bootloader.
+        let capacity = part_capacity_byte(self.flash.lock().unwrap().len());
+        self.set_reg(W0, 0x0000_4020 | (capacity << 16));
+    }
+
+    /// Launch a user or dedicated flash command and clear the trigger on completion.
     fn launch_command(&mut self) {
         let cmd = self.reg(CMD);
         if cmd & USR_BIT != 0 {
@@ -294,6 +297,9 @@ impl SpiMemFlash {
         if cmd & FLASH_WRSR != 0 {
             // Write-status completes instantly; latch consumed, WIP clear.
             self.flash_status &= !(STATUS_WEL | STATUS_WIP);
+        }
+        if cmd & FLASH_RDID != 0 {
+            self.read_jedec_id();
         }
         if cmd & FLASH_RDSR != 0 {
             // Capture the status register where the firmware reads it back.
@@ -418,16 +424,7 @@ impl SpiMemFlash {
             // read-back is coherent (esp_flash's set_io_mode quad-enable verify).
             CMD_RDSR2 => self.set_reg(W0, self.sr2 as u32),
             CMD_RDSR3 => self.set_reg(W0, self.sr3 as u32),
-            CMD_RDID => {
-                // JEDEC id. The capacity byte is log2(bytes) of the *part*,
-                // derived from the backing rather than fixed: esp_flash compares
-                // it against the size in the image header and refuses to boot on
-                // a mismatch ("Detected size(4096k) smaller than the size in the
-                // binary image header(16384k)"), so a hardcoded 4 MB part fails
-                // every 8/16 MB image regardless of how big the model's flash is.
-                let capacity = part_capacity_byte(self.flash.lock().unwrap().len());
-                self.set_reg(W0, 0x0000_4020 | (capacity << 16));
-            }
+            CMD_RDID => self.read_jedec_id(),
             // Read 64-bit unique ID. esp_flash rejects all-zero / all-ones as
             // ESP_ERR_INVALID_RESPONSE, so return a fixed non-trivial value.
             CMD_RDUID => {
@@ -623,6 +620,21 @@ mod tests {
             0x96f3_b83d,
             "0xBB read of slot0 must return the real MCUboot magic, not a stale/shifted value"
         );
+    }
+
+    #[test]
+    fn dedicated_rdid_replaces_stale_data_with_the_user_mode_id() {
+        for capacity in [22, 23, 24] {
+            let mut c = ctrl_with(vec![0; 1 << capacity]);
+            c.write_u32(W0, 0x00ab_cdef).unwrap();
+            c.write_u32(CMD, 1 << 28).unwrap();
+            assert_eq!(c.read_u32(CMD).unwrap(), 0);
+            let id = c.read_u32(W0).unwrap();
+            assert_eq!(id >> 16, capacity);
+            c.write_u32(USER2, CMD_RDID as u32).unwrap();
+            c.write_u32(CMD, USR_BIT).unwrap();
+            assert_eq!(c.read_u32(W0).unwrap(), id);
+        }
     }
 
     #[test]
