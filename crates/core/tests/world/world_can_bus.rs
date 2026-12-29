@@ -205,6 +205,13 @@ fn from_manifest_wires_can_bus_to_each_named_fdcan_and_configures_cortex_m() {
             "{id} gets the normal Cortex-M system wiring"
         );
     }
+
+    let mut link = can_bus(&["tester", "ecu"], Some("fdcan1"));
+    link.config.insert("timed".into(), false.into());
+    let functional = World::from_manifest(environment(link.clone()), &repo_root()).unwrap();
+    assert!(!functional.can_bus_reports()[0].timed);
+    link.config.insert("timed".into(), "false".into());
+    assert!(environment(link).validate().is_err());
 }
 
 #[test]
@@ -263,6 +270,14 @@ external_devices:
 
     let serialized = serde_yaml::to_string(&manifest).unwrap();
     let parsed: EnvironmentManifest = serde_yaml::from_str(&serialized).unwrap();
+    let mut required = parsed.clone();
+    required.interconnects[0]
+        .config
+        .insert("timed".into(), true.into());
+    let err = World::from_manifest(required, &repo_root())
+        .err()
+        .expect("SPI endpoint has no timed controller");
+    assert!(err.to_string().contains("timed delivery requires"));
     let world = World::from_manifest(parsed, &repo_root())
         .expect("mixed MCU and nested SPI CAN endpoints should build");
     assert_eq!(world.interconnects.len(), 1);
@@ -656,34 +671,10 @@ fn egress_requires_exactly_one_known_node() {
 #[ignore = "make -C examples/h7-fdcan with STM32CubeH7 installed"]
 fn h7_fdcan_hal_round_trip() {
     use labwired_core::bus::bus_trace::{BusDir, BusPayload};
-    let nodes = ["h753", "h743"]
-        .into_iter()
-        .map(|id| NodeConfig {
-            system: format!("examples/h7-fdcan/{id}.yaml"),
-            firmware: format!("examples/h7-fdcan/build/{id}.elf"),
-            ..node(id)
-        })
-        .collect();
-    let env = EnvironmentManifest {
-        schema_version: "1.0".into(),
-        name: "h7-fdcan".into(),
-        nodes,
-        interconnects: vec![],
-        cosim_models: vec![],
-        rf: None,
-    };
-    let mut world = World::from_manifest(env, &repo_root()).unwrap();
-    let mut wire = labwired_core::network::CanBus::new();
-    for (node, ctl) in [("h753", "fdcan1"), ("h743", "fdcan2")] {
-        let (tx, rx) = wire.attach();
-        world
-            .machines
-            .get_mut(node)
-            .unwrap()
-            .attach_can_bus(ctl, tx, rx)
-            .unwrap();
-    }
-    world.add_interconnect(Box::new(wire));
+    let root = repo_root();
+    let env = EnvironmentManifest::from_file(root.join("examples/h7-fdcan/world.yaml")).unwrap();
+    let mut world = World::from_manifest(env, &root).unwrap();
+    assert!(!world.can_bus_reports()[0].timed);
     let now = std::time::Instant::now();
     let mut results = labwired_core::world::StepResults::new();
     for _ in 0..200_000 {
