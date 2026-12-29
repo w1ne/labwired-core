@@ -2,18 +2,22 @@
 
 //! i.MX RT1176 messaging unit. Layout and bit ordering from NXP
 //! MIMXRT1176_cm7.h, MIMXRT1176_cm4.h and fsl_mu.h (MCUX SDK 8a289764).
-//! Word transfers and TX-empty/RX-full interrupts only. No reset requests,
-//! general interrupts, flag handshake or link latency.
+//! Word transfers, peer flags and TX-empty/RX-full interrupts. No reset requests,
+//! general interrupts or link latency. Flag updates complete immediately.
 
 use crate::{bus::SystemBus, Peripheral, SimResult};
 use std::sync::{
-    atomic::{AtomicU64, Ordering::SeqCst},
+    atomic::{AtomicU32, AtomicU64, Ordering::SeqCst},
     Arc,
 };
 
 // A zero payload must be distinguishable from an empty slot.
 const FULL: u64 = 1 << 32;
-type Channels = [AtomicU64; 4];
+#[derive(Debug, Default)]
+struct Channels {
+    slots: [AtomicU64; 4],
+    flags: AtomicU32,
+}
 
 #[derive(Debug)]
 struct Mu {
@@ -42,12 +46,12 @@ pub fn connect_rt1176(cm7: &mut SystemBus, cm4: &mut SystemBus) {
 
 impl Mu {
     fn status(&self) -> u32 {
-        let mut sr = 0;
+        let mut sr = self.rx.flags.load(SeqCst);
         for i in 0..4 {
-            if self.tx[i].load(SeqCst) == 0 {
+            if self.tx.slots[i].load(SeqCst) == 0 {
                 sr |= 1 << (23 - i);
             }
-            if self.rx[i].load(SeqCst) != 0 {
+            if self.rx.slots[i].load(SeqCst) != 0 {
                 sr |= 1 << (27 - i);
             }
         }
@@ -57,7 +61,7 @@ impl Mu {
     fn word(&self, offset: u64, consume: bool) -> u32 {
         match offset {
             0x10..=0x1c => {
-                let slot = &self.rx[((offset - 0x10) / 4) as usize];
+                let slot = &self.rx.slots[((offset - 0x10) / 4) as usize];
                 let data = if consume {
                     slot.swap(0, SeqCst)
                 } else {
@@ -66,7 +70,7 @@ impl Mu {
                 data as u32
             }
             0x20 => self.status(),
-            0x24 => self.enables,
+            0x24 => self.enables | self.tx.flags.load(SeqCst),
             _ => 0,
         }
     }
@@ -81,14 +85,17 @@ impl Peripheral for Mu {
             0..=0xc => {
                 // The SDK waits for TE before transmitting. Preserve an
                 // unread message on an out-of-protocol second write.
-                let _ = self.tx[offset as usize / 4].compare_exchange(
+                let _ = self.tx.slots[offset as usize / 4].compare_exchange(
                     0,
                     FULL | u64::from(value),
                     SeqCst,
                     SeqCst,
                 );
             }
-            0x24 => self.enables = value & 0x0ff0_0000,
+            0x24 => {
+                self.enables = value & 0x0ff0_0000;
+                self.tx.flags.store(value & 7, SeqCst);
+            }
             _ => {}
         }
         Ok(())
