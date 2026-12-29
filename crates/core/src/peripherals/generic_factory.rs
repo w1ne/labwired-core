@@ -2288,6 +2288,36 @@ pub fn try_build(
         "lptim" => Box::new(crate::peripherals::lptim::Lptim::new()),
         "quadspi" => Box::new(crate::peripherals::quadspi::Quadspi::new()),
         "sai" => Box::new(crate::peripherals::sai::Sai::new()),
+        "usb_otg"
+            if p_cfg
+                .config
+                .get("host")
+                .and_then(|v| v.as_bool())
+                .unwrap_or_else(|| p_cfg.config.contains_key("host_steps")) =>
+        {
+            use crate::peripherals::usb_host::{parse_host_steps, HostStep};
+            let steps = p_cfg
+                .config
+                .get("host_steps")
+                .map(parse_host_steps)
+                .transpose()
+                .map_err(anyhow::Error::msg)?
+                .unwrap_or_default();
+            for step in &steps {
+                if let HostStep::Out { ep, .. } | HostStep::In { ep, .. } = step {
+                    anyhow::ensure!(
+                        (1..=5).contains(ep),
+                        "STM32L476 FS data endpoint must be 1..5"
+                    );
+                }
+            }
+            let irq = p_cfg
+                .irq
+                .ok_or_else(|| anyhow::anyhow!("usb_otg requires irq"))?;
+            Box::new(crate::peripherals::usb_otg::Dwc2Device::stm32_fs(
+                irq, steps,
+            ))
+        }
         "usb_otg" => Box::new(crate::peripherals::usb_otg::UsbOtg::new()),
         "bxcan" => Box::new(crate::peripherals::bxcan::BxCan::new()),
         "stm32h7_eth" => Box::new(crate::peripherals::stm32h7_eth::Ethernet::default()),

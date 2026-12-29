@@ -339,6 +339,8 @@ fn parse_hex_bytes(text: &str) -> Result<Vec<u8>, String> {
 /// ```yaml
 /// - control: "21 0a 0000 0001 0000"  # bmRequestType bRequest wValue wIndex wLength
 ///   data: "aa 01 02"                  # OUT data stage (optional, hex)
+/// - out: 1                            # a bulk or interrupt OUT transfer
+///   data: "41 42 43"
 /// - in: 1                             # one IN transfer from endpoint 1
 ///   max: 8                            # wMaxPacketSize asked for
 /// - wait_us: 1000                     # bus idle
@@ -383,9 +385,21 @@ pub fn parse_host_steps(value: &serde_yaml::Value) -> Result<Vec<HostStep>, Stri
                     ));
                 }
                 Ok(HostStep::Control(setup))
+            } else if let Some(ep) = entry.get("out").and_then(|v| v.as_u64()) {
+                let hex = entry
+                    .get("data")
+                    .and_then(|v| v.as_str())
+                    .ok_or("OUT requires hex data")?;
+                Ok(HostStep::Out {
+                    ep: u8::try_from(ep).map_err(|_| "invalid OUT endpoint")?,
+                    data: parse_hex_bytes(hex)?,
+                })
             } else if let Some(ep) = entry.get("in").and_then(|v| v.as_u64()) {
                 let max = entry.get("max").and_then(|v| v.as_u64()).unwrap_or(64) as usize;
-                Ok(HostStep::In { ep: ep as u8, max })
+                Ok(HostStep::In {
+                    ep: u8::try_from(ep).map_err(|_| "invalid IN endpoint")?,
+                    max,
+                })
             } else if let Some(us) = entry.get("wait_us").and_then(|v| v.as_u64()) {
                 Ok(HostStep::Wait { us })
             } else {

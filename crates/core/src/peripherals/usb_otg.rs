@@ -19,6 +19,9 @@
 //! All other registers default 0. Reads outside the modeled set return 0
 //! (treated as "feature disabled / no events pending").
 
+/// Use the shared FIFO and scripted device engine when a host is configured.
+/// The register-only model below remains available for disconnected fixtures.
+pub use super::esp32s3::usb_otg::Dwc2Device;
 use crate::SimResult;
 use std::collections::HashMap;
 
