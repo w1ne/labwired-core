@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-//! One untiled 8-bit NHWC input and output with matching quantization.
+//! Untiled 8-bit NHWC tensors with matching quantization.
 //! Process one kernel sample per tick, independent of tensor dimensions.
 use super::{BUS_ERROR, PARSE_ERROR};
 use crate::Bus;
@@ -9,12 +9,23 @@ use crate::Bus;
 pub(super) struct Pool {
     pub fields: [u16; 32],
     pub kernel: [u16; 8],
-    pub layout: [u32; 23],
+    pub layout: [u32; 31],
+    pub second: [u16; 16],
+    pub scale: u32,
     work: Option<Window>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Op {
+    Pool,
+    Min,
+    Max,
 }
 
 #[derive(Debug)]
 struct Window {
+    op: Op,
+    rhs: u32,
     src: u32,
     dst: u32,
     x: u32,
@@ -28,7 +39,7 @@ struct Window {
 }
 
 impl Pool {
-    pub fn start(&mut self, bases: &[u64; 8]) -> Result<(), u32> {
+    pub fn start(&mut self, bases: &[u64; 8], op: Op) -> Result<(), u32> {
         let f = &self.fields;
         let k = &self.kernel;
         // Reject padding, upscale, tiled buffers, dilation and rescaling.
@@ -40,19 +51,19 @@ impl Pool {
             || f[4] != f[0x13]
             || f[0x11] != f[0x1a]
             || f[0x12] != f[0x1b]
-            || k[2] & !3 != 0
+            || (op == Op::Pool && k[2] & !3 != 0)
             || k[5] != 0
         {
             return Err(PARSE_ERROR);
         }
-        let (sx, sy) = self.stride();
-        if u32::from(f[0x11]) * sx + u32::from(k[0]) > u32::from(f[10])
-            || u32::from(f[0x12]) * sy + u32::from(k[1]) > u32::from(f[11])
+        let (sx, sy, kw, kh) = self.geometry(op);
+        if u32::from(f[0x11]) * sx + kw > u32::from(f[10])
+            || u32::from(f[0x12]) * sy + kh > u32::from(f[11])
         {
             return Err(PARSE_ERROR);
         }
-        let base = |i: usize| {
-            let b = *bases.get(f[i + 15] as usize).ok_or(PARSE_ERROR)?;
+        let base = |i: usize, region: u16| {
+            let b = *bases.get(region as usize).ok_or(PARSE_ERROR)?;
             u32::try_from(b)
                 .ok()
                 .and_then(|v| v.checked_add(self.layout[i]))
@@ -65,8 +76,24 @@ impl Pool {
             return Err(PARSE_ERROR);
         }
         self.work = Some(Window {
-            src: base(0)?,
-            dst: base(16)?,
+            op,
+            src: base(0, f[15])?,
+            dst: base(16, f[31])?,
+            rhs: if op == Op::Pool {
+                0
+            } else {
+                let r = &self.second;
+                if r[0] != 0
+                    || r[5] != f[5]
+                    || r[9] != f[9]
+                    || r[10] != f[0x11]
+                    || r[11] != f[0x12]
+                    || self.scale != 1
+                {
+                    return Err(PARSE_ERROR);
+                }
+                base(24, r[15])?
+            },
             x: 0,
             y: 0,
             c: 0,
@@ -79,9 +106,19 @@ impl Pool {
         Ok(())
     }
 
-    fn stride(&self) -> (u32, u32) {
+    // Vela preserves pooling registers between commands. Comparisons
+    // always address the two inputs at the output coordinate.
+    fn geometry(&self, op: Op) -> (u32, u32, u32, u32) {
+        if op != Op::Pool {
+            return (1, 1, 0, 0);
+        }
         let s = u32::from(self.kernel[2]);
-        (1 + (s & 1), 1 + ((s >> 1) & 1))
+        (
+            1 + (s & 1),
+            1 + ((s >> 1) & 1),
+            self.kernel[0] as u32,
+            self.kernel[1] as u32,
+        )
     }
 
     pub fn busy(&self) -> bool {
@@ -89,10 +126,10 @@ impl Pool {
     }
 
     pub fn sample(&mut self, bus: &mut dyn Bus) -> Result<(), u32> {
-        let (sx, sy) = self.stride();
         let Some(mut w) = self.work.take() else {
             return Ok(());
         };
+        let (sx, sy, kw, kh) = self.geometry(w.op);
         let addr = |start: u32, i: usize, x: u32, y: u32, c: u32| {
             let s = &self.layout[i + 4..=i + 6];
             let a = u64::from(start)
@@ -106,15 +143,26 @@ impl Pool {
             }
         };
         let a = addr(w.src, 0, w.x * sx + w.dx, w.y * sy + w.dy, w.c)?;
-        let v = bus.read_u8(a).map_err(|_| BUS_ERROR)?;
-        let signed = self.fields[5] == 1;
-        w.peak = w.peak.max(if signed { v as i8 as i32 } else { v as i32 });
+        let read = |a| {
+            let v = bus.read_u8(a).map_err(|_| BUS_ERROR)?;
+            Ok::<_, u32>(if self.fields[5] == 1 {
+                v as i8 as i32
+            } else {
+                v as i32
+            })
+        };
+        let lhs = read(a)?;
+        w.peak = match w.op {
+            Op::Pool => w.peak.max(lhs),
+            Op::Min => lhs.min(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
+            Op::Max => lhs.max(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
+        };
         w.dx += 1;
-        if w.dx > u32::from(self.kernel[0]) {
+        if w.dx > kw {
             w.dx = 0;
             w.dy += 1;
         }
-        if w.dy > u32::from(self.kernel[1]) {
+        if w.dy > kh {
             bus.write_u8(
                 addr(w.dst, 16, w.x, w.y, w.c)?,
                 w.peak.clamp(w.min, w.max) as u8,

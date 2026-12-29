@@ -64,20 +64,26 @@ fn ethos_u55_signed_max_pool_clips_each_channel() {
     // Two pixels, two channels, kernel 2x1, activation range [-8, 8].
     let commands = [
         0x1010a, 0x10104, 0x10105, 0x10113, 0x10114, 0x10120, 0xfff80126, 0x80127, 0x4000, 64,
-        0x4004, 2, 0x4006, 1, 0x4010, 68, 0x4016, 1, 5, 0xffff0000,
+        0x4004, 2, 0x4006, 1, 0x4010, 68, 0x4016, 1, 5,
+        // Reuse the pooled output for signed min and max. Kernel registers persist.
+        0x4000, 68, 0x4080, 72, 0x4086, 1, 0x10185, 0x4024, 1, 0x4010, 76, 0x30006, 0x4010, 80,
+        0x40006, 0xffff0000,
     ];
-    b.write_u32(q + 128, 0x07f9_0af0).unwrap();
+    b.write_u32(q + 320, 0x07f9_0af0).unwrap();
+    b.write_u16(q + 328, 0xfb02).unwrap();
     // Use a separate input region so the queue and tensor cannot overlap.
-    b.write_u32(base + 0x80, q as u32 + 64).unwrap();
+    b.write_u32(base + 0x80, q as u32 + 256).unwrap();
     for (i, c) in commands.into_iter().enumerate() {
         b.write_u32(q + 4 * i as u64, c).unwrap();
     }
     b.write_u32(base + 0x10, q as u32).unwrap();
     b.write_u32(base + 0x20, commands.len() as u32 * 4).unwrap();
     b.write_u32(base + 8, 1).unwrap();
-    for _ in 0..24 {
+    for _ in 0..40 {
         b.tick_peripherals_fully();
     }
     assert_eq!(b.read_u32(base + 4).unwrap(), 0xffff0022);
-    assert_eq!(b.read_u16(q + 132).unwrap(), 0x08f9);
+    assert_eq!(b.read_u16(q + 324).unwrap(), 0x08f9);
+    assert_eq!(b.read_u16(q + 332).unwrap(), 0xfbf9);
+    assert_eq!(b.read_u16(q + 336).unwrap(), 0x0802);
 }
