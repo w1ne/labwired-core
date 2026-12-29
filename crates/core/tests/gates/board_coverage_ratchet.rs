@@ -852,6 +852,7 @@ fn every_shipped_descriptor_is_ratcheted() {
         // silicon oracle or executing-fidelity differential. Same bar as
         // stm32l432kc above.
         "stm32l031k6",
+        "stm32h750zbt6", // Bare-chip USART2 example only, no catalog board.
         "stm32l475vet6", // Bare-chip USART2 example only, no catalog board.
         "stm32g474re",   // G4 peripheral models in progress, not shipped
         "stm32wb55",     // BLE not modelled, not shipped

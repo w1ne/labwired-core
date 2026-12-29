@@ -861,6 +861,12 @@
   },
   {
     "buses": [
+      "UART"
+    ],
+    "name": "stm32h750zbt6"
+  },
+  {
+    "buses": [
       "I2C",
       "SPI",
       "UART"

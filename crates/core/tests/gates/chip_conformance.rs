@@ -1502,6 +1502,12 @@ const CHIPS: &[ChipConf] = &[
         reset_oracle: None,
         behavior_gate: None,
     },
+    ChipConf {
+        name: "stm32h750zbt6",
+        yaml: "configs/chips/stm32h750zbt6.yaml",
+        reset_oracle: None,
+        behavior_gate: None,
+    },
     // NUCLEO-H753ZI (RM0433). SIM-DERIVED: no silicon capture. Its stock
     // stm32duino row runs in core-arduino-matrix-smoke, not as a Rust test,
     // so no behavior_gate resolves.
