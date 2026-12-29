@@ -1,5 +1,5 @@
 # Bounded execution profile for the imported generic STM32H747 descriptor.
-# Exercise only the Cortex-M7, a bounded flash/DTCM window, H7 RCC, PWR, GPIOA/B/D,
+# Exercise only the Cortex-M7, a bounded flash/DTCM window, H7 startup registers, GPIOA/B/D,
 # USART3, TIM2, and the bounded ADC1 input path asserted by the exact-import
 # firmware smoke. Other imported peripheral claims and the H747's second core
 # are intentionally omitted.
@@ -19,6 +19,24 @@ peripherals:
     base_address: 0x58024800
     size: 1KB
     config: { profile: h7 }
+  # STM32H747xx device 0x450, nominal rev V (CubeH7 REV_ID_V).
+  - id: dbgmcu
+    type: dbgmcu
+    base_address: 0x5C001000
+    size: 4B
+    config: { idcode: 0x20036450 }
+  # CubeH7 SystemInit disables bank 1. No external memory is attached.
+  - id: fmc_bank1_boot_disable
+    type: fmc
+    base_address: 0x52004000
+    size: 4B
+    config: { profile: stm32h7_boot_disable }
+  # STM32H747xI/G M7 cache geometry and maintenance registers only.
+  - id: l1_cache
+    type: cortex_m7_cache
+    base_address: 0xE000EF50
+    size: 48
+    config: { icache_kb: 16, dcache_kb: 16 }
   - id: rcc
     type: rcc
     base_address: 0x58024400
