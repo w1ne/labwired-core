@@ -460,6 +460,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "nrf54l_rramc",
     "nrf54l_wdt",
     "efr32s2_busalloc",
+    "efr32s2_radio_enable",
     "efr32s2_cmu",
     "efr32s2_gpio_head",
     "efr32s2_smu",
@@ -1517,6 +1518,11 @@ pub fn try_build(
         // radio register anywhere gets a declared simulator device instead of
         // an invented register map that would read as silicon in an inspector.
         "virtual_ble" => Box::new(crate::peripherals::virtual_ble::VirtualBle::new_default()),
+        "efr32s2_radio_enable" => Box::new(crate::peripherals::efr32::RadioEnable {
+            version: efr32_ipversion(p_cfg)?
+                .ok_or_else(|| anyhow::anyhow!("{} needs ipversion", p_cfg.id))?,
+            enabled: false,
+        }),
         // Silicon Labs Series-2 CMU — its own model, NOT an `RccRegisterLayout`
         // variant. `rcc.rs` is one struct per STM32 family by design, and this
         // silicon shares no register with any of them.

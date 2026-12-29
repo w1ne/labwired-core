@@ -29,3 +29,41 @@ pub mod msc;
 pub mod smu;
 pub mod timer;
 pub mod usart_route;
+
+/// Common first two registers from SiSDK v2025.6.3, efr32xg24/revA0
+/// *_S_register and *_NS_register. Only expose these eight bytes until
+/// the individual radio engines have models. EN alone implies no RF activity.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct RadioEnable {
+    pub version: u32,
+    pub enabled: bool,
+}
+
+impl crate::Peripheral for RadioEnable {
+    fn read(&self, offset: u64) -> crate::SimResult<u8> {
+        Ok(match offset {
+            0..=3 => self.version.to_le_bytes()[offset as usize],
+            4 => self.enabled as u8,
+            _ => 0,
+        })
+    }
+
+    fn write(&mut self, offset: u64, value: u8) -> crate::SimResult<()> {
+        if offset == 4 {
+            self.enabled = value & 1 != 0;
+        }
+        Ok(())
+    }
+
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+
+    fn as_any(&self) -> Option<&dyn std::any::Any> {
+        Some(self)
+    }
+}
