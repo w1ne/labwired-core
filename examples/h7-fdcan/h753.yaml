@@ -1,0 +1,3 @@
+name: h753-can
+chip: "../../configs/chips/stm32h753zi.yaml"
+external_devices: []

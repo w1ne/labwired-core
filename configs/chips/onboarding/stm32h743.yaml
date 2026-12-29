@@ -1,6 +1,6 @@
 # Imported STM32H743 smoke profile. The imported Renode catalogue listed a
 # wider set of peripherals, including blocks that are stubs in this engine.
-# Keep only the H7 RCC, GPIOA/B/D, USART3, TIM2, ADC1, Cortex-M FPU state,
+# Keep only the H7 RCC, GPIOA/B/D, USART3, TIM2, FDCAN, ADC1, Cortex-M FPU state,
 # flash, and DTCM used by the smoke. ADC1 coverage is the regular one-shot
 # conversion on PA0/INP16; ADC2/3, common control, DMA, and injected paths are
 # not included.
@@ -81,6 +81,30 @@ peripherals:
     config:
       mvfr0: 0x10110221
       mvfr1: 0x12000011
+  # RM0433. FDCAN1/2 share one SRAMCAN window and APB1HENR gate.
+  - id: sramcan
+    type: fdcan_ram
+    base_address: 0x4000AC00
+    size: 10KiB
+    clock: { reg: apb1henr, bit: 8 }
+  - id: fdcan1
+    type: fdcan
+    base_address: 0x4000A000
+    size: 1KB
+    irq: 19
+    clock: { reg: apb1henr, bit: 8 }
+    config:
+      irq_line1: 21
+      message_ram: sramcan
+  - id: fdcan2
+    type: fdcan
+    base_address: 0x4000A400
+    size: 1KB
+    irq: 20
+    clock: { reg: apb1henr, bit: 8 }
+    config:
+      irq_line1: 22
+      message_ram: sramcan
 analog_pins:
   # DS12110 maps PA0 to ADC1_INP16 on the STM32H743.
   PA0: { peripheral: adc1, channel: 16 }
