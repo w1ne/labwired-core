@@ -1313,6 +1313,11 @@ pub trait Peripheral: std::fmt::Debug + Send {
         None
     }
 
+    /// Optional host access to an enumerated USB device controller.
+    fn usb_host(&mut self) -> Option<&mut dyn crate::peripherals::usb_host::UsbHostPort> {
+        None
+    }
+
     /// Route the CDC data a USB device controller sends to its scripted host
     /// into a console capture sink (`None` detaches). A controller that
     /// accepts it reads the device's bulk IN endpoints once its host has

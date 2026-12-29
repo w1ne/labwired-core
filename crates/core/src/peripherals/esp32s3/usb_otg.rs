@@ -62,7 +62,7 @@
 //! [`UsbSerialJtag`]: crate::peripherals::esp32s3::usb_serial_jtag::UsbSerialJtag
 
 use crate::peripherals::usb_host::{
-    after_control, enumeration_script, HostStep, Setup, UsbHostLog,
+    after_control, enumeration_script, HostStep, Setup, TransferError, UsbHostLog, UsbHostPort,
 };
 use crate::{CycleClock, Peripheral, PeripheralTickResult, SimResult};
 use std::cell::{Cell, RefCell};
@@ -316,6 +316,7 @@ pub struct Dwc2Device {
 
     // ── Host ──
     host_enabled: bool,
+    live: LiveTransfer,
     phase: Phase,
     script: VecDeque<HostStep>,
     /// Requests queued once enumeration has run dry (the terminal opening
@@ -383,6 +384,14 @@ fn ep_mps(ep: usize, ctl: u32) -> usize {
     }
 }
 
+#[derive(Default)]
+enum LiveTransfer {
+    #[default]
+    Idle,
+    Pending,
+    Complete(Result<Vec<u8>, TransferError>),
+}
+
 impl Dwc2Device {
     fn scheduler_mode(&self) -> bool {
         cfg!(feature = "event-scheduler") && self.clock.is_some()
@@ -420,6 +429,7 @@ impl Dwc2Device {
             setup_taken: Cell::new(false),
             other: HashMap::new(),
             host_enabled: true,
+            live: LiveTransfer::Idle,
             phase: Phase::Detached,
             script: enumeration_script(),
             after_enum: VecDeque::new(),
@@ -466,6 +476,11 @@ impl Dwc2Device {
 
     pub fn host_log(&self) -> &UsbHostLog {
         &self.log
+    }
+
+    fn complete_live(&mut self, reply: Result<Vec<u8>, TransferError>) {
+        self.live = LiveTransfer::Complete(reply);
+        self.phase = Phase::Done;
     }
 
     // ── Time ──
@@ -785,6 +800,9 @@ impl Dwc2Device {
                     self.ginak = false;
                 }
                 if value & DCTL_SDIS != 0 && self.dctl & DCTL_SDIS == 0 {
+                    if matches!(self.live, LiveTransfer::Pending) {
+                        self.complete_live(Err(TransferError::Disconnected));
+                    }
                     self.phase = Phase::Detached;
                     self.current = None;
                     self.cdc_opened = false;
@@ -980,7 +998,11 @@ impl Dwc2Device {
                 if self.out_sent < data.len() {
                     return false;
                 }
-                self.log.outs.push((*ep, self.out_sent));
+                if matches!(self.live, LiveTransfer::Pending) {
+                    self.complete_live(Ok(Vec::new()));
+                } else {
+                    self.log.outs.push((*ep, self.out_sent));
+                }
             }
             HostStep::In { ep, max } => {
                 let n = *ep as usize;
@@ -990,11 +1012,20 @@ impl Dwc2Device {
                 let short = bytes.len() < ep_mps(n, self.ep_in[n].ctl);
                 self.ctl_buf.extend(bytes);
                 if self.ctl_buf.len() > *max {
+                    if matches!(self.live, LiveTransfer::Pending) {
+                        self.complete_live(Err(TransferError::Overflow));
+                        return true;
+                    }
                     self.log.notes.push(format!("endpoint {n} IN overrun"));
                 } else if !short && self.ctl_buf.len() < *max {
                     return false;
                 }
-                self.log.ins.push((*ep, std::mem::take(&mut self.ctl_buf)));
+                let data = std::mem::take(&mut self.ctl_buf);
+                if matches!(self.live, LiveTransfer::Pending) {
+                    self.complete_live(Ok(data));
+                } else {
+                    self.log.ins.push((*ep, data));
+                }
             }
             _ => unreachable!(),
         }
@@ -1072,7 +1103,22 @@ impl Dwc2Device {
             return;
         };
         let data = std::mem::take(&mut self.ctl_buf);
-        if ok {
+        if matches!(self.live, LiveTransfer::Pending) {
+            let result = if !ok {
+                Err(if self.ep0_stalled() {
+                    TransferError::Stall
+                } else {
+                    TransferError::Timeout
+                })
+            } else if !setup.dir_in() {
+                Ok(Vec::new())
+            } else if data.len() > usize::from(setup.w_length) {
+                Err(TransferError::Overflow)
+            } else {
+                Ok(data)
+            };
+            self.complete_live(result);
+        } else if ok {
             after_control(&mut self.log, &mut self.script, setup, data);
             if self.script.is_empty() && self.host_steps.is_empty() {
                 self.open_cdc_port();
@@ -1083,6 +1129,10 @@ impl Dwc2Device {
     }
 
     fn abandon_control(&mut self, why: &str, now: u64) {
+        if matches!(self.live, LiveTransfer::Pending) {
+            self.finish_control(false);
+            return;
+        }
         if let Some(s) = &self.current {
             self.log.notes.push(format!(
                 "control {:02x} {:02x} {:04x} {why}",
@@ -1200,6 +1250,14 @@ impl Dwc2Device {
                         self.ep_out[n].ctl
                     };
                     if now >= deadline || ctl & EPCTL_STALL != 0 {
+                        if matches!(self.live, LiveTransfer::Pending) {
+                            self.complete_live(Err(if ctl & EPCTL_STALL != 0 {
+                                TransferError::Stall
+                            } else {
+                                TransferError::Timeout
+                            }));
+                            return None;
+                        }
                         let reason = if ctl & EPCTL_STALL != 0 {
                             "stall"
                         } else {
@@ -1210,6 +1268,9 @@ impl Dwc2Device {
                         // An unarmed endpoint NAKs. Retry at the next host poll.
                         self.after_enum.push_front(step);
                         return Some(self.poll_until(now, deadline));
+                    }
+                    if self.phase == Phase::Done {
+                        return None;
                     }
                     self.phase = Phase::Idle {
                         until: now + self.us(HOST_GAP_US),
@@ -1282,6 +1343,9 @@ impl Dwc2Device {
                                 return Some(self.poll_until(now, deadline + 1));
                             }
                             self.finish_control(true);
+                            if self.phase == Phase::Done {
+                                return None;
+                            }
                             self.phase = Phase::Idle {
                                 until: now + self.us(HOST_GAP_US),
                             };
@@ -1310,7 +1374,72 @@ impl Dwc2Device {
     }
 }
 
+impl UsbHostPort for Dwc2Device {
+    fn host_log(&self) -> &UsbHostLog {
+        &self.log
+    }
+
+    /// The built-in host has finished its script and can accept one transaction.
+    fn host_ready(&self) -> bool {
+        self.host_enabled
+            && self.connected()
+            && self.phase == Phase::Done
+            && self.script.is_empty()
+            && matches!(self.live, LiveTransfer::Idle)
+            && self.sink.is_none()
+    }
+
+    /// Use the same packet engine as scripted transfers. A live request must
+    /// not implicitly schedule SET_CONFIGURATION or additional descriptors.
+    fn submit_transfer(&mut self, step: HostStep) -> Result<(), TransferError> {
+        if !self.host_ready() {
+            return Err(TransferError::Busy);
+        }
+        let valid = match &step {
+            HostStep::Control(s) => {
+                s.data.len()
+                    == if s.dir_in() {
+                        0
+                    } else {
+                        usize::from(s.w_length)
+                    }
+            }
+            HostStep::In { ep, .. } | HostStep::Out { ep, .. } => {
+                (1..NUM_EPS).contains(&usize::from(*ep))
+            }
+            HostStep::Wait { .. } => false,
+        };
+        if !valid {
+            return Err(TransferError::Invalid);
+        }
+        self.live = LiveTransfer::Pending;
+        self.after_enum.push_back(step);
+        self.phase = Phase::Idle { until: self.now() };
+        self.host_step();
+        Ok(())
+    }
+
+    /// Poll between machine steps. A request can arrive while no peripheral
+    /// event is armed. No socket or wall-clock state enters the device model.
+    fn poll_transfer(&mut self) -> Option<Result<Vec<u8>, TransferError>> {
+        if matches!(self.live, LiveTransfer::Pending) && !self.scheduled {
+            self.host_step();
+        }
+        match std::mem::take(&mut self.live) {
+            LiveTransfer::Complete(reply) => Some(reply),
+            other => {
+                self.live = other;
+                None
+            }
+        }
+    }
+}
+
 impl Peripheral for Dwc2Device {
+    fn usb_host(&mut self) -> Option<&mut dyn UsbHostPort> {
+        Some(self)
+    }
+
     fn read(&self, offset: u64) -> SimResult<u8> {
         let word = self.read_access(offset, Some(offset & 3));
         Ok(((word >> ((offset & 3) * 8)) & 0xFF) as u8)
