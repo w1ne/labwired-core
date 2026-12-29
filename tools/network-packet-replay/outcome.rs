@@ -135,7 +135,7 @@ impl Outcome {
 
 pub fn full_oracle(c: Config, out: &Outcome) {
     // Independent arithmetic oracle. In this fixed scenario every cell has
-    // equal population and slots; the outage covers exactly12 reporting rounds.
+    // equal population and slots; the outage covers whole reporting rounds.
     let generated = c.sensors as u64 * (c.duration_ns / c.period_ns);
     let losses = c.affected_cells as u64
         * (c.sensors / c.routers) as u64

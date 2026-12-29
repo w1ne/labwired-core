@@ -19,7 +19,7 @@ mod wire;
 use scenario::{Config, RfConfig};
 
 fn usage() -> ! {
-    eprintln!("usage: packet-replay --scenario healthy|blackout|retry [--sensors N] [--rf-config FILE] OR --self-test");
+    eprintln!("usage: packet-replay --scenario healthy|blackout|retry [--sensors N] [--period-s SECONDS] [--rf-config FILE] OR --self-test");
     std::process::exit(2);
 }
 
@@ -31,12 +31,16 @@ fn main() {
     }
     let mut rf_path = None;
     let mut sensors = None;
+    let mut period = None;
     if args.len() < 2 || args[0] != "--scenario" || args.len() % 2 != 0 {
         usage();
     }
     for pair in args[2..].chunks_exact(2) {
         match pair[0].as_str() {
             "--rf-config" if rf_path.is_none() => rf_path = Some(&pair[1]),
+            "--period-s" if period.is_none() => {
+                period = Some(pair[1].parse().unwrap_or_else(|_| usage()));
+            }
             "--sensors" if sensors.is_none() => {
                 sensors = Some(pair[1].parse().unwrap_or_else(|_| usage()));
             }
@@ -52,8 +56,8 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let c = Config::full(key, sensors.unwrap_or(60_000)).unwrap_or_else(|| {
-        eprintln!("sensor count must be a positive multiple of 25 up to 60000");
+    let c = Config::full(key, sensors.unwrap_or(60_000), period.unwrap_or(300)).unwrap_or_else(|| {
+        eprintln!("use a positive multiple of 25 up to 60000 sensors and an interval of at least 5 seconds dividing 3600");
         std::process::exit(2);
     });
     let rf: Option<RfConfig> = rf_path.map(|path| {
@@ -71,6 +75,10 @@ fn main() {
         }
         rf
     });
+    if !engine::slots_fit(c, rf.as_ref()) {
+        eprintln!("reporting interval too short for paired slots and configured radio backoff");
+        std::process::exit(2);
+    }
     let out = engine::run(c, rf.as_ref());
     if rf.is_none() {
         outcome::full_oracle(c, &out);

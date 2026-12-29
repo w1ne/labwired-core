@@ -34,12 +34,16 @@ pub struct Config {
     pub retry_delay_ns: u64,
 }
 impl Config {
-    pub fn full(key: &'static str, sensors: usize) -> Option<Self> {
+    pub fn full(key: &'static str, sensors: usize, period_s: u64) -> Option<Self> {
         let routers = 25;
         if sensors == 0 || sensors > 60_000 || sensors % routers != 0 {
             return None;
         }
-        let period_ns = 300 * SECOND;
+        // Each blackout must contain whole rounds. The event token has 13 round bits.
+        if period_s == 0 || 3600 % period_s != 0 || 36_000 / period_s > 8192 {
+            return None;
+        }
+        let period_ns = period_s * SECOND;
         let gap = period_ns / (sensors / routers) as u64;
         Some(Self {
             key,

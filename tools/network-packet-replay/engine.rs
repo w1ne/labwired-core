@@ -69,6 +69,25 @@ struct Replay<'a> {
     retry_span_ns: u64,
 }
 
+/// Longest transaction including every permitted CSMA-CA backoff.
+fn transaction_span_ns(csma: Option<CsmaCa>) -> u64 {
+    airtime_ns(DATA_LEN)
+        + TURNAROUND_NS
+        + airtime_ns(5)
+        + ACK_GUARD_NS
+        + csma.map_or(0, |csma| {
+            (0..=csma.max_backoffs)
+                .map(|nb| csma.backoff_ns(nb, u64::MAX) + CCA_NS)
+                .sum::<u64>()
+                + TURNAROUND_NS
+        })
+}
+
+pub fn slots_fit(c: Config, rf: Option<&RfConfig>) -> bool {
+    let gap = c.period_ns / (c.sensors / c.routers) as u64;
+    gap / 2 > transaction_span_ns(rf.and_then(|r| r.csma))
+}
+
 pub fn run(c: Config, rf: Option<&RfConfig>) -> Outcome {
     let started = Instant::now();
     let mut r = Replay::new(c, rf);
@@ -127,7 +146,7 @@ impl<'a> Replay<'a> {
         let population = c.sensors / c.routers;
         let rounds = (c.duration_ns / c.period_ns) as usize;
         let gap = c.period_ns / population as u64;
-        let exchange_ns = airtime_ns(DATA_LEN) + TURNAROUND_NS + airtime_ns(5) + ACK_GUARD_NS;
+        let exchange_ns = transaction_span_ns(None);
         assert!(
             gap >= 2 * exchange_ns,
             "paired slots require nonoverlapping exchanges"
@@ -172,14 +191,7 @@ impl<'a> Replay<'a> {
                 .unwrap();
         }
         let csma = rf.and_then(|rf| rf.csma);
-        // Longest retry transaction: every CSMA-CA backoff and CCA, then TX.
-        let retry_span_ns = exchange_ns
-            + csma.map_or(0, |csma| {
-                (0..=csma.max_backoffs)
-                    .map(|nb| csma.backoff_ns(nb, u64::MAX) + CCA_NS)
-                    .sum::<u64>()
-                    + TURNAROUND_NS
-            });
+        let retry_span_ns = transaction_span_ns(csma);
         let mut s = EventScheduler::new();
         for id in 0..c.sensors {
             schedule(&mut s, (id / c.routers) as u64 * gap, id, 0, TX);

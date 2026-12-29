@@ -55,7 +55,7 @@ The model is deliberately explicit:
 - 25 **independent, isolated radio cells**, each with one router and 2,400
   registered sensors. There is no cross-cell propagation or interference
   unless `--rf-config` selects the shared RF medium.
-- Each sensor produces one sample every 300 seconds, for 120 reporting rounds.
+- By default each sensor produces one sample every 300 seconds, for 120 reporting rounds.
   This offers 7,200,000 unique samples during `[0, 36,000 s)`.
 - Each cell uses channel key 11. Primary slots are 125 ms apart. A complete
   exchange occupies 2 ms including a 16 us ACK timeout guard. Sensors sleep
@@ -262,3 +262,9 @@ Use `--sensors N` to change the population for any scenario. The default is
 be a positive multiple of 25 up to 60,000. The retry offset remains half a
 slot after the one-hour delay. For example, run
 `.build/packet-replay --scenario retry --sensors 100` for four sensors per router.
+
+Use `--period-s 60 --sensors 1000` for one sample per minute from each of
+1,000 sensors. The interval must divide 3,600 seconds evenly so outages
+cover whole rounds. The 13-bit round index limits a 10-hour run to intervals
+of at least 5 whole seconds. The driver also checks that a half-slot can
+contain the exchange, including the configured worst-case CSMA-CA backoff.
