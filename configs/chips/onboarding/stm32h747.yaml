@@ -1,5 +1,5 @@
 # Bounded execution profile for the imported generic STM32H747 descriptor.
-# Exercise only the Cortex-M7, a bounded flash/DTCM window, H7 startup registers, GPIOA/B/D,
+# Exercise only the Cortex-M7, a bounded flash/DTCM window, H7 startup registers, GPIOA/B/D/I,
 # USART3, TIM2, and the bounded ADC1 input path asserted by the exact-import
 # firmware smoke. Other imported peripheral claims and the H747's second core
 # are intentionally omitted.
@@ -74,6 +74,18 @@ peripherals:
     size: 1KB
     config:
       profile: stm32v2
+  # CubeH7 uses GPIOI 12 and 14 for the DISCO notification example.
+  - id: gpioPortI
+    type: gpio
+    base_address: 0x58022000
+    size: 1KB
+    clock: { reg: ahb4enr, bit: 8 }
+    config: { profile: stm32v2 }
+  - id: art
+    type: stm32h747_art
+    base_address: 0x40024400
+    size: 4B
+    clock: { reg: ahb1enr, bit: 14 }
   - id: usart3
     type: uart
     base_address: 0x40004800

@@ -1,7 +1,7 @@
 # Bounded STM32H747I-DISCO profile for the imported Cortex-M7 register smoke.
 # The MCU has Cortex-M7 and Cortex-M4 cores, 2 MiB flash, and 1 MiB total RAM
 # (ST UM2411 / DS12930). This profile runs only M7 and maps only the 128 KiB
-# DTCM window and H7 startup registers, GPIOA/B/D, USART3, TIM2 and ADC1 surfaces exercised
+# DTCM window and H7 startup registers, GPIOA/B/D/I, USART3, TIM2 and ADC1 surfaces exercised
 # by the smoke. Other cores and peripherals from the Renode import are omitted.
 name: stm32h747-disco
 arch: arm
@@ -73,6 +73,18 @@ peripherals:
     size: 1KB
     config:
       profile: stm32v2
+  # CubeH7 uses GPIOI 12 and 14 for the DISCO notification example.
+  - id: gpioPortI
+    type: gpio
+    base_address: 0x58022000
+    size: 1KB
+    clock: { reg: ahb4enr, bit: 8 }
+    config: { profile: stm32v2 }
+  - id: art
+    type: stm32h747_art
+    base_address: 0x40024400
+    size: 4B
+    clock: { reg: ahb1enr, bit: 14 }
   - id: usart3
     type: uart
     base_address: 0x40004800

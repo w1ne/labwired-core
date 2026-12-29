@@ -198,3 +198,26 @@ impl H747Pair {
         Ok(self.released)
     }
 }
+
+/// H747 ART_CTR for M4 instruction fetch (stm32h747xx.h). Track the
+/// cacheable page and enable bit. No cache contents or latency model.
+#[derive(Debug, Default)]
+pub(crate) struct ArtControl(u32);
+
+impl Peripheral for ArtControl {
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        Ok(self.0.to_le_bytes()[offset as usize & 3])
+    }
+    fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
+        let mut bytes = self.0.to_le_bytes();
+        bytes[offset as usize & 3] = value;
+        self.0 = u32::from_le_bytes(bytes) & 0x000f_ff01;
+        Ok(())
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}

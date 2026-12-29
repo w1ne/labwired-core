@@ -97,6 +97,12 @@ fn h747_cube_system_init() {
         let board = SystemManifest::from_file(&path).unwrap();
         let chip = ChipDescriptor::from_file(path.parent().unwrap().join(&board.chip)).unwrap();
         let mut bus = SystemBus::from_config(&chip, &board).unwrap();
+        let art = 0x4002_4400;
+        bus.write_u32(art, 1).unwrap();
+        bus.write_u32(0x5802_44d8, 1 << 14).unwrap();
+        assert_eq!(bus.read_u32(art).unwrap(), 0);
+        bus.write_u32(art, (0x0810_0000 >> 12) | 0xff).unwrap();
+        assert_eq!(bus.read_u32(art).unwrap(), 0x8101);
         let cr3 = 0x5802_480c;
         let supply = bus.read_u32(cr3).unwrap();
         assert_eq!(supply & 6, 6);
