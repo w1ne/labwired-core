@@ -5,7 +5,7 @@
 # to the on-board ST-LINK V2-1 / J-Link OB Virtual COM Port.
 
 name: "nucleo-l476rg"
-chip: "../chips/stm32l476.yaml"
+chip: "../../configs/chips/stm32l476.yaml"
 external_devices: []
 board_io:
   - id: "led_ld2"
