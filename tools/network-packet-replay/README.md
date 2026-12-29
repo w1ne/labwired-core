@@ -290,3 +290,8 @@ all 100 reports together when cell clocks agree. A final partial group
 keeps its first slot. Omit the field or use 1 for the original schedule.
 The maximum is the sensor count per cell. Reporting cadence and offered
 load stay constant. Channel access can still spread actual transmissions.
+
+The shared RF replay budgets a data frame and an ACK per simultaneous
+sender across cells, with a minimum depth of 256 and a maximum of 2,048.
+These are retention limits, not delivery guarantees. The driver rejects
+runs with pending evictions. Native radio queues keep their existing limits.
