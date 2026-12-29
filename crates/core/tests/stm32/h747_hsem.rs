@@ -56,3 +56,35 @@ fn h747_sram4_carries_payload_between_owners() {
     assert!(connect_sram4(&mut other, &mut m4).is_err());
     assert!(other.read_u32(data).is_err());
 }
+
+#[test]
+fn h747_boot_c2_releases_only_the_peer_and_survives_cpu_reset() {
+    use labwired_core::{cpu::CortexM, system::stm32h747::H747Pair, Cpu, Machine};
+    let core = |vtor: u32| {
+        let mut m = Machine::new(CortexM::new(), SystemBus::new());
+        m.cpu.set_vtor(vtor);
+        let start = vtor as u64;
+        assert!(m.bus.flash.write_u32(start, 0x2001_0000));
+        assert!(m.bus.flash.write_u32(start + 4, vtor + 9));
+        assert!(m.bus.flash.write_u32(start + 8, 0xe7fe_bf00)); // nop, then b .
+        m.reset().unwrap();
+        m
+    };
+    let mut pair = H747Pair::new(core(0), core(0x400)).unwrap();
+    let gcr = 0x5802_44a0;
+    pair.cm7.bus.write_u32(gcr, 4).unwrap();
+    assert!(!pair.step().unwrap());
+    assert_eq!(pair.cm4.cpu.get_pc(), 0x408);
+    pair.cm7.bus.write_u32(gcr, 8).unwrap();
+    assert!(pair.step().unwrap());
+    assert_eq!(pair.cm4.cpu.get_pc(), 0x40a);
+    pair.cm4.bus.write_u32(gcr, 0).unwrap();
+    assert_eq!(pair.cm7.bus.read_u32(gcr).unwrap(), 12);
+    pair.cm4.bus.write_u32(0x3800_0000, 42).unwrap();
+    pair.cm4.cpu.set_vtor(0);
+    pair.reset_cm4().unwrap();
+    assert_eq!(pair.cm4.cpu.get_pc(), 0x408);
+    assert_eq!(pair.cm7.cpu.get_pc(), 10);
+    assert_eq!(pair.cm7.bus.read_u32(0x3800_0000).unwrap(), 42);
+    assert!(pair.step().unwrap());
+}

@@ -80,3 +80,82 @@ impl Peripheral for Sram4 {
         false
     }
 }
+
+use crate::{cpu::CortexM, peripherals::hsem::connect_h747, Machine};
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
+const GCR: u64 = 0x5802_44a0;
+const BOOT_C2: u8 = 1 << 3;
+
+/// RCC_GCR is shared and software can only set its four low bits. Reset
+/// routing via WW1RSC and WW2RSC is outside this boot-only model.
+#[derive(Debug, Clone, Default)]
+struct GlobalControl(Arc<AtomicU8>);
+
+impl Peripheral for GlobalControl {
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        Ok(if offset == 0 { self.0.load(Relaxed) } else { 0 })
+    }
+    fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
+        if offset == 0 {
+            self.0.fetch_or(value & 0xf, Relaxed);
+        }
+        Ok(())
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}
+
+/// Deterministic instruction interleaving for a CM7-first boot (BCM4 off).
+/// Each supplied machine owns its firmware image and boot VTOR. A round
+/// represents one step per released core, not a physical clock ratio.
+pub struct H747Pair {
+    pub cm7: Machine<CortexM>,
+    pub cm4: Machine<CortexM>,
+    control: GlobalControl,
+    cm4_boot_vtor: u32,
+    released: bool,
+}
+
+impl H747Pair {
+    /// Connect two already loaded images before executing either one.
+    pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> anyhow::Result<Self> {
+        connect_sram4(&mut cm7.bus, &mut cm4.bus)?;
+        connect_h747(&mut cm7.bus, &mut cm4.bus);
+        let control = GlobalControl::default();
+        for bus in [&mut cm7.bus, &mut cm4.bus] {
+            bus.add_peripheral("rcc_gcr", GCR, 4, None, Box::new(control.clone()));
+        }
+        let cm4_boot_vtor = cm4.cpu.get_vtor();
+        Ok(Self {
+            cm7,
+            cm4,
+            control,
+            cm4_boot_vtor,
+            released: false,
+        })
+    }
+
+    /// Restart the M4 alone. Preserve shared SRAM, HSEM, GCR and the M7.
+    pub fn reset_cm4(&mut self) -> SimResult<()> {
+        self.cm4.cpu.set_vtor(self.cm4_boot_vtor);
+        self.cm4.reset()
+    }
+
+    /// Return whether the M4 took a step this round.
+    pub fn step(&mut self) -> SimResult<bool> {
+        self.cm7.step()?;
+        if !self.released && self.control.0.load(Relaxed) & BOOT_C2 != 0 {
+            self.reset_cm4()?;
+            self.released = true;
+        }
+        if self.released {
+            self.cm4.step()?;
+        }
+        Ok(self.released)
+    }
+}
