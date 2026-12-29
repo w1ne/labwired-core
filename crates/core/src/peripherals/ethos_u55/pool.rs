@@ -14,6 +14,7 @@ pub(super) struct Pool {
     pub second: [u16; 16],
     pub scale: u32,
     pub shift: u16,
+    pub acc_format: u16,
     pub operands: [u32; 2],
     work: Option<Window>,
 }
@@ -46,14 +47,14 @@ struct Window {
 }
 
 impl Pool {
-    pub fn load_weights(&mut self, bus: &dyn Bus, bases: &[u64; 8]) -> Result<(), u32> {
-        let result = self.conv.load(bus, bases, self.fields[0x13] + 1);
+    pub fn load_weights(&mut self, bus: &dyn Bus, bases: &[u64; 8], u85: bool) -> Result<(), u32> {
+        let result = self.conv.load(bus, bases, self.fields[0x13] + 1, u85);
         if result.is_err() {
             self.work = None;
         }
         result
     }
-    pub fn start(&mut self, bases: &[u64; 8], op: Op, global_scale: bool) -> Result<(), u32> {
+    pub fn start(&mut self, bases: &[u64; 8], op: Op, u85: bool) -> Result<(), u32> {
         let f = &self.fields;
         let k = &self.kernel;
         let scaled = matches!(op, Op::Mul | Op::Add | Op::Sub);
@@ -65,12 +66,22 @@ impl Pool {
         {
             return Err(PARSE_ERROR);
         }
+        if op == Op::Conv {
+            // U85 dense 64x16, signed int8, reset I32 accumulator, per-channel scales.
+            let valid = if u85 {
+                f[4] == 63 && f[0x13] == 15 && f[5] == 1 && self.acc_format == 0x300
+            } else {
+                f[4] < 32 && f[0x13] < 8
+            };
+            if !valid || k[..3] != [0; 3] {
+                return Err(PARSE_ERROR);
+            }
+        }
         // Reject padding, upscale, tiled buffers and dilation.
         if f[..4] != [0; 4]
             || f[7] != 0
             || f[5] > 1
-            || f[0x14] != (f[5] | (u16::from(scaled || global_scale) << 8))
-            || (op == Op::Conv && (f[4] >= 32 || f[0x13] >= 8 || k[0..3] != [0; 3]))
+            || f[0x14] != (f[5] | (u16::from(scaled || (u85 && op != Op::Conv)) << 8))
             || (op != Op::Conv && !scaled && f[9] != f[0x18])
             || (op != Op::Conv && f[4] != f[0x13])
             || f[0x11] != f[0x1a]
