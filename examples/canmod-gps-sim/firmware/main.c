@@ -99,6 +99,12 @@ static void uart_hex8(uint8_t b)
 /* --- bxCAN @ 0x40006400 (RM0008 §24.9) --- */
 #define CAN_BASE  0x40006400u
 #define CAN_MCR   REG32(CAN_BASE + 0x000u)
+#define CAN_MSR   REG32(CAN_BASE + 0x004u)
+#define CAN_FMR   REG32(CAN_BASE + 0x200u)
+#define CAN_FS1R  REG32(CAN_BASE + 0x20Cu)
+#define CAN_FA1R  REG32(CAN_BASE + 0x21Cu)
+#define CAN_F0R1  REG32(CAN_BASE + 0x240u)
+#define CAN_F0R2  REG32(CAN_BASE + 0x244u)
 #define CAN_BTR   REG32(CAN_BASE + 0x01Cu)
 #define CAN_TI0R  REG32(CAN_BASE + 0x180u)
 #define CAN_TDT0R REG32(CAN_BASE + 0x184u)
@@ -123,8 +129,16 @@ typedef struct {
 static void can_init_loopback(void)
 {
     CAN_MCR = MCR_INRQ;  /* request initialization */
-    CAN_BTR = BTR_LBKM;  /* internal loopback */
+    while (!(CAN_MSR & 1u)) {}  /* INAK */
+    CAN_BTR = BTR_LBKM | (12u << 16) | (1u << 20); /* 16 time quanta, BRP=1 */
+    CAN_FMR |= 1u;   /* FINIT. Bank 0 defaults to mask mode and FIFO0. */
+    CAN_FS1R = 1u;   /* 32-bit filter */
+    CAN_F0R1 = 0u;
+    CAN_F0R2 = 0u;   /* accept every loopback ID */
+    CAN_FA1R = 1u;
+    CAN_FMR &= ~1u;
     CAN_MCR = 0u;         /* leave init -> running */
+    while (CAN_MSR & 1u) {}
 }
 
 static uint32_t pack_lo(const uint8_t *d, uint8_t len)
@@ -174,16 +188,28 @@ static void emit(uint32_t id, const uint8_t *data, uint8_t len)
 {
     can_send(id, data, len);
     can_frame_t echo;
-    while (can_poll(&echo)) { /* drain so the RX FIFO never overflows */ }
+    /* Only report a frame after the controller returns the same payload. */
+    uint32_t attempts = 10000u;
+    while (!can_poll(&echo)) {
+        if (--attempts == 0u) goto failed;
+    }
+    if (echo.id != id || echo.len != len) goto failed;
+    for (uint8_t i = 0; i < len; ++i) {
+        if (echo.data[i] != data[i]) goto failed;
+    }
     uart_puts("CAN_TX ");
     uart_hex8((uint8_t) ((id >> 8) & 0xFF));
     uart_hex8((uint8_t) (id & 0xFF));
     uart_putc(':');
     for (uint8_t i = 0; i < len; ++i) {
         uart_putc(' ');
-        uart_hex8(data[i]);
+        uart_hex8(echo.data[i]);
     }
     uart_putc('\n');
+    return;
+failed:
+    uart_puts("CAN_LOOPBACK_FAILED\n");
+    for (;;) {}
 }
 
 /* Print a fixed-point decimal: value = whole.fraction, `frac_digits` wide. */

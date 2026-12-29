@@ -238,38 +238,7 @@ pub fn can_trace_snapshot(
     bus: &str,
     peripheral: &str,
 ) -> Vec<fdcan::FdcanTraceFrame> {
-    use crate::bus::bus_trace::{BusDir, BusPayload};
-    trace
-        .snapshot()
-        .into_iter()
-        .filter(|e| e.bus == bus)
-        .filter_map(|e| match e.payload {
-            BusPayload::Can {
-                direction,
-                id,
-                data,
-                extended,
-                fd,
-                bitrate_switch,
-                remote,
-            } => Some(fdcan::FdcanTraceFrame {
-                seq: e.seq,
-                peripheral: peripheral.to_string(),
-                direction: match direction {
-                    BusDir::Tx => "tx",
-                    BusDir::Rx => "rx",
-                }
-                .to_string(),
-                id,
-                data,
-                extended,
-                fd,
-                bitrate_switch,
-                remote,
-            }),
-            _ => None,
-        })
-        .collect()
+    trace.can_frames(Some((bus, peripheral)))
 }
 
 /// Every CAN frame in a bus-trace snapshot, from every controller, in one flat
@@ -282,36 +251,45 @@ pub fn can_trace_snapshot(
 pub fn can_trace_snapshot_all(
     events: &[crate::bus::bus_trace::BusTraceEvent],
 ) -> Vec<fdcan::FdcanTraceFrame> {
-    use crate::bus::bus_trace::{BusDir, BusPayload};
     events
         .iter()
-        .filter_map(|e| match &e.payload {
-            BusPayload::Can {
-                direction,
-                id,
-                data,
-                extended,
-                fd,
-                bitrate_switch,
-                remote,
-            } => Some(fdcan::FdcanTraceFrame {
-                seq: e.seq,
-                peripheral: e.bus.clone(),
-                direction: match direction {
-                    BusDir::Tx => "tx",
-                    BusDir::Rx => "rx",
-                }
-                .to_string(),
-                id: *id,
-                data: data.clone(),
-                extended: *extended,
-                fd: *fd,
-                bitrate_switch: *bitrate_switch,
-                remote: *remote,
-            }),
-            _ => None,
-        })
+        .filter_map(|event| can_trace_frame(event, &event.bus))
         .collect()
+}
+
+pub(crate) fn can_trace_frame(
+    event: &crate::bus::bus_trace::BusTraceEvent,
+    peripheral: &str,
+) -> Option<fdcan::FdcanTraceFrame> {
+    use crate::bus::bus_trace::{BusDir, BusPayload};
+    let BusPayload::Can {
+        direction,
+        id,
+        data,
+        extended,
+        fd,
+        bitrate_switch,
+        remote,
+    } = &event.payload
+    else {
+        return None;
+    };
+    Some(fdcan::FdcanTraceFrame {
+        seq: event.seq,
+        cycle: event.cycle,
+        peripheral: peripheral.to_owned(),
+        direction: match direction {
+            BusDir::Tx => "tx",
+            BusDir::Rx => "rx",
+        }
+        .to_owned(),
+        id: *id,
+        data: data.clone(),
+        extended: *extended,
+        fd: *fd,
+        bitrate_switch: *bitrate_switch,
+        remote: *remote,
+    })
 }
 
 /// Notified when an LEDC (LED PWM) channel commits a new duty via the

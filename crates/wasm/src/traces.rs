@@ -229,8 +229,7 @@ impl WasmSimulator {
         // One ring, one read. FDCAN (H5) and bxCAN (F1/F4) both record into it,
         // so a third CAN controller family joins by recording — not by adding a
         // downcast arm here that someone has to remember to write.
-        let snapshots =
-            labwired_core::peripherals::can_trace_snapshot_all(&machine.bus.bus_trace_snapshot());
+        let snapshots = machine.bus.bus_trace.can_frames(None);
 
         serde_wasm_bindgen::to_value(&snapshots).unwrap_or(JsValue::NULL)
     }
