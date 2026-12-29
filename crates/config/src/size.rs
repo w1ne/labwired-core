@@ -48,12 +48,34 @@ where
     match raw {
         None | Some(serde_yaml::Value::Null) => Ok(None),
         // The message names no field: this parser serves any optional u64 key
-        // (`cpu_hz`, `ns_alias_offset`), and serde's path in the error already
+        // (e.g. `cpu_hz`), and serde's path in the error already
         // says which one failed.
         Some(v) => deserialize_u64_lax(v)
             .map(Some)
             .map_err(|e| serde::de::Error::custom(format!("expected a whole number: {e}"))),
     }
+}
+
+pub(crate) fn deserialize_ns_offset<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+    let Some(value) = Option::<serde_yaml::Value>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    if let Some(n) = value.as_i64() {
+        return Ok(Some(n));
+    }
+    let text = value
+        .as_str()
+        .ok_or_else(|| serde::de::Error::custom("expected a signed offset"))?
+        .trim();
+    let magnitude = text.strip_prefix('-').unwrap_or(text);
+    let value = deserialize_u64_lax(serde_yaml::Value::String(magnitude.into()))
+        .map_err(serde::de::Error::custom)?;
+    let value = i64::try_from(value).map_err(serde::de::Error::custom)?;
+    Ok(Some(if text.starts_with('-') { -value } else { value }))
 }
 
 /// Default schema version for YAML configs

@@ -533,7 +533,8 @@ impl SystemBus {
             rp2350_gpioc: chip
                 .coprocessors
                 .contains(&labwired_config::CortexMCoprocessor::Rp2350Gpioc),
-            ns_alias_offset: chip.ns_alias_offset,
+            // The bus adds offsets with wrapping_add, including negative NS translations.
+            ns_alias_offset: chip.ns_alias_offset.map(|offset| offset as u64),
             mem_aliases,
             pending_cpu_irqs: [0; 2],
             dport_idx: None,

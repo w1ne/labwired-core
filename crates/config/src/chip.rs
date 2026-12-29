@@ -830,12 +830,14 @@ pub struct ChipDescriptor {
     /// shadow a peripheral the chip declares, and a chip that omits the key is
     /// byte-identical to before. Accepts an integer or the same
     /// `"0x…"`/`_`-separated string forms as `base_address`.
+    /// Series 2 EFR32 places the NS view above the mapped secure view,
+    /// so its translation is negative. This does not model access permissions.
     #[serde(
         default,
-        deserialize_with = "deserialize_opt_u64_lax",
+        deserialize_with = "deserialize_ns_offset",
         skip_serializing_if = "Option::is_none"
     )]
-    pub ns_alias_offset: Option<u64>,
+    pub ns_alias_offset: Option<i64>,
     /// Extra CPU-visible memory windows beyond `flash`/`ram` (e.g. ESP32 IRAM
     /// and flash-DROM). Empty for chips with a simple two-region map.
     #[serde(default)]
