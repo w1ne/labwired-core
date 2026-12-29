@@ -1137,6 +1137,13 @@
     "behavior": false,
     "excluded": 0,
     "level": 0,
+    "name": "stm32h750zbt6",
+    "reg_match": 0
+  },
+  {
+    "behavior": false,
+    "excluded": 0,
+    "level": 0,
     "name": "stm32h753zi",
     "reg_match": 0
   },
