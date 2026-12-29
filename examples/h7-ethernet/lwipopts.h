@@ -1,0 +1,22 @@
+#pragma once
+#define NO_SYS 1
+#define LWIP_SOCKET 0
+#define LWIP_NETCONN 0
+#define LWIP_TIMERS 1
+#define LWIP_TCP 1
+#define LWIP_RAW 1
+#define LWIP_DHCP 1
+#define DHCP_DOES_ARP_CHECK 0
+#define DHCP_CREATE_RAND_XID 0
+#define LWIP_DNS 0
+#define LWIP_STATS 0
+#define LWIP_IPV6 0
+#define LWIP_NETIF_HOSTNAME 0
+#define LWIP_NETIF_TX_SINGLE_PBUF 1
+#define IP_FRAG 0
+#define IP_REASSEMBLY 0
+#define MEM_ALIGNMENT 4
+#define MEM_SIZE 16384
+#define PBUF_POOL_SIZE 8
+#define LWIP_NOASSERT 1
+#define SYS_LIGHTWEIGHT_PROT 0

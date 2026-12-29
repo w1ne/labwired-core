@@ -316,6 +316,11 @@ pub trait Peripheral: std::fmt::Debug + Send {
     fn read(&self, offset: u64) -> SimResult<u8>;
     fn write(&mut self, offset: u64, value: u8) -> SimResult<()>;
 
+    /// Connect a point-to-point Ethernet endpoint before firmware starts.
+    fn attach_ethernet(&mut self, _port: crate::network::ethernet::EthernetPort) -> bool {
+        false
+    }
+
     /// Byte RX DMA request: `Some(true)` while a received byte waits in the
     /// register at `offset` (a DMA read of it consumes the byte). `None`
     /// refuses this endpoint; `Some(false)` is a supported endpoint with no
