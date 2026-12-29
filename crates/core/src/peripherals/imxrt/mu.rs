@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: MIT
+
+//! i.MX RT1176 messaging unit. Layout and bit ordering from NXP
+//! MIMXRT1176_cm7.h, MIMXRT1176_cm4.h and fsl_mu.h (MCUX SDK 8a289764).
+//! Word transfers and TX-empty/RX-full interrupts only. No reset requests,
+//! general interrupts, flag handshake or link latency.
+
+use crate::{bus::SystemBus, Peripheral, SimResult};
+use std::sync::{
+    atomic::{AtomicU64, Ordering::SeqCst},
+    Arc,
+};
+
+// A zero payload must be distinguishable from an empty slot.
+const FULL: u64 = 1 << 32;
+type Channels = [AtomicU64; 4];
+
+#[derive(Debug)]
+struct Mu {
+    tx: Arc<Channels>,
+    rx: Arc<Channels>,
+    enables: u32,
+}
+
+/// Attach one bidirectional MU to the two CPU-local address spaces.
+pub fn connect_rt1176(cm7: &mut SystemBus, cm4: &mut SystemBus) {
+    let a = Arc::new(Channels::default());
+    let b = Arc::new(Channels::default());
+    for (bus, name, base, tx, rx) in [
+        (cm7, "mua", 0x40c4_8000, a.clone(), b.clone()),
+        (cm4, "mub", 0x40c4_c000, b, a),
+    ] {
+        bus.replace_or_add_peripheral_at(
+            name,
+            base,
+            0x28,
+            Some(118),
+            Box::new(Mu { tx, rx, enables: 0 }),
+        );
+    }
+}
+
+impl Mu {
+    fn status(&self) -> u32 {
+        let mut sr = 0;
+        for i in 0..4 {
+            if self.tx[i].load(SeqCst) == 0 {
+                sr |= 1 << (23 - i);
+            }
+            if self.rx[i].load(SeqCst) != 0 {
+                sr |= 1 << (27 - i);
+            }
+        }
+        sr
+    }
+
+    fn word(&self, offset: u64, consume: bool) -> u32 {
+        match offset {
+            0x10..=0x1c => {
+                let slot = &self.rx[((offset - 0x10) / 4) as usize];
+                let data = if consume {
+                    slot.swap(0, SeqCst)
+                } else {
+                    slot.load(SeqCst)
+                };
+                data as u32
+            }
+            0x20 => self.status(),
+            0x24 => self.enables,
+            _ => 0,
+        }
+    }
+}
+
+impl Peripheral for Mu {
+    fn read_u32(&self, offset: u64) -> SimResult<u32> {
+        Ok(self.word(offset, true))
+    }
+    fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
+        match offset {
+            0..=0xc => {
+                // The SDK waits for TE before transmitting. Preserve an
+                // unread message on an out-of-protocol second write.
+                let _ = self.tx[offset as usize / 4].compare_exchange(
+                    0,
+                    FULL | u64::from(value),
+                    SeqCst,
+                    SeqCst,
+                );
+            }
+            0x24 => self.enables = value & 0x0ff0_0000,
+            _ => {}
+        }
+        Ok(())
+    }
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        Ok(self.word(offset & !3, false).to_le_bytes()[offset as usize & 3])
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn write(&mut self, _: u64, _: u8) -> SimResult<()> {
+        Ok(())
+    }
+    fn irq_line_level(&self) -> Option<bool> {
+        Some(self.enables != 0 && self.status() & self.enables != 0)
+    }
+    fn reads_can_deassert_irq(&self) -> bool {
+        true
+    }
+}
