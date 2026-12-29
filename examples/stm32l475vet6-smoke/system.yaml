@@ -1,0 +1,4 @@
+name: stm32l475vet6-smoke
+chip: ../../configs/chips/stm32l475vet6.yaml
+cpu_hz: 4000000
+external_devices: []

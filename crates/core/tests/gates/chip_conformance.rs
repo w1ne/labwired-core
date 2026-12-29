@@ -945,6 +945,12 @@ const CHIPS: &[ChipConf] = &[
         behavior_gate: None,
     },
     ChipConf {
+        name: "stm32l475vet6",
+        yaml: "configs/chips/stm32l475vet6.yaml",
+        reset_oracle: None,
+        behavior_gate: None,
+    },
+    ChipConf {
         name: "stm32l476",
         yaml: "configs/chips/stm32l476.yaml",
         reset_oracle: None,

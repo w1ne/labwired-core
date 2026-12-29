@@ -236,8 +236,8 @@ fn f103_direction_only_reset_releases_pb0_with_odr_low() {
 
     let configs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs");
     let mut manifest =
-        SystemManifest::from_file(&configs.join("systems/stm32f103-bare.yaml")).unwrap();
-    let chip = ChipDescriptor::from_file(&configs.join("chips/stm32f103.yaml")).unwrap();
+        SystemManifest::from_file(configs.join("systems/stm32f103-bare.yaml")).unwrap();
+    let chip = ChipDescriptor::from_file(configs.join("chips/stm32f103.yaml")).unwrap();
     assert_eq!(chip.cpu_hz, 72_000_000);
     let mut probe = placed("probe", "ds18b20", &[("dq_pin", "PB0".into())]);
     probe.connection = "gpio".into();

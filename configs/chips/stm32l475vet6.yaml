@@ -1,0 +1,56 @@
+# STM32L475VET6, LQFP100. Experimental bare-chip subset for the USART2 smoke.
+# ST DS10969 Rev 5 (STM32L475VE), memory map, SRAM, pin and AF tables:
+# https://www.st.com/resource/en/datasheet/stm32l475ve.pdf
+# Keil.STM32L4xx_DFP.pdsc maps STM32L475VETx under STM32L475 to
+# CMSIS/SVD/STM32L4x5.svd v2.0 (STMicroelectronics 2024, Apache-2.0).
+# https://github.com/Open-CMSIS-Pack/STM32L4xx_DFP/tree/c95bed1673824afa695036dce2db3e7eed1c9823
+# SVD SHA256 ac43724a9f2289b8c3bee12db8caefb13a72d63d54e3bc11c9100347ec5d6007
+# Bases, IRQ and clock bits checked against that SVD. No silicon oracle.
+name: stm32l475vet6
+arch: arm
+core: cortex-m4
+registers_count: 200
+cpu_hz: 80_000_000  # Maximum. The smoke uses reset MSI at 4 MHz.
+flash: { base: 0x08000000, size: 512KB }
+ram: { base: 0x20000000, size: 96KB }
+memory_regions:
+  - { name: sram2, base: 0x10000000, size: 32KB }
+
+# Only GPIOA is modeled. PA2 (package pin 25) carries USART2_TX on AF7.
+pins:
+  PA0: { gpio: gpioa, bit: 0 }
+  PA1: { gpio: gpioa, bit: 1 }
+  PA2: { gpio: gpioa, bit: 2 }
+  PA3: { gpio: gpioa, bit: 3 }
+  PA4: { gpio: gpioa, bit: 4 }
+  PA5: { gpio: gpioa, bit: 5 }
+  PA6: { gpio: gpioa, bit: 6 }
+  PA7: { gpio: gpioa, bit: 7 }
+  PA8: { gpio: gpioa, bit: 8 }
+  PA9: { gpio: gpioa, bit: 9 }
+  PA10: { gpio: gpioa, bit: 10 }
+  PA11: { gpio: gpioa, bit: 11 }
+  PA12: { gpio: gpioa, bit: 12 }
+  PA13: { gpio: gpioa, bit: 13 }
+  PA14: { gpio: gpioa, bit: 14 }
+  PA15: { gpio: gpioa, bit: 15 }
+
+peripherals:
+  - id: rcc
+    type: rcc
+    base_address: 0x40021000
+    size: 1KB
+    config: { profile: stm32l4 }
+  - id: gpioa
+    type: gpio
+    base_address: 0x48000000
+    size: 1KB
+    config: { profile: stm32v2 }
+    clock: { reg: ahb2enr, bit: 0 }
+  - id: uart2
+    type: uart
+    base_address: 0x40004400
+    size: 1KB
+    irq: 38
+    config: { profile: stm32v2 }
+    clock: { reg: apb1enr1, bit: 17 }

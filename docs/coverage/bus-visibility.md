@@ -346,6 +346,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | stm32l031k6 | ✓ | ✓ | ✓ |
 | stm32l073 | ✓ | ✓ | ✓ |
 | stm32l432kc | ✓ | ✓ | ✓ |
+| stm32l475vet6 | — | — | ✓ |
 | stm32l476 | ✓ | ✓ | ✓ |
 | stm32l552 | ✓ | ✓ | — |
 | stm32u545 | ✓ | ✓ | ✓ |
