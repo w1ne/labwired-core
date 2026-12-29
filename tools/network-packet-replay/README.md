@@ -268,3 +268,15 @@ Use `--period-s 60 --sensors 1000` for one sample per minute from each of
 cover whole rounds. The 13-bit round index limits a 10-hour run to intervals
 of at least 5 whole seconds. The driver also checks that a half-slot can
 contain the exchange, including the configured worst-case CSMA-CA backoff.
+
+### Reporting clock drift
+
+In the RF JSON, set `cell_clock_ppm` to an array of signed 16-bit integers,
+one per router. A positive offset means a faster clock. Each cell starts at
+time zero and schedules all its sensors against that clock. The simulator
+converts each local deadline to global nanoseconds by dividing by
+`1 + ppm / 1000000` and rounding down. Air time, backoff, blackout windows
+and retry delays stay on the global clock. Omitting the array keeps the
+original schedule. A run is rejected if the maximum accumulated skew plus
+the worst-case exchange consumes a half-slot. This preserves the report
+count and reserved retry windows. The offset is constant throughout the run.

@@ -83,9 +83,32 @@ fn transaction_span_ns(csma: Option<CsmaCa>) -> u64 {
         })
 }
 
+// Convert absolute local deadlines once, without accumulating rounding errors.
+fn deadline(local: u64, ppm: i16) -> u64 {
+    (u128::from(local) * 1_000_000 / (1_000_000 + i32::from(ppm)) as u128) as u64
+}
+
+fn created(c: Config, rf: Option<&RfConfig>, gap: u64, id: usize, round: u32) -> u64 {
+    let local = u64::from(round) * c.period_ns + (id / c.routers) as u64 * gap;
+    match rf.and_then(|r| r.cell_clock_ppm.as_ref()) {
+        Some(ppm) => deadline(local, ppm[id % c.routers]),
+        None => local,
+    }
+}
+
 pub fn slots_fit(c: Config, rf: Option<&RfConfig>) -> bool {
     let gap = c.period_ns / (c.sensors / c.routers) as u64;
-    gap / 2 > transaction_span_ns(rf.and_then(|r| r.csma))
+    let span = transaction_span_ns(rf.and_then(|r| r.csma));
+    // Keep the entire nominal workload within the horizon and leave room
+    // for retries, whose delay is measured in global radio time.
+    let skew = rf
+        .and_then(|r| r.cell_clock_ppm.as_ref())
+        .into_iter()
+        .flatten()
+        .map(|&ppm| deadline(c.duration_ns, ppm).abs_diff(c.duration_ns))
+        .max()
+        .unwrap_or(0);
+    gap / 2 > span + skew
 }
 
 pub fn run(c: Config, rf: Option<&RfConfig>) -> Outcome {
@@ -109,7 +132,7 @@ pub fn run(c: Config, rf: Option<&RfConfig>) -> Outcome {
                 round,
                 cell: id % c.routers,
                 bin: (now * BINS as u64 / c.duration_ns) as usize,
-                created_ns: round as u64 * c.period_ns + (id / c.routers) as u64 * r.gap,
+                created_ns: created(c, rf, r.gap, id, round),
             };
             // Deadlines are processed in order, and all newly scheduled sends
             // start no earlier than this deadline. Equal-time events remain
@@ -194,7 +217,7 @@ impl<'a> Replay<'a> {
         let retry_span_ns = transaction_span_ns(csma);
         let mut s = EventScheduler::new();
         for id in 0..c.sensors {
-            schedule(&mut s, (id / c.routers) as u64 * gap, id, 0, TX);
+            schedule(&mut s, created(c, rf, gap, id, 0), id, 0, TX);
         }
         let samples = c.sensors * rounds;
         let out = Outcome::new(&c, rf.is_some(), media.blackout.clone());
@@ -226,7 +249,7 @@ impl<'a> Replay<'a> {
         if !retry {
             self.out.count(e.cell, e.bin, |n| n.generated += 1);
             if (e.round as usize + 1) < self.rounds {
-                let next = e.created_ns + self.c.period_ns;
+                let next = created(self.c, self.rf, self.gap, e.id, e.round + 1);
                 schedule(&mut self.s, next, e.id, e.round + 1, TX);
             }
         }
