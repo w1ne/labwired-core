@@ -55,6 +55,7 @@
 //! channel hopping, AAR encryption, and the advertising / connection state
 //! machines.
 
+use crate::peripherals::ble_air::{self, BleAirBus, BleAirFrame};
 use crate::peripherals::rf_medium::{NodePosition, RfMedium};
 use crate::{Bus, Peripheral, PeripheralTickResult, SimResult};
 use std::collections::{HashMap, VecDeque};
@@ -401,6 +402,12 @@ const SHORT_PHYEND_DISABLE: u32 = 1 << 19;
 
 #[derive(Debug, Default)]
 pub struct Nrf52Radio {
+    // Only explicit World BLE interconnects opt into the timed PDU path.
+    ble: Option<(BleAirBus, u64)>,
+    ble_cursor: u64,
+    clock: Option<crate::CycleClock>,
+    hz: u64,
+    listen_ns: Option<u64>,
     nrf54l: bool,
     // Events
     events_ready: u32,
@@ -576,26 +583,94 @@ impl Nrf52Radio {
         NRF54L_REGISTERS.iter().find(|r| r.0 == offset).map(|r| r.1)
     }
 
-    // Zephyr Nordic radio_pkt_configure / radio_aa_set: S0, 8-bit LEN,
-    // no S1, little endian, 3-byte BASE plus PREFIX. Only legacy primary
-    // advertising PDUs with the standard whitening polynomial and CRC.
-    fn advertising_tx(&self) -> bool {
+    fn now_ns(&self) -> Option<u64> {
+        let cycles = self.clock.as_ref()?.now();
+        (u128::from(cycles) * 1_000_000_000)
+            .checked_div(u128::from(self.hz))
+            .map(|ns| ns as u64)
+    }
+
+    // Only bridge primary LE 1M advertising with the standard address, CRC
+    // and whitening. Proprietary packet formats remain on the raw radio bus.
+    fn advertising_channel(&self) -> Option<u8> {
         let channel = match self.frequency {
             2 => 37,
             26 => 38,
             80 => 39,
-            _ => return false,
+            _ => return None,
         };
-        self.mode == 3
+        let iv = if self.nrf54l { 0x0089_0040 } else { 0x40 };
+        (self.mode == 3
             && self.pcnf0 == 0x108
             && self.pcnf1 & !0xff == 0x0203_0000
-            && self.txaddress == 0
             && self.base0 == 0x89be_d600
             && self.prefix0 as u8 == 0x8e
-            && self.datawhiteiv == (0x0089_0040 | channel)
+            && self.datawhiteiv == (iv | channel)
             && self.crccnf == 0x103
             && self.crcpoly == 0x65b
-            && self.crcinit == 0x555555
+            && self.crcinit == 0x555555)
+            .then_some(channel as u8)
+    }
+
+    fn send_advertisement(&self, packet: &[u8]) -> Option<u32> {
+        let (air, id) = self.ble.as_ref()?;
+        let channel = self.advertising_channel()?;
+        if self.txaddress != 0 || !valid_advertisement(packet) {
+            return None;
+        }
+        let start = self.now_ns()?;
+        air.transmit(BleAirFrame {
+            source: *id,
+            seq: 0,
+            air_ns: Some(start),
+            channel,
+            access_address: 0x8e89_bed6,
+            crc_init: self.crcinit,
+            pdu: packet.to_vec(),
+        });
+        Some((ble_air::airtime_ns(packet.len()) * self.hz).div_ceil(1_000_000_000) as u32)
+    }
+
+    // Only complete frames can reach EasyDMA. A frame that started before
+    // RX START stays invisible, even if its tail overlaps the RX window.
+    fn receive_advertisement(&mut self, bus: &mut dyn Bus, channel: u8, now: u64) {
+        let (Some((air, id)), Some(from)) = (&self.ble, self.listen_ns) else {
+            return;
+        };
+        let Some(frame) = air.earliest(channel, |f| {
+            f.seq >= self.ble_cursor
+                && f.source != *id
+                && f.access_address == 0x8e89_bed6
+                && f.air_ns.is_some_and(|t| t >= from)
+                && f.end_ns().is_some_and(|end| end <= now)
+                && f.crc_init == self.crcinit
+                && valid_advertisement(&f.pdu)
+                && f.pdu[1] <= self.packet_descriptor().maxlen
+        }) else {
+            return;
+        };
+        self.ble_cursor = frame.seq + 1;
+        if !bus.admits_ram_only_dma_extent(self.packetptr.into(), frame.pdu.len() as u64)
+            || !self.write_rx_packet(
+                bus,
+                &frame.pdu,
+                Some((self.base0, self.prefix0 as u8)),
+                None,
+            )
+        {
+            return;
+        }
+        self.pending_rx_dma = false;
+        self.crc_status = 1;
+        self.arm_air_countdown(1);
+    }
+
+    // Zephyr Nordic radio_pkt_configure / radio_aa_set: S0, 8-bit LEN,
+    // no S1, little endian, 3-byte BASE plus PREFIX. Only legacy primary
+    // advertising PDUs with the standard whitening polynomial and CRC.
+    fn advertising_tx(&self) -> bool {
+        self.advertising_channel().is_some()
+            && self.txaddress == 0
             && matches!(self.txpower, 0x13 | 0x18)
             && self.shorts & !(SHORT_READY_START | SHORT_TXREADY_START | SHORT_PHYEND_DISABLE) == 0
     }
@@ -620,6 +695,8 @@ impl Nrf52Radio {
     /// Rebind the shared air bus (browser multi-chip lab-group isolation).
     pub fn set_air(&mut self, air: VirtualAirBus) {
         self.air = air;
+        self.ble = None;
+        self.listen_ns = None;
     }
 
     pub fn air(&self) -> &VirtualAirBus {
@@ -718,6 +795,7 @@ impl Nrf52Radio {
             self.pending_tx_dma = true;
         } else if self.state == STATE_RXIDLE {
             self.state = STATE_RX;
+            self.listen_ns = self.ble.as_ref().and_then(|_| self.now_ns());
             self.pending_rx_dma = true;
         } else {
             return;
@@ -897,6 +975,47 @@ impl Nrf52Radio {
         crc
     }
 
+    fn write_rx_packet(
+        &mut self,
+        bus: &mut dyn Bus,
+        pkt: &[u8],
+        popped_frame_addr: Option<(u32, u8)>,
+        medium_rssi: Option<f64>,
+    ) -> bool {
+        let base = u64::from(self.packetptr);
+        if !crate::with_device_write_bypass(bus, |bus| {
+            pkt.iter()
+                .enumerate()
+                .all(|(i, b)| bus.write_u8(base + i as u64, *b).is_ok())
+        }) {
+            return false;
+        }
+
+        // Local loopback has no sender address for DAB/DAP matching.
+        if let Some((fb, fp)) = popped_frame_addr {
+            if self.device_match(fb, fp) {
+                self.events_devmatch = 1;
+            } else {
+                self.events_devmiss = 1;
+            }
+        }
+
+        // ── BCMATCH — if armed, count bits received against BCC ─
+        if self.bit_counter_armed {
+            self.bit_counter = (pkt.len() as u32) * 8;
+            if self.bit_counter >= self.bcc {
+                self.events_bcmatch = 1;
+            }
+        }
+
+        // ── RSSI sampling per-frame ──────────────────────────
+        self.rssisample = match medium_rssi {
+            Some(dbm) => Self::rssi_sample_from_dbm(dbm),
+            None => self.next_rssi_sample(),
+        };
+        true
+    }
+
     fn tx_packet(&self, bus: &mut dyn Bus, desc: PacketDescriptor) -> Option<Vec<u8>> {
         let base = u64::from(self.packetptr);
         let header = desc.payload_offset();
@@ -980,7 +1099,31 @@ impl PacketDescriptor {
     }
 }
 
+fn valid_advertisement(packet: &[u8]) -> bool {
+    if packet.len() < 2 || packet.len() != 2 + usize::from(packet[1]) {
+        return false;
+    }
+    match packet[0] & 15 {
+        0 | 2 | 6 => (6..=37).contains(&packet[1]),
+        1 => packet[1] == 12,
+        _ => false,
+    }
+}
+
 impl Peripheral for Nrf52Radio {
+    fn attach_cpu_hz(&mut self, hz: u64) {
+        self.hz = hz;
+    }
+    fn attach_cycle_clock(&mut self, clock: crate::CycleClock) {
+        self.clock = Some(clock);
+    }
+    fn attach_ble_air(&mut self, air: BleAirBus) -> bool {
+        self.ble_cursor = air.current_seq();
+        self.ble = Some((air, ble_air::next_node_id()));
+        self.listen_ns = None;
+        true
+    }
+
     fn nrf_air(&self) -> Option<&VirtualAirBus> {
         Some(self.air())
     }
@@ -1116,6 +1259,8 @@ impl Peripheral for Nrf52Radio {
                         }
                         self.state = STATE_TXIDLE;
                     } else if self.state == STATE_RX {
+                        self.pending_rx_dma = false;
+                        self.disarm_air_countdown();
                         self.state = STATE_RXIDLE;
                     }
                 }
@@ -1452,6 +1597,7 @@ impl Peripheral for Nrf52Radio {
                 return;
             };
             let length = packet.len() - desc.payload_offset();
+            let ble_cycles = self.send_advertisement(&packet);
 
             // Whiten (in place — symmetric, so RX reverses by applying
             // the same routine).
@@ -1508,7 +1654,10 @@ impl Peripheral for Nrf52Radio {
                     bytes: frame.bytes.clone(),
                     whitening_iv: frame.whitening_iv,
                 };
-                air.queues.entry(key).or_default().push_back(frame);
+                // Keep the raw trace but never deliver one TX twice.
+                if ble_cycles.is_none() {
+                    air.queues.entry(key).or_default().push_back(frame);
+                }
                 air.tx_history.push_back(trace);
                 while air.tx_history.len() > TX_HISTORY_CAP {
                     air.tx_history.pop_front();
@@ -1517,7 +1666,9 @@ impl Peripheral for Nrf52Radio {
 
             // Bit-rate countdown until EVENTS_END. cycles_for_packet returns
             // bytes × cycles-per-byte for the MODE; +3 for the CRC bytes.
-            self.arm_air_countdown(Self::cycles_for_packet(self.mode, length as u32 + 3));
+            self.arm_air_countdown(
+                ble_cycles.unwrap_or_else(|| Self::cycles_for_packet(self.mode, length as u32 + 3)),
+            );
         }
 
         // ── RX Easy DMA ──────────────────────────────────────────────────
@@ -1530,6 +1681,13 @@ impl Peripheral for Nrf52Radio {
             // seeded; we only want EVENTS_END to fire when we actually
             // dequeue a frame.
             self.disarm_air_countdown();
+
+            if self.listen_ns.is_some() && self.rxaddresses & 1 != 0 {
+                if let (Some(channel), Some(now)) = (self.advertising_channel(), self.now_ns()) {
+                    self.receive_advertisement(bus, channel, now);
+                    return;
+                }
+            }
 
             // First, try the global virtual air at FREQUENCY. Only consume
             // a frame whose MODE matches ours AND whose sender's address
@@ -1607,40 +1765,7 @@ impl Peripheral for Nrf52Radio {
                     Self::ble_whiten(&mut pkt, self.datawhiteiv as u8);
                 }
 
-                let base = self.packetptr;
-                crate::with_device_write_bypass(bus, |bus| {
-                    for (i, b) in pkt.iter().enumerate() {
-                        let _ = bus.write_u8((base as u64).wrapping_add(i as u64), *b);
-                    }
-                });
-
-                // ── DEVMATCH / DEVMISS via DAB / DAP whitelist ─────────
-                // Only when we actually consumed a frame from the global
-                // air (which carries the sender's address). Local
-                // rx_inbox loopback skips this — those tests don't set
-                // DAB/DAP.
-                if let Some((fb, fp)) = popped_frame_addr {
-                    if self.device_match(fb, fp) {
-                        self.events_devmatch = 1;
-                    } else {
-                        self.events_devmiss = 1;
-                    }
-                }
-
-                // ── BCMATCH — if armed, count bits received against BCC ─
-                if self.bit_counter_armed {
-                    self.bit_counter = (pkt.len() as u32) * 8;
-                    if self.bit_counter >= self.bcc {
-                        self.events_bcmatch = 1;
-                    }
-                }
-
-                // ── RSSI sampling per-frame ──────────────────────────
-                self.rssisample = match medium_rssi {
-                    Some(dbm) => Self::rssi_sample_from_dbm(dbm),
-                    None => self.next_rssi_sample(),
-                };
-
+                let _ = self.write_rx_packet(bus, &pkt, popped_frame_addr, medium_rssi);
                 // Set bit-rate countdown for the actual received packet
                 // length (including the 3 CRC bytes we stripped above).
                 self.arm_air_countdown(Self::cycles_for_packet(self.mode, pkt.len() as u32 + 3));
@@ -1689,12 +1814,14 @@ mod tests {
             let mut bus = SystemBus::from_config(&chip, &board).unwrap();
             let air = VirtualAirBus::new();
             bus.attach_lab_air("adv", air.clone(), BleAirBus::new(), SimMqttFabric::new());
+            let ble = BleAirBus::new();
+            bus.attach_ble_air(ble.clone());
             bus.flash.data[..8].copy_from_slice(&[0, 0x20, 0, 0x20, 9, 0, 0, 0]);
             bus.flash.data[8..8 + CODE.len()].copy_from_slice(CODE);
             let mut m = crate::Machine::new(CortexM::new(), bus);
             m.reset().unwrap();
             m.bus.write_u8(0x20000000, phy).unwrap();
-            for _ in 0..4096 {
+            for _ in 0..32_768 {
                 m.step().unwrap();
             }
             let frames = air.trace_snapshot();
@@ -1706,11 +1833,16 @@ mod tests {
             assert_eq!(m.bus.read_u32(0x5008a500).unwrap(), u32::from(phy));
             assert_eq!(done, u32::from(phy == 3));
             assert_eq!(frames.len(), usize::from(phy == 3));
+            let pdus = ble.trace_snapshot();
+            assert_eq!(pdus.len(), frames.len());
             if let Some(frame) = frames.first() {
+                assert_eq!(pdus[0].channel, 37);
+                assert!(pdus[0].air_ns.is_some_and(|t| t > 0));
                 assert_eq!((frame.channel, frame.whitening_iv), (2, 0x65));
                 let mut data = frame.bytes[..frame.bytes.len() - 3].to_vec();
                 Nrf52Radio::ble_whiten(&mut data, frame.whitening_iv);
                 assert_eq!(data, [0x42, 9, 1, 2, 3, 4, 5, 0xc6, 2, 1, 6]);
+                assert_eq!(pdus[0].pdu, data);
             }
         }
     }

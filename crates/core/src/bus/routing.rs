@@ -1444,6 +1444,9 @@ impl SystemBus {
                 radio.set_air(nrf_air.clone());
                 radio.set_node_id(node_id);
                 joined = true;
+                // Keep raw lab radio traffic on its seeded medium. A World
+                // can opt into timed BLE separately via attach_ble_air.
+                continue;
             }
             // Every BLE controller, asked through the trait: an ESP32-C3
             // RW-BLE core, a LabWired `VirtualBle`, or whatever comes next.
