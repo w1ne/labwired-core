@@ -58,6 +58,7 @@ pub mod esp_systimer;
 pub mod esp_twai;
 pub mod esp_uart;
 pub mod esp_xtensa_common;
+pub mod ethos_u55;
 pub mod exti;
 pub mod fdcan;
 pub mod flash;

@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: MIT
+use labwired_core::{
+    bus::SystemBus,
+    peripherals::{ethos_u55::EthosU55, nvic::NvicState},
+    Bus,
+};
+use std::sync::{atomic::Ordering::SeqCst, Arc};
+
+#[test]
+fn ethos_u55_external_dma_stop_and_bad_stream() {
+    let mut b = SystemBus::new();
+    let nvic = Arc::new(NvicState::default());
+    b.nvic = Some(nvic.clone());
+    let base = 0x4810_2000;
+    b.add_peripheral(
+        "ethosu",
+        base,
+        0x1000,
+        Some(56),
+        Box::new(EthosU55::default()),
+    );
+    let q = b.ram.base_addr;
+    // Source and destination use different base pointers and offsets.
+    let commands = [
+        0x130, 0x10131, 0x4030, 4, 0x4031, 8, 0x4032, 8, 0x10, 0x11, 0xffff0000,
+    ];
+    for (i, c) in commands.into_iter().enumerate() {
+        b.write_u32(q + 4 * i as u64, c).unwrap();
+    }
+    b.write_u32(q + 68, 0x01234567).unwrap();
+    b.write_u32(q + 72, 0x89abcdef).unwrap();
+    for (off, v) in [
+        (0x10, q),
+        (0x80, q + 64),
+        (0x88, q + 96),
+        (0x20, 44),
+        (8, 1),
+    ] {
+        b.write_u32(base + off, v as u32).unwrap();
+    }
+    for _ in 0..10 {
+        b.tick_peripherals_fully();
+    }
+    assert_eq!(b.read_u32(q + 104).unwrap(), 0x01234567);
+    assert_eq!(b.read_u32(q + 108).unwrap(), 0x89abcdef);
+    assert_eq!(b.read_u32(base + 4).unwrap(), 0xffff0022);
+    assert_eq!(nvic.ispr[1].load(SeqCst), 1 << 24);
+    b.write_u32(base + 8, 0xffff0002).unwrap();
+    assert_eq!(nvic.ispr[1].load(SeqCst), 0);
+    b.write_u32(base + 0x20, 12).unwrap(); // missing CMD1 payload
+    b.write_u32(base + 8, 1).unwrap();
+    for _ in 0..3 {
+        b.tick_peripherals_fully();
+    }
+    assert_eq!(b.read_u32(base + 4).unwrap(), 16);
+}
