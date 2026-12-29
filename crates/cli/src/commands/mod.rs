@@ -1,6 +1,7 @@
 //! CLI subcommand handlers, split out of `main.rs`.
 
 pub mod asset;
+pub mod can_decode;
 pub mod codegen;
 pub mod cosim;
 pub mod coverage;

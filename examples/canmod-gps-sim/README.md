@@ -51,3 +51,32 @@ with its message name, physical signal values and units. Candump timestamps
 remain in seconds. UART mode reads this fixture's standard-ID CAN_TX lines
 without inventing timestamps. Unknown IDs, remote requests and invalid
 payloads produce an error record and a nonzero exit status at EOF.
+
+## Native replay and WebAssembly
+
+Run the native CLI on a LabWired CAN bridge recording or a candump log.
+
+```sh
+labwired can-decode --dbc canmod-gps.dbc recording.jsonl
+labwired can-decode --dbc canmod-gps.dbc --clock-hz 1000000 < capture.log
+```
+
+The CLI reads the entire recording, orders frames by cycle and emits one
+JSON line per frame. Each row keeps the raw frame, controller, clock rate and
+cycle. For candump, use one interface per file. The default clock is 1 GHz.
+Epoch timestamps are relative to the first frame. JSONL keeps its own clock.
+An unknown ID, remote request, payload length mismatch or unknown selector
+produces an error row. Later frames still decode. The command exits with
+failure if any row failed. An invalid recording or database stops the command.
+
+For live data, create a WebAssembly `CanDbcDecoder` from DBC text once.
+Call `decode(id, extended, bytes)` on each data frame with a Uint8Array.
+Keep the source frame and time alongside the returned message, signals
+and units. Catch exceptions per frame and call `free()` after the capture.
+
+The native reader supports standard and extended IDs, signed and unsigned
+integer signals, both byte orders, linear scaling and one unsigned multiplexor.
+It returns numeric physical values. It rejects floating-point signal declarations,
+extended multiplexing and raw integers that would lose precision on conversion
+to a nonconstant JavaScript number. Keep using the cantools utility above for
+other DBC features or the example's UART log.
