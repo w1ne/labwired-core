@@ -237,6 +237,7 @@ fn two_cell_rf(inter_cell: Option<i16>, channels: [u32; 2], csma: Option<CsmaCa>
         sensor_radio: radio,
         router_radio: radio,
         cell_channels: channels.to_vec(),
+        cell_clock_ppm: None,
         intra_cell_loss_db: 60,
         sensor_to_sensor_loss_db: Some(60),
         inter_cell_loss_db: vec![vec![None, inter_cell], vec![inter_cell, None]],
@@ -274,6 +275,13 @@ fn rf_self_test() -> u32 {
     assert_eq!(collided.counts.delivered_unique, 0);
     assert_eq!(collided.counts.acknowledged, 0);
     assert!(collided.rf.as_ref().unwrap().medium_link_drops >= 8);
+    // Opposite 20 ppm clocks still collide at t=0 but separate by 6 ms
+    // at the second slot, long enough for both data and ACK.
+    let mut drift = two_cell_rf(Some(60), [11, 11], None);
+    drift.cell_clock_ppm = Some(vec![-20, 20]);
+    let shifted = run(base, Some(&drift));
+    assert_eq!(shifted.counts.delivered_unique, 6);
+    assert_eq!(shifted.counts.acknowledged, 6);
     // 3. Negative controls: orthogonal channels, or interference below the
     // capture margin, deliver every frame.
     assert!(delivered_all(&run(

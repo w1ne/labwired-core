@@ -71,6 +71,8 @@ pub struct RfConfig {
     pub router_radio: RadioPhy,
     /// IEEE 802.15.4 2.4-GHz channel (11..=26) of each cell.
     pub cell_channels: Vec<u32>,
+    /// Signed frequency error of each cell's reporting clock.
+    pub cell_clock_ppm: Option<Vec<i16>>,
     /// Sensor <-> own router, both directions.
     pub intra_cell_loss_db: i16,
     /// Between two sensors of one cell; `null` makes them hidden terminals.
@@ -91,6 +93,13 @@ impl RfConfig {
         }
         if !(self.capture_margin_db.is_finite() && self.capture_margin_db >= 0.0) {
             return Err("capture_margin_db must be finite and non-negative".into());
+        }
+        if self
+            .cell_clock_ppm
+            .as_ref()
+            .is_some_and(|v| v.len() != routers)
+        {
+            return Err(format!("cell_clock_ppm needs {routers} frequency offsets"));
         }
         if self.cell_channels.len() != routers
             || self.cell_channels.iter().any(|ch| !(11..=26).contains(ch))

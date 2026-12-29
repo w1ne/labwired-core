@@ -76,7 +76,7 @@ fn main() {
         rf
     });
     if !engine::slots_fit(c, rf.as_ref()) {
-        eprintln!("reporting interval too short for paired slots and configured radio backoff");
+        eprintln!("reporting interval too short for paired slots with configured radio backoff and clock drift");
         std::process::exit(2);
     }
     let out = engine::run(c, rf.as_ref());
