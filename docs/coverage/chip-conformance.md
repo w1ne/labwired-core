@@ -172,6 +172,7 @@ This page covers the public models. For every chip we model — public and priva
 | rp2350-feather | **L0** | ✓ | 29 | — | — | — |
 | stm32h723zg | **L0** | ✓ | 43 | — | — | — |
 | stm32h750zbt6 | **L0** | ✓ | 3 | — | — | — |
+| stm32h755zit6 | **L0** | ✓ | 3 | — | — | — |
 | stm32h753zi | **L0** | ✓ | 45 | — | — | — |
 | esp32c6fh4 | **L0** | ✓ | 69 | — | — | — |
 

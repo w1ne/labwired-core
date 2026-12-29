@@ -329,6 +329,10 @@ _Two firmware paths drive this die. The NUCLEO-H723ZG Rust smoke (core-onboardin
 
 _Bare STM32H750ZBT6. The local examples/stm32h750zbt6-smoke/io-smoke.yaml checks ITCM, DTCM, AXI SRAM, SRAM1–4, RCC enables, PA5 output latch, PA2 AF7 and a USART2 banner. No CI firmware lane or silicon comparison._
 
+### `stm32h755zit6`
+
+_Bare STM32H755ZIT6 Cortex-M7 only. The local examples/stm32h755zit6-smoke/io-smoke.yaml checks a bank 2 banner, ITCM, DTCM, AXI SRAM, SRAM1–4, RCC enables, PA5 output latch, PA2 AF7 and a USART2 banner. No CI firmware lane or silicon comparison._
+
 ### `stm32h753zi`
 
 _The stock stm32duino NUCLEO_H753ZI row in the Arduino matrix (core-arduino-matrix-smoke, nightly + push to main; evidence validation/arduino-matrix/evidence/nucleo-h753zi) drives PWR LDO supply and VOS0 bring-up, the PLL clock tree (480 MHz), CRS (HAL_RCCEx_CRSConfig), USART3, GPIO, I2C1 (INA219 exact registers), SPI1 (MAX31855 exact frame), ADC1 plus the ADC12 common CCR (analogRead of A0 = PA3 held at 1651 mV reads exactly 512), TIM2 PWM on PA0 (1.000 kHz, 50.2 % duty on the pad) and SysTick (micros). FDCAN1/2, CRC, RNG, IWDG, WWDG, DBGMCU, USART1/2/6, UART4, LPUART1, I2C2/3, SPI2/3, TIM1/3/4/8 and ADC2 are declared but no H753 firmware drives them. CRYP, HASH, Ethernet, USB OTG, QUADSPI, FMC, ADC3 and DMA are not modelled; the FDCAN message RAM is not mapped, so the L8 CAN cell is a declared skip._

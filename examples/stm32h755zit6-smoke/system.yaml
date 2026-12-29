@@ -1,0 +1,4 @@
+name: stm32h755zit6-smoke
+chip: ../../configs/chips/stm32h755zit6.yaml
+cpu_hz: 64000000
+external_devices: []

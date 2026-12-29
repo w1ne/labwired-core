@@ -875,6 +875,12 @@
   },
   {
     "buses": [
+      "UART"
+    ],
+    "name": "stm32h755zit6"
+  },
+  {
+    "buses": [
       "I2C",
       "SPI",
       "UART"
