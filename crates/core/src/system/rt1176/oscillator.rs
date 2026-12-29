@@ -25,6 +25,12 @@ impl Indirect {
         if !edge {
             return;
         }
+        self.transfer(value);
+        self.ctrl ^= DONE;
+    }
+
+    fn transfer(&mut self, value: u32) {
+        const READ: u32 = 1 << 16;
         let address = (value & 0xff) as usize;
         if let Some(reg) = self.regs.get_mut(address >> 4) {
             if value & READ != 0 {
@@ -41,7 +47,6 @@ impl Indirect {
         } else {
             self.read_data = 0;
         }
-        self.ctrl ^= DONE;
     }
 }
 
@@ -49,6 +54,10 @@ impl Indirect {
 struct Osc {
     direct: [u32; 13],
     ai: Indirect,
+    ldo: Indirect,
+    ldo_control: u32,
+    reference: u32,
+    arm: u32,
 }
 
 #[derive(Debug)]
@@ -58,6 +67,10 @@ pub(super) fn attach(a: &mut SystemBus, b: &mut SystemBus) {
     let mut osc = Osc {
         direct: [0; 13],
         ai: Indirect::default(),
+        ldo: Indirect::default(),
+        ldo_control: 1,
+        reference: 0,
+        arm: 0x4000_00a6,
     };
     osc.direct[1] = 0x0179_01f2;
     osc.direct[2] = 0x80;
@@ -65,7 +78,14 @@ pub(super) fn attach(a: &mut SystemBus, b: &mut SystemBus) {
     osc.direct[12] = 7;
     let state = Arc::new(Mutex::new(osc));
     for bus in [a, b] {
-        for (name, off, len) in [("anadig_osc", 0x10, 0xb4), ("ai400m", 0x920, 0x24)] {
+        for (name, off, len) in [
+            ("anadig_osc", 0x10, 0xb4),
+            ("ai400m", 0x920, 0x24),
+            ("arm_pll", 0x200, 4),
+            ("pmu_ldo_pll", 0x500, 4),
+            ("pmu_ref", 0x570, 4),
+            ("soc_ai", 0x820, 0x24),
+        ] {
             bus.replace_or_add_peripheral_at(
                 name,
                 0x40c8_4000 + off,
@@ -81,6 +101,18 @@ impl Peripheral for Window {
     fn read_u32(&self, offset: u64) -> SimResult<u32> {
         let s = self.0.lock().unwrap();
         Ok(match self.1 + offset {
+            0x200 => {
+                // Lock only once the regulator and reference are enabled,
+                // POWERUP is set and HOLD_RING_OFF has been released.
+                let ready =
+                    s.ldo.regs[0] & 1 != 0 && s.reference & 16 != 0 && s.arm & 0x3000 == 0x2000;
+                s.arm | if ready { 1 << 29 } else { 0 }
+            }
+            0x500 => s.ldo_control,
+            0x570 => s.reference,
+            0x820 => s.ldo.ctrl,
+            0x830 => s.ldo.write_data,
+            0x840 => s.ldo.read_data,
             0x920 => s.ai.ctrl,
             0x930 => s.ai.write_data,
             0x940 => s.ai.read_data,
@@ -91,6 +123,18 @@ impl Peripheral for Window {
     fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
         let mut s = self.0.lock().unwrap();
         match self.1 + offset {
+            0x200 => s.arm = value & 0xc003_f0ff,
+            0x500 => {
+                // The LDO uses a separate PMU toggle, unlike RC400M.
+                if (s.ldo_control ^ value) & (1 << 16) != 0 {
+                    let control = s.ldo.ctrl;
+                    s.ldo.transfer(control);
+                }
+                s.ldo_control = value & !(1 << 30);
+            }
+            0x570 => s.reference = value,
+            0x820 => s.ldo.ctrl = value & 0x100ff,
+            0x830 => s.ldo.write_data = value,
             0x920 => s.ai.control(value),
             0x930 => s.ai.write_data = value,
             0x20 => {
