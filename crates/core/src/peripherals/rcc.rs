@@ -1794,7 +1794,7 @@ impl RccModel for H5Rcc {
 #[derive(Debug, serde::Serialize)]
 pub struct H7Rcc {
     #[serde(skip)]
-    pub(crate) d2_stopped: bool,
+    d2_stopped: bool,
     cr: u32,        // 0x00
     hsicfgr: u32,   // 0x04
     crrcr: u32,     // 0x08
@@ -3520,6 +3520,12 @@ impl crate::Peripheral for Rcc {
 
     fn stm32_uart_pad_af_override(&self) -> Option<u8> {
         matches!(self, Self::Stm32G0(_) | Self::At32F421(_)).then_some(1)
+    }
+
+    fn set_stm32h7_d2_stopped(&mut self, stopped: bool) {
+        if let Self::Stm32H7(rcc) = self {
+            rcc.d2_stopped = stopped;
+        }
     }
 
     /// The RCC is this chip's clock controller: resolve `clock:` register names
