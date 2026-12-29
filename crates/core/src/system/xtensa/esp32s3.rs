@@ -186,17 +186,55 @@ impl Esp32s3Opts {
         chip: &labwired_config::ChipDescriptor,
         manifest: &labwired_config::SystemManifest,
     ) -> anyhow::Result<Self> {
-        let cpu_clock_hz = if let Some(hz) = manifest.cpu_hz {
-            validate_esp32s3_cpu_hz(hz)?
-        } else if chip.cpu_hz == 0 {
-            ESP32S3_CPU_CLOCK_HZ
-        } else {
-            validate_esp32s3_cpu_hz(chip.cpu_hz)?
-        };
-        Ok(Self {
-            cpu_clock_hz,
-            ..Self::default()
-        })
+        Self::default().try_with_system(Some(chip), manifest)
+    }
+
+    /// Apply module settings after selecting the boot path's default flash capacity.
+    /// Legacy ELF and ROM callers deliberately use different defaults.
+    pub fn try_with_system(
+        mut self,
+        chip: Option<&labwired_config::ChipDescriptor>,
+        manifest: &labwired_config::SystemManifest,
+    ) -> anyhow::Result<Self> {
+        if let Some(hz) = manifest
+            .cpu_hz
+            .or_else(|| chip.map(|c| c.cpu_hz).filter(|&hz| hz != 0))
+        {
+            self.cpu_clock_hz = validate_esp32s3_cpu_hz(hz)?;
+        }
+        self.apply_memory_overrides(manifest)?;
+        Ok(self)
+    }
+
+    fn apply_memory_overrides(
+        &mut self,
+        manifest: &labwired_config::SystemManifest,
+    ) -> anyhow::Result<()> {
+        if let Some(size) = manifest.memory_overrides.get("flash_size") {
+            let bytes = labwired_config::parse_size(size)?;
+            // RDID has a 4 MiB floor and XIP windows span 32 MiB.
+            anyhow::ensure!(
+                bytes.is_power_of_two() && (4 << 20..=32 << 20).contains(&bytes),
+                "unsupported ESP32-S3 flash_size: {size}"
+            );
+            if let Some(image) = &self.flash_image {
+                anyhow::ensure!(
+                    image.len() <= bytes as usize,
+                    "image exceeds flash_size: {size}"
+                );
+            }
+            self.flash_size = bytes as u32;
+        }
+        if let Some(size) = manifest.memory_overrides.get("psram_size") {
+            let bytes = labwired_config::parse_size(size)?;
+            anyhow::ensure!(
+                bytes == 0
+                    || bytes == crate::peripherals::esp32s3::psram_opi::PSRAM_SIZE_BYTES as u64,
+                "unsupported ESP32-S3 psram_size: {size}"
+            );
+            self.psram_size = bytes as u32;
+        }
+        Ok(())
     }
 
     /// Defaults with the core clock resolved from `manifest.cpu_hz` →
@@ -205,7 +243,9 @@ impl Esp32s3Opts {
         chip: &labwired_config::ChipDescriptor,
         manifest: &labwired_config::SystemManifest,
     ) -> Self {
-        Self::for_chip(chip).with_manifest_cpu_hz(manifest)
+        let mut opts = Self::for_chip(chip).with_manifest_cpu_hz(manifest);
+        let _ = opts.apply_memory_overrides(manifest);
+        opts
     }
 }
 
@@ -435,7 +475,7 @@ fn configure_esp32s3_memmap(bus: &mut SystemBus, opts: &Esp32s3Opts) -> Esp32s3M
         (shared_flash_backing.clone(), shared_flash_backing.clone())
     } else {
         // Fast-boot: legacy per-window static identity mapping over separate
-        // 4 MiB backings (see Esp32s3Wiring docs).
+        // backings of the configured size (see Esp32s3Wiring docs).
         let icache_backing = Arc::new(Mutex::new(vec![0u8; opts.flash_size as usize]));
         let dcache_backing = Arc::new(Mutex::new(vec![0u8; opts.flash_size as usize]));
         let mut icache = FlashXipPeripheral::new_shared(icache_backing.clone(), 0x4200_0000);

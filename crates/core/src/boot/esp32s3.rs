@@ -292,11 +292,13 @@ pub fn seed_factory_mmu_for_cache2phys(bus: &mut SystemBus, irom_pages: u32, dro
 pub fn seed_esp32s3_rom_flashchip(bus: &mut SystemBus, flash_size: u32) {
     const ROM_SPIFLASH_LEGACY_DATA: u64 = 0x3FCE_FFE4;
     const CHIP: u32 = 0x3FCE_FF00;
-    // esp_rom_spiflash_chip_t — Winbond W25Q-class (matches the SPI RDID model).
+    // Keep the legacy Winbond ID with the capacity reported by SPI RDID.
+    let capacity =
+        crate::peripherals::esp32s3::spi_mem_flash::part_capacity_byte(flash_size as usize);
     // Host boot seed, not a CPU store: bypass both gates like `fast_boot`.
     bus.with_debug_watch_bypass(|bus| {
         bus.with_memory_policy_bypass(|bus| {
-            let _ = bus.write_u32(CHIP as u64, 0x0016_40EF); // device_id
+            let _ = bus.write_u32(CHIP as u64, 0x40EF | (capacity << 16)); // device_id
             let _ = bus.write_u32(CHIP as u64 + 4, flash_size); // chip_size
             let _ = bus.write_u32(CHIP as u64 + 8, 64 * 1024); // block_size
             let _ = bus.write_u32(CHIP as u64 + 12, 4 * 1024); // sector_size
