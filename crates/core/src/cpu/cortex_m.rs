@@ -713,6 +713,16 @@ struct MpuSpanCache {
     perms: u8,
 }
 
+impl MpuSpanCache {
+    #[inline(always)]
+    fn matches(&self, addr: u32, generation: u32, privileged: bool) -> bool {
+        self.generation == generation
+            && self.privileged == privileged
+            && addr >= self.lo
+            && addr <= self.hi
+    }
+}
+
 impl CortexM {
     #[inline(always)]
     fn cached_t16(&self, pc: u32) -> Option<u16> {
@@ -4178,20 +4188,8 @@ impl CortexM {
         } else {
             &self.mpu_data_span
         };
-        let matches_span = |span: &MpuSpanCache| {
-            span.generation == generation
-                && span.privileged == privileged
-                && addr >= span.lo
-                && addr <= span.hi
-        };
-        if !negative_priority {
-            if matches_span(slot) {
-                return slot.perms & need == need;
-            }
-            // FIFO replacement on a miss keeps alternating hits write-free.
-            if !fetch && matches_span(&self.mpu_previous_data) {
-                return self.mpu_previous_data.perms & need == need;
-            }
+        if !negative_priority && slot.matches(addr, generation, privileged) {
+            return slot.perms & need == need;
         }
         self.mpu_resolve(addr, need, fetch, privileged, negative_priority)
     }
@@ -4208,6 +4206,12 @@ impl CortexM {
         let Some(mpu) = self.mpu_v8.as_deref() else {
             return true;
         };
+        // Probe the second data span only on the slow path. Alternating
+        // flash and SRAM hits need no writes or region walks.
+        let previous = &self.mpu_previous_data;
+        if !fetch && !negative_priority && previous.matches(addr, mpu.generation(), privileged) {
+            return previous.perms & need == need;
+        }
         let bypass = negative_priority && mpu.ctrl() & CTRL_HFNMIENA == 0;
         let span = mpu.resolve(addr, privileged, bypass);
         if !negative_priority {
