@@ -1561,6 +1561,14 @@ pub struct DevicePowerRail {
     pub max_v: f64,
 }
 
+/// Match the complete value clocked into a writable SPI register.
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+pub struct SpiResetCommand {
+    pub register: String,
+    pub value: u32,
+}
+
 /// The `behavior.spi` section of a declarative `spi_device` — datasheet-shaped
 /// wire framing for a register-style SPI sensor, interpreted by the engine's
 /// generic device. The measurement→word machinery (`endian`/`source`/`encode`/
@@ -1568,6 +1576,9 @@ pub struct DevicePowerRail {
 /// primitive; only the leading-command framing differs.
 #[derive(Debug, Serialize, Deserialize, Clone, Default)]
 pub struct SpiSpec {
+    /// An exact register write that restarts the device using its power-on sequence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_command: Option<SpiResetCommand>,
     /// How the leading command byte encodes read/write + register address.
     #[serde(default)]
     pub framing: SpiFraming,

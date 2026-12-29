@@ -13,6 +13,8 @@ type: bma400
 behavior:
   primitive: spi_device
   spi:
+    # BST-BMA400-DS000-14 pp. 46, 56, 98. Reuse the startup interval.
+    reset_command: { register: CMD, value: 0xB6 }
     framing:
       command_bytes: 1
       rw_bit: 7
@@ -56,7 +58,7 @@ behavior:
               scale_from: { register: ACC_CONFIG1, mask: 0x03, shift: 6,
                             map: { 0: 1024.0, 1: 512.0, 2: 256.0, 3: 128.0 } } }
       - { name: SENSOR_TIME, addr: 0x0A, width: 3, endian: le, access: r, reset: 0x00 }
-      - { name: EVENT, addr: 0x0D, width: 1, endian: le, access: r, reset: 0x00 }
+      - { name: EVENT, addr: 0x0D, width: 1, endian: le, access: r, reset: 0x01, on_read: clear }
       - { name: INT_STAT0, addr: 0x0E, width: 1, endian: le, access: r, reset: 0x00 }
       - { name: INT_STAT1, addr: 0x0F, width: 1, endian: le, access: r, reset: 0x00 }
       - { name: INT_STAT2, addr: 0x10, width: 1, endian: le, access: r, reset: 0x00 }
