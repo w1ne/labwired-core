@@ -554,6 +554,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "imxrt_ccm",
     "imxrt_anadig",
     "imxrt_dcdc",
+    "imxrt1176_dcdc",
     "imxrt_adc",
     "imxrt_lpuart",
     "imxrt_lpi2c",
@@ -3579,6 +3580,7 @@ pub fn try_build(
         "imx_iomuxc" => Box::new(crate::peripherals::imx_iomuxc::ImxIomuxc::new()),
         "imxrt_ccm" => Box::new(crate::peripherals::imxrt::ccm::ImxrtCcm::new()),
         "imxrt_anadig" => Box::new(crate::peripherals::imxrt::anadig::ImxrtAnadig::new()),
+        "imxrt1176_dcdc" => Box::new(crate::peripherals::imxrt::dcdc::ImxrtDcdc::rt1176()),
         "imxrt_dcdc" => Box::new(crate::peripherals::imxrt::dcdc::ImxrtDcdc::new()),
         "imxrt_adc" => {
             let mut adc = crate::peripherals::imxrt::adc::ImxrtAdc::new();
