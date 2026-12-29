@@ -73,6 +73,8 @@ pub struct RfConfig {
     pub cell_channels: Vec<u32>,
     /// Signed frequency error of each cell's reporting clock.
     pub cell_clock_ppm: Option<Vec<i16>>,
+    /// Adjacent sensors per cell releasing a sample at the same local deadline.
+    pub burst_size: Option<usize>,
     /// Sensor <-> own router, both directions.
     pub intra_cell_loss_db: i16,
     /// Between two sensors of one cell; `null` makes them hidden terminals.

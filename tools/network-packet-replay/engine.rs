@@ -89,7 +89,11 @@ fn deadline(local: u64, ppm: i16) -> u64 {
 }
 
 fn created(c: Config, rf: Option<&RfConfig>, gap: u64, id: usize, round: u32) -> u64 {
-    let local = u64::from(round) * c.period_ns + (id / c.routers) as u64 * gap;
+    // Release each group at its first slot. Keep subsequent groups and the
+    // next round on their original schedule, even for a short final group.
+    let width = rf.and_then(|r| r.burst_size).unwrap_or(1);
+    let slot = id / c.routers;
+    let local = u64::from(round) * c.period_ns + (slot - slot % width) as u64 * gap;
     match rf.and_then(|r| r.cell_clock_ppm.as_ref()) {
         Some(ppm) => deadline(local, ppm[id % c.routers]),
         None => local,
