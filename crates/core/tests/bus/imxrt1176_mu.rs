@@ -92,3 +92,31 @@ fn imxrt1176_mu_clock_preserves_pending_message() {
     assert_eq!(a.read_u32(gate + 0x10).unwrap(), 1);
     assert_eq!(b.read_u32(rx + 0x10).unwrap(), 42);
 }
+
+#[test]
+fn imxrt1176_mu_pair_cache_startup() {
+    use labwired_core::{
+        system::{
+            cortex_m::configure_cortex_m,
+            rt1176::{install_cm7_cache, Rt1176Pair},
+        },
+        Machine,
+    };
+    let mut a = SystemBus::new();
+    let mut b = SystemBus::new();
+    install_cm7_cache(&mut a);
+    let mut p = Rt1176Pair::new(
+        Machine::new(configure_cortex_m(&mut a).0, a),
+        Machine::new(configure_cortex_m(&mut b).0, b),
+    );
+    p.cm7.bus.write_u32(0xe000_ef50, 0).unwrap();
+    assert_eq!(p.cm7.bus.read_u32(0xe000_ed80).unwrap(), 0xf01f_e019);
+    p.cm7.bus.write_u32(0x400e_4070, 1 << 13).unwrap();
+    assert_eq!(p.cm4.bus.read_u32(0x400e_4070).unwrap(), 1 << 13);
+    for reg in [0xe008_2000, 0xe008_2800] {
+        p.cm4.bus.write_u32(reg, 0x8500_0000).unwrap();
+        assert_eq!(p.cm4.bus.read_u32(reg).unwrap(), 0);
+        p.cm4.bus.write_u32(reg, 3).unwrap();
+    }
+    assert_eq!(p.cm4.bus.read_u32(0xe008_2000).unwrap(), 3);
+}

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 
 //! i.MX RT1176 M7-first boot using preloaded images. Register addresses
-//! and masks from NXP MIMXRT1176_cm7.h and fsl_soc_src.h. Only the M4
+//! and masks from NXP MIMXRT1176_cm7.h, MIMXRT1176_cm4.h and fsl_soc_src.h. M4
 //! release bit, vector fields, SRC scratch registers and M4 core reset
-//! slice are modeled. No ROM image copy, clock timing or domain resets.
+//! slice plus cache startup controls are modeled. No ROM image copy, clock timing or domain resets.
 
 use crate::{cpu::CortexM, peripherals::imxrt::mu::connect_rt1176, Machine, Peripheral, SimResult};
 use std::sync::{
@@ -14,6 +14,8 @@ use std::sync::{
 #[derive(Default, Debug)]
 struct State {
     vtor: AtomicU32,
+    usb_cache: AtomicU32,
+    lmem: [AtomicU32; 2],
     release: AtomicU32,
     reset: AtomicU32,
     scratch: [AtomicU32; 20],
@@ -25,10 +27,33 @@ struct Window(Arc<State>, u64);
 const GPR: u64 = 0x40c0_c000;
 const SRC: u64 = 0x40c0_4000;
 
+const GPR28: u64 = 0x400e_4070;
+const PCCCR: u64 = 0xe008_2000;
+const PSCCR: u64 = 0xe008_2800;
+
+/// Install the RT1170 M7 L1 maintenance window before configure_cortex_m
+/// collects geometry for the SCB. See IMXRT1170CEC section 1.
+pub fn install_cm7_cache(bus: &mut crate::bus::SystemBus) {
+    use crate::peripherals::cortex_m7_cache::{CortexM7Cache, L1CacheGeometry};
+    let geometry = L1CacheGeometry::new(32, 32).expect("RT1176 L1 sizes");
+    bus.replace_or_add_peripheral_at(
+        "cm7_cache",
+        0xe000_ef50,
+        0x30,
+        None,
+        Box::new(CortexM7Cache::new(geometry)),
+    );
+}
+
 impl Window {
     fn field(&self, offset: u64) -> (&AtomicU32, u32, u32) {
         let s = &self.0;
         match self.1 + (offset & !3) {
+            GPR28 => (&s.usb_cache, 1 << 13, 0),
+            // Ideal coherent memory. LMEM invalidation completes immediately,
+            // leaving ENWRBUF and ENCACHE while GO reads clear.
+            PCCCR => (&s.lmem[0], 3, 0),
+            PSCCR => (&s.lmem[1], 3, 0),
             GPR => (&s.vtor, 0xfff8, 0),
             0x40c0_c004 => (&s.vtor, 0xffff, 16),
             SRC => (&s.release, 1, 0),
@@ -80,8 +105,18 @@ impl Rt1176Pair {
     pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> Self {
         connect_rt1176(&mut cm7.bus, &mut cm4.bus);
         let state = Arc::new(State::default());
+        for (name, addr) in [("lmem_pc", PCCCR), ("lmem_ps", PSCCR)] {
+            cm4.bus.replace_or_add_peripheral_at(
+                name,
+                addr,
+                4,
+                None,
+                Box::new(Window(state.clone(), addr)),
+            );
+        }
         for bus in [&mut cm7.bus, &mut cm4.bus] {
             for (name, addr, size) in [
+                ("iomuxc_gpr28", GPR28, 4),
                 ("cm4_vtor", GPR, 8),
                 ("src_scr", SRC, 4),
                 ("src_gpr", SRC + 0x14, 80),
