@@ -25,14 +25,31 @@ fn rp2350_profile_places_resets_at_the_rp2350_base() {
 }
 
 #[test]
-fn rp2350_profile_reports_oscillator_and_pll_ready_at_rp2350_offsets() {
+fn rp2350_profile_reports_oscillator_ready_at_rp2350_offset() {
     let clk = Rp2040ClockReset::with_profile(0x4001_0000, ClockResetProfile::Rp2350);
     // XOSC at 0x40048000 (offset 0x38000), STATUS at +0x4, STABLE = bit 31.
     assert_ne!(clk.read_u32(0x3_8004).unwrap() & (1 << 31), 0);
-    // PLL_SYS at 0x40050000 (offset 0x40000), CS at +0x0, LOCK = bit 31.
-    assert_ne!(clk.read_u32(0x4_0000).unwrap() & (1 << 31), 0);
-    // PLL_USB at 0x40058000 (offset 0x48000).
-    assert_ne!(clk.read_u32(0x4_8000).unwrap() & (1 << 31), 0);
+}
+
+#[test]
+fn pll_lock_tracks_core_and_vco_power_on_both_profiles() {
+    for (profile, base, offsets) in [
+        (ClockResetProfile::Rp2040, 0x4000_8000, [0x20000, 0x24000]),
+        (ClockResetProfile::Rp2350, 0x4001_0000, [0x40000, 0x48000]),
+    ] {
+        let mut clk = Rp2040ClockReset::with_profile(base, profile);
+        for pll in offsets {
+            assert_eq!(clk.read_u32(pll).unwrap(), 1);
+            assert_eq!(clk.read_u32(pll + 4).unwrap(), 0x2d);
+            assert_eq!(clk.read_u32(pll + 12).unwrap(), 0x77000);
+            clk.write_u32(pll, 0x8000_0002).unwrap();
+            for power in [0x20, 1, 0x0c, 0x2d] {
+                clk.write_u32(pll + 4, power).unwrap();
+                let expected = if power == 0x0c { 0x8000_0002 } else { 2 };
+                assert_eq!(clk.read_u32(pll).unwrap(), expected);
+            }
+        }
+    }
 }
 
 #[test]

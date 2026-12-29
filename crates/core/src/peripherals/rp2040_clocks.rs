@@ -99,6 +99,12 @@ impl Rp2040ClockReset {
         // RESETS.RESET comes out of power-on with every peripheral held in
         // reset; RESET_DONE is derived from it on read.
         regs.insert(bases.resets, bases.reset_mask);
+        // RP2040 and RP2350 PLL reset values (pico-sdk hardware/regs/pll.h).
+        for pll in [bases.pll_sys, bases.pll_usb] {
+            regs.insert(pll, 1); // CS.REFDIV
+            regs.insert(pll + 4, 0x2d); // PWR
+            regs.insert(pll + 12, 0x77000); // PRIM.POSTDIV1/2
+        }
         Self { base, bases, regs }
     }
 
@@ -123,8 +129,12 @@ impl Peripheral for Rp2040ClockReset {
             // XOSC.STATUS / ROSC.STATUS: STABLE (bit 31) — always "stable".
             x if x == b.xosc + 0x4 => self.load(abs) | (1 << 31),
             x if x == b.rosc + 0x18 => self.load(abs) | (1 << 31),
-            // PLL_SYS/PLL_USB.CS: LOCK (bit 31) — the PLL is always locked.
-            x if x == b.pll_sys || x == b.pll_usb => self.load(abs) | (1 << 31),
+            // Lock immediately once both the PLL and VCO are powered.
+            // POSTDIVPD gates the output, not the feedback loop.
+            x if x == b.pll_sys || x == b.pll_usb => {
+                let powered = self.load(abs + 4) & 0x21 == 0;
+                (self.load(abs) & !(1 << 31)) | (u32::from(powered) << 31)
+            }
             _ => self.load(abs),
         };
         Ok(val)
