@@ -4,6 +4,9 @@
 // This software is released under the MIT License.
 // See the LICENSE file in the project root for full license information.
 
+mod h747;
+pub use h747::connect_h747;
+
 use crate::SimResult;
 use std::collections::HashMap;
 
