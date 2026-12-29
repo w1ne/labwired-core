@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 
-//! Functional Ethos-U55 queue control and external DMA. Register layout
+//! Functional Ethos-U55 and U85 queue control and external DMA. Register layout
 //! and command encoding per Arm U55 TRM ch. 4. Behavior cross-checked
 //! against Renode ARM_EthosU55 (renode-infrastructure c822309f, MIT).
 //! One command or DMA word per bus tick, no performance model. Only
 //! 32-bit bus addresses and aligned external transfers are supported.
-//! Depth-first 1x1 convolution (one block), untiled max pooling, min/max and scaled 8-bit MUL/ADD/SUB are supported. Other commands and internal
+//! U85 supports external linear DMA and identity-scale 8-bit max pooling only.
+//! U55: Depth-first 1x1 convolution (one block), untiled max pooling, min/max and scaled 8-bit MUL/ADD/SUB are supported. Other commands and internal
 //! SRAM accesses report a parse error.
 
 mod pointwise;
@@ -20,7 +21,8 @@ const PARSE_ERROR: u32 = 16;
 const END: u32 = 32;
 
 #[derive(Default, Debug)]
-pub struct EthosU55 {
+pub struct EthosU<const U85: bool> {
+    resume: bool,
     pool: pool::Pool,
     status: u32,
     queue: u64,
@@ -33,16 +35,21 @@ pub struct EthosU55 {
     transfer: Option<(u32, u32, u32)>,
 }
 
-impl EthosU55 {
+pub type EthosU55 = EthosU<false>;
+pub type EthosU85 = EthosU<true>;
+
+impl<const U85: bool> EthosU<U85> {
     fn reg(&self, off: u64) -> u32 {
         match off {
+            0 if U85 => 0x2000_7001,
             0 => 0x1010_4201,
             4 => self.status,
             0x10 => self.queue as u32,
             0x14 => (self.queue >> 32) as u32,
             0x18 => self.cursor,
             0x20 => self.size,
-            0x28 => 0x3008, // 48 KiB, 256 MAC configuration
+            0x28 if U85 => 0x2000_0118, // U85-256, command stream v1
+            0x28 => 0x3008,             // 48 KiB, 256 MAC configuration
             0x80..=0xbc => (self.bases[((off - 0x80) / 8) as usize] >> ((off & 4) * 8)) as u32,
             _ => 0,
         }
@@ -95,11 +102,23 @@ impl EthosU55 {
             op @ (0 | 1) => {
                 self.status |= IRQ | (cmd & 0xffff_0000);
                 if op == 0 {
-                    self.status = (self.status & !RUN) | END;
+                    self.status &= !RUN;
+                    self.resume = U85 && self.cursor < self.size;
+                    if !self.resume {
+                        self.status |= END;
+                    }
                 }
             }
+            0x002 | 0x006 if U85 => return Err(PARSE_ERROR),
+            0x4024 if U85 => {
+                // U85 OFM scale format 1 with a unit multiplier and no shift.
+                if arg != 0x2000 || self.fetch(bus)? != 1 {
+                    return Err(PARSE_ERROR);
+                }
+                self.pool.scale = 1;
+            }
             0x002 if arg == 0 => {
-                self.pool.start(&self.bases, pool::Op::Conv)?;
+                self.pool.start(&self.bases, pool::Op::Conv, false)?;
                 self.pool.load_weights(bus, &self.bases)?;
             }
             0x117 => self.pool.conv.block_depth_m1 = arg,
@@ -107,12 +126,17 @@ impl EthosU55 {
             0x4020..=0x4023 if arg == 0 => {
                 self.pool.conv.streams[(cmd & 3) as usize] = self.fetch(bus)?
             }
-            0x005 if arg == 0 => self.pool.start(&self.bases, pool::Op::Pool)?,
-            0x006 if arg == 0 => self.pool.start(&self.bases, pool::Op::Mul)?,
-            0x006 if arg == 1 => self.pool.start(&self.bases, pool::Op::Add)?,
-            0x006 if arg == 2 => self.pool.start(&self.bases, pool::Op::Sub)?,
-            0x006 if arg == 3 => self.pool.start(&self.bases, pool::Op::Min)?,
-            0x006 if arg == 4 => self.pool.start(&self.bases, pool::Op::Max)?,
+            0x005 if arg == 0 => {
+                if U85 && self.pool.scale != 1 {
+                    return Err(PARSE_ERROR);
+                }
+                self.pool.start(&self.bases, pool::Op::Pool, U85)?;
+            }
+            0x006 if arg == 0 => self.pool.start(&self.bases, pool::Op::Mul, false)?,
+            0x006 if arg == 1 => self.pool.start(&self.bases, pool::Op::Add, false)?,
+            0x006 if arg == 2 => self.pool.start(&self.bases, pool::Op::Sub, false)?,
+            0x006 if arg == 3 => self.pool.start(&self.bases, pool::Op::Min, false)?,
+            0x006 if arg == 4 => self.pool.start(&self.bases, pool::Op::Max, false)?,
             0x180 | 0x185 | 0x189..=0x18c | 0x18f => self.pool.second[(cmd & 15) as usize] = arg,
             0x18d => {} // IFM2 internal buffer allocation
             0x4080..=0x4086 if arg == 0 => {
@@ -153,7 +177,7 @@ impl EthosU55 {
     }
 }
 
-impl Peripheral for EthosU55 {
+impl<const U85: bool> Peripheral for EthosU<U85> {
     fn read(&self, offset: u64) -> SimResult<u8> {
         Ok(self.reg(offset & !3).to_le_bytes()[(offset & 3) as usize])
     }
@@ -168,14 +192,21 @@ impl Peripheral for EthosU55 {
                 self.status &= !(value & (0xffff_0000 | IRQ));
                 if value & RUN != 0 && self.status & RUN == 0 {
                     self.status = (self.status & (0xffff_0000 | IRQ)) | RUN;
-                    self.cursor = 0;
+                    if !self.resume {
+                        self.cursor = 0;
+                    }
+                    self.resume = false;
                 }
             }
             12 => *self = Self::default(),
             _ if self.status & RUN != 0 => {}
-            0x20 => self.size = value,
+            0x20 => {
+                self.resume = false;
+                self.size = value;
+            }
             0x10 | 0x14 | 0x80..=0xbc => {
                 let reg = if offset < 0x80 {
+                    self.resume = false;
                     &mut self.queue
                 } else {
                     &mut self.bases[((offset - 0x80) / 8) as usize]
@@ -196,6 +227,9 @@ impl Peripheral for EthosU55 {
     fn tick_with_bus(&mut self, bus: &mut dyn Bus) {
         if let Err(fault) = self.advance(bus) {
             self.status = (self.status & !RUN) | fault;
+            if U85 && fault == PARSE_ERROR {
+                self.status |= IRQ;
+            }
         }
     }
     fn irq_line_level(&self) -> Option<bool> {
