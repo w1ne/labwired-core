@@ -31,3 +31,19 @@ same channel. The interval ends at the last bit at 1 Mbit/s. Packets may
 touch without overlapping. The default remains lossless. The model uses
 the existing 64-frame channel history and cannot revoke a packet a receiver
 already consumed. It has no signal strength, capture or adjacent-channel model.
+
+## Repeatable packet loss
+
+Set `config.loss_probability` on `ble_air` to a number from 0 to 1.
+The medium uses `rf.seed` (default 0) and one random draw per timed
+transmission. All receivers see the same loss decision. The transmit
+capture still includes dropped packets. This models shared interference
+without predicting the signal strength at individual receivers.
+
+The smoke script uses 50% loss for these two runs. Seed 0 passes the
+initial advertisement. Seed 1 drops it before the Nordic radio hears it.
+
+```sh
+node scripts/ci/wasm-ble-gatt-smoke.mjs target/wasm-node --nordic --loss-seed=0
+node scripts/ci/wasm-ble-gatt-smoke.mjs target/wasm-node --nordic --loss-seed=1 --expect-loss
+```
