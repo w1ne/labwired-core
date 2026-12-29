@@ -15,10 +15,11 @@
 //   node scripts/ci/wasm-ble-gatt-smoke.mjs <pkg>              # phone vs BLE_notify
 //   node scripts/ci/wasm-ble-gatt-smoke.mjs <pkg> --two-node   # BLE_client vs BLE_notify
 //
+// Add --pcap=path.pcap to save the timed BLE transmit history.
 // Exit 0 only if the phone connected, discovered the sketch's characteristic,
 // read it, wrote it, received notifications and disconnected.
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -38,6 +39,15 @@ WasmWorld.register_esp32c3_rom(
 const systemYaml = readFileSync(resolve(root, 'configs/systems/esp32c3-devkit.yaml'), 'utf8');
 const chipYaml = readFileSync(resolve(root, 'configs/chips/esp32c3.yaml'), 'utf8');
 const flash = (name) => Array.from(read(`fixtures/esp32c3-ble/${name}.bin`));
+
+function checkCapture(world) {
+  const bytes = world.ble_air_pcap();
+  const frames = world.ble_air_trace();
+  const expected = frames.reduce((length, frame) => length + 33 + frame.pdu.length, 24);
+  if (!frames.length || bytes.length !== expected) throw new Error('incomplete BLE PCAP');
+  const output = process.argv.find((arg) => arg.startsWith('--pcap='));
+  if (output) writeFileSync(output.slice('--pcap='.length), bytes);
+}
 
 // `--two-node`: the stock `BLE_client` sketch on a second C3 is the central
 // instead of the phone; pass/fail on what the client prints.
@@ -66,6 +76,7 @@ interconnects:
     world.drain_uart_output('server');
     if ((client.match(/Notify callback for characteristic/g) ?? []).length >= 5) break;
   }
+  checkCapture(world);
   const lines = client.split('\n').filter((l) => /BLE|Connected|Found|value|Notify|Setting/.test(l));
   console.log(lines.slice(0, 16).join('\n'));
   console.log(`sim time ${(world.time_ns() / 1e6).toFixed(1)} ms in ${((Date.now() - started) / 1000).toFixed(1)} s wall`);
@@ -125,6 +136,7 @@ for (let batch = 0; batch < 2000; batch++) {
 const secs = ((Date.now() - started) / 1000).toFixed(1);
 const r = phone.report;
 for (const l of r.log) console.log(`[phone ${String(l.t_us).padStart(9)} us] ${l.kind.padEnd(7)} ${l.text}`);
+checkCapture(world);
 const air = world.ble_air_trace();
 console.log(`air trace: ${air.length} frames, latest: ${air[0]?.text}`);
 console.log(`sim time ${(world.time_ns() / 1e6).toFixed(1)} ms in ${secs} s wall`);
