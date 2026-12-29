@@ -12,12 +12,13 @@ use crate::network::can_bridge::{
     CanTimelineEvent, CanTimelineLane,
 };
 use crate::network::{CanFrame, CanRxRejection};
-use crate::peripherals::{bxcan::BxCan, fdcan::Fdcan};
+use crate::peripherals::{bxcan::BxCan, fdcan::Fdcan, flexcan::FlexCan};
 
-/// The two CAN controller models, reached through one downcast site.
+/// The CAN controller models, reached through one downcast site.
 enum CanCtl<'a> {
     Fd(&'a mut Fdcan),
     Bx(&'a mut BxCan),
+    Flex(&'a mut FlexCan),
 }
 
 impl SystemBus {
@@ -44,7 +45,7 @@ impl SystemBus {
         let is_can = self.can_ctl(idx).is_some();
         if !is_can {
             return Err(format!(
-                "can-bridge '{}': '{}' is not a CAN controller (FDCAN or bxCAN)",
+                "can-bridge '{}': '{}' is not a CAN controller (FDCAN, FlexCAN or bxCAN)",
                 bridge.id, bridge.controller
             ));
         }
@@ -80,7 +81,7 @@ impl SystemBus {
         Ok(self.can_bridges.remove(i))
     }
 
-    /// Names of the CAN controllers (FDCAN, bxCAN) on this bus, in bus order.
+    /// Names of the CAN controllers (FDCAN, FlexCAN, bxCAN) on this bus, in bus order.
     pub fn can_controller_names(&mut self) -> Vec<String> {
         let mut names = Vec::new();
         for i in 0..self.peripherals.len() {
@@ -148,7 +149,11 @@ impl SystemBus {
 
     /// Put a frame on a controller's receive path, clock- and state-gated as
     /// [`Self::inject_can_frame`] is, and arm the RX wake-ups.
-    fn deliver_to_controller(&mut self, idx: usize, frame: CanFrame) -> Result<(), CanRxRejection> {
+    pub(super) fn deliver_to_controller(
+        &mut self,
+        idx: usize,
+        frame: CanFrame,
+    ) -> Result<(), CanRxRejection> {
         let clocked = self.is_peripheral_clocked(idx);
         let result = match self.can_ctl(idx) {
             None => Err(CanRxRejection::NotRunning),
@@ -156,6 +161,7 @@ impl SystemBus {
             Some(CanCtl::Bx(_)) if frame.fd => Err(CanRxRejection::FdOnClassicController),
             Some(CanCtl::Bx(bx)) => bx.try_deliver_rx(frame),
             Some(CanCtl::Fd(fd)) => fd.try_receive_frame(frame),
+            Some(CanCtl::Flex(flex)) => flex.receive(frame),
         };
         self.collect_scheduled_events(idx);
         result
@@ -200,14 +206,21 @@ impl SystemBus {
         let any = self.peripherals.get_mut(idx)?.dev.as_any_mut()?;
         if any.is::<Fdcan>() {
             any.downcast_mut::<Fdcan>().map(CanCtl::Fd)
+        } else if any.is::<FlexCan>() {
+            any.downcast_mut::<FlexCan>().map(CanCtl::Flex)
         } else {
             any.downcast_mut::<BxCan>().map(CanCtl::Bx)
         }
     }
 
-    fn drain_controller_tx(&mut self, idx: usize) -> Vec<CanFrame> {
+    pub(super) fn is_can_controller(&mut self, idx: usize) -> bool {
+        self.can_ctl(idx).is_some()
+    }
+
+    pub(super) fn drain_controller_tx(&mut self, idx: usize) -> Vec<CanFrame> {
         match self.can_ctl(idx) {
             Some(CanCtl::Fd(fd)) => fd.tx_frames.drain(..).collect(),
+            Some(CanCtl::Flex(flex)) => flex.tx_frames.drain(..).collect(),
             Some(CanCtl::Bx(bx)) => bx.tx_frames.drain(..).collect(),
             None => Vec::new(),
         }
@@ -243,7 +256,11 @@ impl SystemBus {
                          it stays off the bus until firmware clears CCCR.INIT"
                             .to_string()
                     }
-                    _ => "NOT APPLIED: bus-off is modeled on FDCAN only".to_string(),
+                    Some(CanCtl::Flex(flex)) => {
+                        flex.enter_bus_off();
+                        "FlexCAN bus-off, reset required for recovery".to_string()
+                    }
+                    _ => "NOT APPLIED: bus-off is not modeled on bxCAN".to_string(),
                 };
                 self.collect_scheduled_events(idx);
                 (i, detail)

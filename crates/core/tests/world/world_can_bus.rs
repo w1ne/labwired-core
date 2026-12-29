@@ -744,3 +744,108 @@ fn h7_fdcan_hal_round_trip() {
         count as f64 / elapsed.as_secs_f64()
     );
 }
+
+#[test]
+#[ignore = "make -C examples/s32k-flexcan SDK=/path/to/mcux-sdk-ng"]
+fn s32k_flexcan_driver_replay() {
+    use labwired_core::bus::bus_trace::{BusDir, BusPayload};
+    let run = || {
+        let nodes = ["s32k388", "s32k389"]
+            .into_iter()
+            .map(|id| NodeConfig {
+                system: format!("examples/s32k-flexcan/{id}.yaml"),
+                firmware: format!("examples/s32k-flexcan/build/{id}.elf"),
+                ..node(id)
+            })
+            .collect();
+        let env = EnvironmentManifest {
+            schema_version: "1.0".into(),
+            name: "flexcan".into(),
+            nodes,
+            interconnects: vec![],
+            cosim_models: vec![],
+            rf: None,
+        };
+        let mut world = World::from_manifest(env, &repo_root()).unwrap();
+        let mut wire = labwired_core::network::CanBus::new();
+        let (tx, rx) = wire.attach();
+        world
+            .machines
+            .get_mut("s32k388")
+            .unwrap()
+            .attach_can_bus("can0", tx, rx)
+            .unwrap();
+        let (forward, rx) = wire.attach();
+        let (tx, replies) = std::sync::mpsc::channel();
+        world
+            .machines
+            .get_mut("s32k389")
+            .unwrap()
+            .attach_can_bus("can8", tx, rx)
+            .unwrap();
+        world.add_interconnect(Box::new(wire));
+        let now = std::time::Instant::now();
+        let mut results = labwired_core::world::StepResults::new();
+        let mut dropped = false;
+        for _ in 0..60_000 {
+            world.step_all_into(&mut results);
+            if let Some((id, err)) = results.first_error() {
+                panic!("{id}: {err:?}")
+            }
+            while let Ok(f) = replies.try_recv() {
+                if f.id == 0x7e8 && !dropped {
+                    dropped = true;
+                } else {
+                    forward.send(f).unwrap();
+                }
+            }
+        }
+        let mut trace = vec![];
+        for id in ["s32k388", "s32k389"] {
+            let m = &world.machines[id];
+            let status = m.read_memory(0x2040_f000, 4).unwrap();
+            let frames = m
+                .bus_trace_snapshot()
+                .into_iter()
+                .filter_map(|e| match e.payload {
+                    BusPayload::Can {
+                        direction,
+                        id,
+                        data,
+                        extended,
+                        fd,
+                        bitrate_switch,
+                        ..
+                    } => Some((e.cycle, direction, id, data, extended, fd, bitrate_switch)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            eprintln!(
+                "{id} pc={:x} status={status:x?} frames={} elapsed={:?}",
+                m.get_pc(),
+                frames.len(),
+                now.elapsed()
+            );
+            assert_eq!(status, 0x600d_u32.to_le_bytes());
+            assert_eq!(frames.len(), if id == "s32k388" { 20 } else { 21 });
+            assert!(frames[0].0 > 0 && frames.last().unwrap().0 > frames[0].0);
+            assert!(frames
+                .iter()
+                .any(|f| f.2 == 0x18f00480 && f.4 && f.3.len() == 8 && !f.5));
+            assert_eq!(
+                frames
+                    .iter()
+                    .filter(|f| f.2 == 0x7e0 && f.3.starts_with(&[3, 0x22, 0xf1, 0x90]))
+                    .count(),
+                2
+            );
+            assert!(frames
+                .iter()
+                .any(|f| f.1 == BusDir::Rx && f.3.len() == 64 && f.5 && f.6));
+            trace.push(frames);
+        }
+        assert!(dropped);
+        trace
+    };
+    assert_eq!(run(), run(), "cycle or frame mismatch on replay");
+}

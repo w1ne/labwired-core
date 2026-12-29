@@ -1,0 +1,74 @@
+# Experimental CM7_0 polling profile. Memory and CAN bases from Renode
+# 4494e65c platforms/cpus/nxp-s32k389.repl and its S32K388 parent.
+# Assumes a 48 MHz clock and the S32K388 vector offset. IRQ routing,
+# mailbox counts and CAN8..11 are pending independent NXP confirmation.
+name: "s32k389"
+arch: "arm"
+core: "cortex-m7"
+registers_count: 120
+cpu_hz: 48_000_000
+flash: { base: 0x00400000, size: "12288KB" }
+ram: { base: 0x20400000, size: "1536KB" }
+flash_boot_alias: false
+reset_vector_offset: 0x1000
+peripherals:
+  - id: can0
+    type: flexcan
+    base_address: 0x40304000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null, null] }
+  - id: can1
+    type: flexcan
+    base_address: 0x40308000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null, null] }
+  - id: can2
+    type: flexcan
+    base_address: 0x4030C000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null, null] }
+  - id: can3
+    type: flexcan
+    base_address: 0x40310000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can4
+    type: flexcan
+    base_address: 0x40314000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can5
+    type: flexcan
+    base_address: 0x40318000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can6
+    type: flexcan
+    base_address: 0x4031C000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can7
+    type: flexcan
+    base_address: 0x40320000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can8
+    type: flexcan
+    base_address: 0x40570000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can9
+    type: flexcan
+    base_address: 0x40574000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can10
+    type: flexcan
+    base_address: 0x40578000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }
+  - id: can11
+    type: flexcan
+    base_address: 0x4057C000
+    size: "16KB"
+    config: { mailbox_irqs: [null, null] }

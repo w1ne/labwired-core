@@ -220,9 +220,10 @@ pub enum FaultAction {
         #[serde(default = "one")]
         count: u32,
     },
-    /// Force the bridged CAN controller into bus-off at `at_cycle` (FDCAN only):
+    /// Force the bridged CAN controller into bus-off at `at_cycle`. On FDCAN:
     /// PSR.BO set, CCCR.INIT set, IR.BO raised, transmission stops. Firmware
-    /// recovers by clearing CCCR.INIT, as on silicon.
+    /// recovers by clearing CCCR.INIT. FlexCAN sets ESR1.BOFFINT and FLTCONF
+    /// and requires a controller reset to recover.
     CanBusOff,
 }
 
