@@ -10,7 +10,7 @@ use crate::Peripheral;
 use crate::PeripheralTickResult;
 use crate::SimResult;
 use anyhow::Result;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 /// Event-token for the self-perpetuating SM step chain under `event-scheduler`.
@@ -100,6 +100,8 @@ pub struct Pio {
     pub ctrl: u32,
     pub fstat: u32,
     pub fdebug: u32,
+    // Empty RX reads set sticky FDEBUG bits through the shared read path.
+    rx_under: Cell<u32>,
     pub flevel: u32,
 
     pub irq: u8,
@@ -159,6 +161,7 @@ impl Pio {
             ctrl: 0,
             fstat: 0x0f000f00, // TXEMPTY set for all 4
             fdebug: 0,
+            rx_under: Cell::new(0),
             flevel: 0,
             irq: 0,
             irq_force: 0,
@@ -801,7 +804,7 @@ impl Pio {
         match offset {
             0x000 => self.ctrl,
             0x004 => self.fstat_value(),
-            0x008 => self.fdebug,
+            0x008 => self.fdebug | self.rx_under.get(),
             0x00c => self.flevel_value(),
             // RXFn as a byte/peek read: the word at the head, not consumed.
             // A word read pops it (`read_u32`).
@@ -869,7 +872,10 @@ impl Pio {
                     }
                 }
             }
-            0x008 => self.fdebug &= !value, // W1C
+            0x008 => {
+                self.fdebug &= !value;
+                self.rx_under.set(self.rx_under.get() & !value);
+            }
             0x010..=0x01c => {
                 let sm_idx = ((offset - 0x010) / 4) as usize;
                 if self.tx_fifo[sm_idx].len() < self.tx_depth(sm_idx) {
@@ -930,7 +936,11 @@ impl Peripheral for Pio {
         if offset & 3 == 0 && (0x020..=0x02c).contains(&reg) {
             let idx = ((reg - 0x020) / 4) as usize;
             let mut fifo = self.rx_fifo[idx].borrow_mut();
-            return Ok(if fifo.is_empty() { 0 } else { fifo.remove(0) });
+            if fifo.is_empty() {
+                self.rx_under.set(self.rx_under.get() | (1 << (8 + idx)));
+                return Ok(0);
+            }
+            return Ok(fifo.remove(0));
         }
         Ok(self.read_reg(offset & !3))
     }
@@ -1483,8 +1493,16 @@ mod tests {
         assert_eq!(pio.sm[0].pc, 2);
 
         pio.tick(); // PUSH
-        assert_eq!(pio.rx_fifo[0].borrow()[0], 0);
         assert_eq!(pio.sm[0].pc, 3);
+        // Draining a real zero or inspecting an empty FIFO is not an underflow.
+        assert_eq!(pio.read_u32(0x20).unwrap(), 0);
+        assert_eq!(pio.read_reg(0x20), 0);
+        assert_eq!(pio.read_reg(8) & 0xf00, 0);
+        pio.read_u32(0x20).unwrap();
+        pio.read_u32(0x2c).unwrap();
+        assert_eq!(pio.read_reg(8) & 0xf00, 0x900);
+        pio.write_reg(8, 0x100);
+        assert_eq!(pio.read_reg(8) & 0xf00, 0x800);
     }
 
     #[test]
