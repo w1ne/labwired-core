@@ -572,10 +572,11 @@ peripherals:
   - id: "usb_otg_fs"
     type: "usb_otg"
     base_address: 0x50000000
-    # Full DWC2 register window is 256KB; we model only the first 4KB.
-    size: "4KB"
+    # Global, device and FIFO pages 0 through 5.
+    size: "28KB"
     irq: 67
     config:
+      host: true
       debug_schema: "../peripherals/stm32l476/otg_fs_global.yaml"
 
   # bxCAN1 — basic-extended CAN.

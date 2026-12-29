@@ -2,8 +2,11 @@
 // Copyright (C) 2026 Andrii Shylenko
 // SPDX-License-Identifier: MIT
 
-//! ESP32-S3 USB-OTG (DWC_otg / Synopsys DesignWare USB 2.0 OTG) controller
+//! Shared ESP32-S3 and STM32L476 Synopsys DWC2 USB-OTG controller
 //! in device mode, with a scripted USB host on the other end of the cable.
+//!
+//! STM32L476 maps the FS peripheral at 0x50000000 and uses NVIC line 67.
+//! The STM32 PCD consumes one receive status at a time.
 //!
 //! This is the *second* USB block on the S3: the full-speed Synopsys DWC2
 //! OTG core behind TinyUSB's `dwc2` port (arduino-esp32 builds with
@@ -234,6 +237,9 @@ enum Phase {
         stage: CtlStage,
         started: u64,
     },
+    Endpoint {
+        started: u64,
+    },
     /// Script done; only the console reader runs.
     Done,
 }
@@ -272,8 +278,8 @@ struct OutEp {
 }
 
 /// ESP32-S3 DWC_otg USB 2.0 OTG core (full-speed), device mode.
-pub struct Esp32s3UsbOtg {
-    /// Interrupt-matrix source raised via `explicit_irqs` (= 38).
+pub struct Dwc2Device {
+    /// Interrupt matrix source on S3, or the NVIC IRQ on STM32.
     source_id: u32,
 
     gotgctl: u32,
@@ -315,6 +321,9 @@ pub struct Esp32s3UsbOtg {
     /// Requests queued once enumeration has run dry (the terminal opening
     /// the CDC port).
     after_enum: VecDeque<HostStep>,
+    stm32: bool,
+    host_steps: Vec<HostStep>,
+    step_index: usize,
     current: Option<Setup>,
     ctl_buf: Vec<u8>,
     out_sent: usize,
@@ -330,11 +339,14 @@ pub struct Esp32s3UsbOtg {
     scheduled: bool,
 }
 
-impl std::fmt::Debug for Esp32s3UsbOtg {
+/// Compatibility name for the original ESP32-S3 integration.
+pub type Esp32s3UsbOtg = Dwc2Device;
+
+impl std::fmt::Debug for Dwc2Device {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             f,
-            "Esp32s3UsbOtg(src={}, gintsts=0x{:08x}, gintmsk=0x{:08x}, phase={:?})",
+            "Dwc2Device(src={}, gintsts=0x{:08x}, gintmsk=0x{:08x}, phase={:?})",
             self.source_id,
             self.gintsts_view(),
             self.gintmsk,
@@ -371,7 +383,11 @@ fn ep_mps(ep: usize, ctl: u32) -> usize {
     }
 }
 
-impl Esp32s3UsbOtg {
+impl Dwc2Device {
+    fn scheduler_mode(&self) -> bool {
+        cfg!(feature = "event-scheduler") && self.clock.is_some()
+    }
+
     /// Construct the OTG core. `source_id` is the interrupt-matrix source the
     /// core asserts (the integrator passes `ETS_USB_INTR_SOURCE = 38`).
     pub fn new(source_id: u32) -> Self {
@@ -407,6 +423,9 @@ impl Esp32s3UsbOtg {
             phase: Phase::Detached,
             script: enumeration_script(),
             after_enum: VecDeque::new(),
+            stm32: false,
+            host_steps: vec![],
+            step_index: 0,
             current: None,
             ctl_buf: Vec::new(),
             out_sent: 0,
@@ -425,6 +444,19 @@ impl Esp32s3UsbOtg {
     /// device's first CDC-ACM port after enumeration, as a terminal does.
     pub fn set_sink(&mut self, sink: Option<Arc<Mutex<Vec<u8>>>>) {
         self.sink = sink;
+    }
+
+    /// STM32L476 FS uses the same Synopsys slave-mode FIFOs as ESP32-S3.
+    /// The IRQ is an NVIC line. Restore the L476 register reset observations.
+    pub(crate) fn stm32_fs(irq: u32, steps: Vec<HostStep>) -> Self {
+        let mut dev = Self::new(irq);
+        dev.stm32 = true;
+        dev.gusbcfg = 0x1440;
+        dev.gintsts = 0x1400_0000;
+        dev.dctl = 0;
+        dev.cpu_hz = 80_000_000;
+        dev.host_steps = steps;
+        dev
     }
 
     /// Disconnect the simulated host (no enumeration will happen).
@@ -446,7 +478,7 @@ impl Esp32s3UsbOtg {
     }
 
     fn us(&self, us: u64) -> u64 {
-        (self.cpu_hz / 1_000_000).max(1) * us
+        (self.cpu_hz / 1_000_000).max(1).saturating_mul(us)
     }
 
     /// The next look while waiting on the device: one poll interval from
@@ -463,6 +495,29 @@ impl Esp32s3UsbOtg {
         ep.int | txfe
     }
 
+    fn ep_out_int_view(&self, n: usize) -> u32 {
+        let flags = self.ep_out[n].int;
+        // The STM32 PCD consumes one GRXSTSP entry per ISR. Expose completion
+        // only after it has consumed the matching end-of-transfer status.
+        if !self.stm32 || flags & (EPINT_XFRC | DOEPINT_STUP) == 0 {
+            return flags;
+        }
+        let mut visible = flags;
+        for entry in self
+            .rx_fifo
+            .borrow()
+            .iter()
+            .filter(|e| (e.status & 15) as usize == n)
+        {
+            match (entry.status >> 17) & 15 {
+                PKTSTS_SETUP_DONE => visible &= !DOEPINT_STUP,
+                PKTSTS_RX_COMPLETE => visible &= !EPINT_XFRC,
+                _ => {}
+            }
+        }
+        visible
+    }
+
     fn daint(&self) -> u32 {
         let mut v = 0;
         for n in 0..NUM_EPS {
@@ -473,7 +528,7 @@ impl Esp32s3UsbOtg {
             if self.ep_in_int_view(n) & mask != 0 {
                 v |= 1 << n;
             }
-            if self.ep_out[n].int & self.doepmsk != 0 {
+            if self.ep_out_int_view(n) & self.doepmsk != 0 {
                 v |= 1 << (16 + n);
             }
         }
@@ -587,7 +642,7 @@ impl Esp32s3UsbOtg {
                         };
                         (ep.ctl & !(EPCTL_SNAK | EPCTL_CNAK)) | nak
                     }
-                    0x08 => ep.int,
+                    0x08 => self.ep_out_int_view(n),
                     0x10 => ep.tsiz,
                     _ => self.other.get(&o).copied().unwrap_or(0),
                 }
@@ -729,6 +784,14 @@ impl Esp32s3UsbOtg {
                 if value & DCTL_CGINAK != 0 {
                     self.ginak = false;
                 }
+                if value & DCTL_SDIS != 0 && self.dctl & DCTL_SDIS == 0 {
+                    self.phase = Phase::Detached;
+                    self.current = None;
+                    self.cdc_opened = false;
+                    self.script = enumeration_script();
+                    self.after_enum.clear();
+                    self.step_index = 0;
+                }
                 self.dctl = value & !DCTL_STROBES;
             }
             DIEPMSK => self.diepmsk = value,
@@ -803,12 +866,20 @@ impl Esp32s3UsbOtg {
     /// Bus reset: what the core does on its own when it detects reset.
     fn bus_reset(&mut self) {
         self.gintsts |= GINTSTS_USBRST;
+        self.dcfg &= !(0x7f << 4);
+        self.log.address = None;
+        self.log.device_descriptor.clear();
+        self.log.config_descriptor.clear();
+        self.log.strings.clear();
+        self.flush_tx(0x10);
         self.rx_fifo.borrow_mut().clear();
         self.rx_data.borrow_mut().clear();
         for ep in self.ep_in.iter_mut() {
             ep.int = 0;
+            ep.ctl &= !(EPCTL_EPENA | EPCTL_STALL);
         }
         for ep in self.ep_out.iter_mut() {
+            ep.ctl &= !(EPCTL_EPENA | EPCTL_STALL);
             ep.int = 0;
         }
         self.log.resets += 1;
@@ -899,6 +970,37 @@ impl Esp32s3UsbOtg {
         Some(len)
     }
 
+    fn transfer_packet(&mut self, step: &HostStep) -> bool {
+        match step {
+            HostStep::Out { ep, data } => {
+                let Some(count) = self.give_out(*ep as usize, &data[self.out_sent..]) else {
+                    return false;
+                };
+                self.out_sent += count;
+                if self.out_sent < data.len() {
+                    return false;
+                }
+                self.log.outs.push((*ep, self.out_sent));
+            }
+            HostStep::In { ep, max } => {
+                let n = *ep as usize;
+                let Some(bytes) = self.take_in(n) else {
+                    return false;
+                };
+                let short = bytes.len() < ep_mps(n, self.ep_in[n].ctl);
+                self.ctl_buf.extend(bytes);
+                if self.ctl_buf.len() > *max {
+                    self.log.notes.push(format!("endpoint {n} IN overrun"));
+                } else if !short && self.ctl_buf.len() < *max {
+                    return false;
+                }
+                self.log.ins.push((*ep, std::mem::take(&mut self.ctl_buf)));
+            }
+            _ => unreachable!(),
+        }
+        true
+    }
+
     fn ep0_stalled(&self) -> bool {
         (self.ep_in[0].ctl | self.ep_out[0].ctl) & EPCTL_STALL != 0
     }
@@ -972,7 +1074,7 @@ impl Esp32s3UsbOtg {
         let data = std::mem::take(&mut self.ctl_buf);
         if ok {
             after_control(&mut self.log, &mut self.script, setup, data);
-            if self.script.is_empty() {
+            if self.script.is_empty() && self.host_steps.is_empty() {
                 self.open_cdc_port();
             }
         } else {
@@ -1046,7 +1148,12 @@ impl Esp32s3UsbOtg {
                     let step = self
                         .script
                         .pop_front()
-                        .or_else(|| self.after_enum.pop_front());
+                        .or_else(|| self.after_enum.pop_front())
+                        .or_else(|| {
+                            let step = self.host_steps.get(self.step_index)?.clone();
+                            self.step_index += 1;
+                            Some(step)
+                        });
                     match step {
                         Some(HostStep::Control(setup)) => {
                             self.deliver_setup(&setup);
@@ -1060,13 +1167,14 @@ impl Esp32s3UsbOtg {
                         }
                         Some(HostStep::Wait { us }) => {
                             self.phase = Phase::Idle {
-                                until: now + self.us(us),
+                                until: now.saturating_add(self.us(us)),
                             };
                         }
-                        Some(other) => {
-                            self.log
-                                .notes
-                                .push(format!("{other:?}: not supported by this host"));
+                        Some(step @ (HostStep::Out { .. } | HostStep::In { .. })) => {
+                            self.after_enum.push_front(step);
+                            self.out_sent = 0;
+                            self.ctl_buf.clear();
+                            self.phase = Phase::Endpoint { started: now };
                         }
                         None => {
                             self.phase = Phase::Done;
@@ -1074,6 +1182,38 @@ impl Esp32s3UsbOtg {
                             return None;
                         }
                     }
+                }
+                Phase::Endpoint { started } => {
+                    let deadline = started.saturating_add(self.us(HOST_TIMEOUT_US));
+                    let step = self
+                        .after_enum
+                        .pop_front()
+                        .expect("pending endpoint transfer");
+                    let (n, input) = match &step {
+                        HostStep::In { ep, .. } => (*ep as usize, true),
+                        HostStep::Out { ep, .. } => (*ep as usize, false),
+                        _ => unreachable!(),
+                    };
+                    let ctl = if input {
+                        self.ep_in[n].ctl
+                    } else {
+                        self.ep_out[n].ctl
+                    };
+                    if now >= deadline || ctl & EPCTL_STALL != 0 {
+                        let reason = if ctl & EPCTL_STALL != 0 {
+                            "stall"
+                        } else {
+                            "timeout"
+                        };
+                        self.log.notes.push(format!("endpoint {n} {reason}"));
+                    } else if !self.transfer_packet(&step) {
+                        // An unarmed endpoint NAKs. Retry at the next host poll.
+                        self.after_enum.push_front(step);
+                        return Some(self.poll_until(now, deadline));
+                    }
+                    self.phase = Phase::Idle {
+                        until: now + self.us(HOST_GAP_US),
+                    };
                 }
                 Phase::Ctl { stage, started } => {
                     let deadline = started + self.us(HOST_TIMEOUT_US);
@@ -1107,7 +1247,7 @@ impl Esp32s3UsbOtg {
                             let Some(chunk) = self.take_in(0) else {
                                 return Some(self.poll_until(now, deadline + 1));
                             };
-                            let short = chunk.len() < EP0_MPS;
+                            let short = chunk.len() < ep_mps(0, self.ep_in[0].ctl);
                             self.ctl_buf.extend(chunk);
                             if short || self.ctl_buf.len() >= setup.w_length as usize {
                                 self.phase = Phase::Ctl {
@@ -1170,7 +1310,7 @@ impl Esp32s3UsbOtg {
     }
 }
 
-impl Peripheral for Esp32s3UsbOtg {
+impl Peripheral for Dwc2Device {
     fn read(&self, offset: u64) -> SimResult<u8> {
         let word = self.read_access(offset, Some(offset & 3));
         Ok(((word >> ((offset & 3) * 8)) & 0xFF) as u8)
@@ -1237,11 +1377,11 @@ impl Peripheral for Esp32s3UsbOtg {
     }
 
     fn uses_scheduler(&self) -> bool {
-        cfg!(feature = "event-scheduler") && self.clock.is_some()
+        self.scheduler_mode()
     }
 
     fn needs_legacy_walk(&self) -> bool {
-        !self.uses_scheduler()
+        !self.scheduler_mode()
     }
 
     fn attach_cycle_clock(&mut self, clock: CycleClock) {

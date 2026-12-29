@@ -425,3 +425,23 @@ fn without_a_console_the_port_is_never_opened() {
     assert_eq!(p.host_log().address, Some(5));
     assert!(!drv.dtr, "no terminal: DTR stays low");
 }
+
+#[test]
+fn stm32_setup_completion_waits_for_status_and_routes_irq_67() {
+    let mut p = Esp32s3UsbOtg::stm32_fs(67, vec![]);
+    wr(&mut p, GAHBCFG, 1);
+    wr(&mut p, GINTMSK, GINTSTS_OEPINT);
+    wr(&mut p, DAINTMSK, 1 << 16);
+    wr(&mut p, DOEPMSK, DOEPINT_STUP);
+    wr(&mut p, DIEP_BASE, EPCTL_STALL);
+    p.deliver_setup(&Setup::get_descriptor(1, 0, 0, 18));
+    assert!(!p.ep0_stalled());
+    assert_eq!(rd(&p, GRXSTSP) >> 17, PKTSTS_SETUP_RX);
+    assert_eq!(rd(&p, FIFO_BASE), 0x01000680);
+    assert_eq!(rd(&p, FIFO_BASE), 18 << 16);
+    assert_eq!(p.tick_result().explicit_irqs, None);
+    assert_eq!(rd(&p, GRXSTSP) >> 17, PKTSTS_SETUP_DONE);
+    assert_eq!(p.tick_result().explicit_irqs, Some(vec![67]));
+    wr(&mut p, DOEP_BASE + 8, DOEPINT_STUP);
+    assert_eq!(p.tick_result().explicit_irqs, None);
+}

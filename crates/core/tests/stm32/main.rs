@@ -47,6 +47,7 @@ mod stm32f4_tim1_9_10_11_irq_lines;
 mod stm32g0_dmamux_generators;
 mod stm32g0_uart_dma;
 mod stm32h735_peripheral_estate;
+mod stm32l476_usb;
 mod stm32u575_60north;
 mod stm32u575_60north_registers;
 mod stm32u5_crypto_walk_free;
