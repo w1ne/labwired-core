@@ -246,3 +246,48 @@ impl Peripheral for RtWatchdog {
         false
     }
 }
+
+/// Supply the 144 OCOTP shadow words used by RT1176 firmware. The caller
+/// chooses the simulated chip configuration. No programming or reload.
+pub fn connect_ocotp(
+    cm7: &mut crate::bus::SystemBus,
+    cm4: &mut crate::bus::SystemBus,
+    words: [u32; 144],
+) {
+    let words = Arc::new(words);
+    for bus in [cm7, cm4] {
+        bus.replace_or_add_peripheral_at(
+            "ocotp_shadows",
+            0x40ca_c800,
+            144 * 16,
+            None,
+            Box::new(Shadows(words.clone())),
+        );
+    }
+}
+
+struct Shadows(Arc<[u32; 144]>);
+impl std::fmt::Debug for Shadows {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        out.write_str("OCOTP shadows")
+    }
+}
+
+impl Peripheral for Shadows {
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        // MIMXRT1176_cm7.h OCOTP_Type::FUSEN has 12 reserved bytes per word.
+        Ok(match self.0.get((offset / 16) as usize) {
+            Some(word) if offset % 16 < 4 => word.to_le_bytes()[(offset & 3) as usize],
+            _ => 0,
+        })
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn write(&mut self, _: u64, _: u8) -> SimResult<()> {
+        Ok(())
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}

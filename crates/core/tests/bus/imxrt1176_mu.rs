@@ -159,3 +159,17 @@ fn imxrt1176_mu_pair_shared_gpio() {
     b.write_u32(base + 0x8c, 8).unwrap();
     assert_eq!(a.read_u32(base).unwrap(), 0);
 }
+
+#[test]
+fn imxrt1176_mu_pair_shares_read_only_ocotp_configuration() {
+    let (mut a, mut b) = (SystemBus::new(), SystemBus::new());
+    let mut words = [0; 144];
+    words[16] = 0x1234_abcd;
+    words[143] = 42;
+    labwired_core::system::rt1176::connect_ocotp(&mut a, &mut b, words);
+    a.write_u32(0x40ca_c900, 0).unwrap();
+    assert_eq!(b.read_u32(0x40ca_c900).unwrap(), 0x1234_abcd);
+    assert_eq!(a.peek_byte(0x40ca_c901), Some(0xab));
+    assert_eq!(a.read_u32(0x40ca_c904).unwrap(), 0);
+    assert_eq!(b.read_u32(0x40ca_d0f0).unwrap(), 42);
+}
