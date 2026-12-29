@@ -20,7 +20,6 @@ const DATE: u64 = 0xfc;
 /// GPIO25 exist in the separate 26-bit GPIO block but have no IO_MUX pad word.
 const PAD_COUNT: usize = 22;
 const PIN_CTRL_RESET: u32 = 0x07ff;
-const PAD_RESET: u32 = 0x0000_0b00;
 const DATE_RESET: u32 = 0x0200_6050;
 pub(crate) const FUN_WPD: u32 = 1 << 7;
 pub(crate) const FUN_WPU: u32 = 1 << 8;
@@ -55,11 +54,12 @@ impl Esp32c3IoMux {
     pub fn new() -> Self {
         Self {
             pin_ctrl: PIN_CTRL_RESET,
-            // Keep the descriptor's raw cold-reset state observable. In
-            // particular, FUN_WPU is already set at reset, so GPIO's electrical
-            // input view must see the raw pull-up directly rather than a
-            // simulator-only "written" activation convention.
-            pads: Arc::new(RwLock::new([PAD_RESET; PAD_COUNT])),
+            // ESP32-C3 datasheet v2.5, table 2-1, after reset. MTCK assumes
+            // the default eFuses. USB D+ bias is separate from FUN_WPU.
+            pads: Arc::new(RwLock::new(std::array::from_fn(|pin| match pin {
+                6 | 9 | 12..=17 | 20 | 21 => 0x0b00,
+                _ => 0x0a00,
+            }))),
             date: DATE_RESET,
         }
     }
@@ -280,7 +280,12 @@ chip: "../chips/esp32c3.yaml"
         for pin in 0..22u64 {
             assert_eq!(
                 io_mux.read_u32(GPIO0 + pin * 4).unwrap(),
-                0x0000_0b00,
+                io_mux_descriptor()
+                    .registers
+                    .iter()
+                    .find(|r| r.address_offset == GPIO0 + pin * 4)
+                    .unwrap()
+                    .reset_value,
                 "GPIO{pin} must retain the descriptor cold reset"
             );
         }
