@@ -305,3 +305,39 @@ fn options_reject_unbounded_settings() {
         assert!(ExternalProcessCosimAdapter::spawn_with_options("python3", &[], options).is_err());
     }
 }
+
+#[test]
+fn forwarded_model_preserves_pin_levels_and_rejects_truncation() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let server = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+        for reply in ["{\"outputs\":{\"tx\":true}}\n", "{\"outputs\":{}}"] {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            let req: serde_json::Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(req["time_ns"], 100_000_000);
+            assert_eq!(req["inputs"]["wr"], true);
+            reader.get_mut().write_all(reply.as_bytes()).unwrap();
+        }
+    });
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/cosim/labwired_tcp.py"
+    );
+    let mut model = ExternalProcessCosimAdapter::spawn("python3", &[path, &port]).unwrap();
+    let request = || step([("wr".into(), CosimSignalValue::Bool(true))].into());
+    assert_eq!(
+        model.step(request()).unwrap().outputs["tx"],
+        CosimSignalValue::Bool(true)
+    );
+    assert!(model.step(request()).is_err());
+    assert!(model.step(request()).is_err());
+    server.join().unwrap();
+}
