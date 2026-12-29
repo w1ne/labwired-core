@@ -88,13 +88,14 @@
 //! modelled. The data-phase bit rate (DBTP) is not used. Timed-bus FD
 //! requests are unsupported and halt bus resolution without completion.
 //!
-//! - interrupt line 1 (ILS routing, FDCAN1_IT1) is not modeled; all
+//! - On H5, interrupt line 1 (ILS routing, FDCAN1_IT1) is not modeled; all
 //!   enabled interrupts assert the configured line (FDCAN1_IT0) when
 //!   ILE.EINT0 is set.
 //! - without loopback (TEST.LBCK = 0) a completed TX is queued on an
 //!   internal list for a future CAN network layer; completion flags
 //!   behave identically.
 
+pub(crate) mod h7;
 use crate::network::CanFrame;
 use crate::{Peripheral, PeripheralTickResult, SimResult};
 use std::any::Any;
@@ -287,6 +288,8 @@ pub struct Fdcan {
     /// wait is not modeled, recovery completes on that write.
     #[serde(default)]
     bus_off: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    h7: Option<Box<h7::Layout>>,
     message_ram: Vec<u32>,
     /// Frames transmitted with loopback off and no interconnect
     /// attached. Bounded: oldest dropped past 64.
@@ -315,7 +318,7 @@ pub struct Fdcan {
     timed: bool,
     /// Timed mode: the cycle each TX buffer's request was made at.
     #[serde(skip)]
-    tx_requested: [u64; 3],
+    tx_requested: [u64; 32],
     /// Earliest unsupported request exposed to the timed bus. Retained when
     /// mode changes hide the queue from the bus at a round boundary.
     #[serde(skip)]
@@ -373,6 +376,7 @@ impl Fdcan {
             optr: 0,
             bus_active: false,
             bus_off: false,
+            h7: None,
             message_ram: vec![0; RAM_WORDS],
             tx_frames: VecDeque::new(),
             trace: crate::bus::bus_trace::BusTrace::new(),
@@ -383,7 +387,7 @@ impl Fdcan {
             chain_live: false,
             timed: false,
             clock: None,
-            tx_requested: [0; 3],
+            tx_requested: [0; 32],
             active_unsupported_fd_cycle: None,
             kernel_clock_hz: DEFAULT_KERNEL_CLOCK_HZ,
             timed_lec: 0,
@@ -410,11 +414,24 @@ impl Fdcan {
 
     #[inline]
     fn irq_level_held(&self) -> bool {
-        self.ile & ILE_EINT0 != 0 && self.ir & self.ie != 0
+        self.line0() || self.line1().is_some()
+    }
+    fn line0(&self) -> bool {
+        let mask = if self.h7.is_some() {
+            !self.ils
+        } else {
+            u32::MAX
+        };
+        self.ile & ILE_EINT0 != 0 && self.ir & self.ie & mask != 0
+    }
+    fn line1(&self) -> Option<u32> {
+        self.h7
+            .as_ref()
+            .and_then(|h| (self.ile & 2 != 0 && self.ir & self.ie & self.ils != 0).then_some(h.it1))
     }
 
     /// One tick of TX completion + interconnect RX + level IRQ.
-    fn service_once(&mut self) -> bool {
+    fn service_once(&mut self) {
         if !self.timed {
             self.drain_pending_tx();
         }
@@ -424,7 +441,6 @@ impl Fdcan {
             }
             self.bus_rx = Some(rx);
         }
-        self.irq_level_held()
     }
 
     /// Attach to a `CanBus` interconnect: transmitted frames go out on
@@ -499,7 +515,7 @@ impl Fdcan {
         let tx = self.pending_tx.front().map(|(bit, frame)| CanTxRequest {
             tag: *bit,
             frame: frame.clone(),
-            requested_cycle: self.tx_requested[bit.trailing_zeros() as usize % 3],
+            requested_cycle: self.tx_requested[bit.trailing_zeros() as usize],
         });
         CanNodePoll {
             bit_ps,
@@ -511,7 +527,7 @@ impl Fdcan {
                 .pending_tx
                 .iter()
                 .filter(|(_, frame)| frame.fd)
-                .map(|(bit, _)| self.tx_requested[bit.trailing_zeros() as usize % 3])
+                .map(|(bit, _)| self.tx_requested[bit.trailing_zeros() as usize])
                 .min(),
             active_unsupported_fd_cycle: self.active_unsupported_fd_cycle,
             recovery_armed_cycle: self.recovery_armed,
@@ -528,7 +544,11 @@ impl Fdcan {
         let mut cel = (self.ecr >> 16) & 0xFF;
         if protocol_error {
             cel = (cel + 1).min(0xFF);
-            self.ir |= IR_PEA;
+            self.ir |= if self.h7.is_some() {
+                IR_PEA << 6
+            } else {
+                IR_PEA
+            };
         }
         let rec = u32::from(update.rec);
         self.ecr = (cel << 16)
@@ -544,13 +564,13 @@ impl Fdcan {
         let off = update.state == CanErrorState::BusOff;
         // IR.EW / EP / BO flag each status change (RM0481 FDCAN_IR).
         if warning != self.error_warning {
-            self.ir |= IR_EW;
+            self.ir |= if self.h7.is_some() { IR_EW << 6 } else { IR_EW };
         }
         if passive != self.error_passive {
-            self.ir |= IR_EP;
+            self.ir |= if self.h7.is_some() { IR_EP << 6 } else { IR_EP };
         }
         if off != self.bus_off {
-            self.ir |= IR_BO;
+            self.ir |= if self.h7.is_some() { IR_BO << 6 } else { IR_BO };
         }
         self.error_warning = warning;
         self.error_passive = passive;
@@ -669,7 +689,7 @@ impl Fdcan {
         let cel = ((self.ecr >> 16) & 0xFF).saturating_add(1).min(0xFF);
         self.ecr = (cel << 16) | 0xFF;
         self.cccr |= CCCR_INIT;
-        self.ir |= IR_BO | IR_EW | IR_EP;
+        self.ir |= (IR_BO | IR_EW | IR_EP) << if self.h7.is_some() { 6 } else { 0 };
     }
 
     /// `true` while the controller is bus-off.
@@ -678,6 +698,11 @@ impl Fdcan {
     }
 
     fn read_reg(&self, offset: u64) -> u32 {
+        if let Some(h) = &self.h7 {
+            if offset >= 0x84 {
+                return self.read_h7(offset, h);
+            }
+        }
         match offset {
             REG_CREL => 0x3214_1218,
             REG_ENDN => 0x8765_4321,
@@ -730,6 +755,14 @@ impl Fdcan {
     }
 
     fn write_reg(&mut self, offset: u64, value: u32) {
+        if self.h7.is_some() && offset >= 0x84 {
+            return self.write_h7(offset, value);
+        }
+        if offset == REG_IR {
+            if let Some(h) = &mut self.h7 {
+                h.clear_lost(value);
+            }
+        }
         match offset {
             REG_DBTP if self.config_unlocked() => self.dbtp = value,
             // TEST is writable only in test mode (CCCR.TEST set).
@@ -831,6 +864,20 @@ impl Fdcan {
     /// fixed message-RAM sections (standard 0x000, extended 0x070), and RXGFC
     /// carries the list lengths, non-matching actions and remote rejection.
     fn filter_route(&self, frame: &CanFrame) -> Option<RxFilterRoute> {
+        let std = ((self.rxgfc >> 16) & 31) as usize;
+        let ext = ((self.rxgfc >> 24) & 15) as usize;
+        self.filter_words(
+            frame,
+            &self.message_ram[RAM_STD_FILTER_WORDS..RAM_STD_FILTER_WORDS + std],
+            &self.message_ram[RAM_EXT_FILTER_WORDS..RAM_EXT_FILTER_WORDS + ext * 2],
+        )
+    }
+    fn filter_words(
+        &self,
+        frame: &CanFrame,
+        standard: &[u32],
+        extended: &[u32],
+    ) -> Option<RxFilterRoute> {
         let rxgfc = self.rxgfc;
         let reject_remote = if frame.extended {
             rxgfc & 1 != 0 // RRFE
@@ -841,23 +888,25 @@ impl Fdcan {
             return None;
         }
         if frame.extended {
-            let count = ((rxgfc >> 24) & 0xF) as usize;
-            for idx in 0..count {
-                let base = RAM_EXT_FILTER_WORDS + idx * 2;
-                let Some(&w0) = self.message_ram.get(base) else {
-                    continue;
-                };
-                let Some(&w1) = self.message_ram.get(base + 1) else {
-                    continue;
-                };
+            for (idx, pair) in extended.chunks_exact(2).enumerate() {
+                let (w0, w1) = (pair[0], pair[1]);
                 let config = (w0 >> 29) & 0x7;
+                if config == 7
+                    && self.h7.is_some()
+                    && (frame.id & 0x1fff_ffff) == (w0 & 0x1fff_ffff)
+                {
+                    return Some(RxFilterRoute {
+                        fifo: 2 + (w1 & 63) as u8,
+                        filter_index: Some(idx as u8),
+                    });
+                }
                 if config == 0 || config == 7 {
                     continue;
                 }
                 let id1 = w0 & 0x1FFF_FFFF;
                 let filter_type = (w1 >> 30) & 0x3;
                 let id2 = w1 & 0x1FFF_FFFF;
-                let mask = if self.xidam == 0 {
+                let mask = if self.xidam == 0 && self.h7.is_none() {
                     0x1FFF_FFFF
                 } else {
                     self.xidam
@@ -878,13 +927,15 @@ impl Fdcan {
                 }
             }
         } else {
-            let count = ((rxgfc >> 16) & 0x1F) as usize;
-            for idx in 0..count {
-                let Some(&w) = self.message_ram.get(RAM_STD_FILTER_WORDS + idx) else {
-                    continue;
-                };
+            for (idx, &w) in standard.iter().enumerate() {
                 let filter_type = (w >> 30) & 0x3;
                 let config = (w >> 27) & 0x7;
+                if config == 7 && self.h7.is_some() && (frame.id & 0x7ff) == (w >> 16 & 0x7ff) {
+                    return Some(RxFilterRoute {
+                        fifo: 2 + (w & 63) as u8,
+                        filter_index: Some(idx as u8),
+                    });
+                }
                 if config == 0 || config == 7 || filter_type == 3 {
                     continue;
                 }
@@ -931,12 +982,16 @@ impl Fdcan {
     }
 
     fn request_tx(&mut self, value: u32) {
-        for idx in 0..FIFO_DEPTH {
+        let count = self.h7.as_ref().map_or(FIFO_DEPTH, |h| h.tx_count());
+        for idx in 0..count {
             let bit = 1u32 << idx;
-            if value & bit == 0 {
+            if value & bit == 0 || (self.h7.is_some() && self.txbrp & bit != 0) {
                 continue;
             }
             let Some(frame) = self.decode_tx_element(idx as usize) else {
+                if self.h7.is_some() {
+                    self.ir |= 1 << 17;
+                }
                 continue;
             };
             // Assert the pending bit — it stays set until tick() delivers
@@ -944,6 +999,13 @@ impl Fdcan {
             // `while (TXBRP & 1) {}` will spin for at least one tick,
             // matching real M_CAN behavior (TXBRP clears only after the
             // frame has left the node on the physical bus).
+            if let Some(h) = &self.h7 {
+                if idx >= h.dedicated() {
+                    self.txfq_put = (idx - h.dedicated() + 1) % h.depth();
+                }
+                self.txbto &= !bit;
+                self.txbcf &= !bit;
+            }
             self.txbrp |= bit;
             self.tx_requested[idx as usize] = self.now();
             self.pending_tx.push_back((bit, frame));
@@ -972,13 +1034,27 @@ impl Fdcan {
     fn complete_tx(&mut self, bit: u32, frame: CanFrame) {
         self.txbrp &= !bit;
         self.txbto |= bit;
-        self.txfq_put = (self.txfq_put + 1) % FIFO_DEPTH;
-        self.txfq_get = self.txfq_put;
-        // TFE always; TC only for TXBTIE-enabled buffers —
-        // capture13 pinned TC clear with TXBTIE = 0.
-        self.ir |= IR_TFE;
-        if self.txbtie & bit != 0 {
-            self.ir |= IR_TC;
+        if let Some(h) = &mut self.h7 {
+            let idx = bit.trailing_zeros();
+            if idx >= h.dedicated() && h.depth() > 0 {
+                self.txfq_get = (idx - h.dedicated() + 1) % h.depth();
+                if self.txbrp.checked_shr(h.dedicated()).unwrap_or(0) == 0 {
+                    self.ir |= 1 << 11;
+                }
+            }
+            if self.txbtie & bit != 0 {
+                self.ir |= 1 << 9;
+            }
+            self.ir |= h.post_event(idx as usize, self.tscv);
+        } else {
+            self.txfq_put = (self.txfq_put + 1) % FIFO_DEPTH;
+            self.txfq_get = self.txfq_put;
+            // TFE always; TC only for TXBTIE-enabled buffers —
+            // capture13 pinned TC clear with TXBTIE = 0.
+            self.ir |= IR_TFE;
+            if self.txbtie & bit != 0 {
+                self.ir |= IR_TC;
+            }
         }
         self.push_trace("tx", &frame);
         if self.timed {
@@ -997,9 +1073,15 @@ impl Fdcan {
     }
 
     fn decode_tx_element(&self, index: usize) -> Option<CanFrame> {
+        if let Some(h) = &self.h7 {
+            return h.decode(index);
+        }
         let base = RAM_TFQ_WORDS + index * ELEMENT_WORDS;
-        let word0 = self.message_ram.get(base).copied()?;
-        let word1 = self.message_ram.get(base + 1).copied()?;
+        Self::decode_words(self.message_ram.get(base..base + ELEMENT_WORDS)?)
+    }
+    fn decode_words(words: &[u32]) -> Option<CanFrame> {
+        let word0 = words[0];
+        let word1 = words[1];
         let extended = word0 & (1 << 30) != 0;
         let id = if extended {
             word0 & 0x1FFF_FFFF
@@ -1016,7 +1098,7 @@ impl Fdcan {
         };
         let mut data = Vec::with_capacity(len);
         for byte_idx in 0..len {
-            let word = self.message_ram.get(base + 2 + byte_idx / 4).copied()?;
+            let word = words.get(2 + byte_idx / 4).copied()?;
             data.push(((word >> ((byte_idx % 4) * 8)) & 0xFF) as u8);
         }
         Some(CanFrame {
@@ -1044,6 +1126,9 @@ impl Fdcan {
         use crate::network::CanRxRejection;
         if !self.running() {
             return Err(CanRxRejection::NotRunning);
+        }
+        if self.h7.is_some() {
+            return self.receive_h7(frame);
         }
         let route = self.filter_route(&frame);
         let route = match route {
@@ -1085,7 +1170,14 @@ impl Fdcan {
         if base + ELEMENT_WORDS > self.message_ram.len() {
             return;
         }
-        self.message_ram[base] = if frame.extended {
+        Self::encode_words(
+            &mut self.message_ram[base..base + ELEMENT_WORDS],
+            frame,
+            filter_index,
+        );
+    }
+    fn encode_words(words: &mut [u32], frame: &CanFrame, filter_index: Option<u8>) {
+        words[0] = if frame.extended {
             (1 << 30) | (frame.id & 0x1FFF_FFFF)
         } else {
             (frame.id & 0x7FF) << 18
@@ -1094,15 +1186,15 @@ impl Fdcan {
         // a matched frame carries its real filter index with ANMF clear.
         let filter_metadata =
             filter_index.map_or((1 << 31) | (0x3F << 24), |index| u32::from(index) << 24);
-        self.message_ram[base + 1] = filter_metadata
+        words[1] = filter_metadata
             | if frame.fd { 1 << 21 } else { 0 }
             | if frame.bitrate_switch { 1 << 20 } else { 0 }
             | ((len_to_dlc(frame.data.len()) as u32) << 16);
-        for word in &mut self.message_ram[base + 2..base + ELEMENT_WORDS] {
+        for word in &mut words[2..] {
             *word = 0;
         }
-        for (idx, byte) in frame.data.iter().take(64).enumerate() {
-            self.message_ram[base + 2 + idx / 4] |= (*byte as u32) << ((idx % 4) * 8);
+        for (idx, byte) in frame.data.iter().take((words.len() - 2) * 4).enumerate() {
+            words[2 + idx / 4] |= (*byte as u32) << ((idx % 4) * 8);
         }
     }
 }
@@ -1197,9 +1289,9 @@ impl Peripheral for Fdcan {
     fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
         let reg = offset & !3;
         let shift = (offset % 4) as u32 * 8;
-        if reg == REG_IR {
+        if reg == REG_IR || (self.h7.is_some() && matches!(reg, 0x98 | 0x9c)) {
             // rc_w1: clear only the bits in this byte lane.
-            self.ir &= !((value as u32) << shift);
+            self.write_reg(reg, (value as u32) << shift);
             return Ok(());
         }
         let current = Peripheral::read_u32(self, reg)?;
@@ -1242,9 +1334,10 @@ impl Peripheral for Fdcan {
         // The walk skips `uses_scheduler()` peripherals, so production
         // scheduler mode rides `on_event` instead. Direct `tick()` calls
         // (unit tests, force-walk oracle path) still need this body.
-        // Level interrupt on the configured line (FDCAN1_IT0); line 1
-        // routing via ILS is not modeled.
-        PeripheralTickResult::with_irq(self.service_once())
+        self.service_once();
+        let mut result = PeripheralTickResult::with_irq(self.line0());
+        result.explicit_irqs = self.line1().map(|irq| vec![irq]);
+        result
     }
 
     fn uses_scheduler(&self) -> bool {
@@ -1288,11 +1381,12 @@ impl Peripheral for Fdcan {
             self.chain_live = false;
             return crate::sched::EventResult::default();
         }
-        let irq = self.service_once();
+        self.service_once();
         let reschedule = self.chain_has_work();
         self.chain_live = reschedule;
         crate::sched::EventResult {
-            raise_own_irq: irq,
+            raise_own_irq: self.line0(),
+            raise_irq: self.line1(),
             reschedule_delay: reschedule.then_some(1),
             ..Default::default()
         }

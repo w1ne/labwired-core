@@ -21,8 +21,8 @@
 # It is what stock stm32duino (NUCLEO_H753ZI) needs for the Arduino matrix
 # row: validation/arduino-matrix/boards/nucleo-h753zi.yaml.
 # Not modelled: CRYP, HASH, Ethernet, USB OTG, QUADSPI, FMC, DAC, ADC3,
-# TIM5-7/12-17, SPI4-6, UART5/7/8, I2C4, DMA/MDMA/BDMA, caches/MPU and the
-# FDCAN message RAM, so FDCAN1/2 expose registers only. No H753 silicon capture
+# TIM5-7/12-17, SPI4-6, UART5/7/8, I2C4, DMA/MDMA/BDMA, caches/MPU.
+# No H753 silicon capture
 # is available; the model is SIM-DERIVED.
 
 name: "stm32h753zi"
@@ -425,30 +425,32 @@ peripherals:
       advanced: true
     # RCC_APB2ENR.TIM8EN (bit 1).
     clock: { reg: "apb2enr", bit: 1 }
-  # FDCAN1/FDCAN2 (APB1) — the vehicle bus, and the reason this chip is in a
-  # telematics demo at all. Shared `fdcan` model (peripherals/fdcan.rs), the
-  # same one stm32h563 wires.
-  #
-  # Both instances share ONE clock-enable bit: RCC_APB1HENR.FDCANEN (bit 8)
-  # gates the whole FDCAN block, unlike the per-instance EN bits every other
-  # peripheral here uses. The message RAM is at 0x4000AC00 on H7 (a separate
-  # 10 KB window), NOT inside either instance's 1 KB register page.
-  - id: "fdcan1"
-    type: "fdcan"
+  # RM0433. FDCAN1/2 share one SRAMCAN window and APB1HENR gate.
+  - id: sramcan
+    type: fdcan_ram
+    base_address: 0x4000AC00
+    size: 10KiB
+    clock: { reg: apb1henr, bit: 8 }
+  - id: fdcan1
+    type: fdcan
     base_address: 0x4000A000
-    size: "1KB"
-    irq: 19  # FDCAN1_IT0; IT1 (21) and FDCAN_CAL (63) are not separately routed
+    size: 1KB
+    irq: 19
+    clock: { reg: apb1henr, bit: 8 }
     config:
+      irq_line1: 21
+      message_ram: sramcan
       debug_schema: "../peripherals/stm32h753zi/fdcan1.yaml"
-    clock: { reg: "apb1henr", bit: 8 }
-  - id: "fdcan2"
-    type: "fdcan"
+  - id: fdcan2
+    type: fdcan
     base_address: 0x4000A400
-    size: "1KB"
-    irq: 20  # FDCAN2_IT0; IT1 (22) not separately routed
+    size: 1KB
+    irq: 20
+    clock: { reg: apb1henr, bit: 8 }
     config:
+      irq_line1: 22
+      message_ram: sramcan
       debug_schema: "../peripherals/stm32h753zi/fdcan2.yaml"
-    clock: { reg: "apb1henr", bit: 8 }
   # ADC1/ADC2 — the 16-bit converters (RM0433 §25). Same register layout and
   # base addresses as the H723/H735 ADC1/2 (peripherals/adc.rs `Stm32H7`).
   # ADC3 (0x5802_6000) is not declared.

@@ -649,3 +649,98 @@ fn egress_requires_exactly_one_known_node() {
         "{extra_member}"
     );
 }
+
+/// Build the vendor driver locally. The functional interconnect carries FD
+/// payloads without implying that the timed bus models the data phase.
+#[test]
+#[ignore = "make -C examples/h7-fdcan with STM32CubeH7 installed"]
+fn h7_fdcan_hal_round_trip() {
+    use labwired_core::bus::bus_trace::{BusDir, BusPayload};
+    let nodes = ["h753", "h743"]
+        .into_iter()
+        .map(|id| NodeConfig {
+            system: format!("examples/h7-fdcan/{id}.yaml"),
+            firmware: format!("examples/h7-fdcan/build/{id}.elf"),
+            ..node(id)
+        })
+        .collect();
+    let env = EnvironmentManifest {
+        schema_version: "1.0".into(),
+        name: "h7-fdcan".into(),
+        nodes,
+        interconnects: vec![],
+        cosim_models: vec![],
+        rf: None,
+    };
+    let mut world = World::from_manifest(env, &repo_root()).unwrap();
+    let mut wire = labwired_core::network::CanBus::new();
+    for (node, ctl) in [("h753", "fdcan1"), ("h743", "fdcan2")] {
+        let (tx, rx) = wire.attach();
+        world
+            .machines
+            .get_mut(node)
+            .unwrap()
+            .attach_can_bus(ctl, tx, rx)
+            .unwrap();
+    }
+    world.add_interconnect(Box::new(wire));
+    let now = std::time::Instant::now();
+    let mut results = labwired_core::world::StepResults::new();
+    for _ in 0..200_000 {
+        world.step_all_into(&mut results);
+        if let Some((id, err)) = results.first_error() {
+            panic!("{id}: {err:?}")
+        }
+    }
+    let elapsed = now.elapsed();
+    let mut count = 0;
+    for (node, peer) in [("h753", "h743"), ("h743", "h753")] {
+        let machine = &world.machines[node];
+        let events = machine.bus_trace_snapshot();
+        let log: String = events
+            .iter()
+            .filter_map(|e| match &e.payload {
+                BusPayload::Uart {
+                    direction: BusDir::Tx,
+                    byte,
+                } => Some(*byte as char),
+                _ => None,
+            })
+            .collect();
+        eprintln!(
+            "{node} pc={:x} events={} {log:?}",
+            machine.get_pc(),
+            events.len()
+        );
+        let frames = |id: &str, dir: BusDir| {
+            world.machines[id]
+                .bus_trace_snapshot()
+                .into_iter()
+                .filter_map(|e| match e.payload {
+                    BusPayload::Can {
+                        direction,
+                        id,
+                        data,
+                        fd,
+                        bitrate_switch,
+                        ..
+                    } if direction == dir => Some((id, data, fd, bitrate_switch)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let sent = frames(node, BusDir::Tx);
+        let got = frames(peer, BusDir::Rx);
+        eprintln!("{} transmitted, {} observed", sent.len(), got.len());
+        assert_eq!(sent, got);
+        assert!(log.contains("PASS"), "{node} {log:?}");
+        assert!(sent.iter().any(|f| f.1.len() == 8 && !f.2));
+        assert!(sent.iter().any(|f| f.1.len() == 64 && f.2 && f.3));
+        count += sent.len();
+    }
+    assert_eq!(count, 69);
+    eprintln!(
+        "{count} frames in {elapsed:?}, {:.1} frames/s",
+        count as f64 / elapsed.as_secs_f64()
+    );
+}

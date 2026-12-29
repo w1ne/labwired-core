@@ -670,6 +670,9 @@ impl SystemBus {
         let mux_children = crate::peripherals::components::validate_i2c_mux_topology(manifest)?;
         attached_i2c_ext_ids.extend(mux_children.iter().copied());
 
+        // SRAMCAN is shared by the controllers on this chip only.
+        let mut can_ram =
+            std::collections::HashMap::<String, crate::peripherals::fdcan::h7::MessageRam>::new();
         for p_cfg in &merged_peripherals {
             let canonical_type = Self::canonical_peripheral_type(&p_cfg.r#type);
             if canonical_type != p_cfg.r#type.to_ascii_lowercase() {
@@ -807,6 +810,35 @@ impl SystemBus {
                 continue;
             }
             // Cross-vendor / generic peripherals (fallible: size + profile parsing).
+            if canonical_type == "fdcan_ram" {
+                let ram = can_ram.entry(p_cfg.id.clone()).or_default().clone();
+                bus.push_peripheral(p_cfg, Box::new(ram))?;
+                continue;
+            }
+            if canonical_type == "fdcan" {
+                if let Some(id) = p_cfg.config.get("message_ram").and_then(|v| v.as_str()) {
+                    anyhow::ensure!(
+                        merged_peripherals
+                            .iter()
+                            .any(|other| other.id == id && other.r#type == "fdcan_ram"),
+                        "missing FDCAN message RAM {id}"
+                    );
+                    let ram = can_ram.entry(id.to_owned()).or_default().clone();
+                    let it1 = p_cfg
+                        .config
+                        .get("irq_line1")
+                        .and_then(|v| v.as_u64())
+                        .context("missing FDCAN line 1 IRQ")?;
+                    bus.push_peripheral(
+                        p_cfg,
+                        Box::new(crate::peripherals::fdcan::Fdcan::new_h7(
+                            ram,
+                            u32::try_from(it1)?,
+                        )),
+                    )?;
+                    continue;
+                }
+            }
             if let Some(dev) = crate::peripherals::generic_factory::try_build(
                 &canonical_type,
                 p_cfg,
