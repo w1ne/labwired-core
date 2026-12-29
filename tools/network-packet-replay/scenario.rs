@@ -34,20 +34,25 @@ pub struct Config {
     pub retry_delay_ns: u64,
 }
 impl Config {
-    pub fn full(key: &'static str) -> Self {
-        let gap = 300 * SECOND / 2400;
-        Self {
+    pub fn full(key: &'static str, sensors: usize) -> Option<Self> {
+        let routers = 25;
+        if sensors == 0 || sensors > 60_000 || sensors % routers != 0 {
+            return None;
+        }
+        let period_ns = 300 * SECOND;
+        let gap = period_ns / (sensors / routers) as u64;
+        Some(Self {
             key,
-            sensors: 60_000,
-            routers: 25,
+            sensors,
+            routers,
             duration_ns: 36_000 * SECOND,
-            period_ns: 300 * SECOND,
+            period_ns,
             fault_start_ns: 7200 * SECOND,
             fault_end_ns: 10_800 * SECOND,
             affected_cells: if key == "healthy" { 0 } else { 5 },
             max_retries: u8::from(key == "retry"),
             retry_delay_ns: 3600 * SECOND + gap / 2,
-        }
+        })
     }
 }
 

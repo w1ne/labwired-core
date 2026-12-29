@@ -13,6 +13,11 @@ use serde_json::json;
 
 pub fn self_test() {
     assert_eq!(fcs(b"123456789"), 0x2189);
+    let small = Config::full("retry", 100).unwrap();
+    let result = run(small, None);
+    crate::outcome::full_oracle(small, &result);
+    assert_eq!(result.counts.recovered, 240);
+    assert!(Config::full("healthy", 101).is_none());
     let base = Config {
         key: "healthy",
         sensors: 1,

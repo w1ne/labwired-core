@@ -256,3 +256,9 @@ The p50, p95 and p99 latency fields use nearest rank over the first successful
 delivery of each sample, measured from its original creation time. A retry
 includes the wait. Duplicate deliveries do not count. An empty distribution
 returns null. Memory use scales with sensor count and distinct latency values.
+
+Use `--sensors N` to change the population for any scenario. The default is
+60,000. Each of the 25 routers serves the same number of sensors, so N must
+be a positive multiple of 25 up to 60,000. The retry offset remains half a
+slot after the one-hour delay. For example, run
+`.build/packet-replay --scenario retry --sensors 100` for four sensors per router.

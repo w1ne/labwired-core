@@ -18,24 +18,31 @@ mod wire;
 
 use scenario::{Config, RfConfig};
 
+fn usage() -> ! {
+    eprintln!("usage: packet-replay --scenario healthy|blackout|retry [--sensors N] [--rf-config FILE] OR --self-test");
+    std::process::exit(2);
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args == ["--self-test"] {
         selftest::self_test();
         return;
     }
-    let rf_path = match args.as_slice() {
-        [flag, _] if flag == "--scenario" => None,
-        [flag, _, rf_flag, path] if flag == "--scenario" && rf_flag == "--rf-config" => {
-            Some(path.clone())
+    let mut rf_path = None;
+    let mut sensors = None;
+    if args.len() < 2 || args[0] != "--scenario" || args.len() % 2 != 0 {
+        usage();
+    }
+    for pair in args[2..].chunks_exact(2) {
+        match pair[0].as_str() {
+            "--rf-config" if rf_path.is_none() => rf_path = Some(&pair[1]),
+            "--sensors" if sensors.is_none() => {
+                sensors = Some(pair[1].parse().unwrap_or_else(|_| usage()));
+            }
+            _ => usage(),
         }
-        _ => {
-            eprintln!(
-                "usage: packet-replay --scenario healthy|blackout|retry [--rf-config FILE] OR --self-test"
-            );
-            std::process::exit(2);
-        }
-    };
+    }
     let key = match args[1].as_str() {
         "healthy" => "healthy",
         "blackout" => "blackout",
@@ -45,9 +52,12 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let c = Config::full(key);
+    let c = Config::full(key, sensors.unwrap_or(60_000)).unwrap_or_else(|| {
+        eprintln!("sensor count must be a positive multiple of 25 up to 60000");
+        std::process::exit(2);
+    });
     let rf: Option<RfConfig> = rf_path.map(|path| {
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| {
+        let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
             eprintln!("cannot read {path}: {e}");
             std::process::exit(2);
         });
