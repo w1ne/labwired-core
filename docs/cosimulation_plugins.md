@@ -516,15 +516,6 @@ internal junction voltage with the same device law as the solver. It includes
 Diode observations add no MNA branch unknown and do not make a diode a valid
 `F`/`H` control branch. Unknown or unsupported probes fail at construction.
 
-CPU-free Flex uses this same adapter and probe parser with an inline
-`netlist_text` and explicit `input_sampling: previous_boundary`. Its optional
-`config.trace` accepts at most 16 distinct, nonempty, trimmed expression
-strings. They add read-only oscilloscope channels, named
-`<model id>.<expression>`, to the existing analog trace and series APIs. They
-do not add routed outputs or firmware ports. The adapter rejects unknown
-nodes and unsupported current targets before the run starts. Flex keeps the
-default trace buffer depth; `trace_samples` is not an admitted Flex key.
-
 ### Netlist subset
 
 | Element | Line |
@@ -904,8 +895,8 @@ at `time_ns`. `current_boundary` (the default) holds the inputs routed at this
 boundary over the whole interval. `previous_boundary` holds the inputs latched
 at the previous boundary, as the analog adapter's mode of the same name does:
 an input written in the middle of an interval reaches the circuit at the next
-boundary, never before the write. Use it for Flex firmware tests. It needs the
-`(time_ns = 0, dt_ns = 0)` initialization step first; Flex sends that step. A
+boundary, never before the write. This mode requires a
+`(time_ns = 0, dt_ns = 0)` initialization step first. A
 machine co-simulation session (`CosimSession`, native or `WasmSimulator`) does
 not send it, so it refuses `previous_boundary` before any adapter starts, and
 `labwired validate` reports it for a machine manifest. The
@@ -930,8 +921,7 @@ each boundary: on ngspice-42, `stop when time = t` alone stepped past a
 Confinement of the native host:
 
 - `model:` must be a relative path that resolves inside the manifest
-  directory (the Flex file's or the system manifest's directory;
-  `FlexRuntime::from_yaml_with_base` takes it explicitly). An absolute path, a
+  directory. An absolute path, a
   `..` path that leaves the directory, and a symlink to a file outside it are
   refused before any process starts.
 - The netlist may not contain `.control` / `.endc` (a control block can run
@@ -951,10 +941,9 @@ A standalone Python caller of `BridgeCircuit` may pass `"netlist_path"`
 instead of `"netlist"`; the same directive check applies.
 
 Native differences from the browser runtime, both deliberate: routes are not
-limited to `board.*` / `ui.*` paths (a CPU-free Flex manifest uses flat
-signal names), and `threshold` is accepted on any output (it stays required
+limited to `board.*` / `ui.*` paths, and `threshold` is accepted on any output (it stays required
 for `board.gpio_in`). The runner's `(time_ns = 0, dt_ns = 0)` initialization
-step (Flex primes its outputs with it) is answered natively by starting the
+step is answered natively by starting the
 netlist's own `.tran` with the initial inputs and reporting its first stored
 point, so the next boundary continues from the reported state. Without `uic`
 that point is the t = 0 operating point, and the host also takes the first

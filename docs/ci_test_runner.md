@@ -6,8 +6,8 @@ LabWired provides a CI-friendly runner mode driven by a YAML test script:
 labwired test --script test.yaml
 ```
 
-Every v1.0 script selects exactly one run shape: a single machine, an
-environment world, or a portable Flex project. The `inputs` forms are mutually
+Every v1.0 script selects exactly one run shape: a single machine or an
+environment world. The `inputs` forms are mutually
 exclusive.
 
 ### Single-machine script
