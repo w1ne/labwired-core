@@ -141,3 +141,21 @@ fn imxrt1176_mu_pair_watchdog_configuration() {
     assert_eq!(b.read_u32(base + 8).unwrap(), 0xffff);
     assert_eq!(b.read_u32(0x40c1_0000).unwrap(), 0x2180);
 }
+
+#[test]
+fn imxrt1176_mu_pair_shared_gpio() {
+    let (mut a, mut b) = (SystemBus::new(), SystemBus::new());
+    labwired_core::system::rt1176::connect_io(&mut a, &mut b);
+    let base = 0x40c6_4000;
+    a.write_u32(0x400e_811c, 0x2a).unwrap();
+    assert_eq!(b.read_u32(0x400e_811c).unwrap(), 10);
+    a.write_u32(base + 4, 8).unwrap();
+    b.write_u32(base + 0x84, 8).unwrap();
+    assert_eq!(a.read_u32(base + 8).unwrap(), 8);
+    a.write_u32(0x40cc_6660, 0).unwrap();
+    b.write_u32(base + 0x8c, 8).unwrap();
+    b.write_u32(0x40cc_6660, 1).unwrap();
+    assert_eq!(a.read_u32(base).unwrap(), 8);
+    b.write_u32(base + 0x8c, 8).unwrap();
+    assert_eq!(a.read_u32(base).unwrap(), 0);
+}

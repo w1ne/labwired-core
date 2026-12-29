@@ -27,50 +27,12 @@ struct Mu {
     clock: Arc<AtomicBool>,
 }
 
-// MCUXpresso fsl_clock.h, CLOCK_ControlGate. LPCG 20 and 21 use
-// DIRECT.ON and STATUS0.ON. Model immediate acknowledgement only.
-#[derive(Debug)]
-struct MuClock(Arc<AtomicBool>);
-
-impl Peripheral for MuClock {
-    fn read(&self, offset: u64) -> SimResult<u8> {
-        Ok(match offset {
-            0 | 0x10 => self.0.load(SeqCst) as u8,
-            _ => 0,
-        })
-    }
-    fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
-        if offset == 0 {
-            self.0.store(value & 1 != 0, SeqCst);
-        }
-        Ok(())
-    }
-    fn peek(&self, offset: u64) -> Option<u8> {
-        self.read(offset).ok()
-    }
-    fn needs_legacy_walk(&self) -> bool {
-        false
-    }
-}
-
 /// Attach one bidirectional MU to the two CPU-local address spaces.
 pub fn connect_rt1176(cm7: &mut SystemBus, cm4: &mut SystemBus) {
     let a = Arc::new(Channels::default());
     let b = Arc::new(Channels::default());
-    // Preloaded applications start clocked. Both CPUs see the same CCM.
-    let ca = Arc::new(AtomicBool::new(true));
-    let cb = Arc::new(AtomicBool::new(true));
-    for bus in [&mut *cm7, &mut *cm4] {
-        for (name, base, gate) in [("ccm_mua", 0x40cc_6280, &ca), ("ccm_mub", 0x40cc_62a0, &cb)] {
-            bus.replace_or_add_peripheral_at(
-                name,
-                base,
-                0x20,
-                None,
-                Box::new(MuClock(gate.clone())),
-            );
-        }
-    }
+    let ca = super::lpcg::connect(cm7, cm4, "ccm_mua", 20);
+    let cb = super::lpcg::connect(cm7, cm4, "ccm_mub", 21);
     for (bus, name, base, tx, rx, clock) in [
         (cm7, "mua", 0x40c4_8000, a.clone(), b.clone(), ca),
         (cm4, "mub", 0x40c4_c000, b, a, cb),
