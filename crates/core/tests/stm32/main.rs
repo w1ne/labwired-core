@@ -30,6 +30,7 @@ mod g0_reference_firmware;
 mod g0_tiol112;
 mod g0_uart_pad;
 mod h563_conformance;
+mod h747_hsem;
 mod modern_uart_timing;
 mod nucleo64_vcp_console;
 mod nucleo_u545re;
