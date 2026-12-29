@@ -142,3 +142,46 @@ fn h747_hsem_exti_wakes_wfe_only_when_routed() {
     }
     assert_eq!(m4.cpu.get_pc(), 4);
 }
+
+#[test]
+fn h747_d2_ready_tracks_deep_wfe_and_peer_wake() {
+    use labwired_core::{
+        peripherals::rcc::{Rcc, RccRegisterLayout},
+        system::{cortex_m::configure_cortex_m, stm32h747::H747Pair},
+        Machine,
+    };
+    let cr = 0x5802_4400;
+    let core = |code| {
+        let mut bus = SystemBus::new();
+        bus.add_peripheral(
+            "rcc",
+            cr,
+            0x400,
+            None,
+            Box::new(Rcc::new_with_layout(RccRegisterLayout::Stm32H7)),
+        );
+        let (cpu, _) = configure_cortex_m(&mut bus);
+        assert!(bus.flash.write_u32(0, code));
+        Machine::new(cpu, bus)
+    };
+    for deep in [false, true] {
+        let mut pair = H747Pair::simultaneous(core(0xe7fe_e7fe), core(0xbf00_bf20)).unwrap();
+        pair.cm4
+            .bus
+            .write_u32(0xe000_ed10, if deep { 4 } else { 0 })
+            .unwrap();
+        pair.cm4.bus.write_u32(0x5802_6510, 1).unwrap();
+        pair.cm7.bus.write_u32(0x5800_00e4, 1 << 14).unwrap();
+        pair.step().unwrap();
+        assert!(pair.cm4.cpu.waiting_for_event());
+        pair.cm7.bus.write_u32(cr, 1).unwrap();
+        for m in [&pair.cm7, &pair.cm4] {
+            assert_eq!(m.bus.read_u32(cr).unwrap() & (1 << 15) == 0, deep);
+        }
+        pair.cm7.bus.read_u32(0x5802_6480).unwrap();
+        pair.cm7.bus.write_u32(0x5802_6400, 0x300).unwrap();
+        pair.step().unwrap();
+        assert!(!pair.cm4.cpu.waiting_for_event());
+        assert_ne!(pair.cm7.bus.read_u32(cr).unwrap() & (1 << 15), 0);
+    }
+}

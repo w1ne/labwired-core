@@ -110,7 +110,7 @@ impl Peripheral for GlobalControl {
     }
 }
 
-/// Deterministic instruction interleaving for a CM7-first boot (BCM4 off).
+/// Deterministic instruction interleaving for paired H747 firmware.
 /// Each supplied machine owns its firmware image and boot VTOR. A round
 /// represents one step per released core, not a physical clock ratio.
 pub struct H747Pair {
@@ -119,10 +119,11 @@ pub struct H747Pair {
     control: GlobalControl,
     cm4_boot_vtor: u32,
     released: bool,
+    in_wfe: bool,
 }
 
 impl H747Pair {
-    /// Connect two already loaded images before executing either one.
+    /// Connect two already loaded images with BCM4 off (CM7 first).
     pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> anyhow::Result<Self> {
         connect_sram4(&mut cm7.bus, &mut cm4.bus)?;
         connect_h747(&mut cm7.bus, &mut cm4.bus);
@@ -137,13 +138,50 @@ impl H747Pair {
             control,
             cm4_boot_vtor,
             released: false,
+            in_wfe: false,
         })
+    }
+
+    /// Both boot option bits set. CubeH7 uses M4 STOP for synchronization.
+    pub fn simultaneous(cm7: Machine<CortexM>, cm4: Machine<CortexM>) -> anyhow::Result<Self> {
+        let mut pair = Self::new(cm7, cm4)?;
+        pair.released = true;
+        Ok(pair)
+    }
+
+    // Only inspect the SCB on WFE transitions. An ordinary WFE keeps D2
+    // running. This covers the CubeH7 STOP path, not standby or D2 DMA.
+    fn update_d2(&mut self) {
+        use crate::peripherals::{rcc::Rcc, scb::Scb};
+        let waiting = self.cm4.cpu.waiting_for_event();
+        if self.in_wfe == waiting {
+            return;
+        }
+        self.in_wfe = waiting;
+        let bus = &self.cm4.bus;
+        let stopped = waiting
+            && bus
+                .find_peripheral_index(0xe000_ed10)
+                .and_then(|i| bus.peripherals[i].dev.as_any())
+                .and_then(|p| p.downcast_ref::<Scb>())
+                .is_some_and(|scb| scb.scr & 4 != 0);
+        for bus in [&mut self.cm7.bus, &mut self.cm4.bus] {
+            if let Some(Rcc::Stm32H7(rcc)) = bus
+                .find_peripheral_index(0x5802_4400)
+                .and_then(|i| bus.peripherals[i].dev.as_any_mut())
+                .and_then(|p| p.downcast_mut::<Rcc>())
+            {
+                rcc.d2_stopped = stopped;
+            }
+        }
     }
 
     /// Restart the M4 alone. Preserve shared SRAM, HSEM, GCR and the M7.
     pub fn reset_cm4(&mut self) -> SimResult<()> {
         self.cm4.cpu.set_vtor(self.cm4_boot_vtor);
-        self.cm4.reset()
+        self.cm4.reset()?;
+        self.update_d2();
+        Ok(())
     }
 
     /// Return whether the M4 took a step this round.
@@ -155,6 +193,7 @@ impl H747Pair {
         }
         if self.released {
             self.cm4.step()?;
+            self.update_d2();
         }
         Ok(self.released)
     }
