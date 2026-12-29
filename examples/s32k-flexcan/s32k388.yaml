@@ -1,0 +1,3 @@
+name: s32k388-flexcan
+chip: "../../configs/chips/s32k388.yaml"
+external_devices: []

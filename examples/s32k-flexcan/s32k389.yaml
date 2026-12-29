@@ -1,0 +1,3 @@
+name: s32k389-flexcan
+chip: "./s32k389-polling.yaml"
+external_devices: []

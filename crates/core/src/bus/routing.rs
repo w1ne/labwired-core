@@ -1622,7 +1622,7 @@ impl SystemBus {
     /// This is deliberately a post-build seam: system manifests build each
     /// node in isolation, while an environment manifest supplies the topology
     /// only after all of those buses exist. It rejects a missing identifier and
-    /// any non-FDCAN device rather than silently routing a topology edge to a
+    /// any non-CAN device rather than silently routing a topology edge to a
     /// wrong peripheral.
     pub fn attach_can_endpoint_by_id(
         &mut self,
@@ -1644,6 +1644,9 @@ impl SystemBus {
             if let Some(fdcan) = any.downcast_mut::<crate::peripherals::fdcan::Fdcan>() {
                 let (tx, rx) = channels.take().expect("CAN channels are available");
                 fdcan.attach_bus(tx, rx)?;
+            } else if let Some(flex) = any.downcast_mut::<crate::peripherals::flexcan::FlexCan>() {
+                let (tx, rx) = channels.take().expect("CAN channels are available");
+                flex.attach_bus(tx, rx)?;
             } else if let Some(bxcan) = any.downcast_mut::<crate::peripherals::bxcan::BxCan>() {
                 let (tx, rx) = channels.take().expect("CAN channels are available");
                 bxcan.attach_bus(tx, rx)?;

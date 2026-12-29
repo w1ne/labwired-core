@@ -669,14 +669,6 @@ impl SystemBus {
             let Some(idx) = self.find_peripheral_index_by_name(&connection) else {
                 continue;
             };
-            let Some(fdcan) = self.peripherals[idx]
-                .dev
-                .as_any_mut()
-                .and_then(|any| any.downcast_mut::<crate::peripherals::fdcan::Fdcan>())
-            else {
-                continue;
-            };
-
             let frame = crate::network::CanFrame {
                 id: self.can_diagnostic_testers[i].request_id,
                 data: self.can_diagnostic_testers[i].request_data.clone(),
@@ -685,7 +677,7 @@ impl SystemBus {
                 bitrate_switch: self.can_diagnostic_testers[i].request_data.len() > 8,
                 remote: false,
             };
-            if fdcan.receive_frame(frame) {
+            if self.deliver_to_controller(idx, frame).is_ok() {
                 self.can_diagnostic_testers[i].sent = true;
             }
         }
@@ -761,7 +753,7 @@ impl SystemBus {
 
             // Drain the ECU's outbound frames and feed the FSM. `observe_ecu_frame`
             // may return a payload to inject (e.g. the CF unblocked by FlowControl);
-            // the actual injection happens below so both peripheral kinds share one
+            // the actual injection happens below so all controllers share one
             // filter-gated send path.
             let request_id = self.can_uds_testers[i].request_id;
             let mut pending_inject: Option<Vec<u8>> = None;
@@ -773,21 +765,7 @@ impl SystemBus {
                 // the CAN-path faults; the tester sees what is left.
                 self.take_bridged_tx(b)
             } else {
-                let any = self.peripherals[idx].dev.as_any_mut();
-                match any {
-                    Some(a) => {
-                        if let Some(bx) = a.downcast_mut::<crate::peripherals::bxcan::BxCan>() {
-                            bx.tx_frames.drain(..).collect()
-                        } else if let Some(fd) =
-                            a.downcast_mut::<crate::peripherals::fdcan::Fdcan>()
-                        {
-                            fd.tx_frames.drain(..).collect()
-                        } else {
-                            continue;
-                        }
-                    }
-                    None => continue,
-                }
+                self.drain_controller_tx(idx)
             };
 
             for frame in &drained {
@@ -850,21 +828,7 @@ impl SystemBus {
                     crate::network::can_bridge::CanFrameSource::Tester,
                 )
             } else {
-                let any = self.peripherals[idx].dev.as_any_mut();
-                match any {
-                    Some(a) => {
-                        if let Some(bx) = a.downcast_mut::<crate::peripherals::bxcan::BxCan>() {
-                            bx.deliver_rx(frame)
-                        } else if let Some(fd) =
-                            a.downcast_mut::<crate::peripherals::fdcan::Fdcan>()
-                        {
-                            fd.receive_frame(frame)
-                        } else {
-                            false
-                        }
-                    }
-                    None => false,
-                }
+                self.deliver_to_controller(idx, frame).is_ok()
             };
 
             if injected {
@@ -931,34 +895,15 @@ impl SystemBus {
         controller: &str,
         frame: crate::network::CanFrame,
     ) -> Result<(), crate::network::CanInjectError> {
-        use crate::network::{CanInjectError, CanRxRejection};
+        use crate::network::CanInjectError;
         let idx = self
             .find_peripheral_index_by_name(controller)
             .ok_or(CanInjectError::UnknownPeripheral)?;
-        let clocked = self.is_peripheral_clocked(idx);
-        let any = self.peripherals[idx]
-            .dev
-            .as_any_mut()
-            .ok_or(CanInjectError::NotACanController)?;
-        let result = if let Some(bx) = any.downcast_mut::<crate::peripherals::bxcan::BxCan>() {
-            if !clocked {
-                Err(CanRxRejection::Unclocked)
-            } else if frame.fd {
-                Err(CanRxRejection::FdOnClassicController)
-            } else {
-                bx.try_deliver_rx(frame)
-            }
-        } else if let Some(fd) = any.downcast_mut::<crate::peripherals::fdcan::Fdcan>() {
-            if !clocked {
-                Err(CanRxRejection::Unclocked)
-            } else {
-                fd.try_receive_frame(frame)
-            }
-        } else {
+        if !self.is_can_controller(idx) {
             return Err(CanInjectError::NotACanController);
-        };
-        self.collect_scheduled_events(idx);
-        result.map_err(CanInjectError::Rejected)
+        }
+        self.deliver_to_controller(idx, frame)
+            .map_err(CanInjectError::Rejected)
     }
 
     pub(crate) fn service_can_log_players(&mut self) {
@@ -988,21 +933,7 @@ impl SystemBus {
                         crate::network::can_bridge::CanFrameSource::Player,
                     )
                 } else {
-                    let any = self.peripherals[idx].dev.as_any_mut();
-                    match any {
-                        Some(a) => {
-                            if let Some(bx) = a.downcast_mut::<crate::peripherals::bxcan::BxCan>() {
-                                bx.deliver_rx(frame)
-                            } else if let Some(fd) =
-                                a.downcast_mut::<crate::peripherals::fdcan::Fdcan>()
-                            {
-                                fd.receive_frame(frame)
-                            } else {
-                                false
-                            }
-                        }
-                        None => false,
-                    }
+                    self.deliver_to_controller(idx, frame).is_ok()
                 };
                 if accepted {
                     self.can_log_players[i].delivered += 1;

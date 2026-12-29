@@ -87,6 +87,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "usb_otg",
     "bxcan",
     "fdcan",
+    "flexcan",
     "sdmmc",
     "comp",
     "analog_comparator",
@@ -2289,6 +2290,22 @@ pub fn try_build(
         "usb_otg" => Box::new(crate::peripherals::usb_otg::UsbOtg::new()),
         "bxcan" => Box::new(crate::peripherals::bxcan::BxCan::new()),
         "fdcan" => Box::new(crate::peripherals::fdcan::Fdcan::new()),
+        "flexcan" => {
+            let lines = p_cfg
+                .config
+                .get("mailbox_irqs")
+                .and_then(|v| v.as_sequence())
+                .ok_or_else(|| anyhow::anyhow!("flexcan: mailbox_irqs required"))?;
+            anyhow::ensure!(
+                (1..=3).contains(&lines.len()),
+                "flexcan: expected 1-3 mailbox groups"
+            );
+            let mut irqs = [None; 3];
+            for (irq, v) in irqs.iter_mut().zip(lines) {
+                *irq = serde_yaml::from_value(v.clone())?;
+            }
+            Box::new(crate::peripherals::flexcan::FlexCan::new(lines.len(), irqs))
+        }
         "sdmmc" => Box::new(crate::peripherals::sdmmc::Sdmmc::new()),
         "comp" => Box::new(crate::peripherals::comp::Comp::new()),
         // Data-declared comparator: `profile` picks the register file, the

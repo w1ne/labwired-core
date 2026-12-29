@@ -61,6 +61,7 @@ pub mod esp_xtensa_common;
 pub mod exti;
 pub mod fdcan;
 pub mod flash;
+pub mod flexcan;
 pub mod fmc;
 pub mod ft9001_sys;
 pub mod generic_factory;

@@ -35,7 +35,7 @@
 # Declared stubs (accept writes, read zero): MC_ME, MC_CGM, MC_RGM, PMC, FIRC,
 # SIRC, FXOSC, SXOSC, PLL/PLL_AUX, SWT_0, STM_0, MSCM, XRDC, PFLASH/FLASH
 # controllers, DCM_GPR, CONFIGURATION_GPR and DMAMUX_0/1. Not mapped (access
-# faults): data flash, eDMA/TCDs, SWT_1-3, STM_1-3, PIT, RTC, FlexCAN, LPSPI,
+# faults): data flash, eDMA/TCDs, SWT_1-3, STM_1-3, PIT, RTC, LPSPI,
 # LPI2C, eMIOS, ADC/BCTU, GMAC, QuadSPI, SAI, FlexIO, HSE/MU, CRC, WKPU and
 # the rest; the other M7 cores and their lockstep checkers.
 #
@@ -89,6 +89,55 @@ pins:
   PTF24: { gpio: "siul2", bit: 184 }
 
 peripherals:
+  # S32K388_COMMON.h, error IRQ followed by mailbox groups of 32.
+  - id: can0
+    type: flexcan
+    base_address: 0x40304000
+    size: "16KB"
+    irq: 109
+    config: { mailbox_irqs: [110, 111, 112] }
+  - id: can1
+    type: flexcan
+    base_address: 0x40308000
+    size: "16KB"
+    irq: 113
+    config: { mailbox_irqs: [114, 115, 129] }
+  - id: can2
+    type: flexcan
+    base_address: 0x4030C000
+    size: "16KB"
+    irq: 116
+    config: { mailbox_irqs: [117, 118, 130] }
+  - id: can3
+    type: flexcan
+    base_address: 0x40310000
+    size: "16KB"
+    irq: 119
+    config: { mailbox_irqs: [120, 131] }
+  - id: can4
+    type: flexcan
+    base_address: 0x40314000
+    size: "16KB"
+    irq: 121
+    config: { mailbox_irqs: [122, 132] }
+  - id: can5
+    type: flexcan
+    base_address: 0x40318000
+    size: "16KB"
+    irq: 123
+    config: { mailbox_irqs: [124, 133] }
+  - id: can6
+    type: flexcan
+    base_address: 0x4031C000
+    size: "16KB"
+    irq: 125
+    config: { mailbox_irqs: [126, 134] }
+  - id: can7
+    type: flexcan
+    base_address: 0x40320000
+    size: "16KB"
+    irq: 127
+    config: { mailbox_irqs: [128, 135] }
   # --- AIPS_0 ---------------------------------------------------------------
   - id: "mscm"
     type: "stub"

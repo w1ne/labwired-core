@@ -1217,7 +1217,7 @@ fn accepted_filter_route(config: u32, index: usize) -> Option<RxFilterRoute> {
     })
 }
 
-fn dlc_to_len(dlc: u8) -> usize {
+pub(super) fn dlc_to_len(dlc: u8) -> usize {
     match dlc {
         0..=8 => dlc as usize,
         9 => 12,
@@ -1230,7 +1230,7 @@ fn dlc_to_len(dlc: u8) -> usize {
     }
 }
 
-fn len_to_dlc(len: usize) -> u8 {
+pub(super) fn len_to_dlc(len: usize) -> u8 {
     match len {
         0..=8 => len as u8,
         9..=12 => 9,
