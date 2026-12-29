@@ -18,6 +18,20 @@ cpu_hz: 160_000_000
 # (3.3 V, 25 °C): VIL max 0.25 * VDD, VIH min 0.75 * VDD.
 # https://documentation.espressif.com/esp32-c3_datasheet_en.html
 io_voltage_v: 3.3
+# The brown-out detector's levels from ESP-IDF v5.5, components/esp_hw_support/power_supply/port/esp32c3/
+# Kconfig.power, which calls them approximate and different from chip to chip. Level 7 is what ESP-IDF sets
+# by default; firmware can choose another, which is not followed here. Espressif gives no hysteresis, and no
+# level at which the chip first starts, so both are taken as level 7. pdr_falling_v only decides whether a
+# reset is reported as a power-on or a brown-out: 2.0 V is an assumption.
+supply_monitor:
+  por_rising_v: 2.51
+  pdr_falling_v: 2.0
+  bor_levels:
+    level4: { falling_v: 2.92, rising_v: 2.92 }
+    level5: { falling_v: 2.76, rising_v: 2.76 }
+    level6: { falling_v: 2.64, rising_v: 2.64 }
+    level7: { falling_v: 2.51, rising_v: 2.51 }
+  bor_level: level7
 gpio_input_thresholds:
   vil: 0.25
   vih: 0.75
