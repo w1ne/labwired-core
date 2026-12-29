@@ -93,3 +93,44 @@ fn ethos_u55_signed_max_pool_clips_each_channel() {
     assert_eq!(b.read_u16(q + 340).unwrap(), 0xf8fc);
     assert_eq!(b.read_u16(q + 348).unwrap(), 0x04fd);
 }
+
+#[test]
+fn ethos_u55_pointwise_signed_weight_and_truncated_stream() {
+    let mut b = SystemBus::new();
+    let base = 0x4810_2000;
+    b.add_peripheral("ethosu", base, 0x1000, None, Box::new(EthosU55::default()));
+    let q = b.ram.base_addr;
+    // One active channel. Weight -1, bias -2, scale 1/2, output zero 128.
+    let commands = [
+        0x4000, 128, 0x4010, 132, 0x800118, 0xff0127, 0x4020, 160, 0x4021, 69, 0x4022, 240, 0x4023,
+        10, 2, 0xffff0000,
+    ];
+    for (i, c) in commands.into_iter().enumerate() {
+        b.write_u32(q + 4 * i as u64, c).unwrap();
+    }
+    b.write_u8(q + 128, 8).unwrap();
+    // MLW direct 2-bit slice, 256 weights with zero padding, then end marker.
+    b.write_u32(q + 160, 6 | (255 << 3) | (7 << 18) | (1 << 22))
+        .unwrap();
+    b.write_u8(q + 164, 0x30).unwrap();
+    b.write_u8(q + 228, 0x70).unwrap();
+    for (i, v) in [254, 255, 255, 255, 255, 0, 0, 0, 64, 31]
+        .into_iter()
+        .enumerate()
+    {
+        b.write_u8(q + 240 + i as u64, v).unwrap();
+    }
+    for off in [0x10, 0x80] {
+        b.write_u32(base + off, q as u32).unwrap();
+    }
+    b.write_u32(base + 0x20, commands.len() as u32 * 4).unwrap();
+    for (length, status) in [(69, 0xffff0022), (68, 16)] {
+        b.write_u32(q + 9 * 4, length).unwrap();
+        b.write_u32(base + 8, 0xffff0003).unwrap();
+        for _ in 0..14 {
+            b.tick_peripherals_fully();
+        }
+        assert_eq!(b.read_u32(base + 4).unwrap(), status);
+        assert_eq!(b.read_u8(q + 132).unwrap(), 123);
+    }
+}
