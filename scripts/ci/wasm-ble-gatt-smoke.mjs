@@ -77,7 +77,7 @@ interconnects:
     world.step_batch(200_000);
     serial += Buffer.from(world.drain_uart_output('c3')).toString('latin1');
   }
-  const air = world.ble_air_trace();
+  const air = world.ble_air_trace().reverse(); // Inspect transmissions in time order.
   const ram = Buffer.from(world.read_memory('nrf', 0x20001000, 12));
   if (air[0]?.channel !== 39) throw new Error('missing C3 advertisement');
   if (miss) {
