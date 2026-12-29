@@ -86,6 +86,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "sai",
     "usb_otg",
     "bxcan",
+    "stm32h7_eth",
     "fdcan",
     "flexcan",
     "sdmmc",
@@ -2289,6 +2290,7 @@ pub fn try_build(
         "sai" => Box::new(crate::peripherals::sai::Sai::new()),
         "usb_otg" => Box::new(crate::peripherals::usb_otg::UsbOtg::new()),
         "bxcan" => Box::new(crate::peripherals::bxcan::BxCan::new()),
+        "stm32h7_eth" => Box::new(crate::peripherals::stm32h7_eth::Ethernet::default()),
         "fdcan" => Box::new(crate::peripherals::fdcan::Fdcan::new()),
         "flexcan" => {
             let lines = p_cfg

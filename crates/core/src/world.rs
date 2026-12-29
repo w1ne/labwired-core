@@ -661,6 +661,17 @@ pub trait MachineTrait: Send {
             "memory inspection".into(),
         ))
     }
+    /// Connect a MAC to one end of an in-process Ethernet cable.
+    fn attach_ethernet(
+        &mut self,
+        id: &str,
+        _port: crate::network::ethernet::EthernetPort,
+    ) -> anyhow::Result<()> {
+        anyhow::bail!(
+            "machine '{}' cannot attach Ethernet endpoint '{id}'",
+            self.name()
+        )
+    }
     /// Attach one endpoint of a `CanBus` to a named FDCAN peripheral. The
     /// default keeps third-party mock machines source-compatible while making
     /// an unsupported topology error explicit.
@@ -1012,6 +1023,19 @@ impl<C: Cpu + 'static> MachineTrait for Machine<C> {
     }
     fn read_memory(&self, addr: u32, len: usize) -> SimResult<Vec<u8>> {
         crate::DebugControl::read_memory(self, addr, len)
+    }
+
+    fn attach_ethernet(
+        &mut self,
+        id: &str,
+        port: crate::network::ethernet::EthernetPort,
+    ) -> anyhow::Result<()> {
+        let mut attached = false;
+        self.bus.with_peripheral_mut(id, &mut |device| {
+            attached = device.attach_ethernet(port.clone())
+        });
+        anyhow::ensure!(attached, "unavailable Ethernet endpoint '{id}'");
+        Ok(())
     }
 
     fn attach_can_bus(

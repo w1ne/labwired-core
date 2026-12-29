@@ -15,6 +15,7 @@ pub mod can_recording;
 pub mod candump;
 pub mod dbc;
 pub mod egress;
+pub mod ethernet;
 pub mod gpio_net;
 pub mod mqtt;
 pub mod sim;

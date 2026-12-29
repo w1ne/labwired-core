@@ -20,7 +20,7 @@
 # 0x5000_3000, DBGMCU DEV_ID 0x450 rev V, and an LDO-only supply (no SMPS).
 # It is what stock stm32duino (NUCLEO_H753ZI) needs for the Arduino matrix
 # row: validation/arduino-matrix/boards/nucleo-h753zi.yaml.
-# Not modelled: CRYP, HASH, Ethernet, USB OTG, QUADSPI, FMC, DAC, ADC3,
+# Not modelled: CRYP, HASH, USB OTG, QUADSPI, FMC, DAC, ADC3,
 # TIM5-7/12-17, SPI4-6, UART5/7/8, I2C4, DMA/MDMA/BDMA, caches/MPU.
 # No H753 silicon capture
 # is available; the model is SIM-DERIVED.
@@ -108,6 +108,13 @@ analog_pins:
   PF14: { peripheral: "adc2", channel: 6 }
 
 peripherals:
+  # RM0433 Ethernet MAC, MTL and channel 0 DMA.
+  - id: eth
+    type: stm32h7_eth
+    base_address: 0x40028000
+    size: 8KiB
+    irq: 61
+    clock: { reg: "ahb1enr", bit: 15 }
   - id: "rcc"
     type: "rcc"
     base_address: 0x58024400

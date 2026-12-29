@@ -1,7 +1,7 @@
 # Imported STM32H743 smoke profile. The imported Renode catalogue listed a
 # wider set of peripherals, including blocks that are stubs in this engine.
-# Keep only the H7 RCC, GPIOA/B/D, USART3, TIM2, FDCAN, ADC1, Cortex-M FPU state,
-# flash, and DTCM used by the smoke. ADC1 coverage is the regular one-shot
+# Keep only the H7 RCC, GPIOA/B/D, USART3, TIM2, FDCAN, Ethernet, ADC1, Cortex-M FPU state,
+# SYSCFG, flash, D2 SRAM, and DTCM used by the smoke. ADC1 coverage is the regular one-shot
 # conversion on PA0/INP16; ADC2/3, common control, DMA, and injected paths are
 # not included.
 # RM0433 documents the H743 memory map; 1 MiB flash is a conservative window for
@@ -15,7 +15,22 @@ flash:
 ram:
   base: 0x20000000
   size: 128KiB
+memory_regions:
+  - name: sram_d2
+    base: 0x30000000
+    size: 288KiB
 peripherals:
+  # RM0433 Ethernet MAC, MTL and channel 0 DMA.
+  - id: eth
+    type: stm32h7_eth
+    base_address: 0x40028000
+    size: 8KiB
+    irq: 61
+    clock: { reg: "ahb1enr", bit: 15 }
+  - id: syscfg
+    type: syscfg
+    base_address: 0x58000400
+    size: 1KB
   - id: rcc
     type: rcc
     base_address: 0x58024400
