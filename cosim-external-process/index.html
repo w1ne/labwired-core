@@ -4868,6 +4868,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#local-or-forwarded-tcp-endpoint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Local or forwarded TCP endpoint
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#optional-shared-memory-transport" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4940,6 +4951,22 @@ transport is implemented. No bounded Windows behavior is claimed.</p>
 <p>Tests: <code>cargo test -p labwired-core --test cosim -- cosim_external_process_bounds:: cosim_contract:: cosim_canonical_basket::</code>. The canonical basket test
 uses the generated native manifest and the existing Python power wrapper,
 not a Linux guest or new private battery/sensor implementation.</p>
+<h2 id="local-or-forwarded-tcp-endpoint">Local or forwarded TCP endpoint</h2>
+<p>For a model that already speaks the same JSONL protocol, run the relay through
+the existing native adapter from the repository root.</p>
+<div class="language-rust highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kd">let</span><span class="w"> </span><span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">ExternalProcessCosimAdapter</span><span class="p">::</span><span class="n">spawn</span><span class="p">(</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span><span class="s">"python3"</span><span class="p">,</span><span class="w"> </span><span class="o">&amp;</span><span class="p">[</span><span class="s">"tools/cosim/labwired_tcp.py"</span><span class="p">,</span><span class="w"> </span><span class="s">"8123"</span><span class="p">],</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="p">)</span><span class="o">?</span><span class="p">;</span>
+</span></code></pre></div>
+<p>The Python 3.8+ relay opens one connection to 127.0.0.1. Use a trusted local
+model or an authenticated tunnel terminating on that port. The relay provides
+no authentication or encryption. Each request carries the original virtual
+time, duration and scalar lines, for example a UART write strobe and data byte.
+The peer must send exactly one newline-terminated response per request.
+The relay caps each line at 65,536 bytes including the newline and applies a
+two-second socket timeout. The parent adapter enforces the whole-step deadline.
+Failures end the session. For deterministic replay start a fresh model and
+resubmit the original inputs and timestamps. Do not retry an uncertain write.</p>
 <h2 id="optional-shared-memory-transport">Optional shared-memory transport</h2>
 <p><code>config: {transport: shm}</code> on an <code>external_process</code> model offers a shared-memory
 transport instead of JSONL pipes. The host maps a file in <code>/dev/shm</code>, passes its
