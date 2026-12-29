@@ -45,7 +45,10 @@ use crate::{Peripheral, PeripheralTickResult, SimResult};
 use std::any::Any;
 use std::cell::RefCell;
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 
 const VERID: u32 = 0x00;
 const PARAM: u32 = 0x04;
@@ -284,6 +287,7 @@ pub struct ImxrtLpuart {
     rx_inject: Arc<Mutex<VecDeque<u8>>>,
     /// LP_FLEXCOMM wrapper, when this LPUART sits in one.
     lp_flexcomm: Option<LpFlexcomm>,
+    access_gate: Option<Arc<AtomicBool>>,
 }
 
 impl std::fmt::Debug for ImxrtLpuart {
@@ -319,7 +323,26 @@ impl ImxrtLpuart {
             peer_cycles: 0,
             rx_inject: Arc::new(Mutex::new(VecDeque::new())),
             lp_flexcomm: None,
+            access_gate: None,
         }
+    }
+
+    /// Install LPUART1 on the M7 bus and share its CCM access control
+    /// with the M4 (MIMXRT1176_cm7.h and fsl_clock.h). Gate register
+    /// access only. Already queued serial traffic keeps its timing.
+    pub fn connect_rt1176_console(
+        mut self,
+        m7: &mut crate::bus::SystemBus,
+        m4: &mut crate::bus::SystemBus,
+    ) {
+        self.access_gate = Some(super::lpcg::connect(m7, m4, "ccm_lpuart1", 86));
+        m7.replace_or_add_peripheral_at("lpuart1", 0x4007_c000, 0x30, Some(20), Box::new(self));
+    }
+
+    fn gated(&self) -> bool {
+        self.access_gate
+            .as_ref()
+            .is_some_and(|gate| !gate.load(Ordering::SeqCst))
     }
 
     /// Put this LPUART inside an LP_FLEXCOMM with the given PSELID present
@@ -527,6 +550,9 @@ impl ImxrtLpuart {
     }
 
     pub fn read_reg(&self, off: u32) -> u32 {
+        if self.gated() {
+            return 0;
+        }
         self.sync();
         if let Some(fc) = self.lp_flexcomm {
             match off & !3 {
@@ -574,6 +600,9 @@ impl ImxrtLpuart {
     }
 
     pub fn write_reg(&mut self, off: u32, value: u32, mask: u32) {
+        if self.gated() {
+            return;
+        }
         self.sync();
         if let Some(fc) = self.lp_flexcomm.as_mut() {
             match off & !3 {
@@ -782,6 +811,9 @@ impl Peripheral for ImxrtLpuart {
         Ok(())
     }
     fn peek(&self, offset: u64) -> Option<u8> {
+        if self.gated() {
+            return Some(0);
+        }
         let off = offset as u32 & !3;
         if off == DATA {
             let i = self.inner.borrow();
