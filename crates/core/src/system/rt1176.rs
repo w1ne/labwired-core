@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: MIT
+
+//! i.MX RT1176 M7-first boot using preloaded images. Register addresses
+//! and masks from NXP MIMXRT1176_cm7.h and fsl_soc_src.h. Only the M4
+//! release bit, vector fields, SRC scratch registers and M4 core reset
+//! slice are modeled. No ROM image copy, clock timing or domain resets.
+
+use crate::{cpu::CortexM, peripherals::imxrt::mu::connect_rt1176, Machine, Peripheral, SimResult};
+use std::sync::{
+    atomic::{AtomicU32, Ordering::SeqCst},
+    Arc,
+};
+
+#[derive(Default, Debug)]
+struct State {
+    vtor: AtomicU32,
+    release: AtomicU32,
+    reset: AtomicU32,
+    scratch: [AtomicU32; 20],
+}
+
+#[derive(Debug)]
+struct Window(Arc<State>, u64);
+
+const GPR: u64 = 0x40c0_c000;
+const SRC: u64 = 0x40c0_4000;
+
+impl Window {
+    fn field(&self, offset: u64) -> (&AtomicU32, u32, u32) {
+        let s = &self.0;
+        match self.1 + (offset & !3) {
+            GPR => (&s.vtor, 0xfff8, 0),
+            0x40c0_c004 => (&s.vtor, 0xffff, 16),
+            SRC => (&s.release, 1, 0),
+            0x40c0_4284 => (&s.reset, 1, 0),
+            0x40c0_4290 => (&s.reset, 0, 0), // synchronous reset, never busy
+            0x40c0_4014..=0x40c0_4060 => (&s.scratch[(offset / 4) as usize], u32::MAX, 0),
+            _ => (&s.reset, 0, 0),
+        }
+    }
+}
+
+impl Peripheral for Window {
+    fn read_u32(&self, offset: u64) -> SimResult<u32> {
+        let (reg, mask, shift) = self.field(offset);
+        Ok((reg.load(SeqCst) >> shift) & mask)
+    }
+    fn write_u32(&mut self, offset: u64, value: u32) -> SimResult<()> {
+        let (reg, mask, shift) = self.field(offset);
+        reg.fetch_update(SeqCst, SeqCst, |prev| {
+            Some((prev & !(mask << shift)) | ((value & mask) << shift))
+        })
+        .unwrap();
+        Ok(())
+    }
+    fn read(&self, offset: u64) -> SimResult<u8> {
+        Ok(self.read_u32(offset & !3)?.to_le_bytes()[offset as usize & 3])
+    }
+    fn write(&mut self, offset: u64, value: u8) -> SimResult<()> {
+        let mut bytes = self.read_u32(offset & !3)?.to_le_bytes();
+        bytes[offset as usize & 3] = value;
+        self.write_u32(offset & !3, u32::from_le_bytes(bytes))
+    }
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.read(offset).ok()
+    }
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}
+
+pub struct Rt1176Pair {
+    pub cm7: Machine<CortexM>,
+    pub cm4: Machine<CortexM>,
+    state: Arc<State>,
+    running: bool,
+}
+
+impl Rt1176Pair {
+    pub fn new(mut cm7: Machine<CortexM>, mut cm4: Machine<CortexM>) -> Self {
+        connect_rt1176(&mut cm7.bus, &mut cm4.bus);
+        let state = Arc::new(State::default());
+        for bus in [&mut cm7.bus, &mut cm4.bus] {
+            for (name, addr, size) in [
+                ("cm4_vtor", GPR, 8),
+                ("src_scr", SRC, 4),
+                ("src_gpr", SRC + 0x14, 80),
+                ("src_m4_ctrl", SRC + 0x284, 4),
+                ("src_m4_stat", SRC + 0x290, 4),
+            ] {
+                bus.replace_or_add_peripheral_at(
+                    name,
+                    addr,
+                    size,
+                    None,
+                    Box::new(Window(state.clone(), addr)),
+                );
+            }
+        }
+        Self {
+            cm7,
+            cm4,
+            state,
+            running: false,
+        }
+    }
+
+    /// Interleave one instruction per released CPU. Resets vector the M4
+    /// through its local address space without disturbing M7 or the MU.
+    pub fn step(&mut self) -> SimResult<bool> {
+        self.cm7.step()?;
+        let released = self.state.release.load(SeqCst) != 0;
+        if released {
+            if !self.running || self.state.reset.load(SeqCst) != 0 {
+                self.state.reset.store(0, SeqCst);
+                self.cm4.cpu.set_vtor(self.state.vtor.load(SeqCst));
+                self.cm4.reset()?;
+            }
+            self.cm4.step()?;
+        }
+        self.running = released;
+        Ok(released)
+    }
+}

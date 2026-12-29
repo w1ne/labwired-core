@@ -14,6 +14,7 @@ pub mod msp430;
 pub mod node;
 pub mod riscv;
 pub mod riscv_smp;
+pub mod rt1176;
 pub mod rx;
 pub mod stm32h747;
 pub mod wifi;

@@ -31,3 +31,30 @@ fn imxrt1176_mu_transfer_and_peer_irq() {
     b.write_u32(rx + 4, u32::MAX).unwrap();
     assert_eq!(a.read_u32(tx + 0x14).unwrap(), u32::MAX);
 }
+
+#[test]
+fn imxrt1176_mu_boot_and_m4_slice_reset() {
+    use labwired_core::{cpu::CortexM, system::rt1176::Rt1176Pair, Cpu, Machine};
+    let core = || Machine::new(CortexM::new(), SystemBus::new());
+    let mut p = Rt1176Pair::new(core(), core());
+    let v = 0x10400;
+    assert!(p.cm7.bus.flash.write_u32(0, 0xe7fe_e7fe));
+    assert!(p.cm4.bus.flash.write_u32(v, 0x2001_0000));
+    assert!(p.cm4.bus.flash.write_u32(v + 4, v as u32 + 9));
+    assert!(p.cm4.bus.flash.write_u32(v + 8, 0xbf00_bf00));
+    p.cm7.bus.write_u32(0x40c0_c000, 0x407).unwrap();
+    p.cm7.bus.write_u32(0x40c0_c004, 1).unwrap();
+    assert!(!p.step().unwrap());
+    assert_eq!(p.cm4.cpu.get_pc(), 0);
+    p.cm7.bus.write_u32(0x40c0_4000, 1).unwrap();
+    p.cm7.bus.write_u32(0x40c0_4060, 42).unwrap();
+    assert!(p.step().unwrap());
+    assert_eq!(p.cm4.cpu.get_pc(), 0x1040a);
+    p.step().unwrap();
+    assert_eq!(p.cm4.cpu.get_pc(), 0x1040c);
+    p.cm7.bus.write_u32(0x40c0_4284, 1).unwrap();
+    p.step().unwrap();
+    assert_eq!(p.cm4.cpu.get_pc(), 0x1040a);
+    assert_eq!(p.cm4.bus.read_u32(0x40c0_4060).unwrap(), 42);
+    assert_eq!(p.cm7.bus.read_u32(0x40c0_4284).unwrap(), 0);
+}
