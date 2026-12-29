@@ -2818,6 +2818,9 @@ pub fn try_build(
         // I/O compensation cell the H7 HAL enables + polls during rcc.freeze:
         // CCCSR @ 0x20, READY = bit 8. Seed it so the poll exits (EN is a
         // read-modify-write the stub drops, but the READY read returns the seed).
+        "syscfg" if p_cfg.config.get("profile").and_then(|v| v.as_str()) == Some("stm32h747") => {
+            Box::new(crate::peripherals::syscfg::H747Syscfg::default())
+        }
         "syscfg" => {
             let mut s = crate::peripherals::stub::StubPeripheral::new(0x00);
             s.values.insert(0x20, 0x0000_0100);
