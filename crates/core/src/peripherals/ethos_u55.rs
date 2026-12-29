@@ -5,7 +5,10 @@
 //! against Renode ARM_EthosU55 (renode-infrastructure c822309f, MIT).
 //! One command or DMA word per bus tick, no performance model. Only
 //! 32-bit bus addresses and aligned external transfers are supported.
-//! Compute commands and internal SRAM accesses report a parse error.
+//! Untiled max pooling is supported. Other compute commands and internal
+//! SRAM accesses report a parse error.
+
+mod pool;
 
 use crate::{Bus, Peripheral, SimResult};
 
@@ -17,6 +20,7 @@ const END: u32 = 32;
 
 #[derive(Default, Debug)]
 pub struct EthosU55 {
+    pool: pool::Pool,
     status: u32,
     queue: u64,
     size: u32,
@@ -73,6 +77,9 @@ impl EthosU55 {
     }
 
     fn advance(&mut self, bus: &mut dyn Bus) -> Result<(), u32> {
+        if self.pool.busy() {
+            return self.pool.sample(bus);
+        }
         if let Some((src, dst, left)) = self.transfer.take() {
             let word = bus.read_u32(src.into()).map_err(|_| BUS_ERROR)?;
             bus.write_u32(dst.into(), word).map_err(|_| BUS_ERROR)?;
@@ -89,6 +96,21 @@ impl EthosU55 {
                 if op == 0 {
                     self.status = (self.status & !RUN) | END;
                 }
+            }
+            0x005 if arg == 0 => self.pool.start(&self.bases)?,
+            0x100..=0x105
+            | 0x107
+            | 0x109..=0x10c
+            | 0x10f
+            | 0x111..=0x114
+            | 0x118
+            | 0x11a..=0x11c
+            | 0x11f => self.pool.fields[(cmd & 31) as usize] = arg,
+            0x120..=0x122 | 0x125..=0x127 => self.pool.kernel[(cmd & 7) as usize] = arg,
+            // Block and internal buffer scheduling do not affect the untiled result.
+            0x10d | 0x115..=0x117 | 0x124 | 0x12d | 0x12f => {}
+            0x4000..=0x4006 | 0x4010..=0x4016 if arg == 0 => {
+                self.pool.layout[(cmd & 31) as usize] = self.fetch(bus)?
             }
             0x130..=0x131 => self.regions[(cmd & 1) as usize] = arg,
             0x4030..=0x4031 if arg == 0 => self.offsets[(cmd & 1) as usize] = self.fetch(bus)?,
