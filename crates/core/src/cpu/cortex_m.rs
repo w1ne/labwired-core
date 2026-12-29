@@ -248,10 +248,11 @@ pub struct CortexM {
     /// `step_internal` raises MemManage instead of BusFault. Only ever
     /// written on the error path.
     pending_mem_manage: Option<MemManageCause>,
-    /// The last MPU decision for a data access and for a fetch, reused while
+    /// Two data spans (e.g. flash constants and SRAM) and one fetch span, reused while
     /// the address stays in its span and the MPU generation and privilege are
     /// unchanged. Derived state: never snapshotted.
     mpu_data_span: MpuSpanCache,
+    mpu_previous_data: MpuSpanCache,
     mpu_fetch_span: MpuSpanCache,
     /// Set when decode reached an instruction this model does not implement, so
     /// `step_internal` can raise UsageFault instead of returning the bare
@@ -411,6 +412,7 @@ impl Default for CortexM {
             pending_data_fault: None,
             pending_mem_manage: None,
             mpu_data_span: MpuSpanCache::default(),
+            mpu_previous_data: MpuSpanCache::default(),
             mpu_fetch_span: MpuSpanCache::default(),
             pending_undef_instruction: false,
             pending_div0: false,
@@ -2078,6 +2080,10 @@ impl CortexM {
 
     /// Give the core the Armv8-M MPU region file (see [`CortexM::mpu_v8`]).
     pub fn set_shared_mpu_v8(&mut self, mpu: Arc<crate::peripherals::armv8m_mpu::MpuV8State>) {
+        // Separate region files can have identical generation counters.
+        self.mpu_fetch_span = MpuSpanCache::default();
+        self.mpu_data_span = MpuSpanCache::default();
+        self.mpu_previous_data = MpuSpanCache::default();
         self.mpu_v8 = Some(mpu);
     }
 
@@ -4172,13 +4178,20 @@ impl CortexM {
         } else {
             &self.mpu_data_span
         };
-        if !negative_priority
-            && slot.generation == generation
-            && slot.privileged == privileged
-            && addr >= slot.lo
-            && addr <= slot.hi
-        {
-            return slot.perms & need == need;
+        let matches_span = |span: &MpuSpanCache| {
+            span.generation == generation
+                && span.privileged == privileged
+                && addr >= span.lo
+                && addr <= span.hi
+        };
+        if !negative_priority {
+            if matches_span(slot) {
+                return slot.perms & need == need;
+            }
+            // FIFO replacement on a miss keeps alternating hits write-free.
+            if !fetch && matches_span(&self.mpu_previous_data) {
+                return self.mpu_previous_data.perms & need == need;
+            }
         }
         self.mpu_resolve(addr, need, fetch, privileged, negative_priority)
     }
@@ -4208,6 +4221,7 @@ impl CortexM {
             if fetch {
                 self.mpu_fetch_span = entry;
             } else {
+                self.mpu_previous_data = self.mpu_data_span;
                 self.mpu_data_span = entry;
             }
         }
