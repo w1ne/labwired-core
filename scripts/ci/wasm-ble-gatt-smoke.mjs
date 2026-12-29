@@ -49,6 +49,54 @@ function checkCapture(world) {
   if (output) writeFileSync(output.slice('--pcap='.length), bytes);
 }
 
+// --nordic uses the pinned advertise/scan sketch against raw nRF52840 RADIO.
+// --miss listens on channel 37 during the C3's first channel 39 transmission.
+if (process.argv.includes('--nordic')) {
+  const miss = process.argv.includes('--miss');
+  const board = 'nrf52840-dk';
+  const world = WasmWorld.new_from_resolved(`
+schema_version: "1.0"
+name: nordic-c3
+nodes:
+  - { id: c3, system: esp32c3-devkit.yaml, firmware: c3.bin }
+  - { id: nrf, system: ${board}.yaml, firmware: peer.elf }
+interconnects:
+  - { type: ble_air, nodes: [c3, nrf] }
+`, [
+    { id: 'c3', system_yaml: systemYaml, chip_yaml: chipYaml, firmware: flash('esp32c3-ble-node-flash') },
+    {
+      id: 'nrf',
+      system_yaml: readFileSync(resolve(root, 'configs/systems', board + '.yaml'), 'utf8'),
+      chip_yaml: readFileSync(resolve(root, 'configs/chips/nrf52840.yaml'), 'utf8'),
+      firmware: Array.from(read(`examples/nordic-ble-peer/build/peer-${miss ? 37 : 39}.elf`)),
+    },
+  ]);
+  let serial = '';
+  const start = Date.now();
+  for (let i = 0; i < 240; i++) {
+    world.step_batch(200_000);
+    serial += Buffer.from(world.drain_uart_output('c3')).toString('latin1');
+  }
+  const air = world.ble_air_trace();
+  const ram = Buffer.from(world.read_memory('nrf', 0x20001000, 12));
+  if (air[0]?.channel !== 39) throw new Error('missing C3 advertisement');
+  if (miss) {
+    if (ram.readUInt32LE() !== 1 || air.length !== 1 || serial.includes('PEER tag='))
+      throw new Error('unexpected off-channel delivery');
+  } else {
+    const reply = serial.match(/PEER tag=(\d+) from=c6:05:04:03:02:01 val=(\d+)\s/i);
+    if (ram.readUInt32LE() !== 0x600d || !reply ||
+        ram.readUInt32LE(4) !== air[0].pdu[12] || ram.readUInt32LE(8) !== air[0].pdu[13] ||
+        Number(reply[1]) !== (ram.readUInt32LE(4) ^ 255) ||
+        Number(reply[2]) !== ((ram.readUInt32LE(8) + 1) & 255))
+      throw new Error('missing or incorrect Nordic response');
+  }
+  checkCapture(world);
+  console.log(`PASS Nordic miss=${miss} frames=${air.length} sim_ns=${world.time_ns()} wall_ms=${Date.now() - start}`);
+  world.free();
+  process.exit(0);
+}
+
 // `--two-node`: the stock `BLE_client` sketch on a second C3 is the central
 // instead of the phone; pass/fail on what the client prints.
 if (process.argv.includes('--two-node')) {
