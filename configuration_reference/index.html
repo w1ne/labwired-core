@@ -5922,8 +5922,8 @@ rather than guessed.</p>
 </tr>
 <tr>
 <td><code>memory_overrides</code></td>
-<td>One key is read: <code>reset_vector_offset</code>, the offset from the flash base of the vector table that reset enters. It replaces the chip descriptor's value, for a board whose resident bootloader hands over to an application image (0x10000 on the Arduino Nano 33 BLE). A value that is not a number fails the load. Every other key is ignored with a warning — region sizes come from the chip descriptor.</td>
-<td><code>memory_overrides: {reset_vector_offset: "0x10000"}</code></td>
+<td><code>reset_vector_offset</code> replaces the chip's vector table offset from flash base (e.g. <code>"0x10000"</code> on the Arduino Nano 33 BLE). ESP32-S3 modules can specify <code>flash_size</code> (4, 8, 16 or 32 MiB) and <code>psram_size</code> (0 or 8 MiB). Omitted sizes retain the boot path's defaults.</td>
+<td><code>memory_overrides: {flash_size: "8192KB", psram_size: "0"}</code></td>
 </tr>
 <tr>
 <td><code>peripherals</code></td>
