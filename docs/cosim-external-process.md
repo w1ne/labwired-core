@@ -47,6 +47,27 @@ Tests: `cargo test -p labwired-core --test cosim -- cosim_external_process_bound
 uses the generated native manifest and the existing Python power wrapper,
 not a Linux guest or new private battery/sensor implementation.
 
+## Local or forwarded TCP endpoint
+
+For a model that already speaks the same JSONL protocol, run the relay through
+the existing native adapter from the repository root.
+
+```rust
+let model = ExternalProcessCosimAdapter::spawn(
+    "python3", &["tools/cosim/labwired_tcp.py", "8123"],
+)?;
+```
+
+The Python 3.8+ relay opens one connection to 127.0.0.1. Use a trusted local
+model or an authenticated tunnel terminating on that port. The relay provides
+no authentication or encryption. Each request carries the original virtual
+time, duration and scalar lines, for example a UART write strobe and data byte.
+The peer must send exactly one newline-terminated response per request.
+The relay caps each line at 65,536 bytes including the newline and applies a
+two-second socket timeout. The parent adapter enforces the whole-step deadline.
+Failures end the session. For deterministic replay start a fresh model and
+resubmit the original inputs and timestamps. Do not retry an uncertain write.
+
 ## Optional shared-memory transport
 
 `config: {transport: shm}` on an `external_process` model offers a shared-memory
