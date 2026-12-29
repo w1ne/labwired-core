@@ -80,6 +80,7 @@ pub fn run(c: Config, rf: Option<&RfConfig>) -> Outcome {
         );
         r.s.advance_to(now);
         r.s.drain_due_into(&mut due);
+        r.out.events_processed += due.len() as u64;
         for ev in &due {
             let (kind, id, round) = decode(ev.event_token);
             let e = Event {
@@ -446,8 +447,7 @@ impl<'a> Replay<'a> {
                     n.delivered_unique += 1;
                     n.recovered += u64::from(sender_retry);
                 });
-                self.out.total_latency_ns += u128::from(latency);
-                self.out.max_latency_ns = self.out.max_latency_ns.max(latency);
+                self.out.record_delivery(sender, latency);
                 if sender_retry {
                     self.out.recovered_latency_ns += u128::from(latency);
                     self.out.recovered_max_latency_ns =

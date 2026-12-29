@@ -243,3 +243,16 @@ ACK withdrawal, receiver-specific capture, group path loss across cells,
 pair-over-group precedence, CCA window edges, CSMA-CA backoff exponents,
 sleeping-receiver release and retention of interfering energy for a late
 receiver. With the earlier floor rule, that last test fails.
+
+### Delivery metrics
+
+`events_processed` counts scheduler events drained during the run, including
+retry work. `sensors_by_unique_deliveries` maps each delivery count to the
+number of sensors with that count. It includes sensors with zero deliveries.
+For example, `{"108":12000,"120":48000}` means 12,000 sensors missed 12 of
+120 reports and the other 48,000 delivered every report.
+
+The p50, p95 and p99 latency fields use nearest rank over the first successful
+delivery of each sample, measured from its original creation time. A retry
+includes the wait. Duplicate deliveries do not count. An empty distribution
+returns null. Memory use scales with sensor count and distinct latency values.
