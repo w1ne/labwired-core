@@ -1,0 +1,11 @@
+# Adafruit Qualia ESP32-S3 RGB-666, PID 5800. See examples/adafruit-qualia-esp32s3.
+# BOOT0_B4 is shared with the panel. Only the active-low switch is attached.
+name: adafruit-qualia-esp32s3
+chip: ../chips/esp32s3.yaml
+memory_overrides:
+  flash_size: "16384KB"
+  psram_size: "8192KB"
+debug_uart: uart0
+external_devices: []
+board_io:
+  - { id: boot0, kind: button, peripheral: gpio, pin: 0, signal: input, active_high: false }
