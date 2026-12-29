@@ -67,10 +67,14 @@ fn ethos_u55_signed_max_pool_clips_each_channel() {
         0x4004, 2, 0x4006, 1, 0x4010, 68, 0x4016, 1, 5,
         // Reuse the pooled output for signed min and max. Kernel registers persist.
         0x4000, 68, 0x4080, 72, 0x4086, 1, 0x10185, 0x4024, 1, 0x4010, 76, 0x30006, 0x4010, 80,
-        0x40006, 0xffff0000,
+        0x40006, // Quarter-scale product. -3.5 rounds to -4 and -10 clips to -8.
+        0x204024, 0x40000000, 0x1010114, 0x4010, 84, 6,
+        // -13 times 1/4 uses -6 as the intermediate, then -3.
+        0x4000, 88, 0x4080, 90, 0x4010, 92, 6, 0xffff0000,
     ];
     b.write_u32(q + 320, 0x07f9_0af0).unwrap();
     b.write_u16(q + 328, 0xfb02).unwrap();
+    b.write_u32(q + 344, 0x0101_0df3).unwrap();
     // Use a separate input region so the queue and tensor cannot overlap.
     b.write_u32(base + 0x80, q as u32 + 256).unwrap();
     for (i, c) in commands.into_iter().enumerate() {
@@ -79,11 +83,13 @@ fn ethos_u55_signed_max_pool_clips_each_channel() {
     b.write_u32(base + 0x10, q as u32).unwrap();
     b.write_u32(base + 0x20, commands.len() as u32 * 4).unwrap();
     b.write_u32(base + 8, 1).unwrap();
-    for _ in 0..40 {
+    for _ in 0..56 {
         b.tick_peripherals_fully();
     }
     assert_eq!(b.read_u32(base + 4).unwrap(), 0xffff0022);
     assert_eq!(b.read_u16(q + 324).unwrap(), 0x08f9);
     assert_eq!(b.read_u16(q + 332).unwrap(), 0xfbf9);
     assert_eq!(b.read_u16(q + 336).unwrap(), 0x0802);
+    assert_eq!(b.read_u16(q + 340).unwrap(), 0xf8fc);
+    assert_eq!(b.read_u16(q + 348).unwrap(), 0x04fd);
 }

@@ -5,7 +5,7 @@
 //! against Renode ARM_EthosU55 (renode-infrastructure c822309f, MIT).
 //! One command or DMA word per bus tick, no performance model. Only
 //! 32-bit bus addresses and aligned external transfers are supported.
-//! Untiled max pooling and elementwise min/max are supported. Other commands and internal
+//! Untiled max pooling, min/max and scaled 8-bit MUL/ADD/SUB are supported. Other commands and internal
 //! SRAM accesses report a parse error.
 
 mod pool;
@@ -98,6 +98,9 @@ impl EthosU55 {
                 }
             }
             0x005 if arg == 0 => self.pool.start(&self.bases, pool::Op::Pool)?,
+            0x006 if arg == 0 => self.pool.start(&self.bases, pool::Op::Mul)?,
+            0x006 if arg == 1 => self.pool.start(&self.bases, pool::Op::Add)?,
+            0x006 if arg == 2 => self.pool.start(&self.bases, pool::Op::Sub)?,
             0x006 if arg == 3 => self.pool.start(&self.bases, pool::Op::Min)?,
             0x006 if arg == 4 => self.pool.start(&self.bases, pool::Op::Max)?,
             0x180 | 0x185 | 0x189..=0x18c | 0x18f => self.pool.second[(cmd & 15) as usize] = arg,
@@ -105,7 +108,13 @@ impl EthosU55 {
             0x4080..=0x4086 if arg == 0 => {
                 self.pool.layout[24 + (cmd & 7) as usize] = self.fetch(bus)?
             }
-            0x4024 if arg == 0 => self.pool.scale = self.fetch(bus)?,
+            0x4024 if arg <= 63 => {
+                self.pool.scale = self.fetch(bus)?;
+                self.pool.shift = arg;
+            }
+            0x4025 | 0x4026 if arg == 0 => {
+                self.pool.operands[(cmd as u16 - 0x4025) as usize] = self.fetch(bus)?
+            }
 
             0x100..=0x105
             | 0x107

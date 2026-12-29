@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-//! Untiled 8-bit NHWC tensors with matching quantization.
+//! Untiled 8-bit NHWC tensors with per-tensor quantization.
 //! Process one kernel sample per tick, independent of tensor dimensions.
 use super::{BUS_ERROR, PARSE_ERROR};
 use crate::Bus;
@@ -12,12 +12,17 @@ pub(super) struct Pool {
     pub layout: [u32; 31],
     pub second: [u16; 16],
     pub scale: u32,
+    pub shift: u16,
+    pub operands: [u32; 2],
     work: Option<Window>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Op {
     Pool,
+    Mul,
+    Add,
+    Sub,
     Min,
     Max,
 }
@@ -42,12 +47,21 @@ impl Pool {
     pub fn start(&mut self, bases: &[u64; 8], op: Op) -> Result<(), u32> {
         let f = &self.fields;
         let k = &self.kernel;
-        // Reject padding, upscale, tiled buffers, dilation and rescaling.
+        let scaled = matches!(op, Op::Mul | Op::Add | Op::Sub);
+        // Global OFM multiplier, TFL double rounding, 16-bit operand scales.
+        if scaled
+            && (!(31..=62).contains(&self.shift)
+                || self.scale > i32::MAX as u32
+                || (op != Op::Mul && self.operands.iter().any(|&v| v > 65535)))
+        {
+            return Err(PARSE_ERROR);
+        }
+        // Reject padding, upscale, tiled buffers and dilation.
         if f[..4] != [0; 4]
             || f[7] != 0
             || f[5] > 1
-            || f[5] != f[0x14]
-            || f[9] != f[0x18]
+            || f[0x14] != (f[5] | (u16::from(scaled) << 8))
+            || (!scaled && f[9] != f[0x18])
             || f[4] != f[0x13]
             || f[0x11] != f[0x1a]
             || f[0x12] != f[0x1b]
@@ -85,10 +99,10 @@ impl Pool {
                 let r = &self.second;
                 if r[0] != 0
                     || r[5] != f[5]
-                    || r[9] != f[9]
+                    || (!scaled && r[9] != f[9])
                     || r[10] != f[0x11]
                     || r[11] != f[0x12]
-                    || self.scale != 1
+                    || (!scaled && (self.scale != 1 || self.shift != 0))
                 {
                     return Err(PARSE_ERROR);
                 }
@@ -154,6 +168,19 @@ impl Pool {
         let lhs = read(a)?;
         w.peak = match w.op {
             Op::Pool => w.peak.max(lhs),
+            Op::Mul | Op::Add | Op::Sub => {
+                let rhs = read(addr(w.rhs, 24, w.x, w.y, w.c)?)?;
+                let a = i64::from(lhs) - i64::from(self.fields[9] as i16);
+                let b = i64::from(rhs) - i64::from(self.second[9] as i16);
+                let acc = if w.op == Op::Mul {
+                    a * b
+                } else {
+                    let sign = if w.op == Op::Add { 1 } else { -1 };
+                    a * i64::from(self.operands[0]) + sign * b * i64::from(self.operands[1])
+                };
+                requantize(acc, self.scale, self.shift)
+                    .saturating_add(i32::from(self.fields[0x18] as i16))
+            }
             Op::Min => lhs.min(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
             Op::Max => lhs.max(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
         };
@@ -186,4 +213,15 @@ impl Pool {
         self.work = Some(w);
         Ok(())
     }
+}
+
+// The high multiply rounds ties toward positive infinity. The second
+// divide rounds ties away from zero (Vela fp_math, TFL mode).
+fn requantize(acc: i64, scale: u32, shift: u16) -> i32 {
+    let product = i128::from(acc) * i128::from(scale);
+    let mut value = (product + (1i128 << 30)) >> 31;
+    if shift > 31 {
+        value = (value + (1i128 << (shift - 32)) - i128::from(value < 0)) >> (shift - 31);
+    }
+    value.clamp(i32::MIN as i128, i32::MAX as i128) as i32
 }
