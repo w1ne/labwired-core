@@ -6,6 +6,8 @@
 name: mps4-corstone320
 arch: arm
 core: cortex-m85
+# Zephyr boards/arm/mps4/mps4_common_soc_peripheral.dtsi, sysclk.
+cpu_hz: 25_000_000
 flash:
   base: 0
   size: 32768B
