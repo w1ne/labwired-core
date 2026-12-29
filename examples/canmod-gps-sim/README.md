@@ -15,7 +15,10 @@ cd firmware && make
 cd .. && cargo run -q -p labwired-cli -- test --script canmod-smoke.yaml \
   --output-dir out --no-uart-stdout
 ```
-`out/uart.log` shows decoded GNSS values plus every raw frame as hex.
+`out/uart.log` shows decoded GNSS values and raw frames in hex. Firmware
+checks the loopback ID, length and bytes before printing each `CAN_TX` line.
+A missing or mismatched echo stops the run with `CAN_LOOPBACK_FAILED` and
+prevents the final success marker.
 
 ## Fidelity gate
 `canmod-gps.dbc` is CSS Electronics' own published database (from their

@@ -246,6 +246,26 @@ impl BusTrace {
         self.ring.lock().unwrap().snapshot()
     }
 
+    /// Copy only matching CAN frames in capture order. A controller binding
+    /// selects one bus and supplies its display name. None keeps all bus names.
+    pub fn can_frames(
+        &self,
+        binding: Option<(&str, &str)>,
+    ) -> Vec<crate::peripherals::fdcan::FdcanTraceFrame> {
+        let ring = self.ring.lock().unwrap();
+        ring.events
+            .iter()
+            .filter_map(|event| {
+                let name = match binding {
+                    Some((bus, _)) if event.bus != bus => return None,
+                    Some((_, display)) => display,
+                    None => &event.bus,
+                };
+                crate::peripherals::can_trace_frame(event, name)
+            })
+            .collect()
+    }
+
     /// UART bytes newer than sequence number `after`, oldest first, as
     /// `(seq, cycle, bus, direction, byte)`. Walks the ring from its newest end
     /// and stops at `after`, so a caller that polls often pays only for the new
@@ -836,6 +856,40 @@ mod tests {
             snap[1].cycle, 4242,
             "second event carries the advanced cycle"
         );
+    }
+
+    #[test]
+    fn can_projection_keeps_capture_cycles_across_buses_and_skips_other_traffic() {
+        let trace = BusTrace::new();
+        let push = |bus, cycle| {
+            trace.set_cycle(cycle);
+            trace.push(
+                bus,
+                BusPayload::Can {
+                    direction: BusDir::Rx,
+                    id: 1,
+                    data: vec![0x5b],
+                    extended: false,
+                    fd: false,
+                    bitrate_switch: false,
+                    remote: false,
+                },
+            );
+        };
+        push("can1", 0);
+        trace.push("spi", BusPayload::Spi { mosi: 0, miso: 1 });
+        push("can2", 1u64 << 33);
+        let all = trace.can_frames(None);
+        assert_eq!(
+            all,
+            crate::peripherals::can_trace_snapshot_all(&trace.snapshot())
+        );
+        assert_eq!(all.len(), 2);
+        assert_eq!((all[0].cycle, all[1].cycle), (0, 1u64 << 33));
+        let one = trace.can_frames(Some(("can2", "ecu")));
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].peripheral, "ecu");
+        assert_eq!(one[0].seq, all[1].seq);
     }
 
     #[test]

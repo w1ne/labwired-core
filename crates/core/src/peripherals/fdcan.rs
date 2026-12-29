@@ -213,6 +213,9 @@ const MCAN_RECOVERY_OCCURRENCES: u32 = 129;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct FdcanTraceFrame {
     pub seq: u64,
+    /// Engine cycle at capture, independent of the shared event sequence.
+    #[serde(default)]
+    pub cycle: u64,
     pub peripheral: String,
     pub direction: String,
     pub id: u32,
@@ -1504,11 +1507,15 @@ mod tests {
         let mut dev = Fdcan::new();
         enter_loopback(&mut dev);
         wr(&mut dev, REG_TXBAR, 0x1);
-        // Trace events are posted by drain_pending_tx inside tick().
+        // TX and loopback RX occur at the same cycle but get distinct sequence numbers.
+        dev.trace.set_cycle(77);
         dev.tick();
+        dev.trace.set_cycle(99);
 
         let trace = dev.trace_snapshot("fdcan1");
         assert_eq!(trace.len(), 2);
+        assert_eq!((trace[0].cycle, trace[1].cycle), (77, 77));
+        assert!(trace[0].seq < trace[1].seq);
         assert_eq!(trace[0].peripheral, "fdcan1");
         assert_eq!(trace[0].direction, "tx");
         assert_eq!(trace[0].id, 0x123);
