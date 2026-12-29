@@ -13,7 +13,10 @@ cargo test --locked -p labwired-core --test world h7_fdcan_hal_round_trip -- --i
 The STM32H753ZI and STM32H743 each configure both controllers using the
 stock HAL. Each chip has one 10 KiB SRAMCAN at 0x4000AC00. The two
 controllers start at word offsets 16 and 256. The test links H753 FDCAN1
-to H743 FDCAN2 through the functional CanBus.
+to H743 FDCAN2 using [world.yaml](world.yaml) from the repository root.
+Set `config.timed: false` for functional CAN FD delivery. Omit the field for
+automatic selection, or set it to true to require timed endpoints. A timed
+bus still stops on unsupported FD traffic.
 
 Expect READY and PASS on both UARTs. The H753 sends a rejected ID and
 three frames to overflow a two-element FIFO. After recovery the nodes

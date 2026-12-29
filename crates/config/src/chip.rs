@@ -1022,9 +1022,16 @@ pub(crate) fn validate_environment_interconnect_config(
                 index,
                 kind,
                 &interconnect.config,
-                &["peripheral", "endpoints", "bitrate", "id"],
+                &["peripheral", "endpoints", "bitrate", "id", "timed"],
             )?;
             optional_nonempty_interconnect_string(index, kind, &interconnect.config, "id")?;
+            if interconnect
+                .config
+                .get("timed")
+                .is_some_and(|v| !v.is_bool())
+            {
+                anyhow::bail!("interconnects[{index}]: can_bus config.timed must be a boolean");
+            }
             if let Some(bitrate) = interconnect.config.get("bitrate") {
                 // Classic CAN runs from 10 kbit/s up to 1 Mbit/s
                 // (ISO 11898-2 high-speed physical layer).

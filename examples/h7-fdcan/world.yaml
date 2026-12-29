@@ -1,0 +1,11 @@
+schema_version: '1.0'
+name: h7-fdcan
+nodes:
+ - {id: h753, system: examples/h7-fdcan/h753.yaml, firmware: examples/h7-fdcan/build/h753.elf}
+ - {id: h743, system: examples/h7-fdcan/h743.yaml, firmware: examples/h7-fdcan/build/h743.elf}
+interconnects:
+ - type: can_bus
+   nodes: [h753,h743]
+   config:
+     timed: false
+     endpoints: {h753: fdcan1, h743: fdcan2}
