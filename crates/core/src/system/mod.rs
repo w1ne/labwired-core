@@ -16,6 +16,7 @@ pub mod riscv;
 pub mod riscv_smp;
 pub mod rt1176;
 pub mod rx;
+mod shared_ram;
 pub mod stm32h747;
 pub mod wifi;
 pub mod xtensa;

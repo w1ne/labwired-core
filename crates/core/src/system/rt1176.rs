@@ -122,3 +122,12 @@ impl Rt1176Pair {
         Ok(released)
     }
 }
+
+/// Share the optional MCUXpresso __use_shmem__ RPMsg data window.
+/// Call before loading firmware. This models coherent data access only.
+pub fn connect_rpmsg_ram(
+    cm7: &mut crate::bus::SystemBus,
+    cm4: &mut crate::bus::SystemBus,
+) -> anyhow::Result<()> {
+    super::shared_ram::connect(cm7, cm4, "rpmsg_ram", 0x202c_0000, 0x2000)
+}
