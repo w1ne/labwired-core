@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# STM32CubeN6 NUCLEO-N657X0-Q FSBL linker layout after the 1 KiB header.
+# The flash slot loads code into AXISRAM2. HSI startup only.
+# No boot ROM, security isolation, external memory or Neural-ART model.
+name: stm32n657x0
+arch: arm
+core: cortex-m55
+cpu_hz: 64_000_000
+flash:
+  base: 0x34180400
+  size: 261120B
+ram:
+  base: 0x341c0000
+  size: 262144B
+peripherals:
+  - id: rcc
+    type: stm32n6_rcc
+    base_address: 0x56028000
+    size: 8KB
+  - id: pwr
+    type: stm32n6_pwr
+    base_address: 0x56024800
+    size: 1KB
+  - id: syscfg
+    type: stm32n6_syscfg
+    base_address: 0x56008000
+    size: 1KB
+  - id: sau
+    type: stm32n6_sau_registers
+    base_address: 0xe000edd0
+    size: 20B
