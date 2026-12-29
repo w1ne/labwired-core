@@ -42,6 +42,10 @@ Each chip's Tier-1 fixture is **real firmware** that drives these peripheral cla
 
 What the rubric grid does not cover: real sensor/protocol behavior over a bus (ideally through an unmodified driver decoding sensor values), register-level firmware checks, chip-specific advanced peripherals, and shims (hardcoded stubs or declarative register files with no engine behind them). From `validation/firmware_exercise.yaml`.
 
+### `stm32l475vet6`
+
+_Bare STM32L475VET6. The local examples/stm32l475vet6-smoke/io-smoke.yaml checks a USART2 banner after RCC and GPIOA setup. No CI firmware lane, silicon comparison or beyond-rubric peripherals._
+
 ### `stm32l476`
 
 _Richest ARM coverage: drives 11 rubric classes via real firmware, plus the gated IO-Link station (real AHT20/BMP280 + shift-register devices over USART3/I2C). Beyond the rubric, PR-gated survival firmware also drives PWR (cubeMX VOS/VOSF handshake), FLASH (ACR 4WS latency dance), DBGMCU (IDCODE=10076415), LPTIM1 (ENABLE-gated ARR/CMP writes, ARROK/CMPOK), SDMMC1 (silicon-diffed CMD/CTIMEOUT handshake) and COMP/TSC (silicon-diffed EN→VALUE and START→EOAF/MCEF). RNG/CRC/FMC/SPI2/SPI3 are unit-tested only — RNG's only coverage is the shared L073 kernel-clock tests over the L073 bus (rcc_kernel_clock_gate.rs:184-254, no L476 test) — and DAC/QUADSPI/SAI1/USB OTG FS are modeled but appear only as reset-value reads in gated transcripts, while LPTIM2/SAI2 are touched by no firmware and no test; SYSCFG and WWDG are inert shims._

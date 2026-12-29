@@ -461,6 +461,10 @@
       "how": "needs-build",
       "why": "Exact STM32L432KCU6 (NUCLEO-L432KC) descriptor added after the current released CLI. Its raw-register smoke (examples/nucleo-l432kc) and stock stm32duino Arduino matrix row are validated from this Core source tree; clean-install release-runner support starts with a release containing this chip model."
     },
+    "stm32l475vet6": {
+      "how": "needs-build",
+      "why": "Build examples/stm32l475vet6-smoke/firmware/build.sh for the bare-chip USART2 smoke."
+    },
     "stm32l073": {
       "how": "committed",
       "firmware": "tests/fixtures/tier1/stm32l073.elf",
