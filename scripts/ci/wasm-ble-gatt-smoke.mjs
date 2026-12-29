@@ -56,6 +56,10 @@ if (process.argv.includes('--nordic')) {
   const board = 'nrf52840-dk';
   const collide = process.argv.includes('--collision');
   if (collide && miss) throw new Error('choose either --collision or --miss');
+  const loss = process.argv.find(arg => arg.startsWith('--loss-seed='));
+  const seed = loss && Number(loss.slice('--loss-seed='.length));
+  if (loss && (miss || collide || loss.endsWith('=') || !Number.isSafeInteger(seed) || seed < 0))
+    throw new Error('use a nonnegative --loss-seed alone with --nordic');
   const nodes = [
     { id: 'c3', system_yaml: systemYaml, chip_yaml: chipYaml, firmware: flash('esp32c3-ble-node-flash') },
     {
@@ -70,11 +74,12 @@ if (process.argv.includes('--nordic')) {
   const world = WasmWorld.new_from_resolved(JSON.stringify({
     schema_version: '1.0',
     name: 'nordic-c3',
+    rf: loss ? { seed } : undefined,
     nodes: nodes.map(({ id }) => ({
       id, system: id + '.yaml', firmware: id === 'c3' ? 'c3.bin' : 'peer.elf',
     })),
     interconnects: [{
-      type: 'ble_air', nodes: nodes.map(n => n.id), config: { drop_collisions: collide },
+      type: 'ble_air', nodes: nodes.map(n => n.id), config: loss ? { loss_probability: 0.5 } : { drop_collisions: collide },
     }],
   }), nodes);
   let serial = '';
@@ -94,9 +99,9 @@ if (process.argv.includes('--nordic')) {
       if (!b || a.air_ns !== b.air_ns || a.source === b.source || a.channel !== b.channel)
         throw new Error('expected simultaneous transmissions from distinct Nordic nodes');
     }
-  } else if (miss) {
+  } else if (miss || process.argv.includes('--expect-loss')) {
     if (ram.readUInt32LE() !== 1 || air.length !== 1 || serial.includes('PEER tag='))
-      throw new Error('unexpected off-channel delivery');
+      throw new Error('unexpected advertisement delivery');
   } else {
     const reply = serial.match(/PEER tag=(\d+) from=c6:05:04:03:02:01 val=(\d+)\s/i);
     if (ram.readUInt32LE() !== 0x600d || !reply ||
@@ -106,7 +111,7 @@ if (process.argv.includes('--nordic')) {
       throw new Error('missing or incorrect Nordic response');
   }
   checkCapture(world);
-  console.log(`PASS Nordic collision=${collide} miss=${miss} frames=${air.length} sim_ns=${world.time_ns()} wall_ms=${Date.now() - start}`);
+  console.log(`PASS Nordic seed=${seed} collision=${collide} miss=${miss} frames=${air.length} sim_ns=${world.time_ns()} wall_ms=${Date.now() - start}`);
   world.free();
   process.exit(0);
 }

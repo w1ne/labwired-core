@@ -1138,7 +1138,7 @@ pub(crate) fn validate_environment_interconnect_config(
                 index,
                 kind,
                 &interconnect.config,
-                &["drop_collisions"],
+                &["drop_collisions", "loss_probability"],
             )?;
             if interconnect
                 .config
@@ -1148,6 +1148,13 @@ pub(crate) fn validate_environment_interconnect_config(
                 anyhow::bail!(
                     "interconnects[{index}]: ble_air config.drop_collisions must be a boolean"
                 );
+            }
+            if let Some(value) = interconnect.config.get("loss_probability") {
+                if !value.as_f64().is_some_and(|p| (0.0..=1.0).contains(&p)) {
+                    anyhow::bail!(
+                        "interconnects[{index}]: ble_air loss_probability must be in [0,1]"
+                    );
+                }
             }
             if interconnect.nodes.is_empty() {
                 anyhow::bail!("ble_air: requires at least one node");

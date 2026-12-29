@@ -59,6 +59,7 @@
 
 mod pcap;
 
+use super::noise::{channel_seed, SplitMix64};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -138,6 +139,7 @@ struct BleAir {
     /// Per-channel ring of frames still inside the retention window.
     channels: HashMap<u8, VecDeque<Reception>>,
     drop_collisions: bool,
+    loss: Option<(f64, SplitMix64)>,
     /// Next sequence number to hand out.
     next_seq: u64,
     /// Bounded transmit trace, oldest first. Never drained by receivers.
@@ -148,12 +150,12 @@ struct BleAir {
 #[derive(Debug)]
 struct Reception {
     frame: BleAirFrame,
-    collided: bool,
+    lost: bool,
 }
 
 impl Reception {
     fn intact(&self) -> Option<&BleAirFrame> {
-        (!self.collided).then_some(&self.frame)
+        (!self.lost).then_some(&self.frame)
     }
 }
 
@@ -175,6 +177,12 @@ impl BleAirBus {
         self.inner.lock().unwrap().drop_collisions = true;
     }
 
+    /// One draw per timed transmission, independent of receiver polling order.
+    pub(crate) fn set_packet_loss(&self, seed: u64, probability: f64) {
+        let rng = SplitMix64::new(channel_seed(seed, "ble_air", "packet_loss"));
+        self.inner.lock().unwrap().loss = Some((probability, rng));
+    }
+
     /// Push a PDU onto `channel`. Returns the sequence number assigned.
     pub fn transmit(&self, frame: BleAirFrame) -> u64 {
         let Ok(mut air) = self.inner.lock() else {
@@ -185,6 +193,11 @@ impl BleAirBus {
         let mut frame = frame;
         frame.seq = seq;
         let ch = frame.channel;
+        let lost = frame.air_ns.is_some()
+            && air
+                .loss
+                .as_mut()
+                .is_some_and(|(p, rng)| rng.next_f64_open01() < *p || *p == 1.0);
         let drop_collisions = air.drop_collisions;
         let q = air.channels.entry(ch).or_default();
         let mut collided = false;
@@ -196,7 +209,7 @@ impl BleAirBus {
                         && f.air_ns.is_some_and(|t| t < end)
                         && f.end_ns().is_some_and(|t| t > start)
                     {
-                        other.collided = true;
+                        other.lost = true;
                         collided = true;
                     }
                 }
@@ -204,7 +217,7 @@ impl BleAirBus {
         }
         q.push_back(Reception {
             frame: frame.clone(),
-            collided,
+            lost: lost || collided,
         });
         while q.len() > AIR_DEPTH {
             q.pop_front();
@@ -369,6 +382,33 @@ mod tests {
             crc_init: 0x0055_5555,
             pdu: payload.to_vec(),
         }
+    }
+
+    #[test]
+    fn seeded_packet_loss_is_per_transmission_and_keeps_the_capture() {
+        let replay = |seed| {
+            let air = BleAirBus::new();
+            air.set_packet_loss(seed, 0.5);
+            for t in 0..32 {
+                air.transmit(BleAirFrame {
+                    air_ns: Some(t),
+                    ..frame(37, 1, &[0, 0])
+                });
+            }
+            assert_eq!(air.trace_snapshot().len(), 32);
+            let heard = |id| {
+                air.frames_between(&[37], 0, 32, id)
+                    .into_iter()
+                    .map(|f| f.seq)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(heard(2), heard(3));
+            heard(2)
+        };
+        let first = replay(0);
+        assert!((1..32).contains(&first.len()));
+        assert_eq!(first, replay(0));
+        assert_ne!(first, replay(1));
     }
 
     #[test]

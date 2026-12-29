@@ -2954,6 +2954,7 @@ impl World {
 
         let mut analog = Vec::new();
         let mut ble_collisions = None;
+        let mut ble_loss = None;
         for ic in &manifest.interconnects {
             match ic.r#type.as_str() {
                 "uart_cross_link" => {
@@ -3064,6 +3065,18 @@ impl World {
                 }
                 "ble_air" => {
                     world.attach_ble_nodes(&ic.nodes).context("ble_air")?;
+                    if let Some(p) = ic.config.get("loss_probability").and_then(|v| v.as_f64()) {
+                        if ble_loss.replace(p).is_some_and(|prev| prev != p) {
+                            anyhow::bail!(
+                                "conflicting loss_probability settings on shared BLE air"
+                            );
+                        }
+                        let seed = manifest.rf.as_ref().map_or(0, |rf| rf.seed);
+                        world
+                            .ble_air()
+                            .context("missing BLE air")?
+                            .set_packet_loss(seed, p);
+                    }
                     if let Some(drop) = ic.config.get("drop_collisions").and_then(|v| v.as_bool()) {
                         if ble_collisions
                             .replace(drop)
