@@ -638,7 +638,7 @@ impl Esp32c3Gpio {
             .iter()
             .enumerate()
             .fold(0, |mask, (pin, word)| {
-                if word & (1 << 8) != 0 {
+                if word & super::io_mux::FUN_WPU != 0 {
                     mask | (1 << pin)
                 } else {
                     mask
@@ -746,16 +746,28 @@ impl Esp32c3Gpio {
     /// routes to a peripheral that publishes its wire is driven by it; one
     /// routed to a peripheral that publishes nothing has no known drive
     /// (`None`), so a world refuses it. Otherwise ENABLE drives the latch and
-    /// an open-drain (`PAD_DRIVER`) 1 is released. The pull is the IO_MUX
-    /// `FUN_WPU` bit.
+    /// an open-drain (`PAD_DRIVER`) 1 is released. IO_MUX supplies the weak pull even on a driven pad.
     fn pad_driver(&self, pin: u8) -> Option<crate::pins::PadDriver> {
         use crate::pins::{PadDriver, Pull};
         if pin >= self.pin_count {
             return None;
         }
         let mask = 1u32 << pin;
-        let pull = if self.io_mux_pullup_mask() & mask != 0 {
+        let control = self
+            .pad_controls
+            .as_ref()
+            .and_then(|bank| {
+                bank.read()
+                    .expect("ESP32-C3 IO_MUX pad controls poisoned")
+                    .get(usize::from(pin))
+                    .copied()
+            })
+            .unwrap_or_default();
+        // Keep GPIO_IN's pull-up precedence if firmware sets both bits.
+        let pull = if control & super::io_mux::FUN_WPU != 0 {
             Pull::Up
+        } else if control & super::io_mux::FUN_WPD != 0 {
+            Pull::Down
         } else {
             Pull::None
         };

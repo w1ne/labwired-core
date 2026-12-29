@@ -443,6 +443,7 @@ pub(crate) fn is_logic_route(path: &str) -> bool {
                 | SignalPath::GpioInput { .. }
                 | SignalPath::GpioPad { .. }
                 | SignalPath::GpioDriven { .. }
+                | SignalPath::GpioPull { .. }
         )
     )
 }
