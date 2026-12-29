@@ -240,6 +240,7 @@ fn two_cell_rf(inter_cell: Option<i16>, channels: [u32; 2], csma: Option<CsmaCa>
         cell_clock_ppm: None,
         burst_size: None,
         router_outage: None,
+        link_window: None,
         intra_cell_loss_db: 60,
         sensor_to_sensor_loss_db: Some(60),
         inter_cell_loss_db: vec![vec![None, inter_cell], vec![inter_cell, None]],

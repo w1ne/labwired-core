@@ -396,7 +396,9 @@ impl Cc2538RfCore {
                 let (body, tail) = f.mpdu.split_at(n.saturating_sub(2));
                 let crc_ok = tail.len() == 2
                     && ieee802154_air::fcs(body) == u16::from_le_bytes([tail[0], tail[1]]);
-                let power_dbm = air.link_rx_power_dbm(f.source, node).unwrap_or(SIGNAL_DBM);
+                let power_dbm = air
+                    .link_rx_power_dbm_at(f.source, node, f.start_ns)
+                    .unwrap_or(SIGNAL_DBM);
                 fifo.push_back(encode_rssi(power_dbm));
                 fifo.push_back(if crc_ok { 0x80 } else { 0 } | RX_CORRELATION);
             } else {

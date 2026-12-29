@@ -116,6 +116,13 @@ impl Media {
             cell.air.set_filter(endpoint, &f);
             if let Some(rf) = rf {
                 cell.air.set_radio_phy(endpoint, rf.sensor_radio).unwrap();
+                if let Some(w) = rf.link_window.filter(|w| w.sensor == id) {
+                    for (src, dst) in [(endpoint, cell.router), (cell.router, endpoint)] {
+                        cell.air
+                            .set_path_loss_window(src, dst, w.start_ns..w.end_ns, w.loss_db)
+                            .unwrap();
+                    }
+                }
                 cell.air
                     .set_radio_group(endpoint, sensor_group(id % c.routers))
                     .unwrap();

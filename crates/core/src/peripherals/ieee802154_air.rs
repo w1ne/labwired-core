@@ -178,6 +178,7 @@ struct LinkBudget {
     capture_margin_db: f64,
     radios: Vec<Option<RadioPhy>>,
     path_loss_db: HashMap<(usize, usize), i16>,
+    loss_windows: HashMap<(usize, usize), (std::ops::Range<u64>, i16)>,
     groups: Vec<Option<u32>>,
     group_path_loss_db: HashMap<(u32, u32), i16>,
 }
@@ -1041,17 +1042,23 @@ impl Air {
                     && ((o.sfd && self.phy.is_some() && o.node == source)
                         || (o.node != source
                             && o.channel == channel
-                            && (self.phy.is_none() || self.rx_power(source, o.node).is_some())))
+                            && (self.phy.is_none()
+                                || self.rx_power(source, o.node, start_ns).is_some())))
             })
     }
 
     /// Calibrated signal level at `to` from `from`; `None` = disconnected.
-    fn rx_power(&self, from: usize, to: usize) -> Option<i32> {
+    fn rx_power(&self, from: usize, to: usize, at_ns: u64) -> Option<i32> {
         let phy = self.phy.as_ref()?;
         if from == to {
             return None;
         }
-        let loss = match phy.path_loss_db.get(&(from, to)) {
+        let temporary = phy
+            .loss_windows
+            .get(&(from, to))
+            .filter(|(range, _)| range.contains(&at_ns))
+            .map(|(_, loss)| loss);
+        let loss = match temporary.or_else(|| phy.path_loss_db.get(&(from, to))) {
             Some(&loss) => loss,
             None => {
                 let from_group = (*phy.groups.get(from)?)?;
@@ -1090,7 +1097,7 @@ impl Air {
             {
                 continue;
             }
-            if let Some(power) = self.rx_power(f.source, rx) {
+            if let Some(power) = self.rx_power(f.source, rx, f.start_ns) {
                 signals.push((f.start_ns.max(from_ns), f.end_ns.min(to_ns), power));
             }
         }
@@ -1150,7 +1157,8 @@ impl Air {
         let Some(phy) = &self.phy else {
             return true;
         };
-        let (Some(radio), Some(signal)) = (self.radio(rx), self.rx_power(f.source, rx)) else {
+        let (Some(radio), Some(signal)) = (self.radio(rx), self.rx_power(f.source, rx, f.start_ns))
+        else {
             return false;
         };
         if signal < i32::from(radio.sensitivity_dbm) {
@@ -1668,6 +1676,7 @@ impl Ieee802154AirBus {
             capture_margin_db,
             radios,
             path_loss_db: HashMap::new(),
+            loss_windows: HashMap::new(),
             groups,
             group_path_loss_db: HashMap::new(),
         });
@@ -1752,6 +1761,33 @@ impl Ieee802154AirBus {
             return Err("RF configuration is immutable after the first transmission");
         }
         phy.path_loss_db.insert((from, to), loss_db);
+        Ok(())
+    }
+
+    /// Predeclare one temporary directed link override per pair. Data and ACK
+    /// frames each sample the path loss at their first bit and hold it for
+    /// the entire frame. Outside the window the ordinary link rules apply.
+    pub fn set_path_loss_window(
+        &self,
+        from: usize,
+        to: usize,
+        interval: std::ops::Range<u64>,
+        loss_db: i16,
+    ) -> Result<(), &'static str> {
+        let mut air = self.inner.lock().map_err(|_| "air lock poisoned")?;
+        if from >= air.nodes.len()
+            || to >= air.nodes.len()
+            || from == to
+            || loss_db < 0
+            || interval.is_empty()
+        {
+            return Err("invalid directed link window");
+        }
+        if air.next_seq != 0 {
+            return Err("RF configuration is immutable after the first transmission");
+        }
+        let phy = air.phy.as_mut().ok_or("link budget not enabled")?;
+        phy.loss_windows.insert((from, to), (interval, loss_db));
         Ok(())
     }
 
@@ -2243,7 +2279,7 @@ impl Ieee802154AirBus {
             .map(|pending| &pending.frame)
             .filter(|f| f.source != node && f.channel == channel)
             .filter(|f| f.start_ns <= now_ns && now_ns < f.end_ns)
-            .filter(|f| air.phy.is_none() || air.rx_power(f.source, node).is_some())
+            .filter(|f| air.phy.is_none() || air.rx_power(f.source, node, f.start_ns).is_some())
             .min_by_key(|f| (f.start_ns, f.seq))
             .map(|f| (f.start_ns, f.end_ns))
     }
@@ -2342,11 +2378,16 @@ impl Ieee802154AirBus {
         })
     }
 
-    /// Calibrated level of one directed link in dBm; `None` in ideal air
+    /// Calibrated level at time zero of one directed link in dBm; `None` in ideal air
     /// (radios keep their fixed ideal RSSI) or for a disconnected link.
     /// The wider return type preserves the full transmit-power minus loss range.
     pub fn link_rx_power_dbm(&self, source: usize, receiver: usize) -> Option<i32> {
-        self.inner.lock().ok()?.rx_power(source, receiver)
+        self.link_rx_power_dbm_at(source, receiver, 0)
+    }
+
+    /// Power for a frame starting at the specified virtual time.
+    pub fn link_rx_power_dbm_at(&self, source: usize, receiver: usize, at_ns: u64) -> Option<i32> {
+        self.inner.lock().ok()?.rx_power(source, receiver, at_ns)
     }
 
     /// Total in-band energy at `receiver` at `now_ns`, in dBm, from every
@@ -2369,7 +2410,7 @@ impl Ieee802154AirBus {
                     && f.start_ns <= now_ns
                     && now_ns < f.end_ns
             })
-            .filter_map(|f| air.rx_power(f.source, receiver))
+            .filter_map(|f| air.rx_power(f.source, receiver, f.start_ns))
             .collect();
         let reference = *powers.iter().max()?;
         let relative_power: f64 = powers
@@ -2993,6 +3034,32 @@ mod tests {
     }
 
     /// Only explicit, directed, calibrated RF links are audible.
+    #[test]
+    fn path_loss_window_samples_data_and_ack_separately() {
+        let air = Ieee802154AirBus::with_link_budget(6.0);
+        let a = air.register().unwrap();
+        let b = air.register().unwrap();
+        air.set_filter(a, &node(ext(1)));
+        air.set_filter(b, &node(ext(2)));
+        set_test_radio_phy(&air, &[a, b]);
+        air.set_path_loss(a, b, 70).unwrap();
+        air.set_path_loss(b, a, 70).unwrap();
+        let frame = unicast(ext(2), ext(1), 8, true);
+        let start = 1_000_000;
+        let ack = start + airtime_ns(frame.len()) + TURNAROUND_NS;
+        for (src, dst) in [(a, b), (b, a)] {
+            air.set_path_loss_window(src, dst, start + 1..ack + 1, 110)
+                .unwrap();
+        }
+        air.transmit(a, 11, frame, start);
+        assert!(air.set_path_loss_window(a, b, 1..2, 10).is_err());
+        assert_eq!(air.on_air_rssi_dbm(b, 11, start + 2), Some(-70));
+        assert_eq!(air.take_received(b, 0, ack).len(), 1);
+        assert_eq!(air.on_air_rssi_dbm(a, 11, ack + 1), Some(-110));
+        assert!(air.take_received(a, 0, ack + airtime_ns(5)).is_empty());
+        assert_eq!(air.link_rx_power_dbm_at(b, a, ack + 1), Some(-70));
+    }
+
     #[test]
     fn physical_link_respects_receive_sensitivity_and_cca() {
         let air = Ieee802154AirBus::with_link_budget(6.0);
