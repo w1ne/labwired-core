@@ -281,3 +281,19 @@ fn imxrt1176_mu_pair_shared_clock_routes() {
     assert_eq!(a.read_u32(gpr + 108).unwrap(), 1);
     assert_eq!(a.read_u32(gpr + 104).unwrap(), 0);
 }
+
+#[test]
+fn imxrt1176_mu_console_clock_access() {
+    use labwired_core::peripherals::imxrt::lpuart::ImxrtLpuart;
+    let (mut a, mut b) = (SystemBus::new(), SystemBus::new());
+    ImxrtLpuart::new(24_000_000).connect_rt1176_console(&mut a, &mut b);
+    let ctrl = 0x4007_c018;
+    let gate = 0x40cc_6ac0;
+    a.write_u32(ctrl, 1 << 19).unwrap();
+    b.write_u32(gate, 0).unwrap();
+    assert_eq!(a.read_u32(ctrl).unwrap(), 0);
+    a.write_u32(ctrl, 0).unwrap();
+    a.write_u32(gate, 1).unwrap();
+    assert_eq!(b.read_u32(gate + 16).unwrap(), 1);
+    assert_eq!(a.read_u32(ctrl).unwrap(), 1 << 19);
+}
