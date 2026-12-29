@@ -131,3 +131,32 @@ fn ethos_u55_pointwise_signed_weight_and_truncated_stream() {
         assert_eq!(b.read_u8(q + 132).unwrap(), 123);
     }
 }
+
+#[test]
+fn corstone320_u85_resumes_after_stop_and_interrupts_on_parse_error() {
+    use labwired_config::{ChipDescriptor, SystemManifest};
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs");
+    let chip = ChipDescriptor::from_file(root.join("chips/mps4-corstone320.yaml")).unwrap();
+    let system = SystemManifest::from_file(root.join("systems/mps4-corstone320.yaml")).unwrap();
+    let mut b = SystemBus::from_config(&chip, &system).unwrap();
+    let nvic = Arc::new(NvicState::default());
+    b.nvic = Some(nvic.clone());
+    let base = 0x5000_4000;
+    let q = b.ram.base_addr;
+    assert_eq!(b.read_u32(base + 0x28).unwrap(), 0x20000118);
+    b.write_u32(q, 0x10000).unwrap();
+    b.write_u32(q + 4, 0x20000).unwrap();
+    b.write_u32(base + 16, q as u32).unwrap();
+    b.write_u32(base + 32, 8).unwrap();
+    for (offset, status) in [(4, 0x10002), (8, 0x20022)] {
+        b.write_u32(base + 8, 0xffff0003).unwrap();
+        b.tick_peripherals_fully();
+        assert_eq!(b.read_u32(base + 24).unwrap(), offset);
+        assert_eq!(b.read_u32(base + 4).unwrap(), status);
+    }
+    b.write_u32(q, 0x4024).unwrap(); // unsupported output scale encoding
+    b.write_u32(base + 8, 0xffff0003).unwrap();
+    b.tick_peripherals_fully();
+    assert_eq!(b.read_u32(base + 4).unwrap(), 18);
+    assert_eq!(nvic.ispr[0].load(SeqCst), 1 << 16);
+}

@@ -53,7 +53,7 @@ impl Pool {
         }
         result
     }
-    pub fn start(&mut self, bases: &[u64; 8], op: Op) -> Result<(), u32> {
+    pub fn start(&mut self, bases: &[u64; 8], op: Op, global_scale: bool) -> Result<(), u32> {
         let f = &self.fields;
         let k = &self.kernel;
         let scaled = matches!(op, Op::Mul | Op::Add | Op::Sub);
@@ -69,7 +69,7 @@ impl Pool {
         if f[..4] != [0; 4]
             || f[7] != 0
             || f[5] > 1
-            || f[0x14] != (f[5] | (u16::from(scaled) << 8))
+            || f[0x14] != (f[5] | (u16::from(scaled || global_scale) << 8))
             || (op == Op::Conv && (f[4] >= 32 || f[0x13] >= 8 || k[0..3] != [0; 3]))
             || (op != Op::Conv && !scaled && f[9] != f[0x18])
             || (op != Op::Conv && f[4] != f[0x13])

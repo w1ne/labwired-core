@@ -1,0 +1,3 @@
+# SPDX-License-Identifier: MIT
+name: mps4-corstone320
+chip: ../chips/mps4-corstone320.yaml
