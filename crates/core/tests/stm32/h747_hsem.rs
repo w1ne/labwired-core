@@ -105,3 +105,28 @@ fn h747_cube_direct_smps_startup() {
         assert_ne!(bus.read_u32(0x5802_4804).unwrap() & (1 << 13), 0);
     }
 }
+
+#[test]
+fn h747_hsem_exti_wakes_wfe_only_when_routed() {
+    use labwired_core::{system::cortex_m::configure_cortex_m, Cpu, Machine};
+    let (mut m7, mut bus) = (SystemBus::new(), SystemBus::new());
+    let (cpu, _) = configure_cortex_m(&mut bus);
+    connect_h747(&mut m7, &mut bus);
+    assert!(bus.flash.write_u32(0, 0xbf00_bf20)); // wfe, nop
+    let mut m4 = Machine::new(cpu, bus);
+    m4.bus.write_u32(0x5802_6510, 1).unwrap();
+    m4.step().unwrap();
+    assert!(m4.cpu.waiting_for_event());
+    for routed in [false, true] {
+        if routed {
+            m7.write_u32(0x5800_00e4, 1 << 14).unwrap();
+            assert_eq!(m4.bus.read_u32(0x5800_00e4).unwrap(), 1 << 14);
+        }
+        m7.read_u32(0x5802_6480).unwrap();
+        m7.write_u32(0x5802_6400, 0x300).unwrap();
+        m4.step().unwrap();
+        assert_eq!(m4.cpu.waiting_for_event(), !routed);
+        m4.bus.write_u32(0x5802_6514, 1).unwrap();
+    }
+    assert_eq!(m4.cpu.get_pc(), 4);
+}
