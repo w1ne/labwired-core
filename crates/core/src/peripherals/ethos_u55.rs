@@ -5,7 +5,8 @@
 //! against Renode ARM_EthosU55 (renode-infrastructure c822309f, MIT).
 //! One command or DMA word per bus tick, no performance model. Only
 //! 32-bit bus addresses and aligned external transfers are supported.
-//! U85 supports external linear DMA and identity-scale 8-bit max pooling and min/max.
+//! U85 supports external linear DMA, identity-scale 8-bit max pooling and min/max,
+//! and a single 64x16 signed pointwise block with per-channel scaling.
 //! U55: Depth-first 1x1 convolution (one block), untiled max pooling, min/max and scaled 8-bit MUL/ADD/SUB are supported. Other commands and internal
 //! SRAM accesses report a parse error.
 
@@ -109,7 +110,12 @@ impl<const U85: bool> EthosU<U85> {
                     }
                 }
             }
-            0x002 if U85 => return Err(PARSE_ERROR),
+            0x12e if U85 && arg == 0 => {} // dense weights
+            0x124 if U85 => self.pool.acc_format = arg,
+            0x4024 if U85 && (31..=62).contains(&arg) => {
+                self.pool.scale = self.fetch(bus)?;
+                self.pool.shift = arg;
+            }
             0x006 if U85 && (!matches!(arg, 3 | 4) || self.pool.operands != [1, 1]) => {
                 return Err(PARSE_ERROR)
             }
@@ -120,10 +126,11 @@ impl<const U85: bool> EthosU<U85> {
                     return Err(PARSE_ERROR);
                 }
                 self.pool.scale = 1;
+                self.pool.shift = 0;
             }
             0x002 if arg == 0 => {
-                self.pool.start(&self.bases, pool::Op::Conv, false)?;
-                self.pool.load_weights(bus, &self.bases)?;
+                self.pool.start(&self.bases, pool::Op::Conv, U85)?;
+                self.pool.load_weights(bus, &self.bases, U85)?;
             }
             0x117 => self.pool.conv.block_depth_m1 = arg,
             0x128 | 0x129 => self.pool.conv.regions[(cmd & 1) as usize] = arg,
@@ -131,7 +138,7 @@ impl<const U85: bool> EthosU<U85> {
                 self.pool.conv.streams[(cmd & 3) as usize] = self.fetch(bus)?
             }
             0x005 if arg == 0 => {
-                if U85 && self.pool.scale != 1 {
+                if U85 && (self.pool.scale != 1 || self.pool.shift != 0) {
                     return Err(PARSE_ERROR);
                 }
                 self.pool.start(&self.bases, pool::Op::Pool, U85)?;

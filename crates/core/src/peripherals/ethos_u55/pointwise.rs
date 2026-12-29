@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 
-//! U55-256 depth-first 1x1 convolution, one 32-by-8 channel block.
+//! One depth-first 1x1 block, U55 32x8 or U85 64x16.
 //! Accept a single fixed-width MLW slice. Reject zero runs and unary
 //! coding rather than interpreting compressed data as raw weights.
 
@@ -43,8 +43,15 @@ impl Bits<'_> {
 }
 
 impl Pointwise {
-    pub fn load(&mut self, bus: &dyn Bus, bases: &[u64; 8], outputs: u16) -> Result<(), u32> {
-        if outputs > 8 || self.block_depth_m1 < outputs - 1 {
+    pub fn load(
+        &mut self,
+        bus: &dyn Bus,
+        bases: &[u64; 8],
+        outputs: u16,
+        u85: bool,
+    ) -> Result<(), u32> {
+        let count = if u85 { 1024 } else { 256 };
+        if self.block_depth_m1 < outputs - 1 {
             return Err(PARSE_ERROR);
         }
         let stream = |i: usize| {
@@ -66,7 +73,7 @@ impl Pointwise {
         };
         let mut w = stream(0)?;
         if w.take(3)? != 6
-            || w.take(15)? != 255
+            || w.take(15)? != count - 1
             || w.take(3)? != 7
             || w.take(1)? != 0
             || w.take(1)? != 1
@@ -84,7 +91,7 @@ impl Pointwise {
         }
         let width = if size == 0 { bits } else { size.ilog2() + 1 };
         self.weights.clear();
-        for _ in 0..256 {
+        for _ in 0..count {
             let idx = w.take(width)?;
             let raw = if let Some(&v) = palette.get(idx as usize) {
                 v
@@ -104,10 +111,17 @@ impl Pointwise {
         let mut b = stream(1)?;
         self.params.clear();
         for _ in 0..outputs {
-            let bias = ((b.take(40)? << 24) as i64) >> 24;
+            let bias = if u85 {
+                i64::from(b.take(32)? as i32)
+            } else {
+                ((b.take(40)? << 24) as i64) >> 24
+            };
             let scale = b.take(32)? as u32;
             let shift = b.take(6)? as u16;
-            if b.take(2)? != 0 || !(31..=62).contains(&shift) || scale > i32::MAX as u32 {
+            if b.take(if u85 { 10 } else { 2 })? != 0
+                || !(31..=62).contains(&shift)
+                || scale > i32::MAX as u32
+            {
                 return Err(PARSE_ERROR);
             }
             self.params.push((bias, scale, shift));
@@ -123,8 +137,12 @@ impl Pointwise {
     ) -> Result<i32, u32> {
         let (mut acc, scale, shift) = self.params[output as usize];
         for i in 0..inputs {
-            let idx = (i / 8) * 64 + output * 8 + i % 8;
+            // Each U85 group of eight outputs spans 64 input channels.
+            let idx = (output / 8) * 512 + (i / 8) * 64 + (output % 8) * 8 + i % 8;
             acc += i64::from(input(i)?) * i64::from(self.weights[idx as usize]);
+        }
+        if inputs == 64 {
+            return Ok(requantize(i64::from(acc as i32), scale, shift));
         }
         // Wrap the 40-bit accumulator before applying the output scale.
         Ok(requantize((acc << 24) >> 24, scale, shift))

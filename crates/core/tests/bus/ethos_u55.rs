@@ -189,3 +189,46 @@ fn corstone320_u85_signed_comparisons_require_unit_scales() {
         assert_eq!(b.read_u16(q + 130).unwrap(), 0x03fe);
     }
 }
+
+#[test]
+fn corstone320_u85_pointwise_second_output_group() {
+    use labwired_core::peripherals::ethos_u55::EthosU85;
+    let mut b = SystemBus::new();
+    let base = 0x5000_4000;
+    b.add_peripheral("ethosu", base, 0x1000, None, Box::new(EthosU85::default()));
+    let q = b.ram.base_addr;
+    let cmd = [
+        0x3000124, 0x1f4024, 0x40000000, 0x10105, 0x3f0104, 0x10114, 0xf0113, 0xf0117, 0xff800126,
+        0x7f0127, 0x4000, 128, 0x4006, 1, 0x4010, 192, 0x4016, 1, 0x12e, 0x4020, 224, 0x4021, 261,
+        0x4022, 512, 0x4023, 160, 2, 0xffff0000,
+    ];
+    for (i, c) in cmd.into_iter().enumerate() {
+        b.write_u32(q + 4 * i as u64, c).unwrap();
+    }
+    // Direct two-bit MLW. Only output 8 uses input 0, with weight -1.
+    b.write_u32(q + 224, 6 | (1023 << 3) | (7 << 18) | (1 << 22))
+        .unwrap();
+    b.write_u8(q + 224 + 4 + 128, 0x30).unwrap();
+    b.write_u8(q + 224 + 260, 0x70).unwrap();
+    b.write_u8(q + 128, 8).unwrap();
+    b.write_u32(q + 512 + 80, (-2i32) as u32).unwrap();
+    for c in 0..16 {
+        b.write_u32(q + 512 + 10 * c + 4, 1 << 30).unwrap();
+        b.write_u8(q + 512 + 10 * c + 8, if c == 8 { 32 } else { 31 })
+            .unwrap();
+    }
+    for off in [16, 128] {
+        b.write_u32(base + off, q as u32).unwrap();
+    }
+    b.write_u32(base + 32, cmd.len() as u32 * 4).unwrap();
+    for (format, status) in [(0x3000124, 0xffff0022), (0x3010124, 18)] {
+        b.write_u32(q, format).unwrap();
+        b.write_u32(base + 8, 0xffff0003).unwrap();
+        for _ in 0..48 {
+            b.tick_peripherals_fully();
+        }
+        assert_eq!(b.read_u32(base + 4).unwrap(), status);
+        assert_eq!(b.read_u8(q + 192).unwrap(), 0);
+        assert_eq!(b.read_u8(q + 200).unwrap() as i8, -3);
+    }
+}
