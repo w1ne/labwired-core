@@ -1,0 +1,11 @@
+schema_version: "1.0"
+inputs:
+  firmware: inference.elf
+  system: ../../configs/systems/nucleo-n657x0-q.yaml
+limits:
+  max_steps: 5000
+assertions:
+  - memory_value: {address: 0x341c0000, expected_value: 0x0c0f0700}
+  - memory_value: {address: 0x341c0004, expected_value: 0xfbfd0816}
+  - memory_value: {address: 0x341c0008, expected_value: 0x600d0657}
+  - expected_stop_reason: max_steps
