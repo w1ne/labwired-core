@@ -599,6 +599,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "sam4s_rstc",
     "sam4s_eefc",
     // Cortex-M7 L1 cache maintenance window + the SCB cache-ID geometry.
+    "stm32h747_art",
     "cortex_m7_cache",
     // Cortex-M FP extension: FPCCR/FPCAR/FPDSCR/MVFR + FP context stacking.
     "cortex_m_fpu",
@@ -3785,6 +3786,7 @@ pub fn try_build(
                 gpnvm_bits as u32,
             ))
         }
+        "stm32h747_art" => Box::new(crate::system::stm32h747::ArtControl::default()),
         "cortex_m7_cache" => {
             let kb = |key: &str| -> anyhow::Result<u32> {
                 p_cfg
