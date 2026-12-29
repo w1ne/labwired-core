@@ -33,3 +33,21 @@ example implies no affiliation.)
 ## Determinism
 Two runs produce a byte-identical `uart.log` (the simulator is fully
 deterministic). This is what makes the module usable as a reliable CI gate.
+
+## Stream decoded CAN recordings
+
+Install cantools in your Python environment (tested with 46.0.0). Run from
+this directory after the smoke test.
+
+```sh
+python3 ../../tools/can_dbc.py canmod-gps.dbc --format uart out/uart.log
+python3 ../../tools/can_dbc.py canmod-gps.dbc recording.jsonl
+python3 -u ../../tools/can_dbc.py canmod-gps.dbc --format candump < capture.log
+```
+
+Omit the input path to read stdin. The default input is a LabWired CAN
+recording (JSONL v1). The decoder preserves its header and wraps each frame
+with its message name, physical signal values and units. Candump timestamps
+remain in seconds. UART mode reads this fixture's standard-ID CAN_TX lines
+without inventing timestamps. Unknown IDs, remote requests and invalid
+payloads produce an error record and a nonzero exit status at EOF.
