@@ -181,6 +181,7 @@ pub mod stm32f0_adc;
 pub mod stm32f4_dma;
 pub mod stm32h7_eth;
 pub mod stm32l1_adc;
+pub mod stm32n6;
 pub mod stm32u5_sysmem;
 pub mod stub;
 pub mod syscfg;

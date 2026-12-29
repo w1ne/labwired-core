@@ -551,6 +551,10 @@ pub const MODEL_TYPES: &[&str] = &[
     "imx_ccm",
     "imx_iomuxc",
     "ethos_u55",
+    "stm32n6_sau_registers",
+    "stm32n6_rcc",
+    "stm32n6_pwr",
+    "stm32n6_syscfg",
     "ethos_u85",
     // NXP i.MX RT10xx first-class models (peripherals/imxrt).
     "imxrt_ccm",
@@ -3678,6 +3682,10 @@ pub fn try_build(
             ))
         }
         "ethos_u55" => Box::new(crate::peripherals::ethos_u55::EthosU55::default()),
+        "stm32n6_sau_registers" => Box::new(crate::peripherals::stm32n6::SauRegisters::default()),
+        "stm32n6_rcc" => Box::new(crate::peripherals::stm32n6::Control::Rcc([0; 128])),
+        "stm32n6_pwr" => Box::new(crate::peripherals::stm32n6::Control::Pwr([0; 12])),
+        "stm32n6_syscfg" => Box::new(crate::peripherals::stm32n6::Control::Syscfg([0; 104])),
         "ethos_u85" => Box::new(crate::peripherals::ethos_u55::EthosU85::default()),
         "imxrt_lpuart" => {
             // LPUART functional clock (after CCM UART_CLK_SEL/PODF).
