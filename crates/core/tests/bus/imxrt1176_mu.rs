@@ -76,3 +76,19 @@ fn imxrt1176_mu_shared_data_window() {
     assert_eq!(a.read_u32(base + 0x1ffc).unwrap(), 0xabcd);
     assert_eq!(b.peek_byte(base + 0x2000), None);
 }
+
+#[test]
+fn imxrt1176_mu_clock_preserves_pending_message() {
+    let (mut a, mut b) = (SystemBus::new(), SystemBus::new());
+    connect_rt1176(&mut a, &mut b);
+    let (tx, rx, gate) = (0x40c4_8000, 0x40c4_c000, 0x40cc_62a0);
+    a.write_u32(gate, 0).unwrap();
+    assert_eq!(b.read_u32(gate + 0x10).unwrap(), 0);
+    a.write_u32(tx, 42).unwrap();
+    assert_eq!(b.read_u32(rx + 0x10).unwrap(), 0);
+    b.write_u32(rx, 77).unwrap();
+    assert_eq!(a.read_u32(tx + 0x20).unwrap(), 0x70_0000);
+    b.write_u32(gate, 3).unwrap();
+    assert_eq!(a.read_u32(gate + 0x10).unwrap(), 1);
+    assert_eq!(b.read_u32(rx + 0x10).unwrap(), 42);
+}
