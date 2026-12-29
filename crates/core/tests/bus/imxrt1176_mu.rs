@@ -247,3 +247,22 @@ fn imxrt1176_mu_pair_arm_pll_requires_supply_and_release() {
     b.write_u32(0x40c8_4570, 0).unwrap();
     assert_eq!(a.read_u32(pll).unwrap(), 0x20a6);
 }
+
+#[test]
+fn imxrt1176_mu_pair_system_pll_divider_edges() {
+    use labwired_core::{cpu::CortexM, system::rt1176::Rt1176Pair, Machine};
+    let core = || Machine::new(CortexM::new(), SystemBus::new());
+    let mut p = Rt1176Pair::new(core(), core());
+    let (a, b) = (&mut p.cm7.bus, &mut p.cm4.bus);
+    let base = 0x40c8_4240;
+    a.write_u32(0x40c8_4830, 1).unwrap();
+    a.write_u32(0x40c8_4500, 1 << 16).unwrap();
+    a.write_u32(0x40c8_4570, 16).unwrap();
+    a.write_u32(base, 0x800008).unwrap();
+    let reset = b.read_u32(base + 48).unwrap();
+    a.write_u32(base + 16, 4).unwrap();
+    a.write_u32(base + 16, 4).unwrap();
+    assert_eq!(b.read_u32(base + 48).unwrap(), reset ^ 0x4000);
+    a.write_u32(base + 16, 0).unwrap();
+    assert_eq!(b.read_u32(base + 48).unwrap(), reset);
+}
