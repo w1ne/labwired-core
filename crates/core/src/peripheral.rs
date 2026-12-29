@@ -592,6 +592,9 @@ pub trait Peripheral: std::fmt::Debug + Send {
         false
     }
 
+    /// Update the STM32H7 D2 clock domain when the paired CM4 enters or leaves STOP.
+    fn set_stm32h7_d2_stopped(&mut self, _stopped: bool) {}
+
     /// Clock-controller capability: resolve a symbolic clock-enable register
     /// name from a peripheral's `clock:` declaration (`"apb1enr"`, `"clken2"`,
     /// …) to its byte offset inside THIS peripheral.

@@ -83,26 +83,23 @@ impl H747Pair {
     // Only inspect the SCB on WFE transitions. An ordinary WFE keeps D2
     // running. This covers the CubeH7 STOP path, not standby or D2 DMA.
     fn update_d2(&mut self) {
-        use crate::peripherals::{rcc::Rcc, scb::Scb};
         let waiting = self.cm4.cpu.waiting_for_event();
         if self.in_wfe == waiting {
             return;
         }
         self.in_wfe = waiting;
         let bus = &self.cm4.bus;
+        // Read SCR.SLEEPDEEP without issuing an extra CPU bus transaction.
         let stopped = waiting
-            && bus
-                .find_peripheral_index(0xe000_ed10)
-                .and_then(|i| bus.peripherals[i].dev.as_any())
-                .and_then(|p| p.downcast_ref::<Scb>())
-                .is_some_and(|scb| scb.scr & 4 != 0);
+            && bus.find_peripheral_index(0xe000_ed10).is_some_and(|i| {
+                let scb = &bus.peripherals[i];
+                scb.dev
+                    .read(0xe000_ed10 - scb.base)
+                    .is_ok_and(|scr| scr & 4 != 0)
+            });
         for bus in [&mut self.cm7.bus, &mut self.cm4.bus] {
-            if let Some(Rcc::Stm32H7(rcc)) = bus
-                .find_peripheral_index(0x5802_4400)
-                .and_then(|i| bus.peripherals[i].dev.as_any_mut())
-                .and_then(|p| p.downcast_mut::<Rcc>())
-            {
-                rcc.d2_stopped = stopped;
+            if let Some(i) = bus.find_peripheral_index(0x5802_4400) {
+                bus.peripherals[i].dev.set_stm32h7_d2_stopped(stopped);
             }
         }
     }
