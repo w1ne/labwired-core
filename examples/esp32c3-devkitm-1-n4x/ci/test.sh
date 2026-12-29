@@ -13,6 +13,10 @@ scripts/onboarding_smoke.sh \
   --system configs/systems/esp32c3-devkitm-1-n4x.yaml \
   --out-dir "$evidence_dir"
 
+log="$evidence_dir/logs/verify_rgb.log"
+status=0
 python3 examples/esp32c3-devkitm-1-n4x/ci/verify-rgb-evidence.py \
   "$evidence_dir/simulation-output/result.json" \
-  2>&1 | tee "$evidence_dir/logs/verify_rgb.log"
+  >"$log" 2>&1 || status=$?
+cat "$log"
+exit "$status"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Require a decoded red WS2812 frame on the DevKitM-1-N4X GPIO8 LED."""
+"""Require red then off WS2812 frames on the DevKitM-1-N4X GPIO8 LED."""
 
 import json
 import sys
@@ -14,13 +14,13 @@ def artifacts(result):
             yield artifact
 
 
-def frame_bytes(artifact):
-    meta = artifact.get("meta", {})
-    if meta.get("bytes") is not None:
-        yield meta["bytes"]
-    for frame in meta.get("frames_seen", []):
-        if frame.get("bytes") is not None:
-            yield frame["bytes"]
+def red_then_off(meta):
+    # The summary lit_pixels is a snapshot. Check each transmission in order.
+    frames = [
+        (frame.get("bytes"), frame.get("lit_pixels"))
+        for frame in meta.get("frames_seen", [])
+    ]
+    return frames == [([0, 255, 0], 1), ([0, 0, 0], 0)]
 
 
 if len(sys.argv) != 2:
@@ -36,10 +36,9 @@ for artifact in artifacts(result):
         and meta.get("data_pin") == 8
         and meta.get("format") == "ws2812_grb"
         and meta.get("pixels_decoded") == 1
-        and meta.get("lit_pixels") == 1
-        and [0, 255, 0] in frame_bytes(artifact)
+        and red_then_off(meta)
     ):
-        print("decoded one red WS2812 pixel on DevKitM-1-N4X GPIO8 (GRB=00 FF 00)")
+        print("decoded WS2812 red then off on DevKitM-1-N4X GPIO8")
         raise SystemExit(0)
 
-raise SystemExit(f"no one-pixel red WS2812 artifact on GPIO8 in {result_path}")
+raise SystemExit(f"expected one WS2812 pixel, red then off, on GPIO8 in {result_path}")
