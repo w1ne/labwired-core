@@ -160,3 +160,32 @@ fn corstone320_u85_resumes_after_stop_and_interrupts_on_parse_error() {
     assert_eq!(b.read_u32(base + 4).unwrap(), 18);
     assert_eq!(nvic.ispr[0].load(SeqCst), 1 << 16);
 }
+
+#[test]
+fn corstone320_u85_signed_comparisons_require_unit_scales() {
+    use labwired_core::peripherals::ethos_u55::EthosU85;
+    let mut b = SystemBus::new();
+    let base = 0x5000_4000;
+    b.add_peripheral("ethosu", base, 0x1000, None, Box::new(EthosU85::default()));
+    let q = b.ram.base_addr;
+    let cmd = [
+        0x4024, 1, 0x4025, 1, 0x4026, 1, 0x108, 0x10105, 0x10185, 0x1010114, 0xff800126, 0x7f0127,
+        0x4000, 0, 0x4080, 1, 0x4010, 2, 0x30006, 0x4010, 3, 0x40006, 0xffff0000,
+    ];
+    for (i, c) in cmd.into_iter().enumerate() {
+        b.write_u32(q + 4 * i as u64, c).unwrap();
+    }
+    b.write_u16(q + 128, 0x03fe).unwrap();
+    b.write_u32(base + 0x80, q as u32 + 128).unwrap();
+    b.write_u32(base + 16, q as u32).unwrap();
+    b.write_u32(base + 32, cmd.len() as u32 * 4).unwrap();
+    for (scale, status) in [(1, 0xffff0022), (2, 18)] {
+        b.write_u32(q + 20, scale).unwrap();
+        b.write_u32(base + 8, 0xffff0003).unwrap();
+        for _ in 0..cmd.len() {
+            b.tick_peripherals_fully();
+        }
+        assert_eq!(b.read_u32(base + 4).unwrap(), status);
+        assert_eq!(b.read_u16(q + 130).unwrap(), 0x03fe);
+    }
+}

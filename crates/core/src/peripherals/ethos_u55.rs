@@ -5,7 +5,7 @@
 //! against Renode ARM_EthosU55 (renode-infrastructure c822309f, MIT).
 //! One command or DMA word per bus tick, no performance model. Only
 //! 32-bit bus addresses and aligned external transfers are supported.
-//! U85 supports external linear DMA and identity-scale 8-bit max pooling only.
+//! U85 supports external linear DMA and identity-scale 8-bit max pooling and min/max.
 //! U55: Depth-first 1x1 convolution (one block), untiled max pooling, min/max and scaled 8-bit MUL/ADD/SUB are supported. Other commands and internal
 //! SRAM accesses report a parse error.
 
@@ -109,10 +109,14 @@ impl<const U85: bool> EthosU<U85> {
                     }
                 }
             }
-            0x002 | 0x006 if U85 => return Err(PARSE_ERROR),
+            0x002 if U85 => return Err(PARSE_ERROR),
+            0x006 if U85 && (!matches!(arg, 3 | 4) || self.pool.operands != [1, 1]) => {
+                return Err(PARSE_ERROR)
+            }
+            0x108 if U85 && arg == 0 => {} // no IFM broadcast
             0x4024 if U85 => {
-                // U85 OFM scale format 1 with a unit multiplier and no shift.
-                if arg != 0x2000 || self.fetch(bus)? != 1 {
+                // With a unit multiplier and no shift both rounding modes are exact.
+                if !matches!(arg, 0 | 0x2000) || self.fetch(bus)? != 1 {
                     return Err(PARSE_ERROR);
                 }
                 self.pool.scale = 1;
@@ -135,8 +139,8 @@ impl<const U85: bool> EthosU<U85> {
             0x006 if arg == 0 => self.pool.start(&self.bases, pool::Op::Mul, false)?,
             0x006 if arg == 1 => self.pool.start(&self.bases, pool::Op::Add, false)?,
             0x006 if arg == 2 => self.pool.start(&self.bases, pool::Op::Sub, false)?,
-            0x006 if arg == 3 => self.pool.start(&self.bases, pool::Op::Min, false)?,
-            0x006 if arg == 4 => self.pool.start(&self.bases, pool::Op::Max, false)?,
+            0x006 if arg == 3 => self.pool.start(&self.bases, pool::Op::Min, U85)?,
+            0x006 if arg == 4 => self.pool.start(&self.bases, pool::Op::Max, U85)?,
             0x180 | 0x185 | 0x189..=0x18c | 0x18f => self.pool.second[(cmd & 15) as usize] = arg,
             0x18d => {} // IFM2 internal buffer allocation
             0x4080..=0x4086 if arg == 0 => {
