@@ -26,9 +26,24 @@ static bool receive(unsigned mb, Frame *f) {
 }
 
 static void send(Frame *f) {
+#ifndef CLIENT
+    // CAN8 mailboxes 0..31 share IRQ60. Poll NVIC pending without enabling entry.
+    volatile uint32_t *const pending = (volatile uint32_t *)0xe000e204u;
+    volatile uint32_t *const clear = (volatile uint32_t *)0xe000e284u;
+    const uint32_t irq = 1u << (60 - 32);
+    CHECK(!(*pending & irq));
+    FLEXCAN_EnableMbInterrupts(CAN0, 1);
+#endif
     CHECK(FLEXCAN_WriteFDTxMb(CAN0, 0, f) == kStatus_Success);
     CHECK(FLEXCAN_GetMbStatusFlags(CAN0, 1));
+#ifndef CLIENT
+    CHECK(*pending & irq);
+#endif
     FLEXCAN_ClearMbStatusFlags(CAN0, 1);
+#ifndef CLIENT
+    *clear = irq;
+    CHECK(!(*pending & irq));
+#endif
 }
 
 int main(void) {

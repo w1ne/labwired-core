@@ -1,7 +1,7 @@
 # Experimental CM7_0 polling profile. Memory and CAN bases from Renode
 # 4494e65c platforms/cpus/nxp-s32k389.repl and its S32K388 parent.
-# Assumes a 48 MHz clock and the S32K388 vector offset. IRQ routing,
-# mailbox counts and CAN8..11 are pending independent NXP confirmation.
+# Assumes a 48 MHz clock and the S32K388 vector offset. See README.md
+# for S32K389 RTD base addresses and error and mailbox IRQ groups.
 name: "s32k389"
 arch: "arm"
 core: "cortex-m7"
@@ -16,59 +16,71 @@ peripherals:
     type: flexcan
     base_address: 0x40304000
     size: "16KB"
-    config: { mailbox_irqs: [null, null, null] }
+    irq: 109
+    config: { mailbox_irqs: [110, 111, 112] }
   - id: can1
     type: flexcan
     base_address: 0x40308000
     size: "16KB"
-    config: { mailbox_irqs: [null, null, null] }
+    irq: 113
+    config: { mailbox_irqs: [114, 115, 129] }
   - id: can2
     type: flexcan
     base_address: 0x4030C000
     size: "16KB"
-    config: { mailbox_irqs: [null, null, null] }
+    irq: 116
+    config: { mailbox_irqs: [117, 118, 130] }
   - id: can3
     type: flexcan
     base_address: 0x40310000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 119
+    config: { mailbox_irqs: [120, 131] }
   - id: can4
     type: flexcan
     base_address: 0x40314000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 121
+    config: { mailbox_irqs: [122, 132] }
   - id: can5
     type: flexcan
     base_address: 0x40318000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 123
+    config: { mailbox_irqs: [124, 133] }
   - id: can6
     type: flexcan
     base_address: 0x4031C000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 125
+    config: { mailbox_irqs: [126, 134] }
   - id: can7
     type: flexcan
     base_address: 0x40320000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 127
+    config: { mailbox_irqs: [128, 135] }
   - id: can8
     type: flexcan
     base_address: 0x40570000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 59
+    config: { mailbox_irqs: [60, 67] }
   - id: can9
     type: flexcan
     base_address: 0x40574000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 68
+    config: { mailbox_irqs: [75, 76] }
   - id: can10
     type: flexcan
     base_address: 0x40578000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 103
+    config: { mailbox_irqs: [104, 140] }
   - id: can11
     type: flexcan
     base_address: 0x4057C000
     size: "16KB"
-    config: { mailbox_irqs: [null, null] }
+    irq: 163
+    config: { mailbox_irqs: [164, 176] }
