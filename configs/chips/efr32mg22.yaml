@@ -1,0 +1,49 @@
+# EFR32MG22C224F512IM40. Minimal Cortex-M33 radio initialization target.
+# Memory and CMU from SiSDK v2025.6.3 efr32mg22c224f512im40.h and
+# efr32mg22_cmu.h. Radio register pairs from efr32xg22 revA0.
+# 38.4 MHz fixture clock. No RF datapath or board I/O.
+name: EFR32MG22
+arch: arm
+core: cortex-m33
+cpu_hz: 38400000
+flash: { base: 0, size: 512KB }
+ram: { base: 0x20000000, size: 32KB }
+atomic_register_aliases: "efr32s2"
+ns_alias_offset: "-0x1000_0000"
+peripherals:
+  - id: "frc"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8004000
+    size: "8B"
+    config: { ipversion: 1 }
+  - id: "agc"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa800c000
+    size: "8B"
+    config: { ipversion: 1 }
+  - id: "rfcrc"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8010000
+    size: "8B"
+    config: { ipversion: 0 }
+  - id: "modem"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8014000
+    size: "8B"
+    config: { ipversion: 1 }
+  - id: "synth"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8018000
+    size: "8B"
+    config: { ipversion: 1 }
+  - id: "rac"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8020000
+    size: "8B"
+    config: { ipversion: 1 }
+
+  - id: cmu
+    type: efr32s2_cmu
+    base_address: 0x40008000
+    size: "4KB"
+    config: { ipversion: 1 }

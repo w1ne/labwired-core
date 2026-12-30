@@ -247,25 +247,28 @@ fn series2_nonsecure_clock_aliases_share_the_mapped_cmu() {
 }
 
 #[test]
-fn mg24_radio_enables_are_independent_and_mask_reserved_bits() {
-    let mut bus = bus_for("efr32mg24");
-    for (base, version) in [
-        (0xa800_4000, 3),
-        (0xa800_c000, 3),
-        (0xa801_0000, 0),
-        (0xa801_4000, 3),
-        (0xa801_8000, 2),
-        (0xa802_0000, 3),
-    ] {
-        let ns = base + 0x1000_0000;
-        bus.write_u32(ns, !0).unwrap();
-        assert_eq!(bus.read_u32(base).unwrap(), version);
-        assert_eq!(bus.read_u32(base + 4).unwrap(), 0);
-        bus.write_u32(ns + SET + 4, !0).unwrap();
-        assert_eq!(bus.read_u32(base + 4).unwrap(), 1);
-        bus.write_u32(base + CLR + 4, 1).unwrap();
-        assert_eq!(bus.read_u32(ns + 4).unwrap(), 0);
-        bus.write_u32(ns + TGL + 4, 1).unwrap();
-        assert_eq!(bus.read_u32(base + 4).unwrap(), 1);
+fn series2_radio_enables_are_independent_and_mask_reserved_bits() {
+    for chip in ["efr32mg22", "efr32mg24", "efr32mg26"] {
+        let mut bus = bus_for(chip);
+        let (radio, synth) = if chip == "efr32mg22" { (1, 1) } else { (3, 2) };
+        for (base, version) in [
+            (0xa800_4000, radio),
+            (0xa800_c000, radio),
+            (0xa801_0000, 0),
+            (0xa801_4000, radio),
+            (0xa801_8000, synth),
+            (0xa802_0000, radio),
+        ] {
+            let ns = base + 0x1000_0000;
+            bus.write_u32(ns, !0).unwrap();
+            assert_eq!(bus.read_u32(base).unwrap(), version);
+            assert_eq!(bus.read_u32(base + 4).unwrap(), 0);
+            bus.write_u32(ns + SET + 4, !0).unwrap();
+            assert_eq!(bus.read_u32(base + 4).unwrap(), 1);
+            bus.write_u32(base + CLR + 4, 1).unwrap();
+            assert_eq!(bus.read_u32(ns + 4).unwrap(), 0);
+            bus.write_u32(ns + TGL + 4, 1).unwrap();
+            assert_eq!(bus.read_u32(base + 4).unwrap(), 1);
+        }
     }
 }
