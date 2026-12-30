@@ -543,6 +543,8 @@ pub struct SystemBus {
     /// descriptor so `Machine::load_firmware` can relocate the reset vector
     /// past the stage-2 blob. See `ChipDescriptor::reset_vector_offset`.
     pub reset_vector_offset: u64,
+    /// Physical SPI NOR capacity for C6 fast boot, independent of the ELF window.
+    pub(crate) c6_flash_size: Option<u32>,
     /// Whether address `0x0` mirrors the flash image (the STM32-style boot
     /// alias). `true` for every chip that does not say otherwise. A chip whose
     /// low addresses are their own memory (i.MX RT: ITCM at `0x0`) sets

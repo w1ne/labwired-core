@@ -90,6 +90,30 @@ pub fn is_esp32c6(chip: &ChipDescriptor) -> bool {
         .is_some_and(|suffix| suffix.is_empty() || !suffix.as_bytes()[0].is_ascii_digit())
 }
 
+// Resolve once so the post-load factory remap retains the initial SPI geometry.
+pub(crate) fn flash_size_override(
+    chip: &ChipDescriptor,
+    manifest: &labwired_config::SystemManifest,
+) -> anyhow::Result<Option<u32>> {
+    let Some(size) = manifest.memory_overrides.get("flash_size") else {
+        return Ok(None);
+    };
+    if !is_esp32c6(chip) {
+        return Ok(None);
+    }
+    let bytes = labwired_config::parse_size(size)?;
+    // Match the SPI controller's RDID floor and the C6 MMU address range.
+    anyhow::ensure!(
+        bytes.is_power_of_two() && (MODELLED_FLASH_SIZE as u64..=XIP_WINDOW).contains(&bytes),
+        "unsupported ESP32-C6 flash_size: {size}"
+    );
+    Ok(Some(bytes as u32))
+}
+
+fn flash_size(bus: &SystemBus) -> u32 {
+    bus.c6_flash_size.unwrap_or(MODELLED_FLASH_SIZE)
+}
+
 /// Seed `partitions` (or the default Arduino 4 MiB table) at flash offset
 /// [`PARTITION_TABLE_OFFSET`] inside a shared flash backing buffer.
 ///
@@ -131,7 +155,7 @@ pub fn install_arduino_flash(
     bus: &mut SystemBus,
     partitions: Option<&[u8]>,
 ) -> (Arc<Mutex<Vec<u8>>>, SharedMmuTable) {
-    let mut img = vec![0xFFu8; MODELLED_FLASH_SIZE as usize];
+    let mut img = vec![0xFFu8; flash_size(bus) as usize];
     seed_flash_partitions(&mut img, partitions);
     let flash = Arc::new(Mutex::new(img));
     let mmu = new_mmu_table_c6();
@@ -371,7 +395,11 @@ pub fn seed_rom_data(bus: &mut SystemBus) {
             }
         }
     }
-    super::esp_partition_table::seed_rom_flashchip(bus, ROM_DEFAULT_SPIFLASH_LEGACY_DATA);
+    super::esp_partition_table::seed_rom_flashchip_with_size(
+        bus,
+        ROM_DEFAULT_SPIFLASH_LEGACY_DATA,
+        flash_size(bus),
+    );
 }
 
 /// Install the C6 Arduino flash substrate when `chip` is a C6; no-op otherwise.
@@ -510,6 +538,39 @@ mod tests {
         assert!(is_esp32c6(&chip));
         chip.name = "esp32c3".into();
         assert!(!is_esp32c6(&chip));
+    }
+
+    #[test]
+    fn flash_geometry_survives_factory_remap() {
+        for (system, chip, capacity) in [
+            ("esp32c6-devkitc-1-n8-bme280", "esp32c6", 23),
+            ("esp32c6-devkitc", "esp32c6", 22),
+            ("seeed-xiao-esp32c6", "esp32c6fh4", 22),
+        ] {
+            let configs = repo_root().join("configs");
+            let manifest =
+                SystemManifest::from_file(configs.join(format!("systems/{system}.yaml"))).unwrap();
+            let chip =
+                ChipDescriptor::from_file(configs.join(format!("chips/{chip}.yaml"))).unwrap();
+            let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+            maybe_install_arduino_flash(&mut bus, &chip);
+            let check = |bus: &mut SystemBus| {
+                let desc = ROM_DEFAULT_SPIFLASH_LEGACY_DATA as u64;
+                assert_eq!(bus.read_u32(desc + 4).unwrap(), 1 << capacity, "{system}");
+                assert_eq!(bus.read_u32(desc).unwrap() >> 16, capacity);
+                for base in [SPI0_BASE, SPI1_BASE] {
+                    bus.write_u32(base, 1 << 28).unwrap();
+                    assert_eq!(bus.read_u32(base + 0x58).unwrap() >> 16, capacity);
+                }
+            };
+            check(&mut bus);
+            // The final physical word is one factory offset below the nominal VA end.
+            let offset = (1usize << capacity) - FACTORY_APP_OFFSET as usize - 4;
+            bus.flash.data[offset..offset + 4].copy_from_slice(&0x6ec6_f18au32.to_le_bytes());
+            finish_elf_fast_boot(&mut bus, &chip, &[]).unwrap();
+            check(&mut bus);
+            assert_eq!(bus.read_u32(XIP_BASE + offset as u64).unwrap(), 0x6ec6_f18a);
+        }
     }
 
     #[test]
