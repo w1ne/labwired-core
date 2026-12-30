@@ -235,18 +235,24 @@ pub const MODELLED_FLASH_SIZE: u32 = 4 * 1024 * 1024;
 /// `cli::commands::esp32_boot_state::seed_esp32_post_brom_dram` covers the
 /// CLI's non-profile ESP32 path. Both call this.
 pub fn seed_rom_flashchip(bus: &mut crate::bus::SystemBus, addr: u32) {
+    seed_rom_flashchip_with_size(bus, addr, MODELLED_FLASH_SIZE);
+}
+
+pub(super) fn seed_rom_flashchip_with_size(bus: &mut crate::bus::SystemBus, addr: u32, size: u32) {
+    // Preserve the legacy Winbond ID with the capacity reported by SPI RDID.
+    let capacity = crate::peripherals::esp32s3::spi_mem_flash::part_capacity_byte(size as usize);
     let base = addr as u64;
     // Host boot seed, not a CPU store: bypass the CPU-write policy and
     // debug-watch latching like `Machine::load_firmware` and `fast_boot`.
     bus.with_debug_watch_bypass(|bus| {
         bus.with_memory_policy_bypass(|bus| {
             for (off, val) in [
-                (0u64, 0x0016_40EFu32),   // device_id — Winbond W25Q32
-                (4, MODELLED_FLASH_SIZE), // chip_size
-                (8, 64 * 1024),           // block_size
-                (12, 4 * 1024),           // sector_size
-                (16, 256),                // page_size
-                (20, 0xFFFF),             // status_mask
+                (0u64, 0x40EF | (capacity << 16)), // device_id
+                (4, size),                         // chip_size
+                (8, 64 * 1024),                    // block_size
+                (12, 4 * 1024),                    // sector_size
+                (16, 256),                         // page_size
+                (20, 0xFFFF),                      // status_mask
             ] {
                 let _ = bus.write_u32(base + off, val);
             }

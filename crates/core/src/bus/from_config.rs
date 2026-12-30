@@ -524,6 +524,7 @@ impl SystemBus {
             armv8m_baseline: Self::chip_is_armv8m_baseline(chip),
             reset_vector_offset: manifest_reset_vector_offset(manifest)?
                 .unwrap_or(chip.reset_vector_offset),
+            c6_flash_size: crate::boot::esp32c6_rom::flash_size_override(chip, manifest)?,
             flash_boot_alias: chip.flash_boot_alias,
             atomic_register_aliases: chip.atomic_register_aliases,
             rp2350_dcp: chip
