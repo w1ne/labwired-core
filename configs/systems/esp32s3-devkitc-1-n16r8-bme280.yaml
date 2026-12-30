@@ -2,6 +2,9 @@
 # Only UART0 and I2C0 are claimed. The breakout is attached to GPIO8/GPIO9.
 name: "esp32s3-devkitc-1-n16r8-bme280"
 chip: "../chips/esp32s3.yaml"
+memory_overrides:
+  flash_size: "16384KB"
+  psram_size: "8192KB"
 cpu_hz: 240_000_000
 debug_uart: "uart0"
 external_devices:

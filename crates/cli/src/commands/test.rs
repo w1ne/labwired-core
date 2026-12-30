@@ -3338,9 +3338,12 @@ mod esp32s3_rom_boot_tests {
         use labwired_core::system::xtensa::{configure_xtensa_esp32s3, Esp32s3Opts};
         use labwired_core::Bus;
 
-        for (name, fast_mib, rom_mib, vendor) in
-            [("esp32s3", 4, 16, 0x0d), ("esp32-s3-wroom-1-n8", 8, 8, 0)]
-        {
+        for (name, fast_mib, rom_mib, vendor) in [
+            ("esp32s3", 4, 16, 0x0d),
+            ("esp32-s3-wroom-1-n8", 8, 8, 0),
+            ("esp32-s3-devkitc-1-n16r8-adc", 16, 16, 0x0d),
+            ("esp32s3-devkitc-1-n16r8-bme280", 16, 16, 0x0d),
+        ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join(format!("../../configs/systems/{name}.yaml"));
             let system = labwired_config::ResolvedSystem::from_manifest_file(&path).unwrap();
@@ -3351,7 +3354,7 @@ mod esp32s3_rom_boot_tests {
                 let mut bus = labwired_core::bus::SystemBus::new();
                 let wiring = configure_xtensa_esp32s3(&mut bus, &opts);
                 let bytes: usize = mib << 20;
-                assert_eq!(wiring.icache_backing.lock().unwrap().len(), bytes);
+                assert_eq!(wiring.icache_backing.lock().unwrap().len(), bytes, "{name}");
                 assert_eq!(wiring.dcache_backing.lock().unwrap().len(), bytes);
 
                 if !opts.real_reset_boot {
