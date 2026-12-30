@@ -278,3 +278,26 @@ fn series2_radio_enables_are_independent_and_mask_reserved_bits() {
         }
     }
 }
+
+#[test]
+fn series2_sequencer_storage_and_revision_have_separate_masks() {
+    for (chip, sr, rev) in [
+        ("efr32mg22", 0xa802_0040, 0x4007_c014),
+        ("efr32mg24", 0xa802_0044, 0x4007_c018),
+        ("efr32mg26", 0xa802_0044, 0x4008_0018),
+    ] {
+        let mut bus = bus_for(chip);
+        for i in 0..4 {
+            assert_eq!(bus.read_u32(sr + 4 * i).unwrap(), 0);
+            bus.write_u32(sr + 4 * i + 0x1000_0000, 0xfedc_ba90 + i as u32)
+                .unwrap();
+        }
+        bus.write_u32(sr + 12 + TGL, 0xff).unwrap();
+        assert_eq!(bus.read_u32(sr).unwrap(), 0xfedc_ba90);
+        assert_eq!(bus.read_u32(sr + 12).unwrap(), 0xfedc_ba6c);
+        assert_eq!(bus.read_u32(rev).unwrap(), 0);
+        bus.write_u32(rev + SET, !0).unwrap();
+        assert_eq!(bus.read_u32(rev + 0x1000_0000).unwrap(), 0x000f_ffff);
+        assert!(bus.read_u32(sr + 16).is_err());
+    }
+}

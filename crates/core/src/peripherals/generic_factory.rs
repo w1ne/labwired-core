@@ -460,6 +460,8 @@ pub const MODEL_TYPES: &[&str] = &[
     "nrf54l_rramc",
     "nrf54l_wdt",
     "efr32s2_busalloc",
+    "efr32s2_rac_sr",
+    "efr32s2_chiprev",
     "efr32s2_radio_enable",
     "efr32s2_cmu",
     "efr32s2_gpio_head",
@@ -1526,6 +1528,8 @@ pub fn try_build(
         // radio register anywhere gets a declared simulator device instead of
         // an invented register map that would read as silicon in an inspector.
         "virtual_ble" => Box::new(crate::peripherals::virtual_ble::VirtualBle::new_default()),
+        "efr32s2_rac_sr" => Box::new(crate::peripherals::efr32::Storage::new(u32::MAX)),
+        "efr32s2_chiprev" => Box::new(crate::peripherals::efr32::Storage::new(0x000f_ffff)),
         "efr32s2_radio_enable" => Box::new(crate::peripherals::efr32::RadioEnable {
             version: efr32_ipversion(p_cfg)?
                 .ok_or_else(|| anyhow::anyhow!("{} needs ipversion", p_cfg.id))?,

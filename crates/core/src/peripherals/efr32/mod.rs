@@ -67,3 +67,44 @@ impl crate::Peripheral for RadioEnable {
         Some(self)
     }
 }
+
+/// Zero-reset R/W words. RAC.SR0..3 retain all bits, SYSCFG.CHIPREV only bits 19:0.
+/// The bus owns atomic aliases and both security views.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct Storage {
+    bytes: [u8; 16],
+    mask: u32,
+}
+
+impl Storage {
+    pub fn new(mask: u32) -> Self {
+        Self {
+            bytes: [0; 16],
+            mask,
+        }
+    }
+}
+
+impl crate::Peripheral for Storage {
+    fn read(&self, offset: u64) -> crate::SimResult<u8> {
+        self.peek(offset)
+            .ok_or(crate::SimulationError::MemoryViolation(offset))
+    }
+
+    fn write(&mut self, offset: u64, value: u8) -> crate::SimResult<()> {
+        let byte = self
+            .bytes
+            .get_mut(offset as usize)
+            .ok_or(crate::SimulationError::MemoryViolation(offset))?;
+        *byte = value & self.mask.to_le_bytes()[offset as usize % 4];
+        Ok(())
+    }
+
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.bytes.get(offset as usize).copied()
+    }
+
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}
