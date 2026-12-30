@@ -130,6 +130,38 @@ ram:
   size: "512KB"
 
 peripherals:
+  # SiSDK v2025.6.3 efr32xg26 revA0. Radio IPVERSION and EN only. No RF datapath.
+  - id: "frc"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8004000
+    size: "8B"
+    config: { ipversion: 3 }
+  - id: "agc"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa800c000
+    size: "8B"
+    config: { ipversion: 3 }
+  - id: "rfcrc"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8010000
+    size: "8B"
+    config: { ipversion: 0 }
+  - id: "modem"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8014000
+    size: "8B"
+    config: { ipversion: 3 }
+  - id: "synth"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8018000
+    size: "8B"
+    config: { ipversion: 2 }
+  - id: "rac"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa8020000
+    size: "8B"
+    config: { ipversion: 3 }
+
   # ── VCOM console: USART1 ─────────────────────────────────────────────────
   # BRD2709A routes the on-board J-Link OB virtual COM port to USART1
   # (TX=PB02, RX=PB03, 115200 8N1 — UG594). The engine's UART model drives its
