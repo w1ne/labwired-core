@@ -3,6 +3,9 @@
 # the board's USB-to-UART bridge and UART pad waveforms are omitted.
 name: "esp32-devkitc-32e-gpio-smoke"
 chip: "../chips/esp32-devkitc-32e-gpio-smoke.yaml"
+# Espressif DevKitC V4 ordering table, ESP32-DevKitC-32E has no PSRAM.
+memory_overrides:
+  psram_size: "0"
 debug_uart: "uart0"
 external_devices: []
 board_io: []

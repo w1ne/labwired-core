@@ -44,7 +44,7 @@ use labwired_core::memory::{LinearMemory, ProgramImage};
 use labwired_core::peripherals::adc::Adc;
 use labwired_core::system::arch_policy::{machine_family, MachineFamily};
 use labwired_core::system::cortex_m::configure_cortex_m;
-use labwired_core::system::xtensa::configure_xtensa_esp32;
+use labwired_core::system::xtensa::configure_xtensa_esp32_for_system;
 use labwired_core::Arch as CoreArch;
 use labwired_core::Bus;
 use labwired_core::{AdvanceRequest, AdvanceStop, Cpu, Machine};
@@ -1313,7 +1313,8 @@ impl WasmSimulator {
         // Match from_config before registering peripherals or external motors:
         // the manifest operating clock overrides the chip's declared clock.
         bus.cpu_hz = manifest.cpu_hz.unwrap_or(chip.cpu_hz);
-        let cpu = configure_xtensa_esp32(&mut bus);
+        let cpu = configure_xtensa_esp32_for_system(&mut bus, manifest)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
         // Programmatic peripherals still need the resolved descriptor's GPIO
         // supply and input thresholds before co-simulation binds voltage routes.
         bus.attach_chip_io_levels(chip);

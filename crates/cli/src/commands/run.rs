@@ -720,7 +720,7 @@ pub(crate) fn run_firmware_esp32(
             bus.cpu_hz = chip_desc.cpu_hz;
         }
     }
-    let mut cpu = configure_xtensa_esp32(&mut bus);
+    let mut cpu;
 
     // Manifest-declared board devices (`--system`), attached through the same
     // resolver as the ESP32-S3 path. Without this the LX6 path dropped the
@@ -730,6 +730,15 @@ pub(crate) fn run_firmware_esp32(
             Ok(m) => m,
             Err(e) => {
                 eprintln!("error: cannot read system manifest {sys_path:?}: {e}");
+                return ExitCode::from(EXIT_CONFIG_ERROR);
+            }
+        };
+        cpu = match labwired_core::system::xtensa::configure_xtensa_esp32_for_system(
+            &mut bus, &manifest,
+        ) {
+            Ok(cpu) => cpu,
+            Err(e) => {
+                eprintln!("error: ESP32 memory settings: {e}");
                 return ExitCode::from(EXIT_CONFIG_ERROR);
             }
         };
@@ -748,6 +757,8 @@ pub(crate) fn run_firmware_esp32(
             manifest.external_devices.len(),
             sys_path
         );
+    } else {
+        cpu = configure_xtensa_esp32(&mut bus);
     }
 
     // Load ELF segments into bus memory (IRAM/DRAM/flash windows).

@@ -2,5 +2,8 @@
 name: "esp32-devkitc-32e-uart1"
 chip: "../chips/esp32-devkitc-32e-uart1.yaml"
 cpu_hz: 240000000
+# Espressif DevKitC V4 ordering table, ESP32-DevKitC-32E has no PSRAM.
+memory_overrides:
+  psram_size: "0"
 debug_uart: "uart0"
 board_io: []

@@ -673,7 +673,7 @@ fn build_xtensa_node(
     // the single-chip ESP32 path uses.
     let mut bus = crate::bus::SystemBus::new();
     bus.cpu_hz = system.cpu_hz.filter(|&hz| hz > 0).unwrap_or(chip.cpu_hz);
-    let pro_cpu = crate::system::xtensa::configure_xtensa_esp32(&mut bus);
+    let pro_cpu = crate::system::xtensa::configure_xtensa_esp32_for_system(&mut bus, system)?;
     // The programmatic bank bypasses `from_config`, so copy the pad supply and
     // input thresholds explicitly or every volts-driven pin route is refused.
     bus.attach_chip_io_levels(chip);
