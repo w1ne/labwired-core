@@ -368,6 +368,20 @@ pub fn default_ble_air_bus() -> &'static BleAirBus {
     BUS.get_or_init(BleAirBus::new)
 }
 
+// Bluetooth Core, Vol 6 Part B §3.1.1. PDU bytes arrive least significant
+// bit first. Reflect the 24-bit seed and polynomial (0x65b) for this order.
+pub(super) fn crc_bytes(pdu: &[u8], init: u32) -> [u8; 3] {
+    let mut state = init.reverse_bits() >> 8;
+    for &byte in pdu {
+        state ^= u32::from(byte);
+        for _ in 0..8 {
+            state = (state >> 1) ^ if state & 1 == 1 { 0xda6000 } else { 0 };
+        }
+    }
+    let [a, b, c, _] = state.to_le_bytes();
+    [a, b, c]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
