@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! STM32N657 FSBL control registers. Layout from ST CMSIS Device N6
 //! (81fe2fe8). Latch configuration only. No power or clock propagation.
+pub mod stream;
 use crate::{Peripheral, SimResult};
 
 #[derive(Debug)]

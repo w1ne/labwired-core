@@ -1,0 +1,14 @@
+schema_version: "1.0"
+inputs:
+  firmware: stream.elf
+  system: ../../configs/systems/nucleo-n657x0-q.yaml
+limits:
+  max_steps: 12000
+assertions:
+  - memory_value: {address: 0x341c0000, expected_value: 0x600d0657}
+  - memory_value: {address: 0x341c0200, expected_value: 0x080b0e11}
+  - memory_value: {address: 0x341c0300, expected_value: 0xb5bbc1c7}
+  - memory_value: {address: 0x341c0304, expected_value: 0xa5a5a9af}
+  - memory_value: {address: 0x341c0380, expected_value: 0x7f7f7f7f}
+  - memory_value: {address: 0x341c03fc, expected_value: 0xcdd3d9df}
+  - expected_stop_reason: max_steps
