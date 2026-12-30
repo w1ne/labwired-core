@@ -24,7 +24,7 @@
 //! * **SHORTS** for the common chain patterns (READY→START,
 //!   END→DISABLE, ADDRESS→RSSISTART, DISABLED→TXEN/RXEN/RSSISTOP).
 //! * **Easy DMA** — PACKETPTR is read from RAM on TX and written to RAM on RX.
-//! * **BLE whitening** — real PN9 LFSR (x^7+x^4+1); applied on TX, reversed
+//! * **BLE whitening** — 7-bit LFSR (x^7+x^4+1); applied on TX, reversed
 //!   on RX.
 //! * **CRC-24** — computed over the payload (poly 0x65B, configurable init);
 //!   on RX the trailing 3 bytes are recomputed and compared, and CRCSTATUS is
@@ -126,8 +126,7 @@ pub struct AirFrameTrace {
     pub mode: u32,
     pub bytes: Vec<u8>,
     /// Whitening IV the sender used. `bytes` is the on-air (whitened) frame;
-    /// a sniffer can de-whiten `bytes[..len-3]` (the 3-byte CRC is appended
-    /// after whitening) with this IV to recover the logical payload.
+    /// BLE 1M and 2M whiten the PDU and trailing CRC as a single stream.
     pub whitening_iv: u8,
 }
 
@@ -933,13 +932,30 @@ impl Nrf52Radio {
         self.pending_disabled = true;
     }
 
-    /// PN9 BLE whitening — XORs `data` in place with the LFSR output.
-    /// Init value comes from `DATAWHITEIV` bits [6:0] (bit 6 is fixed 1
-    /// in real silicon per PS §6.20.12.32).
-    ///
-    /// This is symmetric: applying it twice cancels out, so the same
-    /// routine is used on TX (whiten) and RX (de-whiten).
+    fn packet_crc(&self, data: &[u8]) -> [u8; 3] {
+        if matches!(self.mode, 3 | 4) {
+            crate::peripherals::ble_air::crc_bytes(data, self.crcinit)
+        } else {
+            let [a, b, c, _] = Self::ble_crc24(data, self.crcinit).to_le_bytes();
+            [a, b, c]
+        }
+    }
+
+    /// Bluetooth Core Vol 6, Part B §3.2. The low bit leaves the register
+    /// first. Feedback enters stages 6 and 2 (x^7 + x^4 + 1).
     fn ble_whiten(data: &mut [u8], whitening_iv: u8) {
+        let mut state = (whitening_iv & 0x3f) | 0x40;
+        for byte in data {
+            for bit in 0..8 {
+                let out = state & 1;
+                *byte ^= out << bit;
+                state = (state >> 1) ^ if out != 0 { 0x44 } else { 0 };
+            }
+        }
+    }
+
+    // Preserve the existing proprietary radio format.
+    fn legacy_whiten(data: &mut [u8], whitening_iv: u8) {
         let mut lfsr: u8 = (whitening_iv & 0x7F) | 0x40;
         for byte in data.iter_mut() {
             let mut out = 0u8;
@@ -958,7 +974,7 @@ impl Nrf52Radio {
         }
     }
 
-    /// BLE CRC-24 (polynomial 0x100065B). Init value from CRCINIT.
+    /// Legacy raw radio CRC (polynomial 0x100065B).
     /// Returns the 24-bit CRC of `data`.
     fn ble_crc24(data: &[u8], init: u32) -> u32 {
         let mut crc = init & 0xFFFFFF;
@@ -1585,7 +1601,7 @@ impl Peripheral for Nrf52Radio {
     fn tick_with_bus(&mut self, bus: &mut dyn Bus) {
         // ── TX Easy DMA ──────────────────────────────────────────────────
         // Read S0 + LENGTH + S1 + payload from PACKETPTR, compute total
-        // size, apply BLE whitening (if PCNF1.WHITEEN), append CRC, store
+        // size, encode CRC and optional whitening, store
         // in last_tx_packet for tests / cross-instance routing.
         if self.pending_tx_dma {
             self.pending_tx_dma = false;
@@ -1599,17 +1615,14 @@ impl Peripheral for Nrf52Radio {
             let length = packet.len() - desc.payload_offset();
             let ble_cycles = self.send_advertisement(&packet);
 
-            // Whiten (in place — symmetric, so RX reverses by applying
-            // the same routine).
-            if desc.whiteen {
+            let ble = matches!(self.mode, 3 | 4);
+            if !ble && desc.whiteen {
+                Self::legacy_whiten(&mut packet, self.datawhiteiv as u8);
+            }
+            packet.extend_from_slice(&self.packet_crc(&packet));
+            if ble && desc.whiteen {
                 Self::ble_whiten(&mut packet, self.datawhiteiv as u8);
             }
-
-            // Append CRC-24 to capture downstream.
-            let crc = Self::ble_crc24(&packet, self.crcinit);
-            packet.push((crc & 0xFF) as u8);
-            packet.push(((crc >> 8) & 0xFF) as u8);
-            packet.push(((crc >> 16) & 0xFF) as u8);
 
             // Capture the sender's logical address so receivers can match
             // against their RXADDRESSES + BASE/PREFIX. Logical-address
@@ -1673,7 +1686,7 @@ impl Peripheral for Nrf52Radio {
 
         // ── RX Easy DMA ──────────────────────────────────────────────────
         // Pop the next packet from the global virtual air OR rx_inbox
-        // (loopback path used by some tests), verify CRC, de-whiten,
+        // (loopback path used by some tests), decode whitening and CRC,
         // write to PACKETPTR-pointed RAM. Address-matched against
         // RXADDRESSES + BASE/PREFIX before delivery.
         if self.pending_rx_dma {
@@ -1749,20 +1762,22 @@ impl Peripheral for Nrf52Radio {
                 self.pending_rx_dma = false;
                 let desc = self.packet_descriptor();
 
-                // Trailing 3 bytes are the CRC (LE).
-                let crc_ok = if pkt.len() >= 3 {
-                    let crc_lo = pkt.pop().unwrap_or(0) as u32;
-                    let crc_md = pkt.pop().unwrap_or(0) as u32;
-                    let crc_hi = pkt.pop().unwrap_or(0) as u32;
-                    let received = (crc_lo << 16) | (crc_md << 8) | crc_hi;
-                    Self::ble_crc24(&pkt, self.crcinit) == received
+                let ble = matches!(self.mode, 3 | 4);
+                if ble && desc.whiteen {
+                    Self::ble_whiten(&mut pkt, self.datawhiteiv as u8);
+                }
+                let crc_ok = if let Some(len) = pkt.len().checked_sub(3) {
+                    let (data, received) = pkt.split_at(len);
+                    let ok = received == self.packet_crc(data);
+                    pkt.truncate(len);
+                    ok
                 } else {
                     false
                 };
-                self.crc_status = if crc_ok { 1 } else { 0 };
+                self.crc_status = u32::from(crc_ok);
 
-                if desc.whiteen {
-                    Self::ble_whiten(&mut pkt, self.datawhiteiv as u8);
+                if !ble && desc.whiteen {
+                    Self::legacy_whiten(&mut pkt, self.datawhiteiv as u8);
                 }
 
                 let _ = self.write_rx_packet(bus, &pkt, popped_frame_addr, medium_rssi);
@@ -2156,6 +2171,7 @@ mod tests {
         }
 
         let mut tx = Nrf52Radio::new();
+        tx.write_u32(OFF_MODE, 3).unwrap();
         tx.write_u32(OFF_PCNF0, 8 | (1 << 8)).unwrap();
         // WHITEEN bit set.
         tx.write_u32(OFF_PCNF1, 0xFF | (1 << 25)).unwrap();
@@ -2170,9 +2186,16 @@ mod tests {
         tx.tick_with_bus(&mut bus_tx);
         let on_air = tx.last_tx_packet.clone().unwrap();
 
+        // Independent channel 37 vector: unwhitened CRC af 03 88.
+        assert_eq!(
+            on_air,
+            [0x27, 0xd7, 0x97, 0x5e, 0xd3, 0xe5, 0x0f, 0x1f, 0x76, 0xb9]
+        );
+
         // RX side.
         let mut bus_rx = SystemBus::new();
         let mut rx = Nrf52Radio::new();
+        rx.write_u32(OFF_MODE, 3).unwrap();
         rx.write_u32(OFF_PCNF0, 8 | (1 << 8)).unwrap();
         rx.write_u32(OFF_PCNF1, 0xFF | (1 << 25)).unwrap();
         rx.write_u32(OFF_PACKETPTR, 0x2000_2000).unwrap();

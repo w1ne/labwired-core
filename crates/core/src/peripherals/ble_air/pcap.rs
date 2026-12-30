@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Wireshark capture of a world's bounded BLE transmit history. The
 //! reconstructed CRC belongs only to the export, never to radio delivery.
-use super::BleAirBus;
+use super::{crc_bytes, BleAirBus};
 
 // LINKTYPE_BLUETOOTH_LE_LL_WITH_PHDR numbers RF channels in order of
 // frequency, starting at 2402 MHz. BLE data numbering skips the three
@@ -15,20 +15,6 @@ fn rf_index(channel: u8) -> Result<u8, &'static str> {
         11..=36 => Ok(channel + 2),
         _ => Err("invalid BLE channel"),
     }
-}
-
-// Bluetooth Core, Vol 6 Part B §3.1.1. PDU bytes arrive least significant
-// bit first. Reflect the 24-bit seed and polynomial (0x65b) for this order.
-fn crc_bytes(pdu: &[u8], init: u32) -> [u8; 3] {
-    let mut state = init.reverse_bits() >> 8;
-    for &byte in pdu {
-        state ^= u32::from(byte);
-        for _ in 0..8 {
-            state = (state >> 1) ^ if state & 1 == 1 { 0xda6000 } else { 0 };
-        }
-    }
-    let [a, b, c, _] = state.to_le_bytes();
-    [a, b, c]
 }
 
 impl BleAirBus {
