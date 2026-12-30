@@ -36,6 +36,7 @@ struct Window {
     rhs: u32,
     src: u32,
     dst: u32,
+    output_strides: [u32; 3],
     x: u32,
     y: u32,
     c: u32,
@@ -77,11 +78,28 @@ impl Pool {
                 return Err(PARSE_ERROR);
             }
         }
+        // U85 OFM_PRECISION[13:11]. Keep the input traversal and permute the
+        // destination strides once, without changing the saved command registers.
+        let transpose = if u85 && op == Op::Pool {
+            f[0x14] & 0x3800
+        } else {
+            0
+        };
+        let (x, y, c) = (self.layout[20], self.layout[21], self.layout[22]);
+        let output_strides = match transpose >> 11 {
+            0 => [x, y, c], // HWC
+            1 => [y, x, c], // WHC
+            2 => [c, y, x], // HCW
+            3 => [y, c, x], // WCH
+            6 => [c, x, y], // CHW
+            7 => [x, c, y], // CWH
+            _ => return Err(PARSE_ERROR),
+        };
         // Reject padding, upscale, tiled buffers and dilation.
         if f[..4] != [0; 4]
             || f[7] != 0
             || f[5] > 1
-            || f[0x14] != (f[5] | (u16::from(scaled || (u85 && op != Op::Conv)) << 8))
+            || f[0x14] & !transpose != (f[5] | (u16::from(scaled || (u85 && op != Op::Conv)) << 8))
             || (op != Op::Conv && !scaled && f[9] != f[0x18])
             || (op != Op::Conv && f[4] != f[0x13])
             || f[0x11] != f[0x1a]
@@ -114,6 +132,7 @@ impl Pool {
             op,
             src: base(0, f[15])?,
             dst: base(16, f[31])?,
+            output_strides,
             rhs: if matches!(op, Op::Pool | Op::Conv) {
                 0
             } else {
@@ -165,8 +184,7 @@ impl Pool {
             return Ok(());
         };
         let (sx, sy, kw, kh) = self.geometry(w.op);
-        let addr = |start: u32, i: usize, x: u32, y: u32, c: u32| {
-            let s = &self.layout[i + 4..=i + 6];
+        let addr = |start: u32, s: &[u32], x: u32, y: u32, c: u32| {
             let a = u64::from(start)
                 + u64::from(s[0]) * u64::from(x)
                 + u64::from(s[1]) * u64::from(y)
@@ -177,7 +195,15 @@ impl Pool {
                 Ok(a)
             }
         };
-        let src = |c| addr(w.src, 0, w.x * sx + w.dx, w.y * sy + w.dy, c);
+        let src = |c| {
+            addr(
+                w.src,
+                &self.layout[4..7],
+                w.x * sx + w.dx,
+                w.y * sy + w.dy,
+                c,
+            )
+        };
         let read = |a| {
             let v = bus.read_u8(a).map_err(|_| BUS_ERROR)?;
             Ok::<_, u32>(if self.fields[5] == 1 {
@@ -196,7 +222,7 @@ impl Pool {
                 .saturating_add(i32::from(self.fields[0x18] as i16)),
             Op::Pool => w.peak.max(lhs()?),
             Op::Mul | Op::Add | Op::Sub => {
-                let rhs = read(addr(w.rhs, 24, w.x, w.y, w.c)?)?;
+                let rhs = read(addr(w.rhs, &self.layout[28..31], w.x, w.y, w.c)?)?;
                 let a = i64::from(lhs()?) - i64::from(self.fields[9] as i16);
                 let b = i64::from(rhs) - i64::from(self.second[9] as i16);
                 let acc = if w.op == Op::Mul {
@@ -208,8 +234,8 @@ impl Pool {
                 requantize(acc, self.scale, self.shift)
                     .saturating_add(i32::from(self.fields[0x18] as i16))
             }
-            Op::Min => lhs()?.min(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
-            Op::Max => lhs()?.max(read(addr(w.rhs, 24, w.x, w.y, w.c)?)?),
+            Op::Min => lhs()?.min(read(addr(w.rhs, &self.layout[28..31], w.x, w.y, w.c)?)?),
+            Op::Max => lhs()?.max(read(addr(w.rhs, &self.layout[28..31], w.x, w.y, w.c)?)?),
         };
         w.dx += 1;
         if w.dx > kw {
@@ -218,7 +244,7 @@ impl Pool {
         }
         if w.dy > kh {
             bus.write_u8(
-                addr(w.dst, 16, w.x, w.y, w.c)?,
+                addr(w.dst, &w.output_strides, w.x, w.y, w.c)?,
                 w.peak.clamp(w.min, w.max) as u8,
             )
             .map_err(|_| BUS_ERROR)?;

@@ -232,3 +232,53 @@ fn corstone320_u85_pointwise_second_output_group() {
         assert_eq!(b.read_u8(q + 200).unwrap() as i8, -3);
     }
 }
+
+#[test]
+fn u85_pool_output_axis_order() {
+    use labwired_core::peripherals::ethos_u55::EthosU85;
+    let mut b = SystemBus::new();
+    let base = 0x5000_4000;
+    b.add_peripheral("ethosu", base, 0x1000, None, Box::new(EthosU85::default()));
+    let q = b.ram.base_addr;
+    // 1x1 pooling over 2x2x2, with each input byte equal to its HWC index.
+    let cmd = [
+        0x1010114, 0x10105, 0x10104, 0x1010a, 0x1010b, 0x10111, 0x10112, 0x10113, 0x1011a, 0x1011b,
+        0x4024, 1, 0x7f0127, 0x4004, 2, 0x4005, 4, 0x4006, 1, 0x4010, 8, 0x4014, 2, 0x4015, 4,
+        0x4016, 1, 5, 0xffff0000,
+    ];
+    for (i, c) in cmd.into_iter().enumerate() {
+        b.write_u32(q + 4 * i as u64, c).unwrap();
+    }
+    let data = q + 256;
+    b.write_u32(data, 0x03020100).unwrap();
+    b.write_u32(data + 4, 0x07060504).unwrap();
+    b.write_u32(base + 0x80, data as u32).unwrap();
+    b.write_u32(base + 16, q as u32).unwrap();
+    b.write_u32(base + 32, cmd.len() as u32 * 4).unwrap();
+    for (mode, expected) in [
+        (0, 0x03020100),
+        (1, 0x05040100),
+        (2, 0x03010200),
+        (3, 0x05010400),
+        (6, 0x06040200),
+        (7, 0x06020400),
+    ] {
+        b.write_u32(q, cmd[0] | mode << 27).unwrap();
+        b.write_u32(base + 8, 0xffff0003).unwrap();
+        for _ in 0..48 {
+            b.tick_peripherals_fully();
+        }
+        assert_eq!(b.read_u32(base + 4).unwrap(), 0xffff0022);
+        assert_eq!(b.read_u32(data + 8).unwrap(), expected);
+    }
+    for reserved in [4, 5] {
+        b.write_u32(q, cmd[0] | reserved << 27).unwrap();
+        b.write_u32(data + 8, 0xdead_beef).unwrap();
+        b.write_u32(base + 8, 0xffff0003).unwrap();
+        for _ in 0..48 {
+            b.tick_peripherals_fully();
+        }
+        assert_eq!(b.read_u32(base + 4).unwrap(), 18);
+        assert_eq!(b.read_u32(data + 8).unwrap(), 0xdead_beef);
+    }
+}
