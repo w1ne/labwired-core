@@ -1,0 +1,4 @@
+# ESP32-C3FH4 standalone, using the generic C3's 4 MiB flash model.
+name: esp32c3fh4
+chip: "../chips/esp32c3.yaml"
+external_devices: []
