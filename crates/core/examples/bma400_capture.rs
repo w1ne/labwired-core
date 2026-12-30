@@ -16,6 +16,10 @@ use serde_json::{json, Value};
 #[serde(deny_unknown_fields)]
 struct Scenario {
     samples: Vec<Stimulus>,
+    /// Optional CHIP_ID poll start times in µs after soft reset. The first
+    /// rising CS edge after startup selects SPI. A later poll can read the ID.
+    #[serde(default)]
+    reset_probe_us: Vec<u32>,
     #[serde(default = "default_hz")]
     spi_hz: f64,
 }
@@ -72,7 +76,13 @@ impl Trace {
         Self::push(&mut self.cs, t, 0);
         Self::push(&mut self.sck, t, 0);
         let mut rx = Vec::with_capacity(tx.len());
-        for &byte in tx {
+        // Commit each byte at its last clock edge. Derive time from the
+        // bit count so rounding cannot move CS release across startup.
+        let mut elapsed = 0;
+        for (i, &byte) in tx.iter().enumerate() {
+            let end = ((i + 1) as f64 * 8_000_000.0 / hz) as u64;
+            dev.advance_time_us(end - elapsed);
+            elapsed = end;
             let reply = dev.transfer(byte);
             rx.push(reply);
             for bit in (0..8).rev() {
@@ -181,33 +191,70 @@ RVIOBLEED vddio 0 150k
         scenario.spi_hz,
     );
     let first_invalid = first == [0xFF, 0xFF, 0xFF];
-    let (id, end) = trace.spi(
-        &mut device,
-        "Read CHIP_ID at 0x00 (command + dummy + data)",
-        t + 5.0,
-        &[0x80, 0x00, 0x00],
-        scenario.spi_hz,
-    );
-    let id_ok = id.len() == 3 && id[1] == 0x00 && id[2] == 0x90;
-    t = end;
-    let (_, end) = trace.spi(
-        &mut device,
-        "ACC_CONFIG1: ±4 g, default 0x49",
-        t + 5.0,
-        &[0x1A, 0x49],
-        scenario.spi_hz,
-    );
-    let (_, end) = trace.spi(
-        &mut device,
-        "ACC_CONFIG0: enable normal mode 0x02",
-        end + 5.0,
-        &[0x19, 0x02],
-        scenario.spi_hz,
-    );
-    t = end;
+    let times = &scenario.reset_probe_us;
+    let poll_us = 24_000_000.0 / scenario.spi_hz;
+    let (base, polls): (f64, &[u32]) = if times.is_empty() {
+        (t, &[5])
+    } else {
+        if times.len() > 64
+            || times[0] == 0
+            || times.iter().any(|&us| us > 10_000_000)
+            || times
+                .windows(2)
+                .any(|w| f64::from(w[1]) <= f64::from(w[0]) + poll_us)
+        {
+            bail!("reset_probe_us requires 1–64 non-overlapping polls within 1..10000000 µs");
+        }
+        let (_, reset) = trace.spi(
+            &mut device,
+            "Soft reset",
+            t + 5.0,
+            &[0x7e, 0xb6],
+            scenario.spi_hz,
+        );
+        (reset, times)
+    };
+    let mut elapsed = 0;
+    let mut chip_id = 0xff;
+    let mut id_ok = false;
+    for &offset in polls {
+        device.advance_time_us(u64::from(offset) - elapsed);
+        elapsed = u64::from(offset) + poll_us as u64;
+        let at = base + f64::from(offset);
+        let (id, end) = trace.spi(
+            &mut device,
+            "Read CHIP_ID at 0x00 (command + dummy + data)",
+            at,
+            &[0x80, 0x00, 0x00],
+            scenario.spi_hz,
+        );
+        t = end;
+        chip_id = id[2];
+        id_ok = id[1] == 0 && chip_id == 0x90;
+        if id_ok {
+            break;
+        }
+    }
+    if id_ok {
+        let (_, end) = trace.spi(
+            &mut device,
+            "ACC_CONFIG1: ±4 g, default 0x49",
+            t + 5.0,
+            &[0x1A, 0x49],
+            scenario.spi_hz,
+        );
+        let (_, end) = trace.spi(
+            &mut device,
+            "ACC_CONFIG0: enable normal mode 0x02",
+            end + 5.0,
+            &[0x19, 0x02],
+            scenario.spi_hz,
+        );
+        t = end;
+    }
 
     let mut samples_out = Vec::with_capacity(scenario.samples.len());
-    let mut counts_ok = true;
+    let mut counts_ok = id_ok;
     for (i, sample) in scenario.samples.iter().enumerate() {
         // Advance under the PREVIOUS source level up to this timestamp. Then
         // apply this CSV row's source step; a capacitor cannot jump instantly.
@@ -228,6 +275,9 @@ RVIOBLEED vddio 0 150k
             "vdd_v": round(vdd_rail), "vddio_v": round(vio_rail),
             "vdd_input_v": sample.vdd_v, "vddio_input_v": sample.vddio_v,
         }));
+        if !id_ok {
+            continue;
+        }
         for (ch, v) in [
             ("accel_x", sample.accel_x_g),
             ("accel_y", sample.accel_y_g),
@@ -276,7 +326,7 @@ RVIOBLEED vddio 0 150k
         "analog_kind": "CSV acceleration stimulus plus real LabWired MNA RC supply transient solution; NOT a MEMS analog circuit, physical PCB model or measurement",
         "analog_fixture": "VDD/VDDIO: separate 4.7-ohm + 22-uF decoupling, 150-kohm bleed; ideal programmable sources; generic IoT fixture, NOT calibrated hardware",
 
-        "device_id": format!("0x{:02X}", id[2]),
+        "device_id": format!("0x{chip_id:02X}"),
         "test": { "initial_spi_blocked": first_invalid, "chip_id_0x90": id_ok,
                   "acceleration_registers": counts_ok, "pass": first_invalid && id_ok && counts_ok },
         "spi_hz": scenario.spi_hz,
@@ -304,4 +354,28 @@ fn run() -> Result<()> {
     let response = capture(scenario)?;
     println!("{}", serde_json::to_string(&response)?);
     Ok(())
+}
+
+#[test]
+fn reset_requires_a_post_startup_cs_edge_before_retry() {
+    let run = |polls: &[u32]| {
+        capture(
+            serde_json::from_value(json!({
+                "samples": [{"time_us": 0, "accel_x_g": 1, "accel_y_g": 0, "accel_z_g": 0}],
+                "spi_hz": 3_000_000, "reset_probe_us": polls
+            }))
+            .unwrap(),
+        )
+    };
+    let timeout = run(&[100, 500, 992]).unwrap();
+    assert_eq!(timeout["device_id"], "0xFF");
+    assert_eq!(timeout["samples"], json!([]));
+    let recovered = run(&[100, 500, 992, 1001, 1060]).unwrap();
+    assert_eq!(recovered["test"]["pass"], true);
+    assert_eq!(
+        recovered["transactions"][5]["miso"],
+        json!(["00", "00", "90"])
+    );
+    assert_eq!(recovered["transactions"][6]["mosi"], json!(["1A", "49"]));
+    assert!(run(&[100, 108]).is_err());
 }
