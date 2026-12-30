@@ -74,6 +74,17 @@ peripherals:
     base_address: 0xa8018000
     size: "8B"
     config: { ipversion: 2 }
+  # EFR32MG24 BUFC and PROTIMER headers. Only IPVERSION and EN.
+  - id: "protimer"
+    type: "efr32s2_radio_enable"
+    base_address: 0xa801c000
+    size: "8B"
+    config: { ipversion: 2 }
+  - id: "bufc"
+    type: "efr32s2_radio_enable"
+    base_address: 0xaa000000
+    size: "8B"
+    config: { ipversion: 4 }
   - id: "rac"
     type: "efr32s2_radio_enable"
     base_address: 0xa8020000

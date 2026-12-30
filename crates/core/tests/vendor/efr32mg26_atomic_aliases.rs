@@ -250,14 +250,20 @@ fn series2_nonsecure_clock_aliases_share_the_mapped_cmu() {
 fn series2_radio_enables_are_independent_and_mask_reserved_bits() {
     for chip in ["efr32mg22", "efr32mg24", "efr32mg26"] {
         let mut bus = bus_for(chip);
-        let (radio, synth) = if chip == "efr32mg22" { (1, 1) } else { (3, 2) };
+        let (radio, synth, protimer, bufc) = if chip == "efr32mg22" {
+            (1, 1, 1, 1)
+        } else {
+            (3, 2, 2, 4)
+        };
         for (base, version) in [
             (0xa800_4000, radio),
             (0xa800_c000, radio),
             (0xa801_0000, 0),
             (0xa801_4000, radio),
             (0xa801_8000, synth),
+            (0xa801_c000, protimer),
             (0xa802_0000, radio),
+            (0xaa00_0000, bufc),
         ] {
             let ns = base + 0x1000_0000;
             bus.write_u32(ns, !0).unwrap();

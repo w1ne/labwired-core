@@ -1496,9 +1496,9 @@ impl SystemBus {
     pub fn atomic_alias_redirect(&self, addr: u64) -> Option<(u64, AtomicAliasOp)> {
         const PERIPHERAL_WINDOW: std::ops::Range<u64> = 0x4000_0000..0x5050_0000;
         const XIP_SSI_WINDOW: std::ops::Range<u64> = 0x1800_0000..0x1800_4000;
-        // MG24 radio blocks have the same SET/CLR/TGL layout in both views.
+        // Series-2 radio blocks have the same SET/CLR/TGL layout in both views.
         let radio = matches!(self.atomic_register_aliases, AtomicAliasFlavour::Efr32s2)
-            && matches!(addr, 0xa800_4000..=0xa802_3fff | 0xb800_4000..=0xb802_3fff);
+            && matches!(addr, 0xa800_4000..=0xa802_3fff | 0xb800_4000..=0xb802_3fff | 0xaa00_0000..=0xaa00_3fff | 0xba00_0000..=0xba00_3fff);
         if !radio && !PERIPHERAL_WINDOW.contains(&addr) && !XIP_SSI_WINDOW.contains(&addr) {
             return None;
         }
