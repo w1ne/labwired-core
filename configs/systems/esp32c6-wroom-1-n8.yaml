@@ -1,0 +1,10 @@
+# Espressif ESP32-C6-WROOM-1 & ESP32-C6-WROOM-1U datasheet v1.4, Table 1-1.
+# ESP32-C6-WROOM-1-N8 has a PCB antenna and 8 MB Quad SPI flash.
+name: "esp32c6-wroom-1-n8"
+chip: "../chips/esp32c6.yaml"
+memory_overrides:
+  flash_size: "8192KB"
+cpu_hz: 160_000_000
+debug_uart: "uart0"
+external_devices: []
+board_io: []
