@@ -1,0 +1,23 @@
+# Espressif ESP32-C6-DevKitC-1-N8, user guide v1.2, ordering and pin tables.
+# UART0 bridge TX/RX on GPIO16/17. GPIO8 is a pin stub for the addressable RGB LED.
+# BOOT pulls GPIO9 low. RESET is on EN.
+name: "esp32c6-devkitc-1-n8"
+chip: "../chips/esp32c6.yaml"
+memory_overrides:
+  flash_size: "8192KB"
+cpu_hz: 160_000_000
+debug_uart: "uart0"
+external_devices: []
+board_io:
+  - id: "rgb_led"
+    kind: "led"
+    peripheral: "gpio"
+    pin: 8
+    signal: "output"
+    active_high: true
+  - id: "button_boot"
+    kind: "button"
+    peripheral: "gpio"
+    pin: 9
+    signal: "input"
+    active_high: false
