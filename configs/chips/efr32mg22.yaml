@@ -52,6 +52,15 @@ peripherals:
     base_address: 0xa8020000
     size: "8B"
     config: { ipversion: 1 }
+  - id: "rac_sr"
+    type: "efr32s2_rac_sr"
+    base_address: 0xa8020040
+    size: "16B"
+  # SYSCFG.CHIPREV starts at reset. No factory revision programmed.
+  - id: "syscfg_chiprev"
+    type: "efr32s2_chiprev"
+    base_address: 0x4007c014
+    size: "4B"
 
   - id: cmu
     type: efr32s2_cmu

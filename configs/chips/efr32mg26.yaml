@@ -172,6 +172,15 @@ peripherals:
     base_address: 0xa8020000
     size: "8B"
     config: { ipversion: 3 }
+  - id: "rac_sr"
+    type: "efr32s2_rac_sr"
+    base_address: 0xa8020044
+    size: "16B"
+  # SYSCFG.CHIPREV starts at reset. No factory revision programmed.
+  - id: "syscfg_chiprev"
+    type: "efr32s2_chiprev"
+    base_address: 0x40080018
+    size: "4B"
 
   # ── VCOM console: USART1 ─────────────────────────────────────────────────
   # BRD2709A routes the on-board J-Link OB virtual COM port to USART1
