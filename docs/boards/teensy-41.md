@@ -1,25 +1,16 @@
-# Teensy 4.1 (NXP i.MX RT106x) — UART/LED smoke
+# Teensy 4.1 (NXP MIMXRT1062)
 
-A Cortex-M7 board on the i.MX RT1060 family. The chip yaml is the RT1064-class
-descriptor (MIMXRT1062 on the real Teensy 4.1 is the same RT1060 core with
-different flash); soft-float images linked in DTCM are what the engine runs.
+[The board system](../../configs/systems/teensy-41.yaml) and the
+[local example](../../examples/teensy-41/system.yaml) use the
+[MIMXRT1062 profile](../../configs/chips/mimxrt1062-teensy41.yaml).
 
-## Status at a glance
+## Smoke checks
 
-| Aspect             | Status                                                              |
-|--------------------|---------------------------------------------------------------------|
-| Chip yaml          | [`configs/chips/imxrt1064.yaml`](../../configs/chips/imxrt1064.yaml) |
-| System yaml        | [`configs/systems/teensy-41.yaml`](../../configs/systems/teensy-41.yaml) |
-| Committed ELF      | `tests/fixtures/imxrt1064-teensy41-smoke.elf`                        |
-| Validation         | `firmware_survival::test_imxrt1064_teensy41_smoke_survival`          |
-| Tier               | **smoke-manual** — boots firmware and prints, **no silicon diff**    |
-
-## What is proven
-
-A bare-metal firmware un-gates the peripheral clocks in `CCM CCGR`, routes the
-LED pin through IOMUXC, writes `OK\n` on LPUART6, and toggles GPIO2_IO03
-(pin 13 / LED_BUILTIN) through the DR_TOGGLE register. CCM and IOMUXC are
-behavioural models, not stubs.
+Follow the [build and run instructions](../../examples/teensy-41/README.md).
+The UART image sends `OK` through Serial1 (LPUART6). The separate GPIO
+fixture toggles the D13 LED on GPIO7 bit 3. Both enter via the IVT at
+`0x60001000`. These manual simulation checks skip ROM boot and pad setup.
+There is no silicon comparison.
 
 ADC1 and ADC2 (`imxrt_adc`) convert solved analog nets on the 18 analog header
 pins A0..A17. The test
@@ -32,19 +23,6 @@ software-trigger register sequence (CFG, GS.CALF clear, GC.CAL, HC0) with the
 Teensyduino mode fields. Teensyduino `analog_init()` also sets `CFG.ADHSC`,
 `GC.AVGE` and the CCGR1 ADC gates; the test does not write those.
 
-## What is not proven
-
-No silicon diff and no executing-fidelity differential; FlexSPI is a stub
-window and the XIP path is skipped (images run from DTCM). GPT/PIT/DMA and
-the USB blocks are unmodelled. The ADC does not check the CCM clock gate
-(CCGR1) or the IOMUXC pad configuration, and has no hardware trigger,
-averaging, compare or DMA mode.
-
-## How to run
-
-```bash
-labwired test --system configs/systems/teensy-41.yaml \
-  --firmware tests/fixtures/imxrt1064-teensy41-smoke.elf
-```
-
-The onboarding smoke lives in [`examples/teensy-41/`](../../examples/teensy-41/).
+The ADC model does not check the CCM clock gate (CCGR1) or IOMUXC pad
+configuration. Hardware triggering, averaging, compare and DMA modes
+are outside this test.

@@ -4,17 +4,17 @@
 # This software is released under the MIT License.
 # See the LICENSE file in the project root for full license information.
 #
-# Teensy 4.1 (MIMXRT1062 silicon; chip yaml is the RT1064-class cousin).
-# SIM-DERIVED — not silicon-verified. LED on GPIO2_IO03 (pin 13); Serial1 = LPUART6.
+# Teensy 4.1 (MIMXRT1062). D13 uses fast GPIO7_IO03, Serial1 uses LPUART6.
 
 name: "teensy-41"
-chip: "../chips/imxrt1064.yaml"
+chip: "../chips/mimxrt1062-teensy41.yaml"
 external_devices: []
+debug_uart: "lpuart6"
 board_io:
   - id: "led_d13"
     kind: "led"
-    peripheral: "gpio2"
-    pin: 3   # GPIO2_IO03 — PJRC Teensy 4.1 pin 13 / LED_BUILTIN
+    peripheral: "gpio7"
+    pin: 3
     signal: "output"
     active_high: true
 connectors:

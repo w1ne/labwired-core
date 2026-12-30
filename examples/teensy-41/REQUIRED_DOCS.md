@@ -1,17 +1,7 @@
-# Required Source Documents (Teensy 4.1)
+# Teensy 4.1 references
 
-## MCU Datasheet (authoritative)
-
-1. NXP i.MX RT1060 Processor Reference Manual — **IMXRT1060RM** (CCM, IOMUXC, GPIO DR_TOGGLE, LPUART):
-   https://www.nxp.com/docs/en/reference-manual/IMXRT1060RM.pdf
-2. CMSIS device header **MIMXRT1062.h** (peripheral bases: LPUART6 `0x40198000`, GPIO2 `0x401BC000`, CCM `0x400FC000`, IOMUXC `0x401F8000`).
-
-## Board Pinout / BSP
-
-1. PJRC Teensy 4.1 technical information / pinout:
-   https://www.pjrc.com/store/teensy41.html
-2. Zephyr `teensy4` board docs (pin 13 = GPIO2_3 / LED; Serial1 = LPUART6 on pins 0/1).
-
-## Address Cross-Check Only (not a source of truth)
-
-1. Teensy 4.1 silicon is MIMXRT1062; this LabWired chip id `imxrt1064` is the RT1064-class cousin (GPIO/LPUART/CCM class) — not a claim of 4MB SiP flash. Do not treat third-party simulator platform files as authoritative for LabWired models.
+- [PJRC board specifications](https://www.pjrc.com/store/teensy41.html) identify the MIMXRT1062, 8 MB flash and pin 13 LED.
+- [PJRC hardware serial](https://www.pjrc.com/teensy/td_uart.html) distinguishes Serial1 on pins 0/1 from USB Serial.
+- The Teensy core maps [Serial1 to LPUART6](https://github.com/PaulStoffregen/cores/blob/master/teensy4/HardwareSerial1.cpp) and [D13 to GPIO7 bit 3](https://github.com/PaulStoffregen/cores/blob/master/teensy4/core_pins.h).
+- [imxrt.h](https://github.com/PaulStoffregen/cores/blob/master/teensy4/imxrt.h) defines LPUART6 at `0x40198000` and STAT, CTRL and DATA at offsets `0x14`, `0x18` and `0x1c`.
+- [NXP IMXRT1060RM](https://www.nxp.com/docs/en/reference-manual/IMXRT1060RM.pdf) covers the boot IVT, GPIO and LPUART.

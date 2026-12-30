@@ -1,61 +1,19 @@
-# Teensy 4.1 Validation Runbook
+# Teensy 4.1 validation
 
-Run all commands from `core/`.
+Build and run the [two smoke checks](README.md) from the repository root.
+Both must reach the step limit. Check for `OK` on LPUART6 and at least two
+edges on GPIO7 bit 3. To exercise the canonical system, repeat both runs
+with `--system configs/systems/teensy-41.yaml`.
 
-## 1) Optional: ensure soft-float target installed
+For a negative control, rebuild a copy of `serial1.S` with the UART base
+changed to LPUART1 (`0x40184000`). Override `--firmware` with that ELF.
+The UART assertion must fail with empty output at the same step limit.
 
-```bash
-rustup target add thumbv7em-none-eabi
-```
+The RT1064 survival fixture uses DTCM vectors and a different UART layout.
+It cannot validate this board. The smokes skip the boot ROM, clock setup
+and pad muxing. They are unsuitable for flashing to hardware.
 
-Do **not** use `thumbv7em-none-eabihf` for this smoke.
-
-## 2) Build smoke firmware
-
-```bash
-cargo build -p firmware-imxrt1064-demo --release --target thumbv7em-none-eabi
-```
-
-## 3) Run deterministic UART smoke
-
-```bash
-cargo run -q -p labwired-cli -- test \
-  --script examples/teensy-41/uart-smoke.yaml \
-  --output-dir out/teensy-41/uart-smoke \
-  --no-uart-stdout
-```
-
-Pass criteria:
-1. exit code is `0`
-2. UART contains `OK`
-
-## 4) Run firmware survival gate
-
-```bash
-cargo test -p labwired-core --test gates firmware_survival::test_imxrt1064_teensy41_smoke_survival -- --nocapture
-```
-
-Pass criteria:
-1. test passes
-2. UART sink contains `OK` (fixture: `tests/fixtures/imxrt1064-teensy41-smoke.elf`)
-
-## 5) Run config-build gate
-
-```bash
-cargo test -p labwired-core --test gates board_config_gates::imxrt1064_from_config_builds -- --nocapture
-```
-
-## 6) Run direct simulation for PC/SP evidence
-
-```bash
-cargo run -q -p labwired-cli -- \
-  --firmware target/thumbv7em-none-eabi/release/firmware-imxrt1064-demo \
-  --system configs/systems/teensy-41.yaml \
-  --max-steps 32 \
-  --json
-```
-
-## 7) RT1062 audio and peripheral evidence
+## RT1062 audio and peripheral evidence
 
 The RT1062 configuration maps the existing eDMA and SAI1–3 models, with
 declarative DMAMUX CHCFG storage. The existing PIT model is also mapped.

@@ -10,12 +10,9 @@
 //! loader skeleton — `workspace_root()` + `SystemManifest::from_file` +
 //! `ChipDescriptor::from_file` + `SystemBus::from_config` — differing only in
 //! the board path and the per-peripheral presence asserts. The skeleton lives
-//! once, on `common::system`; the six tests keep their names and every assert
-//! for CI attribution.
+//! once, on `common::system`.
 //!
 //! Provenance carried over from the retired per-board files:
-//! * `imxrt1064_config` — Teensy 4.1 silicon is MIMXRT1062; this model is the
-//!   RT1064-class cousin (GPIO / LPUART / CCM class). SIM-DERIVED.
 //! * `stm32f746_config` — SIM-DERIVED — F4-class RCC/GPIO/USART reuse +
 //!   Cortex-M7 DTCM map. Not silicon-verified.
 
@@ -90,47 +87,33 @@ fn ra4m1_from_config_builds() {
 }
 
 #[test]
-fn imxrt1064_from_config_builds() {
-    let (chip, bus) = from_config(
+fn teensy41_from_config_builds() {
+    for path in [
         "configs/systems/teensy-41.yaml",
-        "imxrt1064 / teensy-41 must build",
-    );
+        "examples/teensy-41/system.yaml",
+    ] {
+        let (chip, manifest) = system(path);
+        assert_eq!(chip.name, "mimxrt1062-teensy41");
+        assert_eq!(chip.core.as_deref(), Some("cortex-m7"));
+        assert_eq!(chip.flash.base, 0x6000_0000);
+        assert_eq!(chip.ram.base, 0x2000_0000);
+        assert_eq!(manifest.debug_uart.as_deref(), Some("lpuart6"));
+        let led = manifest
+            .board_io
+            .iter()
+            .find(|io| io.id == "led_d13")
+            .unwrap();
+        assert_eq!((led.peripheral.as_str(), led.pin), ("gpio7", 3));
+        assert!(led.active_high);
 
-    assert_eq!(chip.name, "imxrt1064");
-    assert_eq!(chip.core.as_deref(), Some("cortex-m7"));
-    // XIP skipped: image linked in DTCM. cortex-m-rt needs non-overlapping
-    // FLASH/RAM, so lower DTCM is flash and upper DTCM is ram.
-    assert_eq!(chip.flash.base, 0x2000_0000);
-    assert!(
-        (0x2000_0000..0x2002_0000).contains(&chip.ram.base),
-        "ram must sit in DTCM @ 0x20000000..0x20020000, got {:#x}",
-        chip.ram.base
-    );
-
-    assert!(
-        bus.find_peripheral_index_by_name("lpuart6").is_some(),
-        "bus must expose lpuart6 (Teensy Serial1)"
-    );
-    assert!(
-        bus.find_peripheral_index_by_name("gpio2").is_some(),
-        "bus must expose gpio2 (LED GPIO2_IO03)"
-    );
-    assert!(
-        bus.find_peripheral_index_by_name("ccm").is_some(),
-        "bus must expose ccm (imx_ccm)"
-    );
-    assert!(
-        bus.find_peripheral_index_by_name("iomuxc").is_some(),
-        "bus must expose iomuxc (imx_iomuxc)"
-    );
-    assert!(
-        bus.find_peripheral_index_by_name("systick").is_some(),
-        "bus must expose systick"
-    );
-    assert!(
-        bus.find_peripheral_index_by_name("flexspi").is_some(),
-        "bus must expose flexspi stub"
-    );
+        let bus = SystemBus::from_config(&chip, &manifest).unwrap();
+        for id in ["lpuart6", "gpio7", "ccm", "iomuxc", "systick", "flexspi"] {
+            assert!(
+                bus.find_peripheral_index_by_name(id).is_some(),
+                "{path}: {id}"
+            );
+        }
+    }
 }
 
 #[test]
