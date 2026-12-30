@@ -64,9 +64,8 @@
 #   - (MAPPED) MSC is declared, so firmware can WRITE ITS OWN FLASH and a
 #     project can persist something across a reset. Reset values are the
 #     measured silicon ones, which differ from the manual's — see the block.
-#   - WDOG0/1, EMU, PRS, LDMA, radio (RAIL/RADIOAES) and the USERDATA
-#     (0x0FE0_0000) / DEVINFO (0x0FE0_8000) pages are not mapped; reads there
-#     fault the bus, deliberately loudly. PRS, LDMA and EUSART1 reset states
+#   - WDOG0/1, EMU, PRS and LDMA are not mapped. DEVINFO requires an
+#     external image. USERDATA starts erased. PRS, LDMA and EUSART1 reset states
 #     HAVE been captured off the die (PRS IPVERSION 6, LDMA +0x08 0x1E000000
 #     / +0x0C 0x1F100000, EUSART1 IPVERSION 2) and are recorded here so
 #     whoever maps them next starts from silicon rather than from the manual.
@@ -116,9 +115,6 @@ ns_alias_offset: "-0x1000_0000"
 # my settings page blank?" would get the wrong answer in the twin and the right
 # one on the bench.
 #
-# The DEVINFO page at 0x0FE08000 is deliberately NOT mapped here: it is a
-# read-only factory page whose contents are per-die (calibration, EUI-48/64),
-# and inventing values for it would be fiction. Reads there still fault loudly.
 memory_regions:
   - name: "userdata"
     base: 0x0FE00000
@@ -130,6 +126,12 @@ ram:
   size: "512KB"
 
 peripherals:
+  # SiSDK v2025.6.3 DEVINFO_BASE and sizeof(DEVINFO_TypeDef).
+  # Supply the raw factory bytes under this ID. Unmapped when absent.
+  - id: efr32mg26_devinfo
+    type: factory_image
+    base_address: 0x0fe08000
+    size: "932B"
   # SiSDK v2025.6.3 efr32xg26 revA0. Radio IPVERSION and EN only. No RF datapath.
   - id: "frc"
     type: "efr32s2_radio_enable"

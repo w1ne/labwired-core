@@ -317,3 +317,32 @@ fn mg22_synth_vcorange_shares_masked_configuration_across_aliases() {
     assert_eq!(bus.read_u32(ns).unwrap(), 0x000f_ffc8);
     assert!(bus.read_u32(ns + 4).is_err());
 }
+
+#[test]
+fn series2_devinfo_requires_a_matching_read_only_image() {
+    let manifest =
+        SystemManifest::from_yaml("name: test\nchip: chip.yaml\nexternal_devices: []").unwrap();
+    for part in ["efr32mg22", "efr32mg24", "efr32mg26"] {
+        let chip = ChipDescriptor::from_file(root(&format!("configs/chips/{part}.yaml"))).unwrap();
+        let build = |name: &str, data: Vec<u8>| {
+            let images = std::collections::HashMap::from([(name.to_owned(), data)]);
+            SystemBus::from_config_with_region_images(&chip, &manifest, &[], &images)
+        };
+        let id = format!("{part}_devinfo");
+        let addr = 0x0fe0_8260;
+        assert!(build("other", vec![1; 932])
+            .unwrap()
+            .read_u32(addr)
+            .is_err());
+        for len in [0, 931, 933] {
+            assert!(build(&id, vec![0; len]).is_err());
+        }
+        let mut bytes = vec![0; 932];
+        bytes[0x260..0x264].copy_from_slice(&0x1234_abcd_u32.to_le_bytes());
+        let mut bus = build(&id, bytes).unwrap();
+        assert_eq!(bus.read_u32(addr).unwrap(), 0x1234_abcd);
+        assert!(bus.write_u32(addr, 0).is_err());
+        assert_eq!(bus.read_u32(addr).unwrap(), 0x1234_abcd);
+        assert!(bus.read_u8(0x0fe0_83a4).is_err());
+    }
+}

@@ -60,6 +60,7 @@ pub const MODEL_TYPES: &[&str] = &[
     "adc",
     "pio",
     "declarative",
+    "factory_image",
     "strict_ir",
     "strict_ir_internal",
     "pwr",
