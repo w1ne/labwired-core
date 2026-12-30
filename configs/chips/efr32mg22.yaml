@@ -11,6 +11,12 @@ ram: { base: 0x20000000, size: 32KB }
 atomic_register_aliases: "efr32s2"
 ns_alias_offset: "-0x1000_0000"
 peripherals:
+  # SiSDK v2025.6.3 DEVINFO_BASE and sizeof(DEVINFO_TypeDef).
+  # Supply the raw factory bytes under this ID. Unmapped when absent.
+  - id: efr32mg22_devinfo
+    type: factory_image
+    base_address: 0x0fe08000
+    size: "932B"
   - id: "frc"
     type: "efr32s2_radio_enable"
     base_address: 0xa8004000

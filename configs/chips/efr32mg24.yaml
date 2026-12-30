@@ -48,6 +48,12 @@ ram:
   size: "256KB"
 
 peripherals:
+  # SiSDK v2025.6.3 DEVINFO_BASE and sizeof(DEVINFO_TypeDef).
+  # Supply the raw factory bytes under this ID. Unmapped when absent.
+  - id: efr32mg24_devinfo
+    type: factory_image
+    base_address: 0x0fe08000
+    size: "932B"
   # Radio IPVERSION and EN only. No RF datapath.
   - id: "frc"
     type: "efr32s2_radio_enable"

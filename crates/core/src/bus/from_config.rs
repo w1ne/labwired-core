@@ -14,6 +14,41 @@ use labwired_config::{ChipDescriptor, SystemManifest};
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
+/// Immutable calibration or identity bytes supplied by the caller.
+/// Keep device-specific contents out of debug output.
+struct FactoryImage(Vec<u8>);
+
+impl std::fmt::Debug for FactoryImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_struct("FactoryImage")
+            .field("size", &self.0.len())
+            .finish()
+    }
+}
+
+impl Peripheral for FactoryImage {
+    fn read(&self, offset: u64) -> crate::SimResult<u8> {
+        self.peek(offset)
+            .ok_or(crate::SimulationError::MemoryViolation(offset))
+    }
+
+    fn peek(&self, offset: u64) -> Option<u8> {
+        self.0.get(usize::try_from(offset).ok()?).copied()
+    }
+
+    fn write(&mut self, offset: u64, _: u8) -> crate::SimResult<()> {
+        Err(crate::SimulationError::MemoryViolation(offset))
+    }
+
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+
+    fn has_zero_tick_cycle_cost(&self) -> bool {
+        true
+    }
+}
+
 /// Mask ROMs compiled into the binary. Used when `image_env` is unset so a
 /// process with no repo checkout (the browser, a lab worker whose cwd is not
 /// the workspace) still maps the window. An explicit env path still wins;
@@ -342,9 +377,9 @@ impl SystemBus {
     /// This is how a runtime with no filesystem fills a ROM window. The RP2040
     /// mask ROM is also embedded, so an unset `LABWIRED_RP2040_BOOTROM` still
     /// maps it when the caller passes no `bootrom` bytes; a supplied image
-    /// wins over that default. Only `image_env` regions are filled — the ones
-    /// a chip declares as waiting for an image — so an unrelated name in the
-    /// map cannot overwrite RAM.
+    /// wins over that default. A `factory_image` peripheral accepts an exact-size
+    /// image keyed by peripheral ID. Without one its window stays unmapped.
+    /// No other windows accept caller images.
     pub fn from_config_with_region_images(
         chip: &ChipDescriptor,
         manifest: &SystemManifest,
@@ -1416,6 +1451,24 @@ impl SystemBus {
                 // Wiring via this type string gives C3 (RISC-V, from_config path)
                 // the same live counter that the Xtensa chips get via their
                 // hard-wired system builders.
+                "factory_image" => {
+                    let Some(bytes) = region_images.get(&p_cfg.id) else {
+                        continue;
+                    };
+                    let size = parse_size(
+                        p_cfg
+                            .size
+                            .as_deref()
+                            .context("factory_image requires size")?,
+                    )?;
+                    anyhow::ensure!(
+                        size > 0 && bytes.len() as u64 == size,
+                        "{} requires {size} factory bytes, got {}",
+                        p_cfg.id,
+                        bytes.len()
+                    );
+                    Box::new(FactoryImage(bytes.clone()))
+                }
                 "declarative" => {
                     let descriptor_path = p_cfg
                         .config
