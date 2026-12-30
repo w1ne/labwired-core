@@ -7,7 +7,7 @@
 # adc1/channel 1, so the same generic decks used on the other STM32F4 boards run unchanged
 # through the shared STM32F4 ADC map.
 name: "nucleo-f407-analog"
-chip: "../../configs/chips/stm32f401.yaml"
+chip: "../../configs/chips/stm32f407.yaml"
 external_devices: []
 board_io: []
 cosim_models:
