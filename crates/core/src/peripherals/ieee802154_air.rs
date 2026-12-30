@@ -1915,7 +1915,8 @@ impl Ieee802154AirBus {
     }
 
     /// Publish a frame and return its end time and an opaque cancellation handle.
-    pub(crate) fn transmit_tracked(
+    /// Pass the handle to [`Self::abort_transmission`] on this bus if the radio resets mid-frame.
+    pub fn transmit_tracked(
         &self,
         node: usize,
         channel: u32,
@@ -1983,7 +1984,7 @@ impl Ieee802154AirBus {
 
     /// Abort a published burst. Its emitted prefix remains as energy and may
     /// occupy a receiver's SFD, but can never be delivered or acknowledged.
-    pub(crate) fn abort_transmission(&self, seq: u64, at_ns: u64) {
+    pub fn abort_transmission(&self, seq: u64, at_ns: u64) {
         let Ok(mut air) = self.inner.lock() else {
             return;
         };
