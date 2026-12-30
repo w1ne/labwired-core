@@ -23,7 +23,7 @@
     
     
       
-        <title>Teensy 4.1 (NXP i.MX RT106x) — UART/LED smoke - LabWired docs</title>
+        <title>Teensy 4.1 (NXP MIMXRT1062) - LabWired docs</title>
       
     
     
@@ -59,14 +59,14 @@
     
   <meta name="referrer" content="no-referrer"><meta property="og:type" content="website">
   <meta property="og:site_name" content="LabWired docs">
-  <meta property="og:title" content="Teensy 4.1 (NXP i.MX RT106x) — UART/LED smoke - LabWired docs">
+  <meta property="og:title" content="Teensy 4.1 (NXP MIMXRT1062) - LabWired docs">
   <meta property="og:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
   <meta property="og:url" content="https://docs.labwired.com/boards/teensy-41/">
   <meta property="og:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Teensy 4.1 (NXP i.MX RT106x) — UART/LED smoke - LabWired docs">
+  <meta name="twitter:title" content="Teensy 4.1 (NXP MIMXRT1062) - LabWired docs">
   <meta name="twitter:description" content="Run real firmware on a digital twin of the board, in the browser, from an agent, or in CI. Same models. Deterministic results.">
   <meta name="twitter:image" content="https://docs.labwired.com/assets/brand/social-preview.png">
 
@@ -89,7 +89,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#teensy-41-nxp-imx-rt106x-uartled-smoke" class="md-skip">
+        <a href="#teensy-41-nxp-mimxrt1062" class="md-skip">
           Skip to content
         </a>
       
@@ -125,7 +125,7 @@
         <div class="md-header__topic" data-md-component="header-topic">
           <span class="md-ellipsis">
             
-              Teensy 4.1 (NXP i.MX RT106x) — UART/LED smoke
+              Teensy 4.1 (NXP MIMXRT1062)
             
           </span>
         </div>
@@ -4868,43 +4868,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#status-at-a-glance" class="md-nav__link">
+  <a href="#smoke-checks" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Status at a glance
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#what-is-proven" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What is proven
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#what-is-not-proven" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        What is not proven
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#how-to-run" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        How to run
+        Smoke checks
       
     </span>
   </a>
@@ -4931,46 +4898,16 @@
   
 
 
-<h1 id="teensy-41-nxp-imx-rt106x-uartled-smoke">Teensy 4.1 (NXP i.MX RT106x) — UART/LED smoke</h1>
-<p>A Cortex-M7 board on the i.MX RT1060 family. The chip yaml is the RT1064-class
-descriptor (MIMXRT1062 on the real Teensy 4.1 is the same RT1060 core with
-different flash); soft-float images linked in DTCM are what the engine runs.</p>
-<h2 id="status-at-a-glance">Status at a glance</h2>
-<table>
-<thead>
-<tr>
-<th>Aspect</th>
-<th>Status</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Chip yaml</td>
-<td><a href="../../configs/chips/imxrt1064.yaml"><code>configs/chips/imxrt1064.yaml</code></a></td>
-</tr>
-<tr>
-<td>System yaml</td>
-<td><a href="../../configs/systems/teensy-41.yaml"><code>configs/systems/teensy-41.yaml</code></a></td>
-</tr>
-<tr>
-<td>Committed ELF</td>
-<td><code>tests/fixtures/imxrt1064-teensy41-smoke.elf</code></td>
-</tr>
-<tr>
-<td>Validation</td>
-<td><code>firmware_survival::test_imxrt1064_teensy41_smoke_survival</code></td>
-</tr>
-<tr>
-<td>Tier</td>
-<td><strong>smoke-manual</strong> — boots firmware and prints, <strong>no silicon diff</strong></td>
-</tr>
-</tbody>
-</table>
-<h2 id="what-is-proven">What is proven</h2>
-<p>A bare-metal firmware un-gates the peripheral clocks in <code>CCM CCGR</code>, routes the
-LED pin through IOMUXC, writes <code>OK\n</code> on LPUART6, and toggles GPIO2_IO03
-(pin 13 / LED_BUILTIN) through the DR_TOGGLE register. CCM and IOMUXC are
-behavioural models, not stubs.</p>
+<h1 id="teensy-41-nxp-mimxrt1062">Teensy 4.1 (NXP MIMXRT1062)</h1>
+<p><a href="../../configs/systems/teensy-41.yaml">The board system</a> and the
+<a href="../../examples/teensy-41/system.yaml">local example</a> use the
+<a href="../../configs/chips/mimxrt1062-teensy41.yaml">MIMXRT1062 profile</a>.</p>
+<h2 id="smoke-checks">Smoke checks</h2>
+<p>Follow the <a href="../../examples/teensy-41/README.md">build and run instructions</a>.
+The UART image sends <code>OK</code> through Serial1 (LPUART6). The separate GPIO
+fixture toggles the D13 LED on GPIO7 bit 3. Both enter via the IVT at
+<code>0x60001000</code>. These manual simulation checks skip ROM boot and pad setup.
+There is no silicon comparison.</p>
 <p>ADC1 and ADC2 (<code>imxrt_adc</code>) convert solved analog nets on the 18 analog header
 pins A0..A17. The test
 <code>teensy41_ntc_diode_divider_reach_adc1_and_adc2_end_to_end</code>
@@ -4981,17 +4918,9 @@ solved voltage back from <code>R0</code>. No firmware runs in that test: it writ
 software-trigger register sequence (CFG, GS.CALF clear, GC.CAL, HC0) with the
 Teensyduino mode fields. Teensyduino <code>analog_init()</code> also sets <code>CFG.ADHSC</code>,
 <code>GC.AVGE</code> and the CCGR1 ADC gates; the test does not write those.</p>
-<h2 id="what-is-not-proven">What is not proven</h2>
-<p>No silicon diff and no executing-fidelity differential; FlexSPI is a stub
-window and the XIP path is skipped (images run from DTCM). GPT/PIT/DMA and
-the USB blocks are unmodelled. The ADC does not check the CCM clock gate
-(CCGR1) or the IOMUXC pad configuration, and has no hardware trigger,
-averaging, compare or DMA mode.</p>
-<h2 id="how-to-run">How to run</h2>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--system<span class="w"> </span>configs/systems/teensy-41.yaml<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">  </span>--firmware<span class="w"> </span>tests/fixtures/imxrt1064-teensy41-smoke.elf
-</span></code></pre></div>
-<p>The onboarding smoke lives in <a href="../../examples/teensy-41/"><code>examples/teensy-41/</code></a>.</p>
+<p>The ADC model does not check the CCM clock gate (CCGR1) or IOMUXC pad
+configuration. Hardware triggering, averaging, compare and DMA modes
+are outside this test.</p>
 
 
 
