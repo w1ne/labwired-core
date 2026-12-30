@@ -8,19 +8,19 @@
 //! | Profile               | Chip descriptor            | Boots               |
 //! | --------------------- | -------------------------- | ------------------- |
 //! | `mimxrt1062-teensy41` | `mimxrt1062-teensy41.yaml` | stock Teensyduino   |
-//! | `teensy-41`           | `imxrt1064.yaml`           | DTCM-linked smoke   |
+//! | `teensy-41`           | `mimxrt1062-teensy41.yaml` | Serial1 smoke       |
 //!
 //! The same NTC, Shockley diode and divider decks proven on the SAMD, STM32,
 //! nRF52, AVR, RA and RP2040
-//! boards name only `board.analog.<pad>_volts`; each descriptor's
+//! boards name only `board.analog.<pad>_volts`; the shared descriptor's
 //! `analog_pins:` map selects ADC1/IN7 (GPIO_AD_B1_02, header A0), ADC1/IN9
 //! (GPIO_AD_B1_04, A16) and ADC2/IN3 (GPIO_AD_B1_14, A12, an ADC2-only pad).
 //!
-//! The descriptors' inputs are copied from the Teensyduino core's
+//! The descriptor's inputs are copied from the Teensyduino core's
 //! `pin_to_channel[]`; `crates/config/tests/chip_analog_pins.rs` checks each
 //! one against the IMXRT1060RM pad -> ADC input rule. This file checks that
-//! each map covers exactly the 18 analog header pads and that the two
-//! descriptors publish the same map.
+//! the map covers all 18 analog header pads and matches the legacy
+//! RT1064 descriptor.
 //!
 //! The model does not gate conversions on IOMUXC (a sticky register stub):
 //! the pad mux is not part of this proof.
@@ -53,11 +53,9 @@ const PROFILES: [Profile; 2] = [
         spin_pc: 0x2000_0100,
         stack_top: 0x2000_4000,
     },
-    // The narrow descriptor links the image at 0x2000_0000 and declares RAM
-    // at 0x2001_0000.
     Profile {
         system: "configs/systems/teensy-41.yaml",
-        chip: "configs/chips/imxrt1064.yaml",
+        chip: "configs/chips/mimxrt1062-teensy41.yaml",
         spin_pc: 0x2001_0100,
         stack_top: 0x2001_4000,
     },
@@ -256,16 +254,16 @@ fn bench(board: &Profile) -> (Machine<CortexM>, CosimSession, ChipDescriptor) {
 fn teensy41_analog_pins_cover_exactly_the_analog_header() {
     let header: BTreeSet<&str> = HEADER_PADS.iter().map(|(_, pad)| *pad).collect();
     assert_eq!(header.len(), 18, "A0..A17 are 18 distinct pads");
-    let maps: Vec<BTreeMap<String, (String, u8)>> = PROFILES
-        .iter()
-        .map(|board| {
-            let chip =
-                ChipDescriptor::from_file(root(board.chip)).expect("load the chip descriptor");
+    let descriptors = [PROFILES[0].chip, "configs/chips/imxrt1064.yaml"];
+    let maps: Vec<BTreeMap<String, (String, u8)>> = descriptors
+        .into_iter()
+        .map(|path| {
+            let chip = ChipDescriptor::from_file(root(path)).expect("load the chip descriptor");
             let mapped: BTreeSet<&str> = chip.analog_pins.keys().map(String::as_str).collect();
             assert_eq!(
                 mapped, header,
                 "{}: analog_pins is the A0..A17 pad set",
-                board.chip
+                path
             );
             chip.analog_pins
                 .iter()

@@ -1,23 +1,32 @@
 id: teensy-41
 doc: docs/boards/teensy-41.md
-chip: configs/chips/imxrt1064.yaml
+chip: configs/chips/mimxrt1062-teensy41.yaml
 tier: smoke-manual
-note: "Teensy 4.1 (MIMXRT1062 silicon; RT1064-class chip yaml). Bare-metal UART/LED smoke prints OK on LPUART6 after CCM CCGR ungating, toggles GPIO2_IO03; images run from DTCM (XIP skipped), FlexSPI is a stub. ADC1/ADC2 convert solved analog nets on the A0..A17 header pads (cosim_teensy41_analog; register-driven, no firmware). SIM-DERIVED — no silicon diff; no executing-fidelity differential."
+note: "MIMXRT1062. Separate simulation smokes check Serial1 (LPUART6) and D13 (GPIO7_IO03) via the FlexSPI IVT. ADC1/ADC2 use register-driven analog tests. No silicon differential."
 offline_tests:
-  - "firmware_survival::test_imxrt1064_teensy41_smoke_survival"
+  - "board_config_gates::teensy41_from_config_builds"
+  - "cosim_teensy41_analog::teensy41_ntc_diode_divider_reach_adc1_and_adc2_end_to_end"
 models:
   - crates/core/src/cpu/cortex_m.rs
   - crates/core/src/decoder/arm.rs
   - crates/core/src/peripherals/gpio.rs
-  - crates/core/src/peripherals/imx_ccm.rs
   - crates/core/src/peripherals/imx_iomuxc.rs
-  - crates/core/src/peripherals/uart.rs
-  - configs/chips/imxrt1064.yaml
+  - configs/chips/mimxrt1062-teensy41.yaml
   - configs/systems/teensy-41.yaml
-  # 2026-09-21, model_paths_drift_gate: models this board REGISTERS that
-  # its list omitted, so they were invisible to the drift digest. This
-  # board records no silicon capture, so there is no "silicon-verified"
-  # claim for the corrected digest to invalidate — no ack is implied.
+  - configs/peripherals/mimxrt1062/dmamux.yaml
+  - crates/core/src/peripherals/cortex_m7_cache.rs
+  - crates/core/src/peripherals/declarative.rs
   - crates/core/src/peripherals/imxrt/adc.rs
+  - crates/core/src/peripherals/imxrt/anadig.rs
+  - crates/core/src/peripherals/imxrt/ccm.rs
+  - crates/core/src/peripherals/imxrt/dcdc.rs
+  - crates/core/src/peripherals/imxrt/edma.rs
+  - crates/core/src/peripherals/imxrt/flexspi.rs
+  - crates/core/src/peripherals/imxrt/gpt.rs
+  - crates/core/src/peripherals/imxrt/lpi2c.rs
+  - crates/core/src/peripherals/imxrt/lpuart.rs
+  - crates/core/src/peripherals/imxrt/pit.rs
+  - crates/core/src/peripherals/imxrt/sai.rs
+  - crates/core/src/peripherals/imxrt/usb.rs
   - crates/core/src/peripherals/stub.rs
   - crates/core/src/peripherals/systick.rs
