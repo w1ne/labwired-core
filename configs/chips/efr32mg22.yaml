@@ -36,6 +36,11 @@ peripherals:
     base_address: 0xa8018000
     size: "8B"
     config: { ipversion: 1 }
+  # xG22 revA0 SYNTH.VCORANGE configuration only. No analog response.
+  - id: "synth_vcorange"
+    type: "efr32mg22_vcorange"
+    base_address: 0xa8018054
+    size: "4B"
   # EFR32MG22 BUFC and PROTIMER headers. Only IPVERSION and EN.
   - id: "protimer"
     type: "efr32s2_radio_enable"

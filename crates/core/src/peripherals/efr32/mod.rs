@@ -68,7 +68,7 @@ impl crate::Peripheral for RadioEnable {
     }
 }
 
-/// Zero-reset R/W words. RAC.SR0..3 retain all bits, SYSCFG.CHIPREV only bits 19:0.
+/// Zero-reset R/W words. RAC.SR0..3 retain all bits, CHIPREV and MG22 VCORANGE retain bits 19:0.
 /// The bus owns atomic aliases and both security views.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct Storage {

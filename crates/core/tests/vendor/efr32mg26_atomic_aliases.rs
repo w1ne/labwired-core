@@ -301,3 +301,19 @@ fn series2_sequencer_storage_and_revision_have_separate_masks() {
         assert!(bus.read_u32(sr + 16).is_err());
     }
 }
+
+#[test]
+fn mg22_synth_vcorange_shares_masked_configuration_across_aliases() {
+    let mut bus = bus_for("efr32mg22");
+    let vco = 0xa801_8054;
+    let ns = 0xb801_8054;
+    assert_eq!(bus.read_u32(ns).unwrap(), 0);
+    bus.write_u32(ns, 0xc8).unwrap();
+    assert_eq!(bus.read_u32(vco).unwrap(), 0xc8);
+    bus.write_u32(vco + SET, !0).unwrap();
+    assert_eq!(bus.read_u32(ns).unwrap(), 0x000f_ffff);
+    bus.write_u32(ns + CLR, 0xff).unwrap();
+    bus.write_u32(vco + TGL, 0xc8).unwrap();
+    assert_eq!(bus.read_u32(ns).unwrap(), 0x000f_ffc8);
+    assert!(bus.read_u32(ns + 4).is_err());
+}
