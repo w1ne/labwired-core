@@ -213,7 +213,7 @@ fn build_esp32(
 
     let mut bus = SystemBus::new();
     bus.cpu_hz = manifest.cpu_hz.unwrap_or(req.chip.cpu_hz);
-    let cpu = crate::system::xtensa::configure_xtensa_esp32(&mut bus);
+    let cpu = crate::system::xtensa::configure_xtensa_esp32_for_system(&mut bus, manifest)?;
     bus.attach_chip_io_levels(req.chip);
     bus.attach_chip_analog_pins(req.chip);
     bus.attach_plugin_peripherals(req.chip, manifest, plugins)?;

@@ -118,6 +118,38 @@ fn assert_timer_oracle(chip: &str, system: &str) {
 
 #[test]
 fn devkitc_gpio_profile_core_timer_exec_oracle() {
+    use labwired_core::system::builder::build_esp32_system_from_manifest;
+
+    // Check the production manifest path independently of the bare timer bank.
+    for profile in ["gpio-smoke", "uart1"] {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../../configs/systems/esp32-devkitc-32e-{profile}.yaml"
+        ));
+        let mut system = SystemManifest::from_file(&path).unwrap();
+        let (mut bus, _, _) = build_esp32_system_from_manifest(&system, &path).unwrap();
+        assert!(bus.find_peripheral_index_by_name("psram").is_none());
+        for addr in [0x3F80_0000, 0x3FBF_FFFC, 0x3FC0_0000] {
+            assert!(bus.write_u32(addr, UNSET).is_err(), "{profile} {addr:#x}");
+            assert!(bus.read_u32(addr).is_err(), "{profile} {addr:#x}");
+        }
+        bus.write_u32(WITNESS, UNSET).unwrap();
+        assert_eq!(bus.read_u32(WITNESS).unwrap(), UNSET);
+
+        // Only change the memory setting. Generic systems retain the stub.
+        system.memory_overrides.remove("psram_size");
+        let (mut bus, _, _) = build_esp32_system_from_manifest(&system, &path).unwrap();
+        bus.write_u32(0x3F80_0000, 0x7654_0000).unwrap();
+        bus.write_u32(0x3FBF_FFFC, 0x7654_0001).unwrap();
+        assert_eq!(bus.read_u32(0x3F80_0000).unwrap(), 0x7654_0000);
+        assert_eq!(bus.read_u32(0x3FBF_FFFC).unwrap(), 0x7654_0001);
+        assert!(bus.write_u32(0x3FC0_0000, UNSET).is_err());
+
+        system
+            .memory_overrides
+            .insert("psram_size".into(), "8MiB".into());
+        assert!(build_esp32_system_from_manifest(&system, &path).is_err());
+    }
+
     assert_timer_oracle(
         "configs/chips/esp32-devkitc-32e-gpio-smoke.yaml",
         "configs/systems/esp32-devkitc-32e-gpio-smoke.yaml",

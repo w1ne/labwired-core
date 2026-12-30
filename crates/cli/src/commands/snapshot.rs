@@ -60,7 +60,7 @@ pub(crate) fn run_snapshot_capture(
 
     // Bus + CPU — same configure_xtensa_esp32 that the WASM uses.
     let mut bus = SystemBus::new();
-    let cpu = configure_xtensa_esp32(&mut bus);
+    let cpu;
 
     // Peripherals come from the board manifest, never hardcoded here. The
     // generic attach_esp32_external_devices factory wires every declared
@@ -70,6 +70,15 @@ pub(crate) fn run_snapshot_capture(
     if let Some(sys_path) = &args.system {
         match labwired_config::SystemManifest::from_file(sys_path) {
             Ok(mut manifest) => {
+                cpu = match labwired_core::system::xtensa::configure_xtensa_esp32_for_system(
+                    &mut bus, &manifest,
+                ) {
+                    Ok(cpu) => cpu,
+                    Err(e) => {
+                        eprintln!("error: ESP32 memory settings: {e}");
+                        return ExitCode::from(EXIT_CONFIG_ERROR);
+                    }
+                };
                 if let Err(e) = part_packs.add_to_system_manifest(&mut manifest) {
                     eprintln!("error: invalid plugin part packs: {e:#}");
                     return ExitCode::from(EXIT_CONFIG_ERROR);
@@ -118,6 +127,7 @@ pub(crate) fn run_snapshot_capture(
             }
         }
     } else {
+        cpu = configure_xtensa_esp32(&mut bus);
         eprintln!(
             "warning: no --system manifest; no external peripherals attached \
              (firmware that drives a panel will not render)"

@@ -42,8 +42,8 @@ use crate::bus::SystemBus;
 use crate::cpu::XtensaLx7;
 use crate::memory::ProgramImage;
 use crate::system::xtensa::{
-    attach_esp32_external_devices, configure_xtensa_esp32, install_arduino_esp32_profile,
-    ArduinoEsp32Profile,
+    attach_esp32_external_devices, configure_xtensa_esp32_for_system,
+    install_arduino_esp32_profile, ArduinoEsp32Profile,
 };
 use crate::{Cpu, Machine};
 
@@ -494,7 +494,7 @@ pub fn build_arduino_elf_machine(
     if let Some(hz) = opts.chip_cpu_hz.filter(|&hz| hz > 0) {
         bus.cpu_hz = hz;
     }
-    let cpu = configure_xtensa_esp32(&mut bus);
+    let cpu = configure_xtensa_esp32_for_system(&mut bus, manifest).map_err(|e| e.to_string())?;
 
     let uart_sink = Arc::new(Mutex::new(Vec::new()));
     bus.attach_uart_tx_sink(uart_sink.clone(), false);

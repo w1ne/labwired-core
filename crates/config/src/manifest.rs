@@ -195,7 +195,8 @@ pub struct SystemManifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_peripheral_tick_interval: Option<std::num::NonZeroU32>,
     /// Board memory settings: reset_vector_offset for vector boot, and
-    /// flash_size / psram_size for ESP32-S3 modules (zero disables PSRAM).
+    /// flash_size for ESP32-S3, psram_size for classic ESP32 and ESP32-S3.
+    /// Zero disables PSRAM. Classic ESP32 otherwise supports the 4 MiB stub.
     #[serde(default)]
     pub memory_overrides: HashMap<String, String>,
     #[serde(default)]

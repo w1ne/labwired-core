@@ -804,7 +804,16 @@ pub fn run(
                 let cpu = if chip.is_esp32s3() {
                     labwired_core::system::xtensa::configure_xtensa(&mut bus)
                 } else {
-                    labwired_core::system::xtensa::configure_xtensa_esp32(&mut bus)
+                    match labwired_core::system::xtensa::configure_xtensa_esp32_for_system(
+                        &mut bus, &manifest,
+                    ) {
+                        Ok(cpu) => cpu,
+                        Err(e) => {
+                            let mut res = DebugProbeResult::error("BUILD_BUS", &e.to_string());
+                            res.breakpoints = bp_outcomes;
+                            return emit_result(&res, args.output_dir.as_deref());
+                        }
+                    }
                 };
                 bus.attach_uart_tx_sink(uart_tx.clone(), false);
                 let mut machine = labwired_core::Machine::new(cpu, bus);

@@ -204,6 +204,28 @@ fn seed_phy_rom_table(bus: &mut SystemBus) {
 /// STM32F1-layout `peripherals::uart::Uart`, which only suited the demo
 /// firmware that wrote to the STM32 DR offset.)
 pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
+    configure_classic_bus(bus, true)
+}
+
+const PSRAM_STUB_SIZE: u64 = 4 * 1024 * 1024;
+
+/// Apply classic ESP32 memory settings before registering any peripherals.
+/// Omission preserves the generic writable window used by startup probes.
+pub fn configure_xtensa_esp32_for_system(
+    bus: &mut SystemBus,
+    manifest: &labwired_config::SystemManifest,
+) -> anyhow::Result<XtensaLx7> {
+    let Some(size) = manifest.memory_overrides.get("psram_size") else {
+        return Ok(configure_xtensa_esp32(bus));
+    };
+    match labwired_config::parse_size(size)? {
+        0 => Ok(configure_classic_bus(bus, false)),
+        PSRAM_STUB_SIZE => Ok(configure_xtensa_esp32(bus)),
+        _ => anyhow::bail!("unsupported classic ESP32 psram_size: {size}"),
+    }
+}
+
+fn configure_classic_bus(bus: &mut SystemBus, with_psram: bool) -> XtensaLx7 {
     // Same rationale as configure_xtensa_esp32s3: drop the seeded STM32
     // peripherals and disable Cortex-M bit-band — neither applies to Xtensa.
     bus.peripherals.clear();
@@ -367,17 +389,16 @@ pub fn configure_xtensa_esp32(bus: &mut SystemBus) -> XtensaLx7 {
         let _ = bus.write_u8(0x3F40_0000 + i as u64, b);
     }
 
-    // External SRAM (PSRAM) data view at 0x3F800000-0x3FC00000.
-    // Arduino-ESP32's startup probes this region during PSRAM
-    // detection — accesses should be tolerable even on chips without
-    // PSRAM (reads back 0). 4 MiB stub.
-    bus.add_peripheral(
-        "psram",
-        0x3F80_0000,
-        0x400000,
-        None,
-        Box::new(RamPeripheral::new(0x400000)),
-    );
+    // Leave the entire external data window unmapped on PSRAM-less systems.
+    if with_psram {
+        bus.add_peripheral(
+            "psram",
+            0x3F80_0000,
+            PSRAM_STUB_SIZE,
+            None,
+            Box::new(RamPeripheral::new(PSRAM_STUB_SIZE as usize)),
+        );
+    }
     // ROM0 (Espressif boot ROM, 448 KiB). RomThunkBank — same backing
     // store as a RamPeripheral but lets us pre-fill specific addresses
     // with BREAK 1,14 so the CPU's BREAK exec arm dispatches a Rust thunk
