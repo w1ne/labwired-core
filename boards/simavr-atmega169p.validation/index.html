@@ -4886,9 +4886,9 @@ this part's ports A-G at the ATmega1281 addresses (PINA..PORTG at
 0x20..0x34) and implements write-one-to-toggle PINx, including SBI on PINx; the
 chip maps <code>porta</code> and <code>portb</code>. Ports C-G are kept by the CPU but no window is
 mapped for them. The fixture is
-<a href="../../tests/fixtures/avr/attiny-portb-io-smoke.c"><code>tests/fixtures/avr/attiny-portb-io-smoke.c</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/attiny-portb-io-smoke.c"><code>tests/fixtures/avr/attiny-portb-io-smoke.c</code></a>
 built with <code>-mmcu=atmega169p -DSCRATCH_LEN=48</code> by
-<a href="../../scripts/build_attiny_portb_io_smoke.sh"><code>scripts/build_attiny_portb_io_smoke.sh</code></a>.
+<a href="https://github.com/w1ne/labwired-core/blob/main/scripts/build_attiny_portb_io_smoke.sh"><code>scripts/build_attiny_portb_io_smoke.sh</code></a>.
 It checks DDRB readback, SBI on PORTB keeping PB3 with PINB0 following the
 latch, CBI clearing PB3 only, a PINB write toggling PB0 low, SBI on PINB
 toggling PB0 only, a 48-byte SRAM block readback, and port A latch/readback
@@ -4899,7 +4899,7 @@ instructions.</p>
 <p>Not claimed: the LCD controller, USART, USI, SPI, timers, ADC, analog comparator,
 pull-ups, interrupts, EEPROM and the watchdog. The run assumes an ideal power
 rail. Result JSON, JUnit assertions, simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-atmega169p/"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega169p/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-atmega169p"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega169p/</code></a>.
 This smoke demonstrates the LabWired model only; it was not checked against a
 Part Knowledge record. This is local CLI smoke evidence against the imported
 manifest, not full ATmega169P coverage or hardware confirmation.</p>

@@ -4992,19 +4992,19 @@ declared stubs. There is no silicon capture: <strong>SIM-DERIVED</strong>.</p>
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/amap42kp.yaml"><code>configs/chips/amap42kp.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/amap42kp.yaml"><code>configs/chips/amap42kp.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/apollo4p-evb.yaml"><code>configs/systems/apollo4p-evb.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/apollo4p-evb.yaml"><code>configs/systems/apollo4p-evb.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-apollo4p-evb-smoke/"><code>crates/firmware-apollo4p-evb-smoke/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-apollo4p-evb-smoke"><code>crates/firmware-apollo4p-evb-smoke/</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/apollo4p-evb/"><code>examples/apollo4p-evb/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/apollo4p-evb"><code>examples/apollo4p-evb/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifact</td>
@@ -5101,14 +5101,14 @@ from the firmware's own table. The SBL is not modelled; the boot ROM is only the
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/apollo4p-evb/io-smoke.yaml<span class="w"> </span>--no-uart-stdout
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/apollo4p-evb/zephyr-hello.yaml<span class="w"> </span>--no-uart-stdout
 </span></code></pre></div>
-<p>See <a href="../../examples/apollo4p-evb/VALIDATION.md"><code>examples/apollo4p-evb/VALIDATION.md</code></a>
+<p>See <a href="https://github.com/w1ne/labwired-core/blob/main/examples/apollo4p-evb/VALIDATION.md"><code>examples/apollo4p-evb/VALIDATION.md</code></a>
 for the claims, runtime evidence and explicit non-claims.</p>
 <h2 id="sources">Sources</h2>
 <p>Ambiq's CMSIS device header <code>apollo4p.h</code> and <code>am_reg_base_addresses.h</code>
 (register maps, bit fields, memory map), the Zephyr <code>ambiq_apollo4p.dtsi</code>
 SoC tree (application flash offset, IRQs) and the Zephyr <code>apollo4p_evb</code>
 board port (LED/button/console wiring) — detailed in
-<a href="../../examples/apollo4p-evb/REQUIRED_DOCS.md"><code>examples/apollo4p-evb/REQUIRED_DOCS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/apollo4p-evb/REQUIRED_DOCS.md"><code>examples/apollo4p-evb/REQUIRED_DOCS.md</code></a>.</p>
 
 
 

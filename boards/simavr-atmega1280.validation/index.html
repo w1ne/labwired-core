@@ -4883,7 +4883,7 @@
 <p>This profile measures AVR8 execution, GPIOA and polled USART0 against the
 imported 128 KiB flash / 8 KiB SRAM geometry. The chip maps only <code>porta</code>
 (PINA/DDRA/PORTA at 0x20..0x22) and <code>usart0</code> (0xC0..0xC6). The fixture
-<a href="../../tests/fixtures/avr/mega164-io-smoke.c"><code>tests/fixtures/avr/mega164-io-smoke.c</code></a>,
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/mega164-io-smoke.c"><code>tests/fixtures/avr/mega164-io-smoke.c</code></a>,
 built with <code>-mmcu=atmega1280 -DPART_TAG='"1280"'</code>, runs seven checks: UBRR0L and
 UCSR0B readback, UDRE0 set, DDRA readback, PINA0 follows the latch, and PINA
 write-one-to-toggle low and high again. It stores the check bits at 0x0224,
@@ -4893,7 +4893,7 @@ bounded <code>max_steps</code> stop after 100,000 instructions.</p>
 <p>Not claimed: other ports, timers, ADC, SPI, TWI, USART1+, interrupts and
 EEPROM. The run assumes an ideal power rail. Result JSON, JUnit assertions,
 simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-atmega1280/"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega1280/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-atmega1280"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega1280/</code></a>.
 This is local CLI smoke evidence against the imported manifest, not full
 ATmega1280 coverage or hardware confirmation.</p>
 

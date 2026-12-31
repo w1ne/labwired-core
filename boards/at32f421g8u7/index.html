@@ -5175,7 +5175,7 @@
 </tbody>
 </table>
 <h2 id="firmware-artifact">Firmware artifact</h2>
-<p>The fixture is <a href="../../tests/fixtures/at32f421g8u7-smoke.elf"><code>at32f421g8u7-smoke.elf</code></a>, built by <a href="../../examples/at32f421g8u7/firmware/build.sh"><code>examples/at32f421g8u7/firmware/build.sh</code></a> against ArteryTek/AT32F421_Firmware_Library at <code>2fd0bfbc812d7e4984203039cba838345d3058f1</code> (BSP 2.1.9). It switches to the PLL, erases and programs the last 1 KiB flash sector, performs a four-word DMA copy and counts eight TMR6 interrupts that toggle PA5, reporting each step on USART2.</p>
+<p>The fixture is <a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/at32f421g8u7-smoke.elf"><code>at32f421g8u7-smoke.elf</code></a>, built by <a href="https://github.com/w1ne/labwired-core/blob/main/examples/at32f421g8u7/firmware/build.sh"><code>examples/at32f421g8u7/firmware/build.sh</code></a> against ArteryTek/AT32F421_Firmware_Library at <code>2fd0bfbc812d7e4984203039cba838345d3058f1</code> (BSP 2.1.9). It switches to the PLL, erases and programs the last 1 KiB flash sector, performs a four-word DMA copy and counts eight TMR6 interrupts that toggle PA5, reporting each step on USART2.</p>
 <h2 id="run">Run</h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-p<span class="w"> </span>labwired-core<span class="w"> </span>--test<span class="w"> </span>vendor<span class="w"> </span>--<span class="w"> </span>at32f421_contract::
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-p<span class="w"> </span>labwired-core<span class="w"> </span>--features<span class="w"> </span>event-scheduler<span class="w"> </span>--test<span class="w"> </span>vendor<span class="w"> </span>--<span class="w"> </span>at32f421_contract::
@@ -5214,9 +5214,9 @@ filtered capture, DMA-only deadlines and software update restrictions.</p>
 </ul>
 <h2 id="related-files">Related files</h2>
 <ul>
-<li><a href="../../configs/chips/at32f421g8u7.yaml">Chip descriptor</a></li>
-<li><a href="../../configs/systems/at32f421g8u7.yaml">Bare-chip system</a></li>
-<li><a href="../../examples/at32f421g8u7/io-smoke.yaml">Smoke script</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/at32f421g8u7.yaml">Chip descriptor</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/at32f421g8u7.yaml">Bare-chip system</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/at32f421g8u7/io-smoke.yaml">Smoke script</a></li>
 </ul>
 <h3 id="output-compare-events-above-the-period">Output-compare events above the period</h3>
 <p>The native AM32 F421 telemetry path uses TMR3 PWM with PR=76 and C1DT

@@ -5080,7 +5080,7 @@ own. No peripheral class, no C# project, no Rust. This page adds a missing
 MSC-class flash controller to a chip, end to end, and proves it with
 <code>labwired test</code>.</p>
 <p>The mechanism is already load-bearing in this repo: the ESP32-C3 register wall
-is 26 <code>type: declarative</code> peripherals in <a href="../../../configs/chips/esp32c3.yaml">configs/chips/esp32c3.yaml</a>, and
+is 26 <code>type: declarative</code> peripherals in <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/esp32c3.yaml">configs/chips/esp32c3.yaml</a>, and
 the field-level reference is <a href="../../../declarative_registers/">Declarative Registers</a>.</p>
 <h2 id="1-read-the-datasheet-into-a-register-table">1. Read the datasheet into a register table</h2>
 <p>The worked example is a reduced EFM32/EFR32-family <strong>MSC</strong> (Memory System
@@ -5254,7 +5254,7 @@ one knob.</p>
 </ul>
 <h2 id="3-attach-it-to-the-chip">3. Attach it to the chip</h2>
 <p>In the copy of the chip descriptor (here: a copy of
-<a href="../../../configs/chips/efr32mg26.yaml">configs/chips/efr32mg26.yaml</a> with its native <code>msc</code> entry removed, so
+<a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/efr32mg26.yaml">configs/chips/efr32mg26.yaml</a> with its native <code>msc</code> entry removed, so
 the block is genuinely missing again), add to <code>peripherals:</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">id</span><span class="p">:</span><span class="w"> </span><span class="s">"msc"</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="nt">type</span><span class="p">:</span><span class="w"> </span><span class="s">"declarative"</span>

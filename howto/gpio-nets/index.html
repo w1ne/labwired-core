@@ -5256,7 +5256,7 @@ electrical net: an interrupt line, a ready line, a chip-select handshake, a wake
 pin, or a shared open-drain alert line with a pull-up. Each member keeps
 running its own firmware; the net decides what level the wire carries and when
 each member sees it.</p>
-<p>Runnable example: <a href="../../examples/gpio-net-two-boards"><code>examples/gpio-net-two-boards</code></a>
+<p>Runnable example: <a href="https://github.com/w1ne/labwired-core/tree/main/examples/gpio-net-two-boards"><code>examples/gpio-net-two-boards</code></a>
 (an STM32G0B1 and an ATmega328P; <code>env-rp2040.yaml</code> and <code>env-esp32c6.yaml</code>
 swap the ATmega328P for an RP2040 or an ESP32-C6).</p>
 <h2 id="manifest">Manifest</h2>
@@ -5627,7 +5627,7 @@ chip bit by bit, at the pads. There is no byte-level shortcut between the
 peripherals: the bits are the net's edges, so the net reports, a logic
 analyzer on either board and the timing all show the real waveform, and the
 bus behaves like wires. Runnable examples:
-<a href="../../examples/gpio-net-buses"><code>examples/gpio-net-buses</code></a> (STM32G071 pairs,
+<a href="https://github.com/w1ne/labwired-core/tree/main/examples/gpio-net-buses"><code>examples/gpio-net-buses</code></a> (STM32G071 pairs,
 STM32F401, STM32L476 and STM32G474 pairs on the hardware NSS pads,
 STM32F103 / STM32F401 / STM32G071 mixed I²C, and an RP2040, an nRF52840
 (SPIM0 and SPIM3 with its hardware CSN and D/CX), an ESP32-C3, an ESP32-C6,
@@ -6113,7 +6113,7 @@ GP-SPI's segmented DMA transfers, and DMA for the other Espressif peripherals
 net: level, edge count, contention and floating counters, each member's drive,
 and the diagnostics with times in picoseconds.</p>
 <h2 id="observing-buses-and-sampled-voltages-across-boards">Observing buses and sampled voltages across boards</h2>
-<p><a href="../../examples/gpio-net-buses/env-signals.yaml">The six-node example</a> runs a
+<p><a href="https://github.com/w1ne/labwired-core/blob/main/examples/gpio-net-buses/env-signals.yaml">The six-node example</a> runs a
 GPIO controller, SPI peripheral, two independently addressed I²C targets,
 timer capture and ADC firmware. Rebuild the four additional images with
 <code>examples/gpio-net-buses/build.sh --signals</code> (Clang and LLD). Run the tests
@@ -6173,7 +6173,7 @@ configurable with <code>vref_mv</code> on the peripheral.</p>
 An enabled zero code drives 0 mV. If firmware disables a previously driving
 DAC, the link releases the ADC input to its model's default. An ADC that
 cannot release its input stops the world at that boundary.</p>
-<p>The <a href="../../examples/gpio-net-buses/env-dac.yaml">two-node DAC example</a>
+<p>The <a href="https://github.com/w1ne/labwired-core/blob/main/examples/gpio-net-buses/env-dac.yaml">two-node DAC example</a>
 drives 0, 825 and 2476 mV, then disables the output. The nRF52840 firmware
 records the resulting SAADC codes in SRAM. Rebuild both images with
 <code>examples/gpio-net-buses/build.sh --dac</code>. Run the wired and broken cases with

@@ -5052,7 +5052,7 @@
 <p>Release preparation produces a reviewed version change, changelog, and tracked
 release notes. Publication starts only after the release PR has merged and the
 candidate commit has passed validation. The detailed artifact checklist is in
-<a href="../RELEASE_PROCESS.md">RELEASE_PROCESS.md</a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/RELEASE_PROCESS.md">RELEASE_PROCESS.md</a>.</p>
 <h2 id="branches-and-merge-rules">Branches and merge rules</h2>
 <ul>
 <li>Develop on short-lived branches from <code>main</code>. Use a separate worktree when an
@@ -5108,7 +5108,7 @@ candidate commit has passed validation. The detailed artifact checklist is in
    Record the validation results and remaining blockers in its description.</p>
 <h2 id="validate-the-candidate">Validate the candidate</h2>
 <p>Use the pinned toolchain in <code>rust-toolchain.toml</code>. Follow
-<a href="../.github/workflows/core-ci.yml">core-ci.yml</a> for the required target libraries,
+<a href="https://github.com/w1ne/labwired-core/blob/main/.github/workflows/core-ci.yml">core-ci.yml</a> for the required target libraries,
 C cross-compiler, device-tree tools, and firmware fixtures. The workspace has
 many firmware packages; excluding only a package named <code>firmware</code> is not a
 complete host-test configuration.</p>

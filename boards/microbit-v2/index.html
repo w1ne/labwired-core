@@ -5201,7 +5201,7 @@ console bridged to the interface MCU) plus the <strong>tier-1 peripheral-depth</
 fixture, which raw-register-exercises all twelve tier-1 classes on this silicon
 row — including EasyDMA (<code>dma</code>) and real NVIC interrupt delivery (<code>irq</code>).</p>
 <p>The honest boundary of every claim on this page is
-<a href="../../examples/microbit-v2/KNOWN_LIMITATIONS.md"><code>examples/microbit-v2/KNOWN_LIMITATIONS.md</code></a>;
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/KNOWN_LIMITATIONS.md"><code>examples/microbit-v2/KNOWN_LIMITATIONS.md</code></a>;
 read it before treating any block below as supported.</p>
 <div class="admonition tip">
 <p class="admonition-title">Live status</p>
@@ -5223,15 +5223,15 @@ read it before treating any block below as supported.</p>
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/nrf52833.yaml"><code>configs/chips/nrf52833.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/nrf52833.yaml"><code>configs/chips/nrf52833.yaml</code></a></td>
 </tr>
 <tr>
 <td>System</td>
-<td><a href="../../configs/systems/microbit-v2.yaml"><code>configs/systems/microbit-v2.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/microbit-v2.yaml"><code>configs/systems/microbit-v2.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/microbit-v2/README.md"><code>examples/microbit-v2/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/README.md"><code>examples/microbit-v2/</code></a></td>
 </tr>
 <tr>
 <td>Committed ELF</td>
@@ -5243,7 +5243,7 @@ read it before treating any block below as supported.</p>
 </tr>
 <tr>
 <td>Known limitations</td>
-<td><a href="../../examples/microbit-v2/KNOWN_LIMITATIONS.md"><code>examples/microbit-v2/KNOWN_LIMITATIONS.md</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/KNOWN_LIMITATIONS.md"><code>examples/microbit-v2/KNOWN_LIMITATIONS.md</code></a></td>
 </tr>
 <tr>
 <td>Selected motion model</td>
@@ -5251,11 +5251,11 @@ read it before treating any block below as supported.</p>
 </tr>
 <tr>
 <td>Validation runbook</td>
-<td><a href="../../examples/microbit-v2/VALIDATION.md"><code>examples/microbit-v2/VALIDATION.md</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/VALIDATION.md"><code>examples/microbit-v2/VALIDATION.md</code></a></td>
 </tr>
 <tr>
 <td>Tier-1 fixture</td>
-<td><a href="../../examples/tier1-fixture/nrf52833/"><code>examples/tier1-fixture/nrf52833/</code></a> → <code>tests/fixtures/tier1/nrf52833.elf</code></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/tier1-fixture/nrf52833"><code>examples/tier1-fixture/nrf52833/</code></a> → <code>tests/fixtures/tier1/nrf52833.elf</code></td>
 </tr>
 <tr>
 <td>Tier-1 result</td>
@@ -5466,19 +5466,19 @@ controller), declared per-chip by <code>tier1_classes: ["dma"]</code> on the Eas
 blocks in the chip YAML; <code>irq</code> is a peripheral-sourced TIMER0 COMPARE0
 interrupt serviced through the NVIC. The full 12-class transcript, the exact
 run command and the clean instruction audit are in
-<a href="../../examples/microbit-v2/VALIDATION.md"><code>examples/microbit-v2/VALIDATION.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/VALIDATION.md"><code>examples/microbit-v2/VALIDATION.md</code></a>.</p>
 <h2 id="what-is-not-proven">What is not proven</h2>
 <p>No silicon capture, no register sweep, no executing-fidelity differential. The
 BLE stack and radio medium, USB protocol, NFC tag interaction, the
 complete on-board sensor protocols and speaker/microphone paths remain unqualified (see
-<a href="../../examples/microbit-v2/KNOWN_LIMITATIONS.md">known limitations</a>). The chip
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/KNOWN_LIMITATIONS.md">known limitations</a>). The chip
 descriptor mirrors the nRF52840 family's peripheral types — the shared blocks
 are the same silicon IP; the tier-1 fixture exercises all twelve classes
 end-to-end, but only the first instance of each class, and per-instance
 sweeps, cycle-accurate timing and the radio/analog paths stay unproven.</p>
 <hr />
 <h2 id="tier-1-peripheral-depth">Tier-1 peripheral depth</h2>
-<p><a href="../../examples/tier1-fixture/nrf52833/"><code>examples/tier1-fixture/nrf52833/</code></a> is
+<p><a href="https://github.com/w1ne/labwired-core/tree/main/examples/tier1-fixture/nrf52833"><code>examples/tier1-fixture/nrf52833/</code></a> is
 a standalone bare-metal <code>no_std</code> image (own <code>[workspace]</code>, thumbv7em) that
 pokes raw MMIO and prints the TIER1 protocol over the UARTE0 EasyDMA console
 configured exactly as the micro:bit v2 wiring (<code>PSEL.TXD = P0.06</code>,
@@ -5512,7 +5512,7 @@ no central DMA controller on this silicon) and is declared by an explicit
 per-chip YAML opt-in; the check proves descriptor semantics on the SAADC
 RESULT channel, not a sweep of every EasyDMA engine. There is still no silicon
 diff for any of these paths — the full list is in
-<a href="../../examples/microbit-v2/KNOWN_LIMITATIONS.md">known limitations</a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/KNOWN_LIMITATIONS.md">known limitations</a>.</p>
 <h3 id="instruction-audit">Instruction audit</h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>./scripts/unsupported_instruction_audit.sh<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="w">  </span>--firmware<span class="w"> </span>tests/fixtures/tier1/nrf52833.elf<span class="w"> </span><span class="se">\</span>
@@ -5524,16 +5524,15 @@ diff for any of these paths — the full list is in
 <code>unsupported_total: 0</code>, 199 999 instructions executed at 100 % support; the
 full TIER1 transcript is already emitted by that step. Artifacts:
 <code>out/unsupported-audit/microbit-v2/report.md</code> and <code>metrics.json</code> (reproduce
-with <a href="../../examples/microbit-v2/VALIDATION.md"><code>examples/microbit-v2/VALIDATION.md</code></a>).</p>
+with <a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/VALIDATION.md"><code>examples/microbit-v2/VALIDATION.md</code></a>).</p>
 <h3 id="ci-lanes">CI lanes</h3>
 <ul>
-<li><strong>L1 smoke cell</strong> — <code>microbit-v2</code> in
-  <a href="../../.github/workflows/core-coverage-matrix-smoke.yml"><code>.github/workflows/core-coverage-matrix-smoke.yml</code></a>
-  rebuilds <code>firmware-nrf52833-demo</code> and runs <code>examples/microbit-v2/uart-smoke.yaml</code>.</li>
-<li><strong>Tier-1 matrix + ratchet</strong> — <code>cargo test --release -p labwired-cli --test tier1_matrix --test tier1_matrix_ratchet</code> in the nightly <code>core-ci.yml</code> full
+<li><strong>UART smoke</strong> — build <code>firmware-nrf52833-demo</code> and run the
+  <a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/uart-smoke.yaml">micro:bit UART test</a>.</li>
+<li><strong>Tier-1 matrix + ratchet</strong> — <code>cargo test --release -p labwired-cli --test tier1_matrix --test tier1_matrix_ratchet</code> in the nightly <code>core-nightly.yml</code> full
   job exercises every committed fixture, including this one.</li>
 <li><strong>Fixture drift</strong> — the <code>tier1-fixture-drift</code> job in
-  <a href="../../.github/workflows/core-nightly.yml"><code>.github/workflows/core-nightly.yml</code></a>
+  <a href="https://github.com/w1ne/labwired-core/blob/main/.github/workflows/core-nightly.yml"><code>.github/workflows/core-nightly.yml</code></a>
   rebuilds all tier-1 blobs weekly and fails on any sha256 drift from
   <code>tests/fixtures/tier1/MANIFEST.json</code>.</li>
 <li>No per-chip workflow file is needed; the chip is picked up by the shared
@@ -5549,15 +5548,15 @@ with <a href="../../examples/microbit-v2/VALIDATION.md"><code>examples/microbit-
 </span></code></pre></div>
 <p>Expected: the run finishes and prints <code>OK</code> to stdout; the deterministic
 scripted assertion lives in
-<a href="../../examples/microbit-v2/uart-smoke.yaml"><code>examples/microbit-v2/uart-smoke.yaml</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/uart-smoke.yaml"><code>examples/microbit-v2/uart-smoke.yaml</code></a>.</p>
 <hr />
 <h2 id="related">Related</h2>
 <ul>
 <li><a href="../nrf52840/">nRF52840</a> — the silicon-verified sibling this descriptor borrows its blocks from</li>
 <li><a href="../nrf52832/">nRF52832</a> — single-port sibling</li>
-<li><a href="../../examples/microbit-v2/README.md">micro:bit v2 example</a></li>
-<li><a href="../../examples/microbit-v2/KNOWN_LIMITATIONS.md">Known limitations</a></li>
-<li><a href="../../examples/microbit-v2/VALIDATION.md">Validation runbook</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/README.md">micro:bit v2 example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/KNOWN_LIMITATIONS.md">Known limitations</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/VALIDATION.md">Validation runbook</a></li>
 </ul>
 
 

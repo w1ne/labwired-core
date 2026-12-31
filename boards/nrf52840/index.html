@@ -5236,11 +5236,11 @@
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/nrf52840.yaml"><code>configs/chips/nrf52840.yaml</code></a> — 47 peripherals</td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/nrf52840.yaml"><code>configs/chips/nrf52840.yaml</code></a> — 47 peripherals</td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/nrf52840-dk.yaml"><code>configs/systems/nrf52840-dk.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/nrf52840-dk.yaml"><code>configs/systems/nrf52840-dk.yaml</code></a></td>
 </tr>
 <tr>
 <td>Playground / form factor</td>
@@ -5248,11 +5248,11 @@
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-nrf52840-demo"><code>crates/firmware-nrf52840-demo</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-nrf52840-demo"><code>crates/firmware-nrf52840-demo</code></a></td>
 </tr>
 <tr>
 <td>Conformance</td>
-<td><a href="../../crates/firmware-nrf52840-conformance"><code>crates/firmware-nrf52840-conformance</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-nrf52840-conformance"><code>crates/firmware-nrf52840-conformance</code></a></td>
 </tr>
 <tr>
 <td>Tier</td>
@@ -5384,22 +5384,22 @@
 </thead>
 <tbody>
 <tr>
-<td><a href="../../crates/hw-oracle/tests/nrf52_mmio_diff.rs"><code>nrf52_mmio_diff</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/crates/hw-oracle/tests/nrf52_mmio_diff.rs"><code>nrf52_mmio_diff</code></a></td>
 <td>production GPIO0/UART0/SPIM0 register paths</td>
 <td><strong>16/16 match</strong></td>
 </tr>
 <tr>
-<td><a href="../../crates/hw-oracle/tests/nrf52_onboarding_diff.rs"><code>nrf52_onboarding_diff</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/crates/hw-oracle/tests/nrf52_onboarding_diff.rs"><code>nrf52_onboarding_diff</code></a></td>
 <td>22 peripherals, notable registers each</td>
 <td><strong>22/22 MODELLED</strong></td>
 </tr>
 <tr>
-<td><a href="../../crates/hw-oracle/tests/nrf52_gpio_conformance.rs"><code>nrf52_gpio_conformance</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/crates/hw-oracle/tests/nrf52_gpio_conformance.rs"><code>nrf52_gpio_conformance</code></a></td>
 <td>full GPIO register set, both ports</td>
 <td><strong>P0 22/0, P1 23/0</strong> (strict-clean)</td>
 </tr>
 <tr>
-<td><a href="../../crates/hw-oracle/tests/nrf52_conformance.rs"><code>nrf52_conformance</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/crates/hw-oracle/tests/nrf52_conformance.rs"><code>nrf52_conformance</code></a></td>
 <td>behavioral digest (firmware on sim + silicon)</td>
 <td><strong>16/16</strong> — re-confirmed on live silicon 2026-06-17 (all 3 former residuals closed)</td>
 </tr>
@@ -5407,7 +5407,7 @@
 </table>
 <p>Run them with <code>--features hw-oracle-nrf52 -- --ignored</code>. The reset-state
 capture truth-set lives in the private repo at <code>validation/silicon/nrf52840/</code>
-(captured by <a href="../../scripts/hw-capture-nrf52840.sh"><code>scripts/hw-capture-nrf52840.sh</code></a>).</p>
+(captured by <a href="https://github.com/w1ne/labwired-core/blob/main/scripts/hw-capture-nrf52840.sh"><code>scripts/hw-capture-nrf52840.sh</code></a>).</p>
 <h2 id="peripherals">Peripherals</h2>
 <table>
 <thead>
@@ -5506,7 +5506,7 @@ reads its reset value and is write-locked — modeled faithfully.</p>
 <h2 id="behavioral-conformance-1616-former-residuals-now-closed">Behavioral conformance (16/16) — former residuals now closed</h2>
 <p>The behavioral digest matches the 2026-06-09 silicon capture on every word.
 <code>BASELINE_MATCHED</code> in
-<a href="../../crates/hw-oracle/tests/nrf52_conformance.rs"><code>nrf52_conformance.rs</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/crates/hw-oracle/tests/nrf52_conformance.rs"><code>nrf52_conformance.rs</code></a>
 is ratcheted at <strong>16</strong>, and <code>conformance_sim</code> (no-hardware CI) asserts each
 field against the captured silicon value so the fixes can't regress:</p>
 <ul>

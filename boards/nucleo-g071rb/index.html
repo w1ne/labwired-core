@@ -5290,7 +5290,7 @@ clock/RCC, GPIO, UART, Timer, DMA and interrupt delivery — all pass for the
 documented Tier-1 scenarios, on top of stable CI and the reviewed instruction
 audit. No STM32G0 silicon has ever been probed over SWD for this port; every
 register number traces to RM0444 / DS12232 / ST's CMSIS <code>stm32g071xx.h</code>.
-Read <a href="../../examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a>
+Read <a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a>
 before trusting any peripheral beyond the proven scenarios.</p>
 <p>The <strong>Tier-1 fixture</strong> (<code>tests/fixtures/tier1/stm32g071.elf</code>) raw-register
 self-tests every class over the USART2 console: clock, gpio, timer, pwm, dma,
@@ -5317,15 +5317,15 @@ irq, i2c, spi, adc, wdt and rtc all pass, plus the implicit uart proof
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/stm32g071.yaml"><code>configs/chips/stm32g071.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32g071.yaml"><code>configs/chips/stm32g071.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/nucleo-g071rb.yaml"><code>configs/systems/nucleo-g071rb.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/nucleo-g071rb.yaml"><code>configs/systems/nucleo-g071rb.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-stm32g0-demo/"><code>crates/firmware-stm32g0-demo/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-stm32g0-demo"><code>crates/firmware-stm32g0-demo/</code></a></td>
 </tr>
 <tr>
 <td>Committed ELF</td>
@@ -5337,11 +5337,11 @@ irq, i2c, spi, adc, wdt and rtc all pass, plus the implicit uart proof
 </tr>
 <tr>
 <td>Example / evidence</td>
-<td><a href="../../examples/nucleo-g071rb/"><code>examples/nucleo-g071rb/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/nucleo-g071rb"><code>examples/nucleo-g071rb/</code></a></td>
 </tr>
 <tr>
 <td>Known limitations</td>
-<td><a href="../../examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a></td>
 </tr>
 <tr>
 <td>Validation</td>
@@ -5729,7 +5729,7 @@ controller-only (no external slave is wired, the I2C check deliberately
 exercises an absent-slave NACK); the ADC converts the model's fixed internal
 source, not a pin; timing is functional, not cycle-accurate. The full,
 itemised list is in
-<a href="../../examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a>.</p>
 <h3 id="instruction-audit-l2">Instruction audit (L2)</h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>./scripts/unsupported_instruction_audit.sh<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--firmware<span class="w"> </span>tests/fixtures/tier1/stm32g071.elf<span class="w"> </span><span class="se">\</span>
@@ -5742,7 +5742,7 @@ itemised list is in
 <code>100.0000%</code> instruction support on the audited window. The report is
 <code>out/unsupported-audit/nucleo-g071rb/report.md</code>; the smoke path was audited
 the same way (200000 instructions, 0 unsupported). Full transcript in
-<a href="../../examples/nucleo-g071rb/VALIDATION.md"><code>examples/nucleo-g071rb/VALIDATION.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-g071rb/VALIDATION.md"><code>examples/nucleo-g071rb/VALIDATION.md</code></a>.</p>
 <h3 id="ci-coverage">CI coverage</h3>
 <table>
 <thead>
@@ -5801,8 +5801,8 @@ library only today. <strong>MCP:</strong> the board is reachable through the sam
   bus, modern USART); the L0 RCC map differs from G0 (CRRCR@0x08, IOPENR@0x2C)</li>
 <li><a href="../stm32g474re/">NUCLEO-G474RE / STM32G474RE</a> — the G4 sibling, different
   RCC map and GPIO bus (<code>0x48000000</code>)</li>
-<li><a href="../../examples/nucleo-g071rb/VALIDATION.md"><code>examples/nucleo-g071rb/VALIDATION.md</code></a> — exact commands + evidence</li>
-<li><a href="../../examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a> — what is not modelled / partially modelled / proven at L3</li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-g071rb/VALIDATION.md"><code>examples/nucleo-g071rb/VALIDATION.md</code></a> — exact commands + evidence</li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-g071rb/KNOWN_LIMITATIONS.md"><code>examples/nucleo-g071rb/KNOWN_LIMITATIONS.md</code></a> — what is not modelled / partially modelled / proven at L3</li>
 </ul>
 
 

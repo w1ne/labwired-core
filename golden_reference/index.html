@@ -5051,7 +5051,7 @@
 <h1 id="golden-reference-hardware-vs-simulation-parity">Golden Reference: Hardware vs. Simulation Parity</h1>
 <p>LabWired validates selected simulator behavior against real hardware. One evidence channel is a two-phase pipeline that captures execution from a real board and compares its program-counter sequence with a simulator run intended to use the same firmware ELF. This document describes that PC-trace pipeline, the published evidence, and how to reproduce it.</p>
 <h2 id="the-published-proof">The published proof</h2>
-<p>For NUCLEO-H563ZI, the following artifacts are committed under <a href="../examples/nucleo-h563zi/golden-reference/"><code>examples/nucleo-h563zi/golden-reference/</code></a>:</p>
+<p>For NUCLEO-H563ZI, the following artifacts are committed under <a href="https://github.com/w1ne/labwired-core/tree/main/examples/nucleo-h563zi/golden-reference"><code>examples/nucleo-h563zi/golden-reference/</code></a>:</p>
 <table>
 <thead>
 <tr>
@@ -5087,7 +5087,7 @@
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span>examples/nucleo-h563zi/golden-reference/determinism_report_h563.json
 </span></code></pre></div>
 <h2 id="phase-1-capture-from-hardware">Phase 1 — capture from hardware</h2>
-<p><a href="../scripts/capture_hardware_trace.py"><code>scripts/capture_hardware_trace.py</code></a> drives a connected NUCLEO-H563ZI via OpenOCD + GDB-MI. For N steps it:</p>
+<p><a href="https://github.com/w1ne/labwired-core/blob/main/scripts/capture_hardware_trace.py"><code>scripts/capture_hardware_trace.py</code></a> drives a connected NUCLEO-H563ZI via OpenOCD + GDB-MI. For N steps it:</p>
 <ol>
 <li>Starts OpenOCD with the <code>stlink-dap</code> interface and <code>stm32h5x</code> target config.</li>
 <li>Loads the firmware ELF onto the board.</li>
@@ -5097,10 +5097,10 @@
 </ol>
 <p>Required tooling on the host: <code>openocd</code>, <code>gdb-multiarch</code>, <code>pygdbmi</code>. The script's defaults assume the demo firmware ELF and system YAML — adjust the constants at the top to retarget.</p>
 <h2 id="phase-2-audit-against-the-simulator">Phase 2 — audit against the simulator</h2>
-<p><a href="../scripts/repro_golden_reference.sh"><code>scripts/repro_golden_reference.sh</code></a> takes a captured <code>hw_trace.json</code> and:</p>
+<p><a href="https://github.com/w1ne/labwired-core/blob/main/scripts/repro_golden_reference.sh"><code>scripts/repro_golden_reference.sh</code></a> takes a captured <code>hw_trace.json</code> and:</p>
 <ol>
 <li>Runs the simulator with the same firmware + system YAML, capturing <code>sim_trace.json</code>.</li>
-<li>Invokes <a href="../scripts/labwired-audit.py"><code>scripts/labwired-audit.py</code></a>, which:</li>
+<li>Invokes <a href="https://github.com/w1ne/labwired-core/blob/main/scripts/labwired-audit.py"><code>scripts/labwired-audit.py</code></a>, which:</li>
 <li>Aligns the two traces by first-common-PC (the real board executes a few cycles of bootloader stub before reaching the firmware entry, which the simulator does not model).</li>
 <li>Walks both traces step-by-step, comparing PCs.</li>
 <li>Uses an explicitly declared prefix scope because the fixed hardware capture can be shorter than the simulator run.</li>

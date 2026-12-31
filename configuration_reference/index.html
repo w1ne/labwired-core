@@ -5651,7 +5651,7 @@ store</strong> into that region; it is independent per region and defaults to <c
   region carries <code>mode</code>, <code>violations</code>, and <code>first</code> (<code>addr</code>, <code>cycle</code>, <code>pc</code>;
   omitted when there were none).</li>
 </ul>
-<p>Runnable receipt: <a href="../examples/readonly-flash/README.md">examples/readonly-flash/</a>
+<p>Runnable receipt: <a href="https://github.com/w1ne/labwired-core/blob/main/examples/readonly-flash/README.md">examples/readonly-flash/</a>
 runs a firmware store into <code>cpu_writes: fault</code> flash end to end, and
 <a href="../howto/extend/add-a-board/">Add a board</a> shows the flip to <code>warn</code>.</p>
 <p><strong>Known caveat — images linked at the boot alias.</strong> A segment whose address is
@@ -5663,7 +5663,7 @@ flash, such an image cannot load: the first store is refused and the segment
 fails — the Cortex-M loader logs
 <code>Failed to load segment at 0x0 - outside of memory map</code> and continues with a
 blank flash. Link firmware at the flash base, as real parts' images are; the
-<a href="../examples/readonly-flash/README.md">read-only-flash example</a> is linked at
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/readonly-flash/README.md">read-only-flash example</a> is linked at
 <code>0x0800_0000</code>, so its own load is direct and recorded as zero violations.</p>
 <h3 id="memory-map-keys-beyond-flashram">Memory-map keys beyond <code>flash</code>/<code>ram</code></h3>
 <ul>
@@ -7090,7 +7090,7 @@ machine: <code>id</code>, <code>adapter</code> (<code>external_process</code>, <
 <code>kind: dc</code> (brushed) or <code>kind: bldc</code> — with SI-unit fields (resistance,
 inductance, torque/back-EMF constants, inertia, friction, supply, encoder CPR)
 and pad bindings; see
-<a href="../examples/nucleo-l476rg-bldc/system.yaml">examples/nucleo-l476rg-bldc/system.yaml</a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-l476rg-bldc/system.yaml">examples/nucleo-l476rg-bldc/system.yaml</a>
 for the full BLDC form. A motor can equivalently be declared as an
 <code>external_devices</code> entry with <code>type: dc-motor</code> or <code>bldc-motor</code>: the loader
 converts it to the same typed plant (<code>MotorModelConfig::from_external_device</code>),

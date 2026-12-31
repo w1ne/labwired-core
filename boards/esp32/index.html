@@ -4958,7 +4958,7 @@ models the memory map probed against a real ESP32-WROOM-32 module (chip type
 <tbody>
 <tr>
 <td>Chip yaml</td>
-<td><a href="../../configs/chips/esp32.yaml"><code>configs/chips/esp32.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/esp32.yaml"><code>configs/chips/esp32.yaml</code></a></td>
 </tr>
 <tr>
 <td>Validation</td>
@@ -4994,8 +4994,8 @@ models the memory map probed against a real ESP32-WROOM-32 module (chip type
 <li>WiFi/BT/radio are not modeled.</li>
 </ul>
 <h2 id="narrow-onboarding-profiles">Narrow onboarding profiles</h2>
-<p>The <a href="../../examples/esp32-devkitc-32e-gpio-smoke/README.md">GPIO/UART0/I2C0 profile</a>
-and <a href="../../examples/esp32-devkitc-32e-uart1/README.md">UART1 TX profile</a> describe
+<p>The <a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32-devkitc-32e-gpio-smoke/README.md">GPIO/UART0/I2C0 profile</a>
+and <a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32-devkitc-32e-uart1/README.md">UART1 TX profile</a> describe
 separate bounded DevKitC-32E examples. The coverage ratchet requires each exact
 descriptor to have reset/conformance coverage and its own executing core-timer
 oracle. <code>esp32_onboarding_exec_oracle</code> checks CCOMPARE0 interrupt delivery,
@@ -5003,7 +5003,7 @@ the vector trace and the handler's RAM write at every instruction boundary,
 with a disarmed-timer negative control. These checks establish the simulator's
 core-timer contract; they do not establish silicon timing or additional
 peripheral coverage.</p>
-<p>The <a href="../../examples/esp32-devkitm-1/README.md#bme280-profile">ESP32-DevKitM-1 + BME280 profile</a>
+<p>The <a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32-devkitm-1/README.md#bme280-profile">ESP32-DevKitM-1 + BME280 profile</a>
 also uses the classic I2C0 model on GPIO21/22 to read BME280 <code>CHIP_ID</code> and
 asserts GPIO23 high only on <code>0x60</code>. Its local smoke does not use the hosted
 generic-ESP32 catalog board or claim hosted verification of the exact board.</p>

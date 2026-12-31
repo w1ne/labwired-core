@@ -4979,7 +4979,7 @@ allows 220,000 instructions including the polling loop.</p>
 <h2 id="scope">Scope</h2>
 <p>These are local core checks. They do not establish silicon equivalence,
 production MCP behavior or board import support. USART testing observes
-frames through host queues. The shared <a href="../../crates/core/src/cpu/avr/mega_x4_x8_tests.rs">register tests</a>
+frames through host queues. The shared <a href="https://github.com/w1ne/labwired-core/blob/main/crates/core/src/cpu/avr/mega_x4_x8_tests.rs">register tests</a>
 check the ADC conversion deadline and watchdog reset, masked ICP1 and ICP3
 capture, GPIO readback after a NOP and USART clock gating during sleep.
 PRR1.PRTIM3 freezes Timer3 counting and input capture until cleared.
@@ -4989,7 +4989,7 @@ and buffered compare writes. The analog comparator and SPM
 slots are mapped without event sources. No SPI or TWI device exchange is
 claimed.</p>
 <p>The <a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/simavr-atmega1284p/initial-stack-boundary">original startup failure</a>
-and <a href="../coverage/renode-onboarding/metrics/simavr-atmega1284p/">earlier onboarding measurements</a>
+and <a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-atmega1284p">earlier onboarding measurements</a>
 document the history of the imported profile. The firmware tests above
 exercise the current core.</p>
 

@@ -4887,9 +4887,9 @@ model implements write-one-to-toggle PINx for this part; the chip maps <code>por
 The PUEx pull-up registers that follow each port (0x2A/0x2E/0x32) are stored
 bytes only: pull-up effects are not modelled. Port C registers are kept by the
 CPU but no <code>portc</code> window is mapped. The fixture is
-<a href="../../tests/fixtures/avr/attiny-portb-io-smoke.c"><code>tests/fixtures/avr/attiny-portb-io-smoke.c</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/attiny-portb-io-smoke.c"><code>tests/fixtures/avr/attiny-portb-io-smoke.c</code></a>
 built with <code>-mmcu=attiny1634 -DSCRATCH_LEN=48</code> by
-<a href="../../scripts/build_attiny_portb_io_smoke.sh"><code>scripts/build_attiny_portb_io_smoke.sh</code></a>.
+<a href="https://github.com/w1ne/labwired-core/blob/main/scripts/build_attiny_portb_io_smoke.sh"><code>scripts/build_attiny_portb_io_smoke.sh</code></a>.
 It checks DDRB readback, SBI on PORTB keeping PB3 with PINB0 following the
 latch, CBI clearing PB3 only, a PINB write toggling PB0 low, SBI on PINB
 toggling PB0 only, and a 48-byte SRAM block readback, and on port A a DDRA/PORTA
@@ -4901,7 +4901,7 @@ bounded <code>max_steps</code> stop after 100,000 instructions.</p>
 controller, pull-ups, interrupts, EEPROM and the watchdog. The run assumes an
 ideal power rail.
 Result JSON, JUnit assertions, simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-attiny1634/"><code>docs/coverage/renode-onboarding/metrics/simavr-attiny1634/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-attiny1634"><code>docs/coverage/renode-onboarding/metrics/simavr-attiny1634/</code></a>.
 This smoke demonstrates the LabWired model only; it was not checked against a
 Part Knowledge record.
 This is local CLI smoke evidence against the imported manifest, not full

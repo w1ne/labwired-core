@@ -6253,7 +6253,7 @@ attach in declaration order under the placement's <code>id</code>.</p>
 </ul>
 <p>An absent wiring key leaves that child unwired, so its input is omitted from
 runtime discovery. At least one child must be wired. The first shipped group
-uses two potentiometers and a push contact. See <a href="../configs/devices/joystick.yaml">the joystick descriptor</a>.</p>
+uses two potentiometers and a push contact. See <a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/joystick.yaml">the joystick descriptor</a>.</p>
 <h2 id="edge-driven-gpio_device-parts">Edge-driven <code>gpio_device</code> parts</h2>
 <p>A <code>gpio_device</code> is serviced on the peripheral tick. That is right for a part
 sampled on a schedule and <strong>wrong for a part clocked by firmware</strong>: a
@@ -6344,7 +6344,7 @@ resolved GPIO peripheral indices, called from three places in
 <p>A bus-resident display also reports through <code>BusResidentDevice::evidence()</code>,
 which is what lets it publish artifacts without a typed bus field and an arm of
 its own in <code>for_each_bus_resident_device</code>. A DESCRIPTOR fills that seam through
-<a href="#artifact--what-a-part-shows"><code>artifact:</code></a> below.</p>
+<a href="#artifact-what-a-part-shows"><code>artifact:</code></a> below.</p>
 <h3 id="on-pins-one-store-one-event-every-pads-new-level"><code>on: { pins: [...] }</code> — one store, one event, every pad's new level</h3>
 <p><code>on: { pin: X, edge: … }</code> is raised once per pad that moved. That is exactly
 right for a part clocked on ONE line, and it cannot express a part framed by
@@ -6582,7 +6582,7 @@ buffers together: it passes a one-gate test and is wrong on every board that
 uses the '125 the way the corpus does — as four independently gated drivers onto
 a shared net.</p>
 <h3 id="the-table-is-the-shared-expression-grammar">The table is the shared expression grammar</h3>
-<p>A <code>table:</code> entry is compiled by the same <a href="#reportedreg--the-word-a-register-would-put-on-the-wire">Phase C expression
+<p>A <code>table:</code> entry is compiled by the same <a href="#reportedreg-the-word-a-register-would-put-on-the-wire">Phase C expression
 parser</a> every Tier-2
 rule guard uses — <code>! &amp; | ^ ~</code>, parentheses, C precedence. Each bare pin name is
 rewritten to the <code>var(NAME)</code> call the grammar already has, so a gate cannot grow

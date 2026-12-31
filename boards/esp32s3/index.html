@@ -5125,7 +5125,7 @@ board smoke.</p>
 <li><code>configs/chips/esp32s3.yaml</code> — minimal declarative model (UART0 + GPIO +
   TIMG0 + INTERRUPT_CORE0) used by older blinky / hello-world examples.</li>
 <li><code>configs/chips/esp32s3-zero.yaml</code> — fuller "Plan 2/4" model used by
-  the <a href="../../examples/esp32s3-i2c-tmp102/"><code>esp32s3-i2c-tmp102</code></a> demo;
+  the <a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32s3-i2c-tmp102"><code>esp32s3-i2c-tmp102</code></a> demo;
   adds I²C0, SYSTIMER, USB-Serial-JTAG, RTC_CNTL stub, eFuse stub,
   IRAM + ROM-thunks + flash-XIP mapping. <strong>Use this variant for new
   ESP32-S3 work</strong> — the simulator's <code>configure_xtensa_esp32s3</code> is the
@@ -5147,15 +5147,15 @@ board smoke.</p>
 <tbody>
 <tr>
 <td>Chip yamls</td>
-<td><a href="../../configs/chips/esp32s3.yaml"><code>esp32s3.yaml</code></a> (minimal) · <a href="../../configs/chips/esp32s3-zero.yaml"><code>esp32s3-zero.yaml</code></a> (Plan 2/4) · <a href="../../configs/chips/esp32s3-devkitc-1-n16r8-adc.yaml">DevKitC N16R8 ADC profile</a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/esp32s3.yaml"><code>esp32s3.yaml</code></a> (minimal) · <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/esp32s3-zero.yaml"><code>esp32s3-zero.yaml</code></a> (Plan 2/4) · <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/esp32s3-devkitc-1-n16r8-adc.yaml">DevKitC N16R8 ADC profile</a></td>
 </tr>
 <tr>
 <td>System yaml</td>
-<td><a href="../../configs/systems/esp32s3-zero.yaml"><code>configs/systems/esp32s3-zero.yaml</code></a> · <a href="../../configs/systems/esp32-s3-devkitc-1-n16r8-adc.yaml">DevKitC N16R8 ADC profile</a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/esp32s3-zero.yaml"><code>configs/systems/esp32s3-zero.yaml</code></a> · <a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/esp32-s3-devkitc-1-n16r8-adc.yaml">DevKitC N16R8 ADC profile</a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../examples/esp32s3-i2c-tmp102/"><code>examples/esp32s3-i2c-tmp102/</code></a> (Plan 4, canonical) · <a href="../../examples/esp32-s3-devkitc-1-n16r8/">DevKitC N16R8 ADC smoke</a> · <code>examples/esp32s3-blinky/</code> · <code>examples/esp32s3-hello-world/</code></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32s3-i2c-tmp102"><code>examples/esp32s3-i2c-tmp102/</code></a> (Plan 4, canonical) · <a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32-s3-devkitc-1-n16r8">DevKitC N16R8 ADC smoke</a> · <code>examples/esp32s3-blinky/</code> · <code>examples/esp32s3-hello-world/</code></td>
 </tr>
 <tr>
 <td>Validation</td>
@@ -5172,12 +5172,12 @@ board smoke.</p>
 channel 3, corresponding to GPIO4 / J1 pin 4. The register-level firmware
 starts a one-shot conversion and asserts code 2047 for the centered 1650 mV
 input. Local build and run artifacts are committed in
-<a href="../../examples/esp32-s3-devkitc-1-n16r8/evidence/adc/"><code>examples/esp32-s3-devkitc-1-n16r8/evidence/adc/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32-s3-devkitc-1-n16r8/evidence/adc"><code>examples/esp32-s3-devkitc-1-n16r8/evidence/adc/</code></a>.
 The local analog model is deterministic; it does not model noise, calibration,
 attenuation curves, or physical ADC accuracy. This is not a physical-board run.</p>
 <h2 id="current-board-system-smoke-devkitc-1-n16r8-bme280">Current board system smoke: DevKitC-1 N16R8 + BME280</h2>
 <p>The live ESP32-S3-DevKitC-1-N16R8 is a rank-1 ESP32-family board. The narrow
-<a href="../../examples/esp32s3-devkitc-1-n16r8-bme280/README.md">N16R8 + BME280 profile</a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32s3-devkitc-1-n16r8-bme280/README.md">N16R8 + BME280 profile</a>
 connects an Adafruit BME280 breakout to I2C0 on GPIO8/GPIO9. Its local smoke
 asserts the BME280 chip ID and raw temperature registers; the hosted Arduino
 oracle verifies the copy-paste setup path against BME280_ID=0x60. The profile
@@ -5258,7 +5258,7 @@ board power or physical sensor behavior.</p>
 <td>I²C0</td>
 <td>0x60013000</td>
 <td>✅ modeled</td>
-<td>4 KiB — round-trip exercised in <a href="../../examples/esp32s3-i2c-tmp102/"><code>esp32s3-i2c-tmp102</code></a></td>
+<td>4 KiB — round-trip exercised in <a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32s3-i2c-tmp102"><code>esp32s3-i2c-tmp102</code></a></td>
 </tr>
 <tr>
 <td>GDMA</td>
@@ -5298,7 +5298,7 @@ SD/MMC, LCD_CAM and USB-OTG models — see
 <code>crates/core/src/system/xtensa.rs</code> for the full list and fidelity notes.</p>
 <p>The plain <code>esp32s3.yaml</code> (used by older examples) is a strict subset:
 UART0 @ 0x60000000 + the declarative GPIO/TIMG0/INTERRUPT_CORE0 peripherals
-under <a href="../../configs/peripherals/esp32s3/"><code>configs/peripherals/esp32s3/</code></a>.
+under <a href="https://github.com/w1ne/labwired-core/tree/main/configs/peripherals/esp32s3"><code>configs/peripherals/esp32s3/</code></a>.
 See <a href="../../declarative_registers/"><code>docs/declarative_registers.md</code></a> for
 how declarative peripheral descriptors work.</p>
 <h2 id="dma-gdma">DMA (GDMA)</h2>

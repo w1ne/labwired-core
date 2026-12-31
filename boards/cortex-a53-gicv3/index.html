@@ -4918,7 +4918,7 @@ The inherited <code>gicv3</code> name does not mean this profile models a GIC: t
 <h2 id="smoke-evidence">Smoke evidence</h2>
 <p>The exact imported system ran the committed AArch64 fixture
 (<code>tests/fixtures/virt-a53-pl011-smoke.elf</code>, built by
-<a href="../../scripts/build_virt_a53_pl011_smoke.sh"><code>scripts/build_virt_a53_pl011_smoke.sh</code></a>).
+<a href="https://github.com/w1ne/labwired-core/blob/main/scripts/build_virt_a53_pl011_smoke.sh"><code>scripts/build_virt_a53_pl011_smoke.sh</code></a>).
 It checks that <code>UARTFR</code> reads <code>TXFE|RXFE</code> after reset, enables the UART, writes
 <code>VIRT A53 PL011 SMOKE FR=OK</code> to <code>UARTDR</code> while polling <code>FR.TXFF</code>, then spins in
 an integer loop. The smoke asserts the banner in the captured UART output and

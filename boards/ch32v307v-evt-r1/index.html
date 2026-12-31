@@ -4927,13 +4927,13 @@ does not assign a separate survey rank to this board or to the CH32V307.
 This adds a board profile to the existing CH32V307VCT6 part model.</p>
 <h2 id="board-profile">Board profile</h2>
 <p>The system descriptor is
-<a href="../../configs/systems/ch32v307v-evt-r1.yaml">configs/systems/ch32v307v-evt-r1.yaml</a>.
+<a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/ch32v307v-evt-r1.yaml">configs/systems/ch32v307v-evt-r1.yaml</a>.
 It maps the two user LEDs to GPIOD: LED1 to PD0 and LED2 to PD1. Both LEDs
 are active low. WCH's manual identifies the LED header J3; Zephyr's board
 page says the LEDs are not wired to the MCU on the board and maps J3
 LED1/LED2 to PD0/PD1 on J4. Both LEDs need jumper wires.</p>
 <p>The live buyability record is in
-<a href="../../examples/ch32v307vct6/evidence/vendor-status.md">vendor-status.md</a>.
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v307vct6/evidence/vendor-status.md">vendor-status.md</a>.
 LCSC's listing showed stock; WCH does not state a formal lifecycle status for
 this board, so the receipt is buyability evidence rather than an "Active"
 lifecycle designation.</p>
@@ -4982,7 +4982,7 @@ requires at least two PD0 edges:</p>
 </span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="w">  </span>--script<span class="w"> </span>examples/ch32v307vct6/evt-r1-blink-smoke.yaml
 </span></code></pre></div>
 <p>The smoke log and metrics are committed under
-<a href="../../examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke/">examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke/</a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke">examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke/</a>.
 This is local simulator evidence. It is not hosted model verification or
 physical hardware confirmation.</p>
 

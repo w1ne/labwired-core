@@ -5084,7 +5084,7 @@
 <tbody>
 <tr>
 <td>Device model</td>
-<td><a href="../../configs/devices/tmp102.yaml"><code>configs/devices/tmp102.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/tmp102.yaml"><code>configs/devices/tmp102.yaml</code></a></td>
 </tr>
 <tr>
 <td>Type id</td>
@@ -5096,11 +5096,11 @@
 </tr>
 <tr>
 <td>Demo + e2e</td>
-<td><a href="../../examples/esp32s3-i2c-tmp102/"><code>examples/esp32s3-i2c-tmp102/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32s3-i2c-tmp102"><code>examples/esp32s3-i2c-tmp102/</code></a></td>
 </tr>
 </tbody>
 </table>
-<p>The model’s temperature register can <strong>self-drift</strong> (+0.5 °C per full read, wrap 35 °C → 20 °C) so demos exercise thresholds without external stimulus. For a sensor driven by a <strong>temperature</strong> input channel (noise + lag), see <a href="../../configs/devices/mcp9808.yaml"><code>mcp9808.yaml</code></a>.</p>
+<p>The model’s temperature register can <strong>self-drift</strong> (+0.5 °C per full read, wrap 35 °C → 20 °C) so demos exercise thresholds without external stimulus. For a sensor driven by a <strong>temperature</strong> input channel (noise + lag), see <a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/mcp9808.yaml"><code>mcp9808.yaml</code></a>.</p>
 <hr />
 <h2 id="1-attach-the-device">1. Attach the device</h2>
 <p>Use a real system from the repo and add (or keep) the TMP102 on the I²C bus your firmware uses. Pattern:</p>
@@ -5120,7 +5120,7 @@
 <li>Write pointer <code>0x00</code>, read 2 bytes (12-bit left-justified temp, big-endian)  </li>
 <li>Print <code>T = …</code> on UART (or USB-serial)  </li>
 </ol>
-<p>The ESP32-S3 demo does this once per second and toggles a GPIO above 30 °C. See <a href="../../examples/esp32s3-i2c-tmp102/"><code>examples/esp32s3-i2c-tmp102/</code></a>.</p>
+<p>The ESP32-S3 demo does this once per second and toggles a GPIO above 30 °C. See <a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32s3-i2c-tmp102"><code>examples/esp32s3-i2c-tmp102/</code></a>.</p>
 <hr />
 <h2 id="3-run-test">3. Run / test</h2>
 <p>From the core repo (with ESP32-S3 fixtures when using the e2e test):</p>
@@ -5155,11 +5155,11 @@
 </tr>
 <tr>
 <td>MCP9808 (SimInput temperature)</td>
-<td><a href="../../configs/devices/mcp9808.yaml"><code>configs/devices/mcp9808.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/mcp9808.yaml"><code>configs/devices/mcp9808.yaml</code></a></td>
 </tr>
 <tr>
 <td>SPI example direction</td>
-<td><a href="../../configs/devices/adxl345_spi.yaml">ADXL345 SPI device</a> · <a href="../../howto/onboard-part/">Onboard a part</a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/adxl345_spi.yaml">ADXL345 SPI device</a> · <a href="../../howto/onboard-part/">Onboard a part</a></td>
 </tr>
 </tbody>
 </table>

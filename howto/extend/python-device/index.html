@@ -5259,7 +5259,7 @@ run below:</p>
   and <code>CONFIG</code> share the byte address <code>0x01</code>, and a byte-wise pointer walk
   could serve only one of them there. A pointed read latches exactly one
   register's full word — the same shape as the shipped
-  <a href="../../../configs/devices/tmp102.yaml">TMP102 descriptor</a>. The ADXL345 can auto-increment because its data
+  <a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/tmp102.yaml">TMP102 descriptor</a>. The ADXL345 can auto-increment because its data
   registers do not overlap.</li>
 <li><code>access: r</code> with a <code>reset:</code> is how a constant part reads back: no <code>update:</code>,
   no rule, no timer. <code>CONFIG</code> is a plain <code>rw</code> store — a driver that writes it
@@ -5270,7 +5270,7 @@ run below:</p>
 <h2 id="3-attach-it-to-a-system">3. Attach it to a system</h2>
 <p>A system manifest names the chip, carries the pack under <code>parts:</code>, and places
 the part on a bus under <code>external_devices:</code> — the same block the shipped
-<a href="../../../configs/systems/adxl345-sensor-lab.yaml">adxl345-sensor-lab</a> system uses. <code>/tmp/lm74/system.yaml</code>:</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/adxl345-sensor-lab.yaml">adxl345-sensor-lab</a> system uses. <code>/tmp/lm74/system.yaml</code>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"lm74-sensor-lab"</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">chip</span><span class="p">:</span><span class="w"> </span><span class="s">"chips/stm32f103.yaml"</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nt">parts</span><span class="p">:</span>
@@ -5556,7 +5556,7 @@ channels a <code>source:</code> register reads. That is the full extent of Pytho
 <tbody>
 <tr>
 <td>The descriptor schema in full (built-in parts are the same object)</td>
-<td><a href="../../../configs/devices/adxl345.yaml"><code>adxl345.yaml</code></a>, <a href="../../../configs/devices/tmp102.yaml"><code>tmp102.yaml</code></a> in <code>configs/devices/</code></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/adxl345.yaml"><code>adxl345.yaml</code></a>, <a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/tmp102.yaml"><code>tmp102.yaml</code></a> in <code>configs/devices/</code></td>
 </tr>
 <tr>
 <td>The part-pack contract (<code>labwired.part/v1</code>, <code>parts:</code>, resolution order)</td>

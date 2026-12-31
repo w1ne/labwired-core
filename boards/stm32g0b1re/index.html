@@ -5130,15 +5130,15 @@ does not claim a full G0B1.</p>
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/stm32g0b1re.yaml"><code>configs/chips/stm32g0b1re.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32g0b1re.yaml"><code>configs/chips/stm32g0b1re.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/stm32g0b1re/"><code>examples/stm32g0b1re/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/stm32g0b1re"><code>examples/stm32g0b1re/</code></a></td>
 </tr>
 <tr>
 <td>Firmware source</td>
-<td><a href="../../crates/firmware-stm32g0b1-demo/"><code>crates/firmware-stm32g0b1-demo/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-stm32g0b1-demo"><code>crates/firmware-stm32g0b1-demo/</code></a></td>
 </tr>
 <tr>
 <td>Committed ELF</td>
@@ -5272,7 +5272,7 @@ customer IO-Link image is a different file, built by
 </table>
 <h2 id="exact-io-link-operating-point-extension">Exact IO-Link operating-point extension</h2>
 <p>The original smoke above remains the 16 MHz UART-console prerequisite.
-<a href="../../examples/iolink-g0b1re-tiol112/README.md"><code>examples/iolink-g0b1re-tiol112</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/iolink-g0b1re-tiol112/README.md"><code>examples/iolink-g0b1re-tiol112</code></a>
 adds USART2 at <code>0x40004400</code>, shared USART2/LPUART2 IRQ28, the complete 144 KiB
 SRAM address range, and a separate TIOL112 transceiver model. PWR CR1/SR2 and
 FLASH ACR are available for the 64 MHz clock-setup sequence; this does not
@@ -5300,7 +5300,7 @@ separates IRQ, CMSIS DMA and actual ST HAL DMA firmware evidence by ELF hash.</p
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">  </span>--script<span class="w"> </span>examples/stm32g0b1re/io-smoke.yaml
 </span></code></pre></div>
 <p>Worked register sequences for USART1, TIM2, and EXTI are in the
-<a href="../../examples/stm32g0b1re/README.md">example README</a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32g0b1re/README.md">example README</a>.</p>
 
 
 

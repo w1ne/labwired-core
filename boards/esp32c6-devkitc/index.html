@@ -5338,23 +5338,23 @@
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/esp32c6.yaml"><code>configs/chips/esp32c6.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/esp32c6.yaml"><code>configs/chips/esp32c6.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/esp32c6-devkitc.yaml"><code>configs/systems/esp32c6-devkitc.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/esp32c6-devkitc.yaml"><code>configs/systems/esp32c6-devkitc.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-esp32c6-demo/"><code>crates/firmware-esp32c6-demo/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-esp32c6-demo"><code>crates/firmware-esp32c6-demo/</code></a></td>
 </tr>
 <tr>
 <td>TIER1 fixture</td>
-<td><a href="../../examples/tier1-fixture/esp32c6/"><code>examples/tier1-fixture/esp32c6/</code></a> → <code>tests/fixtures/tier1/esp32c6.elf</code></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/tier1-fixture/esp32c6"><code>examples/tier1-fixture/esp32c6/</code></a> → <code>tests/fixtures/tier1/esp32c6.elf</code></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/esp32c6-devkitc/"><code>examples/esp32c6-devkitc/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32c6-devkitc"><code>examples/esp32c6-devkitc/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifact</td>
@@ -5370,7 +5370,7 @@
 </tr>
 <tr>
 <td>Known limitations</td>
-<td><a href="../../examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md"><code>examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md"><code>examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md</code></a></td>
 </tr>
 </tbody>
 </table>
@@ -5653,7 +5653,7 @@ var the window stays zero.</p>
 <hr />
 <h2 id="tier-1-peripheral-matrix-as-of-2026-09-21">Tier-1 peripheral matrix (as of 2026-09-21)</h2>
 <p>The chip has a Tier-1 row via
-<a href="../../examples/tier1-fixture/esp32c6/"><code>examples/tier1-fixture/esp32c6/</code></a>
+<a href="https://github.com/w1ne/labwired-core/tree/main/examples/tier1-fixture/esp32c6"><code>examples/tier1-fixture/esp32c6/</code></a>
 (<code>tests/fixtures/tier1/esp32c6.elf</code>), a bare-metal <code>no_std</code> firmware that
 pokes raw MMIO and reports the <code>TIER1 &lt;class&gt; PASS|FAIL</code> protocol over UART0.
 Classes with no declared peripheral type stay <code>na</code> in
@@ -5782,7 +5782,7 @@ Classes with no declared peripheral type stay <code>na</code> in
   silicon that remain: no CLIC/<code>CPU_INT_TYPE</code> edge-vs-level programming, no
   <code>CPU_INT_CLEAR</code> write path, and no U-mode/privilege handling.</li>
 <li>ROM boot, the LP core, and every radio remain unmodelled. The full list is
-  maintained in <a href="../../examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md"><code>examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md</code></a>.</li>
+  maintained in <a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md"><code>examples/esp32c6-devkitc/KNOWN_LIMITATIONS.md</code></a>.</li>
 </ul>
 <hr />
 <h2 id="what-it-catches-vs-what-needs-a-bench">What it catches vs what needs a bench</h2>
@@ -5826,7 +5826,7 @@ gap.)</p>
 <p>Expected transcript: <code>clock</code>, <code>gpio</code>, <code>timer</code>, <code>dma</code>, <code>irq</code>, <code>i2c</code>, <code>spi</code>, <code>adc</code>, <code>pwm</code>, <code>wdt</code>, <code>rtc</code> each <code>PASS</code>, then <code>TIER1 done</code>.</p>
 <p>Instruction audit (L2 evidence): <code>./scripts/unsupported_instruction_audit.sh --firmware tests/fixtures/tier1/esp32c6.elf --system configs/systems/esp32c6-devkitc.yaml --max-steps 200000 --out-dir out/unsupported-audit/esp32c6-devkitc</code> → <code>unknown_riscv: 0</code>, <code>unsupported_total: 0</code>.</p>
 <p>The runnable example (and its assertions) is
-<a href="../../examples/esp32c6-devkitc/README.md"><code>examples/esp32c6-devkitc/</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c6-devkitc/README.md"><code>examples/esp32c6-devkitc/</code></a>.</p>
 <h3 id="playground">Playground</h3>
 <p>Not yet a catalog board — the L1 target is CLI/CI only until a differential and
 a playground registration land.</p>

@@ -4986,10 +4986,10 @@ ST-LINK virtual COM port.</p>
 </tr>
 </tbody>
 </table>
-<p>See the <a href="../../examples/nucleo-f103rb/README.md">F103RB example</a>,
-<a href="../../examples/nucleo-f103rb/VALIDATION.md">validation runbook</a>, and
-<a href="../../examples/nucleo-f103rb/KNOWN_LIMITATIONS.md">known limitations</a>.
-The additional <a href="../../examples/nucleo-f103rb-bme280/README.md">BME280 example</a>
+<p>See the <a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb/README.md">F103RB example</a>,
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb/VALIDATION.md">validation runbook</a>, and
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb/KNOWN_LIMITATIONS.md">known limitations</a>.
+The additional <a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb-bme280/README.md">BME280 example</a>
 includes wiring, a copy-paste Arduino sketch, and committed smoke evidence.</p>
 <p>The narrow BME280 profile also retains the Cortex-M3 SysTick core timer.
 <code>systick_walk_differential::nucleo_bme280_profile_systick_irq_is_byte_identical</code>
@@ -4999,12 +4999,12 @@ and main-loop progress. This engine comparison does not extend the sensor
 smoke or silicon claims.</p>
 <h2 id="chip-and-board-files">Chip and board files</h2>
 <ul>
-<li>Exact chip descriptor: <a href="../../configs/chips/stm32f103rb.yaml"><code>stm32f103rb.yaml</code></a></li>
-<li>Carrier system: <a href="../../configs/systems/nucleo-f103rb.yaml"><code>nucleo-f103rb.yaml</code></a></li>
+<li>Exact chip descriptor: <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32f103rb.yaml"><code>stm32f103rb.yaml</code></a></li>
+<li>Carrier system: <a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/nucleo-f103rb.yaml"><code>nucleo-f103rb.yaml</code></a></li>
 <li>Smoke firmware: <code>crates/firmware-nucleo-f103rb-smoke/</code></li>
 <li>Runnable example: <code>examples/nucleo-f103rb/</code></li>
-<li>BME280 system: <a href="../../configs/systems/nucleo-f103rb-bme280.yaml"><code>nucleo-f103rb-bme280.yaml</code></a></li>
-<li>BME280 narrow chip profile: <a href="../../configs/chips/stm32f103rb-nucleo-bme280-smoke.yaml"><code>stm32f103rb-nucleo-bme280-smoke.yaml</code></a></li>
+<li>BME280 system: <a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/nucleo-f103rb-bme280.yaml"><code>nucleo-f103rb-bme280.yaml</code></a></li>
+<li>BME280 narrow chip profile: <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32f103rb-nucleo-bme280-smoke.yaml"><code>stm32f103rb-nucleo-bme280-smoke.yaml</code></a></li>
 <li>BME280 firmware and evidence: <code>examples/nucleo-f103rb-bme280/</code></li>
 </ul>
 <p>The model shares the family reference's medium-density F103 peripheral map.
@@ -5061,7 +5061,7 @@ documented smoke remains unvalidated for this specific part.</p>
 controlled by solder bridges SB13/SB14.</p>
 <h2 id="how-to-run">How to run</h2>
 <p>Build <code>firmware-nucleo-f103rb-smoke</code> for <code>thumbv7m-none-eabi</code>, then run the
-example's <a href="../../examples/nucleo-f103rb/io-smoke.yaml"><code>io-smoke.yaml</code></a>. The
+example's <a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb/io-smoke.yaml"><code>io-smoke.yaml</code></a>. The
 recorded simulator run captured <code>OK</code> on UART and 10 PA5 edges. The exact chip
 ID is <code>stm32f103rb</code>; the carrier board ID is <code>nucleo-f103rb</code>.</p>
 <h2 id="support-boundary">Support boundary</h2>
@@ -5073,8 +5073,8 @@ ADC, SPI, and the wider clock tree remain outside these smoke claims; the
 separate analog co-simulation does drive PA0/PA1 as ADC1_IN0/IN1 through the
 generic NTC and diode decks
 (<code>crates/core/tests/analog/cosim_nucleo_f103rb_analog.rs</code>). See the
-<a href="../../examples/nucleo-f103rb/KNOWN_LIMITATIONS.md">base validation boundary</a>
-and <a href="../../examples/nucleo-f103rb-bme280/README.md#model-boundary">BME280 model boundary</a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb/KNOWN_LIMITATIONS.md">base validation boundary</a>
+and <a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb-bme280/README.md#model-boundary">BME280 model boundary</a>.</p>
 
 
 

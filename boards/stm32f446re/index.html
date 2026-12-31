@@ -4883,8 +4883,8 @@
 <p><strong>Support:</strong> minimal firmware smoke (L1); simulated, not hardware-validated.</p>
 <ul>
 <li>512 KiB flash, 128 KiB RAM, Cortex-M4F, maximum 180 MHz.</li>
-<li>Model: <a href="../../configs/chips/stm32f446re.yaml"><code>configs/chips/stm32f446re.yaml</code></a>;
-  board: <a href="../../configs/systems/nucleo-f446re.yaml"><code>configs/systems/nucleo-f446re.yaml</code></a>.</li>
+<li>Model: <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32f446re.yaml"><code>configs/chips/stm32f446re.yaml</code></a>;
+  board: <a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/nucleo-f446re.yaml"><code>configs/systems/nucleo-f446re.yaml</code></a>.</li>
 <li>Tested: Cortex-M reset/stack, RCC enables, USART2 output on PA2/PA3, GPIO PA5 edges.</li>
 <li>The broader model also declares GPIO, timers, I2C, SPI, ADC, CAN and DMA;
   qualification varies by peripheral. The earlier stock STM32duino matrix
@@ -4893,7 +4893,7 @@
   Any access to an absent peripheral must produce a fault rather than a success claim.</li>
 <li>Other functions, PLL rate modeling and register-reset parity need further evidence.</li>
 </ul>
-<p><a href="../../examples/nucleo-f446re/VALIDATION.md">Build / run and validation receipt</a>.
+<p><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f446re/VALIDATION.md">Build / run and validation receipt</a>.
 <a href="https://www.st.com/en/microcontrollers-microprocessors/stm32f446re.html">ST product page</a>.</p>
 
 

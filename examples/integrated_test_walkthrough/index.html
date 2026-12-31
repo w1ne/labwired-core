@@ -5141,18 +5141,18 @@
 <h1 id="walkthrough-integrated-stm32-test-example">Walkthrough: Integrated STM32 Test Example</h1>
 <p>This example demonstrates how to use the <code>labwired test</code> runner to verify a real STM32 firmware on a custom system configuration.</p>
 <h2 id="1-the-building-blocks">1. The Building Blocks</h2>
-<h3 id="chip-descriptor-stm32f103yaml">Chip Descriptor (<a href="../../configs/chips/stm32f103.yaml">stm32f103.yaml</a>)</h3>
+<h3 id="chip-descriptor-stm32f103yaml">Chip Descriptor (<a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32f103.yaml">stm32f103.yaml</a>)</h3>
 <p>Defines the memory map and peripherals (DMA, EXTI, AFIO, UART).</p>
-<h3 id="system-manifest-stm32f103-integrated-testyaml">System Manifest (<a href="../../configs/systems/stm32f103-integrated-test.yaml">stm32f103-integrated-test.yaml</a>)</h3>
+<h3 id="system-manifest-stm32f103-integrated-testyaml">System Manifest (<a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/stm32f103-integrated-test.yaml">stm32f103-integrated-test.yaml</a>)</h3>
 <p>Wires the chip into a specific system context. In this case, it just uses the raw chip.</p>
-<h3 id="firmware-mainrs">Firmware (<a href="../../crates/firmware/src/main.rs">main.rs</a>)</h3>
+<h3 id="firmware-mainrs">Firmware (<a href="https://github.com/w1ne/labwired-core/blob/main/crates/firmware/src/main.rs">main.rs</a>)</h3>
 <p>A Rust <code>no_std</code> firmware that:
 - Performs 32-bit division.
 - Configures DMA1 Channel 1 for a memory-to-memory transfer.
 - Triggers a software interrupt via EXTI Line 0.
 - Enters an infinite loop.</p>
 <h2 id="2-the-test-script">2. The Test Script</h2>
-<p>The test script (<a href="../../examples/stm32f103-integrated-test/stm32f103_integrated_test.yaml">stm32f103_integrated_test.yaml</a>) automates the simulation:</p>
+<p>The test script (<a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103-integrated-test/stm32f103_integrated_test.yaml">stm32f103_integrated_test.yaml</a>) automates the simulation:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="s">"1.0"</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">inputs</span><span class="p">:</span>
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="w">  </span><span class="nt">firmware</span><span class="p">:</span><span class="w"> </span><span class="s">"../../target/thumbv7m-none-eabi/debug/firmware"</span>

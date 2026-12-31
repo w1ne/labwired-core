@@ -4888,7 +4888,7 @@ with the classic layout rather than the ATmega328P map (where 0x3B is PCIFR).
 The chip maps only <code>porta</code> (PINA/DDRA/PORTA at 0x39..0x3B) and the CPU's USART
 host window, onto which the core translates UBRR0L/UCSR0B/UCSR0A/UDR0 at
 0x29..0x2C. The fixture is
-<a href="../../tests/fixtures/avr/atmega128-io-smoke.c"><code>tests/fixtures/avr/atmega128-io-smoke.c</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/atmega128-io-smoke.c"><code>tests/fixtures/avr/atmega128-io-smoke.c</code></a>
 built with <code>-mmcu=atmega128</code>. It runs seven checks: UBRR0L and UCSR0B readback,
 UDRE0 set, SBI on PORTA keeps PA7 and PINA0 follows the latch, CBI clears PA7
 only, a PINA write does not toggle (PINx is read-only on this part), and a
@@ -4902,7 +4902,7 @@ chip descriptor (<code>peripherals: []</code>) fails 0/4 (memory violation at 0x
 and asserted), UBRR0H/UCSR0C, USART1, timers, ADC, SPI, TWI, interrupts,
 EEPROM and the ATmega103 compatibility fuse. The run assumes an ideal power
 rail. Result JSON, JUnit assertions, simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-atmega128/"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega128/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-atmega128"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega128/</code></a>.
 This is local CLI smoke evidence against the imported manifest, not full
 ATmega128 coverage or hardware confirmation.</p>
 

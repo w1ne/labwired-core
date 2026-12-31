@@ -4882,7 +4882,7 @@
 <h1 id="imported-atmega168-onboarding-smoke">Imported ATmega168 onboarding smoke</h1>
 <p>The imported system and standalone ATmega168 share the
 <a href="../atmega644p-atmega168.validation/">ATmega168 core and its validation tests</a>.
-The <a href="../../examples/renode-onboarding/simavr-atmega168-smoke.yaml">current smoke</a>
+The <a href="https://github.com/w1ne/labwired-core/blob/main/examples/renode-onboarding/simavr-atmega168-smoke.yaml">current smoke</a>
 uses the ATmega168 build of <code>megax8-io-smoke.c</code>. It checks polled USART0,
 PB5 transitions and the firmware's <code>0x7f</code> result at SRAM address <code>0x0122</code>.
 UBRR0 = 103 gives 16,640 CPU clocks per 8N1 frame. The 220,000-instruction
@@ -4890,9 +4890,9 @@ budget includes the wait for the full <code>M168 IO bits=7F\r\n</code> message.<
 <p>The integration tests also exercise interrupt-driven I/O on this imported
 system. The analog tests route solved NTC and diode voltages to PC0 and
 PC1. All assume an ideal supply.</p>
-<p>The <a href="../coverage/renode-onboarding/metrics/simavr-atmega168/">earlier onboarding measurements</a>
+<p>The <a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-atmega168">earlier onboarding measurements</a>
 document the previous CPU and SRAM smoke. The
-<a href="../../scripts/build_atmega168_cpu_smoke.sh">original build script</a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/scripts/build_atmega168_cpu_smoke.sh">original build script</a>
 reproduces that earlier firmware.</p>
 
 

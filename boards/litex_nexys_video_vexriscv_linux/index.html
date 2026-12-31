@@ -4891,7 +4891,7 @@ assertions: ordered UART output including the LiteX timer one-shot status, and
 the configured <code>max_steps</code> stop. JUnit records three cases (the run plus two
 assertions) with zero failures. This runs the committed bare-metal fixture; it
 does not boot Linux or claim Renode execution or hardware confirmation.</p>
-<p>Evidence: <a href="../coverage/renode-onboarding/metrics/litex_nexys_video_vexriscv_linux/"><code>metrics/litex_nexys_video_vexriscv_linux/</code></a>.</p>
+<p>Evidence: <a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/litex_nexys_video_vexriscv_linux"><code>metrics/litex_nexys_video_vexriscv_linux/</code></a>.</p>
 <p>The first attempt used the existing 32 KiB LiteX firmware stack map against the
 imported 8 KiB SRAM and stopped on a memory access violation before completing
 the smoke. That attempt is retained under

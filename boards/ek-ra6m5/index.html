@@ -4955,7 +4955,7 @@ bases.</p>
 <p><strong>Stock Zephyr boots.</strong> Unmodified upstream Zephyr v4.0.0 <code>samples/hello_world</code>
 and <code>samples/synchronization</code> for <code>ek_ra6m5</code> run to their banners
 (<code>tests/fixtures/r7fa6m5bh-zephyr-{hello,sync}.elf</code>, rebuilt byte-identical by
-<a href="../../crates/firmware-ek-ra6m5-zephyr/build.sh"><code>crates/firmware-ek-ra6m5-zephyr/build.sh</code></a>;
+<a href="https://github.com/w1ne/labwired-core/blob/main/crates/firmware-ek-ra6m5-zephyr/build.sh"><code>crates/firmware-ek-ra6m5-zephyr/build.sh</code></a>;
 Zephyr v3.7.0 has no <code>ek_ra6m5</code> board). What that needed:</p>
 <ul>
 <li><strong>The FSP clock bring-up.</strong> <code>ra6_sysc</code> is a full <code>R_SYSTEM</code> register file
@@ -5048,19 +5048,19 @@ capture: <strong>SIM-DERIVED</strong>.</p>
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/r7fa6m5bh.yaml"><code>configs/chips/r7fa6m5bh.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/r7fa6m5bh.yaml"><code>configs/chips/r7fa6m5bh.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/ek-ra6m5.yaml"><code>configs/systems/ek-ra6m5.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/ek-ra6m5.yaml"><code>configs/systems/ek-ra6m5.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-ek-ra6m5-smoke/"><code>crates/firmware-ek-ra6m5-smoke/</code></a>; stock Zephyr v4.0.0 / v4.1.0 via <a href="../../crates/firmware-ek-ra6m5-zephyr/"><code>crates/firmware-ek-ra6m5-zephyr/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-ek-ra6m5-smoke"><code>crates/firmware-ek-ra6m5-smoke/</code></a>; stock Zephyr v4.0.0 / v4.1.0 via <a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-ek-ra6m5-zephyr"><code>crates/firmware-ek-ra6m5-zephyr/</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/ek-ra6m5/"><code>examples/ek-ra6m5/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ek-ra6m5"><code>examples/ek-ra6m5/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifacts</td>
@@ -5223,14 +5223,14 @@ region that this image does not program.</p>
 </span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="c1"># stock Zephyr v4.0.0 shell (interrupt-driven serial backend on SCI0)</span>
 </span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/ek-ra6m5/zephyr-shell.yaml<span class="w"> </span>--no-uart-stdout
 </span></code></pre></div>
-<p>See <a href="../../examples/ek-ra6m5/VALIDATION.md"><code>examples/ek-ra6m5/VALIDATION.md</code></a>
+<p>See <a href="https://github.com/w1ne/labwired-core/blob/main/examples/ek-ra6m5/VALIDATION.md"><code>examples/ek-ra6m5/VALIDATION.md</code></a>
 for the claims, runtime evidence and explicit non-claims.</p>
 <h2 id="sources">Sources</h2>
 <p>The Renesas FSP CMSIS header <code>R7FA6M5BH.h</code> (peripheral bases and register
 offsets), the Zephyr <code>ek_ra6m5</code> board and RA6M5 SoC devicetree (memory sizes,
 LED/switch/console wiring, SCI0 clock gate <code>MSTPB31</code>), and the Renode v1.17.0
 <code>renesas-r7fa6m5b.repl</code> as a cross-check of the bus map — detailed in
-<a href="../../examples/ek-ra6m5/REQUIRED_DOCS.md"><code>examples/ek-ra6m5/REQUIRED_DOCS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/ek-ra6m5/REQUIRED_DOCS.md"><code>examples/ek-ra6m5/REQUIRED_DOCS.md</code></a>.</p>
 
 
 

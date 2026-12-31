@@ -4975,19 +4975,19 @@
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/nrf52840.yaml"><code>configs/chips/nrf52840.yaml</code></a> (shipped chip, shared with the nRF52840-DK)</td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/nrf52840.yaml"><code>configs/chips/nrf52840.yaml</code></a> (shipped chip, shared with the nRF52840-DK)</td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/arduino-nano-33-ble.yaml"><code>configs/systems/arduino-nano-33-ble.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/arduino-nano-33-ble.yaml"><code>configs/systems/arduino-nano-33-ble.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-arduino-nano-33-ble-smoke/"><code>crates/firmware-arduino-nano-33-ble-smoke/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-arduino-nano-33-ble-smoke"><code>crates/firmware-arduino-nano-33-ble-smoke/</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/arduino-nano-33-ble/"><code>examples/arduino-nano-33-ble/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/arduino-nano-33-ble"><code>examples/arduino-nano-33-ble/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifact</td>
@@ -5058,7 +5058,7 @@ flow (bootloader/DFU) is not modelled.</p>
 <h2 id="stock-arduino-sketches">Stock Arduino sketches</h2>
 <p>The smoke above is bare-metal firmware linked at <code>0x0</code>. Stock ArduinoCore-mbed
 sketches for the Nano 33 BLE Rev2 (ABX00071) run on a second manifest,
-<a href="../../configs/systems/arduino-nano-33-ble-bme280.yaml"><code>configs/systems/arduino-nano-33-ble-bme280.yaml</code></a>:</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/arduino-nano-33-ble-bme280.yaml"><code>configs/systems/arduino-nano-33-ble-bme280.yaml</code></a>:</p>
 <ul>
 <li><code>Serial</code> is the native USB port. The <code>nrf52840_usbd</code> model and a scripted
   host enumerate the board and open its CDC port.</li>
@@ -5070,7 +5070,7 @@ sketches for the Nano 33 BLE Rev2 (ABX00071) run on a second manifest,
   controller Mbed OS uses.</li>
 </ul>
 <p>Example with wiring, a copy-paste sketch and controls:
-<a href="../../examples/arduino-nano-33-ble-bme280/README.md"><code>examples/arduino-nano-33-ble-bme280/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-33-ble-bme280/README.md"><code>examples/arduino-nano-33-ble-bme280/</code></a>.
 Arduino matrix row: <code>validation/arduino-matrix/boards/nano-33-ble.yaml</code>
 (8 pass / 1 skip on 2026-11-20; L6 does not prove the PWM pad).
 The BMI270, the BMM150 and the BLE stack are not attached or exercised.</p>
@@ -5079,12 +5079,12 @@ The BMI270, the BMM150 and the BLE stack are not attached or exercised.</p>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>cargo<span class="w"> </span>build<span class="w"> </span>-p<span class="w"> </span>firmware-arduino-nano-33-ble-smoke<span class="w"> </span>--release<span class="w"> </span>--target<span class="w"> </span>thumbv7em-none-eabihf
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/arduino-nano-33-ble/io-smoke.yaml<span class="w"> </span>--no-uart-stdout
 </span></code></pre></div>
-<p>See <a href="../../examples/arduino-nano-33-ble/VALIDATION.md"><code>examples/arduino-nano-33-ble/VALIDATION.md</code></a> for the claims, runtime evidence and explicit non-claims.</p>
+<p>See <a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-33-ble/VALIDATION.md"><code>examples/arduino-nano-33-ble/VALIDATION.md</code></a> for the claims, runtime evidence and explicit non-claims.</p>
 <h2 id="sources">Sources</h2>
 <p>The Arduino ABX00030/ABX00069 schematics and the ArduinoCore-mbed
 <code>variants/ARDUINO_NANO33BLE</code> pin map for the board wiring, and the nRF52840
 Product Specification for the UARTE/GPIO register map — detailed in
-<a href="../../examples/arduino-nano-33-ble/REQUIRED_DOCS.md"><code>examples/arduino-nano-33-ble/REQUIRED_DOCS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-33-ble/REQUIRED_DOCS.md"><code>examples/arduino-nano-33-ble/REQUIRED_DOCS.md</code></a>.</p>
 
 
 

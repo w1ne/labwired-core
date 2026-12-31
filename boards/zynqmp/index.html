@@ -4924,7 +4924,7 @@ and is superseded.</p>
 <h2 id="smoke-evidence">Smoke evidence</h2>
 <p>The exact imported system ran the committed AArch64 fixture
 (<code>tests/fixtures/zynqmp-a53-uart-smoke.elf</code>, built by
-<a href="../../scripts/build_zynqmp_a53_uart_smoke.sh"><code>scripts/build_zynqmp_a53_uart_smoke.sh</code></a>).
+<a href="https://github.com/w1ne/labwired-core/blob/main/scripts/build_zynqmp_a53_uart_smoke.sh"><code>scripts/build_zynqmp_a53_uart_smoke.sh</code></a>).
 It polls UART0 <code>Channel_sts.TXFULL</code>, writes <code>ZYNQMP A53 UART SMOKE</code> to the TX
 FIFO, then spins in an integer loop. The smoke asserts the banner in the
 captured UART output and the bounded <code>max_steps</code> stop after 100,000

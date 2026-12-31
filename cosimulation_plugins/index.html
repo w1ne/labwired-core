@@ -5443,7 +5443,7 @@ the same input sequence always produces the same voltages.</p>
 <li>One circuit per wrapper process (libngspice is process-global). A second
   circuit is a second <code>cosim_models</code> entry.</li>
 </ul>
-<p>Worked example: <a href="../examples/cosim-spice-rc/README.md"><code>examples/cosim-spice-rc</code></a>
+<p>Worked example: <a href="https://github.com/w1ne/labwired-core/blob/main/examples/cosim-spice-rc/README.md"><code>examples/cosim-spice-rc</code></a>
 (GPIO into a 10 kΩ / 100 nF low-pass, τ = 1 ms). Requires <code>libngspice0</code>
 (Debian/Ubuntu: <code>apt install libngspice0</code>). Tests:
 <code>python3 -m pytest tools/cosim/test_labwired_ngspice.py</code>.</p>
@@ -5485,8 +5485,8 @@ the declared range:</p>
   61 °C.</li>
 </ul>
 <p>The committed decks are
-<a href="../examples/cosim-ngspice-ldr/README.md"><code>examples/cosim-ngspice-ldr</code></a> and
-<a href="../examples/cosim-ngspice-ntc/README.md"><code>examples/cosim-ngspice-ntc</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/cosim-ngspice-ldr/README.md"><code>examples/cosim-ngspice-ldr</code></a> and
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/cosim-ngspice-ntc/README.md"><code>examples/cosim-ngspice-ntc</code></a>.</p>
 <p>The same parity now holds at project level, not only per element. The
 source-pinned HeyPCB ESP32-S3 NTC fixture carries <code>system-ngspice.yaml</code> and
 <code>ntc.cir</code> beside the in-core <code>system.yaml</code>, and three <code>ngspice-*.yaml</code> scripts
@@ -5871,7 +5871,7 @@ spells them:</p>
 </span><span id="__span-8-14"><a id="__codelineno-8-14" name="__codelineno-8-14" href="#__codelineno-8-14"></a><span class="w">      </span><span class="nt">trace</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"v(in)"</span><span class="p p-Indicator">,</span><span class="w"> </span><span class="s">"i(Vgpio)"</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># extra oscilloscope channels</span>
 </span><span id="__span-8-15"><a id="__codelineno-8-15" name="__codelineno-8-15" href="#__codelineno-8-15"></a><span class="w">      </span><span class="nt">trace_samples</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">20000</span><span class="w">           </span><span class="c1"># ring depth (default 20000)</span>
 </span></code></pre></div>
-<p>Worked example: <a href="../examples/cosim-spice-rc/system-analog.yaml"><code>examples/cosim-spice-rc/system-analog.yaml</code></a>,
+<p>Worked example: <a href="https://github.com/w1ne/labwired-core/blob/main/examples/cosim-spice-rc/system-analog.yaml"><code>examples/cosim-spice-rc/system-analog.yaml</code></a>,
 the same circuit and the same routing as <code>system.yaml</code>.</p>
 <p>Probes accept a node name, <code>v(node)</code>, or <code>i(element)</code>, with case-insensitive
 names. Current probes support voltage sources, inductors, <code>E</code>/<code>H</code> sources,
@@ -6110,7 +6110,7 @@ Meyer bias regions, and Ward–Dutton
 charge conservation and transient terminal response are covered by tests. The
 diode's forward and reverse knee reduction, non-default reverse-breakdown
 emission coefficient, and first-order soft-recovery response are exercised in
-<a href="../crates/core/tests/analog/analog_devices.rs"><code>tests/analog_devices.rs</code></a>. BJT <code>NKF</code>
+<a href="https://github.com/w1ne/labwired-core/blob/main/crates/core/tests/analog/analog_devices.rs"><code>tests/analog_devices.rs</code></a>. BJT <code>NKF</code>
 is checked against solved forward/reverse terminal currents and its effect on
 transit charge. Every
 parameter is taken at 300.00 K; there is no temperature
@@ -6358,7 +6358,7 @@ native <code>labwired test --capture-app-entry</code> / <code>--resume-snapshot<
 ngspice model exit with the config error before any solver starts.
 Multi-node
 worlds and <code>transport: shm</code> are not supported either. Worked example and tests:
-<a href="../examples/cosim-ngspice-ldr/README.md"><code>examples/cosim-ngspice-ldr</code></a>,
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/cosim-ngspice-ldr/README.md"><code>examples/cosim-ngspice-ldr</code></a>,
 <code>cargo test -p labwired-core --test cosim cosim_ngspice::</code>.</p>
 
 

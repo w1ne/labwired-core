@@ -4933,7 +4933,7 @@ the 256 MiB DDR mapping.</p>
 100,000 instructions (400,000 cycles) and stopped at <code>max_steps</code>. The firmware
 printed both expected UART markers, and both smoke assertions passed. It does
 not boot Linux or access the SD card.</p>
-<p>Evidence: <a href="../coverage/renode-onboarding/metrics/litex_linux_vexriscv_sdcard/"><code>metrics/litex_linux_vexriscv_sdcard/</code></a>.
+<p>Evidence: <a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/litex_linux_vexriscv_sdcard"><code>metrics/litex_linux_vexriscv_sdcard/</code></a>.
 The first passing run used a 256 MiB linker stack reservation and is retained
 under <a href="https://github.com/w1ne/labwired-core/tree/d3415de2bf0c220b756f04ff651dc6456ee7d1f4/docs/coverage/renode-onboarding/attempt-history/litex_linux_vexriscv_sdcard/2026-11-06-initial-256m-linker-window"><code>attempt-history/</code></a>; the final measurement uses a 32 KiB link window.</p>
 <p>The run output records two unmapped reads at <code>0x0</code> and <code>0x4</code> with first PC <code>0x0</code>.

@@ -4885,7 +4885,7 @@ imported 32 KiB flash / 2 KiB SRAM geometry (SRAM from <code>0x0060</code>). ATm
 shares the ATmega16 classic 64-byte I/O file: the chip maps only <code>porta</code>
 (PINA/DDRA/PORTA at 0x39..0x3B) and the CPU's USART host window, onto which the
 core translates UBRRL/UCSRB/UCSRA/UDR at 0x29..0x2C. The fixture is
-<a href="../../tests/fixtures/avr/atmega16-io-smoke.c"><code>tests/fixtures/avr/atmega16-io-smoke.c</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/atmega16-io-smoke.c"><code>tests/fixtures/avr/atmega16-io-smoke.c</code></a>
 built with <code>-mmcu=atmega32 -DPART_TAG='"32"'</code>. It runs seven checks: UBRRL and
 UCSRB readback, UDRE set, SBI on PORTA keeps PA7 and PINA0 follows the latch,
 CBI clears PA7 only, a PINA write does not toggle (PINx is read-only on this
@@ -4898,7 +4898,7 @@ chip descriptor (<code>peripherals: []</code>) fails 0/4.</p>
 <p>Not claimed: ports B-D, UBRRH/UCSRC, timers, ADC, SPI, TWI, interrupts and
 EEPROM. The run assumes an ideal power rail. Result JSON, JUnit assertions,
 simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-atmega32/"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega32/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-atmega32"><code>docs/coverage/renode-onboarding/metrics/simavr-atmega32/</code></a>.
 This is local CLI smoke evidence against the imported manifest, not full
 ATmega32 coverage or hardware confirmation.</p>
 

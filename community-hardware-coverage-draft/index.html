@@ -5453,9 +5453,9 @@ boots a direct-register smoke that reads BME280 ID <code>0x60</code> and raw tem
 over I2C0 on GPIO6/GPIO7. This adds board depth on the existing ESP32-C6 model,
 not new silicon.</p>
 <ul>
-<li><a href="../examples/esp32c6-devkitc-1-n8-bme280/README.md">Wiring, scope, and copy-paste example</a></li>
-<li><a href="../examples/esp32c6-devkitc-1-n8-bme280/evidence/bme280/vendor-status.md">Dated Espressif, DigiKey, and Adafruit availability receipt</a></li>
-<li><a href="../examples/esp32c6-devkitc-1-n8-bme280/evidence/bme280/">Committed local smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c6-devkitc-1-n8-bme280/README.md">Wiring, scope, and copy-paste example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c6-devkitc-1-n8-bme280/evidence/bme280/vendor-status.md">Dated Espressif, DigiKey, and Adafruit availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32c6-devkitc-1-n8-bme280/evidence/bme280">Committed local smoke evidence</a></li>
 </ul>
 <p>The hosted catalog lists the C6 DevKitC as <code>design_only</code>, so this draft links
 the exact local CLI smoke and does not claim hosted <code>labwired_verify</code> coverage
@@ -5488,9 +5488,9 @@ C6FH4 / 4 MB. The model uses the conservative 4 MB profile. The smoke reads
 BME280 ID <code>0x60</code> and raw temperature over I2C0 on GPIO6/GPIO7. The onboard RGB,
 USB, radio, LP core, and reset/strap behavior are outside this profile.</p>
 <ul>
-<li><a href="../examples/esp32c6-zero-m-bme280/README.md">Wiring, scope, and copy-paste Arduino example</a></li>
-<li><a href="../examples/esp32c6-zero-m-bme280/vendor-status.md">Live Waveshare and Electrokit availability receipt</a></li>
-<li><a href="../examples/esp32c6-zero-m-bme280/evidence/">Committed local smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c6-zero-m-bme280/README.md">Wiring, scope, and copy-paste Arduino example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c6-zero-m-bme280/vendor-status.md">Live Waveshare and Electrokit availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32c6-zero-m-bme280/evidence">Committed local smoke evidence</a></li>
 </ul>
 <h3 id="esp32-c5-devkitc-1-n8r8-bme280-onboard-rgb">ESP32-C5-DevKitC-1-N8R8 + BME280 + onboard RGB</h3>
 <p>ESP32 remains demand rank 1 (38% of reported MCU use); C5-specific use is
@@ -5501,9 +5501,9 @@ and bit-bangs a red WS2812 frame on the onboard GPIO27 LED. The WS2812 observer
 decodes the frame; this does not claim RMT support, mask-ROM boot, or physical
 board confirmation.</p>
 <ul>
-<li><a href="../examples/esp32c5-devkitc-1-bme280-smoke/README.md">Wiring, scope, and copy-paste Arduino example</a></li>
-<li><a href="../examples/esp32c5-devkitc-1-bme280-smoke/vendor-status.md">Live Espressif board and module availability receipt</a></li>
-<li><a href="../examples/esp32c5-devkitc-1-bme280-smoke/evidence/">Committed smoke logs and decoded-frame evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c5-devkitc-1-bme280-smoke/README.md">Wiring, scope, and copy-paste Arduino example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c5-devkitc-1-bme280-smoke/vendor-status.md">Live Espressif board and module availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32c5-devkitc-1-bme280-smoke/evidence">Committed smoke logs and decoded-frame evidence</a></li>
 </ul>
 <h3 id="esp32-h2-devkitm-1-n4s-onboard-rgb">ESP32-H2-DevKitM-1-N4S + onboard RGB</h3>
 <p>ESP32 is demand rank 1 (38% of reported MCU use); the survey does not score
@@ -5515,9 +5515,9 @@ frame through GPIO8; the NeoPixel observer must decode one lit pixel. This
 adds board-peripheral coverage to the existing H2 descriptor. USB-to-UART,
 IO_MUX pad routing, RMT, BLE, Thread, Zigbee, and USB remain outside the smoke.</p>
 <ul>
-<li><a href="../examples/esp32h2-devkitm-1-n4s/README.md">Board scope, copy-paste Arduino sketch, and smoke command</a></li>
-<li><a href="../examples/esp32h2-devkitm-1-n4s/evidence/vendor-status.md">Live Espressif lifecycle and DigiKey stock receipt</a></li>
-<li><a href="../examples/esp32h2-devkitm-1-n4s/evidence/">Committed UART, GPIO, and decoded RGB evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32h2-devkitm-1-n4s/README.md">Board scope, copy-paste Arduino sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32h2-devkitm-1-n4s/evidence/vendor-status.md">Live Espressif lifecycle and DigiKey stock receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32h2-devkitm-1-n4s/evidence">Committed UART, GPIO, and decoded RGB evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_NeoPixel.h&gt;</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
@@ -5544,9 +5544,9 @@ GPIO8; the observer must decode one lit pixel. This adds a current, official
 C3 board profile to the existing C3 chip model. It does not claim ROM boot,
 USB-UART bridge, IO_MUX, or timed RMT playback.</p>
 <ul>
-<li><a href="../examples/esp32c3-devkitm-1-n4x/README.md">Board scope, copy-paste Arduino sketch, and smoke command</a></li>
-<li><a href="../examples/esp32c3-devkitm-1-n4x/evidence/vendor-status.md">Live Espressif lifecycle and DigiKey stock receipt</a></li>
-<li><a href="../examples/esp32c3-devkitm-1-n4x/evidence/">Committed UART, GPIO, and decoded RGB evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c3-devkitm-1-n4x/README.md">Board scope, copy-paste Arduino sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c3-devkitm-1-n4x/evidence/vendor-status.md">Live Espressif lifecycle and DigiKey stock receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32c3-devkitm-1-n4x/evidence">Committed UART, GPIO, and decoded RGB evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_NeoPixel.h&gt;</span>
 </span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
@@ -5572,9 +5572,9 @@ on the onboard red LED channel. This adds a working board profile and C2 clock
 pacing; it does not claim ROM boot, the USB-UART bridge, or pad electrical
 routing.</p>
 <ul>
-<li><a href="../examples/esp8684-devkitm-1-h4x/README.md">Board scope, copy-paste ESP-IDF example, and smoke command</a></li>
-<li><a href="../examples/esp8684-devkitm-1-h4x/evidence/vendor-status.md">Live Espressif lifecycle and Mouser availability receipt</a></li>
-<li><a href="../examples/esp8684-devkitm-1-h4x/evidence/">Committed UART0 and GPIO0 smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp8684-devkitm-1-h4x/README.md">Board scope, copy-paste ESP-IDF example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp8684-devkitm-1-h4x/evidence/vendor-status.md">Live Espressif lifecycle and Mouser availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp8684-devkitm-1-h4x/evidence">Committed UART0 and GPIO0 smoke evidence</a></li>
 </ul>
 <div class="language-c highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">"driver/gpio.h"</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">"driver/uart.h"</span>
@@ -5614,10 +5614,10 @@ existing S3 model, not new silicon. The hosted Arduino oracle verifies the
 copy-paste setup path; its ideal-rail assumption excludes power-on and
 brown-out behavior.</p>
 <ul>
-<li><a href="../examples/esp32s3-devkitc-1-n16r8-bme280/README.md">Wiring, scope, and copy-paste Arduino sketch</a></li>
-<li><a href="../examples/esp32s3-devkitc-1-n16r8-bme280/vendor-status.md">Dated Espressif and Adafruit availability receipt</a></li>
-<li><a href="../examples/esp32s3-devkitc-1-n16r8-bme280/evidence/">Committed local smoke logs</a></li>
-<li><a href="../examples/esp32s3-devkitc-1-n16r8-bme280/evidence/hosted-verify.json">Hosted <code>model_verified</code> oracle output</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32s3-devkitc-1-n16r8-bme280/README.md">Wiring, scope, and copy-paste Arduino sketch</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32s3-devkitc-1-n16r8-bme280/vendor-status.md">Dated Espressif and Adafruit availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32s3-devkitc-1-n16r8-bme280/evidence">Committed local smoke logs</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32s3-devkitc-1-n16r8-bme280/evidence/hosted-verify.json">Hosted <code>model_verified</code> oracle output</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Wire.h&gt;</span>
@@ -5657,9 +5657,9 @@ sketch prints the BME280 ID, the raw temperature and the compensated
 25.00 degC on the USB console. This adds board and sensor coverage over the
 existing C3 model, not new silicon.</p>
 <ul>
-<li><a href="../examples/xiao-esp32c3-bme280/README.md">Wiring, scope, and copy-paste Arduino sketch</a></li>
-<li><a href="../examples/xiao-esp32c3-bme280/vendor-status.md">Dated Seeed availability receipt</a></li>
-<li><a href="../examples/xiao-esp32c3-bme280/evidence/">Committed local smoke logs</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/xiao-esp32c3-bme280/README.md">Wiring, scope, and copy-paste Arduino sketch</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/xiao-esp32c3-bme280/vendor-status.md">Dated Seeed availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/xiao-esp32c3-bme280/evidence">Committed local smoke logs</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
 </span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Wire.h&gt;</span>
@@ -5689,9 +5689,9 @@ the S3 RMT0 model to GPIO33, and checks both the UART marker and decoded pixel
 artifact.
 It does not claim ROM boot, PSRAM, or physical-board validation.</p>
 <ul>
-<li><a href="../examples/adafruit-feather-esp32s3/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/adafruit-feather-esp32s3/evidence/vendor-status.md">Live Adafruit availability and pin-map receipt</a></li>
-<li><a href="../examples/adafruit-feather-esp32s3/evidence/rgb/">Committed local smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-feather-esp32s3/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-feather-esp32s3/evidence/vendor-status.md">Live Adafruit availability and pin-map receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/adafruit-feather-esp32s3/evidence/rgb">Committed local smoke evidence</a></li>
 </ul>
 <h3 id="adafruit-esp32-s3-reverse-tft-feather-pid-5691">Adafruit ESP32-S3 Reverse TFT Feather (PID 5691)</h3>
 <p>ESP32 remains demand rank 1 (38% of reported MCU use); this board-specific
@@ -5701,9 +5701,9 @@ and in stock. The smoke checks three RGB565 color blocks in the simulated
 controller framebuffer and includes a wrong-D/C negative control. It does not
 claim the physical glass crop, orientation, power switching, or backlight.</p>
 <ul>
-<li><a href="../examples/adafruit-feather-esp32s3-reverse-tft/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/adafruit-feather-esp32s3-reverse-tft/vendor-status.md">Live Adafruit and DigiKey status receipt</a></li>
-<li><a href="../examples/adafruit-feather-esp32s3-reverse-tft/evidence/">Committed UART and display artifact evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-feather-esp32s3-reverse-tft/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-feather-esp32s3-reverse-tft/vendor-status.md">Live Adafruit and DigiKey status receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/adafruit-feather-esp32s3-reverse-tft/evidence">Committed UART and display artifact evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_GFX.h&gt;</span>
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_ST7789.h&gt;</span>
@@ -5750,9 +5750,9 @@ to send one red WS2812 frame on the onboard GPIO18 LED, then checks both the
 UART completion marker and decoded pixel artifact. It does not claim ROM boot,
 PSRAM, or physical-board validation.</p>
 <ul>
-<li><a href="../examples/esp32s2-devkitc-1-n8r2/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/esp32s2-devkitc-1-n8r2/evidence/vendor-status.md">Live exact-SKU availability receipt</a></li>
-<li><a href="../examples/esp32s2-devkitc-1-n8r2/evidence/rgb/">Committed local RGB smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32s2-devkitc-1-n8r2/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32s2-devkitc-1-n8r2/evidence/vendor-status.md">Live exact-SKU availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32s2-devkitc-1-n8r2/evidence/rgb">Committed local RGB smoke evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_NeoPixel.h&gt;</span>
 </span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
@@ -5777,9 +5777,9 @@ ST7789 commands and three RGB565 blocks on SPI3/VSPI, then checks the UART
 marker and the decoded framebuffer. A wrong-D/C negative control keeps the
 framebuffer black.</p>
 <ul>
-<li><a href="../examples/lilygo-t-display-esp32/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/lilygo-t-display-esp32/vendor-status.md">Live availability receipt</a></li>
-<li><a href="../examples/lilygo-t-display-esp32/evidence/">Committed local display smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/lilygo-t-display-esp32/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/lilygo-t-display-esp32/vendor-status.md">Live availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/lilygo-t-display-esp32/evidence">Committed local display smoke evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_GFX.h&gt;</span>
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_ST7789.h&gt;</span>
@@ -5808,9 +5808,9 @@ SK6812 pixel from RMT0 on G27 and checks the decoded GRB bytes. A negative
 control moves the LED input to G26 and requires zero lit pixels. The same
 change makes the classic RMT divider count APB or REF_TICK, not core cycles.</p>
 <ul>
-<li><a href="../examples/m5stack-atom-lite/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/m5stack-atom-lite/vendor-status.md">Live availability receipt</a></li>
-<li><a href="../examples/m5stack-atom-lite/evidence/">Committed local LED smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/m5stack-atom-lite/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/m5stack-atom-lite/vendor-status.md">Live availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/m5stack-atom-lite/evidence">Committed local LED smoke evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span><span class="n">rgbLedWrite</span><span class="p">(</span><span class="mi">27</span><span class="p">,</span><span class="w"> </span><span class="mh">0x12</span><span class="p">,</span><span class="w"> </span><span class="mh">0x34</span><span class="p">,</span><span class="w"> </span><span class="mh">0x56</span><span class="p">);</span><span class="w">  </span><span class="c1">// SK6812 on G27: red, green, blue</span>
@@ -5830,9 +5830,9 @@ bytes. A negative control moves the LED input to G36 and requires zero lit
 pixels. The same change makes the S3 RMT divider count the SYS_CONF group
 clock (APB, RC_FAST or XTAL), not core cycles.</p>
 <ul>
-<li><a href="../examples/m5stack-atoms3u/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/m5stack-atoms3u/vendor-status.md">Live availability receipt</a></li>
-<li><a href="../examples/m5stack-atoms3u/evidence/">Committed local LED smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/m5stack-atoms3u/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/m5stack-atoms3u/vendor-status.md">Live availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/m5stack-atoms3u/evidence">Committed local LED smoke evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">setup</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
 </span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">  </span><span class="n">rgbLedWrite</span><span class="p">(</span><span class="mi">35</span><span class="p">,</span><span class="w"> </span><span class="mh">0x12</span><span class="p">,</span><span class="w"> </span><span class="mh">0x34</span><span class="p">,</span><span class="w"> </span><span class="mh">0x56</span><span class="p">);</span><span class="w">  </span><span class="c1">// WS2812 on G35: red, green, blue</span>
@@ -5850,9 +5850,9 @@ sends one WS2812 pixel from RMT0 to the NeoPixel on GPIO39. A negative
 control moves the breakout to the Wire pads and the LED input to GPIO38. It
 requires an I2C NACK and zero lit pixels.</p>
 <ul>
-<li><a href="../examples/adafruit-qtpy-esp32s3/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/adafruit-qtpy-esp32s3/vendor-status.md">Live availability receipt</a></li>
-<li><a href="../examples/adafruit-qtpy-esp32s3/evidence/">Committed local sensor and LED smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-qtpy-esp32s3/README.md">Board scope, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-qtpy-esp32s3/vendor-status.md">Live availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/adafruit-qtpy-esp32s3/evidence">Committed local sensor and LED smoke evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Wire.h&gt;</span>
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
@@ -5879,9 +5879,9 @@ RA4M1 orderable parts as Active. The Adafruit BME280 STEMMA QT breakout was
 in stock on 2026-11-17. This adds an IIC1 sensor path to the existing UNO R4
 Minima model; RA4M1 itself is not separately ranked in the MCU-use table.</p>
 <ul>
-<li><a href="../examples/arduino-uno-r4-minima-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
-<li><a href="../examples/arduino-uno-r4-minima-bme280/vendor-status.md">Live vendor status receipt</a></li>
-<li><a href="../examples/arduino-uno-r4-minima-bme280/evidence/">Committed local smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-uno-r4-minima-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-uno-r4-minima-bme280/vendor-status.md">Live vendor status receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/arduino-uno-r4-minima-bme280/evidence">Committed local smoke evidence</a></li>
 </ul>
 <p>The sketch reads the BME280 chip ID over <code>Wire</code>/IIC1 on A4/A5 and reports it
 over <code>Serial1</code>/SCI2 on D0/D1. USB-C <code>Serial</code> uses USBFS, which remains outside
@@ -5918,9 +5918,9 @@ separately; the Nano Every is the in-production Arduino board in the classic
 Nano form factor. This adds a TWI0 host model to the ATmega4809, so stock
 <code>Wire</code> runs.</p>
 <ul>
-<li><a href="../examples/arduino-nano-every-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
-<li><a href="../examples/arduino-nano-every-bme280/vendor-status.md">Live vendor status receipt</a></li>
-<li><a href="../examples/arduino-nano-every-bme280/evidence/">Committed local smoke evidence and controls</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-every-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-every-bme280/vendor-status.md">Live vendor status receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/arduino-nano-every-bme280/evidence">Committed local smoke evidence and controls</a></li>
 </ul>
 <p>The sketch uses the stock Adafruit BME280 library on A4/A5 and prints
 compensated readings on USB <code>Serial</code>: <code>T=25.00 C</code>, <code>P=1013.25 hPa</code>,
@@ -5962,9 +5962,9 @@ not ranked separately; the board is on the Arduino kits line (37%). This adds
 a USB device model to the ATSAMD21G18A with a scripted host, so a stock
 sketch whose <code>Serial</code> is the native USB port prints.</p>
 <ul>
-<li><a href="../examples/arduino-nano-33-iot-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
-<li><a href="../examples/arduino-nano-33-iot-bme280/vendor-status.md">Live vendor status receipt</a></li>
-<li><a href="../examples/arduino-nano-33-iot-bme280/evidence/">Committed local smoke evidence and controls</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-33-iot-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-33-iot-bme280/vendor-status.md">Live vendor status receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/arduino-nano-33-iot-bme280/evidence">Committed local smoke evidence and controls</a></li>
 </ul>
 <p>The sketch waits for the terminal (<code>while (!Serial)</code>), reads the sensor with
 the stock Adafruit BME280 library on A4/A5 and prints compensated readings on
@@ -6013,9 +6013,9 @@ The nRF52840 is not ranked separately; the board is on the Arduino kits line
 the TWI master that Mbed OS uses for <code>Wire</code>, so a stock ArduinoCore-mbed
 sketch whose <code>Serial</code> is the native USB port prints.</p>
 <ul>
-<li><a href="../examples/arduino-nano-33-ble-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
-<li><a href="../examples/arduino-nano-33-ble-bme280/vendor-status.md">Live vendor status receipt</a></li>
-<li><a href="../examples/arduino-nano-33-ble-bme280/evidence/">Committed local smoke evidence and controls</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-33-ble-bme280/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-33-ble-bme280/vendor-status.md">Live vendor status receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/arduino-nano-33-ble-bme280/evidence">Committed local smoke evidence and controls</a></li>
 </ul>
 <p>The sketch waits for the terminal (<code>while (!Serial)</code>), reads the sensor with
 the stock Adafruit BME280 library on A4/A5 and prints compensated readings on
@@ -6064,9 +6064,9 @@ stock on that date; the MAX31855 lifecycle page at Analog Devices was not
 readable. This adds an SPI0 host model to the ATmega4809, so stock <code>SPI</code>
 runs.</p>
 <ul>
-<li><a href="../examples/arduino-nano-every-max31855/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
-<li><a href="../examples/arduino-nano-every-max31855/vendor-status.md">Live vendor status receipt</a></li>
-<li><a href="../examples/arduino-nano-every-max31855/evidence/">Committed local smoke evidence and controls</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-every-max31855/README.md">Wiring, scope, copy-paste sketch, and smoke instructions</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-every-max31855/vendor-status.md">Live vendor status receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/arduino-nano-every-max31855/evidence">Committed local smoke evidence and controls</a></li>
 </ul>
 <p>The sketch uses the stock Adafruit MAX31855 library on D13 / D12 with CS on
 D10 and prints both junction temperatures on USB <code>Serial</code>: <code>TC=25.00 C</code>,
@@ -6109,9 +6109,9 @@ I2C0 routed through GPIO6/GPIO22 to a BME280. It reads the BME280 ID (<code>0x60
 and a deterministic raw-temperature vector. ROM/bootloader, electrical IO_MUX,
 PSRAM, Wi-Fi, Bluetooth LE, and the onboard RGB LED remain outside scope.</p>
 <ul>
-<li><a href="../examples/esp32c61-devkitc-1-n8r2-bme280/README.md">Board scope, wiring, and copy-paste ESP-IDF example</a></li>
-<li><a href="../examples/esp32c61-devkitc-1-n8r2-bme280/vendor-status.md">Live Espressif, Mouser, Bosch, and Adafruit availability receipt</a></li>
-<li><a href="../examples/esp32c61-devkitc-1-n8r2-bme280/evidence/">Committed UART/GPIO and BME280 smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c61-devkitc-1-n8r2-bme280/README.md">Board scope, wiring, and copy-paste ESP-IDF example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/esp32c61-devkitc-1-n8r2-bme280/vendor-status.md">Live Espressif, Mouser, Bosch, and Adafruit availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/esp32c61-devkitc-1-n8r2-bme280/evidence">Committed UART/GPIO and BME280 smoke evidence</a></li>
 </ul>
 <div class="language-c highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdint.h&gt;</span>
 </span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a>
@@ -6166,10 +6166,10 @@ so the example spells out the vendor-published GPIO numbers. This adds
 board/peripheral depth to the existing ESP32-S3 model, not a new silicon
 family.</p>
 <ul>
-<li><a href="../examples/arduino-nano-esp32-bme280/README.md">Board scope, wiring, copy-paste sketch, and smoke command</a></li>
-<li><a href="../examples/arduino-nano-esp32-bme280/vendor-status.md">Live Arduino and Adafruit availability receipt</a></li>
-<li><a href="../examples/arduino-nano-esp32-bme280/evidence/">Committed local simulator evidence</a></li>
-<li><a href="../examples/arduino-nano-esp32-bme280/evidence/hosted-verify.json">Hosted <code>model_verified</code> oracle result</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-esp32-bme280/README.md">Board scope, wiring, copy-paste sketch, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-esp32-bme280/vendor-status.md">Live Arduino and Adafruit availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/arduino-nano-esp32-bme280/evidence">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/arduino-nano-esp32-bme280/evidence/hosted-verify.json">Hosted <code>model_verified</code> oracle result</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
 </span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Wire.h&gt;</span>
@@ -6201,9 +6201,9 @@ The profile reads the BME280 chip ID <code>0x60</code> on I2C0 GP4/GP5 and repor
 result over UART0 GP0. Wi-Fi, Bluetooth, USB, and the CYW43439-driven onboard
 LED remain outside the profile.</p>
 <ul>
-<li><a href="../examples/pico-w-bme280/README.md">Wiring, scope, copy-paste Arduino-Pico example, and smoke command</a></li>
-<li><a href="../examples/pico-w-bme280/vendor-status.md">Live Raspberry Pi, Mouser, and Adafruit status receipt</a></li>
-<li><a href="../examples/pico-w-bme280/evidence/run/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/pico-w-bme280/README.md">Wiring, scope, copy-paste Arduino-Pico example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/pico-w-bme280/vendor-status.md">Live Raspberry Pi, Mouser, and Adafruit status receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/pico-w-bme280/evidence/run">Committed local simulator evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
 </span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Wire.h&gt;</span>
@@ -6238,9 +6238,9 @@ Feather in stock on 2026-11-13. The local smoke toggles red D13 on GPIO7 and
 captures UART0 output on the existing RP2350 model. HSTX/DVI, NeoPixel, USB,
 charging, and PSRAM behavior are outside this coverage.</p>
 <ul>
-<li><a href="../examples/adafruit-feather-rp2350/README.md">Board pin map, scope, and copy-paste Arduino example</a></li>
-<li><a href="../examples/adafruit-feather-rp2350/evidence/vendor-status.md">Dated vendor availability receipt</a></li>
-<li><a href="../examples/adafruit-feather-rp2350/evidence/run/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-feather-rp2350/README.md">Board pin map, scope, and copy-paste Arduino example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/adafruit-feather-rp2350/evidence/vendor-status.md">Dated vendor availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/adafruit-feather-rp2350/evidence/run">Committed local simulator evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-21-1"><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
 </span><span id="__span-21-2"><a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a>
@@ -6268,9 +6268,9 @@ return chip ID 0x60. This adds board and sensor coverage to the existing RP2350
 model; the CYW43439 Wi-Fi/Bluetooth path and wireless user LED remain
 unmodelled.</p>
 <ul>
-<li><a href="../examples/rpi-pico-2-w-bme280/README.md">Wiring, scope, copy-paste Arduino example, and smoke command</a></li>
-<li><a href="../examples/rpi-pico-2-w-bme280/vendor-status.md">Live lifecycle and stock receipt</a></li>
-<li><a href="../examples/rpi-pico-2-w-bme280/evidence/run/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/rpi-pico-2-w-bme280/README.md">Wiring, scope, copy-paste Arduino example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/rpi-pico-2-w-bme280/vendor-status.md">Live lifecycle and stock receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/rpi-pico-2-w-bme280/evidence/run">Committed local simulator evidence</a></li>
 </ul>
 <h3 id="raspberry-pi-pico-2-bme280">Raspberry Pi Pico 2 + BME280</h3>
 <p>The RP2040/RP2350 target group is demand group #2; RP2040 measured rank 5 at
@@ -6281,9 +6281,9 @@ RP2350 model to the non-W board variant; it does not claim USB or boot-ROM
 behavior. The shared RP2350 descriptor still has storage-only <code>powman</code> and
 <code>tbman</code> stubs, which this smoke does not exercise.</p>
 <ul>
-<li><a href="../examples/pico2-bme280/README.md">Wiring, scope, copy-paste Arduino-Pico example, and smoke command</a></li>
-<li><a href="../examples/pico2-bme280/vendor-status.md">Live lifecycle and stock receipt</a></li>
-<li><a href="../examples/pico2-bme280/evidence/run/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/pico2-bme280/README.md">Wiring, scope, copy-paste Arduino-Pico example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/pico2-bme280/vendor-status.md">Live lifecycle and stock receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/pico2-bme280/evidence/run">Committed local simulator evidence</a></li>
 </ul>
 <h2 id="stm32f103-rank-3-17-of-reported-mcu-use">STM32F103 — rank 3, 17% of reported MCU use</h2>
 <h3 id="nucleo-f103rb-bme280">NUCLEO-F103RB + BME280</h3>
@@ -6291,9 +6291,9 @@ behavior. The shared RP2350 descriptor still has storage-only <code>powman</code
 BME280's <code>CHIP_ID</code> (<code>0x60</code>) over the I2C1 board route (D15/SCL = PB8,
 D14/SDA = PB9), and pulses LD2 after the successful read.</p>
 <ul>
-<li><a href="../examples/nucleo-f103rb-bme280/README.md">Wiring, scope, and copy-paste Arduino sketch</a></li>
-<li><a href="../examples/nucleo-f103rb-bme280/evidence/vendor-status.md">Live vendor status</a></li>
-<li><a href="../examples/nucleo-f103rb-bme280/evidence/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb-bme280/README.md">Wiring, scope, and copy-paste Arduino sketch</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-f103rb-bme280/evidence/vendor-status.md">Live vendor status</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/nucleo-f103rb-bme280/evidence">Committed local simulator evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-22-1"><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Wire.h&gt;</span>
 </span><span id="__span-22-2"><a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Adafruit_BME280.h&gt;</span>
@@ -6328,11 +6328,11 @@ not a new chip family. The smoke checks the reference board's active-low PC13
 LED and USART1 header output. It makes no USB, debugger, clone-uniformity, or
 physical-hardware claim.</p>
 <ul>
-<li><a href="../examples/stm32f103-blue-pill/README.md">Wiring, scope, copy-paste Arduino example, and smoke command</a></li>
-<li><a href="../examples/stm32f103-blue-pill/vendor-status.md">Dated ST lifecycle and board availability receipt</a></li>
-<li><a href="../examples/stm32f103-blue-pill/evidence/">Committed local simulator evidence</a></li>
-<li><a href="../examples/stm32f103-blue-pill-bme280/README.md">BME280 on I2C1 PB6/PB7: wiring, Arduino example, CHIP_ID smoke and evidence</a></li>
-<li><a href="../examples/stm32f103-blue-pill/README.md#hardware-pwm-stock-analogwrite-driving-an-l298n">PWM + L298N: stock <code>analogWrite()</code> measured at 1 kHz, with a motor reaching 325.9 rpm</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103-blue-pill/README.md">Wiring, scope, copy-paste Arduino example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103-blue-pill/vendor-status.md">Dated ST lifecycle and board availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/stm32f103-blue-pill/evidence">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103-blue-pill-bme280/README.md">BME280 on I2C1 PB6/PB7: wiring, Arduino example, CHIP_ID smoke and evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103-blue-pill/README.md#hardware-pwm-stock-analogwrite-driving-an-l298n">PWM + L298N: stock <code>analogWrite()</code> measured at 1 kHz, with a motor reaching 325.9 rpm</a></li>
 <li><a href="../receipts/2026-11-25-stm32f103-bluepill-pwm/">PWM receipt: measured waveform, negative controls, and what is still stubbed</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-23-1"><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
@@ -6360,9 +6360,9 @@ backup-register windows remain explicit stubs. ST errata ES0348 says user-mode
 firmware reads DBGMCU_IDCODE as zero, which the descriptor reflects. No physical
 board or silicon result is claimed.</p>
 <ul>
-<li><a href="../examples/stm32f103c6-smoke/README.md">Wiring, model boundary, copy-paste example, and smoke command</a></li>
-<li><a href="../examples/stm32f103c6-smoke/vendor-status.md">Live ST lifecycle and stock check</a></li>
-<li><a href="../examples/stm32f103c6-smoke/evidence/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103c6-smoke/README.md">Wiring, model boundary, copy-paste example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103c6-smoke/vendor-status.md">Live ST lifecycle and stock check</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/stm32f103c6-smoke/evidence">Committed local simulator evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-24-1"><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
 </span><span id="__span-24-2"><a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a>
@@ -6388,9 +6388,9 @@ descriptor exposes the low-density SPI1, I2C1, USART1/2, TIM1-3, ADC1/2, and
 DMA1 instances; USB and backup registers remain explicit untouched stubs. No
 physical board or silicon test is claimed.</p>
 <ul>
-<li><a href="../examples/stm32f103r6-smoke/README.md">Wiring, model boundary, copy-paste example, and smoke command</a></li>
-<li><a href="../examples/stm32f103r6-smoke/vendor-status.md">Live ST lifecycle and stock check</a></li>
-<li><a href="../examples/stm32f103r6-smoke/evidence/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103r6-smoke/README.md">Wiring, model boundary, copy-paste example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f103r6-smoke/vendor-status.md">Live ST lifecycle and stock check</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/stm32f103r6-smoke/evidence">Committed local simulator evidence</a></li>
 </ul>
 <div class="language-cpp highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;Arduino.h&gt;</span>
 </span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a>
@@ -6431,9 +6431,9 @@ its default address:</p>
 </span><span id="__span-26-10"><a id="__codelineno-26-10" name="__codelineno-26-10" href="#__codelineno-26-10"></a><span class="p">}</span>
 </span></code></pre></div>
 <ul>
-<li><a href="../examples/nucleo-h533re/README.md">Wiring, scope, and copy-paste C example</a></li>
-<li><a href="../examples/nucleo-h533re/vendor-status.md">Live ST lifecycle and availability receipt</a></li>
-<li><a href="../examples/nucleo-h533re/evidence/run/">Committed local smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-h533re/README.md">Wiring, scope, and copy-paste C example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-h533re/vendor-status.md">Live ST lifecycle and availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/nucleo-h533re/evidence/run">Committed local smoke evidence</a></li>
 </ul>
 <h3 id="nucleo-u5a5zj-q-stm32u5a5-secure-aes">NUCLEO-U5A5ZJ-Q + STM32U5A5 secure AES</h3>
 <p>Other STM32 parts were reported by 13% of respondents (MCU rank 4), and
@@ -6445,13 +6445,13 @@ success marker. The SAES model does not cover GCM/CCM, TrustZone key selection,
 side-channel behavior, or hardware timing. This extends the existing U5A5 board
 profile and does not add a new MCU descriptor.</p>
 <ul>
-<li><a href="../examples/nucleo-u5a5zj/README.md">Board overview and build/run commands</a></li>
-<li><a href="../examples/nucleo-u5a5zj/vendor-status.md">Live ST lifecycle and availability receipt</a></li>
-<li><a href="../examples/nucleo-u5a5zj/saes-smoke.yaml">Firmware smoke definition</a></li>
-<li><a href="../examples/nucleo-u5a5zj/evidence/saes/">Committed simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-u5a5zj/README.md">Board overview and build/run commands</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-u5a5zj/vendor-status.md">Live ST lifecycle and availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/nucleo-u5a5zj/saes-smoke.yaml">Firmware smoke definition</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/nucleo-u5a5zj/evidence/saes">Committed simulator evidence</a></li>
 </ul>
 <p>The copy-paste firmware is
-<a href="../crates/firmware-stm32u575-demo/src/bin/nucleo_u5a5_saes_smoke.rs"><code>nucleo_u5a5_saes_smoke.rs</code></a>.
+<a href="https://github.com/w1ne/labwired-core/blob/main/crates/firmware-stm32u575-demo/src/bin/nucleo_u5a5_saes_smoke.rs"><code>nucleo_u5a5_saes_smoke.rs</code></a>.
 Build and run it from the repository root:</p>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-27-1"><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a>examples/nucleo-u5a5zj/ci/build-saes-smoke.sh
 </span><span id="__span-27-2"><a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a>cargo<span class="w"> </span>run<span class="w"> </span>-q<span class="w"> </span>-p<span class="w"> </span>labwired-cli<span class="w"> </span>--<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/nucleo-u5a5zj/saes-smoke.yaml
@@ -6469,9 +6469,9 @@ jumpered to PC0 and toggled as an active-low output. A separate smoke writes
 through polled USART1 TX on the exposed PD5 pin. USB-C is power-only. The model
 does not claim WCH-Link, USB data, PFIC, ADC, I2C, SPI, or timers.</p>
 <ul>
-<li><a href="../examples/wch-ch32v003evt/README.md">Board wiring, scope, and copy-paste C example</a></li>
-<li><a href="../examples/wch-ch32v003evt/vendor-status.md">Live stock and lifecycle receipt</a></li>
-<li><a href="../examples/wch-ch32v003evt/evidence/">Committed local simulator evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/wch-ch32v003evt/README.md">Board wiring, scope, and copy-paste C example</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/wch-ch32v003evt/vendor-status.md">Live stock and lifecycle receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/wch-ch32v003evt/evidence">Committed local simulator evidence</a></li>
 </ul>
 <div class="language-c highlight"><pre><span></span><code><span id="__span-28-1"><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;stdint.h&gt;</span>
 </span><span id="__span-28-2"><a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a>
@@ -6502,9 +6502,9 @@ confirmation. USART2 IRQ
 54 is wired but has no firmware smoke yet. I2C, CAN and USB
 remain outside the model.</p>
 <ul>
-<li><a href="../examples/ch32v203c8t6/README.md#usart-rx-irq">Copy-paste C example, smoke command, and stated model scope</a></li>
-<li><a href="../examples/ch32v203c8t6/evidence/vendor-status.md">Live WCH product and LCSC availability receipt</a></li>
-<li><a href="../examples/ch32v203c8t6/evidence/ch32fun-usart-rx-irq-smoke/">Committed USART1 RX IRQ smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v203c8t6/README.md#usart-rx-irq">Copy-paste C example, smoke command, and stated model scope</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v203c8t6/evidence/vendor-status.md">Live WCH product and LCSC availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v203c8t6/evidence/ch32fun-usart-rx-irq-smoke">Committed USART1 RX IRQ smoke evidence</a></li>
 </ul>
 <h3 id="wch-ch32v203c8t6-spi2-tx-on-dma1">WCH CH32V203C8T6 — SPI2 TX on DMA1</h3>
 <p>A ch32fun-based fixture runs SPI2 as a 16-bit master fed by DMA1 channel 5 in
@@ -6515,8 +6515,8 @@ from the descriptor, no handler runs. This is local simulator evidence; it is
 not hardware confirmation. SPI1, SPI RX and the other DMA channels have no
 V203 smoke.</p>
 <ul>
-<li><a href="../examples/ch32v203c8t6/README.md#spi2-tx-dma">Copy-paste C example, smoke command, and stated model scope</a></li>
-<li><a href="../examples/ch32v203c8t6/evidence/spi-dma-smoke/">Committed SPI2 DMA smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v203c8t6/README.md#spi2-tx-dma">Copy-paste C example, smoke command, and stated model scope</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v203c8t6/evidence/spi-dma-smoke">Committed SPI2 DMA smoke evidence</a></li>
 </ul>
 <h3 id="wch-ch32v203c8t6-tim2-update-and-tim1-compare-interrupts">WCH CH32V203C8T6 — TIM2 update and TIM1 compare interrupts</h3>
 <p>A ch32fun-based fixture runs TIM2 and TIM1 at 1 kHz. The TIM2 update
@@ -6527,8 +6527,8 @@ the descriptor, no TIM2 handler runs. This is local simulator evidence; it is
 not hardware confirmation. Timer outputs and capture inputs do not reach GPIO
 pads, and TIM3/TIM4 have no V203 smoke.</p>
 <ul>
-<li><a href="../examples/ch32v203c8t6/README.md#timer-interrupts">Copy-paste C example, smoke command, and stated model scope</a></li>
-<li><a href="../examples/ch32v203c8t6/evidence/tim-irq-smoke/">Committed timer interrupt smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v203c8t6/README.md#timer-interrupts">Copy-paste C example, smoke command, and stated model scope</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v203c8t6/evidence/tim-irq-smoke">Committed timer interrupt smoke evidence</a></li>
 </ul>
 <h3 id="wch-ch32v203c8t6-adc1-end-of-conversion-interrupt-and-adc2">WCH CH32V203C8T6 — ADC1 end-of-conversion interrupt and ADC2</h3>
 <p>A ch32fun-based fixture calibrates ADC1 and ADC2 and starts single
@@ -6539,8 +6539,8 @@ ADC1 IRQ line removed from the descriptor, no ADC1 handler runs. This is
 local simulator evidence; it is not hardware confirmation. The V20x PGA,
 TKey and dual-ADC modes are not modelled.</p>
 <ul>
-<li><a href="../examples/ch32v203c8t6/README.md#adc">Copy-paste C example, smoke command, and stated model scope</a></li>
-<li><a href="../examples/ch32v203c8t6/evidence/adc-irq-smoke/">Committed ADC smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v203c8t6/README.md#adc">Copy-paste C example, smoke command, and stated model scope</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v203c8t6/evidence/adc-irq-smoke">Committed ADC smoke evidence</a></li>
 </ul>
 <h3 id="wch-ch32v203c8t6-i2c1-polled-and-i2c2-interrupt-driven-bme280-reads">WCH CH32V203C8T6 — I2C1 polled and I2C2 interrupt-driven BME280 reads</h3>
 <p>A ch32fun-based fixture runs I2C1 (PB6/PB7) and I2C2 (PB10/PB11) as masters,
@@ -6552,8 +6552,8 @@ descriptor, the I2C2 read times out. This is local simulator evidence; it is
 not hardware confirmation. Slave mode, the error interrupts and the I2C1
 remap to PB8/PB9 are not smoke-tested.</p>
 <ul>
-<li><a href="../examples/ch32v203c8t6/README.md#i2c">Copy-paste C example, smoke command, and stated model scope</a></li>
-<li><a href="../examples/ch32v203c8t6/evidence/i2c-bme280-smoke/">Committed I2C smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v203c8t6/README.md#i2c">Copy-paste C example, smoke command, and stated model scope</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v203c8t6/evidence/i2c-bme280-smoke">Committed I2C smoke evidence</a></li>
 </ul>
 <h3 id="weact-bluepill-plus-ch32v203c8t6">WeAct BluePill Plus (CH32V203C8T6)</h3>
 <p>A buyable WeAct core board (live AliExpress listing, 2026-11-28: "+1,000
@@ -6567,9 +6567,9 @@ rate stays at 250 ms and the smoke fails. The firmware stays on the 8 MHz HSI
 because the model has no V20x PLL x18. USB is not modelled. This is local
 simulator evidence; it is not hardware confirmation.</p>
 <ul>
-<li><a href="../examples/weact-bluepill-plus-ch32v203/README.md">Board scope, copy-paste example, and smoke command</a></li>
-<li><a href="../examples/weact-bluepill-plus-ch32v203/vendor-status.md">Live WeAct listing receipt</a></li>
-<li><a href="../examples/weact-bluepill-plus-ch32v203/evidence/template-smoke/">Committed smoke, checker and negative-control evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/weact-bluepill-plus-ch32v203/README.md">Board scope, copy-paste example, and smoke command</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/weact-bluepill-plus-ch32v203/vendor-status.md">Live WeAct listing receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/weact-bluepill-plus-ch32v203/evidence/template-smoke">Committed smoke, checker and negative-control evidence</a></li>
 </ul>
 <h3 id="wch-ch32v307vct6-hardware-floating-point-qingke-v4f">WCH CH32V307VCT6 — hardware floating point (QingKe V4F)</h3>
 <p>LCSC listed the exact CH32V307VCT6 with 1,745 in stock on 2026-11-28; WCH's
@@ -6587,9 +6587,9 @@ Only RCC, GPIO A to E, USART1 TX, SysTick and the debug printf channel are in
 the descriptor; every other V307 peripheral is absent. This is local
 simulator evidence; it is not hardware confirmation.</p>
 <ul>
-<li><a href="../examples/ch32v307vct6/README.md">Copy-paste C example, smoke commands, and stated model scope</a></li>
-<li><a href="../examples/ch32v307vct6/evidence/vendor-status.md">Live WCH product and LCSC availability receipt</a></li>
-<li><a href="../examples/ch32v307vct6/evidence/">Committed smoke evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v307vct6/README.md">Copy-paste C example, smoke commands, and stated model scope</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v307vct6/evidence/vendor-status.md">Live WCH product and LCSC availability receipt</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v307vct6/evidence">Committed smoke evidence</a></li>
 </ul>
 <h3 id="wch-ch32v307v-evt-r1-evaluation-board">WCH CH32V307V-EVT-R1 evaluation board</h3>
 <p>WCH is the Tier C vendor bet; the demand survey gives CH32V307 no separate
@@ -6604,8 +6604,8 @@ WCH-LinkE MCU, Ethernet, USB, and user-button behavior remain unmodelled. The
 existing debug-printf channel does not model the WCH-LinkE MCU.</p>
 <ul>
 <li><a href="../boards/ch32v307v-evt-r1/">Board scope, copy-paste C example, and smoke command</a></li>
-<li><a href="../examples/ch32v307vct6/evidence/vendor-status.md">WCH and LCSC availability evidence</a></li>
-<li><a href="../examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke/">Committed board smoke logs</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/blob/main/examples/ch32v307vct6/evidence/vendor-status.md">WCH and LCSC availability evidence</a></li>
+<li><a href="https://github.com/w1ne/labwired-core/tree/main/examples/ch32v307vct6/evidence/evt-r1-onboarding-smoke">Committed board smoke logs</a></li>
 </ul>
 
 

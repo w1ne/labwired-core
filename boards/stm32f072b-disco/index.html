@@ -4964,19 +4964,19 @@
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/stm32f072.yaml"><code>configs/chips/stm32f072.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32f072.yaml"><code>configs/chips/stm32f072.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/stm32f072b-disco.yaml"><code>configs/systems/stm32f072b-disco.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/stm32f072b-disco.yaml"><code>configs/systems/stm32f072b-disco.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-stm32f072b-disco-smoke/"><code>crates/firmware-stm32f072b-disco-smoke/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-stm32f072b-disco-smoke"><code>crates/firmware-stm32f072b-disco-smoke/</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/stm32f072b-disco/"><code>examples/stm32f072b-disco/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/stm32f072b-disco"><code>examples/stm32f072b-disco/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifact</td>
@@ -5084,17 +5084,17 @@ STM32F0 bootloader/DFU path is not modelled.</p>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>cargo<span class="w"> </span>build<span class="w"> </span>-p<span class="w"> </span>firmware-stm32f072b-disco-smoke<span class="w"> </span>--release<span class="w"> </span>--target<span class="w"> </span>thumbv6m-none-eabi
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/stm32f072b-disco/io-smoke.yaml<span class="w"> </span>--no-uart-stdout
 </span></code></pre></div>
-<p>See <a href="../../examples/stm32f072b-disco/VALIDATION.md"><code>examples/stm32f072b-disco/VALIDATION.md</code></a> for the claims, runtime evidence and explicit non-claims.</p>
+<p>See <a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f072b-disco/VALIDATION.md"><code>examples/stm32f072b-disco/VALIDATION.md</code></a> for the claims, runtime evidence and explicit non-claims.</p>
 <p>The board shares the generic <code>stm32</code> perf spin fixture (flash <code>0x0800_0000</code>,
 RAM <code>0x2000_0000</code>) and now carries step/batch baselines in
-<a href="../../scripts/perf/baselines.json"><code>scripts/perf/baselines.json</code></a>. That gate
+<a href="https://github.com/w1ne/labwired-core/blob/main/scripts/perf/baselines.json"><code>scripts/perf/baselines.json</code></a>. That gate
 measures host instructions per simulated step; it is not a silicon throughput
 or physical-timing claim.</p>
 <h2 id="sources">Sources</h2>
 <p>RM0360 (STM32F0x1/2/8 reference manual) and DS9826 (STM32F072xB datasheet)
 for the chip, and the Zephyr <code>stm32f072b_disco</code> board dts for the board
 wiring — detailed in
-<a href="../../examples/stm32f072b-disco/REQUIRED_DOCS.md"><code>examples/stm32f072b-disco/REQUIRED_DOCS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/stm32f072b-disco/REQUIRED_DOCS.md"><code>examples/stm32f072b-disco/REQUIRED_DOCS.md</code></a>.</p>
 
 
 

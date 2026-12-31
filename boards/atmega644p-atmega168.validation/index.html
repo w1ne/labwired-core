@@ -5010,7 +5010,7 @@ Neither device has Timer3. The 644P summary lists RAMPZ, but section
 23.7 limits it to devices with more than 64 KiB of program memory.
 The model leaves it unimplemented, consistent with avr-libc's <code>iom644p.h</code>.</p>
 <h2 id="firmware-and-register-checks">Firmware and register checks</h2>
-<p>The <a href="../../tests/fixtures/avr/mega-timer1-parity.c">fixture</a> is compiled
+<p>The <a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/mega-timer1-parity.c">fixture</a> is compiled
 separately with the device header, startup code and ISR symbols for each
 part. After receiving <code>R</code>, the host drives INT2 (644P) or INT0 (168) and a
 pin-change input together, then sends one byte. The positive tests run
@@ -5072,7 +5072,7 @@ allow two clocks of instruction-boundary jitter.</p>
 </tr>
 </tbody>
 </table>
-<p>The <a href="../../tests/fixtures/avr/mega-buses.c">second fixture</a> sends CMD0 to
+<p>The <a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/mega-buses.c">second fixture</a> sends CMD0 to
 the microSD model on SPI, then reads register <code>0xd0</code> of the BME280 model
 using TWI with a repeated START. It sends the response, TWI status and
 sensor ID over USART0. Each run changes only the simulated wiring.</p>
@@ -5106,7 +5106,7 @@ sensor ID over USART0. Each run changes only the simulated wiring.</p>
 </tr>
 </tbody>
 </table>
-<p>The <a href="../../crates/core/src/cpu/avr/mega_x4_x8_tests.rs">register tests</a>
+<p>The <a href="https://github.com/w1ne/labwired-core/blob/main/crates/core/src/cpu/avr/mega_x4_x8_tests.rs">register tests</a>
 cover interrupt priority and masks, sleep wakeup, absent registers,
 counter deadlines, input capture, PWM pad selection, ADC timing and result
 locking, EEPROM persistence, watchdog interrupt, SPI completion and SS

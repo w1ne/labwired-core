@@ -4999,19 +4999,19 @@ no firmware drives the converters). There is no silicon capture: <strong>SIM-DER
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/same70q21b.yaml"><code>configs/chips/same70q21b.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/same70q21b.yaml"><code>configs/chips/same70q21b.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/sam-e70-xplained.yaml"><code>configs/systems/sam-e70-xplained.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/sam-e70-xplained.yaml"><code>configs/systems/sam-e70-xplained.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-sam-e70-xplained-smoke/"><code>crates/firmware-sam-e70-xplained-smoke/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-sam-e70-xplained-smoke"><code>crates/firmware-sam-e70-xplained-smoke/</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/sam-e70-xplained/"><code>examples/sam-e70-xplained/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/sam-e70-xplained"><code>examples/sam-e70-xplained/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifact</td>
@@ -5019,7 +5019,7 @@ no firmware drives the converters). There is no silicon capture: <strong>SIM-DER
 </tr>
 <tr>
 <td>Stock Zephyr</td>
-<td><code>tests/fixtures/same70q21b-zephyr-hello.elf</code>, <code>same70q21b-zephyr-sync.elf</code> (Zephyr v3.7.0, <a href="../../crates/firmware-sam-e70-xplained-zephyr/build.sh"><code>crates/firmware-sam-e70-xplained-zephyr/build.sh</code></a>)</td>
+<td><code>tests/fixtures/same70q21b-zephyr-hello.elf</code>, <code>same70q21b-zephyr-sync.elf</code> (Zephyr v3.7.0, <a href="https://github.com/w1ne/labwired-core/blob/main/crates/firmware-sam-e70-xplained-zephyr/build.sh"><code>crates/firmware-sam-e70-xplained-zephyr/build.sh</code></a>)</td>
 </tr>
 <tr>
 <td>Build target</td>
@@ -5132,14 +5132,14 @@ ROM); the engine always boots the flash image and does not model the ROM.</p>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/sam-e70-xplained/zephyr-hello.yaml<span class="w"> </span>--no-uart-stdout
 </span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/sam-e70-xplained/zephyr-sync.yaml<span class="w"> </span>--no-uart-stdout
 </span></code></pre></div>
-<p>See <a href="../../examples/sam-e70-xplained/VALIDATION.md"><code>examples/sam-e70-xplained/VALIDATION.md</code></a>
+<p>See <a href="https://github.com/w1ne/labwired-core/blob/main/examples/sam-e70-xplained/VALIDATION.md"><code>examples/sam-e70-xplained/VALIDATION.md</code></a>
 for the claims, runtime evidence and explicit non-claims.</p>
 <h2 id="sources">Sources</h2>
 <p>The SAM E70/S70/V70/V71 datasheet (Microchip DS60001527), the Zephyr
 <code>sam_e70_xplained</code> board and <code>samx7x</code> SoC devicetree (peripheral bases,
 interrupt numbers, memory sizes, LED/button/console wiring), and the Renode
 v1.17.0 <code>sam_e70.repl</code> as a cross-check of the bases — detailed in
-<a href="../../examples/sam-e70-xplained/REQUIRED_DOCS.md"><code>examples/sam-e70-xplained/REQUIRED_DOCS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/sam-e70-xplained/REQUIRED_DOCS.md"><code>examples/sam-e70-xplained/REQUIRED_DOCS.md</code></a>.</p>
 
 
 

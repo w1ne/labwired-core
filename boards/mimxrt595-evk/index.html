@@ -5015,19 +5015,19 @@ memory violation. There is no silicon capture: <strong>SIM-DERIVED</strong>.</p>
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/mimxrt595s.yaml"><code>configs/chips/mimxrt595s.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/mimxrt595s.yaml"><code>configs/chips/mimxrt595s.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/mimxrt595-evk.yaml"><code>configs/systems/mimxrt595-evk.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/mimxrt595-evk.yaml"><code>configs/systems/mimxrt595-evk.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-mimxrt595-evk-smoke/"><code>crates/firmware-mimxrt595-evk-smoke/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-mimxrt595-evk-smoke"><code>crates/firmware-mimxrt595-evk-smoke/</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/mimxrt595-evk/"><code>examples/mimxrt595-evk/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/mimxrt595-evk"><code>examples/mimxrt595-evk/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifact</td>
@@ -5035,7 +5035,7 @@ memory violation. There is no silicon capture: <strong>SIM-DERIVED</strong>.</p>
 </tr>
 <tr>
 <td>Stock Zephyr fixtures</td>
-<td><code>tests/fixtures/mimxrt595-zephyr-hello.elf</code>, <code>mimxrt595-zephyr-sync.elf</code> (Zephyr v3.7.0; <a href="../../crates/firmware-mimxrt595-evk-zephyr/build.sh"><code>crates/firmware-mimxrt595-evk-zephyr/build.sh</code></a>)</td>
+<td><code>tests/fixtures/mimxrt595-zephyr-hello.elf</code>, <code>mimxrt595-zephyr-sync.elf</code> (Zephyr v3.7.0; <a href="https://github.com/w1ne/labwired-core/blob/main/crates/firmware-mimxrt595-evk-zephyr/build.sh"><code>crates/firmware-mimxrt595-evk-zephyr/build.sh</code></a>)</td>
 </tr>
 <tr>
 <td>Build target</td>
@@ -5180,7 +5180,7 @@ chip's <code>reset_vector_offset: 0x1000</code> makes reset load SP/PC from
 </span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/mimxrt595-evk/zephyr-hello.yaml<span class="w"> </span>--no-uart-stdout
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/mimxrt595-evk/zephyr-sync.yaml<span class="w"> </span>--no-uart-stdout
 </span></code></pre></div>
-<p>See <a href="../../examples/mimxrt595-evk/VALIDATION.md"><code>examples/mimxrt595-evk/VALIDATION.md</code></a>
+<p>See <a href="https://github.com/w1ne/labwired-core/blob/main/examples/mimxrt595-evk/VALIDATION.md"><code>examples/mimxrt595-evk/VALIDATION.md</code></a>
 for the claims, runtime evidence and explicit non-claims.</p>
 <h2 id="sources">Sources</h2>
 <p>The MCUXpresso SDK <code>MIMXRT595S_cm33.h</code> device header (peripheral bases,
@@ -5188,7 +5188,7 @@ interrupt numbers, register layouts), the SDK <code>evkmimxrt595</code> flash li
 file, <code>board.h</code> and <code>system.c</code>/<code>system.h</code> (memory map, LED/switch/console
 pins, FRO clocks), and the Renode v1.17.0 <code>imxrt500.repl</code> platform as a
 cross-check — detailed in
-<a href="../../examples/mimxrt595-evk/REQUIRED_DOCS.md"><code>examples/mimxrt595-evk/REQUIRED_DOCS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/mimxrt595-evk/REQUIRED_DOCS.md"><code>examples/mimxrt595-evk/REQUIRED_DOCS.md</code></a>.</p>
 
 
 

@@ -5112,23 +5112,23 @@ auto-generated views are the
 <tbody>
 <tr>
 <td>Chip yaml</td>
-<td><a href="../../configs/chips/stm32f411ceu6.yaml"><code>configs/chips/stm32f411ceu6.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32f411ceu6.yaml"><code>configs/chips/stm32f411ceu6.yaml</code></a></td>
 </tr>
 <tr>
 <td>System yaml</td>
-<td><a href="../../configs/systems/stm32f411ceu6-blackpill.yaml"><code>configs/systems/stm32f411ceu6-blackpill.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/stm32f411ceu6-blackpill.yaml"><code>configs/systems/stm32f411ceu6-blackpill.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/stm32f411ceu6-blackpill/"><code>examples/stm32f411ceu6-blackpill/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/stm32f411ceu6-blackpill"><code>examples/stm32f411ceu6-blackpill/</code></a></td>
 </tr>
 <tr>
 <td>Fixture firmware</td>
-<td><a href="../../examples/tier1-fixture/stm32f411/"><code>examples/tier1-fixture/stm32f411/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/tier1-fixture/stm32f411"><code>examples/tier1-fixture/stm32f411/</code></a></td>
 </tr>
 <tr>
 <td>Vendored SVD</td>
-<td><a href="../../tests/fixtures/real_world/stm32f411.svd"><code>tests/fixtures/real_world/stm32f411.svd</code></a> (modm-io, 56 IRQs)</td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/real_world/stm32f411.svd"><code>tests/fixtures/real_world/stm32f411.svd</code></a> (modm-io, 56 IRQs)</td>
 </tr>
 <tr>
 <td>Validation</td>
@@ -5195,7 +5195,7 @@ windows are mapped as stubs.</p>
 TIM4, TIM5, every DMA stream <strong>and SPI5</strong> — a coverage scan against it would pass
 while verifying nothing about any of them. The vendored file is
 <code>modm-io/cmsis-svd-stm32</code> (47 peripherals, 56 interrupts up to 85). See
-<a href="../../tests/fixtures/real_world/README.md"><code>tests/fixtures/real_world/README.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/real_world/README.md"><code>tests/fixtures/real_world/README.md</code></a>.</p>
 <h2 id="run-it">Run it</h2>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># raw-register peripheral self-tests</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>labwired<span class="w"> </span>run<span class="w"> </span>--chip<span class="w"> </span>configs/chips/stm32f411ceu6.yaml<span class="w"> </span><span class="se">\</span>

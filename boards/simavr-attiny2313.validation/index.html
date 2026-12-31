@@ -4886,7 +4886,7 @@ I/O file: the chip maps only <code>portb</code> (PINB/DDRB/PORTB at 0x36..0x38) 
 CPU's USART host window, onto which the core translates UBRRL/UCSRB/UCSRA/UDR
 at 0x29..0x2C. Unlike the ATmega8/16/32/128, PINx on this part is
 write-one-to-toggle. The fixture is
-<a href="../../tests/fixtures/avr/attiny2313-io-smoke.c"><code>tests/fixtures/avr/attiny2313-io-smoke.c</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/attiny2313-io-smoke.c"><code>tests/fixtures/avr/attiny2313-io-smoke.c</code></a>
 built with <code>-mmcu=attiny2313 -DPART_TAG='"2313"'</code>. It runs seven checks: UBRRL
 and UCSRB readback, UDRE set, SBI on PORTB keeps PB7 and PINB0 follows the
 latch, CBI clears PB7 only, a PINB write toggles PB0 low, and a 48-byte SRAM
@@ -4899,7 +4899,7 @@ chip descriptor (<code>peripherals: []</code>) fails 0/4 (memory violation at 0x
 <p>Not claimed: ports A/D, UBRRH/UCSRC, timers, USI, analog comparator,
 interrupts, EEPROM and the watchdog. The run assumes an ideal power rail.
 Result JSON, JUnit assertions, simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-attiny2313/"><code>docs/coverage/renode-onboarding/metrics/simavr-attiny2313/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-attiny2313"><code>docs/coverage/renode-onboarding/metrics/simavr-attiny2313/</code></a>.
 This is local CLI smoke evidence against the imported manifest, not full
 ATtiny2313 coverage or hardware confirmation.</p>
 

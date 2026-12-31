@@ -4886,9 +4886,9 @@ this part's ports at the ATmega328P addresses (PINB/DDRB/PORTB at 0x23..0x25)
 and implements write-one-to-toggle PINx, including SBI on PINx; the chip maps
 <code>portb</code> only. Ports C and D are kept by the CPU but no window is mapped for
 them. The fixture is
-<a href="../../tests/fixtures/avr/attiny-portb-io-smoke.c"><code>tests/fixtures/avr/attiny-portb-io-smoke.c</code></a>
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/avr/attiny-portb-io-smoke.c"><code>tests/fixtures/avr/attiny-portb-io-smoke.c</code></a>
 built with <code>-mmcu=at90usb162 -DSCRATCH_LEN=48</code> by
-<a href="../../scripts/build_attiny_portb_io_smoke.sh"><code>scripts/build_attiny_portb_io_smoke.sh</code></a>.
+<a href="https://github.com/w1ne/labwired-core/blob/main/scripts/build_attiny_portb_io_smoke.sh"><code>scripts/build_attiny_portb_io_smoke.sh</code></a>.
 It checks DDRB readback, SBI on PORTB keeping PB3 with PINB0 following the
 latch, CBI clearing PB3 only, a PINB write toggling PB0 low, SBI on PINB
 toggling PB0 only, and a 48-byte SRAM block readback. The part has no port A, so
@@ -4899,7 +4899,7 @@ result byte 0x3F, at least two PB0 edges and the bounded <code>max_steps</code> 
 <p>Not claimed: the USB device controller, USART1, SPI, timers, analog comparator,
 pull-ups, interrupts, EEPROM and the watchdog. The run assumes an ideal power
 rail. Result JSON, JUnit assertions, simulator logs, and the snapshot are under
-<a href="../coverage/renode-onboarding/metrics/simavr-at90usb162/"><code>docs/coverage/renode-onboarding/metrics/simavr-at90usb162/</code></a>.
+<a href="https://github.com/w1ne/labwired-core/tree/main/docs/coverage/renode-onboarding/metrics/simavr-at90usb162"><code>docs/coverage/renode-onboarding/metrics/simavr-at90usb162/</code></a>.
 This smoke demonstrates the LabWired model only; it was not checked against a
 Part Knowledge record. This is local CLI smoke evidence against the imported
 manifest, not full AT90USB162 coverage or hardware confirmation.</p>

@@ -5404,7 +5404,7 @@ chooses neither explicitly — the engine reads its shape:</p>
 </ul>
 <h3 id="where-it-is-configured-and-implemented">Where it is configured and implemented</h3>
 <p><code>type: dht22</code> resolves to the committed part pack
-<a href="../../../configs/devices/dht22.yaml">configs/devices/dht22.yaml</a> via the
+<a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/dht22.yaml">configs/devices/dht22.yaml</a> via the
 embedded registry (<code>crates/config/src/embedded.rs:95</code>). The YAML parses into
 <code>DeviceBehavior</code> — <code>pin_sampling</code> at <code>crates/config/src/peripherals.rs:2426</code>,
 <code>schedules</code> at <code>crates/config/src/peripherals.rs:2429</code>. At runtime the

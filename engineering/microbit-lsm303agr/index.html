@@ -4949,18 +4949,18 @@ declarative device:</p>
 <td><code>accelerometer</code></td>
 <td><code>lsm303agr_accel</code></td>
 <td><code>0x19</code></td>
-<td><a href="../../configs/devices/lsm303agr_accel.yaml"><code>lsm303agr_accel.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/lsm303agr_accel.yaml"><code>lsm303agr_accel.yaml</code></a></td>
 </tr>
 <tr>
 <td><code>magnetometer</code></td>
 <td><code>lsm303agr_mag</code></td>
 <td><code>0x1E</code></td>
-<td><a href="../../configs/devices/lsm303agr_mag.yaml"><code>lsm303agr_mag.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/devices/lsm303agr_mag.yaml"><code>lsm303agr_mag.yaml</code></a></td>
 </tr>
 </tbody>
 </table>
-<p>Both are attached in <a href="../../configs/systems/microbit-v2.yaml"><code>configs/systems/microbit-v2.yaml</code></a>
-and <a href="../../examples/microbit-v2/system.yaml"><code>examples/microbit-v2/system.yaml</code></a>.
+<p>Both are attached in <a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/microbit-v2.yaml"><code>configs/systems/microbit-v2.yaml</code></a>
+and <a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/system.yaml"><code>examples/microbit-v2/system.yaml</code></a>.
 The <a href="https://tech.microbit.org/hardware/i2c/">Foundation I²C inventory</a> also
 lists an FXOS8700 board variant; that variant is not selected here.</p>
 <h2 id="inputs">Inputs</h2>
@@ -4994,7 +4994,7 @@ click/orientation detection, filters, self-test, temperature and hard-iron
 offset subtraction. Each descriptor header lists these.</p>
 <h2 id="executable-proof">Executable proof</h2>
 <p><code>microbit_v2_motion_io_guest</code> assembles an original polled driver
-(<a href="../../examples/microbit-v2/motion-polled.inc"><code>motion-polled.inc</code></a>) with
+(<a href="https://github.com/w1ne/labwired-core/blob/main/examples/microbit-v2/motion-polled.inc"><code>motion-polled.inc</code></a>) with
 <code>arm-none-eabi-gcc</code>, runs it on the simulated nRF52833, and drives both halves
 through TWIM0 EasyDMA. Two held poses must produce exact raw samples:</p>
 <div class="language-sh highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>cargo<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-p<span class="w"> </span>labwired-core<span class="w"> </span>--features<span class="w"> </span>microbit-board-io-test<span class="w"> </span>--test<span class="w"> </span>microbit_v2_motion_io_guest

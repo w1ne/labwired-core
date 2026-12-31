@@ -4987,19 +4987,19 @@ faults with a memory violation. There is no silicon capture:
 <tbody>
 <tr>
 <td>Chip descriptor</td>
-<td><a href="../../configs/chips/s32k388.yaml"><code>configs/chips/s32k388.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/s32k388.yaml"><code>configs/chips/s32k388.yaml</code></a></td>
 </tr>
 <tr>
 <td>Example system</td>
-<td><a href="../../configs/systems/s32k388-evb.yaml"><code>configs/systems/s32k388-evb.yaml</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/s32k388-evb.yaml"><code>configs/systems/s32k388-evb.yaml</code></a></td>
 </tr>
 <tr>
 <td>Reference firmware</td>
-<td><a href="../../crates/firmware-s32k388-evb-smoke/"><code>crates/firmware-s32k388-evb-smoke/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/crates/firmware-s32k388-evb-smoke"><code>crates/firmware-s32k388-evb-smoke/</code></a></td>
 </tr>
 <tr>
 <td>Example</td>
-<td><a href="../../examples/s32k388-evb/"><code>examples/s32k388-evb/</code></a></td>
+<td><a href="https://github.com/w1ne/labwired-core/tree/main/examples/s32k388-evb"><code>examples/s32k388-evb/</code></a></td>
 </tr>
 <tr>
 <td>Committed artifact</td>
@@ -5106,7 +5106,7 @@ address the RTD template and the smoke put in that slot (reset handler
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>cargo<span class="w"> </span>build<span class="w"> </span>-p<span class="w"> </span>firmware-s32k388-evb-smoke<span class="w"> </span>--release<span class="w"> </span>--target<span class="w"> </span>thumbv7em-none-eabi
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>./target/release/labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>examples/s32k388-evb/io-smoke.yaml<span class="w"> </span>--no-uart-stdout
 </span></code></pre></div>
-<p>See <a href="../../examples/s32k388-evb/VALIDATION.md"><code>examples/s32k388-evb/VALIDATION.md</code></a>
+<p>See <a href="https://github.com/w1ne/labwired-core/blob/main/examples/s32k388-evb/VALIDATION.md"><code>examples/s32k388-evb/VALIDATION.md</code></a>
 for the claims, runtime evidence and explicit non-claims.</p>
 <h2 id="sources">Sources</h2>
 <p>The NXP RTD S32K388 device headers and SVD (peripheral bases, interrupt
@@ -5114,7 +5114,7 @@ numbers, register layouts, reset values), the S32DS RTD linker and
 <code>ivt_config.c</code> templates (memory map, boot header), the Zephyr SIUL2 GPIO
 driver (parallel-port bit order) and the Renode v1.17.0 S32K388 platform as a
 cross-check — detailed in
-<a href="../../examples/s32k388-evb/REQUIRED_DOCS.md"><code>examples/s32k388-evb/REQUIRED_DOCS.md</code></a>.</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/examples/s32k388-evb/REQUIRED_DOCS.md"><code>examples/s32k388-evb/REQUIRED_DOCS.md</code></a>.</p>
 
 
 

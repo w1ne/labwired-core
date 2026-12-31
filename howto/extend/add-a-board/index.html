@@ -5126,8 +5126,8 @@ BusFault that names the region.</p>
 <code>/tmp/add-a-board/</code>. Nothing on the page is invented output.</p>
 <h2 id="1-the-chip-descriptor-what-the-silicon-is">1. The chip descriptor — what the silicon is</h2>
 <p><code>chip.yaml</code>, minimal but complete, every key annotated. Structure follows the
-in-tree fixture <a href="../../../configs/chips/ci-fixture-stm32l476-readonly.yaml">configs/chips/ci-fixture-stm32l476-readonly.yaml</a>
-(and the C8 in <a href="../../../configs/chips/stm32f103.yaml">configs/chips/stm32f103.yaml</a>) — cut down to one GPIO
+in-tree fixture <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/ci-fixture-stm32l476-readonly.yaml">configs/chips/ci-fixture-stm32l476-readonly.yaml</a>
+(and the C8 in <a href="https://github.com/w1ne/labwired-core/blob/main/configs/chips/stm32f103.yaml">configs/chips/stm32f103.yaml</a>) — cut down to one GPIO
 port and one UART:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="c1"># /tmp/add-a-board/chip.yaml — the SILICON as data. No board facts here.</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"my-board"</span><span class="w">        </span><span class="c1"># free-form label for the chip</span>
@@ -5181,7 +5181,7 @@ port and one UART:</p>
 <h2 id="2-the-system-manifest-what-the-board-is">2. The system manifest — what the board is</h2>
 <p><code>system.yaml</code> instantiates the chip and records the board wiring. The LED
 binding is the same schema as the NUCLEO-L476RG's LD2 in
-<a href="../../../configs/systems/nucleo-l476rg.yaml">configs/systems/nucleo-l476rg.yaml</a>:</p>
+<a href="https://github.com/w1ne/labwired-core/blob/main/configs/systems/nucleo-l476rg.yaml">configs/systems/nucleo-l476rg.yaml</a>:</p>
 <div class="language-yaml highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># /tmp/add-a-board/system.yaml — the BOARD as data.</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="s">"my-board"</span>
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nt">chip</span><span class="p">:</span><span class="w"> </span><span class="s">"chip.yaml"</span><span class="w">       </span><span class="c1"># path resolved relative to THIS file (below)</span>
@@ -5226,8 +5226,8 @@ the end. Paths inside a script (<code>inputs.firmware</code>, <code>inputs.syste
 </span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">expected_stop_reason</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">max_steps</span>
 </span></code></pre></div>
 <p>For the firmware, use a committed fixture for this core — the same
-<a href="../../../tests/fixtures/uart-ok-thumbv7m.elf"><code>tests/fixtures/uart-ok-thumbv7m.elf</code></a> the CI scripts use
-(<a href="../../../examples/ci/dummy-max-uart-bytes.yaml">examples/ci/dummy-max-uart-bytes.yaml</a>). It is a Thumb v7-M (Cortex-M3)
+<a href="https://github.com/w1ne/labwired-core/blob/main/tests/fixtures/uart-ok-thumbv7m.elf"><code>tests/fixtures/uart-ok-thumbv7m.elf</code></a> the CI scripts use
+(<a href="https://github.com/w1ne/labwired-core/blob/main/examples/ci/dummy-max-uart-bytes.yaml">examples/ci/dummy-max-uart-bytes.yaml</a>). It is a Thumb v7-M (Cortex-M3)
 image, but the v7-M instruction subset executes on the M4 core, and the loader
 maps its segments through the chip's boot alias (vectors at <code>0x0</code> mirror into
 flash at <code>0x08000000</code>), so it loads and runs unchanged (run from the checkout
@@ -5300,7 +5300,7 @@ all-default and has no such key. The authoritative rule set, including the
 boot-alias corner and the image-linked-at-zero caveat, is
 <a href="../../../configuration_reference/#cpu_writes-the-memory-region-store-policy">Configuration → <code>cpu_writes</code></a>.</p>
 <h3 id="the-receipt-a-store-into-cpu_writes-fault-flash">The receipt: a store into <code>cpu_writes: fault</code> flash</h3>
-<p>The in-tree example <a href="../../../examples/readonly-flash/README.md">examples/readonly-flash/</a> runs a tiny
+<p>The in-tree example <a href="https://github.com/w1ne/labwired-core/blob/main/examples/readonly-flash/README.md">examples/readonly-flash/</a> runs a tiny
 firmware that stores to <code>0x0800_1000</code>, inside flash, against the L476 fixture
 chip whose flash declares <code>cpu_writes: fault</code>. The command, run in this
 checkout, and its real output:</p>
@@ -5408,7 +5408,7 @@ the PASS line vary between runs):</p>
 </tr>
 <tr>
 <td>The read-only-flash example and its README</td>
-<td><a href="../../../examples/readonly-flash/README.md">examples/readonly-flash</a></td>
+<td><a href="https://github.com/w1ne/labwired-core/blob/main/examples/readonly-flash/README.md">examples/readonly-flash</a></td>
 </tr>
 <tr>
 <td>Test scripts</td>

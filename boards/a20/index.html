@@ -4930,7 +4930,7 @@ It ran <strong>100,000 Cortex-A7 instructions</strong> and passed the UART banne
 execution and the imported UART0 TX path; it does not boot through the A20 ROM
 or prove the rest of the SoC.</p>
 <p>The exact system manifest is <code>configs/systems/onboarding/a20.yaml</code>. The build
-recipe is <a href="../../scripts/build_a20_a7_uart_smoke.sh"><code>scripts/build_a20_a7_uart_smoke.sh</code></a>.
+recipe is <a href="https://github.com/w1ne/labwired-core/blob/main/scripts/build_a20_a7_uart_smoke.sh"><code>scripts/build_a20_a7_uart_smoke.sh</code></a>.
 Per-target metrics, JUnit, UART output, simulator result, snapshot, and logs are
 under <code>docs/coverage/renode-onboarding/metrics/a20/</code>. The first CLI build attempt
 failed because bindgen could not find <code>stdbool.h</code>; its metric and log are
