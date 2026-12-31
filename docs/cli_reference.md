@@ -51,13 +51,11 @@ Start the server with `labwired --firmware app.elf --system board.yaml --gdb 333
 
 Which clients have actually run against the stub is tracked in the [conformance matrix](gdb_integration.md#6-conformance-matrix); every cell is either CI-backed or marked `untested`.
 
-### `can-decode`
+### `can-decode` (since v0.29.0)
 
 Decode a LabWired JSONL recording or candump log into JSON lines with physical signal values and units. Omit the recording to read standard input.
 
-```bash
-labwired can-decode --dbc signals.dbc recording.log
-```
+This command requires v0.29.0 or later. Pass the recording path as the optional positional argument after the DBC option.
 
 | Option | Description |
 | :--- | :--- |

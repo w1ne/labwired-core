@@ -519,14 +519,14 @@ fn series2_radio_ram_aliases_and_fractional_protocol_clock() {
         bus.write_u32(t + 0x34, 2).unwrap();
         bus.write_u32(t + 0x38, 1).unwrap();
         bus.write_u32(t + 0xc, 1).unwrap();
-        bus.cycle_clock.publish(6 * ratio);
+        bus.set_current_cycle(6 * ratio);
         assert_eq!(bus.read_u32(t + 0x1c).unwrap(), 1);
         assert_eq!(bus.read_u32(t + 0x20).unwrap(), 1);
         bus.write_u32(t + 0xc, 4).unwrap();
-        bus.cycle_clock.publish(12 * ratio);
+        bus.set_current_cycle(12 * ratio);
         assert_eq!(bus.read_u32(t + 0x20).unwrap(), 1);
         bus.write_u32(t + 0xc, 1).unwrap();
-        bus.cycle_clock.publish(15 * ratio);
+        bus.set_current_cycle(15 * ratio);
         assert_eq!(bus.read_u32(t + 0x20).unwrap(), 0);
         assert_eq!(bus.read_u32(t + 0x1c).unwrap(), 0);
     }

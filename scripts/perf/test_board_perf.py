@@ -895,3 +895,12 @@ def test_the_ratio_gate_catches_a_duplicated_measurement():
         for name, step, batch in _boards_with_both_modes(honest)
         if batch > 0 and step / batch < MIN_STEP_BATCH_RATIO
     ] == []
+
+
+def test_n657_spin_starts_after_boot_header():
+    chip = bp.discover_chips()["stm32n657x0"]
+    fixture = bp.fixture_for(chip)
+    assert bp.fixture_origins(fixture) == (
+        chip["flash"]["base"] + chip["reset_vector_offset"],
+        chip["ram"]["base"],
+    )

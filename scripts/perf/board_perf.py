@@ -219,6 +219,7 @@ class Spin(NamedTuple):
     env_origins: bool = True
     modes: tuple[str, ...] = (MODE_STEP, MODE_BATCH)
     builder: str = "cargo"
+    vector_offset: int = 0
 
 
 # The spin loop, one crate per ISA. Within an ISA the source is identical, so a
@@ -293,6 +294,9 @@ SPIN_AVR = Spin(
 # rather than by name. Arch is part of the key because two ISAs can share a
 # flash origin (the C3 and the S3 both boot at 0x42000000).
 FIXTURES = {
+    ("arm", 0x01000000, 0x20000000): ("sixg301", SPIN_CORTEX_M),
+    # N657 FSBL reserves the first KiB of AXISRAM2 for its boot header.
+    ("arm", 0x34180000, 0x341C0000): ("stm32n6", SPIN_CORTEX_M._replace(vector_offset=0x400)),
     ("arm", 0x08000000, 0x20000000): ("stm32", SPIN_CORTEX_M),
     ("arm", 0x00000000, 0x20000000): ("nrf", SPIN_CORTEX_M),
     # NXP K32W041: flash at 0, SRAM_CTRL0 at 0x04000000. Closed model, private
@@ -340,11 +344,6 @@ WAIVED: dict[str, str] = {
         "and boots only through the vendor rev0 ROM, which stays outside the "
         "repo. CI does not yet build a perf-spin fixture for this link map. "
         "No throughput claim is made for this part yet."
-    ),
-    "sixg301": (
-        "The Silicon Labs SiXG301 (Series 3) maps flash at 0x01000000 and RAM "
-        "at 0x20000000; CI does not yet build a perf-spin fixture for this "
-        "Series-3 link map. No throughput claim is made for this part yet."
     ),
     "ch32v307vct6": (
         "The CH32V307 model runs RV32IMAFC with WCH/F1-layout peripherals; CI "
@@ -834,9 +833,9 @@ def _path_with_xtensa_linker(target: str, path: str) -> str:
 
 def fixture_origins(name: str) -> tuple[int, int]:
     """The (flash, RAM) origins a fixture links against."""
-    for (_arch, flash, ram), (fixture_name, _spec) in FIXTURES.items():
+    for (_arch, flash, ram), (fixture_name, spec) in FIXTURES.items():
         if fixture_name == name:
-            return flash, ram
+            return flash + spec.vector_offset, ram
     raise KeyError(name)
 
 
@@ -1562,7 +1561,7 @@ def main() -> int:
             )
             + "\n"
         )
-        print(f"\nwrote {BASELINE_PATH.relative_to(REPO_ROOT)}")
+        print(f"\nwrote {os.path.relpath(BASELINE_PATH, REPO_ROOT)}")
         return 0
 
     if regressions:

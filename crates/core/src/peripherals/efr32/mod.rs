@@ -210,6 +210,12 @@ pub(crate) struct HostMailbox {
 }
 
 impl crate::Peripheral for HostMailbox {
+    // Only MMIO changes IF or IEN. The bus reconciles the level after
+    // writes, including atomic aliases. There is no autonomous tick.
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+
     fn peek(&self, offset: u64) -> Option<u8> {
         match offset {
             0..=15 => Some(self.pointers[offset as usize]),

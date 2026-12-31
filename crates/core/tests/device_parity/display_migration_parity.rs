@@ -2671,3 +2671,24 @@ fn an_epaper_runtime_snapshot_round_trips_and_an_untagged_one_is_refused() {
         "the error must say what to do: {msg}"
     );
 }
+
+#[test]
+fn backpack_strobes_write_two_ddram_rows() {
+    use labwired_core::peripherals::i2c::I2cDevice;
+
+    let yaml = labwired_config::embedded_device_yaml("hd44780_pcf8574").unwrap();
+    let desc = labwired_config::DeviceDescriptor::from_yaml(yaml).unwrap();
+    let mut lcd = GenericDisplay::from_descriptor_i2c(&desc, None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(lcd.address(), 0x27);
+    for (rs, byte) in [(0, 0x80), (1, b'A'), (0, 0xc0), (1, b'B')] {
+        for nibble in [byte & 0xf0, byte << 4] {
+            let port = nibble | rs | 8;
+            lcd.write(port | 4);
+            lcd.write(port);
+        }
+    }
+    assert_eq!(lcd.framebuffer()[0], b'A');
+    assert_eq!(lcd.framebuffer()[0x40], b'B');
+}

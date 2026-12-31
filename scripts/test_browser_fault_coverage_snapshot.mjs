@@ -144,13 +144,19 @@ assert.equal(a, b, 'same inputs, same report');
 const report = JSON.parse(a);
 assert.equal(report.verdict, 'output_changed');
 assert.equal(report.first_divergence.registers[0].register, 'R0');
+const pcFlip = { at_cycle: 500, kind: 'register_bit_flip', register: 'pc', bit: 28 };
+const fetch = JSON.parse(sim.fault_experiment(JSON.stringify({
+  until_cycle: 20_000, faults: [pcFlip],
+}), true));
+assert.equal(fetch.verdict, 'output_changed');
+assert.equal(fetch.faulted.stopped, null);
+// A second fetch fault inside the guest HardFault handler locks up the core.
 const crash = JSON.parse(sim.fault_experiment(JSON.stringify({
-  until_cycle: 20_000,
-  faults: [{ at_cycle: 500, kind: 'register_bit_flip', register: 'pc', bit: 28 }],
+  until_cycle: 20_000, faults: [pcFlip, { ...pcFlip, at_cycle: 501 }],
 }), true));
 assert.equal(crash.verdict, 'crashed');
 assert.throws(() => sim.fault_experiment('{"until_cycle":10,"faults":[{"at_cycle":1,"kind":"bus_nack"}]}', true), /unknown variant/);
-console.log(`[lab-tools] faults: R0 flip -> ${report.verdict}; PC flip -> ${crash.verdict}`);
+console.log(`[lab-tools] faults: R0 flip -> ${report.verdict}; PC flip -> ${fetch.verdict}; nested fault -> ${crash.verdict}`);
 
 // 3. coverage.
 const cov = open();

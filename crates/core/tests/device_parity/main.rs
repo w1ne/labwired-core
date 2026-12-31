@@ -59,3 +59,21 @@ mod veml7700_migration_parity;
 mod vl53l0x_migration_parity;
 mod vl53l1x_migration_parity;
 mod ydlidar_silicon_parity;
+
+#[test]
+fn mcp9700_temperature_reaches_the_adc() {
+    use labwired_core::peripherals::components::declarative_analog::DeclarativeAnalogKit;
+    use labwired_core::sim_input::SimInput;
+
+    let yaml = labwired_config::embedded_device_yaml("mcp9700").unwrap();
+    let mut sensor = DeclarativeAnalogKit::from_yaml(yaml)
+        .unwrap()
+        .build(3)
+        .unwrap();
+    assert_eq!(sensor.channel(), 3);
+    for (temp, mv) in [(-40.0, 100), (25.0, 750), (125.0, 1750)] {
+        sensor.set_input("temperature", temp).unwrap();
+        assert_eq!(sensor.output_mv(), mv);
+        assert_eq!(sensor.adc_count(4095, 12), mv);
+    }
+}
