@@ -37,7 +37,7 @@ The RSP implementation supports the following subsets:
 | `p` / `P` | Read/Write Single Register | One 32-bit, little-endian register per packet; `P` uses the `reg=val` form and really writes now, so `set $pc = ...` / `reset $pc` work. |
 | `m` / `M` | Read/Write Memory | Used for variable inspection |
 | `Z0` / `z0` | Software Breakpoints | Uses BKPT instruction injection |
-| `Z2` / `Z3` / `Z4` | Hardware Watchpoints (write / read / access) | Software-tracked, `1..=4096` bytes per range, up to 16 concurrent ranges; CPU accesses only — see [Watchpoints](#5-watchpoints-z2--z3--z4). |
+| `Z2` / `Z3` / `Z4` | Hardware Watchpoints (write / read / access) | Software-tracked, `1..=4096` bytes per range, up to 16 concurrent ranges; CPU accesses only — see [Watchpoints](#5-watchpoints-z2-z3-z4). |
 | `vCont` | Continue / Step | Supports single-stepping |
 | `qSupported` | Feature Negotiation | XML target description |
 

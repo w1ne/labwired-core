@@ -134,7 +134,7 @@ def _reject_private_strings(value: object, name: str) -> None:
 def doc_link(name: str) -> str:
     path = ROOT / f"docs/boards/{name}.md"
     if path.is_file():
-        return f"[doc](docs/boards/{name}.md)"
+        return f"[doc](../boards/{name}.md)"
     return "—"
 
 
