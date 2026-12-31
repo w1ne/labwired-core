@@ -5209,6 +5209,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#imxrt1064-dtcm-smoke-manual" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        imxrt1064-dtcm — 🟡 smoke-manual
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#litex-vexriscv-smoke-manual" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5602,7 +5613,7 @@
 <td><code>esp32c3</code></td>
 <td>🟢 silicon-verified</td>
 <td>2026-08-09</td>
-<td><code>677e464f5d40dca3</code></td>
+<td><code>8d4ed20d189339c8</code></td>
 <td>source match unverified — capture has no model digest</td>
 </tr>
 <tr>
@@ -5798,7 +5809,7 @@
 <td><code>brd2709a</code></td>
 <td>🟡 smoke-manual</td>
 <td>—</td>
-<td><code>e1d2f99f67cb4910</code></td>
+<td><code>db1ed0db5f35262f</code></td>
 <td>no silicon capture</td>
 </tr>
 <tr>
@@ -5813,6 +5824,13 @@
 <td>🟡 smoke-manual</td>
 <td>—</td>
 <td><code>7f74261cc434f311</code></td>
+<td>no silicon capture</td>
+</tr>
+<tr>
+<td><code>imxrt1064-dtcm</code></td>
+<td>🟡 smoke-manual</td>
+<td>—</td>
+<td><code>5eebe8bd7ab67194</code></td>
 <td>no silicon capture</td>
 </tr>
 <tr>
@@ -5917,7 +5935,7 @@
 <td><code>s32k388</code></td>
 <td>🟡 smoke-manual</td>
 <td>—</td>
-<td><code>af51d425829c6ab3</code></td>
+<td><code>fe0033bb58df3992</code></td>
 <td>no silicon capture</td>
 </tr>
 <tr>
@@ -6333,6 +6351,14 @@
 <li>Silicon: none — not validated against real hardware.</li>
 <li>offline (CI): firmware_survival::test_esp32c6_demo_survival</li>
 <li>offline (CI): svd_conformance::chip_configs_match_their_svd (configs/chips/esp32c6.yaml vs tests/fixtures/real_world/esp32c6.svd)</li>
+<li>Source/capture status: <strong>no silicon capture</strong></li>
+</ul>
+<h2 id="imxrt1064-dtcm-smoke-manual"><code>imxrt1064-dtcm</code> — 🟡 smoke-manual</h2>
+<ul>
+<li>Doc: <a href="../imxrt1064-dtcm/"><code>docs/boards/imxrt1064-dtcm.md</code></a>  ·  Chip: <code>configs/chips/imxrt1064.yaml</code></li>
+<li>Note: DTCM-linked RT1064 smoke with LPUART6. Separate from the MIMXRT1062 Teensy 4.1 system.</li>
+<li>Silicon: none — not validated against real hardware.</li>
+<li>offline (CI): firmware_survival::test_imxrt1064_teensy41_smoke_survival</li>
 <li>Source/capture status: <strong>no silicon capture</strong></li>
 </ul>
 <h2 id="litex-vexriscv-smoke-manual"><code>litex-vexriscv</code> — 🟡 smoke-manual</h2>
