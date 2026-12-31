@@ -1046,6 +1046,14 @@ mod tests {
             {"at_cycle": 500, "kind": "register_bit_flip", "register": "pc", "bit": 28}]}"#;
         let r: serde_json::Value =
             serde_json::from_str(&sim.fault_experiment_s(pc, true).unwrap()).unwrap();
+        assert_eq!(r["verdict"], "output_changed");
+        assert!(r["faulted"]["stopped"].is_null());
+        // A second fetch fault inside HardFault locks up the core.
+        let nested = r#"{"until_cycle": 20000, "faults": [
+            {"at_cycle": 500, "kind": "register_bit_flip", "register": "pc", "bit": 28},
+            {"at_cycle": 501, "kind": "register_bit_flip", "register": "pc", "bit": 28}]}"#;
+        let r: serde_json::Value =
+            serde_json::from_str(&sim.fault_experiment_s(nested, true).unwrap()).unwrap();
         assert_eq!(r["verdict"], "crashed");
         assert_eq!(
             sim.machine_s().unwrap().total_cycles,

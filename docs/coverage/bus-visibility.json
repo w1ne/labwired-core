@@ -170,6 +170,10 @@
     "name": "dspic33fj32mc204"
   },
   {
+    "buses": [],
+    "name": "efr32mg22"
+  },
+  {
     "buses": [
       "I2C"
     ],
@@ -322,6 +326,14 @@
   {
     "buses": [],
     "name": "mpfs095t"
+  },
+  {
+    "buses": [],
+    "name": "mps3-an547"
+  },
+  {
+    "buses": [],
+    "name": "mps4-corstone320"
   },
   {
     "buses": [],
@@ -929,6 +941,10 @@
       "SPI"
     ],
     "name": "stm32l552"
+  },
+  {
+    "buses": [],
+    "name": "stm32n657x0"
   },
   {
     "buses": [

@@ -21,6 +21,10 @@ pins:
   PA5: { gpio: gpioa, bit: 5 }  # F4, output
 
 peripherals:
+  - id: systick
+    type: systick
+    base_address: 0xE000E010
+    size: 16B
   - id: rcc
     type: rcc
     base_address: 0x40021000

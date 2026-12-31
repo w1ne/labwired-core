@@ -342,6 +342,22 @@
       "expect": "MG26 OK",
       "note": "Bare-metal uart-smoke image for BRD2709A. Same ELF the example builds."
     },
+    "efr32mg22": {
+      "how": "needs-build",
+      "why": "Series 2 radio startup only. No radio sequencer, calibrated receiver or committed UART smoke ELF. Added after the published v0.28.0 CLI."
+    },
+    "mps3-an547": {
+      "how": "needs-build",
+      "why": "M55 TCM and selected Ethos-U55 operations. No general board peripherals or accelerator timing. Added after the published v0.28.0 CLI."
+    },
+    "mps4-corstone320": {
+      "how": "needs-build",
+      "why": "M85 TCM and selected Ethos-U85 operations. No general board peripherals or accelerator timing. Added after the published v0.28.0 CLI."
+    },
+    "stm32n657x0": {
+      "how": "needs-build",
+      "why": "FSBL SRAM layout, HSI startup and limited direct NPU streaming. No boot ROM or epoch controller. Added after the published v0.28.0 CLI."
+    },
     "efr32mg24": {
       "how": "needs-build",
       "why": "Top-level EFR32MG24 (Series 2) descriptor is newer than the published CLI release checked by this gate and does not yet ship a committed top-level ELF fixture."

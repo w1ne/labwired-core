@@ -3,7 +3,8 @@
 
 use labwired_config::{Arch, ChipDescriptor};
 use labwired_core::system;
-use labwired_core::Bus;
+#[path = "../common/estate.rs"]
+mod estate;
 use labwired_core::Cpu;
 use labwired_core::Machine;
 use std::fs;
@@ -64,11 +65,7 @@ fn validate_chip(path: &PathBuf) -> anyhow::Result<()> {
         memory_overrides: Default::default(),
     };
 
-    // Using from_config is the best way to get peripherals instantiated correctly
-    let mut bus = labwired_core::bus::SystemBus::from_config(&chip, &dummy_manifest)?;
-
-    // Override memory sizes if needed (from_config does it based on chip!)
-    // So we don't need manual resize.
+    let mut bus = estate::probe_bus(&chip, &dummy_manifest)?;
 
     match chip.arch {
         Arch::Arm => {
@@ -178,21 +175,8 @@ fn validate_registers<C: Cpu>(
     for p in &chip.peripherals {
         println!("  Validating peripheral: {} @ 0x{:x}", p.id, p.base_address);
 
-        // Smoke Test: Try to read the base address.
-        // Even if it's WriteOnly, the bus/peripheral usually treats read as 0 or 0xDEADBEEF,
-        // but crucially NOT MemoryViolation (which means unmapped).
-
-        let addr = p.base_address;
-
-        // We use machine.bus directly.
-        // We expect Ok(_) or maybe Err(SimulationError::DecodeError) but NOT MemoryViolation.
-        // Actually labwired-core usually returns Err(SimulationError::MemoryViolation) if unmapped.
-        // Peripheral::read usually returns Ok(val).
-
-        match machine.bus.read_u32(addr) {
-            Ok(_val) => {
-                // Success
-            }
+        match estate::probe(&machine.bus, p) {
+            Ok(_) => {}
             Err(labwired_core::SimulationError::MemoryViolation(a)) => {
                 println!(
                     "    ERROR: MemoryViolation at 0x{:x} for peripheral {}",
@@ -209,7 +193,7 @@ fn validate_registers<C: Cpu>(
                 // But generally we expect Ok for offset 0.
                 println!(
                     "    WARNING: Error reading 0x{:x} for {}: {:?}",
-                    addr, p.id, e
+                    p.base_address, p.id, e
                 );
             }
         }

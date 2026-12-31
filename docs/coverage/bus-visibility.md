@@ -232,6 +232,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | ch32x035c8t6 | — | — | — |
 | dspic33fj32mc202 | — | — | — |
 | dspic33fj32mc204 | — | — | — |
+| efr32mg22 | — | — | — |
 | efr32mg24 | ✓ | — | — |
 | efr32mg26 | ✓ | ✓ | — |
 | esp32 | ✓ | — | ✓ |
@@ -260,6 +261,8 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | mk64f12 | — | — | — |
 | mkw41z4 | — | — | — |
 | mpfs095t | — | — | — |
+| mps3-an547 | — | — | — |
+| mps4-corstone320 | — | — | — |
 | mspm0g3507 | — | — | — |
 | nrf51822 | — | — | — |
 | nrf52832 | ✓ | ✓ | ✓ |
@@ -352,6 +355,7 @@ Chips that cannot yet produce edges for a bus are listed here with a reason — 
 | stm32l475vet6 | — | — | ✓ |
 | stm32l476 | ✓ | ✓ | ✓ |
 | stm32l552 | ✓ | ✓ | — |
+| stm32n657x0 | — | — | — |
 | stm32u545 | ✓ | ✓ | ✓ |
 | stm32u575 | ✓ | ✓ | ✓ |
 | stm32u5a5zj | ✓ | ✓ | ✓ |

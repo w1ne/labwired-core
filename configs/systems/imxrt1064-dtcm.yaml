@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: MIT
+name: imxrt1064-dtcm
+chip: ../chips/imxrt1064.yaml
+debug_uart: lpuart6

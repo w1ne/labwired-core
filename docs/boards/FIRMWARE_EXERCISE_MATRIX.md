@@ -832,6 +832,22 @@ _L2 on the conformance board (silicon reset oracle, 243/243 registers — docs/c
 - `gpio_busalloc` (configs/chips/efr32mg26.yaml:265-269 (type efr32s2_busalloc; crates/core/src/peripherals/efr32/busalloc.rs:46-52)) — CLOSABLE: the three analog-bus words store and read back and adc0_owns() decodes them (6 unit tests), but IADC0 is not gated on the model — a firmware that never allocates still converts the pad, which reads 0 on silicon. Neither gated in-tree firmware allocates (the deck's fader converts without one; firmware-mg26-adc also skips it and its examples/brd2709a/adc-smoke.yaml is wired into no workflow); the external silabs-arduino analogRead is the one that writes it. Port path: gate IADC0 on adc0_owns, as RouteGate did for the USART/I2C routing.
 - `smu` (configs/chips/efr32mg26.yaml:529-534 (type efr32s2_smu; crates/core/src/peripherals/efr32/smu.rs:29-49)) — CLOSABLE: register file with header reset values and read-only members (4 unit tests, including SystemInit's exact sequence) but NO protection enforced — PPUFS never latches and the non-secure alias move is not modelled. Declared so a Simplicity-SDK SystemInit (CLKEN1_SET + PPUSATD*_CLR, three instructions in) cannot bus-fault; no in-tree gated firmware drives or polls it.
 
+### `efr32mg22`
+
+_Series 2 radio startup only. No radio sequencer, calibrated receiver or committed UART smoke ELF. No beyond-rubric firmware claim._
+
+### `mps3-an547`
+
+_M55 TCM and selected Ethos-U55 operations. No general board peripherals or accelerator timing. No beyond-rubric firmware claim._
+
+### `mps4-corstone320`
+
+_M85 TCM and selected Ethos-U85 operations. No general board peripherals or accelerator timing. No beyond-rubric firmware claim._
+
+### `stm32n657x0`
+
+_FSBL SRAM layout, HSI startup and limited direct NPU streaming. No boot ROM or epoch controller. No beyond-rubric firmware claim._
+
 ### `efr32mg24`
 
 _L0 descriptor. Maps the Silicon Labs EFR32MG24 (Series 2) memory geometry, CMU, MSC, SMU, USART0, I2C0, GPIO head and ports A-D, TIMER0/1, IADC0, and SysTick over the existing efr32s2 peripheral models; CMU/MSC/SMU/GPIO IPVERSION are the efr32mg24 header reset values (3), not measured. Firmware that runs: the PR job core-ci.yml pr-silabs-firmware builds crates/firmware-efr32mg24-smoke and runs examples/efr32mg24/firmware-smoke.yaml on the shipped descriptor (CMU LOCK dropping CLKEN0 writes, USART0 banner through TXDATA with CMD-driven enable status, CLKDIV read-back and CTRL.LOOPBK loopback, PB02 DOUT SET/CLR/TGL with DIN plus the DISABLED and WIREDANDPULLUP modes, three TIMER0 overflow IRQs on NVIC line 4, TIMER1 overflow), then scripts/ci/descriptor_negative_controls.py requires eight one-field descriptor mutations to fail (clock-gate bits, IRQ line, counter width, pin count, USART/GPIO register maps, SET/CLR/TGL aliases). These are model checks, not hardware validation. No committed ELF fixture and no radio sequencer._

@@ -1928,7 +1928,7 @@ DONE\r\n",
         family: CpuFamily::CortexM,
         hal: Hal::Bare,
         chip: "imxrt1064",
-        system: "teensy-41",
+        system: "imxrt1064-dtcm",
         fixture: "imxrt1064-teensy41-smoke.elf",
         valid_pc_ranges: &[(0x2000_0000, 0x2001_FFFF)],
         expected_uart_output: b"OK",
@@ -3462,10 +3462,52 @@ const CORES_COVERED_ELSEWHERE: &[(&str, &str)] = &[
     ),
 ];
 
-/// The expectation comes from the chip descriptors that actually ship, not
-/// from a list written beside the cases it checks: every distinct top-level
-/// `core:` in `configs/chips/*.yaml` must have a survival case or an entry in
-/// [`CORES_COVERED_ELSEWHERE`].
+// AN547 has no UART in its TCM profile. Run a Thumb guest that copies
+// the U55 ID into DTCM and increments a heartbeat there on every loop.
+fn an547_survival() -> String {
+    use crate::common::thumb_asm::Asm;
+    use labwired_core::Bus;
+    let (chip, manifest) = load_system("mps3-an547", "mps3-an547");
+    let mut bus = SystemBus::from_config(&chip, &manifest).unwrap();
+    let (entry, code) = Asm::new(0x100)
+        .ldr_pool(0, "npu")
+        .ldr0(1, 0)
+        .ldr_pool(2, "signature")
+        .str0(1, 2)
+        .ldr_pool(2, "counter")
+        .movs(3, 0)
+        .label("loop")
+        .adds(3, 1)
+        .str0(3, 2)
+        .b("loop")
+        .word("npu", 0x4810_2000)
+        .word("signature", 0x2000_0000)
+        .word("counter", 0x2000_0004)
+        .assemble();
+    for (i, b) in code.into_iter().enumerate() {
+        bus.write_u8(u64::from(entry) + i as u64, b).unwrap();
+    }
+    let (mut cpu, _) = configure_cortex_m(&mut bus);
+    cpu.set_pc(entry);
+    let mut machine = Machine::new(cpu, bus);
+    for _ in 0..SURVIVAL_CYCLES {
+        machine.step().unwrap();
+    }
+    assert_eq!(machine.bus.read_u32(0x2000_0000).unwrap(), 0x1010_4201);
+    assert_eq!(
+        machine.bus.read_u32(0x2000_0004).unwrap(),
+        (SURVIVAL_CYCLES - 6 + 1) / 3
+    );
+    assert_pc_in_range(
+        machine.cpu.get_pc(),
+        SURVIVAL_CYCLES,
+        &[(entry + 12, entry + 16)],
+    );
+    chip.core.unwrap()
+}
+
+/// Require a running guest or documented coverage elsewhere for every core
+/// declared by a top-level descriptor. AN547 uses a RAM signature instead of UART.
 #[test]
 fn every_core_a_shipped_chip_declares_has_a_survival_case_or_a_named_exemption() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../configs/chips");
@@ -3488,7 +3530,13 @@ fn every_core_a_shipped_chip_declares_has_a_survival_case_or_a_named_exemption()
         declared.len(),
         dir.display()
     );
-    let covered: std::collections::BTreeSet<&str> = SURVIVAL_CASES.iter().map(|c| c.core).collect();
+    let an547 = an547_survival();
+    assert_eq!(an547, "cortex-m55");
+    let covered: std::collections::BTreeSet<&str> = SURVIVAL_CASES
+        .iter()
+        .map(|c| c.core)
+        .chain([an547.as_str()])
+        .collect();
     let exempt: std::collections::BTreeSet<&str> =
         CORES_COVERED_ELSEWHERE.iter().map(|(c, _)| *c).collect();
 

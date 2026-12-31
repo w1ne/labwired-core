@@ -30,6 +30,10 @@ pins:
   PA5: { gpio: gpioa, bit: 5 }
 
 peripherals:
+  - id: systick
+    type: systick
+    base_address: 0xE000E010
+    size: 16B
   - id: rcc
     type: rcc
     base_address: 0x58024400

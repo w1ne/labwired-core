@@ -383,6 +383,41 @@ pub(super) fn crc_bytes(pdu: &[u8], init: u32) -> [u8; 3] {
 }
 
 #[cfg(test)]
+pub(crate) fn nordic_advertising_peer(
+    air: &BleAirBus,
+    clock: &crate::CycleClock,
+    ram: u32,
+) -> impl crate::Peripheral {
+    use crate::peripherals::nrf52::radio::{Nrf52Radio, VirtualAirBus};
+    use crate::Peripheral;
+    let mut radio = Nrf52Radio::with_air(VirtualAirBus::new());
+
+    radio.attach_cpu_hz(64_000_000);
+    radio.attach_cycle_clock(clock.clone());
+    assert!(radio.attach_ble_air(air.clone()));
+    // Channel 39, standard advertising access address, CRC and whitening.
+
+    for (offset, value) in [
+        (0x504, ram),
+        (0x508, 80),
+        (0x510, 3),
+        (0x514, 0x108),
+        (0x518, 0x02030025),
+        (0x51c, 0x89bed600),
+        (0x524, 0x8e),
+        (0x530, 1),
+        (0x534, 0x103),
+        (0x538, 0x65b),
+        (0x53c, 0x555555),
+        (0x554, 0x67),
+        (0x200, 1),
+    ] {
+        radio.write_u32(offset, value).unwrap();
+    }
+    radio
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

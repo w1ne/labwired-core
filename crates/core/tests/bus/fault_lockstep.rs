@@ -53,12 +53,20 @@ fn each_verdict_on_real_firmware() {
     let s = open_ring();
     let f = common::smart_ring_fixture();
 
-    // A PC flip into unmapped space: the faulted core faults on the fetch.
-    let r = s
-        .fault_experiment(&plan(500, flip("pc", 28), 20_000))
-        .unwrap();
+    // A bad fetch enters the guest HardFault handler, which stops printing.
+    // Fault the handler itself to exercise terminal lockup.
+    let mut bad_fetch = plan(500, flip("pc", 28), 20_000);
+    let handled = s.fault_experiment(&bad_fetch).unwrap();
+    assert_eq!(handled.verdict, FaultVerdict::OutputChanged);
+    assert!(handled.faulted.stopped.is_none());
+    assert_eq!(handled.faulted.cycles, 20_000);
+    bad_fetch.faults.push(ScheduledFault {
+        at_cycle: 501,
+        action: flip("pc", 28),
+    });
+    let r = s.fault_experiment(&bad_fetch).unwrap();
     assert_eq!(r.verdict, FaultVerdict::Crashed, "{}", r.summary);
-    assert_eq!(r.injected.len(), 1);
+    assert_eq!(r.injected.len(), 2);
     assert_eq!(r.injected[0].applied_cycle, 500);
     let stop = r.faulted.stopped.as_deref().unwrap();
     assert!(stop.contains("Memory access violation"), "{stop}");

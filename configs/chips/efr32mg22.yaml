@@ -17,6 +17,10 @@ memory_regions:
   - { name: frcram, base: 0xa0004000, size: "4KB" }
   - { name: frcram_ns, base: 0xb0004000, size: "4KB", alias_of: 0xa0004000 }
 peripherals:
+  - id: systick
+    type: systick
+    base_address: 0xE000E010
+    size: 16B
   # SiSDK v2025.6.3 DEVINFO_BASE and sizeof(DEVINFO_TypeDef).
   # Supply the raw factory bytes under this ID. Unmapped when absent.
   - id: efr32mg22_devinfo
