@@ -26,6 +26,7 @@ pub mod gpio_head;
 pub mod gpio_route;
 pub mod iadc;
 pub mod msc;
+pub(crate) mod protimer;
 pub mod smu;
 pub mod timer;
 pub mod usart_route;
@@ -190,6 +191,123 @@ impl crate::Peripheral for Dcdc {
             let shift = (offset % 4) * 8;
             let mask = writable & (0xff_u32 << shift);
             *word = (*word & !mask) | ((u32::from(value) << shift) & mask);
+        }
+        Ok(())
+    }
+
+    fn needs_legacy_walk(&self) -> bool {
+        false
+    }
+}
+
+/// Series 2 HOSTMAILBOX (MG22 RDMAILBOX0). Firmware owns four pointers
+/// and signals slots through IF. The radio sequencer is not emulated.
+#[derive(Debug, Default, serde::Serialize)]
+pub(crate) struct HostMailbox {
+    pointers: [u8; 16],
+    flags: u8,
+    enabled: u8,
+}
+
+impl crate::Peripheral for HostMailbox {
+    fn peek(&self, offset: u64) -> Option<u8> {
+        match offset {
+            0..=15 => Some(self.pointers[offset as usize]),
+            0x40 => Some(self.flags),
+            0x44 => Some(self.enabled),
+            0x41..=0x43 | 0x45..=0x47 => Some(0),
+            _ => None,
+        }
+    }
+
+    fn read(&self, offset: u64) -> crate::SimResult<u8> {
+        self.peek(offset)
+            .ok_or(crate::SimulationError::MemoryViolation(offset))
+    }
+
+    fn write(&mut self, offset: u64, value: u8) -> crate::SimResult<()> {
+        match offset {
+            0..=15 => self.pointers[offset as usize] = value,
+            0x40 => self.flags = value & 15,
+            0x44 => self.enabled = value & 15,
+            0x41..=0x43 | 0x45..=0x47 => (),
+            _ => return Err(crate::SimulationError::MemoryViolation(offset)),
+        }
+        Ok(())
+    }
+
+    fn irq_line_level(&self) -> Option<bool> {
+        Some(self.flags & self.enabled != 0)
+    }
+}
+
+/// BUFC.BUF[0..4] at +0x0c, stride 0x40. Offset accounting only:
+/// data ports and prefetch require an SRAM-backed transfer engine.
+#[derive(Debug, serde::Serialize)]
+pub(crate) struct RadioBuffers {
+    slots: [Storage; 4],
+    thresholds: [u16; 4],
+    threshold_mask: u16,
+}
+
+impl RadioBuffers {
+    pub fn new(threshold_mask: u16) -> Self {
+        Self {
+            slots: std::array::from_fn(|_| {
+                Storage::bank([(0, 7), (0x2000_0000, 0xffff_fffc), (0, 0x1fff), (0, 0x1fff)])
+            }),
+            thresholds: [0; 4],
+            threshold_mask,
+        }
+    }
+
+    fn status(&self, i: usize) -> u32 {
+        let regs = &self.slots[i].bytes;
+        // The extra wrap bit distinguishes full from empty.
+        let modulus = 128u32 << regs[0];
+        let offset = |n: usize| u32::from(u16::from_le_bytes([regs[n], regs[n + 1]]));
+        let count = offset(8).wrapping_sub(offset(12)) % modulus;
+        let threshold = self.thresholds[i];
+        let above = count > u32::from(threshold & 0x1fff);
+        let flag = above ^ (threshold & 0x2000 != 0);
+        (count & 0x1fff) | (u32::from(flag) << 20)
+    }
+}
+
+impl crate::Peripheral for RadioBuffers {
+    fn peek(&self, offset: u64) -> Option<u8> {
+        let i = (offset / 64) as usize;
+        let slot = self.slots.get(i)?;
+        let byte = offset as usize % 4;
+        match offset % 64 {
+            r @ 0..=15 => slot.peek(r),
+            32..=35 => Some(self.status(i).to_le_bytes()[byte]),
+            36..=37 => Some(self.thresholds[i].to_le_bytes()[byte]),
+            38..=43 => Some(0),
+            _ => None,
+        }
+    }
+
+    fn read(&self, offset: u64) -> crate::SimResult<u8> {
+        self.peek(offset)
+            .ok_or(crate::SimulationError::MemoryViolation(offset))
+    }
+
+    fn write(&mut self, offset: u64, value: u8) -> crate::SimResult<()> {
+        let i = (offset / 64) as usize;
+        let fault = || crate::SimulationError::MemoryViolation(offset);
+        let slot = self.slots.get_mut(i).ok_or_else(fault)?;
+        match offset % 64 {
+            r @ 0..=15 => return slot.write(r, value),
+            36..=37 => {
+                let mut bytes = self.thresholds[i].to_le_bytes();
+                bytes[offset as usize % 4] = value;
+                self.thresholds[i] = u16::from_le_bytes(bytes) & self.threshold_mask;
+            }
+            40 if value & 0x0e != 0 => return Err(fault()),
+            40 if value & 1 != 0 => slot.bytes[8..16].fill(0),
+            32..=35 | 38..=43 => (),
+            _ => return Err(fault()),
         }
         Ok(())
     }
