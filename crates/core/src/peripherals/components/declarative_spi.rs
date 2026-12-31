@@ -972,7 +972,9 @@ impl GenericSpiDevice {
         self.read_ends.clear();
         self.read_idx = 0;
         self.latched = false;
-        self.cs_held = false;
+        // The external CSB level can span power-up or reset. Only devices
+        // using that level for bus selection need it before they can answer.
+        self.cs_held &= self.framing.activate_on_first_cs_release;
         self.write_acc.clear();
         self.frame_bytes = 0;
         self.frame_buf.clear();
@@ -1149,7 +1151,7 @@ impl SpiDevice for GenericSpiDevice {
         self.powered = powered;
         if powered {
             self.power_on_reset();
-        } else {
+        } else if !self.framing.activate_on_first_cs_release {
             self.cs_held = false;
         }
     }
@@ -1165,6 +1167,7 @@ impl SpiDevice for GenericSpiDevice {
         // readback at report time. Same argument, same placement as the
         // hand-written MAX7219's gate in `transfer`.
         if !self.answering() {
+            self.cs_held = self.framing.activate_on_first_cs_release;
             return;
         }
         // Transaction-framed devices start fresh on CS↓. A continuous shift
@@ -1198,15 +1201,15 @@ impl SpiDevice for GenericSpiDevice {
     }
 
     fn cs_release(&mut self) {
+        let rising = std::mem::take(&mut self.cs_held);
         if !self.answering() {
             return;
         }
-        // A shift register latches on a real LOAD rising edge only. Repeated
-        // synchronization of an already-high pin must not publish new data.
-        if self.clocks_when_deselected() && !self.cs_held {
+        // Synchronizing an already-high pin cannot latch a shift register
+        // or switch a part from I2C to SPI.
+        if !rising && (self.clocks_when_deselected() || !self.spi_activated) {
             return;
         }
-        self.cs_held = false;
         self.write_acc.clear();
         // BMA400 powers up in I2C mode. The first CS rising edge selects SPI.
         self.spi_activated = true;

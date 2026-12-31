@@ -93,3 +93,29 @@ fn soft_reset_restores_defaults_and_requires_spi_reselection() {
     assert_eq!(read(&mut d, 0x0d, 1), [1]);
     assert_eq!(read(&mut d, 0x0d, 1), [0]);
 }
+
+#[test]
+fn spi_selection_needs_a_real_rising_edge_after_startup() {
+    let mut d = dev();
+    d.power_state_changed(false);
+    d.power_state_changed(true);
+    d.cs_select();
+    d.advance_time_us(999);
+    d.cs_release();
+    d.advance_time_us(1);
+    // Re-publishing high after startup must not manufacture a CSB edge.
+    d.cs_release();
+    d.cs_select();
+    assert_eq!(d.transfer(0x80), 0xff);
+    d.cs_release();
+    assert_eq!(read(&mut d, 0, 1), [0x90]);
+
+    // A real low level can span the end of startup.
+    d.power_state_changed(false);
+    d.power_state_changed(true);
+    d.advance_time_us(999);
+    d.cs_select();
+    d.advance_time_us(1);
+    d.cs_release();
+    assert_eq!(read(&mut d, 0, 1), [0x90]);
+}
