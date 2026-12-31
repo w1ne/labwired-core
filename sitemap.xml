@@ -44,7 +44,7 @@
          <lastmod>2026-12-02</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/cli_reference/</loc>
-         <lastmod>2026-12-28</lastmod></url>
+         <lastmod>2026-12-31</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/community-hardware-coverage-draft/</loc>
          <lastmod>2026-12-07</lastmod></url>
@@ -1902,6 +1902,9 @@
     <url>
          <loc>https://docs.labwired.com/releases/v0.28.0/</loc>
          <lastmod>2026-12-26</lastmod></url>
+    <url>
+         <loc>https://docs.labwired.com/releases/v0.29.0/</loc>
+         <lastmod>2026-12-31</lastmod></url>
     <url>
          <loc>https://docs.labwired.com/testing/IGNORED_TESTS/</loc>
          <lastmod>2026-12-29</lastmod></url>
