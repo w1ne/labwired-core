@@ -87,6 +87,8 @@ const GRXSTSP: u64 = 0x020;
 const GRXFSIZ: u64 = 0x024;
 const GNPTXFSIZ: u64 = 0x028; // also DIEPTXF0
 const GNPTXSTS: u64 = 0x02C;
+const GCCFG: u64 = 0x038;
+const PCGCCTL: u64 = 0xE00;
 const GSNPSID: u64 = 0x040;
 const GHWCFG1: u64 = 0x044;
 const GHWCFG2: u64 = 0x048;
@@ -286,6 +288,8 @@ pub struct Dwc2Device {
     gotgint: u32,
     gahbcfg: u32,
     gusbcfg: u32,
+    gccfg: u32,
+    pcgcctl: u32,
     /// Latched (W1C) GINTSTS bits; RXFLVL/IEPINT/OEPINT are derived.
     gintsts: u32,
     gintmsk: u32,
@@ -408,6 +412,8 @@ impl Dwc2Device {
             gotgint: 0,
             gahbcfg: 0,
             gusbcfg: 0,
+            gccfg: 0,
+            pcgcctl: 0,
             gintsts: 0,
             gintmsk: 0,
             grxfsiz: 0x0000_0100,
@@ -601,6 +607,8 @@ impl Dwc2Device {
             GOTGINT => self.gotgint,
             GAHBCFG => self.gahbcfg,
             GUSBCFG => self.gusbcfg,
+            GCCFG if self.stm32 => self.gccfg,
+            PCGCCTL if self.stm32 => self.pcgcctl,
             // Resets and flushes complete at once; AHB master always idle.
             GRSTCTL => GRSTCTL_AHBIDLE,
             GINTSTS => self.gintsts_view(),
@@ -766,6 +774,10 @@ impl Dwc2Device {
             GOTGINT => self.gotgint &= !value,
             GAHBCFG => self.gahbcfg = value,
             GUSBCFG => self.gusbcfg = value,
+            // STM32L476xx GCCFG controls PWRDWN through VBDEN. Charger
+            // detection stays inactive. Retain clock requests without gating time.
+            GCCFG if self.stm32 => self.gccfg = value & 0x003F_0000,
+            PCGCCTL if self.stm32 => self.pcgcctl = value & 0x13,
             GRSTCTL => {
                 if value & GRSTCTL_CSRST != 0 {
                     self.core_soft_reset();
