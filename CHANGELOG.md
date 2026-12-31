@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-31
+
+See the [release notes](docs/releases/v0.29.0.md) for scope and upgrade checks.
+
+### Added
+
+- DBC decoding, shared H7 FDCAN message RAM, S32K3 FlexCAN and H7 Ethernet DMA.
+- STM32H747 and RT1176 secondary-core startup and shared memory.
+- STM32L476 composite USB enumeration and loopback USB/IP.
+- Cross-vendor BLE advertising, PCAP export and radio replay with clock drift.
+- Selected Ethos-U55 and U85 operators and EFR32 radio startup registers.
+
+### Changed
+
+- Skip redundant pending-frame scans during synchronized radio bursts.
+
+### Removed
+
+- **Breaking change.** The CPU-free Flex runtime, `flex-host`, Rust Flex APIs,
+  `WasmFlexRuntime` and `wasm_block` execution have left Core. Keep dependent
+  projects on v0.28.0 until migrated.
+
+### Fixed
+
+- Missing SysTick mappings, RP2040 fixture PLL initialization and STM32L476
+  USB PHY configuration readback.
+- Cortex-M instruction fetch faults, Nordic BLE wire order and SPI selection
+  on repeated high chip-select levels.
+
 ## [0.28.0] - 2026-12-26
 
 See the [release notes](docs/releases/v0.28.0.md) for installation and migration.

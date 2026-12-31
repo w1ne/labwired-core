@@ -51,6 +51,19 @@ Start the server with `labwired --firmware app.elf --system board.yaml --gdb 333
 
 Which clients have actually run against the stub is tracked in the [conformance matrix](gdb_integration.md#6-conformance-matrix); every cell is either CI-backed or marked `untested`.
 
+### `can-decode`
+
+Decode a LabWired JSONL recording or candump log into JSON lines with physical signal values and units. Omit the recording to read standard input.
+
+```bash
+labwired can-decode --dbc signals.dbc recording.log
+```
+
+| Option | Description |
+| :--- | :--- |
+| `--dbc <DBC>` | Required path to a DBC with integer signals. |
+| `--clock-hz <CLOCK_HZ>` | Cycles per second for candump timestamps. The default of 1,000,000,000 gives nanoseconds. |
+
 ### `run`
 
 Run a firmware ELF in the simulator using a chip descriptor. The chip's peripheral wiring is loaded, the firmware is fast-booted, and console output appears on stdout in real time.
