@@ -1,0 +1,8 @@
+schema_version: "1.2"
+inputs:
+  firmware: mps3-an547.elf
+  system: ../../configs/systems/mps3-an547.yaml
+limits:
+  max_steps: 128
+assertions:
+  - memory_value: { address: 0x20000000, expected_value: 0x10104201 }

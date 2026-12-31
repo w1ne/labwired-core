@@ -1,0 +1,8 @@
+schema_version: "1.2"
+inputs:
+  firmware: ../../tests/fixtures/imxrt1064-teensy41-smoke.elf
+  system: ../../configs/systems/imxrt1064-dtcm.yaml
+limits:
+  max_steps: 50000
+assertions:
+  - uart_contains: "OK"
