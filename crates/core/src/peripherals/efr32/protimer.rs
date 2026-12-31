@@ -17,6 +17,9 @@ pub(crate) struct ProTimer {
     anchor: u64,
     elapsed: u64,
     top: [u32; 3],
+    // SDK PROTIMER_CC_TypeDef. Configuration only, no radio edges generated.
+    cc: [[u32; 4]; 8],
+    seed: u32,
 }
 
 impl ProTimer {
@@ -31,6 +34,8 @@ impl ProTimer {
             running: false,
             anchor: 0,
             elapsed: 0,
+            cc: [[0; 4]; 8],
+            seed: 0,
             top: [0xffff00, 0xffff, u32::MAX],
         }
     }
@@ -86,6 +91,8 @@ impl Peripheral for ProTimer {
                 (base << 16) | (pre & 0xffff)
             }
             r @ (0x30 | 0x34 | 0x38) => self.top[((r - 0x30) / 4) as usize],
+            0x60 => self.seed,
+            r @ 0x100..=0x17f => self.cc[((r - 0x100) / 16) as usize][(r % 16 / 4) as usize],
             _ => return None,
         };
         Some(word.to_le_bytes()[offset as usize % 4])
@@ -119,6 +126,12 @@ impl Peripheral for ProTimer {
             0x30 => (&mut self.top[0], 0xffffff),
             0x34 => (&mut self.top[1], 0xffff),
             0x38 => (&mut self.top[2], u32::MAX),
+            0x60 => (&mut self.seed, 0xffff),
+            r @ 0x100..=0x17f => {
+                let field = (r % 16 / 4) as usize;
+                let mask = [0x07e0_7f7f, 0xffff, 0xffff, u32::MAX][field];
+                (&mut self.cc[((r - 0x100) / 16) as usize][field], mask)
+            }
             _ => return Err(SimulationError::MemoryViolation(offset)),
         };
         let mut bytes = word.to_le_bytes();

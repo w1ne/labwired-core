@@ -463,6 +463,17 @@ pub const MODEL_TYPES: &[&str] = &[
     "efr32s2_busalloc",
     "efr32mg22_modem_dccomp",
     "efr32mg24_rac_rflock0",
+    "efr32s2_frc_route",
+    "efr32s2_frc_sniff",
+    "efr32s2_frc_seq",
+    "efr32mg22_frc_seq",
+    "efr32s2_frc_pktbuf",
+    "efr32s2_modem_sqi",
+    "efr32s2_modem_ctrl",
+    "efr32s2_modem_timing",
+    "efr32s2_modem_viterbi",
+    "efr32s2_agc_ctrl0",
+    "efr32mg22_agc_ctrl0",
     "efr32s2_protimer",
     "efr32s2_rac_idle",
     "efr32s2_rac_seqctrl",
@@ -1566,6 +1577,33 @@ pub fn try_build(
         // Simplicity SDK v2025.6.3 MODEM_NS and RAC_NS. RFLOCK0.UNLOCKED
         // is read-only. The RF lock sequence itself is outside this model.
         "efr32mg22_modem_dccomp" => Box::new(crate::peripherals::efr32::Storage::word(0x30, 0x1ff)),
+        // Simplicity SDK v2025.6.3 FRC_NS, AGC_NS, MODEM_NS and GPIO.
+        // Store configuration only. PKTBUFCTRL.STOP is a write-only pulse.
+        "efr32s2_frc_route" => Box::new(crate::peripherals::efr32::Storage::new(7)),
+        "efr32s2_frc_sniff" => Box::new(crate::peripherals::efr32::Storage::word(0x7fc, 0x3ffff)),
+        "efr32s2_frc_seq" => Box::new(crate::peripherals::efr32::Storage::new(u32::MAX)),
+        "efr32mg22_frc_seq" => Box::new(crate::peripherals::efr32::Storage::new(0x7f7f_ffff)),
+        "efr32s2_frc_pktbuf" => Box::new(crate::peripherals::efr32::Storage::new(0x0103_ffff)),
+        "efr32s2_modem_sqi" => Box::new(crate::peripherals::efr32::Storage::new(0xff0001)),
+        "efr32s2_modem_ctrl" => Box::new(crate::peripherals::efr32::Storage::bank([
+            (0, u32::MAX),
+            (0, 0xffff_dfff),
+            (0, 0),
+            (0, 0),
+        ])),
+        "efr32s2_modem_timing" => Box::new(crate::peripherals::efr32::Storage::new(u32::MAX)),
+        "efr32s2_modem_viterbi" => Box::new(crate::peripherals::efr32::Storage::word(
+            0x0020_6100,
+            u32::MAX,
+        )),
+        "efr32s2_agc_ctrl0" => Box::new(crate::peripherals::efr32::Storage::word(
+            0x2132_727f,
+            u32::MAX,
+        )),
+        "efr32mg22_agc_ctrl0" => Box::new(crate::peripherals::efr32::Storage::word(
+            0x2002_727f,
+            0xfecf_ffff,
+        )),
         "efr32s2_protimer" => {
             // Nominal HFXO values in system_efr32mg{22,24,26}.c for these targets.
             let (version, hz) = match efr32_ipversion(p_cfg)? {
@@ -1600,9 +1638,12 @@ pub fn try_build(
             Box::new(crate::peripherals::efr32::RadioBuffers::new(mask))
         }
         "efr32s2_rac_seqif" => Box::new(crate::peripherals::efr32::Storage::new(0x3fff_000f)),
-        "efr32mg22_frc_ctrl" => {
-            Box::new(crate::peripherals::efr32::Storage::word(0x700, 0x001f_3ff7))
-        }
+        "efr32mg22_frc_ctrl" => Box::new(crate::peripherals::efr32::Storage::bank([
+            (0x700, 0x001f_3ff7),
+            (0, 0x7ff),
+            (0, 0x007f_ffff),
+            (0, 0x3f),
+        ])),
         "efr32s2_hostmailbox" => Box::new(crate::peripherals::efr32::HostMailbox::default()),
         // SDK v2025.6.3 MODEM_NS. Bit 14 is a write-only reset pulse.
         // The two write ports hold configuration. No analog result is synthesized.
@@ -1612,10 +1653,12 @@ pub fn try_build(
         "efr32s2_modem_dccomp" => {
             Box::new(crate::peripherals::efr32::Storage::word(0x30, 0x001f_ffff))
         }
-        "efr32s2_frc_ctrl" => Box::new(crate::peripherals::efr32::Storage::word(
-            0x0300_0700,
-            0x071f_7ff7,
-        )),
+        "efr32s2_frc_ctrl" => Box::new(crate::peripherals::efr32::Storage::bank([
+            (0x0300_0700, 0x071f_7ff7),
+            (0, 0xfff),
+            (0, 0x00ff_ffff),
+            (0, 0x3f),
+        ])),
         "efr32s2_rac_vcoctrl" => Box::new(crate::peripherals::efr32::Storage::word(0x44c, 0xfff)),
         "efr32mg24_rac_rflock0" | "efr32s2_rac_rflock0" => Box::new(
             crate::peripherals::efr32::Storage::word(0x8000_0000, 0x7fef_03ff),

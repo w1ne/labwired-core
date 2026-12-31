@@ -531,3 +531,49 @@ fn series2_radio_ram_aliases_and_fractional_protocol_clock() {
         assert_eq!(bus.read_u32(t + 0x1c).unwrap(), 0);
     }
 }
+
+#[test]
+fn series2_capture_channels_and_frame_controls_are_independent() {
+    for (part, route) in [
+        ("efr32mg22", 0x4003_c47c),
+        ("efr32mg24", 0x4003_c4d4),
+        ("efr32mg26", 0x4003_c514),
+    ] {
+        let mut bus = bus_for(part);
+        let mg22 = part == "efr32mg22";
+        let t = 0xa801_c000;
+        for i in 0..8 {
+            let cc = t + 0x100 + i * 16;
+            for (off, mask) in [(0, 0x07e0_7f7f), (4, 0xffff), (8, 0xffff), (12, u32::MAX)] {
+                assert_eq!(bus.read_u32(cc + off).unwrap(), 0);
+                bus.write_u32(cc + off, u32::MAX - i as u32).unwrap();
+                assert_eq!(
+                    bus.read_u32(cc + off + 0x1000_0000).unwrap(),
+                    mask & !(i as u32)
+                );
+            }
+        }
+        assert_eq!(bus.read_u32(t + 0x100).unwrap(), 0x07e0_7f7f);
+        assert!(bus.read_u32(t + 0x64).is_err());
+        assert!(bus.read_u32(t + 0x180).is_err());
+        assert_eq!(bus.read_u32(0xa800_4084).unwrap(), 0x7fc);
+        assert_eq!(
+            bus.read_u32(0xa800_c020).unwrap(),
+            if mg22 { 0x2002_727f } else { 0x2132_727f }
+        );
+        for (addr, mask) in [
+            (route, 7),
+            (t + 0x60, 0xffff),
+            (0xa800_404c, if mg22 { 0x7ff } else { 0xfff }),
+            (0xa800_4054, 0x3f),
+            (0xa800_40b8, if mg22 { 0x7f7f_ffff } else { u32::MAX }),
+            (if mg22 { 0xa800_40cc } else { 0xa800_40d0 }, 0x0103_ffff),
+            (if mg22 { 0xa801_4024 } else { 0xa801_4050 }, 0xffff_dfff),
+        ] {
+            bus.write_u32(addr, u32::MAX).unwrap();
+            assert_eq!(bus.read_u32(addr).unwrap(), mask);
+        }
+        assert_eq!(bus.read_u32(0xa800_40b4).unwrap(), 0);
+        assert!(bus.read_u32(0xa800_4058).is_err());
+    }
+}

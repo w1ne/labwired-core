@@ -85,11 +85,11 @@ peripherals:
     base_address: 0xa8018000
     size: "8B"
     config: { ipversion: 2 }
-  # EFR32MG24 BUFC and PROTIMER version and enable words.
+  # EFR32MG24 BUFC and PROTIMER counters and configuration.
   - id: "protimer"
     type: "efr32s2_protimer"
     base_address: 0xa801c000
-    size: "60B"
+    size: "384B"
     config: { ipversion: 2 }
   - id: "bufc"
     type: "efr32s2_radio_enable"
@@ -175,10 +175,46 @@ peripherals:
     type: "efr32s2_modem_dccomp"
     base_address: 0xa8014110
     size: "4B"
+  - id: "frc_route"
+    type: "efr32s2_frc_route"
+    base_address: 0x4003c4d4
+    size: "4B"
+  - id: "frc_sniff"
+    type: "efr32s2_frc_sniff"
+    base_address: 0xa8004084
+    size: "4B"
+  - id: "frc_seq"
+    type: "efr32s2_frc_seq"
+    base_address: 0xa80040b4
+    size: "8B"
+  - id: "frc_pktbuf"
+    type: "efr32s2_frc_pktbuf"
+    base_address: 0xa80040d0
+    size: "4B"
+  - id: "agc_ctrl0"
+    type: "efr32s2_agc_ctrl0"
+    base_address: 0xa800c020
+    size: "4B"
+  - id: "modem_ctrl"
+    type: "efr32s2_modem_ctrl"
+    base_address: 0xa801404c
+    size: "8B"
+  - id: "modem_timing"
+    type: "efr32s2_modem_timing"
+    base_address: 0xa8014080
+    size: "4B"
+  - id: "modem_viterbi"
+    type: "efr32s2_modem_viterbi"
+    base_address: 0xa8014140
+    size: "4B"
+  - id: "modem_sqi"
+    type: "efr32s2_modem_sqi"
+    base_address: 0xa8014238
+    size: "4B"
   - id: "frc_ctrl"
     type: "efr32s2_frc_ctrl"
     base_address: 0xa8004048
-    size: "4B"
+    size: "16B"
   - id: "rac_sr"
     type: "efr32s2_rac_sr"
     base_address: 0xa8020044
