@@ -10,6 +10,12 @@ flash: { base: 0, size: 512KB }
 ram: { base: 0x20000000, size: 32KB }
 atomic_register_aliases: "efr32s2"
 ns_alias_offset: "-0x1000_0000"
+memory_regions:
+  # CMSIS RDMEM_SEQRAM and RDMEM_FRCRAM share their secure and NS views.
+  - { name: seqram, base: 0xa0000000, size: "16KB" }
+  - { name: seqram_ns, base: 0xb0000000, size: "16KB", alias_of: 0xa0000000 }
+  - { name: frcram, base: 0xa0004000, size: "4KB" }
+  - { name: frcram_ns, base: 0xb0004000, size: "4KB", alias_of: 0xa0004000 }
 peripherals:
   # SiSDK v2025.6.3 DEVINFO_BASE and sizeof(DEVINFO_TypeDef).
   # Supply the raw factory bytes under this ID. Unmapped when absent.
@@ -47,11 +53,11 @@ peripherals:
     type: "efr32s2_vcorange"
     base_address: 0xa8018054
     size: "4B"
-  # EFR32MG22 BUFC and PROTIMER headers. Only IPVERSION and EN.
+  # EFR32MG22 BUFC and PROTIMER version and enable words.
   - id: "protimer"
-    type: "efr32s2_radio_enable"
+    type: "efr32s2_protimer"
     base_address: 0xa801c000
-    size: "8B"
+    size: "60B"
     config: { ipversion: 1 }
   - id: "bufc"
     type: "efr32s2_radio_enable"
@@ -76,6 +82,41 @@ peripherals:
     type: "efr32s2_rac_ctrl"
     base_address: 0xa8020014
     size: "4B"
+  - id: "bufc_buffers"
+    type: "efr32s2_bufc_buffers"
+    base_address: 0xaa00000c
+    size: "256B"
+    config: { ipversion: 1 }
+  # Reset state only. The sequencer cannot enter an active radio state.
+  - id: "rac_status"
+    type: "efr32s2_rac_idle"
+    base_address: 0xa802000c
+    size: "4B"
+  - id: "rac_seqctrl"
+    type: "efr32mg22_rac_seqctrl"
+    base_address: 0xa8020038
+    size: "8B"
+  - id: "rac_seqif"
+    type: "efr32s2_rac_seqif"
+    base_address: 0xa8020028
+    size: "8B"
+  - id: "frc_ctrl"
+    type: "efr32mg22_frc_ctrl"
+    base_address: 0xa8004048
+    size: "4B"
+  - id: "hostmailbox"
+    type: "efr32s2_hostmailbox"
+    base_address: 0xa8028000
+    size: "72B"
+    irq: 39
+  - id: "modem_ircal"
+    type: "efr32s2_modem_ircal"
+    base_address: 0xa8014228
+    size: "4B"
+  - id: "modem_ircalcoefwr"
+    type: "efr32s2_modem_ircalcoefwr"
+    base_address: 0xa8014288
+    size: "8B"
   - id: "rac_sr"
     type: "efr32s2_rac_sr"
     base_address: 0xa8020040

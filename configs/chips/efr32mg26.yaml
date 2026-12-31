@@ -116,6 +116,11 @@ ns_alias_offset: "-0x1000_0000"
 # one on the bench.
 #
 memory_regions:
+  # CMSIS RDMEM_SEQRAM and RDMEM_FRCRAM share their secure and NS views.
+  - { name: seqram, base: 0xa0000000, size: "16KB" }
+  - { name: seqram_ns, base: 0xb0000000, size: "16KB", alias_of: 0xa0000000 }
+  - { name: frcram, base: 0xa0004000, size: "4KB" }
+  - { name: frcram_ns, base: 0xb0004000, size: "4KB", alias_of: 0xa0004000 }
   - name: "userdata"
     base: 0x0FE00000
     size: "1KB"
@@ -160,9 +165,9 @@ peripherals:
     config: { ipversion: 2 }
   # MG26 follows Renode xG26 (BUFC_4 and xG24 LPW). Versions inferred from MG24.
   - id: "protimer"
-    type: "efr32s2_radio_enable"
+    type: "efr32s2_protimer"
     base_address: 0xa801c000
-    size: "8B"
+    size: "60B"
     config: { ipversion: 2 }
   - id: "bufc"
     type: "efr32s2_radio_enable"
@@ -200,6 +205,57 @@ peripherals:
   - id: "synth_vcorange"
     type: "efr32s2_vcorange"
     base_address: 0xa8018054
+    size: "4B"
+  - id: "bufc_buffers"
+    type: "efr32s2_bufc_buffers"
+    base_address: 0xaa00000c
+    size: "256B"
+    config: { ipversion: 4 }
+  # Reset state only. The sequencer cannot enter an active radio state.
+  - id: "rac_status"
+    type: "efr32s2_rac_idle"
+    base_address: 0xa802000c
+    size: "4B"
+  - id: "rac_seqctrl"
+    type: "efr32s2_rac_seqctrl"
+    base_address: 0xa802003c
+    size: "8B"
+  - id: "rac_seqif"
+    type: "efr32s2_rac_seqif"
+    base_address: 0xa8020028
+    size: "8B"
+  - id: "hostmailbox"
+    type: "efr32s2_hostmailbox"
+    base_address: 0x4009c000
+    size: "72B"
+    irq: 54
+  - id: "modem_ircal"
+    type: "efr32s2_modem_ircal"
+    base_address: 0xa8014270
+    size: "4B"
+  - id: "modem_ircalcoefwr"
+    type: "efr32s2_modem_ircalcoefwr"
+    base_address: 0xa8014278
+    size: "8B"
+  - id: "rac_vcoctrl"
+    type: "efr32s2_rac_vcoctrl"
+    base_address: 0xa80200a0
+    size: "4B"
+  - id: "modem_spare"
+    type: "efr32s2_modem_spare"
+    base_address: 0xa8014400
+    size: "4B"
+  - id: "modem_dccomp"
+    type: "efr32s2_modem_dccomp"
+    base_address: 0xa8014110
+    size: "4B"
+  - id: "frc_ctrl"
+    type: "efr32s2_frc_ctrl"
+    base_address: 0xa8004048
+    size: "4B"
+  - id: "rac_rflock0"
+    type: "efr32s2_rac_rflock0"
+    base_address: 0xa80207f8
     size: "4B"
   - id: "rac_sr"
     type: "efr32s2_rac_sr"
