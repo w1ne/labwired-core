@@ -1,0 +1,31 @@
+# ESP32-C3-DevKit-RUST-2, pins from Espressif's KiCad schematic:
+# https://dl.espressif.com/public/esp32-c3-devkit-rust-2-schematic.pdf
+# WS2812B on GPIO2, red LED on GPIO10, BOOT on GPIO9.
+# The SHTC3 and ICM-42670-P are not attached, so I2C reads do not answer.
+# The schematic wires their SDA to GPIO7 and SCL to GPIO8. The user guide's
+# I2C table says SDA is GPIO10, which the schematic uses for the red LED.
+name: "esp32c3-devkit-rust-2"
+chip: "../chips/esp32c3.yaml"
+cpu_hz: 160_000_000
+debug_uart: "uart0"
+external_devices:
+  - id: "rgb_led"
+    type: "neopixel"
+    connection: "gpio"
+    config:
+      data_pin: "GPIO2"
+      num_pixels: 1
+      cpu_hz: 160_000_000
+board_io:
+  - id: "led_red"
+    kind: "led"
+    peripheral: "gpio"
+    pin: 10
+    signal: "output"
+    active_high: true
+  - id: "button_boot"
+    kind: "button"
+    peripheral: "gpio"
+    pin: 9
+    signal: "input"
+    active_high: false
