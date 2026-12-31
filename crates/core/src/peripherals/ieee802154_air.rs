@@ -541,6 +541,10 @@ struct Air {
     burst_depth: Option<usize>,
     listeners: BTreeMap<u32, BTreeSet<usize>>,
     frames: VecDeque<PendingFrame>,
+    // Conservative bounds. Eviction or cancellation can leave them wider
+    // than necessary, which only causes an extra scan.
+    earliest_end: Option<u64>,
+    decided_until: u64,
     // Sorted endpoint IDs preserve the old ACK insertion order. Radios that
     // cannot ACK at any retained time do not participate in this per-channel
     // candidate scan.
@@ -634,6 +638,7 @@ impl Air {
             listeners.map(|ids| ids.iter().copied().filter(|&id| id != source).collect());
         let mut pending = PendingFrame::new(frame.clone(), self.nodes.len(), audience);
         pending.ack_parent = ack_parent;
+        self.earliest_end = Some(self.earliest_end.unwrap_or(end_ns).min(end_ns));
         self.frames.push_back(pending);
         self.newest_start_ns = self.newest_start_ns.max(start_ns);
         while self.frames.len() > self.burst_depth.unwrap_or(AIR_DEPTH) {
@@ -871,6 +876,11 @@ impl Air {
     /// A reverse sweep finds the transitive overlap chains without repeatedly
     /// rescanning the queue, and without joining unrelated channels.
     fn reclaim(&mut self, now_ns: u64) {
+        // No frame can be reclaimed before its end, even without listeners.
+        // Synchronized bursts normally hit this path until the next round.
+        if self.earliest_end.is_none_or(|end| now_ns < end) {
+            return;
+        }
         let nodes = self.nodes.len();
         let mut order: Vec<usize> = (0..self.frames.len()).collect();
         order.sort_unstable_by_key(|&i| std::cmp::Reverse(self.frames[i].frame.start_ns));
@@ -944,9 +954,13 @@ impl Air {
     /// Keep the frames that `keep` selects; record the energy of the others.
     fn retain_frames(&mut self, mut keep: impl FnMut(&PendingFrame) -> bool) {
         let mut dropped_end = 0;
+        self.earliest_end = None;
         self.frames.retain(|pending| {
             let kept = keep(pending);
-            if !kept && !pending.cancelled {
+            if kept {
+                let end = pending.frame.end_ns;
+                self.earliest_end = Some(self.earliest_end.unwrap_or(end).min(end));
+            } else if !pending.cancelled {
                 dropped_end = dropped_end.max(pending.frame.end_ns);
             }
             kept
@@ -973,6 +987,9 @@ impl Air {
     /// same-channel frame can change acquisition on either air model; with a
     /// link budget, half duplex at the source can change it on any channel.
     fn overlaps_decided(&self, source: usize, channel: u32, start_ns: u64, end_ns: u64) -> bool {
+        if start_ns >= self.decided_until {
+            return false;
+        }
         self.frames.iter().any(|p| {
             let o = &p.frame;
             p.decided
@@ -2033,6 +2050,7 @@ impl Ieee802154AirBus {
         air.frames[i].incomplete = true;
         air.frames[i].cancelled = at_ns <= frame.start_ns;
         air.frames[i].frame.end_ns = removed_start;
+        air.earliest_end = Some(air.earliest_end.unwrap_or(removed_start).min(removed_start));
         // Trace contains only complete transmissions.
         air.history.retain(|f| f.seq != seq);
         air.withdraw_aborted_request((frame.end_ns.saturating_add(TURNAROUND_NS), seq));
@@ -2186,6 +2204,7 @@ impl Ieee802154AirBus {
         let mut link_drops = 0;
         let mut heard_end = air.heard_end_ns[node];
         let link_budget = air.phy.is_some();
+        let mut decided_until = air.decided_until;
         for (i, decoded, heard) in due {
             let pending = &mut air.frames[i];
             if !pending.mark_seen(node) {
@@ -2199,6 +2218,7 @@ impl Ieee802154AirBus {
                 continue;
             }
             pending.decided = true;
+            decided_until = decided_until.max(pending.frame.end_ns);
             if decoded {
                 if with_heard {
                     heard_end = heard_end.max(pending.frame.end_ns);
@@ -2208,6 +2228,7 @@ impl Ieee802154AirBus {
                 link_drops += 1;
             }
         }
+        air.decided_until = decided_until;
         air.link_drops += link_drops;
         air.heard_end_ns[node] = heard_end;
         air.reclaim(now_ns);
@@ -2673,6 +2694,22 @@ mod tests {
         air.set_filter(receiver, &f);
         end = air.transmit(sender, 0x0B, unicast(dst, src, 10, true), end + 1_000_000);
         assert!(air.take_received(sender, 0, end + 1_000_000).is_empty());
+    }
+
+    #[test]
+    fn snapshot_reclaims_at_shortened_and_out_of_order_end_times() {
+        let air = Ieee802154AirBus::with_listening_snapshot();
+        let id = air.register().unwrap();
+        let long = air.transmit(id, 11, vec![0; 100], 0);
+        let (short, seq) = air.transmit_tracked(id, 11, vec![0; 10], 100);
+        assert!(short < long);
+        air.abort_transmission(seq.unwrap(), 200);
+        air.set_progress_watermark(199);
+        assert_eq!(air.inner.lock().unwrap().frames.len(), 2);
+        air.set_progress_watermark(200);
+        assert_eq!(air.inner.lock().unwrap().frames.len(), 1);
+        air.set_progress_watermark(long);
+        assert!(air.inner.lock().unwrap().frames.is_empty());
     }
 
     #[test]
