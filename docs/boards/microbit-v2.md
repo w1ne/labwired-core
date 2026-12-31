@@ -192,11 +192,10 @@ with [`examples/microbit-v2/VALIDATION.md`](../../examples/microbit-v2/VALIDATIO
 
 ### CI lanes
 
-- **L1 smoke cell** — `microbit-v2` in
-  [`.github/workflows/core-coverage-matrix-smoke.yml`](../../.github/workflows/core-coverage-matrix-smoke.yml)
-  rebuilds `firmware-nrf52833-demo` and runs `examples/microbit-v2/uart-smoke.yaml`.
+- **UART smoke** — build `firmware-nrf52833-demo` and run the
+  [micro:bit UART test](../../examples/microbit-v2/uart-smoke.yaml).
 - **Tier-1 matrix + ratchet** — `cargo test --release -p labwired-cli --test
-  tier1_matrix --test tier1_matrix_ratchet` in the nightly `core-ci.yml` full
+  tier1_matrix --test tier1_matrix_ratchet` in the nightly `core-nightly.yml` full
   job exercises every committed fixture, including this one.
 - **Fixture drift** — the `tier1-fixture-drift` job in
   [`.github/workflows/core-nightly.yml`](../../.github/workflows/core-nightly.yml)

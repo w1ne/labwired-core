@@ -61,6 +61,6 @@ U5A5 alternate-function inventory. The target is for simulation and firmware
 experimentation; physical board acceptance is pending.
 
 For the separate display demo, use the U575-based [Star Catcher
-guide](../../../docs/guides/NUCLEO_U575ZI_Q_STAR_CATCHER.md). U575 has HASH but
+smoke test](../../examples/nucleo-u575zi/star-catcher-smoke.yaml). U575 has HASH but
 does not have PKA or SAES; the U5A5 board is the crypto-capable Playground
 choice.

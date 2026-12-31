@@ -756,7 +756,7 @@ Two facts a bus-resident display states, and both are load-bearing:
 A bus-resident display also reports through `BusResidentDevice::evidence()`,
 which is what lets it publish artifacts without a typed bus field and an arm of
 its own in `for_each_bus_resident_device`. A DESCRIPTOR fills that seam through
-[`artifact:`](#artifact--what-a-part-shows) below.
+[`artifact:`](#artifact-what-a-part-shows) below.
 
 ### `on: { pins: [...] }` — one store, one event, every pad's new level
 
@@ -986,7 +986,7 @@ a shared net.
 ### The table is the shared expression grammar
 
 A `table:` entry is compiled by the same [Phase C expression
-parser](#reportedreg--the-word-a-register-would-put-on-the-wire) every Tier-2
+parser](#reportedreg-the-word-a-register-would-put-on-the-wire) every Tier-2
 rule guard uses — `! & | ^ ~`, parentheses, C precedence. Each bare pin name is
 rewritten to the `var(NAME)` call the grammar already has, so a gate cannot grow
 its own dialect of `&` and a malformed entry is refused at load with the same

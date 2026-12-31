@@ -55,7 +55,9 @@ Which clients have actually run against the stub is tracked in the [conformance 
 
 Decode a LabWired JSONL recording or candump log into JSON lines with physical signal values and units. Omit the recording to read standard input.
 
-This command requires v0.29.0 or later. Pass the recording path as the optional positional argument after the DBC option.
+```bash
+labwired can-decode --dbc signals.dbc recording.log
+```
 
 | Option | Description |
 | :--- | :--- |
