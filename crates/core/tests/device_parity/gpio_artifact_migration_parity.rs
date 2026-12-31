@@ -449,7 +449,12 @@ impl Tm1637Script {
 }
 
 fn tm1637_rig() -> SystemBus {
-    rig("tm1637-7seg", &[("clk_pin", "PA8"), ("dio_pin", "PA9")])
+    let mut bus = rig("tm1637-7seg", &[("clk_pin", "PA8"), ("dio_pin", "PA9")]);
+    // F1 pins reset as inputs. Set both latches high before enabling
+    // open-drain outputs so the display starts on an idle bus.
+    bsrr(&mut bus, (1 << CLK) | (1 << DIO), 0);
+    bus.write_u32(GPIOA + 4, 0x4444_4466).unwrap();
+    bus
 }
 
 const RP_SIO_OUT: u64 = 0xD000_0010;

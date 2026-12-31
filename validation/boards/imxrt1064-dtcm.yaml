@@ -1,0 +1,19 @@
+id: imxrt1064-dtcm
+doc: docs/boards/imxrt1064-dtcm.md
+chip: configs/chips/imxrt1064.yaml
+tier: smoke-manual
+note: "DTCM-linked RT1064 smoke with LPUART6. Separate from the MIMXRT1062 Teensy 4.1 system."
+offline_tests:
+  - "firmware_survival::test_imxrt1064_teensy41_smoke_survival"
+models:
+  - configs/chips/imxrt1064.yaml
+  - configs/systems/imxrt1064-dtcm.yaml
+  - crates/core/src/cpu/cortex_m.rs
+  - crates/core/src/decoder/arm.rs
+  - crates/core/src/peripherals/imx_ccm.rs
+  - crates/core/src/peripherals/imx_iomuxc.rs
+  - crates/core/src/peripherals/imxrt/adc.rs
+  - crates/core/src/peripherals/gpio.rs
+  - crates/core/src/peripherals/uart.rs
+  - crates/core/src/peripherals/systick.rs
+  - crates/core/src/peripherals/stub.rs

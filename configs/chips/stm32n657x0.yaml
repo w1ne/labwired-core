@@ -14,6 +14,10 @@ ram:
   base: 0x341c0000
   size: 262144B
 peripherals:
+  - id: systick
+    type: systick
+    base_address: 0xE000E010
+    size: 16B
   # Direct streaming on the secure ATON aperture. Single-frame int8 ARITH0 only.
   - id: npu
     type: stm32n6_npu

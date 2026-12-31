@@ -1454,7 +1454,6 @@ fn a_controller_built_after_a_restart_skips_the_previous_runs_backlog() {
 
 #[test]
 fn nordic_easydma_and_c3_exchange_primary_advertisements() {
-    use crate::peripherals::nrf52::radio::{Nrf52Radio, VirtualAirBus};
     let air = BleAirBus::new();
     let mut bt = advertising_part(&CycleClock::default());
     bt.attach_ble_air(air.clone());
@@ -1462,30 +1461,9 @@ fn nordic_easydma_and_c3_exchange_primary_advertisements() {
     stage_advertising_event(&mut bt, &mut bus, 0);
     let (desc, rx) = stage_scan_event(&mut bt, &mut bus, 1, 1, 0);
 
-    let mut radio = Nrf52Radio::with_air(VirtualAirBus::new());
     let clock = CycleClock::default();
-    radio.attach_cpu_hz(64_000_000);
-    radio.attach_cycle_clock(clock.clone());
-    assert!(radio.attach_ble_air(air.clone()));
-    // Channel 39, standard advertising access address, CRC and whitening.
     let ram = 0x20000000;
-    for (offset, value) in [
-        (0x504, ram),
-        (0x508, 80),
-        (0x510, 3),
-        (0x514, 0x108),
-        (0x518, 0x02030025),
-        (0x51c, 0x89bed600),
-        (0x524, 0x8e),
-        (0x530, 1),
-        (0x534, 0x103),
-        (0x538, 0x65b),
-        (0x53c, 0x555555),
-        (0x554, 0x67),
-        (0x200, 1),
-    ] {
-        radio.write_u32(offset, value).unwrap();
-    }
+    let mut radio = crate::peripherals::ble_air::nordic_advertising_peer(&air, &clock, ram);
     // A packet already in progress when RX starts must be missed.
     bt.transmit_event_at(&mut bus, 0, 0).unwrap();
     clock.publish(64);

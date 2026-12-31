@@ -1,0 +1,19 @@
+{
+  "id": "efr32mg22",
+  "in_boards": false,
+  "uart": {
+    "state": "none",
+    "gap": "No UART peripheral or committed bus-proof ELF on the MG22 radio startup descriptor.",
+    "lane": "none"
+  },
+  "spi": {
+    "state": "none",
+    "gap": "No SPI peripheral or committed bus-proof ELF on the MG22 radio startup descriptor.",
+    "lane": "none"
+  },
+  "i2c": {
+    "state": "none",
+    "gap": "No I2C peripheral or committed bus-proof ELF on the MG22 radio startup descriptor.",
+    "lane": "none"
+  }
+}
