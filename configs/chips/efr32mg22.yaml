@@ -53,11 +53,11 @@ peripherals:
     type: "efr32s2_vcorange"
     base_address: 0xa8018054
     size: "4B"
-  # EFR32MG22 BUFC and PROTIMER version and enable words.
+  # EFR32MG22 BUFC and PROTIMER counters and configuration.
   - id: "protimer"
     type: "efr32s2_protimer"
     base_address: 0xa801c000
-    size: "60B"
+    size: "384B"
     config: { ipversion: 1 }
   - id: "bufc"
     type: "efr32s2_radio_enable"
@@ -100,10 +100,42 @@ peripherals:
     type: "efr32s2_rac_seqif"
     base_address: 0xa8020028
     size: "8B"
+  - id: "frc_route"
+    type: "efr32s2_frc_route"
+    base_address: 0x4003c47c
+    size: "4B"
+  - id: "frc_sniff"
+    type: "efr32s2_frc_sniff"
+    base_address: 0xa8004084
+    size: "4B"
+  - id: "frc_seq"
+    type: "efr32mg22_frc_seq"
+    base_address: 0xa80040b4
+    size: "8B"
+  - id: "frc_pktbuf"
+    type: "efr32s2_frc_pktbuf"
+    base_address: 0xa80040cc
+    size: "4B"
+  - id: "agc_ctrl0"
+    type: "efr32mg22_agc_ctrl0"
+    base_address: 0xa800c020
+    size: "4B"
+  - id: "modem_ctrl"
+    type: "efr32s2_modem_ctrl"
+    base_address: 0xa8014020
+    size: "8B"
+  - id: "modem_timing"
+    type: "efr32s2_modem_timing"
+    base_address: 0xa8014080
+    size: "4B"
+  - id: "modem_viterbi"
+    type: "efr32s2_modem_viterbi"
+    base_address: 0xa8014100
+    size: "4B"
   - id: "frc_ctrl"
     type: "efr32mg22_frc_ctrl"
     base_address: 0xa8004048
-    size: "4B"
+    size: "16B"
   - id: "hostmailbox"
     type: "efr32s2_hostmailbox"
     base_address: 0xa8028000
