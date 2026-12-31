@@ -68,7 +68,7 @@ impl crate::Peripheral for RadioEnable {
     }
 }
 
-/// Zero-reset R/W words. RAC.SR0..3 retain all bits, CHIPREV and MG22 VCORANGE retain bits 19:0.
+/// Masked R/W storage for up to four configuration words.
 /// The bus owns atomic aliases and both security views.
 #[derive(Debug, serde::Serialize)]
 pub(crate) struct Storage {
@@ -77,6 +77,12 @@ pub(crate) struct Storage {
 }
 
 impl Storage {
+    pub fn sytrim1() -> Self {
+        let mut reg = Self::new(0xfffc_0fff);
+        reg.bytes[..4].copy_from_slice(&0x1fe0_0410_u32.to_le_bytes());
+        reg
+    }
+
     pub fn new(mask: u32) -> Self {
         Self {
             bytes: [0; 16],
