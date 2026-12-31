@@ -18,7 +18,7 @@
 //!   * `mapped` — a read succeeds (the address lands in a modeled peripheral)
 //!   * `reset_ok` — the read value equals the SVD reset value
 //!   * `responsive` — writing 0xFFFF_FFFF then 0 yields different read-backs,
-//!     i.e. the register stores state (definitive proof of modeling)
+//!     or a read-only status reflects a verified peripheral state transition.
 //!
 //! Headline `modeled` is the conservative union: `responsive || (reset_ok &&
 //! reset != 0)`. It under-counts write-only and read-only-reset-0 registers
@@ -282,7 +282,26 @@ fn probe_all(name: &str, bus: &mut SystemBus, regs: &[(u64, u32)]) -> (usize, us
         {
             start_nrf52840_usbd(bus);
         }
-        let p = probe_register(bus, addr, reset);
+        let mut p = probe_register(bus, addr, reset);
+        // DTXFSTS is read-only. Verify it follows the actual FIFO occupancy
+        // and recovers after a per-endpoint GRSTCTL.TXFFLSH command.
+        if name == "stm32l476"
+            && matches!(addr, 0x5000_0918 | 0x5000_0938 | 0x5000_0958 | 0x5000_0978)
+        {
+            assert!(!p.responsive, "DTXFSTS must ignore direct writes");
+            let ep = (addr - 0x5000_0918) / 0x20;
+            let free = bus.read_u32(addr).unwrap();
+            assert!(free > 0);
+            bus.write_u32(0x5000_1000 + ep * 0x1000, 0x1234_5678)
+                .unwrap();
+            let occupied = bus.read_u32(addr).unwrap();
+            assert_eq!(occupied, free - 1);
+            bus.write_u32(0x5000_0010, (1 << 5) | ((ep as u32) << 6))
+                .unwrap();
+            let flushed = bus.read_u32(addr).unwrap();
+            assert_eq!(flushed, free);
+            p.responsive = occupied != flushed;
+        }
         // The destructive MODE probe leaves TWAI in operating mode. Restore
         // reset/configuration mode for timing, counters and the filter bank.
         // Otherwise reads of DATA_n see the RX FIFO, not the value written.

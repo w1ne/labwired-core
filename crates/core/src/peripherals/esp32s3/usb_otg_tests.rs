@@ -468,3 +468,18 @@ fn live_request_finishes_once_on_timeout_or_disconnect() {
     assert_eq!(p.poll_transfer(), Some(Err(TransferError::Disconnected)));
     assert!(!p.host_ready());
 }
+
+#[test]
+fn stm32_phy_controls_filter_reserved_and_detection_bits() {
+    let mut fs = Dwc2Device::stm32_fs(67, vec![]);
+    let mut s3 = dev();
+    for (offset, mask) in [(GCCFG, 0x003F_0000), (PCGCCTL, 0x13)] {
+        assert_eq!(rd(&fs, offset), 0);
+        fs.write_u32(offset, u32::MAX).unwrap();
+        assert_eq!(rd(&fs, offset), mask);
+        fs.write_u32(offset, 0).unwrap();
+        assert_eq!(rd(&fs, offset), 0);
+        s3.write_u32(offset, u32::MAX).unwrap();
+        assert_eq!(rd(&s3, offset), u32::MAX);
+    }
+}

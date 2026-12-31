@@ -51,7 +51,10 @@ const RESETS_RESET: u32 = RESETS_BASE;
 const RESETS_RESET_CLR: u32 = RESETS_BASE + 0x3000; // atomic clear alias
 const RESETS_RESET_DONE: u32 = RESETS_BASE + 0x8;
 const RESETS_IO_BANK0: u32 = 1 << 5; // a representative peripheral reset bit
+const RESETS_PLL_SYS: u32 = 1 << 12;
 const PLL_SYS_CS: u32 = 0x4002_8000; // bit31 = LOCK
+const PLL_SYS_PWR: u32 = PLL_SYS_CS + 4;
+const PLL_SYS_FBDIV_INT: u32 = PLL_SYS_CS + 8;
 const XOSC_STATUS: u32 = 0x4002_4000 + 0x4; // bit31 = STABLE
 const LOCK_OR_STABLE: u32 = 1 << 31;
 
@@ -556,7 +559,21 @@ fn check_clock() -> Result<(), &'static str> {
     if reg_read(RESETS_RESET_DONE) & RESETS_IO_BANK0 == 0 {
         return Err("reset-done");
     }
-    // PLL_SYS reports LOCK and the crystal oscillator reports STABLE.
+    reg_write(RESETS_RESET_CLR, RESETS_PLL_SYS);
+    if reg_read(RESETS_RESET_DONE) & RESETS_PLL_SYS == 0 {
+        return Err("pll-reset");
+    }
+    if reg_read(PLL_SYS_CS) & LOCK_OR_STABLE != 0 {
+        return Err("pll-locked-at-reset");
+    }
+    // 12 MHz reference, REFDIV=1, 1500 MHz VCO. Leave the postdivider off.
+    reg_write(PLL_SYS_FBDIV_INT, 125);
+    reg_write(PLL_SYS_PWR, 0x0c); // clear PD and VCOPD
+    for _ in 0..1024 {
+        if reg_read(PLL_SYS_CS) & LOCK_OR_STABLE != 0 {
+            break;
+        }
+    }
     if reg_read(PLL_SYS_CS) & LOCK_OR_STABLE == 0 {
         return Err("pll-lock");
     }
