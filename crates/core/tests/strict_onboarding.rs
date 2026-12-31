@@ -239,6 +239,11 @@ fn test_strict_board_onboarding() -> anyhow::Result<()> {
 /// multiple probes. The manifest check above prevents borrowing a related chip.
 fn named_smoke(chip: &str) -> Option<&'static str> {
     Some(match chip {
+        "efr32mg22" => "cortex-m-register-smoke/efr32mg22.yaml",
+        "mps3-an547" => "cortex-m-register-smoke/mps3-an547.yaml",
+        "mps4-corstone320" => "cortex-m-register-smoke/mps4-corstone320.yaml",
+        "imxrt1064" => "cortex-m-register-smoke/imxrt1064.yaml",
+        "stm32n657x0" => "n657-stream/test.yaml",
         "efr32mg24" => "efr32mg24/firmware-smoke.yaml",
         "sixg301" => "sixg301/firmware-smoke.yaml",
         "ch32v307vct6" => "ch32v307vct6/fpu-math-smoke.yaml",
@@ -255,9 +260,34 @@ fn named_smoke(chip: &str) -> Option<&'static str> {
 }
 
 fn ensure_smoke_firmware_exists(project_root: &Path, smoke_test: &Path) -> anyhow::Result<bool> {
-    let Some(firmware_path) = firmware_path_from_smoke(smoke_test)? else {
+    let Some(firmware_path) = smoke_input(smoke_test, "firmware")? else {
         return Ok(true);
     };
+
+    // Build local C and assembly guests even if a previous run left an ELF.
+    let dir = smoke_test.parent().unwrap();
+    if firmware_path.extension().is_some_and(|ext| ext == "elf") {
+        let script = dir.join("firmware/build.sh");
+        if firmware_path
+            .parent()
+            .is_some_and(|p| p.ends_with("target"))
+            && script.is_file()
+        {
+            let status = labwired_core::test_support::fixture_command("bash")
+                .arg(script)
+                .arg(&firmware_path)
+                .status()?;
+            return Ok(status.success() && firmware_path.is_file());
+        }
+        if firmware_path.parent() == Some(dir) && dir.join("Makefile").is_file() {
+            let status = labwired_core::test_support::fixture_command("make")
+                .current_dir(dir)
+                .arg("-B")
+                .arg(firmware_path.file_name().unwrap())
+                .status()?;
+            return Ok(status.success() && firmware_path.is_file());
+        }
+    }
 
     // These examples stage a Cargo-built ELF at build/firmware.elf. Run
     // their checked-in build scripts even if an earlier run left a stale ELF.
@@ -384,20 +414,13 @@ fn ensure_smoke_firmware_exists(project_root: &Path, smoke_test: &Path) -> anyho
     Ok(true)
 }
 
-fn firmware_path_from_smoke(smoke_test: &Path) -> anyhow::Result<Option<PathBuf>> {
-    let content = fs::read_to_string(smoke_test)?;
-    for line in content.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix("firmware:") {
-            let rel = rest.trim().trim_matches('"').trim_matches('\'');
-            if rel.is_empty() {
-                return Ok(None);
-            }
-            let base = smoke_test.parent().unwrap_or_else(|| Path::new("."));
-            return Ok(Some(base.join(rel)));
-        }
-    }
-    Ok(None)
+// Block and inline YAML mappings express the same input paths.
+fn smoke_input(smoke: &Path, key: &str) -> anyhow::Result<Option<PathBuf>> {
+    let doc: serde_yaml::Value = serde_yaml::from_str(&fs::read_to_string(smoke)?)?;
+    Ok(doc["inputs"][key]
+        .as_str()
+        .filter(|v| !v.is_empty())
+        .map(|v| smoke.parent().unwrap().join(v)))
 }
 
 /// Does this example exercise `chip_name`?
@@ -447,22 +470,8 @@ fn manifest_uses_chip(manifest: &Path, chip_name: &str) -> bool {
 }
 
 fn smoke_uses_chip(smoke: &Path, chip_name: &str) -> bool {
-    let Some(base) = smoke.parent() else {
-        return false;
-    };
-    fs::read_to_string(smoke).is_ok_and(|text| {
-        text.lines()
-            .filter_map(|line| line.trim().strip_prefix("system:"))
-            .any(|value| {
-                let path = value
-                    .split('#')
-                    .next()
-                    .unwrap_or_default()
-                    .trim()
-                    .trim_matches(['"', '\'']);
-                manifest_uses_chip(&base.join(path), chip_name)
-            })
-    })
+    smoke_input(smoke, "system")
+        .is_ok_and(|manifest| manifest.is_some_and(|p| manifest_uses_chip(&p, chip_name)))
 }
 
 fn find_example_for_chip(root: &std::path::Path, chip_name: &str) -> Option<PathBuf> {

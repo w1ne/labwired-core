@@ -1,0 +1,8 @@
+schema_version: "1.2"
+inputs:
+  firmware: efr32mg22.elf
+  system: efr32mg22-system.yaml
+limits:
+  max_steps: 128
+assertions:
+  - memory_value: { address: 0x20000000, expected_value: 0x22abcdef }
