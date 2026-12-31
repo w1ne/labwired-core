@@ -96,6 +96,16 @@ peripherals:
     base_address: 0xa8020000
     size: "8B"
     config: { ipversion: 3 }
+  # Simplicity SDK v2025.6.3 RAC_NS.SYTRIM1 register storage only.
+  - id: "rac_sytrim1"
+    type: "efr32s2_rac_sytrim1"
+    base_address: 0xa8020178
+    size: "4B"
+  # Simplicity SDK v2025.6.3 RAC_NS.SCRATCH6 register storage only.
+  - id: "rac_scratch6"
+    type: "efr32s2_rac_scratch6"
+    base_address: 0xa80203f8
+    size: "4B"
   - id: "rac_sr"
     type: "efr32s2_rac_sr"
     base_address: 0xa8020044

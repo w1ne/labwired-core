@@ -346,3 +346,25 @@ fn series2_devinfo_requires_a_matching_read_only_image() {
         assert!(bus.read_u8(0x0fe0_83a4).is_err());
     }
 }
+
+#[test]
+fn rac_scratch_and_trim_keep_reset_values_and_reserved_bits_across_aliases() {
+    for (chip, addr, reset, mask) in [
+        ("efr32mg22", 0xa802_03f8, 0, u32::MAX),
+        ("efr32mg24", 0xa802_03f8, 0, u32::MAX),
+        ("efr32mg26", 0xa802_03f8, 0, u32::MAX),
+        ("efr32mg24", 0xa802_0178, 0x1fe0_0410, 0xfffc_0fff),
+        ("efr32mg26", 0xa802_0178, 0x1fe0_0410, 0xfffc_0fff),
+    ] {
+        let mut bus = bus_for(chip);
+        let ns = addr + 0x1000_0000;
+        assert_eq!(bus.read_u32(ns).unwrap(), reset);
+        bus.write_u32(addr + SET, !0).unwrap();
+        assert_eq!(bus.read_u32(ns).unwrap(), mask);
+        bus.write_u32(ns + CLR, !0).unwrap();
+        assert_eq!(bus.read_u32(addr).unwrap(), 0);
+        bus.write_u32(ns, !0).unwrap();
+        assert_eq!(bus.read_u32(addr).unwrap(), mask);
+        assert!(bus.read_u32(addr + 4).is_err());
+    }
+}
