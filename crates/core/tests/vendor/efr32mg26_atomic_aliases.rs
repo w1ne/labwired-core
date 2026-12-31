@@ -303,19 +303,23 @@ fn series2_sequencer_storage_and_revision_have_separate_masks() {
 }
 
 #[test]
-fn mg22_synth_vcorange_shares_masked_configuration_across_aliases() {
-    let mut bus = bus_for("efr32mg22");
-    let vco = 0xa801_8054;
-    let ns = 0xb801_8054;
-    assert_eq!(bus.read_u32(ns).unwrap(), 0);
-    bus.write_u32(ns, 0xc8).unwrap();
-    assert_eq!(bus.read_u32(vco).unwrap(), 0xc8);
-    bus.write_u32(vco + SET, !0).unwrap();
-    assert_eq!(bus.read_u32(ns).unwrap(), 0x000f_ffff);
-    bus.write_u32(ns + CLR, 0xff).unwrap();
-    bus.write_u32(vco + TGL, 0xc8).unwrap();
-    assert_eq!(bus.read_u32(ns).unwrap(), 0x000f_ffc8);
-    assert!(bus.read_u32(ns + 4).is_err());
+fn series2_synth_vcorange_and_rac_ctrl_mask_writes_across_aliases() {
+    for part in ["efr32mg22", "efr32mg24", "efr32mg26"] {
+        let mut bus = bus_for(part);
+        bus.write_u32(0xb802_0014, !0).unwrap();
+        assert_eq!(bus.read_u32(0xa802_0014).unwrap(), 0x1e01_07ef);
+        let vco = 0xa801_8054;
+        let ns = 0xb801_8054;
+        assert_eq!(bus.read_u32(ns).unwrap(), 0);
+        bus.write_u32(ns, 0xc8).unwrap();
+        assert_eq!(bus.read_u32(vco).unwrap(), 0xc8);
+        bus.write_u32(vco + SET, !0).unwrap();
+        assert_eq!(bus.read_u32(ns).unwrap(), 0x000f_ffff);
+        bus.write_u32(ns + CLR, 0xff).unwrap();
+        bus.write_u32(vco + TGL, 0xc8).unwrap();
+        assert_eq!(bus.read_u32(ns).unwrap(), 0x000f_ffc8);
+        assert!(bus.read_u32(ns + 4).is_err());
+    }
 }
 
 #[test]
@@ -365,6 +369,63 @@ fn rac_scratch_and_trim_keep_reset_values_and_reserved_bits_across_aliases() {
         assert_eq!(bus.read_u32(addr).unwrap(), 0);
         bus.write_u32(ns, !0).unwrap();
         assert_eq!(bus.read_u32(addr).unwrap(), mask);
+        if addr == 0xa802_03f8 {
+            assert_eq!(bus.read_u32(ns + 4).unwrap(), 0);
+            bus.write_u32(ns + 4, 123).unwrap();
+            assert_eq!(bus.read_u32(addr + 4).unwrap(), 123);
+            assert!(bus.read_u32(addr + 8).is_err());
+        } else {
+            assert!(bus.read_u32(addr + 4).is_err());
+        }
+    }
+}
+
+#[test]
+fn series2_radio_configuration_preserves_read_only_bits() {
+    for part in ["efr32mg24", "efr32mg26"] {
+        let mut bus = bus_for(part);
+        for (addr, reset, mask) in [
+            (0xa802_0168, 0x20, 0x703bf),
+            (0xa802_016c, 0, 0xffff_f7ef),
+            (0xa802_0170, 0x20, 0x177),
+            (0xa802_0174, 0x018f_f169, 0x0fff_ffff),
+        ] {
+            assert_eq!(bus.read_u32(addr).unwrap(), reset);
+            bus.write_u32(addr + SET, !0).unwrap();
+            assert_eq!(bus.read_u32(addr + 0x1000_0000).unwrap(), mask);
+        }
+    }
+
+    for (chip, addr, reset, writable) in [
+        ("efr32mg22", 0xa801_40e0, 0x30, 0x1ff),
+        ("efr32mg24", 0xa802_07f8, 0x8000_0000, 0x7fef_03ff),
+    ] {
+        let mut bus = bus_for(chip);
+        let ns = addr + 0x1000_0000;
+        assert_eq!(bus.read_u32(ns).unwrap(), reset);
+        bus.write_u32(addr + SET, !0).unwrap();
+        assert_eq!(bus.read_u32(ns).unwrap(), reset | writable);
+        bus.write_u32(ns + CLR, !0).unwrap();
+        assert_eq!(bus.read_u32(addr).unwrap(), reset & !writable);
         assert!(bus.read_u32(addr + 4).is_err());
+    }
+}
+
+#[test]
+fn dcdc_lock_gates_configuration_in_both_views() {
+    for (part, base) in [("efr32mg24", 0x4009_4000), ("efr32mg26", 0x4009_8000)] {
+        let mut bus = bus_for(part);
+        let ns = base + 0x1000_0000;
+        assert_eq!(bus.read_u32(ns + 0x44).unwrap(), 0);
+        bus.write_u32(ns + 0x40, !0xabcd).unwrap();
+        bus.write_u32(base + 0x44, 0).unwrap();
+        assert_eq!(bus.read_u32(base + 0x44).unwrap(), 1);
+        bus.write_u32(base + 8 + SET, !0).unwrap();
+        assert_eq!(bus.read_u32(ns + 8).unwrap(), 0x109);
+        bus.write_u32(base + 0x40, 0xabcd).unwrap();
+        bus.write_u32(ns + 8 + SET, !0).unwrap();
+        assert_eq!(bus.read_u32(base + 8).unwrap(), 0x30f);
+        assert_eq!(bus.read_u32(ns + 0x34).unwrap(), 0);
+        assert!(bus.read_u32(base + 0xc).is_err());
     }
 }

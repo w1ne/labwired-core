@@ -461,11 +461,17 @@ pub const MODEL_TYPES: &[&str] = &[
     "nrf54l_rramc",
     "nrf54l_wdt",
     "efr32s2_busalloc",
+    "efr32mg22_modem_dccomp",
+    "efr32mg24_rac_rflock0",
+    "efr32s2_dcdc",
+    "efr32s2_rac_rx",
     "efr32s2_rac_sr",
     "efr32s2_rac_scratch6",
     "efr32s2_rac_sytrim1",
     "efr32s2_chiprev",
     "efr32mg22_vcorange",
+    "efr32s2_vcorange",
+    "efr32s2_rac_ctrl",
     "efr32s2_radio_enable",
     "efr32s2_cmu",
     "efr32s2_gpio_head",
@@ -1533,11 +1539,30 @@ pub fn try_build(
         // radio register anywhere gets a declared simulator device instead of
         // an invented register map that would read as silicon in an inspector.
         "virtual_ble" => Box::new(crate::peripherals::virtual_ble::VirtualBle::new_default()),
+        "efr32s2_rac_rx" => Box::new(crate::peripherals::efr32::Storage::bank([
+            (0x20, 0x0007_03bf),        // RX
+            (0, 0xffff_f7ef),           // TX
+            (0x20, 0x177),              // SYDEBUG
+            (0x018f_f169, 0x0fff_ffff), // SYTRIM0
+        ])),
         "efr32s2_rac_sr" | "efr32s2_rac_scratch6" => {
             Box::new(crate::peripherals::efr32::Storage::new(u32::MAX))
         }
-        "efr32s2_rac_sytrim1" => Box::new(crate::peripherals::efr32::Storage::sytrim1()),
-        "efr32s2_chiprev" | "efr32mg22_vcorange" => {
+        // Simplicity SDK v2025.6.3 MODEM_NS and RAC_NS. RFLOCK0.UNLOCKED
+        // is read-only. The RF lock sequence itself is outside this model.
+        "efr32mg22_modem_dccomp" => Box::new(crate::peripherals::efr32::Storage::word(0x30, 0x1ff)),
+        "efr32mg24_rac_rflock0" => Box::new(crate::peripherals::efr32::Storage::word(
+            0x8000_0000,
+            0x7fef_03ff,
+        )),
+        "efr32s2_dcdc" => Box::new(crate::peripherals::efr32::Dcdc::default()),
+        "efr32s2_rac_sytrim1" => Box::new(crate::peripherals::efr32::Storage::word(
+            0x1fe0_0410,
+            0xfffc_0fff,
+        )),
+        // CTRL.SEQRESET (bit 24) is a write-only pulse, never latched.
+        "efr32s2_rac_ctrl" => Box::new(crate::peripherals::efr32::Storage::new(0x1e01_07ef)),
+        "efr32s2_chiprev" | "efr32mg22_vcorange" | "efr32s2_vcorange" => {
             Box::new(crate::peripherals::efr32::Storage::new(0x000f_ffff))
         }
         "efr32s2_radio_enable" => Box::new(crate::peripherals::efr32::RadioEnable {
