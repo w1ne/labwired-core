@@ -97,15 +97,36 @@ peripherals:
     size: "8B"
     config: { ipversion: 3 }
   # Simplicity SDK v2025.6.3 RAC_NS.SYTRIM1 register storage only.
+  # RAC_NS RX, TX, SYDEBUG, SYTRIM0 configuration words.
+  - id: "rac_rx"
+    type: "efr32s2_rac_rx"
+    base_address: 0xa8020168
+    size: "16B"
   - id: "rac_sytrim1"
     type: "efr32s2_rac_sytrim1"
     base_address: 0xa8020178
     size: "4B"
-  # Simplicity SDK v2025.6.3 RAC_NS.SCRATCH6 register storage only.
+  # Simplicity SDK v2025.6.3 RAC_NS.SCRATCH6/7 register storage only.
   - id: "rac_scratch6"
     type: "efr32s2_rac_scratch6"
     base_address: 0xa80203f8
+    size: "8B"
+  - id: "rac_rflock0"
+    type: "efr32mg24_rac_rflock0"
+    base_address: 0xa80207f8
     size: "4B"
+  - id: "rac_ctrl"
+    type: "efr32s2_rac_ctrl"
+    base_address: 0xa8020014
+    size: "4B"
+  - id: "synth_vcorange"
+    type: "efr32s2_vcorange"
+    base_address: 0xa8018054
+    size: "4B"
+  - id: "dcdc"
+    type: "efr32s2_dcdc"
+    base_address: 0x40094000
+    size: "72B"
   - id: "rac_sr"
     type: "efr32s2_rac_sr"
     base_address: 0xa8020044
