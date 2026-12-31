@@ -1744,10 +1744,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#can-decode" class="md-nav__link">
+  <a href="#can-decode-since-v0290" class="md-nav__link">
     <span class="md-ellipsis">
       
-        can-decode
+        can-decode (since v0.29.0)
       
     </span>
   </a>
@@ -5397,10 +5397,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#can-decode" class="md-nav__link">
+  <a href="#can-decode-since-v0290" class="md-nav__link">
     <span class="md-ellipsis">
       
-        can-decode
+        can-decode (since v0.29.0)
       
     </span>
   </a>
@@ -5885,10 +5885,9 @@
 <li><strong><code>P</code></strong> — writes a single register for real (<code>reg=value</code> form), so <code>set $pc = ...</code> and <code>reset $pc</code> take effect; see the CPSR raw-id quirk in the same section.</li>
 </ul>
 <p>Which clients have actually run against the stub is tracked in the <a href="../gdb_integration/#6-conformance-matrix">conformance matrix</a>; every cell is either CI-backed or marked <code>untested</code>.</p>
-<h3 id="can-decode"><code>can-decode</code></h3>
+<h3 id="can-decode-since-v0290"><code>can-decode</code> (since v0.29.0)</h3>
 <p>Decode a LabWired JSONL recording or candump log into JSON lines with physical signal values and units. Omit the recording to read standard input.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>labwired<span class="w"> </span>can-decode<span class="w"> </span>--dbc<span class="w"> </span>signals.dbc<span class="w"> </span>recording.log
-</span></code></pre></div>
+<p>This command requires v0.29.0 or later. Pass the recording path as the optional positional argument after the DBC option.</p>
 <table>
 <thead>
 <tr>
@@ -5909,7 +5908,7 @@
 </table>
 <h3 id="run"><code>run</code></h3>
 <p>Run a firmware ELF in the simulator using a chip descriptor. The chip's peripheral wiring is loaded, the firmware is fast-booted, and console output appears on stdout in real time.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>labwired<span class="w"> </span>run<span class="w"> </span>--chip<span class="w"> </span>&lt;CHIP&gt;<span class="w"> </span>--firmware<span class="w"> </span>&lt;ELF&gt;<span class="w"> </span><span class="o">[</span>OPTIONS<span class="o">]</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>labwired<span class="w"> </span>run<span class="w"> </span>--chip<span class="w"> </span>&lt;CHIP&gt;<span class="w"> </span>--firmware<span class="w"> </span>&lt;ELF&gt;<span class="w"> </span><span class="o">[</span>OPTIONS<span class="o">]</span>
 </span></code></pre></div>
 <table>
 <thead>
@@ -6032,70 +6031,70 @@
 </tbody>
 </table>
 <p>With <code>both</code>, the bracket joins the two numbers:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>[t=virt=1.500000000s|real=+0.123456789s] ...
+<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>[t=virt=1.500000000s|real=+0.123456789s] ...
 </span></code></pre></div>
 <p>With a prefixed mode active, the tracing formatter drops its own RFC 3339 wall-clock stamp so the <code>virtual</code> stream is byte-stable. <code>result.json</code> gains <code>virtual_time_ns</code> for <code>virtual</code>/<code>both</code> and <code>host_time_ns</code> for <code>real</code>/<code>both</code>; default <code>none</code> adds neither key and leaves the file unchanged.</p>
 <p>Receipt — <code>test</code> over the committed UART fixture, with a two-input script whose paths are absolute (<code>inputs</code> resolve relative to the script file):</p>
-<div class="language-yaml highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="s">"1.0"</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">inputs</span><span class="p">:</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span><span class="nt">firmware</span><span class="p">:</span><span class="w"> </span><span class="s">"/path/to/tests/fixtures/uart-ok-thumbv7m.elf"</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="w">  </span><span class="nt">system</span><span class="p">:</span><span class="w"> </span><span class="s">"/path/to/configs/systems/ci-fixture-uart1.yaml"</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="nt">limits</span><span class="p">:</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="w">  </span><span class="nt">max_steps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1000</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="nt">assertions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[]</span>
+<div class="language-yaml highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nt">schema_version</span><span class="p">:</span><span class="w"> </span><span class="s">"1.0"</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nt">inputs</span><span class="p">:</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="w">  </span><span class="nt">firmware</span><span class="p">:</span><span class="w"> </span><span class="s">"/path/to/tests/fixtures/uart-ok-thumbv7m.elf"</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="w">  </span><span class="nt">system</span><span class="p">:</span><span class="w"> </span><span class="s">"/path/to/configs/systems/ci-fixture-uart1.yaml"</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="nt">limits</span><span class="p">:</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span><span class="nt">max_steps</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1000</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="nt">assertions</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[]</span>
 </span></code></pre></div>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>/tmp/cli-ref/logts/script.yaml<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">  </span>--no-uart-stdout<span class="w"> </span>--output-dir<span class="w"> </span>/tmp/cli-ref/logts/out<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">  </span>--log-timestamps<span class="w"> </span>virtual
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>/tmp/cli-ref/logts/script.yaml<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">  </span>--no-uart-stdout<span class="w"> </span>--output-dir<span class="w"> </span>/tmp/cli-ref/logts/out<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">  </span>--log-timestamps<span class="w"> </span>virtual
 </span></code></pre></div>
 <p>Real output (trimmed — the full run also prints the ELF entry-point and <code>idle_ff</code> lines; wall-seconds vary between runs):</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>[t=virt=0.000000000s]  INFO labwired_core::system::builder: Loading chip descriptor: ../chips/ci-fixture-cortex-m3-uart1.yaml
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>[t=virt=0.000000000s] labwired-cli test: hosted fast path (exact windows up to 1024 cycles)
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>[t=virt=0.000012500s] PASS  0/0 checks · script · 1000 steps · 0.00s
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>[t=virt=0.000000000s]  INFO labwired_core::system::builder: Loading chip descriptor: ../chips/ci-fixture-cortex-m3-uart1.yaml
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>[t=virt=0.000000000s] labwired-cli test: hosted fast path (exact windows up to 1024 cycles)
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>[t=virt=0.000012500s] PASS  0/0 checks · script · 1000 steps · 0.00s
 </span></code></pre></div>
 <p>The same run's <code>result.json</code> carries <code>"virtual_time_ns": 12500</code> and no <code>host_time_ns</code> key.</p>
 <h4 id="-bus-trace-out-run"><code>--bus-trace-out</code> (run)</h4>
 <p><code>--bus-trace-out &lt;PATH&gt;</code> exports the universal I²C/SPI bus trace captured during the run. A <code>.json</code> extension writes the raw event list (each event has <code>seq</code>, <code>cycle</code>, <code>bus</code>, and the native payload); any other extension writes a VCD that opens directly in GTKWave / PulseView / sigrok. UART octets are recorded too, even though the flag's help names I²C/SPI.</p>
 <p>Receipt — the committed C3 blinky, 57 UART octets:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>labwired<span class="w"> </span>run<span class="w"> </span>--chip<span class="w"> </span>configs/chips/esp32c3.yaml<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">  </span>--firmware<span class="w"> </span>examples/esp32c3-blinky/firmware/esp32c3_blinky.elf<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">  </span>--max-steps<span class="w"> </span><span class="m">800000</span><span class="w"> </span>--bus-trace-out<span class="w"> </span>/tmp/cli-ref/blinky.vcd
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>labwired<span class="w"> </span>run<span class="w"> </span>--chip<span class="w"> </span>configs/chips/esp32c3.yaml<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">  </span>--firmware<span class="w"> </span>examples/esp32c3-blinky/firmware/esp32c3_blinky.elf<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">  </span>--max-steps<span class="w"> </span><span class="m">800000</span><span class="w"> </span>--bus-trace-out<span class="w"> </span>/tmp/cli-ref/blinky.vcd
 </span></code></pre></div>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>LED Olabwired-cli run: bus trace (57 events) -&gt; "/tmp/cli-ref/blinky.vcd"
+<div class="language-text highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>LED Olabwired-cli run: bus trace (57 events) -&gt; "/tmp/cli-ref/blinky.vcd"
 </span></code></pre></div>
 <p>The VCD declares one 8-bit wire (UART octets) and stamps each event at its sequence number with a 1 µs timescale:</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>$timescale 1 us $end
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>$scope module bus_trace $end
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>$var wire 8 ! uart0 $end
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>$upscope $end
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>$enddefinitions $end
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>#1
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>b01000011 !
+<div class="language-text highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>$timescale 1 us $end
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>$scope module bus_trace $end
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>$var wire 8 ! uart0 $end
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>$upscope $end
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>$enddefinitions $end
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>#1
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>b01000011 !
 </span></code></pre></div>
 <p><code>b01000011</code> is <code>0x43</code> (<code>C</code>), the first byte of the firmware banner. Point the same flag at <code>blinky.json</code> for the lossless event list (<code>seq</code> 1, <code>cycle</code> 13312, <code>bus</code> <code>uart0</code>, payload <code>{"protocol":"uart","direction":"tx","byte":67}</code>). More on the ring and formats: <a href="../howto/extend/hooks/#2-host-observation-bus-trace-console-stop-logic-capture-python-frames">Hook surfaces</a>.</p>
 <h4 id="-stop-on-run"><code>--stop-on</code> (run)</h4>
 <p><code>--stop-on &lt;TEXT&gt;</code> (ESP32-S3 only; it needs the USB-Serial-JTAG console) ends the run as soon as the text appears on the firmware's console. The console is mirrored into a buffer and scanned every 100,000 steps; the first match logs the step and breaks the loop. It cannot be combined with <code>--batched</code>.</p>
 <p>Receipt — the committed S3 Arduino source-debug fixture; <code>81</code> is the fifth <code>loop()</code> print (one interleaved GPIO <code>INFO</code> line is elided between the console byte and the match line):</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nv">LABWIRED_ESP32S3_FLASH</span><span class="o">=</span>tests/fixtures/source-debug/esp32s3-arduino-flash.bin<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">  </span>labwired<span class="w"> </span>run<span class="w"> </span>--chip<span class="w"> </span>configs/chips/esp32s3.yaml<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">  </span>--firmware<span class="w"> </span>tests/fixtures/source-debug/esp32s3-arduino.elf<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">  </span>--rom-boot<span class="w"> </span>--max-steps<span class="w"> </span><span class="m">200000000</span><span class="w"> </span>--stop-on<span class="w"> </span><span class="m">81</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nv">LABWIRED_ESP32S3_FLASH</span><span class="o">=</span>tests/fixtures/source-debug/esp32s3-arduino-flash.bin<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">  </span>labwired<span class="w"> </span>run<span class="w"> </span>--chip<span class="w"> </span>configs/chips/esp32s3.yaml<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">  </span>--firmware<span class="w"> </span>tests/fixtures/source-debug/esp32s3-arduino.elf<span class="w"> </span><span class="se">\</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">  </span>--rom-boot<span class="w"> </span>--max-steps<span class="w"> </span><span class="m">200000000</span><span class="w"> </span>--stop-on<span class="w"> </span><span class="m">81</span>
 </span></code></pre></div>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>81labwired-cli run: --stop-on "81" matched at step 101700000
+<div class="language-text highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>81labwired-cli run: --stop-on "81" matched at step 101700000
 </span></code></pre></div>
 <p>Two caveats:</p>
 <ul>
 <li>The <code>reached --max-steps</code> epilogue is printed only when the stepping loop actually exhausts the budget; a run stopped by <code>--stop-on</code> prints only the match line.</li>
 <li>A marker that occurs in boot output matches during boot. <code>--stop-on 27</code> matches the ROM banner <code>ESP-ROM:esp32s3-20210327</code> at step 100000, not application output:</li>
 </ul>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>ESP-ROM:esp32s3-20210327
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>ESP-ROM:1
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>labwired-cli run: --stop-on "27" matched at step 100000
+<div class="language-text highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>ESP-ROM:esp32s3-20210327
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a>ESP-ROM:1
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>labwired-cli run: --stop-on "27" matched at step 100000
 </span></code></pre></div>
 <p>Pick a marker unique to the point you care about. The hook surface and the shared observation story are in <a href="../howto/extend/hooks/">Hook surfaces</a>.</p>
 <h3 id="test"><code>test</code></h3>
 <p>Runs a CI-friendly test script with assertions. Script schema, exit codes, stop reasons, and the <code>result.json</code> contract live in <a href="../ci_test_runner/">CI Test Runner</a>.</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>&lt;YAML&gt;<span class="w"> </span><span class="o">[</span>OVERRIDES<span class="o">]</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>labwired<span class="w"> </span><span class="nb">test</span><span class="w"> </span>--script<span class="w"> </span>&lt;YAML&gt;<span class="w"> </span><span class="o">[</span>OVERRIDES<span class="o">]</span>
 </span></code></pre></div>
 <table>
 <thead>
